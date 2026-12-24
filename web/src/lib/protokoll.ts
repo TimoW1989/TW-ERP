@@ -4,7 +4,7 @@ import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
 import { ANGEBOTSSTATUS, VERSANDWEG, ZAEHLWEISE } from './angebot'
 import { formatDate } from './datum'
 import { EINORDNUNG } from './einordnung'
-import { formatNumber } from './format'
+import { formatNumber, preiswert } from './format'
 import { BASIS_TEXT, ZEITBEZUG_TEXT } from './kalkulationFormular'
 import { VERSIONSSTATUS } from './kalkulationsteil'
 import { ARTIKELSTATUS, GLANZGRAD, KANTENAUSFUEHRUNG, OBERFLAECHE } from './material'
@@ -317,6 +317,18 @@ export interface Protokollnamen {
   ids?: Readonly<Record<string, string>>
   /** Feldnamen, die auf dieser Seite anders heißen als sonst. */
   felder?: Readonly<Record<string, string>>
+  /** Kennwörter, die auf dieser Seite etwas anderes heißen: „Freigegeben“ ist beim Angebot „ausgegeben“. */
+  werte?: Readonly<Record<string, Readonly<Record<string, string>>>>
+}
+
+/** Wie das Angebot seine Stände am Bildschirm nennt. */
+export const ANGEBOTSPROTOKOLL: Protokollnamen = {
+  werte: {
+    Status: Object.fromEntries(Object.entries(ANGEBOTSSTATUS).map(([k, v]) => [k, v.text])),
+    Freigabe: { Keine: 'keine', Angefordert: 'angefordert', Erteilt: 'erteilt', Abgelehnt: 'zurückgegeben' },
+    Antwort: { Bestellt: 'bestellt', Abgesagt: 'abgesagt' },
+    Bestellart: { Schriftlich: 'schriftlich', Telefonisch: 'am Telefon' },
+  },
 }
 
 /** Zeilennamen aus einem Schema: „120“ → Gewinn, % (Festbetrag: €). */
@@ -358,11 +370,14 @@ export function protokollwert(a: AenderungFeld, seite: 'alt' | 'neu', namen: Pro
   const wert = a[seite]
   if (wert === null || wert === '') return '–'
   const info = FELDER[a.feld] ?? FELDER[eigenschaft]
+  const eigen = namen.werte?.[eigenschaft]?.[wert]
+  if (eigen) return eigen
   if (info?.werte) return wert.split(',').map((w) => info.werte?.[w.trim()] ?? w.trim()).join(', ')
   if (eigenschaft === 'Staffel') return staffelAusJson(wert) ?? wert
   if (eigenschaft === 'Basis') return BASIS_TEXT[wert as keyof typeof BASIS_TEXT] ?? wert.split(',').join(' + ')
   if (/^\d{4}-\d{2}-\d{2}$/.test(wert)) return formatDate(wert)
   if (/^\d{4}-\d{2}-\d{2}T\d{2}:/.test(wert)) return zeitpunkt(wert)
+  if (ZAHL.test(wert) && info?.einheit === '€') return `${preiswert(Number(wert))}\u00A0€`
   if (ZAHL.test(wert)) return info?.einheit ? `${zahl(wert)}\u00A0${info.einheit}` : wert.replace('.', ',')
   return namen.ids?.[wert] ?? wert
 }

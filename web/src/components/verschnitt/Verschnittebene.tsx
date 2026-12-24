@@ -1,5 +1,6 @@
-import { useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, type ReactNode } from 'react'
 import type { Planaufruf } from '../../lib/planaufruf'
+import { bestaetige } from '../../lib/rueckfrage'
 import { VerschnittPage } from '../../pages/VerschnittPage'
 
 /**
@@ -10,6 +11,14 @@ export function Verschnittebene({ aufruf, absender = '', onZurueck, children }: 
   const seite = useRef<HTMLDivElement>(null)
   const stelle = useRef<{ oben: number; feld: Element | null } | null>(null)
   const offen = aufruf !== null
+  const geaendert = useRef(false)
+  const merke = useCallback((g: boolean) => { geaendert.current = g }, [])
+  // Der Plan speichert nichts: Was hier eingegeben ist, wäre nach dem Zurück weg.
+  const zurueck = async () => {
+    if (geaendert.current && !(await bestaetige({ titel: 'Änderungen am Verschnittplan verwerfen?', text: aufruf?.uebernehmen ? 'Ohne „Übernehmen“ gehen die Eingaben verloren.' : 'Der Plan wird nicht gesichert. Mengen und Maße lassen sich an der Position ändern.', aktion: 'Verwerfen' }))) return
+    geaendert.current = false
+    onZurueck()
+  }
 
   useLayoutEffect(() => {
     if (!offen) return
@@ -28,7 +37,7 @@ export function Verschnittebene({ aufruf, absender = '', onZurueck, children }: 
 
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (document.querySelector('dialog[open]')) return
-    if (e.key === 'F3') { e.preventDefault(); onZurueck() }
+    if (e.key === 'F3') { e.preventDefault(); void zurueck() }
     // Gesichert wird auf der Seite darunter; hier soll wenigstens nicht der Browser fragen, wohin er sie speichern soll.
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') e.preventDefault()
   })
@@ -43,7 +52,7 @@ export function Verschnittebene({ aufruf, absender = '', onZurueck, children }: 
     <>
       {/* Der Klick, der den Plan öffnet, kommt hier vorbei: Fokus und Stelle merken, bevor die Seite verborgen wird. */}
       <div ref={seite} className="tw-durchgang" hidden={offen} onClickCapture={() => { stelle.current = { oben: seite.current?.closest('main')?.scrollTop ?? 0, feld: document.activeElement } }}>{children}</div>
-      {aufruf ? <VerschnittPage absender={absender} aufruf={aufruf} onZurueck={onZurueck} /> : null}
+      {aufruf ? <VerschnittPage absender={absender} aufruf={aufruf} onZurueck={() => void zurueck()} onGeaendert={merke} /> : null}
     </>
   )
 }

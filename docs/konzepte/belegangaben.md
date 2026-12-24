@@ -117,7 +117,7 @@ Eigenhalbzeug wird nicht bestellt; LA und BE gelten dort für den seltenen Zukau
 | Kanten (sägerau, gefast, gehobelt) | P | P | P | P | P | S | vorbelegt „sägerau“, fehlt deshalb nie |
 | Fläche je Stück und gesamt | – | S | P\* | P\* | S | P\* | wenn der Preis je m² gilt: der Beleg muss nachrechenbar sein. Beim Zuschnitt mit Stückpreis nur je Stück |
 | Gewicht je Stück und gesamt | – | S | S | S | P | P\* | Versand; Rechnung, wenn nach kg berechnet wird |
-| Artikelnummer der Platte (Zuschnitt nach Maß) bzw. des Standardzuschnitts | S | S | S | P | P | P | |
+| Artikelnummer der Platte (Zuschnitt nach Maß) bzw. des Standardzuschnitts | S | S | – | P | P | P | im Angebot ab Werk aus (24.12.2026): dem Kunden sagt sie nichts; mit OMB1 einschaltbar |
 | Ausgangsdicke, Abtrag, Reihenfolge Hobeln/Sägen, Teile je Zuschnitt, Reststück | I | I | I | I | I | I | Fertigungs- und Preisgrundlage |
 
 ### 3.5 Fertigteile und Baugruppen (Art 5 und 6)
@@ -329,7 +329,7 @@ Zuschnitt nach Maß (Angebot)
 10  Zuschnitt PE 1000 schwarz (Rezyklat)                       10 Stk     9,60 m²
     PE 1000 schwarz · Rezyklat · beidseitig gehobelt
     1200 × 800 × 20 mm ± 0,5 · Kanten sägerau
-    0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg · aus Platte 30000003
+    0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg
 
 Standardzuschnitt mit Zwischenstärke (Lieferschein)
 20  Zuschnitt PE 1000 natur REIN 23 × 500 × 300                          40 Stk

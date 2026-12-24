@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest'
-import { anforderungAus, gueteText, hobeltext, jePlatteText, leeresFormat, leeresFormular, leereZeile, meldungenZuordnen, naechsterSchluessel, restgruppen, teilegruppen, type Plattenplan, type Verschnittergebnis, type Zuschnittplan } from './verschnitt'
+import { describe, expect, it, vi } from 'vitest'
+import { anforderungAus, gemerktesAufmass, gueteText, hobeltext, jePlatteText, leeresFormat, leeresFormular, leereZeile, meldungenZuordnen, merkeAufmass, naechsterSchluessel, restgruppen, teilegruppen, type Plattenplan, type Verschnittergebnis, type Zuschnittplan } from './verschnitt'
 
 const F = { ...leeresFormular(), werkstoff: 'PE', dicke: '20', zeilen: [{ ...leereZeile(1), laenge: '505', breite: '305,5', menge: '1.200' }] }
 const E: Verschnittergebnis = { hindernis: null, plaene: [], platten: 3, mindestplatten: 3, bestmoeglich: true, fehlmenge: 0, schnitte: 1, flaechen: { einsatz: 1, teile: 1, reste: 0, abfall: 0, fugen: 0 }, jePlatte: null }
@@ -24,6 +24,15 @@ describe('Verschnittplan (KA31)', () => {
     const f = { ...F, aufmass: '5', abstand: '10', zeilen: [{ ...leereZeile(1), laenge: '10', breite: '10', menge: '1', teile: '4' }] }
     expect(anforderungAus(f).anfrage).toMatchObject({ aufmassMm: null, teileabstandMm: null, zeilen: [{ teileJeZuschnitt: null }] })
     expect(anforderungAus({ ...f, nutzung: 'Fertigteil' }).anfrage).toMatchObject({ aufmassMm: 5, teileabstandMm: 10, zeilen: [{ teileJeZuschnitt: 4 }] })
+  })
+  it('merkt sich das zuletzt übernommene Aufmaß, ein leeres löscht es nicht', () => {
+    const speicher = new Map<string, string>()
+    vi.stubGlobal('window', { localStorage: { getItem: (k: string) => speicher.get(k) ?? null, setItem: (k: string, v: string) => speicher.set(k, v) } })
+    expect(gemerktesAufmass()).toBe('')
+    merkeAufmass(' 2,5 ')
+    merkeAufmass('')
+    expect(gemerktesAufmass()).toBe('2,5')
+    vi.unstubAllGlobals()
   })
   it('fragt nach Aufmaß und Abstand, wenn es keine Vorgabe gibt und sonst alles dasteht', () => {
     const f = { ...F, nutzung: 'Fertigteil' as const, zeilen: [{ ...leereZeile(1), laenge: '10', breite: '10', menge: '1', teile: '4' }] }

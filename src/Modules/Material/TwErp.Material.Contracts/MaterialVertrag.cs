@@ -86,6 +86,9 @@ public interface IWerkstoffAuskunft
 
     /// <summary>Werkstoff, den eine Zeichnungsangabe am ehesten meint („C45E“, „PE 1000 natur“), auch ein gesperrter; null, wenn keiner passt. Ein Vorschlag, keine Zuordnung.</summary>
     Task<WerkstoffInfo?> AusTextAsync(string text, CancellationToken ct = default);
+
+    /// <summary>Ist die Sorte dieses Kunststoffs Neuware? Das Kennzeichen im Sortenstamm gilt, sonst der Name (REIN = Neuware, alles andere Regenerat). null, wenn es den Kunststoff nicht gibt.</summary>
+    Task<bool?> SorteIstNeuwareAsync(string werkstoff, string sorte, CancellationToken ct = default);
 }
 
 /// <summary>Artikel des aktiven Mandanten (z. B. für die Materialposition der Kalkulation, BL 8).</summary>

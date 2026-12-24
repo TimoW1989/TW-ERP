@@ -462,6 +462,13 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         Assert.Equal(2.6784m, Zahl(e["ware"]!["kgJeStueck"]), 3);
 
         Assert.Equal("Die Sorte angeben: REIN, Schwarz.", (await Frage(new { laengeMm = 100, breiteMm = 100, staerkeMm = 20, werkstoff = "PE1000" }, 1))["keinPreis"]!.ToString());
+        // Neuware ist bindend, mit gesuchter und mit vorgegebener Platte; die Sorten zur Wahl sind nur noch die aus Neuware.
+        e = await Frage(new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, werkstoff = "PE1000", sorte = "Schwarz", rezyklat = "Neuware", oberflaeche = "Gehobelt" }, 1);
+        Assert.Equal((null, "Die Sorte Schwarz ist Regenerat, verlangt ist Neuware.", "30000001"), (e["preis"], e["keinPreis"]!.ToString(), e["vorschlag"]!["platte"]!.ToString()));
+        e = await Frage(new { laengeMm = 400, breiteMm = 400, rezyklat = "Neuware", oberflaeche = "Gehobelt" }, 1, artikel: "30000003");
+        Assert.Equal((null, "Die Platte 30000003 ist Regenerat, verlangt ist Neuware.", "30000001"), (e["preis"], e["keinPreis"]!.ToString(), e["vorschlag"]!["platte"]!.ToString()));
+        Assert.Equal("Die Platte 30000001 ist REIN, verlangt ist Schwarz.", (await Frage(new { laengeMm = 400, breiteMm = 400, sorte = "Schwarz" }, 1, artikel: "30000001"))["keinPreis"]!.ToString());
+        Assert.Equal("30000001", (await Frage(new { laengeMm = 400, breiteMm = 400, staerkeMm = 20, werkstoff = "PE1000", rezyklat = "Neuware", oberflaeche = "Gehobelt" }, 1))["zuschnitt"]!["platte"]!.ToString());
         Assert.Contains("Plattenformat", (await Frage(new { laengeMm = 4000, breiteMm = 500 }, 1, artikel: "30000001"))["hinweise"]!.ToJsonString(), StringComparison.Ordinal);
         Assert.Contains("nicht gehobelt", (await Frage(new { laengeMm = 100, breiteMm = 100, staerkeMm = 18 }, 1, artikel: "30000005"))["keinPreis"]!.ToString(), StringComparison.Ordinal);
         Assert.Contains("keine Platte", (await Frage(new { laengeMm = 100, breiteMm = 100 }, 1, artikel: "40000001"))["keinPreis"]!.ToString(), StringComparison.Ordinal);

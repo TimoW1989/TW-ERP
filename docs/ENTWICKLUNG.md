@@ -991,7 +991,7 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
 | GET | `/listen/{id}/pdf` | Preisliste als PDF über den Belegdienst (`preise.liste.sehen`): Entwurf mit Aufdruck, gültige und künftige endgültig; 400 mit `fehlend`, 409 wenn sie nicht mehr gilt. Wird nicht abgelegt |
 | POST | `/listen/{id}/version` | neue Version als Entwurf |
 | POST | `/listen/{id}/freigeben`, `…/zurueckziehen` | `{ version, grund? }` (`preise.liste.freigeben`) |
-| POST | `/auskunft` | `{ artikel, index?, kunde?, menge, einheit, stichtag?, preismenge?, zuschnitt? }` → Preis mit Rechenweg; `zuschnitt` = `{ laengeMm, breiteMm, staerkeMm?, ausgangsdickeMm?, teileJeZuschnitt?, werkstoff?, sorte?, farbe?, oberflaeche?, dickentoleranzMm?, kante? }` statt oder zu `artikel`; `ware` beschreibt den Zuschnitt für den Beleg; `beleg` zeigt Zuschläge und Mindermenge, als wäre es ein eigener Auftrag |
+| POST | `/auskunft` | `{ artikel, index?, kunde?, menge, einheit, stichtag?, preismenge?, zuschnitt? }` → Preis mit Rechenweg; `zuschnitt` = `{ laengeMm, breiteMm, staerkeMm?, ausgangsdickeMm?, teileJeZuschnitt?, werkstoff?, sorte?, farbe?, oberflaeche?, dickentoleranzMm?, kante?, rezyklat? }` statt oder zu `artikel`; `ware` beschreibt den Zuschnitt für den Beleg; `beleg` zeigt Zuschläge und Mindermenge, als wäre es ein eigener Auftrag. Gibt es zu einer verlangten Angabe keine Platte, kommt kein Preis, sondern der Grund und in `vorschlag` die passende Platte |
 | GET, POST | `/vereinbarungen?suche=&kunde=`, `/vereinbarungen/pruefen`, `/{id}/beenden`, `/{id}/aenderungen` | VK19; `pruefen` schreibt nichts (Anlegen, Beenden: `preise.vereinbarung.aendern`) |
 | GET, POST | `/sammelaenderung/auswahl`, `/vorschau[/{nummer}]`, ``, `/laeufe`, `/{id}/zuruecknehmen`, `/{id}/freigeben` | VK15, alles nur mit `preise.liste.freigeben` |
 | POST | `/listen/einlesen/vorschau`, `/listen/einlesen` | CSV prüfen (Fehler je Zeile) und als Entwurf anlegen, das Original liegt im `dms` (`preise.liste.aendern`) |
@@ -1036,7 +1036,8 @@ hier darf nie aus `Herstellkosten` oder `Preisgrenze` kommen. Der Browser rechne
 | GET, POST | `/angebote/{id}/vorschau`, `/ausgeben`, `/versendet` | PDF mit Aufdruck; PDF ablegen und Version festschreiben; Weg und Empfänger melden, löst frühere Versionen ab (`angebot.angebot.ausgeben`) |
 | POST | `/angebote/{id}/freigabe/anfordern`, `/freigabe/entscheiden` | `{ version, grund? }` und `{ version, freigeben, grund? }`; Zurückgeben braucht den Grund (`angebot.angebot.freigeben`) |
 | POST | `/angebote/{id}/nachfassen` | `{ version, text, wieder? }`: Notiz und nächster Termin (`angebot.angebot.abschliessen`, ebenso die nächsten drei Zeilen) |
-| GET, POST | `/angebote/{id}/annahme` | Warnungen lesen; Bestellung mit Positionen, Mengen, Bestellnummer und -datum. Ungesehene Warnungen → 400 am Feld `entscheidung` |
+| GET, POST | `/angebote/{id}/annahme` | Warnungen lesen; Bestellung mit Positionen, Mengen, Bestellnummer und -datum. Ungesehene Warnungen → 400 am Feld `entscheidung`; Warnungen mit `nurBestaetigen` brauchen keinen Grund |
+| POST | `/angebote/{id}/annahme/pruefen` | `{ positionen: [{ position, menge }] }` → Preis und Wert je Position für genau diese Mengen, Bestellwert, Mindermenge, Warnungen; ändert nichts |
 | POST | `/angebote/{id}/absage`, `/oeffnen` | Grund aus `GET /absagegruende`, ohne `positionen` das ganze Angebot; Bestellung oder Absage zurücknehmen |
 | GET, POST | `/angebote/{id}/vereinbarung` | bestellte Preise als Preisvereinbarung vorschlagen und anlegen (zusätzlich `preise.vereinbarung.aendern`) |
 | GET, PUT | `/einstellung` | Seite OVA2: Gültigkeit, Endbetrag, Freigabegrenzen, Vier-Augen, Fristen zum Nachfassen (`angebot.einstellung.aendern`) |

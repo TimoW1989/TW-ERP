@@ -21,6 +21,8 @@ beforeEach(() => {
     if (url.endsWith('/auskunft')) {
       const frage = JSON.parse(init?.body as string) as { menge: number; zuschnitt: unknown }
       fragen.push(frage)
+      const z = frage.zuschnitt as { sorte: string | null; rezyklat: string | null } | null
+      if (z?.rezyklat === 'Neuware' && z.sorte !== 'REIN') return json({ ...ERGEBNIS, preis: null, beleg: null, zuschnitt: null, ware: null, keinPreis: 'Die Sorte Schwarz ist Regenerat, verlangt ist Neuware.', vorschlag: { platte: '30000039', bezeichnung: 'Platte PE 1000 schwarz 20 mm', dickeMm: 20, sorte: 'REIN', farbe: 'natur', rezyklat: 'Neuware' } })
       return json(frage.menge === 33 ? ERGEBNIS : { ...ERGEBNIS, beleg: { ...ERGEBNIS.beleg, mengenvorteile: [] } })
     }
     if (url.endsWith('/toleranzen')) return json({ gehobelt: { minusMm: 0.2, plusMm: 0.2 }, pressblank: { minusMm: 0, plusMm: 4 }, laengeBreite: 'DIN ISO 2768-m', version: 0 })
@@ -46,6 +48,25 @@ describe('Zuschnitt nach Maß (VK33)', () => {
     farben.push('schwarz')
     // Ohne Farbe gibt es dann keinen Preis; zugeklappt fand man das Feld nicht.
     try { expect((await waehle()).closest('details')).toBeNull() } finally { farben.pop() }
+  })
+  it('nimmt verlangte Neuware nie aus einer Regeneratsorte und bietet die passende Platte an', async () => {
+    WERKSTOFF.sorten.push({ bezeichnung: 'Schwarz', gesperrt: false, farben: ['schwarz'] })
+    try {
+      render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage onOpen={() => undefined} />))
+      fireEvent.click(screen.getByRole('button', { name: 'Zuschnitt nach Maß' }))
+      const waehle = async (feld: RegExp, eintrag: RegExp) => { fireEvent.click(screen.getByRole('combobox', { name: feld })); fireEvent.click(await screen.findByRole('option', { name: eintrag })) }
+      const werkstoff = screen.getByRole('combobox', { name: /^Werkstoff/ })
+      fireEvent.focus(werkstoff)
+      fireEvent.change(werkstoff, { target: { value: 'PE1000' } })
+      fireEvent.click(await screen.findByRole('option', { name: /PE1000/ }))
+      await waehle(/^Sorte/, /^Schwarz$/)
+      await waehle(/^Neuware oder Regenerat/, /^Neuware$/)
+      for (const [feld, value] of [[/^Länge/, '400'], [/^Breite/, '400'], [/^Stärke/, '20'], [/^Menge/, '33']] as const) fireEvent.change(screen.getByLabelText(feld), { target: { value } })
+      expect(await screen.findByText('Die Sorte Schwarz ist Regenerat, verlangt ist Neuware.')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Platte 30000039 übernehmen' }))
+      await waitFor(() => expect(fragen.at(-1)?.zuschnitt).toMatchObject({ sorte: 'REIN', farbe: 'natur', rezyklat: 'Neuware' }))
+      await waitFor(() => expect(screen.queryByText(/verlangt ist Neuware/)).toBeNull())
+    } finally { WERKSTOFF.sorten.pop() }
   })
   it('fragt erst mit vollständigen Maßen und übernimmt die günstigere Menge nur auf Klick', async () => {
     render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage onOpen={() => undefined} />))

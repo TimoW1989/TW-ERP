@@ -122,6 +122,15 @@ export function anforderungAus(f: Verschnittformular, vorgaben?: Pick<Zuschnittv
   return { anfrage: fehlt || Object.keys(fehler).length > 0 ? null : anforderung, fehler, stellen: { zeilen: zeilen.map((x) => x.i), formate: formate.map((x) => x.i) } }
 }
 
+const AUFMASS = 'tw-erp.verschnitt.aufmass'
+/** Zuletzt übernommenes Aufmaß je Seite in diesem Browser; hilft nur, solange OMB2 keine Vorgabe hat. */
+export function gemerktesAufmass(): string {
+  try { return window.localStorage.getItem(AUFMASS) ?? '' } catch { return '' }
+}
+export function merkeAufmass(aufmass: string) {
+  try { if (aufmass.trim()) window.localStorage.setItem(AUFMASS, aufmass.trim()) } catch { /* ohne Speicher eben von Hand */ }
+}
+
 /** Meldung des Servers („zeilen[0].menge“) auf die Zeile im Formular umrechnen: Leere Zeilen hat er nie gesehen. */
 export function meldungenZuordnen(felder: Readonly<Record<string, string>>, stellen: { zeilen: number[]; formate: number[] }): Record<string, string> {
   return Object.fromEntries(Object.entries(felder).map(([feld, text]) => [

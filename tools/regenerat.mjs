@@ -27,12 +27,14 @@ export const SCHLUESSEL = {
   'src/Kernel/TwErp.Kernel/Suche/Fachbegriffe.cs': 1,
   'src/Modules/Angebot/TwErp.Angebot/Persistenz/Angebotsdienst.cs': 1,
   'src/Modules/Partner/TwErp.Partner/Persistenz/VorgabenEndpunkte.cs': 2,
+  'src/Modules/Preise/TwErp.Preise/Domain/Zuschnitt.cs': 1,
   'web/src/components/angebot/Zuschnittfelder.tsx': 1,
   'web/src/components/artikel/Artikelfelder.tsx': 1,
   'web/src/components/partner/Vorgabenkarte.tsx': 3,
   'web/src/lib/planaufruf.ts': 1,
   'web/src/lib/ueberfuehrung.ts': 1,
   'web/src/pages/PartnerPage.tsx': 1,
+  'web/src/pages/PreisauskunftPage.tsx': 1,
 }
 
 const ersetze = (text) => text.replace(WORT, 'Regenerat')

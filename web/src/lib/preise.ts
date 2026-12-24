@@ -137,9 +137,12 @@ export interface Preisergebnis {
   zuschnitt: Zuschnittangabe | null
   /** Was dazukäme, wenn die Position ein Auftrag für sich wäre; null ohne Preis. */
   ware: Zuschnittware | null
+  /** Platte, die eine unerfüllte Vorgabe „Neuware“ oder „Regenerat“ erfüllt. */
+  vorschlag?: Plattenvorschlag | null
   /** `mengenvorteile` ist nur für den Vertrieb gedacht, nie für ein Dokument. */
   beleg: { mengenvorteile: Mengenvorteil[]; zeilen: { art: Zuschlagsart; bezeichnung: string; rechnung: string; betrag: number; position: number | null }[]; warenwert: number; summe: number; hinweise: Preishinweis[] } | null
 }
+export interface Plattenvorschlag { platte: string; bezeichnung: string; dickeMm: number; sorte: string | null; farbe: string | null; rezyklat: string | null }
 /** Was geliefert wird, wie es auf dem Beleg stehen muss; null heißt „nicht festgelegt“. */
 export interface Zuschnittware {
   werkstoff: string; sorte: string | null; farbe: string | null; rezyklat: string | null; laengeMm: number; breiteMm: number; staerkeMm: number; dickentoleranzMm: number | null; dickentoleranzMinusMm?: number | null
@@ -164,7 +167,7 @@ export interface Zuschnittangabe {
   /** Andere Dickentoleranz als die Vorgabe: übliche, nächste vorhandene und vorgegebene Dicke der Platte. */
   dickenwahl?: number[]
 }
-export interface Zuschnittfrage { laengeMm: number; breiteMm: number; staerkeMm: number | null; ausgangsdickeMm: number | null; teileJeZuschnitt: number; werkstoff: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickentoleranzMm: number | null; dickentoleranzMinusMm: number | null; kante: string | null }
+export interface Zuschnittfrage { laengeMm: number; breiteMm: number; staerkeMm: number | null; ausgangsdickeMm: number | null; teileJeZuschnitt: number; werkstoff: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickentoleranzMm: number | null; dickentoleranzMinusMm: number | null; kante: string | null; rezyklat: string | null }
 export interface Preisfrage { artikel: string | null; index: string | null; kunde: string | null; menge: number; einheit: string; stichtag: string; preismenge: number | null; zuschnitt?: Zuschnittfrage }
 
 export interface Preislistenfilter { suche?: string; stand?: string; standard?: string; kunde?: string; nummern?: readonly string[]; sortierung?: string; seite?: number }

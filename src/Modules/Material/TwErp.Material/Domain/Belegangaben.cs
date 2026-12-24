@@ -31,7 +31,8 @@ public sealed record Belegartikel(string? Nummer, string? Vorlage)
 
     public string? Farbe { get; init; }
 
-    public Rezyklatart Rezyklat { get; init; }
+    /// <summary>null = nicht bekannt; dann fehlt die Angabe, statt Neuware zu behaupten.</summary>
+    public Rezyklatart? Rezyklat { get; init; } = Rezyklatart.Neuware;
 
     public Oberflaeche? Oberflaeche { get; init; }
 
@@ -245,6 +246,7 @@ public static class Belegangaben
             "farbton" => Leer(a.Farbe) is { } ton ? $"{(en ? "Colour" : "Farbton")} {T(ton)}" : null,
             "rezyklat" => a.Rezyklat switch
             {
+                null => null,
                 Rezyklatart.Neuware => en ? "virgin grade" : "Neuware",
                 Rezyklatart.Rezyklat => en ? "recycled material" : "Regenerat",
                 _ => en ? "regrind, 100 % recycled" : "Mahlgut, 100 % Regenerat",
@@ -308,7 +310,7 @@ public static class Belegangaben
             }
             var zusatz = Farbe();
             var ganz = zusatz is null && text is not null ? text : string.Join(' ', new[] { name, zusatz }.OfType<string>());
-            return (a.Rezyklat == Rezyklatart.Neuware || regeln.Any(r => r.Angabe == "rezyklat") ? ganz : $"{ganz} ({(en ? "recycled" : "Regenerat")})", null);
+            return (a.Rezyklat is null or Rezyklatart.Neuware || regeln.Any(r => r.Angabe == "rezyklat") ? ganz : $"{ganz} ({(en ? "recycled" : "Regenerat")})", null);
         }
 
         /// <summary>Edelstahl und Aluminium heißen schon nach ihrer Nummer.</summary>

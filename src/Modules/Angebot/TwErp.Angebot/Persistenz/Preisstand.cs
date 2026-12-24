@@ -17,12 +17,22 @@ namespace TwErp.Angebot.Persistenz;
 /// <param name="Rezyklat">Warnung zur Rezyklatvorgabe des Kunden mit der passenden Neuware.</param>
 internal sealed record Preisstand(DateOnly Stichtag, string? Herkunft, DateOnly? GueltigBis, decimal? Mindestpreis, Belegposition? Position, string? KeinPreis, IReadOnlyList<string> Hinweise, string? Rezyklat)
 {
+    /// <summary>Platte, die „Neuware“ oder „Regenerat“ erfüllt, wenn die übrigen Angaben dem widersprechen; nur ohne Preis.</summary>
+    public Plattenvorschlag? Vorschlag { get; init; }
+
+    /// <summary>Bestellte Menge unter der kleinsten angebotenen mit ihrem Preis; steht an der kleinsten Mengenzeile, bis das Angebot wieder geöffnet wird.</summary>
+    public Teilmenge? Teilmenge { get; init; }
+
     public static Preisstand Kein(DateOnly stichtag, string grund) => new(stichtag, null, null, null, null, grund, [], null);
 
     public string AlsJson() => Angebotsjson.Schreibe(this);
 
     public static Preisstand? Aus(string? json) => Angebotsjson.Lies<Preisstand>(json);
 }
+
+/// <param name="Preis">Je <paramref name="Preiseinheit"/>, mit demselben Nachlass wie angeboten.</param>
+/// <param name="Mindestpreis">Hat den Preis angehoben.</param>
+internal sealed record Teilmenge(decimal Menge, string Einheit, decimal Preis, int Preiseinheit, decimal? Mindestpreis = null);
 
 /// <summary>Gespeicherte Abbilder in <c>jsonb</c>.</summary>
 internal static class Angebotsjson

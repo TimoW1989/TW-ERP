@@ -25,6 +25,7 @@ import { mitFehlerfokus } from '../lib/fokus'
 import { feldwert, formatNumber } from '../lib/format'
 import { blaetterAusAngebot, type Planaufruf } from '../lib/planaufruf'
 import { geldText } from '../lib/preise'
+import { ANGEBOTSPROTOKOLL } from '../lib/protokoll'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { meldeNachWechsel, schliesseSeitenmeldung } from '../lib/seitenmeldung'
@@ -357,7 +358,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
             </Card>
             </form>
             <Dokumentekarte objekt={angebotsbezug(a.nummer)} nurLesen={!schreibt} stand={`${a.id}-${a.version}`} />
-            <Aenderungen laden={ladeAenderungen} stand={`${a.id}-${a.version}`} />
+            <Aenderungen laden={ladeAenderungen} stand={`${a.id}-${a.version}`} namen={ANGEBOTSPROTOKOLL} />
           </div>
           <div className="tw-col-side">
             <Card title="Summe" id="card-va-summe">
@@ -412,7 +413,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
       {dialog === 'versand' && a ? (
         <Versanddialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Angebot ${angebotskennung(x)} ist als versendet gemeldet.`, (x) => [x.anfrage ? 'Die Anfrage steht jetzt auf „Angeboten“.' : '', x.nachfassenAm ? `Nachfassen am ${formatDate(x.nachfassenAm)}.` : ''].filter(Boolean).join(' '))} />
       ) : null}
-      {dialog === 'freigabe' && a ? <Freigabedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Freigabe für Angebot ${angebotskennung(x)} angefordert.`, () => 'Sobald jemand entschieden hat, steht eine Aufgabe auf der Startseite.')} /> : null}
+      {dialog === 'freigabe' && a ? <Freigabedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Freigabe für Angebot ${angebotskennung(x)} angefordert.`, (x) => x.freigabe.hindernis ?? 'Sobald jemand entschieden hat, steht eine Aufgabe auf der Startseite.')} /> : null}
       {dialog === 'nachfassen' && a ? <Nachfassdialog a={a} onAbbruch={zuAbbruch} onFertig={fertig(() => 'Notiz festgehalten.', (x) => (x.nachfassenAm ? `Nächster Termin: ${formatDate(x.nachfassenAm)}.` : ''))} /> : null}
       {dialog === 'annahme' && a ? <Annahmedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Bestellung zu Angebot ${angebotskennung(x)} erfasst.`, (x) => (x.partner && darf('preise.vereinbarung.aendern') ? '„Preise vereinbaren …“ schreibt die Preise für weitere Bestellungen fest.' : ''))} /> : null}
       {dialog === 'absage' && a ? <Absagedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => (x.status === 'Abgesagt' ? `Angebot ${angebotskennung(x)} ist abgesagt.` : 'Absage festgehalten; der Rest des Angebots bleibt offen.'))} /> : null}

@@ -81,7 +81,7 @@ internal static class Materialpreise
         var zuschnitt = p.Art == Materialart.Zuschnitt;
         var form = zuschnitt ? p.Form ?? info?.Form : info?.Form;
         return new(Materialstamm.Leer(p.Artikel), werkstoff, info?.Sorte, form, form is "Platte" or "Blech" ? (zuschnitt ? p.Mass1 : null) ?? info?.NenndickeMm : null, eigeneEinheit ? null : p.Einheit,
-            zuschnitt ? JeZuschnitt(p, rechner) : info?.Umrechnung, zuschnitt);
+            zuschnitt ? JeZuschnitt(p, rechner) : info?.Umrechnung, zuschnitt, info?.Umrechnung);
     }
 
     /// <summary>

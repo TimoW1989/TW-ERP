@@ -37,7 +37,7 @@ export function positionAus(f: Preisfrage, zuschnitte: number | null): Partial<P
   if (!z) return { art: 'Artikel', artikel: f.artikel, mengen: menge(f.menge) }
   const mehrere = z.teileJeZuschnitt > 1
   return {
-    art: 'Zuschnitt', werkstoff: z.werkstoff, sorte: z.sorte, farbe: z.farbe, oberflaeche: z.oberflaeche, kante: z.kante, laengeMm: z.laengeMm, breiteMm: z.breiteMm, staerkeMm: z.staerkeMm, ausgangsdickeMm: z.ausgangsdickeMm,
+    art: 'Zuschnitt', werkstoff: z.werkstoff, sorte: z.sorte, farbe: z.farbe, rezyklat: z.rezyklat, oberflaeche: z.oberflaeche, kante: z.kante, laengeMm: z.laengeMm, breiteMm: z.breiteMm, staerkeMm: z.staerkeMm, ausgangsdickeMm: z.ausgangsdickeMm,
     dickentoleranzMm: z.dickentoleranzMm, dickentoleranzMinusMm: z.dickentoleranzMinusMm, text: mehrere ? `Je Zuschnitt ${z.teileJeZuschnitt} Teile` : null, mengen: menge(mehrere ? (zuschnitte ?? Math.ceil(f.menge / z.teileJeZuschnitt)) : f.menge),
   }
 }

@@ -82,7 +82,7 @@ export function blaetterAusPreisfrage(z: Zuschnittfrage, menge: number): Planbla
   const d = dicken(feldwert(z.staerkeMm), feldwert(z.ausgangsdickeMm))
   const zuschnitte = Math.ceil(menge / z.teileJeZuschnitt)
   return blaetterAus([{
-    bezug: '', werkstoff: z.werkstoff, sorte: z.sorte ?? '', farbe: z.farbe ?? '', rezyklat: '', oberflaeche: z.oberflaeche ?? '', kante: z.kante ?? '', laenge: feldwert(z.laengeMm), breite: feldwert(z.breiteMm), dicke: d.dicke, platte: d.platte, menge: zuschnitte,
+    bezug: '', werkstoff: z.werkstoff, sorte: z.sorte ?? '', farbe: z.farbe ?? '', rezyklat: z.rezyklat ?? '', oberflaeche: z.oberflaeche ?? '', kante: z.kante ?? '', laenge: feldwert(z.laengeMm), breite: feldwert(z.breiteMm), dicke: d.dicke, platte: d.platte, menge: zuschnitte,
   }]).map((b) => (z.teileJeZuschnitt > 1 ? { ...b, hinweise: [...b.hinweise, `${feldwert(menge)} Teile, je Zuschnitt ${z.teileJeZuschnitt}: ${feldwert(zuschnitte)} Zuschnitte.`] } : b))
 }
 

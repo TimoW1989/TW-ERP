@@ -20,9 +20,10 @@ function offen(): Angebot {
   if (!p) throw new Error('Position fehlt')
   return { ...a, status: 'Versendet', positionen: [p, { ...p, id: 'p2', nummer: 20, bezeichnung: 'Bolzen', zaehlweise: 'Alternative', bezug: 'p1', mengen: [zeile(50, 12)] }, { ...p, id: 'p3', nummer: 30, bezeichnung: 'Ring', mengen: [zeile(10, 4)] }] }
 }
-function server(warnungen: object[] = []) {
+function server(warnungen: object[] = [], vorschau: object = { positionen: [], wert: 0, zuschlaege: [], mindermenge: null, warnungen: [] }) {
   const gesendet: unknown[] = []
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    if (url.endsWith('/annahme/pruefen')) return Promise.resolve(new Response(JSON.stringify(vorschau), { status: 200, headers: { 'Content-Type': 'application/json' } }))
     if (init?.method === 'POST') gesendet.push(JSON.parse(String(init.body)))
     const antwort = url.endsWith('/absagegruende') ? [{ schluessel: 'Preis', text: 'Preis', textPflicht: false }] : url.endsWith('/annahme') && init?.method !== 'POST' ? { warnungen } : offen()
     return Promise.resolve(new Response(JSON.stringify(antwort), { status: 200, headers: { 'Content-Type': 'application/json' } }))
@@ -57,6 +58,47 @@ describe('Annahmedialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
     await waitFor(() => expect(gesendet).toHaveLength(1))
     expect(gesendet[0]).toMatchObject({ entscheidung: 'Kulanz', geseheneWarnungen: ['abgelaufen'], positionen: [{ position: 10, menge: 200 }, { position: 30, menge: 10 }] })
+  })
+})
+
+describe('Annahmedialog, was bestellt wird', () => {
+  const zuschnitt = (): Angebot => {
+    const a = offen()
+    const p = a.positionen[0]
+    if (!p) throw new Error('Position fehlt')
+    return { ...a, positionen: [{ ...p, art: 'Zuschnitt', bezeichnung: 'Zuschnitt aus Platte', werkstoff: 'PE1000', sorte: 'REIN', farbe: 'schwarz', laengeMm: 1000, breiteMm: 625, staerkeMm: 20, ausgangsdickeMm: null, mengen: [zeile(10, 72.08)] }] }
+  }
+  const text = () => document.body.textContent?.replace(/\u00a0/g, ' ') ?? ''
+  it('zeigt Maße, Menge und Preis, noch bevor der Server gerechnet hat', () => {
+    server()
+    render(<Annahmedialog a={zuschnitt()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(text()).toContain('1.000 × 625 × 20 mm, PE1000 REIN schwarz')
+    expect(text()).toContain('10 Stk zu 72,08 € = 720,80 €')
+  })
+  it('zeigt den Preis für weniger als angeboten und schickt ihn erst nach dem Haken als bestätigt', async () => {
+    const teil = { schluessel: 'teilmenge:10:6:79.05', text: '6 statt 10 Stk: Der Preis ist 79,05 € statt 72,08 € je Stk.', position: 10, nurBestaetigen: true }
+    const gesendet = server([], { positionen: [{ position: 10, menge: 6, einheitText: 'Stk', preis: 79.05, preiseinheit: 1, wert: 474.3, hinweis: null }], wert: 474.3, zuschlaege: [], mindermenge: 'Der Warenwert liegt unter dem Mindestauftragswert.', warnungen: [teil] })
+    render(<Annahmedialog a={zuschnitt()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    fireEvent.change(screen.getByLabelText(/^Menge, Position 10/), { target: { value: '6' } })
+    expect(await screen.findByText('Weniger als angeboten: Der Preis ändert sich.')).toBeTruthy()
+    expect(text()).toContain('6 Stk zu 79,05 € = 474,30 €')
+    expect(text()).toContain('Bestellwert 474,30 €')
+    expect(screen.getByText('Unter dem Mindestauftragswert.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
+    await waitFor(() => expect(gesendet).toHaveLength(1))
+    expect(gesendet[0]).toMatchObject({ geseheneWarnungen: [] })
+    fireEvent.click(screen.getByLabelText('Der Kunde bestellt zu diesem Preis'))
+    fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
+    await waitFor(() => expect(gesendet).toHaveLength(2))
+    expect(gesendet[1]).toMatchObject({ geseheneWarnungen: [teil.schluessel], entscheidung: null })
+  })
+  it('fragt bei einer Auftragssperre nach der Sperre, nicht nach den Preisen', async () => {
+    server([{ schluessel: 'sperre', text: 'Auftragssperre: Zahlungsrückstand.', position: null }])
+    render(<Annahmedialog a={zuschnitt()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(await screen.findByText('Der Kunde ist gesperrt.')).toBeTruthy()
+    expect(screen.queryByText('Seit dem Angebot hat sich etwas geändert.')).toBeNull()
+    expect(screen.getByLabelText(/Warum trotz der Sperre annehmen/)).toBeTruthy()
+    expect(screen.queryByLabelText(/zu diesen Preisen/)).toBeNull()
   })
 })
 

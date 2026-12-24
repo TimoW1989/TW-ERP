@@ -38,7 +38,8 @@ internal static partial class Platzhalter
             fehlend.AddRange(fehlt);
             if (fehlt.Count == 0)
             {
-                zeilen.Add(Muster().Replace(zeile, m => Wert(m.Groups[1].Value)!));
+                // Endet der Wert mit einem Punkt („Telefon 24.12.“), bringt er den des Satzes schon mit.
+                zeilen.Add(Muster().Replace(zeile, m => Wert(m.Groups[1].Value) is var w && w!.EndsWith('.') && m.Index + m.Length < zeile.Length && zeile[m.Index + m.Length] == '.' ? w[..^1] : w!));
             }
         }
         return (string.Join('\n', zeilen).Trim('\n'), [.. fehlend.Distinct()]);

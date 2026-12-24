@@ -45,7 +45,7 @@ public sealed record Belegregel(string Angabe, IReadOnlyList<Angabenstufe> Stufe
 public static class Belegkatalog
 {
     /// <summary>Stand der Vorgabe; steigt, wenn sich eine Regel im Code ändert.</summary>
-    public const int Stand = 1;
+    public const int Stand = 2;
 
     /// <summary>Spalten der Matrix. Die Gutschrift folgt der Rechnung.</summary>
     public static IReadOnlyList<Belegzweck> Spalten { get; } =
@@ -141,10 +141,11 @@ public static class Belegkatalog
         ("werkstoff", "- - P P P P"), ("farbe", "- - P P P P"), ("rezyklat", "- - P P P P"), ("zeichnung", "- - B B B B"), ("laenge", "- - P P P S"), ("gewicht", "- - S S P B"),
     ];
 
+    // Im Angebot sagt die Nummer unserer Platte dem Kunden nichts; wer sie drucken will, stellt das in OMB1 ein.
     private static readonly (string, string)[] Zuschnitt =
     [
         ("werkstoff", "P P P P P P"), ("zustand", "S S S S S S"), ("farbe", "P P P P P P"), ("rezyklat", "P P P P P P"), ("plattenoberflaeche", "P P P P P P"), ("stueckzahl", "P P P P P P"),
-        ("masse", "P P P P P P"), ("dickentoleranz", "S S S B B -"), ("kanten", "P P P P P S"), ("flaeche", "- S B B S B"), ("gewicht", "- S S S P B"), ("artikelnummer", "S S S P P P"),
+        ("masse", "P P P P P P"), ("dickentoleranz", "S S S B B -"), ("kanten", "P P P P P S"), ("flaeche", "- S B B S B"), ("gewicht", "- S S S P B"), ("artikelnummer", "S S - P P P"),
         ("ausgangsdicke", "I I I I I I"),
     ];
 

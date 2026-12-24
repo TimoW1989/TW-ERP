@@ -74,6 +74,27 @@ public class EinsatzpreisfindungTests
     }
 
     [Fact]
+    public void Preis_der_ganzen_Platte_gilt_ueber_die_Einheiten_des_Artikels_auch_fuer_den_Zuschnitt()
+    {
+        // Platte 2050 × 1020 × 20 mm: 41,82 dm³ × 0,93 = 38,8926 kg und 2,091 m². 217,80 € ÷ 38,8926 kg = 5,6000370… €/kg.
+        var platte = Platte with { Artikeleinheiten = new("KG", [new("STK", 1m, 38.8926m), new("M2", 2.091m, 38.8926m)]) };
+        var e = Finde(platte, Artikel(217.80m, "STK"), Stoff(5m));
+        Assert.Equal((5.600037m, "KG", null), (Betrag(e), e.Preis!.Einheit, e.Preis.Hinweis));
+        Assert.Contains("Artikel 30000001", e.Preis.Herkunft, StringComparison.Ordinal);
+        Assert.Contains("umgerechnet aus dem Preis je Stk", e.Preis.Herkunft, StringComparison.Ordinal);
+        // Je Zuschnitt 1,74096 kg × 5,600037… = 9,749440 €, je m² 217,80 ÷ 2,091 = 104,160689 €. 2.178,00 € je 10 Stk ist derselbe Preis.
+        Assert.Equal(9.74944m, Betrag(Finde(platte with { Einheit = "STK" }, Artikel(217.80m, "STK"))));
+        Assert.Equal(104.160689m, Betrag(Finde(platte with { Einheit = "M2" }, Artikel(217.80m, "STK"))));
+        Assert.Equal(5.600037m, Betrag(Finde(platte, Artikel(2178m, "STK", je: 10m))));
+        // Ohne gefragte Einheit nicht „je Stk“: Das hieße in der Kalkulation je Zuschnitt.
+        Assert.Equal((5.600037m, "KG"), Finde(platte with { Einheit = null }, Artikel(217.80m, "STK")).Preis is { } p ? (p.Betrag, p.Einheit) : default);
+        // Der Artikel kennt nur seine Fläche: 217,80 ÷ 2,091 m² × 0,0936 m² ÷ 1,74096 kg = 5,600037 €/kg.
+        Assert.Equal(5.600037m, Betrag(Finde(platte with { Artikeleinheiten = new("STK", [new("M2", 2.091m, 1m)]) }, Artikel(217.80m, "STK"))));
+        // Weder kg noch m²: Der allgemeinere Preis gilt, mit Hinweis.
+        Assert.Contains("allgemeinere Preis PE1000", Finde(platte with { Artikeleinheiten = new("STK", []) }, Artikel(217.80m, "STK"), Stoff(5m)).Preis!.Hinweis, StringComparison.Ordinal);
+    }
+
+    [Fact]
     public void Rangfolge_Artikel_vor_Sorte_vor_Form_vor_engerer_Dicke_vor_Werkstoff()
     {
         Einsatzpreiszeile[] rang =

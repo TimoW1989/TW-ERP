@@ -18,6 +18,16 @@ internal sealed class WerkstoffAuskunft(MaterialDbContext db) : IWerkstoffAuskun
     public async Task<WerkstoffInfo?> AusTextAsync(string text, CancellationToken ct = default) =>
         Werkstofftext.Vorschlagen(text, await db.Werkstoffe.AsNoTracking().OrderBy(w => w.Nummer).ToListAsync(ct), Werkstoffangabe.Namen) is [var w, ..] ? Info(w) : null;
 
+    public async Task<bool?> SorteIstNeuwareAsync(string werkstoff, string sorte, CancellationToken ct = default)
+    {
+        if (await db.Werkstoffe.AsNoTracking().FirstOrDefaultAsync(w => w.Nummer == werkstoff, ct) is not { Art: nameof(Werkstoffart.Kunststoff) } w)
+        {
+            return null;
+        }
+        var stamm = await db.Set<SorteEintrag>().AsNoTracking().Where(s => s.WerkstoffId == w.Id).ToListAsync(ct);
+        return Sortenregeln.IstNeuware(sorte, stamm.Find(s => Sortenregeln.Gleich(s.Bezeichnung, sorte))?.Neuware);
+    }
+
     private static WerkstoffInfo Info(WerkstoffEintrag w) => new(w.Nummer, w.Bezeichnung, w.Art, w.DichteGcm3, w.Zerspanungsgruppe, w.Gesperrt, w.Kurzname, w.Norm, w.Werkstoffnummer);
 }
 

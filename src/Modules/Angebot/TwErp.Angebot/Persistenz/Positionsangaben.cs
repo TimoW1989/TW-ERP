@@ -61,7 +61,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
         {
             var e = ergebnis[i];
             var j = eigene.IndexOf(teile[i]);
-            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), [.. e.Fehlend, .. RezyklatOffen(teile[i]), .. await DickeOffenAsync(teile[i], ct)], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j])) { Dickenvorgabe = e.Dickenvorgabe };
+            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), [.. e.Fehlend, .. e.Fehlend.Any(f => f.Kennung == "rezyklat") ? [] : RezyklatOffen(teile[i]), .. await RezyklatWiderspruchAsync(teile[i], ct), .. await DickeOffenAsync(teile[i], ct)], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j])) { Dickenvorgabe = e.Dickenvorgabe };
         }
         return stand;
     }
@@ -82,7 +82,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
                 Einheit = einheit,
                 Preiseinheit = einheit,
                 Zuschnitt = p is { LaengeMm: { } laenge, BreiteMm: { } breite } ? new(laenge, breite, p.StaerkeMm ?? p.AusgangsdickeMm, p.Kante, Dickentoleranz.Aus(p.DickentoleranzMm, p.DickentoleranzMinusMm), p.MasstoleranzMm) : null,
-                Material = p is { Artikel: null, Werkstoff: { } werkstoff } ? new(werkstoff, p.Sorte, p.Farbe, p.Rezyklat ?? "Neuware", p.StaerkeMm < p.AusgangsdickeMm ? "Gehobelt" : p.Oberflaeche) : null,
+                Material = p is { Artikel: null, Werkstoff: { } werkstoff } ? new(werkstoff, p.Sorte, p.Farbe, p.Rezyklat, p.StaerkeMm < p.AusgangsdickeMm ? "Gehobelt" : p.Oberflaeche) : null,
                 KundenSachnummer = p.KundenSachnummer,
             };
         }
@@ -107,6 +107,33 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
     /// <summary>Ohne Plattenartikel weiß niemand, ob es Neuware ist; der Beleg darf es nicht behaupten.</summary>
     private static IEnumerable<FehlendePositionsangabe> RezyklatOffen(PositionEintrag p) => p is { Art: Angebotspositionsart.Zuschnitt, Artikel: null, Rezyklat: null }
         ? [new("rezyklat", "Neuware oder Regenerat", null, null)] : [];
+
+    /// <summary>
+    /// Verlangt ist Neuware, die Platte oder Sorte ist aber Regenerat (oder umgekehrt): Das hält das Ausgeben an, auch mit einem Preis von Hand. Beides nennt sonst der Beleg, und eins davon stimmt nicht.
+    /// </summary>
+    private async Task<IReadOnlyList<FehlendePositionsangabe>> RezyklatWiderspruchAsync(PositionEintrag p, CancellationToken ct)
+    {
+        if (p is not { Art: Angebotspositionsart.Zuschnitt, Rezyklat: { } verlangt })
+        {
+            return [];
+        }
+        bool? neuware = null;
+        var was = "";
+        if (p.Artikel is { } nummer)
+        {
+            was = $"Platte {nummer}";
+            neuware = dienste.GetService<IArtikelAuskunft>() is { } stamm && await stamm.LesenAsync([nummer], ct) is [var platte, ..] ? platte.Rezyklat == Neuware : null;
+        }
+        else if (p is { Werkstoff: { } werkstoff, Sorte: { } sorte })
+        {
+            was = $"Sorte {sorte}";
+            neuware = dienste.GetService<IWerkstoffAuskunft>() is { } stamm ? await stamm.SorteIstNeuwareAsync(werkstoff, sorte, ct) : null;
+        }
+        return neuware is { } ist && ist != (verlangt == Neuware)
+            ? [new("rezyklat", $"{(ist ? "Regenerat" : Neuware)} (verlangt, die {was} ist {(ist ? Neuware : "Regenerat")})", null, null)] : [];
+    }
+
+    private const string Neuware = "Neuware";
 
     /// <summary>Kennung in <see cref="FehlendePositionsangabe"/>: Die Toleranz weicht ab, und niemand hat die Platte bestimmt.</summary>
     public const string Ausgangsdicke = "ausgangsdicke";

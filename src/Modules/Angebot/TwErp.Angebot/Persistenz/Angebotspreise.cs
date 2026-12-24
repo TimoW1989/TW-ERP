@@ -25,7 +25,7 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
     /// <summary>Alles, wonach sich der Preis einer Position richtet; ändert es sich, gilt der bisherige nicht mehr.</summary>
     public static (string? Artikel, Zuschnittanfrage? Zuschnitt) Frage(PositionEintrag p) => p.Art == Angebotspositionsart.Zuschnitt
         // Mit Werkstoff sucht die Auskunft die Platte selbst; ohne ihn hat der Benutzer sie vorgegeben.
-        ? (p.Werkstoff is null ? p.Artikel : null, new(p.LaengeMm ?? 0m, p.BreiteMm ?? 0m, p.StaerkeMm, p.AusgangsdickeMm, 1, p.Werkstoff, p.Sorte, p.Farbe, p.Oberflaeche, p.DickentoleranzMm, p.Kante, p.DickentoleranzMinusMm))
+        ? (p.Werkstoff is null ? p.Artikel : null, new(p.LaengeMm ?? 0m, p.BreiteMm ?? 0m, p.StaerkeMm, p.AusgangsdickeMm, 1, p.Werkstoff, p.Sorte, p.Farbe, p.Oberflaeche, p.DickentoleranzMm, p.Kante, p.DickentoleranzMinusMm, p.Rezyklat))
         : (p.Artikel, null);
 
     /// <summary>Fragt den Preis dieser Mengenzeilen neu und trägt Grundpreis, Preiseinheit und Stand ein.</summary>
@@ -57,6 +57,52 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
             auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(z.Menge, z.Einheit), artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, je, Zuschnitt: zuschnitt), ct);
     }
 
+    /// <summary>
+    /// Preis für weniger als angeboten: dieselbe Ware, derselbe Tag und derselbe Nachlass in %, nur die kleinere Menge. Ein Preis von Hand galt der angebotenen Menge; hier gilt die Preisliste.
+    /// </summary>
+    /// <param name="kleinste">Kleinste angebotene Mengenzeile.</param>
+    public async Task<(Teilmenge? Preis, string? Grund)> TeilmengeAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag kleinste, decimal menge, CancellationToken ct)
+    {
+        if (Auskunft is not { } auskunft)
+        {
+            return (null, "Das Modul Preise ist nicht installiert.");
+        }
+        if (!await rechte.HatAsync(PreiseRechte.ListeSehen, ct))
+        {
+            return (null, OhneRecht);
+        }
+        // Die angebotene Platte bleibt, auch wenn die Auskunft heute eine andere fände.
+        var (artikel, zuschnitt) = Frage(p);
+        var e = await auskunft.PreisAsync(new(a.Angebotsdatum, new Menge(menge, kleinste.Einheit), artikel ?? p.Artikel, a.Partner, zuschnitt is null ? p.ArtikelIndex : null, kleinste.Preiseinheit, Zuschnitt: zuschnitt), ct);
+        var stand = Stand(a, e);
+        if (stand.KeinPreis is { } grund)
+        {
+            return (null, grund);
+        }
+        var z = new MengenzeileEintrag { Menge = menge, Einheit = kleinste.Einheit, Preiseinheit = kleinste.Preiseinheit, Nachlass = kleinste.Nachlass };
+        z.Grundpreis = JeEinheit(e.Preis!, z);
+        z.Rechnen(null);
+        return (new(menge, z.Einheit, z.Preis!.Value, z.Preiseinheit, stand.Mindestpreis), null);
+    }
+
+    /// <summary>Zuschläge und Mindestauftragswert zu dem, was der Kunde wirklich bestellt; null = nicht zu rechnen.</summary>
+    public async Task<Belegregeln?> BestellregelnAsync(AngebotEintrag a, IReadOnlyList<Bestellposten> bestellt, CancellationToken ct)
+    {
+        List<Belegposition> ware = [];
+        foreach (var b in bestellt)
+        {
+            var p = a.Positionen.First(x => x.Id == b.Id);
+            if (p.Art != Angebotspositionsart.Einmalkosten && a.Zeilen(p).Where(z => z.Preis is not null).OrderBy(z => z.Menge).ToList() is { Count: > 0 } zeilen)
+            {
+                var z = zeilen.LastOrDefault(x => x.Menge <= b.Menge) ?? zeilen[0];
+                var angeboten = Belegposition(p, z);
+                var teil = b.Menge / z.Menge;
+                ware.Add(angeboten with { Positionswert = b.Wert, GewichtKg = angeboten.GewichtKg * teil, Zuschnitte = angeboten.Zuschnitte * teil, Groessere = [] });
+            }
+        }
+        return ware.Count == 0 || Auskunft is not { } auskunft ? null : await auskunft.BelegregelnAsync(new(a.Angebotsdatum, ware, a.Partner, a.Waehrung), ct);
+    }
+
     /// <summary>Bei abweichender Dickentoleranz die infrage kommenden Platten mit ihrem Preis; null = nichts zu entscheiden.</summary>
     public async Task<Dickenwahl?> DickenwahlAsync(AngebotEintrag a, PositionEintrag p, bool offen, bool mitPreis, CancellationToken ct)
     {
@@ -86,7 +132,7 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
         IReadOnlyList<string> hinweise = [.. e.Hinweise.Where(h => h.Warnung && h.Art is not (Preishinweisart.RezyklatVorgabe or Preishinweisart.Rundung or Preishinweisart.AusgangsdickePruefen)).Select(h => h.Text)];
         var grund = e.Preis is null ? e.KeinPreis ?? "Es gibt keinen Preis."
             : e.Preis.Waehrung != a.Waehrung ? $"Der Preis steht in {e.Preis.Waehrung}, das Angebot in {a.Waehrung}; umgerechnet wird nicht." : null;
-        return new(a.Angebotsdatum, grund is null ? e.Preis!.Herkunft.Text : null, grund is null ? e.Preis!.Herkunft.GueltigBis : null, grund is null ? e.Preis!.Mindestpreis : null, e.Position, grund, hinweise, rezyklat);
+        return new(a.Angebotsdatum, grund is null ? e.Preis!.Herkunft.Text : null, grund is null ? e.Preis!.Herkunft.GueltigBis : null, grund is null ? e.Preis!.Mindestpreis : null, e.Position, grund, hinweise, rezyklat) { Vorschlag = e.Vorschlag };
     }
 
     private static decimal JeEinheit(Preisangabe preis, MengenzeileEintrag z) =>

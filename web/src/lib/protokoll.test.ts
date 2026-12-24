@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { feldname, protokollwert, protokollzeilen } from './protokoll'
+import { ANGEBOTSPROTOKOLL, feldname, protokollwert, protokollzeilen } from './protokoll'
 
 /** Zwischen Zahl und Einheit steht ein geschütztes Leerzeichen. */
 const nb = (t: string) => t.replace(/(?<=\d) (?=[%€a-zA-Z])/g, '\u00A0')
@@ -33,6 +33,16 @@ describe('Änderungsprotokoll: Bezeichnungen und Einheiten', () => {
     ['Kostenstelle', '3200', '3200'],
     ['x', '', '–'],
   ])('%s: %s → %s', (feld, wert, text) => expect(protokollwert({ feld, alt: 'vorher', neu: wert }, 'neu', namen)).toBe(nb(text)))
+
+  it('Angebot: Beträge mit Cent und die Wörter der Seite', () => {
+    const feld = (name: string, wert: string) => protokollwert({ feld: name, alt: null, neu: wert }, 'neu', ANGEBOTSPROTOKOLL)
+    expect(feld('Mengenzeile 10/10.Ausgangspreis', '186.2')).toBe(nb('186,20 €'))
+    expect(feld('Netto', '1862')).toBe(nb('1.862,00 €'))
+    expect(feld('Status', 'TeilweiseAngenommen')).toBe('teilweise bestellt')
+    expect(feld('Status', 'Freigegeben')).toBe('ausgegeben')
+    expect(feld('Freigabe', 'Abgelehnt')).toBe('zurückgegeben')
+    expect(protokollwert({ feld: 'Status', alt: null, neu: 'Freigegeben' }, 'neu')).not.toBe('ausgegeben')
+  })
 
   it('übersteuerte Sätze je Schemazeile, nur geänderte', () => {
     const f = { feld: 'Saetze', alt: '[{"zeile":"100","wert":7}]', neu: '[{"zeile":"120","wert":13.5},{"zeile":"100","wert":7},{"zeile":"125","wert":2}]' }

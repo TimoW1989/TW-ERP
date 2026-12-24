@@ -3,6 +3,7 @@
 import { anfrage, type Aenderung } from './api'
 import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
+import type { Plattenvorschlag } from './preise'
 import { alsFelder, ausFeldern, liesToleranz, TOLERANZ_HINWEIS, toleranzText, type Dickentoleranz } from './toleranz'
 
 const A = '/api/angebot/angebote'
@@ -72,7 +73,11 @@ export type Nachfassansicht = 'Offen' | 'Faellig' | 'NichtVersendet' | 'Abgelauf
 export const NACHFASSANSICHT: Readonly<Record<Nachfassansicht, string>> = { Offen: 'alle offenen', Faellig: 'jetzt fällig', NichtVersendet: 'nicht als versendet gemeldet', Abgelaufen: 'abgelaufen', Freigabe: 'warten auf Freigabe' }
 export interface Absagegrund { schluessel: string; text: string; textPflicht: boolean }
 /** `schluessel` geht mit der Annahme zurück: So weiß der Server, was der Benutzer gesehen hat. */
-export interface Annahmewarnung { schluessel: string; text: string; position: number | null }
+/** `nurBestaetigen`: ein anderer Preis, den der Kunde kennen muss; eine Begründung braucht er nicht. */
+export interface Annahmewarnung { schluessel: string; text: string; position: number | null; nurBestaetigen?: boolean }
+export interface Bestellzeile { position: number; menge: number; einheitText: string; preis: number; preiseinheit: number; wert: number; hinweis: string | null }
+/** Was die eingegebene Bestellung kostet; `mindermenge` ist der Satz zum Mindestauftragswert, wenn er greift. */
+export interface Annahmevorschau { positionen: Bestellzeile[]; wert: number; zuschlaege: { text: string; betrag: number | null }[]; mindermenge: string | null; warnungen: Annahmewarnung[] }
 export interface Positionsabschluss { antwort: 'Bestellt' | 'Abgesagt'; menge: number | null; preis: number | null; preiseinheit: number | null; wert: number | null; grund: string | null; text: string | null }
 export interface Abschluss {
   bestellart: 'Schriftlich' | 'Telefonisch' | null
@@ -193,6 +198,8 @@ export interface Angebotsposition extends Zuschnittmasse, Untertoleranz {
   /** Zeilen unter der Bezeichnung, wie sie im Beleg stehen, ohne den eigenen Text. */
   belegzeilen: string[]
   abweichungen: Angabenabweichung[]
+  /** Platte, die „Neuware“ oder „Regenerat“ erfüllt, wenn Sorte oder Platte dem widersprechen. */
+  plattenvorschlag?: Plattenvorschlag | null
   /** Was der Kunde dazu gesagt hat. */
   antwort?: Positionsabschluss | null
 }
@@ -304,6 +311,7 @@ export const entscheideFreigabe = (a: Satz, freigeben: boolean, grund: string | 
 export const meldeNachgefasst = (a: Satz, text: string, wieder: string | null) => aktion(a, 'nachfassen', { text, wieder })
 export const getAbsagegruende = (signal?: AbortSignal) => get<Absagegrund[]>('/api/angebot/absagegruende', signal)
 export const getAnnahmewarnungen = async (a: Satz, signal?: AbortSignal) => (await get<{ warnungen: Annahmewarnung[] }>(`${A}/${a.id}/annahme`, signal)).warnungen
+export const pruefeAnnahme = (a: Satz, positionen: Annahme['positionen'], signal?: AbortSignal) => anfrage<Annahmevorschau>('POST', `${A}/${a.id}/annahme/pruefen`, { positionen }, signal)
 export const nimmAn = (a: Satz, e: Annahme) => aktion(a, 'annahme', e)
 /** `positionen` null = das ganze Angebot. */
 export const sagAb = (a: Satz, grund: string, text: string, positionen: readonly number[] | null) => aktion(a, 'absage', { grund: grund || null, text, positionen })
@@ -317,6 +325,11 @@ export const folgtTeil = (a: Pick<Angebot, 'positionen'>, p: Angebotsposition): 
 /** Positionen, die der Kunde einzeln bestellen kann. */
 export const bestellbar = (a: Pick<Angebot, 'positionen'>): Angebotsposition[] =>
   a.positionen.filter((p) => p.mengen.some((m) => m.preis !== null) && !folgtTeil(a, p))
+/** „300 × 200 × 20 mm, PE1000 REIN schwarz“: Zuschnitte heißen alle gleich, erst die Maße sagen, welcher gemeint ist. */
+export const massUndMaterial = (p: Angebotsposition): string => [
+  p.laengeMm && p.breiteMm ? `${[p.laengeMm, p.breiteMm, p.staerkeMm ?? p.ausgangsdickeMm].filter((x) => x != null).map((x) => feldwert(x)).join(' × ')} mm` : '',
+  [p.werkstoff, p.sorte, p.farbe].filter(Boolean).join(' '),
+].filter(Boolean).join(', ')
 export const vorschauUrl = (a: Satz) => `${A}/${a.id}/vorschau?stand=${a.version}`
 export const getAngebotAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${A}/${id}/aenderungen`, signal)
 export const angebotsbezug = (nummer: string) => ({ modul: 'angebot', objektart: 'Angebot', schluessel: nummer })

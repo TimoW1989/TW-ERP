@@ -16,9 +16,10 @@ import { oberflaechenvorschlag, positionenAusPlan, type Planaufruf } from '../li
 import type { Route } from '../lib/router'
 import { frageTextMitAuswahl } from '../lib/rueckfrage'
 import {
-  anforderungAus, berechneVerschnitt, formatAusPresse, FUGENHERKUNFT, getPlatten, getVerschnittstamm, gueteText, hobeltext, jePlatteText, leereZeile, leeresFormat, leeresFormular, masstext, meldungenZuordnen, naechsterSchluessel, pressformatHinweise, pressformatText, uebernahmeAus,
+  anforderungAus, berechneVerschnitt, formatAusPresse, FUGENHERKUNFT, gemerktesAufmass, getPlatten, getVerschnittstamm, gueteText, hobeltext, jePlatteText, leereZeile, leeresFormat, leeresFormular, masstext, meldungenZuordnen, merkeAufmass, naechsterSchluessel, pressformatHinweise, pressformatText, uebernahmeAus,
   type Formatformular, type Nutzung, type Plattenangebot, type Verschnittstamm, type Zeilenformular, type Zuschnittanforderung, type Zuschnittplan, type Zuschnittweg, type Verschnittformular,
 } from '../lib/verschnitt'
+import { useFormular } from '../lib/ungesichert'
 
 /** So lange nach der letzten Eingabe wird gerechnet. */
 const PAUSE_MS = 400
@@ -30,9 +31,9 @@ const FORMATE_HOECHSTENS = 10
  * nennt keine Preise: Der Kilopreis enthält den Verschnitt schon. Mit `aufruf` liegt sie über einer anderen Seite (Verschnittebene): vorbelegt, bei mehreren Platten mit
  * einem Blatt je Platte, und mit dem Weg zurück.
  */
-export function VerschnittPage({ absender, aufruf, onZurueck, onOpen }: { absender: string; aufruf?: Planaufruf; onZurueck?: () => void; onOpen?: (r: Route) => void }) {
+export function VerschnittPage({ absender, aufruf, onZurueck, onGeaendert, onOpen }: { absender: string; aufruf?: Planaufruf; onZurueck?: () => void; onGeaendert?: (geaendert: boolean) => void; onOpen?: (r: Route) => void }) {
   const darf = useDarf()
-  const [blaetter, setBlaetter] = useState<readonly Verschnittformular[]>(() => aufruf?.blaetter.map((b) => b.formular) ?? [leeresFormular()])
+  const { form: blaetter, setForm: setBlaetter, vorbelegen, geaendert } = useFormular<readonly Verschnittformular[]>(() => aufruf?.blaetter.map((b) => b.formular) ?? [leeresFormular()])
   const [blatt, setBlatt] = useState(0)
   const f = blaetter[blatt] ?? leeresFormular()
   const setF = (neu: (alt: Verschnittformular) => Verschnittformular) => setBlaetter((alle) => alle.map((x, i) => (i === blatt ? neu(x) : x)))
@@ -52,10 +53,12 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onOpen }: { absend
     getVerschnittstamm(ctrl.signal).then((s) => {
       setStamm(s)
       const einzige = s.saegen.length === 1 ? s.saegen[0]?.nummer : undefined
-      setBlaetter((alle) => alle.map((alt) => ({ ...alt, saege: alt.saege || (einzige ?? ''), zeilen: alt.zeilen.map((z) => ({ ...z, drehen: s.vorgaben.drehen })) })))
+      const aufmass = s.vorgaben.aufmassMm === null ? gemerktesAufmass() : ''
+      vorbelegen((alle) => alle.map((alt) => ({ ...alt, aufmass: alt.aufmass || aufmass, saege: alt.saege || (einzige ?? ''), zeilen: alt.zeilen.map((z) => ({ ...z, drehen: s.vorgaben.drehen })) })))
     }, (e: unknown) => { if (!ctrl.signal.aborted) setStammfehler(fehlertext(e)) })
     return () => ctrl.abort()
-  }, [])
+  }, [vorbelegen])
+  useEffect(() => onGeaendert?.(geaendert), [geaendert, onGeaendert])
   // Aus einer anderen Seite: ins erste leere Feld, sonst auf die Überschrift, damit Tastatur und Vorleseprogramm hier weitermachen.
   useEffect(() => {
     const erstes = aufruf?.blaetter[0]?.formular
@@ -98,6 +101,7 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onOpen }: { absend
   const uebernimm = async () => {
     if (!aufruf?.uebernehmen || !uebernahme || 'grund' in uebernahme || uebergabe.laeuft) return
     setUebergabe({ laeuft: true, fehler: null })
+    merkeAufmass(f.aufmass)
     try { await aufruf.uebernehmen(uebernahme) } catch (e) { setUebergabe({ laeuft: false, fehler: fehlertext(e) }) }
   }
   /** Eigenständig: die eingegebenen Zuschnitte als Angebot. Den Preis sucht die Preisfindung, der Plan nennt keinen; die Oberfläche ändert ihn und steht deshalb im Dialog. */
@@ -274,6 +278,7 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onOpen }: { absend
 }
 
 const wegschluessel = (w: Zuschnittweg) => `${w.vonHand}|${w.name}|${w.besaeumrandMm}|${w.anzahl ?? ''}`
+const flaechentext = (mm2: number) => `${formatNumber(mm2 / 1e6, 3)} m²`
 const vorgabetext = (n: number | null | undefined) => (n == null ? 'keine Vorgabe in OMB2' : `leer = ${feldwert(n)} mm`)
 const rohtext = (z: Zuschnittplan['zuschnitte'][number]) => `Zeile ${z.zeile}: ${masstext(z.laengeMm, z.breiteMm)} mm, ${formatNumber(z.stueck, 0)} Stück${z.anordnung ? ` mit je ${z.anordnung} Teilen` : ''}${z.ueberzaehlig > 0 ? `, ${z.ueberzaehlig === 1 ? 'ein Teil' : `${z.ueberzaehlig} Teile`} über` : ''}`
 
@@ -299,7 +304,7 @@ function Vergleich({ plan, weg, fertigteil, uebernahme, onWaehlen }: { plan: Zus
                 <tr key={wegschluessel(w)}>
                   <th scope="row">{w.name}{w.empfohlen ? <> <StatusBadge tone="positive">empfohlen</StatusBadge></> : null}<span className="tw-caption tw-va-herkunft">{w.vonHand ? 'eigenes Format' : w.artikel.length === 1 ? `Artikel ${w.artikel[0]?.artikel ?? ''}` : `${w.artikel.length} Artikel`}{w.plattenmasseKg === null ? '' : `, ${formatNumber(w.plattenmasseKg, 1)} kg`}</span></th>
                   {e.hindernis === null ? (
-                    <><td className="tw-end">{formatNumber(e.platten, 0)}</td><td className="tw-end">{formatPercent(w.ausbeuteProzent)}</td><td className="tw-end">{anteil(e.flaechen.reste)}</td><td className="tw-end">{anteil(e.flaechen.abfall)}</td><td className="tw-end">{formatNumber(e.schnitte, 0)}</td>
+                    <><td className="tw-end">{formatNumber(e.platten, 0)}</td><td className="tw-end">{formatPercent(w.ausbeuteProzent)}</td><td className="tw-end">{anteil(e.flaechen.reste)}</td><td className="tw-end">{anteil(e.flaechen.abfall)}<span className="tw-caption tw-va-herkunft">{flaechentext(e.flaechen.abfall)}</span></td><td className="tw-end">{formatNumber(e.schnitte, 0)}</td>
                       <td className="tw-cell-wrap">{e.fehlmenge > 0 ? `${formatNumber(e.fehlmenge, 0)} Zuschnitte fehlen` : ''}</td></>
                   ) : <><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-end">–</td><td className="tw-cell-wrap">{e.hindernis}</td></>}
                   <td>{e.hindernis === null ? <button type="button" className="tw-btn tw-btn-transparent" aria-pressed={w === weg} aria-label={`Plan zeigen: ${w.name}`} onClick={() => onWaehlen(w)}>Plan zeigen</button> : null}</td>
@@ -309,7 +314,7 @@ function Vergleich({ plan, weg, fertigteil, uebernahme, onWaehlen }: { plan: Zus
           </tbody>
         </table>
       </div>
-      <p className="tw-caption">Empfohlen ist der kleinste Abfall. {uebernahme ? 'Beim Übernehmen geht der Abfall als Verschnitt in die Kalkulation; verwertbare Reste zählen nicht dazu.' : 'Am Preis ändert der Plan nichts: Der Kilopreis enthält den Verschnitt schon.'}</p>
+      <p className="tw-caption">Empfohlen ist die kleinste Abfallfläche in m², nicht der kleinste Anteil: Auf einer großen Platte ist derselbe Anteil mehr Abfall. Bei fast gleicher Fläche zählt, wofür weniger Platte eingesetzt wird. {uebernahme ? 'Beim Übernehmen geht der Abfall als Verschnitt in die Kalkulation; verwertbare Reste zählen nicht dazu.' : 'Am Preis ändert der Plan nichts: Der Kilopreis enthält den Verschnitt schon.'}</p>
       </div>
     </Card>
   )

@@ -214,6 +214,27 @@ public sealed class EinsatzpreiseDatenbankTests(DatenbankFixture db) : IClassFix
         Assert.Contains($"Materialposition 1: Der Preis fehlt. Für {w} gibt es keinen Materialpreis.", (await Post(c, K, duenn, HttpStatusCode.BadRequest)).ToJsonString(new JsonSerializerOptions { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Platte 2050 × 1020 × 20 mm: 38,8926 kg. 217,80 € je Stk ÷ 38,8926 = 5,600037 €/kg statt der 5,00 € des Werkstoffs. 13 Zuschnitte zu 1,74096 kg = 22,63248 kg × 5,600037 = 126,7427 €.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Preis_je_Platte_gilt_auch_fuer_den_Zuschnitt_daraus()
+    {
+        await NeueWeltAsync();
+        using var c = db.Factory.Als(Systemrollen.Kalkulator);
+        using var admin = db.Client();
+        var w = await NeuerWerkstoffAsync();
+        var artikel = T(await Post(admin, "/api/material/artikel", new { vorlage = "pressplatte", bezeichnung = "Platte " + w, werkstoff = w, sorte = "REIN", farbe = "schwarz", mass1 = 20, laenge = 2050, breite = 1020, basiseinheit = "KG", lagereinheit = "STK" }, HttpStatusCode.Created), "nummer");
+        await Post(c, E, new { werkstoff = w, preis = 5m }, HttpStatusCode.Created);
+        await Post(c, E, new { artikel, einheit = "STK", preis = 217.80m }, HttpStatusCode.Created);
+        var k = await Post(c, K, Gleitleiste("Platte je Stk", artikel, w), HttpStatusCode.Created);
+        Assert.Equal((5.600037m, 126.7427m), (D(Material(k), "preisEuro"), Math.Round(D(k["ergebnis"]!["material"]![0], "kostenJeLos"), 4)));
+        Assert.Contains($"Artikel {artikel}", T(Material(k), "preisnachweis"), StringComparison.Ordinal);
+        // Nach dem Neuladen gilt derselbe Preis, ohne Hinweis auf einen allgemeineren.
+        var abgleich = (await Get(c, $"{K}/{T(k, "id")}"))["materialabgleich"]![0]!;
+        Assert.Equal((false, null), (abgleich["abweichung"]!.GetValue<bool>(), abgleich["preis"]!["hinweis"]));
+    }
+
     [DatenbankFact]
     public async Task Geaenderter_und_abgelaufener_Preis_faellt_im_Entwurf_auf_und_aendert_nie_eine_freigegebene_Fassung()
     {

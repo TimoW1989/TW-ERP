@@ -37,6 +37,9 @@ public static class Einsatzpreisfindung
     /// <summary>Nachkommastellen, mit denen Preise gespeichert und weitergegeben werden. Kein Runden von Geld, das macht der Beleg.</summary>
     public const int Stellen = 6;
 
+    /// <summary>Einheiten, die für die Platte und den Zuschnitt daraus dasselbe bedeuten.</summary>
+    private static readonly string[] Eindeutig = ["KG", "M2"];
+
     public static Einsatzauskunft Finde(Einsatzanfrage anfrage, DateOnly stichtag, IEnumerable<Einsatzpreiszeile> zeilen)
     {
         ArgumentNullException.ThrowIfNull(anfrage);
@@ -58,13 +61,13 @@ public static class Einsatzpreisfindung
                 uebergangen.Add($"Der Materialpreis {z.Material} ist am {Preistext.Tag(z.GueltigBis.Value)} abgelaufen.");
                 continue;
             }
-            var einheit = Listenregeln.Leer(anfrage.Einheit)?.ToUpperInvariant() ?? z.Einheit;
+            var einheit = Listenregeln.Leer(anfrage.Einheit)?.ToUpperInvariant() ?? JeGanzesStueck(z, anfrage)?.Einheit ?? z.Einheit;
             if (Betrag(z, einheit, anfrage) is not { Ok: true } betrag)
             {
                 uebergangen.Add($"Der Materialpreis {z.Material} gilt je {Einheiten.Anzeige(z.Einheit)} und lässt sich hier nicht auf {Einheiten.Anzeige(einheit)} umrechnen.");
                 continue;
             }
-            var herkunft = $"Materialpreis {z.Material} ab {Preistext.Tag(z.GueltigAb)}{(z.GueltigBis is { } bis ? $", gültig bis {Preistext.Tag(bis)}" : "")}{(einheit == z.Einheit ? "" : $", umgerechnet aus dem Preis je {Einheiten.Anzeige(z.Einheit)}")}";
+            var herkunft = $"Materialpreis {z.Material} ab {Preistext.Tag(z.GueltigAb)}{(z.GueltigBis is { } bis ? $", gültig bis {Preistext.Tag(bis)}" : "")}{(einheit == z.Einheit && !GanzesStueck(z, anfrage) ? "" : $", umgerechnet aus dem Preis je {Einheiten.Anzeige(z.Einheit)}")}";
             return new(stichtag, new(betrag.Wert, einheit, z.GueltigAb, z.GueltigBis, herkunft, uebergangen.Count == 0 ? null : $"{string.Join(" ", uebergangen)} Es gilt der allgemeinere Preis {z.Material}."), null);
         }
         if (uebergangen.Count > 0)
@@ -84,12 +87,16 @@ public static class Einsatzpreisfindung
 
     private static Ergebnis<decimal> Betrag(Einsatzpreiszeile z, string einheit, Einsatzanfrage a)
     {
-        // Ein Stück des Artikels ist die ganze Platte oder Stange, ein Stück der Kalkulation ein Zuschnitt daraus; der laufende Meter einer Platte hat deren volle Breite.
-        if (a.Zuschnitt && (z.Einheit == "STK" || (z.Einheit == "M" && a.Form is "Platte" or "Blech")))
+        var preis = new Preis(z.Preis, z.Preismenge, z.Einheit);
+        if (GanzesStueck(z, a))
         {
-            return Ergebnis.Schlecht<decimal>("Gilt nicht für Zuschnitte.");
+            if (JeGanzesStueck(z, a) is not { } umgerechnet)
+            {
+                return Ergebnis.Schlecht<decimal>("Gilt nicht für Zuschnitte.");
+            }
+            preis = umgerechnet;
         }
-        var e = new Preis(z.Preis, z.Preismenge, z.Einheit).Je(new Menge(1m, einheit), a.Umrechnung);
+        var e = preis.Je(new Menge(1m, einheit), a.Umrechnung);
         if (!e.Ok)
         {
             return e;
@@ -97,6 +104,17 @@ public static class Einsatzpreisfindung
         var betrag = Math.Round(e.Wert, Stellen, MidpointRounding.AwayFromZero);
         return betrag > 0m ? Ergebnis.Gut(Listenregeln.Kurz(betrag)) : Ergebnis.Schlecht<decimal>("Zu klein.");
     }
+
+    /// <summary>Ein Stück des Artikels ist die ganze Platte oder Stange, ein Stück der Kalkulation ein Zuschnitt daraus; der laufende Meter einer Platte hat deren volle Breite.</summary>
+    private static bool GanzesStueck(Einsatzpreiszeile z, Einsatzanfrage a) => a.Zuschnitt && (z.Einheit == "STK" || (z.Einheit == "M" && a.Form is "Platte" or "Blech"));
+
+    /// <summary>
+    /// Preis der ganzen Platte oder Stange in einer Einheit, die auch für den Zuschnitt dasselbe bedeutet: 217,80 € je Stk sind bei 38,8926 kg je Stk 5,60 € je kg. Dafür zählen die Einheiten des Artikels,
+    /// nie die des Zuschnitts. null, wenn der Artikel weder kg noch m² kennt.
+    /// </summary>
+    private static Preis? JeGanzesStueck(Einsatzpreiszeile z, Einsatzanfrage a) => !GanzesStueck(z, a) || a.Artikeleinheiten is not { } eigene ? null
+        : Eindeutig.Select(einheit => Umrechner.Umrechnen(new Menge(z.Preismenge, z.Einheit), einheit, eigene) is { Ok: true, Wert: { Wert: > 0m } menge } ? (Preis?)new Preis(z.Preis, menge.Wert, einheit) : null)
+            .FirstOrDefault(p => p is not null);
 
     /// <summary>Genauere zuerst; der Schlüssel zum Schluss macht die Reihenfolge eindeutig.</summary>
     private static readonly Comparer<Einsatzpreiszeile> Genauer = Comparer<Einsatzpreiszeile>.Create((x, y) =>

@@ -6,6 +6,7 @@ import { MessageStrip } from '../components/MessageStrip'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { Dickenwahl } from '../components/preise/Dickenwahl'
 import { Belegvorschau, Mengenhinweis, Warentext, Zuschnitttext } from '../components/preise/Belegvorschau'
+import { Plattenvorschlag } from '../components/preise/Plattenvorschlag'
 import { Preisherkunft } from '../components/preise/Preisherkunft'
 import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
 import { legeOhneAnfrageAn, positionAus } from '../lib/angebotAnlegen'
@@ -13,6 +14,7 @@ import { ApiError, fehlertext } from '../lib/api'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
+import { einordnungText } from '../lib/einordnung'
 import { feldwert, parseNumber, zahlmeldung } from '../lib/format'
 import { getArtikelStamm, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, type ArtikelStamm, type Werkstoff } from '../lib/material'
 import { blaetterAusPreisfrage, type Planaufruf } from '../lib/planaufruf'
@@ -22,7 +24,7 @@ import { frageText } from '../lib/rueckfrage'
 import { alsFelder, dickenvorgabe, liesToleranz, TOLERANZ_HINWEIS, useToleranzen } from '../lib/toleranz'
 
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
-const LEERER_ZUSCHNITT = { werkstoff: '', sorte: '', farbe: '', laenge: '', breite: '', staerke: '', oberflaeche: '', dicke: '', teile: '', toleranz: '', kante: '' }
+const LEERER_ZUSCHNITT = { werkstoff: '', sorte: '', farbe: '', rezyklat: '', laenge: '', breite: '', staerke: '', oberflaeche: '', dicke: '', teile: '', toleranz: '', kante: '' }
 /** So lange nach der letzten Eingabe wird gefragt. */
 const PAUSE_MS = 250
 
@@ -65,7 +67,7 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
   const jeFehler = preismenge !== null && !(preismenge > 0) ? zahlmeldung(f.preismenge, 'Eine Zahl größer als 0.') : null
   const gemeinsam = { kunde: f.kunde || null, menge, einheit, stichtag: f.stichtag, preismenge }
   const zuschnitt = laenge.wert !== null && breite.wert !== null && (staerke.wert ?? dicke.wert) !== null && z.werkstoff && ![staerke, dicke, teile, toleranz].some((x) => x.falsch) && !zufein && !zugrob
-    ? { laengeMm: laenge.wert, breiteMm: breite.wert, staerkeMm: staerke.wert, ausgangsdickeMm: dicke.wert, teileJeZuschnitt: teile.wert ?? 1, werkstoff: z.werkstoff, sorte: z.sorte || null, farbe: z.farbe || null, oberflaeche: z.oberflaeche || null, ...alsFelder(wunsch), kante: z.kante || null } : null
+    ? { laengeMm: laenge.wert, breiteMm: breite.wert, staerkeMm: staerke.wert, ausgangsdickeMm: dicke.wert, teileJeZuschnitt: teile.wert ?? 1, werkstoff: z.werkstoff, sorte: z.sorte || null, farbe: z.farbe || null, oberflaeche: z.oberflaeche || null, ...alsFelder(wunsch), kante: z.kante || null, rezyklat: z.rezyklat || null } : null
   const bereit = menge > 0 && !mengenfehler && !jeFehler && Boolean(f.stichtag)
   const frage: Preisfrage | null = !bereit ? null
     : nachMass ? (zuschnitt ? { ...gemeinsam, artikel: null, index: null, zuschnitt } : null)
@@ -204,6 +206,9 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
                     <Field id="pa-kante" label="Kanten">
                       <Auswahlliste id="pa-kante" leer="keine Angabe" value={z.kante} onChange={(e) => setzeZ({ kante: e.target.value })} eintraege={Object.entries(KANTENAUSFUEHRUNG).map(([wert, text]) => ({ wert, text }))} />
                     </Field>
+                    <Field id="pa-rezyklat" label="Neuware oder Regenerat">
+                      <Auswahlliste id="pa-rezyklat" leer="wie die Platte" value={z.rezyklat} onChange={(e) => setzeZ({ rezyklat: e.target.value })} eintraege={['Neuware', 'Rezyklat'].map((wert) => ({ wert, text: einordnungText(wert) }))} />
+                    </Field>
                     {massfeld('dicke', 'Dicke der Platte', 'mm', dicke, { hint: 'leer = nächste passende Platte', fehler: zufein })}
                     {massfeld('teile', 'Teile je Zuschnitt', 'Stk', teile, { hint: 'leer = 1' })}
                     {farben.length > 1 ? null : farbfeld}
@@ -219,6 +224,7 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
               {!frage ? <p className="tw-muted">{nachMass ? 'Werkstoff, Maße und Menge angeben, der Preis erscheint von selbst.' : 'Artikel und Menge angeben, der Preis erscheint von selbst.'}</p> : null}
               {gezeigt?.fehler ? <MessageStrip tone="negative" title="Keine Auskunft.">{gezeigt.fehler}</MessageStrip> : null}
               {gezeigt?.ergebnis?.keinPreis ? <MessageStrip tone="warning" title="Kein Preis.">{gezeigt.ergebnis.keinPreis}</MessageStrip> : null}
+              {aktuell && gezeigt.ergebnis?.vorschlag ? <Plattenvorschlag v={gezeigt.ergebnis.vorschlag} onUebernehmen={() => setzeZ({ sorte: gezeigt.ergebnis?.vorschlag?.sorte ?? '', farbe: gezeigt.ergebnis?.vorschlag?.farbe ?? '' })} /> : null}
               {gezeigt?.ergebnis?.hinweise.filter((h) => h.art === 'RezyklatVorgabe').map((h) => <MessageStrip key={h.text} tone="warning" title="Vorgabe des Kunden zum Regenerat.">{h.text}</MessageStrip>)}
               {aktuell && wahl ? (
                 <Dickenwahl offen={dicke.wert === null} waehrung={p?.waehrung ?? 'EUR'} je="je Zuschnitt" onWaehlen={(d) => setzeZ({ dicke: feldwert(d), staerke: z.staerke || z.dicke })}

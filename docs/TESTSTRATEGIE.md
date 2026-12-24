@@ -616,6 +616,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Auskunft bei 200 Listen und 50.000 Zeilen: höchstens 22 Befehle und 900 gelesene Seiten, mit alter und frischer Statistik; 50 Blätter kosten höchstens das 8-fache einer Auskunft ohne Kunden im selben Lauf | `PreiseDatenbankTests` „Auskunft_bleibt…“, `PreisePflegeDatenbankTests` „Volle_Listen…“ |
 | Abfragen bleiben übersetzt, auch wenn der Host zweitausend andere kennt | `PreiseDatenbankTests` „Abfragen_bleiben…“ |
 | Zuschnitt: Platte und Zwischenstärke wählen, Gewicht vor dem Hobeln, ganze Zuschnitte, Rundungsstufe, Mindestpreis; Beispiele 1, 2, 6, 8 und 15 | `ZuschnittTests`, `PreiseDatenbankTests` „Zuschnitt_…“ |
+| Verlangte Neuware oder Regenerat, Farbe und Oberfläche werden nie übergangen; passende Platte als Vorschlag, sonst kein Preis und kein Ausgeben | `ZuschnittTests` (FsCheck), `AngebotDatenbankTests` „Verlangte_Neuware…“, `Angebotspositionen.test.tsx`, `PreisauskunftPage.test.tsx` |
 | Zuschnitt für den Beleg: Material, Endmaß, Oberfläche, Kanten; gehobelt oder pressblank wird gefragt, nie geraten; Zwischenstärke immer gehobelt | `ZuschnittTests`, `PreiseDatenbankTests`, `PreisauskunftPage.test.tsx`, `e2e/preise.spec.ts` |
 | Belegzeilen: Beispiele 10 bis 14, 180 € bei 250 € → 70 €, genau 250 €, eigener Wert, 0; feste Reihenfolge, Mindestauftragswert hängt nie an Zuschlägen | `BelegrechnungTests`, `BelegregelnEigenschaftsTests` (FsCheck) |
 | Größere Menge billiger: 33 Stk 667,92 €, 34 Stk 627,30 €; Grenze, mehrere Grenzen, Mindestauftragswert; gleich der Vollsuche; nie in Hinweis, Rechenweg oder Belegzeile | `PreisfindungTests`, `BelegrechnungTests`, FsCheck in beiden Eigenschaftstests |
@@ -633,6 +634,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Kundenpreis ohne Recht oder beim falschen Kunden: nicht in Antwort, Suche, Aufgabe, Protokoll, Löschschutz | `PreisePflegeDatenbankTests` „Ohne_Recht…“, `PreiseHostTests` (Rollen), `e2e/preise.spec.ts` „VK19 …“ |
 | Ablauf meldet eine Aufgabe, eine Folgeversion erledigt sie | `PreisePflegeDatenbankTests` „Ablaufende…“ |
 | Materialpreise (VK16): Rang, Stichtag, Einheiten kg, m, m², Stk und Rundung von Hand und mit Zufallsfällen | `EinsatzpreisfindungTests` (von Hand und FsCheck) |
+| Materialpreis je Platte, m² oder m gilt über die Einheiten des Artikels auch je kg; geht das nicht, bleibt die Warnung in KA01 stehen | `EinsatzpreisfindungTests`, `EinsatzpreiseDatenbankTests` „Preis_je_Platte…“, `Materialkarte.test.tsx` |
 | Übernahme aus KA13: Altwerte gelten bis zur Bestätigung, Vorschau weicht ab → 409, Rücknahme; alle Demokalkulationen mit Staffeln vorher und nachher gleich | `EinsatzpreiseDatenbankTests` „Uebernahme_aendert_keine…“, `e2e/materialpreise.spec.ts` |
 | Materialpreis ohne Kostenrecht: nicht in Auskunft, Listen, Suche, Aufgaben, Protokoll, Fehlern, Rechenergebnis | `EinsatzpreiseDatenbankTests` „Ohne_Kostenrecht…“, `e2e/materialpreise.spec.ts` |
 | `IPreisvereinbarung`: alle oder keine, zweiter Aufruf legt nichts an, Recht des Benutzers | `PreisePflegeDatenbankTests` „Vertrag_legt…“ |
@@ -661,6 +663,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Ausgeben gesperrt bis zur Freigabe; Vier-Augen auch für Administratoren; Preisgrenze in keiner Antwort und keinem Protokoll; Freigabe gegen gleichzeitige Änderung | `AngebotDatenbankTests` (`AngebotAbschlussDatenbankTests.cs`) |
 | Fristen in Arbeitstagen, Staffelwahl, Absage je Position, Bestellwert, Statusfolge | `AbschlussTests` |
 | Annahme mit Warnungen, doppelte Bestellung, Preisvereinbarung, Anfrage folgt dem Angebot, Vertrag `IAngebotAnnahme`, Migration mit Daten | `AngebotDatenbankTests` (`AngebotAbschlussDatenbankTests.cs`) |
+| Freigabeaufgabe nie an den, der sie anfordert; andere Bestellmenge zum Listenpreis mit Bestätigung; Bestellwert, Mindermenge und Kundensperre im Dialog | `AngebotDatenbankTests` „Wer_die_Freigabe…“, „Weniger_Zuschnitte…“, `Abschlussdialoge.test.tsx` |
 | Vertrieb → Freigeber → Vertrieb; Versand, Nachfassen, Bestellung, Preisvereinbarung; Absage und Wieder öffnen | `e2e/angebot-abschluss.spec.ts`, `Abschlussdialoge.test.tsx`; axe und Bilder über `e2e/angebot-abschluss-ansichten.ts` |
 | Weg Anfrage bis PDF, Tastatur, Konflikt, Rolle; axe und Bilder hell/dunkel, auch 1280 px | `angebot.test.ts`, `Angebotspositionen.test.tsx`, `e2e/angebot.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/angebot.visual.ts` (Ansichten in `e2e/angebot-ansichten.ts`) |
 

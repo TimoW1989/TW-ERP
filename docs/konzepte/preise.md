@@ -118,6 +118,8 @@ m². Staffelstufen klappen je Zelle auf. Die Seite pflegt die Matrix mit der Tas
 
 - **Ganze Platte:** Artikel der Platte, Preis über die Preisgruppe je kg × Gewicht aus Maß und Dichte, oder eigene Artikelzeile je Stück.
 - **Zuschnitt nach Maß:** kein Artikel, sondern Position mit Maßen auf dem Plattenartikel (Entscheidung Artikelanlage). Preis = Gewicht × kg-Preis der Dicke.
+- **Gewähltes bindet (24.12.2026):** Sorte, Farbe, Oberfläche und „Neuware oder Regenerat“ sind Vorgaben, keine Wünsche. Neuware ist nur die Sorte, die im Werkstoffstamm als Neuware
+  steht. Widersprechen sich Sorte und Vorgabe, gibt es keinen Preis, sondern den Grund und die passende Platte zum Übernehmen; Ausgeben ist gesperrt, auch mit einem Preis von Hand.
 - **Standardzuschnitt:** eigener Artikel, Artikelzeile mit Stückpreis; ohne Artikelzeile gilt die Preisgruppe.
 - **Pressblank oder andere Oberfläche:** Oberfläche als Teil des Schlüssels; fehlt die Zeile, gilt die Zeile ohne Oberfläche.
 - **Druckansicht für den Kunden** (Paket 3): das Blatt als PDF über den Belegdienst, abgelegt im `dms` am Preisblatt; das unterschriebene Original hängt daneben.

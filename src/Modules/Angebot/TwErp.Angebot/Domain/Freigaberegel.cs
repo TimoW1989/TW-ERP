@@ -138,4 +138,7 @@ public static class Freigaberegel
         }
         return [.. l.Distinct()];
     }
+
+    /// <summary>Beteiligt ist, wer das Angebot bearbeitet oder die Freigabe angefordert hat; bei Vier Augen gibt er nicht frei.</summary>
+    public static bool Mitgearbeitet(string name, IEnumerable<string> bearbeiter, string? angefordertVon) => angefordertVon == name || bearbeiter.Contains(name);
 }

@@ -36,7 +36,7 @@ public class BelegangabenTests
     [InlineData("platte-zukauf", "werkstoff:PPPPPP farbe:PPPPPP rezyklat:PPPPPP plattenoberflaeche:PPPPPP masse:PPPPPP dickentoleranz:SSSSS- flaeche:-SSSPB gewicht:-SSSPB ausgangsdicke:IIIIII")]
     [InlineData("pressplatte", "werkstoff:PPPPPP farbe:PPPPPP rezyklat:PPPPPP plattenoberflaeche:PPPPPP masse:PPPPPP dickentoleranz:SSSSS- flaeche:-SSSPB gewicht:-SSSPB ausgangsdicke:IIIIII")]
     [InlineData("extrusionsprofil", "werkstoff:--PPPP farbe:--PPPP rezyklat:--PPPP zeichnung:--BBBB laenge:--PPPS gewicht:--SSPB")]
-    [InlineData("zuschnitt", "werkstoff:PPPPPP zustand:SSSSSS farbe:PPPPPP rezyklat:PPPPPP plattenoberflaeche:PPPPPP stueckzahl:PPPPPP masse:PPPPPP dickentoleranz:SSSBB- kanten:PPPPPS flaeche:-SBBSB gewicht:-SSSPB artikelnummer:SSSPPP ausgangsdicke:IIIIII")]
+    [InlineData("zuschnitt", "werkstoff:PPPPPP zustand:SSSSSS farbe:PPPPPP rezyklat:PPPPPP plattenoberflaeche:PPPPPP stueckzahl:PPPPPP masse:PPPPPP dickentoleranz:SSSBB- kanten:PPPPPS flaeche:-SBBSB gewicht:-SSSPB artikelnummer:SS-PPP ausgangsdicke:IIIIII")]
     [InlineData("drehteil", "zeichnung:PPPPPP werkstoff:PPPPSS zustand:SBSBS- beschichtung:BBBBSS gewicht:SS--S-")]
     [InlineData("fraesteil", "zeichnung:PPPPPP werkstoff:PPPPSS zustand:SBSBS- beschichtung:BBBBSS gewicht:SS--S-")]
     [InlineData("blechteil", "zeichnung:PPPPPP werkstoff:PPPPSS zustand:SBSBS- beschichtung:BBBBSS gewicht:SS--S-")]
@@ -97,7 +97,7 @@ public class BelegangabenTests
     public void Zeilen_wie_in_den_Beispielen(string vorlage, Belegzweck zweck, params string[] zeilen) => Assert.Equal(zeilen, Muster(vorlage, zweck).Zeilen);
 
     [Theory]
-    [InlineData("zuschnitt", "PE 1000 natural · virgin grade · planed on both sides", "500 × 300 × 23 mm ± 0.3 · edges chamfered · Your part no. 88-1204", "0.15 m²/pc, total 6.00 m² · 3.21 kg/pc, total 128.34 kg · Art. no. 40000002")]
+    [InlineData("zuschnitt", "PE 1000 natural · virgin grade · planed on both sides", "500 × 300 × 23 mm ± 0.3 · edges chamfered · Your part no. 88-1204", "0.15 m²/pc, total 6.00 m² · 3.21 kg/pc, total 128.34 kg")]
     [InlineData("drehteil", "C45 (1.0503) +QT · black oxidised", "Drawing Z-2041-07, revision C · Your part no. 4711-220", "Abnahmeprüfzeugnis 3.1 · Art. no. 50000002")]
     [InlineData("blechteil", "S235JR (1.0038) · powder-coated RAL 7016, semi-gloss", "Drawing B-0772, revision C", "Art. no. 50000006")]
     public void Englische_Angebote_nennen_dieselben_Angaben_englisch(string vorlage, params string[] zeilen) => Assert.Equal(zeilen, Muster(vorlage, Belegzweck.Angebot, englisch: true).Zeilen);
@@ -194,7 +194,9 @@ public class BelegangabenTests
         var a = Muster("zuschnitt", Belegzweck.Angebot, artikel: x => x with { Nummer = "30000003", Farbe = "schwarz", Sorte = "Schwarz", Rezyklat = Rezyklatart.Rezyklat, KundenSachnummer = null },
             position: p => p with { Menge = 9.6m, Einheit = "M2", Stueckzahl = 10m, Preiseinheit = "M2", Zuschnitt = new(1200m, 800m, 20m, Dickentoleranz: new(0.5m, 0.5m), MasstoleranzMm: 2m) });
         Assert.Equal(["PE 1000 schwarz · Regenerat · beidseitig gehobelt", "1200 × 800 (± 2) × 20 mm ± 0,5 · Kanten gefast",
-            "0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg · aus Platte 30000003"], a.Zeilen);
+            "0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg"], a.Zeilen);
+        // Die Nummer unserer Platte steht erst in der Auftragsbestätigung oder wenn OMB1 sie im Angebot verlangt.
+        Assert.Contains("aus Platte", string.Join('|', Muster("zuschnitt", Belegzweck.Auftragsbestaetigung, position: p => p with { Zuschnitt = new(1200m, 800m, 20m) }).Zeilen), StringComparison.Ordinal);
         Assert.Equal("10 Stk", a.Angaben.Single(x => x.Kennung == "stueckzahl").Text);
         Assert.Contains(Muster("zuschnitt", Belegzweck.Angebot, position: p => p with { Menge = 9.6m, Einheit = "M2" }).Fehlend, f => f.Kennung == "stueckzahl" && f.Sprungziel is null);
     }

@@ -39,7 +39,7 @@ internal sealed class Benutzerverzeichnis(BenutzerDbContext db, IMandantKontext 
     {
         var nummer = mandant.Nummer;
         var personen = await db.Benutzer.AsNoTracking().Where(b => b.Aktiv && b.Mandanten.Any(m => m.MandantNummer == nummer)).OrderBy(b => b.Name).ThenBy(b => b.Id)
-            .Select(b => new { b.Id, b.Name, b.Telefon, b.Email, Rollen = b.Rollen.Where(r => r.MandantNummer == nummer).Select(r => r.Rolle!.Name).ToList() }).ToListAsync(ct);
-        return [.. personen.Select(p => new Personeninfo(p.Id, p.Name, p.Rollen) { Telefon = p.Telefon, EMail = p.Email })];
+            .Select(b => new { b.Id, b.Name, b.UserName, b.Telefon, b.Email, Rollen = b.Rollen.Where(r => r.MandantNummer == nummer).Select(r => r.Rolle!.Name).ToList() }).ToListAsync(ct);
+        return [.. personen.Select(p => new Personeninfo(p.Id, p.Name, p.Rollen) { Anmeldename = p.UserName ?? "", Telefon = p.Telefon, EMail = p.Email })];
     }
 }

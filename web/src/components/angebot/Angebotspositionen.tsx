@@ -11,6 +11,7 @@ import { TOLERANZ_HINWEIS, toleranzText } from '../../lib/toleranz'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Auswahlliste } from '../Auswahlliste'
 import { Dickenwahl } from '../preise/Dickenwahl'
+import { Plattenvorschlag } from '../preise/Plattenvorschlag'
 import { Artikelfeld, useWerkstoffe, Zuschnittfelder } from './Zuschnittfelder'
 
 const ANGABEN = ['bezeichnung', 'mengen', 'art', 'zeichnungsnummer', 'index', 'kundenSachnummer', 'text', 'lieferzeitAt', 'preisgrund', 'werkstoff', 'oberflaeche', 'gewichtKg', 'bezeichnungEn', 'artikel', 'zaehlweise', 'sorte', 'farbe', 'rezyklat', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
@@ -244,6 +245,9 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                   {gesichert?.nachkalkulation ? <tr><td /><td colSpan={9}><p className="tw-va-hinweis">{gesichert.nachkalkulation}</p></td></tr> : null}
                   {gesichert?.neuer ? (
                     <tr><td /><td colSpan={9}><p className="tw-va-hinweis">Kalkulation {gesichert.kalkulation}: {gesichert.neuer.text}.{nurLesen ? null : <> <button type="button" className="tw-link" aria-label={`Neue Preise übernehmen, ${name}`} onClick={() => onNeueKalkulation(gesichert.id)}>Übernehmen</button></>}</p></td></tr>
+                  ) : null}
+                  {gesichert?.plattenvorschlag && !nurLesen ? (
+                    <tr><td /><td colSpan={9}><Plattenvorschlag v={gesichert.plattenvorschlag} name={name} onUebernehmen={p.werkstoff ? () => setze(p.key, { sorte: gesichert.plattenvorschlag?.sorte ?? '', farbe: gesichert.plattenvorschlag?.farbe ?? '' }) : undefined} /></td></tr>
                   ) : null}
                   {gesichert?.dickenwahl && !nurLesen ? (
                     <tr><td /><td colSpan={9}><Dickenwahl {...gesichert.dickenwahl} waehrung={waehrung} je={`je ${gesichert.dickenwahl.dicken[0]?.preiseinheit === 1 ? '' : `${gesichert.dickenwahl.dicken[0]?.preiseinheit ?? ''} `}Stk`} name={name}

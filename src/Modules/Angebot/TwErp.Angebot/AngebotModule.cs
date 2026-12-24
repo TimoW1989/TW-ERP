@@ -34,7 +34,7 @@ public sealed class AngebotModule : IModule
         Schicht = Schicht.Abwicklung,
         Nutzt = ["dms", "druck", "kalkulation", "material", "partner", "preise", "vorgang"],
         Veroeffentlicht = [typeof(AngebotVersendet), typeof(AngebotAngenommen), typeof(AngebotAbgesagt), typeof(AngebotGeoeffnet)],
-        Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Freigaberueckmeldung.Vorgangstyp, Nachfassaufgabe.Vorgangstyp],
+        Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Freigabeerteilung.Vorgangstyp, Freigaberueckmeldung.Vorgangstyp, Nachfassaufgabe.Vorgangstyp],
         Automatiken = [Freigabeaufgabe.Definition, Nachfassaufgabe.Definition],
         Nummernkreise = [new(Angebotsregeln.Nummernkreis, "Angebote", Angebotsregeln.Nummernformat, Angebotsregeln.NummerVon, Angebotsregeln.NummerBis)],
         Transaktionscodes =
@@ -57,6 +57,7 @@ public sealed class AngebotModule : IModule
         services.AddScoped<Abschlussdienst>();
         services.AddScoped<IAngebotAnnahme>(sp => sp.GetRequiredService<Abschlussdienst>());
         services.AddScoped<IAufgabenquelle, Freigabeaufgabe>();
+        services.AddScoped<IAufgabenquelle, Freigabeerteilung>();
         services.AddScoped<IAufgabenquelle, Freigaberueckmeldung>();
         services.AddScoped<IAufgabenquelle, Nachfassaufgabe>();
         services.AddScoped<IObjektbezugAufloeser, Angebotsaufloeser>();

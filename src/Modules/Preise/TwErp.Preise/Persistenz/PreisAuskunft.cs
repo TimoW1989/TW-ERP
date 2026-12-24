@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Suche;
 using TwErp.Material.Contracts;
 using TwErp.Partner.Contracts;
 using TwErp.Preise.Contracts;
@@ -45,10 +46,10 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         Preisfallbasis basis;
         if (anfrage.Zuschnitt is { } mass)
         {
-            var (zuschnitt, grund) = await ZuschnittAsync(mass, anfrage.Menge, info, artikelstamm, ct);
+            var (zuschnitt, grund, vorschlag) = await ZuschnittAsync(mass, anfrage.Menge, info, artikelstamm, ct);
             if (zuschnitt is null)
             {
-                return Kein(grund!);
+                return Kein(grund!) with { Vorschlag = vorschlag };
             }
             basis = zuschnitt with { Ware = await MitToleranzAsync(zuschnitt.Ware, ct) };
         }
@@ -70,7 +71,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         {
             return Kein(ohneKunde);
         }
-        if (kunde is not null && await RezyklatAsync(basis.Artikel, kunde.Nummer, anfrage.Stichtag, artikelstamm, ct) is { } rezyklat)
+        if (kunde is not null && await RezyklatAsync(basis.Artikel, anfrage.Zuschnitt, kunde.Nummer, anfrage.Stichtag, artikelstamm, ct) is { } rezyklat)
         {
             basis = basis with { Hinweise = [rezyklat, .. basis.Hinweise] };
         }
@@ -174,11 +175,15 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
     /// <summary>
     /// Passt die Ware zur Rezyklatvorgabe des Kunden? Die Vorgabe wählt und beurteilt das Modul Partner (Leitplanke F11), hier entsteht nur der Hinweis. null, wenn nichts zu beachten ist.
     /// </summary>
-    private async Task<Preishinweis?> RezyklatAsync(Preisartikel ware, string kunde, DateOnly stichtag, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    private async Task<Preishinweis?> RezyklatAsync(Preisartikel ware, Zuschnittanfrage? zuschnitt, string kunde, DateOnly stichtag, IArtikelAuskunft artikelstamm, CancellationToken ct)
     {
         if (ware.Nummer.Length == 0)
         {
-            // Nur die Dicke der Platte ist vorgegeben: Ob sie Neuware ist, weiß niemand.
+            // Nur die Dicke der Platte ist vorgegeben: Ob sie Neuware ist, weiß nur, wer es ausdrücklich dazusagt.
+            if (Listenregeln.Leer(zuschnitt?.Rezyklat) == Zuschnittregeln.Neuware)
+            {
+                return null;
+            }
             return dienste.GetService<IKundenAuskunft>() is { } kunden && (await kunden.VorgabenAsync(new Kundenbezug(kunde, Stichtag: stichtag), ct)).FirstOrDefault(v => v.Art == Vorgabeart.Rezyklat) is { Wert: "Gesperrt" } v
                 && await WerkstoffAsync(ware.Werkstoff!, ct) is { Art: "Kunststoff" }
                     ? new(Preishinweisart.RezyklatVorgabe, $"Vorgabe {v.Herkunft}: {v.WertText}. Ob die Platte Neuware ist, steht nicht fest; vor dem Angebot klären.", true)
@@ -192,17 +197,17 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         var grund = befund is { Zulaessig: false, Vorgabe: { } vorgabe } ? $"Vorgabe {vorgabe.Herkunft}: {vorgabe.WertText}. Artikel {ware.Nummer} enthält aber Regenerat."
             : befund is { Zulaessig: true, AnteilProzent: > 0, Hinweis: { } adresse } ? $"Artikel {ware.Nummer} enthält Regenerat. {adresse}"
             : null;
-        return grund is null ? null : new(Preishinweisart.RezyklatVorgabe, $"{grund} {await NeuwareAsync(ware, artikelstamm, ct)}", true);
+        return grund is null ? null : new(Preishinweisart.RezyklatVorgabe, $"{grund} {await NeuwareAsync(ware, zuschnitt, artikelstamm, ct)}", true);
     }
 
-    private static async Task<string> NeuwareAsync(Preisartikel ware, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    private static async Task<string> NeuwareAsync(Preisartikel ware, Zuschnittanfrage? zuschnitt, IArtikelAuskunft artikelstamm, CancellationToken ct)
     {
         if (ware is not { Werkstoff: { } werkstoff, DickeMm: { } dicke })
         {
             return "Passende Neuware im Artikelstamm suchen.";
         }
         var platten = await artikelstamm.PlattenAsync(werkstoff, ct);
-        return Zuschnittregeln.Ersatz(platten.Select(AlsPlatte), dicke, ware.Oberflaeche == Zuschnittregeln.Pressblank, ware.Farbe) is { } p
+        return Zuschnittregeln.Ersatz(platten.Select(AlsPlatte), dicke, ware.Oberflaeche == Zuschnittregeln.Pressblank, ware.Farbe, zuschnitt) is { } p
             ? $"Passende Neuware: {p.Nummer} {platten.First(a => a.Nummer == p.Nummer).Bezeichnung}."
             : $"Im Artikelstamm gibt es keine Neuware aus {werkstoff} ab {Preistext.Menge(dicke, "MM")}.";
     }
@@ -222,58 +227,63 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
     /// <summary>
     /// Zuschnitt nach Maß: sucht die Platte, prüft die Stärke und rechnet kg und m² je Zuschnitt aus der Dicke der Platte. Der zweite Wert sagt, warum es nicht geht.
     /// </summary>
-    private async Task<(Preisfallbasis? Basis, string? Grund)> ZuschnittAsync(Zuschnittanfrage z, Menge menge, ArtikelInfo? info, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    private async Task<(Preisfallbasis? Basis, string? Grund, Plattenvorschlag? Vorschlag)> ZuschnittAsync(Zuschnittanfrage z, Menge menge, ArtikelInfo? info, IArtikelAuskunft artikelstamm, CancellationToken ct)
     {
         if (Zuschnittregeln.Pruefe(z, info is not null) is { Count: > 0 } fehler)
         {
-            return (null, string.Join(" ", fehler.Values));
+            return (null, string.Join(" ", fehler.Values), null);
         }
         if (menge.Einheit != "STK" || menge.Wert is < 1 or > Zuschnittregeln.StueckMax || decimal.Truncate(menge.Wert) != menge.Wert)
         {
-            return (null, "Zuschnitte werden in ganzen Stück angefragt.");
+            return (null, "Zuschnitte werden in ganzen Stück angefragt.", null);
         }
         if (info is null)
         {
-            var (gefunden, grund) = await PlatteAsync(z, artikelstamm, ct);
+            var (gefunden, grund, vorschlag) = await PlatteAsync(z, artikelstamm, ct);
             if (grund is not null)
             {
-                return (null, grund);
+                return (null, grund, vorschlag);
             }
             info = gefunden;
         }
         else if (info.Form is not ("Platte" or "Blech") || info.Ausgangsartikel is not null || info.Zeichnungsteil || info.NenndickeMm is null)
         {
-            return (null, $"Artikel {info.Nummer} ist keine Platte, aus der sich zuschneiden lässt.");
+            return (null, $"Artikel {info.Nummer} ist keine Platte, aus der sich zuschneiden lässt.", null);
+        }
+        else if (Zuschnittregeln.Widerspruch(AlsPlatte(info), info.Werkstoff, z) is { } widerspruch)
+        {
+            var mitStaerke = z with { StaerkeMm = z.StaerkeMm ?? info.NenndickeMm };
+            return (null, widerspruch, Zuschnittregeln.Erfuellt(AlsPlatte(info), z.Rezyklat) || info.Werkstoff is not { } vonWerkstoff ? null : Vorschlag(await artikelstamm.PlattenAsync(vonWerkstoff, ct), mitStaerke, info.Farbe));
         }
         var dicke = info?.NenndickeMm ?? z.AusgangsdickeMm!.Value;
         var staerke = z.StaerkeMm ?? dicke;
         var platte = info is null ? null : AlsPlatte(info);
         if (Zuschnittregeln.Verhaeltnis(staerke, dicke, platte?.Pressblank ?? false) is { } geht)
         {
-            return (null, geht);
+            return (null, geht, null);
         }
         var (oberflaeche, offen) = Zuschnittregeln.Oberflaeche(info?.Form ?? Plattenform, info?.Oberflaeche, Listenregeln.Leer(z.Oberflaeche), staerke < dicke);
         if (offen is not null)
         {
-            return (null, offen);
+            return (null, offen, null);
         }
         var werkstoff = info is null ? await WerkstoffAsync(z.Werkstoff!, ct) : null;
         if (info is null && werkstoff is null)
         {
-            return (null, $"Den Werkstoff {z.Werkstoff} gibt es nicht.");
+            return (null, $"Den Werkstoff {z.Werkstoff} gibt es nicht.", null);
         }
         var (form, dichte) = info is null ? (Plattenform, werkstoff!.DichteGcm3) : (info.Form, info.DichteGcm3);
         var rechner = dienste.GetService<IHalbzeugrechner>();
         if (rechner?.Zuschnitt(form, new(dicke, Laenge: z.LaengeMm, Breite: z.BreiteMm), dichte) is not { Fehler.Count: 0, Kg: > 0 and var kg }
             || rechner.Zuschnitt(form, new(staerke, Laenge: z.LaengeMm, Breite: z.BreiteMm), dichte) is not { Fehler.Count: 0, Kg: var fertig })
         {
-            return (null, "Das Gewicht des Zuschnitts lässt sich nicht rechnen; Maße und Dichte prüfen.");
+            return (null, "Das Gewicht des Zuschnitts lässt sich nicht rechnen; Maße und Dichte prüfen.", null);
         }
         var (zuschnitte, frei) = Zuschnittregeln.Anzahl((int)menge.Wert, z.TeileJeZuschnitt);
         var angabe = new Zuschnittangabe(info?.Nummer, dicke, staerke, dicke - staerke, zuschnitte, z.TeileJeZuschnitt, frei, kg, fertig * zuschnitte, null);
         var artikel = new Preisartikel(info?.Nummer ?? "", null, info?.Werkstoff ?? werkstoff!.Nummer, info is null ? Listenregeln.Leer(z.Sorte) : info.Sorte, form, info is null ? Listenregeln.Leer(z.Farbe) : info.Farbe,
             oberflaeche, dicke, new("STK", [new("KG", kg, 1m), new("M2", z.LaengeMm * z.BreiteMm / 1_000_000m, 1m)]), NachMass: true);
-        var ware = Zuschnittregeln.Ware(new(artikel.Werkstoff!, artikel.Sorte, artikel.Farbe, info?.Rezyklat, z.LaengeMm, z.BreiteMm, staerke, z.DickentoleranzMm, oberflaeche, Listenregeln.Leer(z.Kante), zuschnitte, 0m, fertig, ""));
+        var ware = Zuschnittregeln.Ware(new(artikel.Werkstoff!, artikel.Sorte, artikel.Farbe, info is null ? Listenregeln.Leer(z.Rezyklat) : info.Rezyklat, z.LaengeMm, z.BreiteMm, staerke, z.DickentoleranzMm, oberflaeche, Listenregeln.Leer(z.Kante), zuschnitte, 0m, fertig, ""));
         ware = Zuschnittregeln.Ware(ware with { DickentoleranzMinusMm = z.DickentoleranzMinusMm });
         var hinweise = Zuschnittregeln.Hinweise(angabe, platte, z);
         if (dienste.GetService<IToleranzvorgaben>() is { } toleranzen && await toleranzen.AusgangsdickePruefenAsync(Dickentoleranz.Aus(z.DickentoleranzMm, z.DickentoleranzMinusMm), oberflaeche, ct))
@@ -284,7 +294,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
                 hinweise = [new(Preishinweisart.AusgangsdickePruefen, $"Andere Toleranz: Ausgangsdicke prüfen. Gerechnet ist mit der üblichen Platte von {Preistext.Menge(dicke, "MM")}.", true), .. hinweise];
             }
         }
-        return (new(artikel, new Menge(zuschnitte, "STK"), angabe, hinweise, ware), null);
+        return (new(artikel, new Menge(zuschnitte, "STK"), angabe, hinweise, ware), null, null);
     }
 
     /// <summary>Die Platte, die ohne eigene Vorgabe gälte, die nächste vorhandene darüber und die vorgegebene. Wie viel Zugabe das Hobeln braucht, weiß nur der Mensch.</summary>
@@ -294,7 +304,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         {
             return [];
         }
-        var platten = (await artikelstamm.PlattenAsync(werkstoff, ct)).Where(a => Listenregeln.Leer(z.Sorte) is not { } sorte || Listenregeln.Gleich(a.Sorte, sorte)).Select(AlsPlatte).ToList();
+        var platten = (await artikelstamm.PlattenAsync(werkstoff, ct)).Where(a => Listenregeln.Leer(z.Sorte) is not { } sorte || Listenregeln.Gleich(a.Sorte, sorte)).Select(AlsPlatte).Where(p => Zuschnittregeln.Erfuellt(p, z.Rezyklat)).ToList();
         var ueblich = Zuschnittregeln.Waehle(platten, z with { AusgangsdickeMm = null, StaerkeMm = z.StaerkeMm ?? dicke, Oberflaeche = Zuschnittregeln.Gehobelt })?.DickeMm ?? dicke;
         return [.. new[] { ueblich, Zuschnittregeln.NaechsteDicke(platten, ueblich, Listenregeln.Leer(z.Farbe)) ?? ueblich, z.AusgangsdickeMm ?? ueblich }.Distinct().Order()];
     }
@@ -312,15 +322,28 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
     }
 
     /// <summary>Platte zu Werkstoff, Sorte und Farbe. Beides null: keine im Artikelstamm, aber die Dicke ist vorgegeben.</summary>
-    private static async Task<(ArtikelInfo? Platte, string? Grund)> PlatteAsync(Zuschnittanfrage z, IArtikelAuskunft artikelstamm, CancellationToken ct)
+    private async Task<(ArtikelInfo? Platte, string? Grund, Plattenvorschlag? Vorschlag)> PlatteAsync(Zuschnittanfrage z, IArtikelAuskunft artikelstamm, CancellationToken ct)
     {
         var werkstoff = z.Werkstoff!.Trim();
-        var alle = await artikelstamm.PlattenAsync(werkstoff, ct);
+        var stamm = await artikelstamm.PlattenAsync(werkstoff, ct);
         var sorte = Listenregeln.Leer(z.Sorte);
+        var verlangt = Listenregeln.Leer(z.Rezyklat);
+        // Neuware oder Regenerat ist bindend: Was dem widerspricht, kommt gar nicht erst zur Wahl.
+        IReadOnlyList<ArtikelInfo> alle = verlangt is null ? stamm : [.. stamm.Where(a => Zuschnittregeln.Erfuellt(AlsPlatte(a), verlangt))];
+        Plattenvorschlag? Anderer() => verlangt is null ? null : Vorschlag(stamm, z, Listenregeln.Leer(z.Farbe) ?? Bisher(stamm, sorte, z));
+        if (verlangt is not null && sorte is not null && !alle.Any(a => Listenregeln.Gleich(a.Sorte, sorte)))
+        {
+            var neuware = stamm.FirstOrDefault(a => Listenregeln.Gleich(a.Sorte, sorte)) is { } eine ? AlsPlatte(eine).Neuware
+                : dienste.GetService<IWerkstoffAuskunft>() is { } werkstoffe ? await werkstoffe.SorteIstNeuwareAsync(werkstoff, sorte, ct) : null;
+            if (neuware is { } ist && ist != (verlangt == Zuschnittregeln.Neuware))
+            {
+                return (null, $"Die Sorte {sorte} ist {Zuschnittregeln.Einordnung(ist)}, verlangt ist {Fachbegriffe.Anzeige(verlangt)}.", Anderer());
+            }
+        }
         var sorten = alle.Select(a => a.Sorte).OfType<string>().Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList();
         if (sorte is null && sorten.Count > 0 && (sorten.Count > 1 || alle.Any(a => a.Sorte is null)))
         {
-            return (null, $"Die Sorte angeben: {string.Join(", ", sorten)}.");
+            return (null, $"Die Sorte angeben: {string.Join(", ", sorten)}.", null);
         }
         var passend = sorte is null ? alle : [.. alle.Where(a => Listenregeln.Gleich(a.Sorte, sorte))];
         var platten = passend.Select(AlsPlatte).ToList();
@@ -328,17 +351,24 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         {
             if (Zuschnittregeln.OberflaecheOffen(platten, z))
             {
-                return (null, Zuschnittregeln.OberflaecheFrage);
+                return (null, Zuschnittregeln.OberflaecheFrage, null);
             }
             return z.AusgangsdickeMm is not null ? default
-                : (null, $"Für {Preistext.Menge(z.StaerkeMm!.Value, "MM")} gibt es im Artikelstamm keine passende Platte aus {string.Join(' ', new[] { werkstoff, sorte, Listenregeln.Leer(z.Farbe) }.OfType<string>())}. Die Dicke der Platte vorgeben, aus der der Zuschnitt entsteht.");
+                : (null, $"Für {Preistext.Menge(z.StaerkeMm!.Value, "MM")} gibt es im Artikelstamm keine passende Platte aus {string.Join(' ', new[] { werkstoff, sorte, Listenregeln.Leer(z.Farbe) }.OfType<string>())}{(verlangt is null ? "" : $" ({Fachbegriffe.Anzeige(verlangt)})")}. Die Dicke der Platte vorgeben, aus der der Zuschnitt entsteht.", Anderer());
         }
         if (Listenregeln.Leer(z.Farbe) is null && passend.Where(a => a.NenndickeMm == gewaehlt.DickeMm && AlsPlatte(a).Pressblank == gewaehlt.Pressblank).Select(a => a.Farbe ?? "ohne Farbe").Distinct().Order(StringComparer.CurrentCultureIgnoreCase).ToList() is { Count: > 1 } farben)
         {
-            return (null, $"Die Farbe angeben: {string.Join(", ", farben)}.");
+            return (null, $"Die Farbe angeben: {string.Join(", ", farben)}.", null);
         }
-        return Zuschnittregeln.OberflaecheOffen(platten, z) ? (null, Zuschnittregeln.OberflaecheFrage) : (passend.First(a => a.Nummer == gewaehlt.Nummer), null);
+        return Zuschnittregeln.OberflaecheOffen(platten, z) ? (null, Zuschnittregeln.OberflaecheFrage, null) : (passend.First(a => a.Nummer == gewaehlt.Nummer), null, null);
     }
+
+    /// <summary>Farbe der Platte, die ohne die Vorgabe „Neuware“ oder „Regenerat“ gälte.</summary>
+    private static string? Bisher(IReadOnlyList<ArtikelInfo> platten, string? sorte, Zuschnittanfrage z) =>
+        Zuschnittregeln.Waehle(platten.Where(a => sorte is null || Listenregeln.Gleich(a.Sorte, sorte)).Select(AlsPlatte), z with { Rezyklat = null })?.Farbe;
+
+    private static Plattenvorschlag? Vorschlag(IReadOnlyList<ArtikelInfo> platten, Zuschnittanfrage z, string? farbe) =>
+        Zuschnittregeln.Alternative(platten.Select(AlsPlatte), z, farbe) is { } p && platten.First(a => a.Nummer == p.Nummer) is var a ? new(a.Nummer, a.Bezeichnung, p.DickeMm, a.Sorte, a.Farbe, a.Rezyklat) : null;
 
     /// <summary>Standardzuschnitt: Material und Oberfläche erbt er von seiner Platte; mit Endstärke ist er gehobelt.</summary>
     private static Zuschnittware? Standardware(ArtikelInfo a, Menge menge) =>
@@ -348,7 +378,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
                 stueck.Wert, 0m, kg.Wert, ""))
             : null;
 
-    private static Platte AlsPlatte(ArtikelInfo a) => new(a.Nummer, a.NenndickeMm ?? 0m, a.Farbe, a.Oberflaeche == Zuschnittregeln.Pressblank, a.Rezyklat == "Neuware", a.Masse?.Laenge, a.Masse?.Breite);
+    private static Platte AlsPlatte(ArtikelInfo a) => new(a.Nummer, a.NenndickeMm ?? 0m, a.Farbe, a.Oberflaeche == Zuschnittregeln.Pressblank, a.Rezyklat == Zuschnittregeln.Neuware, a.Masse?.Laenge, a.Masse?.Breite, a.Sorte);
 
     private async Task<WerkstoffInfo?> WerkstoffAsync(string nummer, CancellationToken ct) =>
         dienste.GetService<IWerkstoffAuskunft>() is { } stamm && await stamm.LesenAsync([nummer.Trim()], ct) is [var w, ..] ? w : null;
@@ -393,7 +423,7 @@ internal static class AuskunftEndpunkte
         if (e.Zuschnitt is { } z)
         {
             zuschnitt = new(z.LaengeMm ?? 0m, z.BreiteMm ?? 0m, z.StaerkeMm, z.AusgangsdickeMm, z.TeileJeZuschnitt ?? 1, Listenregeln.Leer(z.Werkstoff), Listenregeln.Leer(z.Sorte), Listenregeln.Leer(z.Farbe),
-                Listenregeln.Leer(z.Oberflaeche), z.DickentoleranzMm, Listenregeln.Leer(z.Kante), z.DickentoleranzMinusMm);
+                Listenregeln.Leer(z.Oberflaeche), z.DickentoleranzMm, Listenregeln.Leer(z.Kante), z.DickentoleranzMinusMm, Listenregeln.Leer(z.Rezyklat));
             foreach (var (feld, text) in Zuschnittregeln.Pruefe(zuschnitt, artikel is not null))
             {
                 fehler[$"zuschnitt.{feld}"] = text;
@@ -439,6 +469,6 @@ internal static class AuskunftEndpunkte
                 { Mengenvorteile = beleg.Mengenvorteile, Saetze = beleg.Saetze };
             }
         }
-        return Results.Ok(new Auskunftsausgabe(ergebnis.Preis, ergebnis.KeinPreis, ergebnis.Hinweise, ergebnis.Rechenweg, ergebnis.Zuschnitt, beleg, ergebnis.Ware));
+        return Results.Ok(new Auskunftsausgabe(ergebnis.Preis, ergebnis.KeinPreis, ergebnis.Hinweise, ergebnis.Rechenweg, ergebnis.Zuschnitt, beleg, ergebnis.Ware, ergebnis.Vorschlag));
     }
 }

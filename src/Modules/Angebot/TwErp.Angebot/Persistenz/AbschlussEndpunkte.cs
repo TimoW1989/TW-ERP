@@ -25,6 +25,7 @@ internal static class AbschlussEndpunkte
         var g = api.MapGroup("/angebote/{id:guid}");
         g.MapPost("/nachfassen", Nachfassen).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapGet("/annahme", Vorbereiten).Berechtigung(AngebotBerechtigungen.Abschliessen);
+        g.MapPost("/annahme/pruefen", Pruefen).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapPost("/annahme", Annehmen).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapPost("/absage", Absagen).Berechtigung(AngebotBerechtigungen.Abschliessen);
         g.MapPost("/oeffnen", Oeffnen).Berechtigung(AngebotBerechtigungen.Abschliessen);
@@ -85,6 +86,11 @@ internal static class AbschlussEndpunkte
     /// <summary>Warnungen vor der Annahme, damit sie im Dialog stehen, bevor jemand bestätigt.</summary>
     private static async Task<IResult> Vorbereiten(Guid id, AngebotDbContext db, Abschlussdienst dienst, CancellationToken ct) =>
         await AngebotEndpunkte.LadeAsync(db, id, ct) is not { } a ? Antworten.NichtGefunden(Was, id) : Results.Ok(new { Warnungen = await dienst.WarnungenAsync(a, ct) });
+
+    /// <summary>Rechnet die eingegebenen Mengen, ohne etwas zu sichern.</summary>
+    private static async Task<IResult> Pruefen(Guid id, Annahmepruefung e, AngebotDbContext db, Abschlussdienst dienst, CancellationToken ct) =>
+        await AngebotEndpunkte.LadeAsync(db, id, ct) is not { } a ? Antworten.NichtGefunden(Was, id)
+            : Results.Ok(await dienst.VorschauAsync(a, [.. (e.Positionen ?? []).Where(p => p.Position is not null).Select(p => new Annahmeposition(p.Position!.Value, p.Menge))], ct));
 
     private static async Task<IResult> Annehmen(Guid id, AnnahmeEingabe e, AngebotDbContext db, Angebotsdienst dienst, Abschlussdienst abschluss, CancellationToken ct)
     {
