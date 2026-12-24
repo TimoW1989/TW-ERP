@@ -1531,7 +1531,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-va-zeilen thead :nth-child(5) { width: 64px; }
   .tw-va-zeilen thead :nth-child(6) { width: 68px; }
   .tw-va-zeilen thead :nth-child(7) { width: 80px; }
-  .tw-va-zeilen thead :nth-child(8) { width: 80px; }
+  .tw-va-zeilen thead :nth-child(8) { width: 68px; }
+  /* „1.000“ ganz zu lesen, ohne der Bezeichnung Platz zu nehmen. */
+  .tw-va-zeilen td:nth-child(8) > .tw-auswahl-zelle > .tw-auswahl-feld { padding-left: var(--space-1); padding-right: var(--space-4); }
   .tw-va-zeilen thead :nth-child(9) { width: 80px; }
   .tw-va-zeilen thead :nth-child(10) { width: 108px; }
   /* „Weniger“ und × samt Fokusrahmen passen in die Spalte; sonst schneidet der Rand der Tabelle das × an. */
