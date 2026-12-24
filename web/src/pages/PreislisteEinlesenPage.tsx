@@ -117,7 +117,7 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
               <input ref={eingabe} type="file" hidden accept=".csv,.txt,text/csv,text/plain" aria-label="CSV-Datei wählen" data-testid="ve-datei" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; void nimm(f) }} />
               <button type="button" className={`tw-btn${datei ? '' : ' tw-btn-emphasized'}`} onClick={() => eingabe.current?.click()}>{datei ? 'Andere Datei wählen' : 'CSV-Datei wählen'}</button>
               {datei ? <strong>{datei.name}</strong> : null}
-              <span className="tw-caption" role="status">{datei ? (aktuell ? `${n(v.zeilen.length)} Preise gelesen` : 'wird gelesen …') : 'oder hierher ziehen. Erste Zeile Überschriften; Pflicht sind Preis und Artikel oder Werkstoff. Staffeln je Menge in einer eigenen Zeile.'}</span>
+              <span className="tw-caption" role="status">{datei ? (aktuell ? v.zeilen.length === 1 ? 'Ein Preis gelesen' : `${n(v.zeilen.length)} Preise gelesen` : 'wird gelesen …') : 'oder hierher ziehen. Erste Zeile Überschriften; Pflicht sind Preis und Artikel oder Werkstoff. Staffeln je Menge in einer eigenen Zeile.'}</span>
             </div>
           </div>
         </Card>
@@ -175,7 +175,7 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
                     <tr key={z.dateizeilen.join()}>
                       <td className="tw-end">{z.dateizeilen.join(', ')}</td>
                       <td className="tw-cell-wrap">{z.text}</td>
-                      <td>{z.staffel.length > 0 ? <Staffeltabelle staffel={z.staffel} basis={z.basis} preismenge={z.preismenge} waehrung={waehrung} /> : '–'}{z.mindestpreis === null ? null : <span className="tw-caption tw-nowrap">mindestens {geldText(z.mindestpreis, waehrung)} je Position</span>}</td>
+                      <td>{z.staffel.length > 0 ? <Staffeltabelle staffel={z.staffel} basis={z.basis} preismenge={z.preismenge} waehrung={waehrung} /> : '–'}{z.mindestpreis === null ? null : <div className="tw-caption tw-nowrap">mindestens {geldText(z.mindestpreis, waehrung)} je Position</div>}</td>
                       <td className="tw-cell-wrap">{z.meldungen.length > 0 ? <span className="tw-msg tw-msg-error">{z.meldungen.join(' ')}</span> : '–'}</td>
                     </tr>
                   ))}

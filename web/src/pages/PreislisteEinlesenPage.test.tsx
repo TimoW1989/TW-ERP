@@ -31,7 +31,8 @@ const zeige = async (nummer?: string) => {
 
 it('Vorschau zeigt den Mindestpreis, behauptet bei unbekannter Einheit kein „je kg“ und zählt die Zeilen der Datei', async () => {
   const tabelle = await zeige()
-  expect(tabelle.getByText(/^mindestens 45,00\s€ je Position$/)).toBeTruthy()
+  // In eigener Zeile, sonst klebt es am Preis: „je Stkmindestens“.
+  expect(getComputedStyle(tabelle.getByText(/^mindestens 45,00\s€ je Position$/)).display).toBe('block')
   const unbekannt = tabelle.getByText('40000003').closest('tr')
   expect(unbekannt?.textContent).toContain('(Einheit unbekannt)')
   expect(unbekannt?.textContent).not.toMatch(/je (kg|Stk)/)
@@ -51,4 +52,10 @@ it('eine neue Version fragt nach dem Beginn und übernimmt das alte Ende nicht',
   fireEvent.change(ab, { target: { value: '2027-02-01' } })
   fireEvent.click(screen.getByRole('button', { name: /^Entwurf mit/ }))
   await waitFor(() => expect(gesendet[0]).toMatchObject({ nummer: '500003', gueltigAb: '2027-02-01', gueltigBis: null }))
+})
+
+it('ein einziger Preis steht in der Einzahl da', async () => {
+  vi.stubGlobal('fetch', vi.fn(() => json({ ...VORSCHAU, zeilen: [zeile({})], mitFehlern: 0, dateizeilenMitFehlern: 0 })))
+  await zeige()
+  expect(screen.getByText('Ein Preis gelesen')).toBeTruthy()
 })

@@ -116,6 +116,15 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Unbekannte Adresse zeigt „Seite nicht gefunden“ | `router.test.ts`, `Berechtigungen.test.tsx` |
 | Detaildialog bei 1280 × 800 ohne Überlauf | `e2e/detailkalkulation.spec.ts` |
 
+## Akzeptanzkriterien Preise, Suche, Belege (Welle 11)
+
+| Kriterium | Test |
+|---|---|
+| Genaue Nummer zuerst; Enter und Tab wählen weder Gesperrte noch reine Telefontreffer | `Partnerwahl.test.tsx`, `Kundenname.test.tsx`, `auswahlsuche.test.ts` |
+| „Preise neu holen“ ohne bisherigen Preis, kein veralteter Grund | `AngebotFundeDatenbankTests` |
+| Neue Version aus CSV: „Gültig ab“ Pflicht, abgelöste Versionen und Lücken vor der Freigabe | `PreislisteEinlesenPage.test.tsx`, `preislistenfolgen.test.ts` |
+| CSV: eine Meldung je Ursache mit den Zeilen der Datei | `PreisePflegeDatenbankTests` |
+
 ## Akzeptanzkriterien Betriebsmittel und Energie (Kern-Datenmodell Paket B2)
 
 | Kriterium | Test |

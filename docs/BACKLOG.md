@@ -328,8 +328,10 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    16. ~~**Welle 9**~~ (umgesetzt 24.12., Release v2026.12.26): KA31 mit Besäumrand, Klemmrand und Lagerplatten aus der Pressplatte; vollständige Druckansichten; Korrekturen aus den Testrunden von Vertrieb und AV.
        Offenes steht unter „Aus der Nutzung“.
    17. ~~**Welle 10**~~ (umgesetzt 24.12., Release v2026.12.28, nur Korrekturen): Verschnittplan an der Säge, Funde der Testrunde im Vertrieb. Offenes steht unter „Aus der Nutzung“.
-   18. **Welle 11:** zuerst Angebot kopieren und Folgeangebot mit den offenen Positionen; dann `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
-   19. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
+   18. ~~**Welle 11**~~ (umgesetzt 24.12., Release v2026.12.29, nur Korrekturen): Kostensicht, Sitzungen, Maße gegen Rohteil und Material, Suche, Preislisten aus CSV. Offenes steht unter „Aus der Nutzung“.
+   19. **Welle 12:** zuerst Angebot kopieren und die offenen Positionen eines Angebots in ein neues übernehmen; dann eine freie Kalkulation (ohne Anfrage) direkt ins Angebot. Danach `angebot` 4 (Komfort) mit `partner`
+       Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
+   20. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
@@ -411,10 +413,13 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Offen aus den Paketen der Welle 11 (24.12.):
+  - **Angebot kopieren, offene Positionen übernehmen** (nächster Schritt): Nach einer Teilabsage oder Teilbestellung muss der Vertrieb den Rest heute von Hand neu erfassen.
+  - **Freie Kalkulation direkt ins Angebot** (danach): Heute kommt ein kalkulierter Preis nur über eine Anfrage ins Angebot.
+  - Ändert sich am selben Tag ein schon vorhandener Listenpreis, weist das Angebot nicht darauf hin; „Preise neu holen“ nimmt ihn. Ab dem nächsten Tag steht der Hinweis da.
+  - KA21: Gesperrte Kunden stehen mit Grund in der Auswahl. Wer die Nummer trotzdem stehen lässt, legt die Anfrage mit freiem Text an („keinem Partner zugeordnet“); der Grund steht dann nicht mehr da.
 - Offen aus den Paketen der Welle 10 (24.12.):
-  - **Angebot kopieren, Folgeangebot mit den offenen Positionen** (nächster Schritt): Nach einer Teilabsage oder Teilbestellung muss der Vertrieb den Rest heute von Hand neu erfassen.
   - Verschnittpläne, die schon in einer Kalkulation stehen, bleiben unverändert. War ein Schnitt darin länger als die Säge kann, zeigt erst ein neuer Plan die richtige Schnittfolge; Rohmaß und Stückzahl gelten weiter.
-  - Kopffeld: „/n ka31“ mit Leerzeichen wird nicht erkannt, „/nKA31“ und „KA31“ schon. Der Platzhalter „/n …“ legt das Leerzeichen nahe.
 - Offen aus den Paketen der Welle 9 (24.12.):
   - **KA31:** Die Stückzahl mit und ohne Spanner steht nur bei einem einzigen Maß da, sonst nur der Hinweis. Einlagerungsaufträge und erwarteter Zugang der mitgefertigten Lagerplatten sind Konzept
     ([Verschnittplan](konzepte/verschnittplan.md) Abschnitt 8) und brauchen `lager` und `fertigung`.
@@ -559,6 +564,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Welle 11 (24.12.):
+  - Suche: Kennungen werden getrennt, wo Buchstabe und Ziffer aneinanderstoßen oder schon ein Trennzeichen steht; höchstens neun Muster je Wort, alle über den Index. Reine Wörter und reine Zahlen ohne Trennzeichen bleiben, wie sie sind.
+  - Belege: Fläche und Gewicht je Stück stehen mit zwei Stellen, wenn Angabe × Stückzahl die gedruckte Summe ergibt, sonst mit drei; je Meter bleiben es zwei. Ausgegebene Belege ändern sich nicht, ihr PDF liegt im Dokumentenspeicher.
+  - Sitzungen: Welche Konten sich geändert haben, merkt sich der Host im Speicher; das genügt bei einem Host je Installation. Nach einem Neustart wird jede Sitzung einmal geprüft.
+  - Detailkalkulation: Bei mehreren Aufspannungen oder 3+2 Achsen steht die Lage eines Elements nicht fest; dann zählt das größte Maß des Rohteils. Ohne „Rohteil L“ gibt es für die Drehlänge nur einen Hinweis ab
+    15 × Ausgangs-Ø. Bei Baugruppen genügt ein passender Zuschnitt.
 - Welle 9, Verschnittplan (24.12.): Besäumrand 15 mm je Seite, Klemmrand ohne Angabe an der Säge 150 mm. Aufgefüllt wird nur mit Lagerplatten in fertiger Dicke: gehobelt nach dem Hobeln, sonst pressblank. Sie zählen
   bei der Empfehlung zwischen den Formaten nicht mit. Haben mehrere Artikel dasselbe Format, gilt die kleinste Artikelnummer. Testdatenpakete ergänzen nur: Schon angelegte Formen und Sägen bleiben, wie sie sind.
 - Welle 9, Angebot (24.12.): Zwischen zwei angebotenen Mengen gilt der Preis der erreichten Stufe, der Listenpreis nur unter der kleinsten und über der größten. Mehr als angeboten wird je Stück nie teurer; ohne Listenpreis
@@ -928,6 +939,19 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-24 Welle 11: Release v2026.12.29, nur Korrekturen. Für Anwender:
+  - **Bitte prüfen (Administrator):** Haben Sie eigene Rollen angelegt, die Kalkulationen ansehen und frei rechnen, aber keine Kosten sehen? Zum freien Rechnen brauchen sie jetzt das Recht „Kalkulationsdetails sehen“
+    (in PFCG: „Sätze, Zuschläge, Gewinn und Kosten sehen“). Die mitgelieferten Rollen sind nicht betroffen.
+  - **Kosten bleiben verborgen:** Wer keine Kosten sehen darf, sieht Preise nur noch auf Cent gerundet und nur zu gesicherten Kalkulationen. Andere Mengen gehen weiter, vom Zehntel der kleinsten bis zum Zehnfachen der
+    größten gesicherten Menge.
+  - **Abmelden sofort:** Wird ein Benutzer deaktiviert oder bekommt er ein neues Passwort, ist er mit dem nächsten Klick abgemeldet. Alle anderen arbeiten weiter.
+  - **Kunden suchen:** Die genaue Nummer steht immer oben. Gesperrte Kunden stehen mit Grund da und lassen sich nicht mehr versehentlich mit Enter wählen. „SG118“ findet auch SG-118 und SG 118.
+  - **Angebot:** „Preise neu holen“ gibt es auch, wenn vorher kein Preis da war. Gewicht und Fläche je Stück passen jetzt zur Summe: 11,625 kg je Stück, bei 12 Stück 139,50 kg.
+  - **Preisliste aus CSV:** Bei einer neuen Version fragt das Programm, ab wann sie gilt. Vor der Freigabe steht da, welche Version abgelöst wird und ob eine Lücke entsteht. Fehler nennen die Zeile der Datei; englische
+    Überschriften und Zahlen gehen auch.
+  - **Kalkulation:** Ein Bohrer mit 55 mm in einem Teil mit 50 mm wird abgelehnt. Normaler Überlauf beim Drehen, Bohren und Fräsen bleibt erlaubt. Passt das Material nicht zum Rohteil, warnt KA01. Gesicherte
+    Kalkulationen bleiben, wie sie sind; erst wenn Sie die Zeiten einer alten Kalkulation neu übernehmen, kann die Meldung kommen.
+  - **Kleineres:** Oben geht auch „/n ka31“ mit Leerzeichen. Wer nur ansehen darf, liest im Seitenkopf „anzeigen“. Eine falsche Adresse zeigt „Seite nicht gefunden“. Preislisten brauchen im PDF keine Anschrift mehr.
 - 2026-12-24 Welle 10: Release v2026.12.28, nur Korrekturen (v2026.12.27 ist nicht als Paket erschienen: Zwei Tests hingen vom Tempo des Baurechners ab). Für Anwender:
   - **Bitte prüfen:** Verschnittpläne für Pressplatten aus v2026.12.26 konnten Schnitte enthalten, die länger sind, als die Säge kann. Rufen Sie solche Pläne in KA31 neu auf und drucken Sie das Blatt neu. Die Stückzahlen
     haben sich in unseren Beispielen nicht geändert.
