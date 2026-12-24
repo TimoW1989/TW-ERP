@@ -27,6 +27,7 @@ import {
   deleteAnfrage,
   fristText,
   getAnfrage,
+  anfrageprotokoll,
   getAnfrageAenderungen,
   getAnfragevorgaben,
   getZustaendige,
@@ -490,6 +491,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   }
 
   const mappenId = mappe?.id
+  const protokollnamen = useMemo(() => anfrageprotokoll(vorgaben), [vorgaben])
   const ladeAenderungen = useCallback((signal: AbortSignal) => getAnfrageAenderungen(mappenId ?? '', signal), [mappenId])
   const positionen = mappe?.positionen ?? []
   /** Strg+B: Feld „Zuweisen an“; ohne Auswahl zuerst die Position, in deren Zeile der Fokus steht, sonst zu den Kästchen. */
@@ -637,7 +639,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                   {kalkulieren ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void fuehreAus(() => positionsaktion(mappe.id, 'Uebernehmen', auswahl), `${auswahl.length === 1 ? 'Position' : `${auswahl.length} Positionen`} übernommen.`)}>Nehme ich</button> : null}
                   {bearbeitbar ? (
                     <div className="tw-control tw-control-select">
-                      <Auswahlliste id="an-zuweisen" aria-label="Bearbeiter zuweisen" filter value="" placeholder="Zuweisen an … Strg+B" eintraege={[...personen.filter((p) => p.kalkulation).map((p) => ({ wert: p.id, text: p.name })), { wert: 'niemand', text: 'Niemand (Zuweisung aufheben)' }]}
+                      <Auswahlliste id="an-zuweisen" wirktSofort aria-label="Bearbeiter zuweisen" filter value="" placeholder="Zuweisen an … Strg+B" eintraege={[...personen.filter((p) => p.kalkulation).map((p) => ({ wert: p.id, text: p.name })), { wert: 'niemand', text: 'Niemand (Zuweisung aufheben)' }]}
                         onChange={(e) => { if (e.target.value) void fuehreAus(() => positionsaktion(mappe.id, 'Zuweisen', auswahl, { person: e.target.value === 'niemand' ? null : e.target.value })) }} />
                     </div>
                   ) : null}
@@ -651,7 +653,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
             </Card>
           ) : null}
           {mappe && mitDokumenten && !bearbeitbar ? <Dokumentekarte objekt={anfragebezug(mappe.nummer)} titel="Unterlagen der Anfrage" nurLesen /> : null}
-          {mappe ? <Aenderungen laden={ladeAenderungen} stand={`${mappe.id}-${mappe.version}`} /> : null}
+          {mappe ? <Aenderungen laden={ladeAenderungen} stand={JSON.stringify([mappe.id, mappe.version, positionen.map((p) => [p.id, p.version])])} namen={protokollnamen} /> : null}
         </div>
         {bearbeitbar ? (
           <div className="tw-col-side">

@@ -326,6 +326,39 @@ public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<D
         }
     }
 
+    /// <summary>KA22: Der Verlauf der Anfrage zeigt, was an den Positionen geschah, ohne Kosten und nur der eigenen Mappe.</summary>
+    [DatenbankFact]
+    public async Task Aenderungen_der_Anfrage_zeigen_auch_die_Positionen()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var a = await Neu(vertrieb, "Verlauf GmbH", Zeile("VL-1"), Zeile("VL-2", null));
+        var andere = await Neu(vertrieb, "Verlauf GmbH", Zeile("VL-9"));
+        a = await Aktion(vertrieb, a, "Zuweisen", 1, new { person = (await Get(vertrieb, $"{N}/zustaendige")).AsArray().First(p => T(p, "name")!.Contains("Kalkul", StringComparison.Ordinal))!["id"]!.ToString() });
+        a = await Aktion(kalkulator, a, "Rueckfrage", 1, new { grund = "Mass", text = "Welche Passung?" });
+        a = await Aktion(vertrieb, a, "Antwort", 1, new { text = "H7" });
+        a = await Post(vertrieb, $"{N}/{T(a, "id")}/positionen/{T(Pos(a, 2), "id")}/index", new { index = "C" });
+        await Freigeben(kalkulator, await Kalkulieren(kalkulator, a, 1));
+
+        var verlauf = (await Get(vertrieb, $"{N}/{T(a, "id")}/aenderungen")).AsArray();
+        var felder = verlauf.SelectMany(z => z!["felder"]!.AsArray().Select(f => (Satz: T(z, "objektschluessel")!, Feld: T(f, "feld")!, Neu: T(f, "neu")))).ToList();
+        var (eins, zwei) = ($"{I(a, "nummer")}/1", $"{I(a, "nummer")}/2");
+        Assert.Contains((eins, "Rueckfrage", "Welche Passung?"), felder);
+        Assert.Contains((eins, "Antwort", "H7"), felder);
+        Assert.Contains(felder, f => f.Satz == eins && f.Feld == "Bearbeiter" && f.Neu is not null);
+        Assert.Contains(felder, f => f.Satz == eins && f.Feld == "Kalkulation" && f.Neu is not null);
+        Assert.Contains((eins, "Stand", "Freigegeben"), felder);
+        Assert.Contains((zwei, "Zeichnungsindex", "C"), felder);
+        Assert.Equal(["Anfrage", "Anfrageposition"], verlauf.Select(z => T(z, "objektart")!).Distinct().Order(StringComparer.Ordinal));
+        Assert.DoesNotContain(verlauf, z => T(z, "objektschluessel")!.StartsWith($"{I(andere, "nummer")}", StringComparison.Ordinal));
+        Assert.DoesNotMatch("Kosten|Satz|Euro|Schnappschuss", string.Join(" ", felder.Select(f => f.Feld)));
+        // Neueste zuerst, über Kopf und Positionen hinweg.
+        var zeiten = verlauf.Select(z => z!["zeit"]!.GetValue<DateTimeOffset>()).ToList();
+        Assert.Equal(zeiten.OrderDescending(), zeiten);
+        using var werker = db.Factory.Als(Systemrollen.Werker);
+        await Get(werker, $"{N}/{T(a, "id")}/aenderungen", HttpStatusCode.Forbidden);
+    }
+
     [DatenbankFact]
     public async Task Rechte_je_Rolle()
     {

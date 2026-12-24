@@ -111,7 +111,8 @@ public sealed record AenderungAusgabe(
     string? AutomatikBezeichnung = null);
 
 /// <summary>Filter für das Protokoll; alle Angaben optional.</summary>
-public sealed record AenderungFilter(string? Objektart = null, string? Objektschluessel = null, string? Benutzer = null, DateTimeOffset? Von = null, DateTimeOffset? Bis = null, int Anzahl = 200);
+/// <param name="Teilart">Mit <paramref name="Objektart"/> und <paramref name="Objektschluessel"/>: dazu die Teile dieser Art, deren Schlüssel mit „Schlüssel/“ beginnt (Anfrage 1000001 und Position 1000001/3).</param>
+public sealed record AenderungFilter(string? Objektart = null, string? Objektschluessel = null, string? Benutzer = null, DateTimeOffset? Von = null, DateTimeOffset? Bis = null, int Anzahl = 200, string? Teilart = null);
 
 /// <summary>Liest das Änderungsprotokoll eines Schemas (je DbContext registriert); der Kern führt sie zusammen.</summary>
 public interface IAenderungsleser
@@ -150,13 +151,21 @@ public static class Aenderungsprotokoll
         ArgumentNullException.ThrowIfNull(rechte);
         var mandant = db.MandantNummer;
         var abfrage = db.Aenderungen.AsNoTracking().Where(a => a.MandantNummer == mandant);
-        if (!string.IsNullOrEmpty(filter.Objektart))
+        if (filter is { Teilart: { Length: > 0 } teilart, Objektart: { } kopfart, Objektschluessel: { Length: > 0 } kopf })
         {
-            abfrage = abfrage.Where(a => a.Objektart == filter.Objektart);
+            var teile = kopf + "/";
+            abfrage = abfrage.Where(a => (a.Objektart == kopfart && a.Objektschluessel == kopf) || (a.Objektart == teilart && a.Objektschluessel.StartsWith(teile)));
         }
-        if (!string.IsNullOrEmpty(filter.Objektschluessel))
+        else
         {
-            abfrage = abfrage.Where(a => a.Objektschluessel == filter.Objektschluessel);
+            if (!string.IsNullOrEmpty(filter.Objektart))
+            {
+                abfrage = abfrage.Where(a => a.Objektart == filter.Objektart);
+            }
+            if (!string.IsNullOrEmpty(filter.Objektschluessel))
+            {
+                abfrage = abfrage.Where(a => a.Objektschluessel == filter.Objektschluessel);
+            }
         }
         if (!string.IsNullOrEmpty(filter.Benutzer))
         {
@@ -383,6 +392,9 @@ public static class Aenderungsprotokoll
         JsonObject o => new JsonObject(o.OrderBy(p => p.Key, StringComparer.Ordinal).Select(p => KeyValuePair.Create(p.Key, Sortiert(p.Value)))),
         JsonArray a => new JsonArray([.. a.Select(Sortiert)]),
         null => null,
+        // jsonb behält Nullen am Ende (6.50): dieselbe Zahl ist keine Änderung.
+        JsonValue v when v.GetValueKind() == JsonValueKind.Number && decimal.TryParse(v.ToJsonString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var zahl) =>
+            JsonValue.Create(zahl / 1.0000000000000000000000000000m),
         _ => knoten.DeepClone(),
     };
 

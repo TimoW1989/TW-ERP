@@ -218,9 +218,10 @@ internal static class AnfrageEndpunkte
         })];
     }
 
+    /// <summary>Verlauf der ganzen Mappe: Kopf und alle Positionen, auch entfernte. Kosten stehen in keiner von beiden.</summary>
     private static async Task<IResult> Aenderungen(Guid id, KalkulationDbContext db, IBerechtigungen rechte, CancellationToken ct) =>
         await db.Anfragen.Where(a => a.Id == id).Select(a => (int?)a.Nummer).FirstOrDefaultAsync(ct) is { } nummer
-            ? Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Anfrage", AnfrageAntworten.Nr(nummer)), rechte, ct))
+            ? Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter("Anfrage", AnfrageAntworten.Nr(nummer), Anzahl: 1000, Teilart: "Anfrageposition"), rechte, ct))
             : AnfrageAntworten.NichtGefunden(Was);
 
     private static async Task<IResult> Positionsaenderungen(Guid id, Guid position, KalkulationDbContext db, IBerechtigungen rechte, CancellationToken ct) =>
