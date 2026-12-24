@@ -48,8 +48,7 @@ public class PreisdateiTests
         var offen = Zahlenregel.Lies("1.250", null);
         Assert.Equal((null, (1250m, 1.25m), "„1.250“ ist mehrdeutig: 1.250 oder 1,25."), (offen.Wert, offen.Alternativen!.Value, offen.Fehler));
         Assert.Equal((1250m, 1.25m), (Zahlenregel.Lies("1.250", Punktbedeutung.Tausenderpunkt).Wert, Zahlenregel.Lies("1.250", Punktbedeutung.Dezimalpunkt).Wert));
-        // Mit Dezimalpunkt gewählt wäre ein Komma ein Tausendertrenner, oder eben nicht: abweisen.
-        Assert.Equal((6.8m, null, null), (Zahlenregel.Lies("6.80", Punktbedeutung.Dezimalpunkt).Wert, Zahlenregel.Lies("6,80", Punktbedeutung.Dezimalpunkt).Wert, Zahlenregel.Lies("1,250.00", Punktbedeutung.Dezimalpunkt).Wert));
+        Assert.Equal((6.8m, null), (Zahlenregel.Lies("6.80", Punktbedeutung.Dezimalpunkt).Wert, Zahlenregel.Lies("6,80", Punktbedeutung.Dezimalpunkt).Wert));
         Assert.Null(Zahlenregel.Lies("6.80", Punktbedeutung.Tausenderpunkt).Wert);
     }
 
@@ -77,8 +76,69 @@ public class PreisdateiTests
         var (_, m) = Lies("Artikel;Preis;ab Menge;Einheit\n40000001;1.250;0;kg\n40000002;;0;kg\n;5;0;kg\n40000004;5;0;Liter\n40000005;5;0;kg\n40000005;4;0;kg\n40000005;4;10;Stk\n");
         Assert.Equal([(2, Preisspalte.Preis, true), (3, Preisspalte.Preis, false), (4, Preisspalte.Artikel, false), (5, Preisspalte.Einheit, false), (7, Preisspalte.AbMenge, false), (8, Preisspalte.AbMenge, false)],
             m.Select(x => (x.Zeile, x.Spalte, x.Mehrdeutig)));
-        Assert.Contains("Zeile 6", m[4].Text, StringComparison.Ordinal);
+        Assert.Equal("Die Zeilen 6 und 7 nennen zu derselben Position je einen Preis ab Menge 0. Nur eine davon behalten.", m[4].Text);
     }
+
+    [Theory]
+    [InlineData("1,234.50", "1234.50")]
+    [InlineData("1,234,567.5", "1234567.5")]
+    [InlineData("1,234,567", "1234567")]
+    [InlineData("0.125", "0.125")]
+    [InlineData("15.20 EUR", "15.20")]
+    [InlineData("1,234", null)] // Tausenderkomma oder stehen gebliebenes Dezimalkomma
+    [InlineData("12,34.50", null)]
+    [InlineData("0,125", null)]
+    [InlineData("1.234,50", null)]
+    [InlineData("1,2345.0", null)]
+    public void Englische_Zahlen_bei_gewaehltem_Dezimalpunkt(string text, string? wert)
+    {
+        var z = Zahlenregel.Lies(text, Punktbedeutung.Dezimalpunkt);
+        Assert.Equal(wert is null ? null : decimal.Parse(wert, CultureInfo.InvariantCulture), z.Wert);
+        Assert.Equal(wert is null, z.Fehler is not null);
+        if (text == "1,234")
+        {
+            Assert.Contains("1.234 oder 1,234", z.Fehler, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public void Ohne_Wahl_sagt_eine_englische_Zahl_was_zu_waehlen_ist() =>
+        Assert.Contains("Punkt ist Dezimaltrennung", Zahlenregel.Lies("1,234.50", null).Fehler, StringComparison.Ordinal);
+
+    [Fact]
+    public void Englische_Datei_mit_Ueberschriften_und_Einheiten()
+    {
+        var (preise, meldungen) = Lies("Article;Unit;Qty from;Price;Min. price;Remark\n1;pcs;0;15.20;45.00;first\n2;pc;0;1,234.50;;\n3;ea;0;1;;\n4;kgs;0;1;;\n5;sqm;0;1;;\n6;metres;0;1;;\n", Punktbedeutung.Dezimalpunkt);
+        Assert.Empty(meldungen);
+        Assert.Equal(["STK", "STK", "STK", "KG", "M2", "M"], preise.Select(p => p.Zeile.Basis));
+        Assert.Equal((15.2m, 45m, "first", 1234.5m), (preise[0].Zeile.Staffel[0].Preis, preise[0].Zeile.Mindestpreis, preise[0].Bemerkung, preise[1].Zeile.Staffel[0].Preis));
+        Assert.Equal([Preisspalte.Werkstoff, Preisspalte.DickeVon, Preisspalte.DickeBis, Preisspalte.Preis, Preisspalte.Einheit], Preisdatei.Vorschlag(["Material grade", "Thickness from (mm)", "Thickness to (mm)", "Unit price", "UoM"]));
+    }
+
+    [Fact]
+    public void Doppelte_Zeilen_ergeben_eine_Meldung_mit_allen_Nummern()
+    {
+        var (_, m) = Lies("Artikel;Preis\n7;1\n8;1\n7;2\n7;3\n");
+        Assert.Equal((5, true, "Die Zeilen 2, 4 und 5 nennen zu derselben Position je einen Preis. Nur eine davon behalten."), (Assert.Single(m).Zeile, m[0].NenntZeilen, m[0].Text));
+    }
+
+    [Fact]
+    public void Unbekannte_Einheit_bleibt_unbekannt()
+    {
+        var (p, m) = Lies("Artikel;Preis;Einheit;ab Menge\n7;1;Liter;0\n7;0,9;Stk;10\n");
+        Assert.Contains("„Liter“ ist unbekannt", Assert.Single(m).Text, StringComparison.Ordinal);
+        Assert.Equal("", p[0].Zeile.Basis);
+    }
+
+    /// <summary>Eine offene Zahl gibt genau eine Meldung: keine über doppelte Stufen, abweichende Mengen oder fehlende Preise.</summary>
+    [Theory]
+    [InlineData("Artikel;ab Menge;Preis\n7;0;5\n7;1.250;4\n")]
+    [InlineData("Artikel;Preis je;ab Menge;Preis\n7;1;0;5\n7;1.000;10;4\n")]
+    [InlineData("Artikel;Preis je;ab Menge;Preis\n7;1.000;0;5\n7;100;10;4\n")]
+    [InlineData("Artikel;Mindestpreis;ab Menge;Preis\n7;1.250;0;5\n7;1250;10;4\n")]
+    [InlineData("Artikel;ab Menge;Preis\n7;0;1.250\n7;10;4\n")]
+    [InlineData("Werkstoff;Dicke;Preis\nPE1000;1.250;5\nPE1000;;4\n")]
+    public void Eine_mehrdeutige_Zahl_zieht_keine_weitere_Meldung_nach_sich(string datei) => Assert.True(Assert.Single(Lies(datei).Meldungen).Mehrdeutig);
 
     [Fact]
     public void Zuordnung_wird_vorgeschlagen_und_an_den_Ueberschriften_wiedererkannt()

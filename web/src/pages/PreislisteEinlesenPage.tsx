@@ -6,11 +6,11 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { Staffeltabelle } from '../components/preise/Staffeltabelle'
 import { ApiError, fehlertext } from '../lib/api'
-import { isoDate } from '../lib/datum'
+import { formatDate, isoDate } from '../lib/datum'
 import { alsBase64 } from '../lib/dokumente'
 import { mitFehlerfokus } from '../lib/fokus'
 import { formatNumber } from '../lib/format'
-import { getPreisliste, type Feldfehler } from '../lib/preise'
+import { geldText, getPreisliste, type Feldfehler } from '../lib/preise'
 import { einlesehindernis, getEinlesevorschau, liesPreislisteEin, PREISSPALTE, type Einleseauftrag, type Einlesevorschau, type Preisspalte, type Punktbedeutung } from '../lib/preispflege'
 import type { Route } from '../lib/router'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
@@ -27,7 +27,8 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
   const [spalten, setSpalten] = useState<Preisspalte[] | null>(null)
   const [punkt, setPunkt] = useState<Punktbedeutung | null>(null)
   const [auslassen, setAuslassen] = useState(false)
-  const [kopf, setKopf] = useState(() => ({ bezeichnung: nummer ? '' : `Preisliste ${new Date().getFullYear()}`, kunde: '', waehrung: '', gueltigAb: isoDate(new Date()), gueltigBis: '' }))
+  const [kopf, setKopf] = useState(() => ({ bezeichnung: nummer ? '' : `Preisliste ${new Date().getFullYear()}`, kunde: '', waehrung: '', gueltigAb: nummer ? '' : isoDate(new Date()), gueltigBis: '' }))
+  const [bisher, setBisher] = useState<{ version: number; gueltigAb: string; gueltigBis: string | null; waehrung: string } | null>(null)
   const [ziel, setZiel] = useState<string | null>(null)
   const [vorschau, setVorschau] = useState<{ zu: string; v: Einlesevorschau } | null>(null)
   const [fehler, setFehler] = useState<Feldfehler>({})
@@ -40,7 +41,7 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
     if (!nummer) return
     const ctrl = new AbortController()
     getPreisliste(nummer, undefined, ctrl.signal).then(
-      (l) => { setZiel(l.kunde ? `Kunde ${l.kunde} ${l.kundenname ?? ''}` : 'alle Kunden'); setKopf((k) => ({ ...k, bezeichnung: l.bezeichnung, gueltigBis: l.gueltigBis && l.gueltigBis >= k.gueltigAb ? l.gueltigBis : '' })) },
+      (l) => { setZiel(l.kunde ? `Kunde ${l.kunde} ${l.kundenname ?? ''}` : 'alle Kunden'); setKopf((k) => ({ ...k, bezeichnung: l.bezeichnung })); setBisher({ version: l.versionsnummer, gueltigAb: l.gueltigAb, gueltigBis: l.gueltigBis, waehrung: l.waehrung }) },
       (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Preisliste nicht geladen.', text: fehlertext(e) }) })
     return () => ctrl.abort()
   }, [nummer])
@@ -72,11 +73,12 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
   const hindernis = v ? einlesehindernis(v, auslassen) : null
   const anlegen = async () => {
     if (!v || !aktuell || hindernis || laeuft) return
+    if (!kopf.gueltigAb) { mitFehlerfokus(() => setFehler({ gueltigAb: 'Ab wann gelten die neuen Preise?' })); return }
     setLaeuft(true)
     try {
       const e = await liesPreislisteEin(auftrag())
       freigeben()
-      meldeNachWechsel(`Entwurf ${e.nummer}/${e.versionsnummer} mit ${e.zeilen === 1 ? 'einer Zeile' : `${n(e.zeilen)} Zeilen`} angelegt.`, [e.ausgelassen > 0 ? `${n(e.ausgelassen)} Zeilen mit Fehlern ausgelassen.` : '', e.hinweis ?? '', 'Er wirkt erst nach der Freigabe.'].filter(Boolean).join(' '))
+      meldeNachWechsel(`Entwurf ${e.nummer}/${e.versionsnummer} mit ${e.zeilen === 1 ? 'einer Zeile' : `${n(e.zeilen)} Zeilen`} angelegt.`, [e.ausgelassen > 0 ? e.ausgelassen === 1 ? 'Eine Zeile der Datei mit Fehler ausgelassen.' : `${n(e.ausgelassen)} Zeilen der Datei mit Fehlern ausgelassen.` : '', e.hinweis ?? '', 'Er wirkt erst nach der Freigabe.'].filter(Boolean).join(' '))
       onOpen({ page: 'preisliste', nummer: e.nummer, version: e.versionsnummer })
     } catch (e) {
       setLaeuft(false)
@@ -91,6 +93,7 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
       <input id={`ve-${name}`} className="tw-input" type={mehr.type} maxLength={mehr.max} autoComplete="off" aria-required={mehr.required || undefined} value={kopf[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`ve-${name}`, fehler[name], mehr.hint)} />
     </Field>
   )
+  const waehrung = t(kopf.waehrung) ?? bisher?.waehrung ?? 'EUR'
   // Zuerst, was Arbeit macht.
   const zeilen = v ? [...v.zeilen.filter((z) => z.meldungen.length > 0), ...v.zeilen.filter((z) => z.meldungen.length === 0)] : []
   const gut = v ? v.zeilen.length - v.mitFehlern : 0
@@ -152,8 +155,8 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
             <div className="tw-form-grid tw-vk-sammel">
               {nummer ? null : <Partnerwahl id="ve-kunde" label="Kunde" rolle="Kunde" value={kopf.kunde} onChange={(kunde) => setze({ kunde })} error={fehler.kunde} hint="leer = Standardliste für alle Kunden" />}
               {feld('bezeichnung', 'Bezeichnung', { max: 80, required: true })}
-              {feld('gueltigAb', 'Gültig ab', { type: 'date', required: true })}
-              {feld('gueltigBis', 'Gültig bis', { type: 'date', hint: 'leer = unbefristet' })}
+              {feld('gueltigAb', 'Gültig ab', { type: 'date', required: true, hint: bisher ? `Version ${bisher.version} gilt ab ${formatDate(bisher.gueltigAb)}` : undefined })}
+              {feld('gueltigBis', 'Gültig bis', { type: 'date', hint: bisher?.gueltigBis ? `leer = unbefristet; Version ${bisher.version} bis ${formatDate(bisher.gueltigBis)}` : 'leer = unbefristet' })}
               {nummer ? null : feld('waehrung', 'Währung', { max: 3, hint: 'leer = wie Kunde, sonst EUR' })}
             </div>
           </Card>
@@ -162,7 +165,7 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
           <Card title={`Vorschau: ${v.zeilen.length === 1 ? 'ein Preis' : `${n(v.zeilen.length)} Preise`}`} id="card-ve-vorschau">
             <div className="tw-form-row tw-an-auswahl">
               <span role="status">{hindernis ?? 'Bereit zum Anlegen.'}</span>
-              {v.mitFehlern > 0 ? <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={auslassen} onChange={(e) => setAuslassen(e.target.checked)} />{v.mitFehlern === 1 ? 'Zeile mit Fehler auslassen' : `${n(v.mitFehlern)} Zeilen mit Fehlern auslassen`}</label> : null}
+              {v.mitFehlern > 0 ? <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={auslassen} onChange={(e) => setAuslassen(e.target.checked)} />{v.dateizeilenMitFehlern === 1 ? 'Zeile mit Fehler auslassen' : `${n(v.dateizeilenMitFehlern)} Zeilen mit Fehlern auslassen`}</label> : null}
             </div>
             <div className="tw-tabelle-region tw-im-region">
               <table className="tw-table" aria-labelledby="card-ve-vorschau">
@@ -172,7 +175,7 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
                     <tr key={z.dateizeilen.join()}>
                       <td className="tw-end">{z.dateizeilen.join(', ')}</td>
                       <td className="tw-cell-wrap">{z.text}</td>
-                      <td>{z.staffel.length > 0 ? <Staffeltabelle staffel={z.staffel} basis={z.basis} preismenge={z.preismenge} waehrung={t(kopf.waehrung) ?? 'EUR'} /> : '–'}</td>
+                      <td>{z.staffel.length > 0 ? <Staffeltabelle staffel={z.staffel} basis={z.basis} preismenge={z.preismenge} waehrung={waehrung} /> : '–'}{z.mindestpreis === null ? null : <span className="tw-caption tw-nowrap">mindestens {geldText(z.mindestpreis, waehrung)} je Position</span>}</td>
                       <td className="tw-cell-wrap">{z.meldungen.length > 0 ? <span className="tw-msg tw-msg-error">{z.meldungen.join(' ')}</span> : '–'}</td>
                     </tr>
                   ))}

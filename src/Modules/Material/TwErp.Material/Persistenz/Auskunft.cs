@@ -44,6 +44,12 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
     {
         var abfrage = ArtikelEndpunkte.Auswaehlen(db.Artikel.AsNoTracking().Include(a => a.Einheiten).Include(a => a.Indizes),
             mitVorartikeln ? Artikelauswahl.MitVorartikeln : Artikelauswahl.Freigegeben);
+        // Die genaue Nummer schlägt alles: Ist dieser Artikel nicht wählbar, darf kein anderer an seine Stelle treten, der sie nur enthält.
+        var nummer = text?.Trim() ?? "";
+        if (nummer.Length > 0 && await db.Artikel.AnyAsync(a => a.Nummer == nummer, ct))
+        {
+            return await InfosAsync(await abfrage.Where(a => a.Nummer == nummer).ToListAsync(ct), ct);
+        }
         var werkstoffe = await db.Werkstoffe.AsNoTracking().ToListAsync(ct);
         foreach (var wort in Suchtext.Woerter(text))
         {

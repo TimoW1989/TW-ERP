@@ -65,6 +65,36 @@ public static partial class Suchtext
         return "%" + wort.Replace("\\", "\\\\", StringComparison.Ordinal).Replace("%", "\\%", StringComparison.Ordinal).Replace("_", "\\_", StringComparison.Ordinal) + "%";
     }
 
+    /// <summary>
+    /// Schreibweisen einer Kennung (Zeichnungs-, Teile-, Sachnummer) mit anderen Trennzeichen, das Wort selbst zuerst: „sg118“ und „sg-118“ werden beide zu
+    /// „sg118“, „sg-118“ und „sg.118“. Getrennt wird, wo das Wort ein Trennzeichen hat oder Buchstabe und Ziffer aneinanderstoßen. Maße bleiben, wie sie
+    /// sind; dort ist ein Punkt ein Komma. Einzelne Muster statt eines regulären Ausdrucks: Nur mit ihnen nimmt PostgreSQL den Trigramm-Index.
+    /// </summary>
+    /// <param name="wort">Aus <see cref="Woerter"/>.</param>
+    public static IReadOnlyList<string> Kennungen(string wort)
+    {
+        ArgumentNullException.ThrowIfNull(wort);
+        if (Massangabe().IsMatch(wort) || !Kennung().IsMatch(wort) || Gruppen().Matches(wort).Select(m => m.Value).ToList() is not { Count: > 1 } teile || teile.Sum(t => t.Length) < 3)
+        {
+            return [wort];
+        }
+        string[] trenner = ["", "-", "."];
+        // Bei vielen Teilen überall dasselbe Trennzeichen, sonst würden es zu viele Muster.
+        var formen = teile.Count > 3 ? trenner.Select(t => string.Join(t, teile))
+            : teile.Skip(1).Aggregate((IEnumerable<string>)[teile[0]], (bisher, teil) => bisher.SelectMany(b => trenner.Select(t => b + t + teil)));
+        return [.. formen.Prepend(wort).Distinct(StringComparer.Ordinal)];
+    }
+
+    [GeneratedRegex(@"^[\p{L}\d]+(?:[-.][\p{L}\d]+)*$")]
+    private static partial Regex Kennung();
+
+    [GeneratedRegex(@"\p{L}+|\d+")]
+    private static partial Regex Gruppen();
+
+    /// <summary>„2.5“, „10mm“, „60.3x5“, „m12x1.5“.</summary>
+    [GeneratedRegex(@"^\d+(?:\.\d+)+$|^\d+(?:\.\d+)?(?:mm|cm|m|kg)$|\dx\d")]
+    private static partial Regex Massangabe();
+
     /// <summary>Leerraum um ein Malzeichen zwischen zwei Zahlen („40 × 40“).</summary>
     [GeneratedRegex(@"(?<=\d)\s*[xX\u00D7]\s*(?=[\d\u00D8\u00F8\u2300\u2205])")]
     private static partial Regex Mass();

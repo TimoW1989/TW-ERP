@@ -85,7 +85,7 @@ internal static class FirmenEndpunkte
         var stoff = new Pruefstoff(firma, banken.Exists(b => b.Gilt(DateOnly.FromDateTime(DateTime.Now))), null);
         return Results.Ok(Enum.GetValues<Belegart>().Select(art => new PruefungAusgabe(
             art, Belegaufbau.Art(art, Belegsprache.De),
-            [.. Pruefliste.Fuer(art, stoff.Regel).Select(p => new PruefpunktAusgabe(p.Text(stoff.Regel), p.Grundlage(stoff.Regel), p.Stufe, p.Feld, p.Feld is null ? null : p.Erfuellt(stoff)))])));
+            [.. Pruefliste.Fuer(art, stoff.Regel).Select(p => new PruefpunktAusgabe(p.Text(stoff.Regel), p.Grundlage(stoff.Regel, art), p.Stufe, p.Feld, p.Feld is null ? null : p.Erfuellt(stoff)))])));
     }
 
     // ---- Bankverbindungen ----

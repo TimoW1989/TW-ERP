@@ -203,4 +203,49 @@ public sealed partial class AngebotDatenbankTests
         e["anschrift"] = "Anrufer GmbH\nBeispielweg 1\n12345 Musterstadt";
         Assert.DoesNotContain(Hinweise(await Put(vertrieb, Pfad(a), e)), h => h.Contains("unvollständig", StringComparison.Ordinal));
     }
+
+    /// <summary>
+    /// Welle 11, Fund 2: Beim Holen gab es keine Liste in CHF, danach wird eine freigegeben. 1000 × 625 × 20 mm sind 12,5 dm³ × 0,93 = 11,625 kg, je kg 7,00: 81,375 → 81,38; × 10 = 813,80.
+    /// Der alte Grund gilt dann nicht mehr, und „Preise neu holen“ wird angeboten, am selben Tag und nach einem Umweg über eine andere Menge.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Eine_spaeter_freigegebene_Liste_ersetzt_den_Grund_und_bietet_den_Preis_an()
+    {
+        using var admin = db.Client();
+        var kunde = T(await Post(admin, P, new { name = $"Beispiel Franken {Guid.NewGuid():N}", trotzdem = true }, HttpStatusCode.Created), "nummer")!;
+        await db.AusfuehrenAsync($"update {{p}}partner.partner set waehrung = 'CHF' where nummer = '{kunde}'");
+        using var vertrieb = await Vertrieb();
+        var a = await Telefon(vertrieb, kunde, Zuschnitt([10]));
+        Assert.Equal("CHF", T(a, "waehrung"));
+        var damals = T(Zeile(a), "hinweis")!;
+        Assert.Null(Zeile(a)["preis"]);
+        Assert.DoesNotContain(Liste(a, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>());
+
+        var liste = await Post(admin, "/api/preise/listen", new
+        {
+            bezeichnung = "Blatt CHF",
+            kunde,
+            waehrung = "CHF",
+            gueltigAb = Heute(),
+            zeilen = new[] { new { werkstoff = "PE1000", sorte = "REIN", form = "Platte", dickeVon = 10, dickeBis = 60, basis = "KG", staffel = new[] { new { abMenge = 0m, preis = 7.00m } } } },
+        }, HttpStatusCode.Created);
+        await Post(admin, $"/api/preise/listen/{T(liste, "id")}/freigeben", new { version = I(liste, "version") });
+
+        void Angeboten(JsonNode x)
+        {
+            Assert.Contains(Liste(x, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>() && T(h, "text")!.Contains("81,38", StringComparison.Ordinal));
+            Assert.DoesNotContain(Liste(x, "hinweise"), h => T(h, "text")!.Contains(damals, StringComparison.Ordinal));
+            Assert.Contains("inzwischen gibt es einen", T(Zeile(x), "hinweis"), StringComparison.Ordinal);
+        }
+        Angeboten(await Get(vertrieb, Pfad(a)));
+        // Menge 11 und zurück auf 10: derselbe gesicherte Stand, kein alter Fehler.
+        var e = Eingabe(a);
+        Liste(Liste(e, "positionen")[0], "mengen")[0]["menge"] = 11;
+        Assert.Equal(81.38m, D(Zeile(await Post(vertrieb, Pfad(a) + "/rechnen", e)), "preis"));
+        Angeboten(await Get(vertrieb, Pfad(a)));
+
+        a = await Post(vertrieb, Pfad(a) + "/preise", new { version = I(a, "version") });
+        Assert.Equal((81.38m, 813.80m, null), (D(Zeile(a), "preis"), Netto(a)!.Value, T(Zeile(a), "hinweis")));
+        Assert.DoesNotContain(Liste(a, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>());
+    }
 }

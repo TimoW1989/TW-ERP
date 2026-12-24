@@ -28,6 +28,12 @@ describe('routeForTcode', () => {
   it.each(['/nKA01', '/NKA01', '/nka01', '  /nKA01  ', 'KA01', 'ka01'])('%s öffnet die Kalkulation', (code) => {
     expect(routeForTcode(code)).toEqual({ page: 'kalkulation' })
   })
+  it('erkennt den Code auch mit Leerzeichen nach /n', () => {
+    for (const code of ['/n ka31', ' /N  KA31 ', '/nKA31', 'ka31']) expect(routeForTcode(code)).toEqual(routeForTcode('KA31'))
+    expect(routeForTcode('KA31')).not.toBeNull()
+    expect(routeForTcode('/n CR02 3101')).toEqual({ page: 'arbeitsplatz', nummer: '3101' })
+    expect(routeForTcode('/n xyz')).toBeNull()
+  })
   it('/n allein führt zum Launchpad', () => {
     expect(routeForTcode('/n')).toEqual({ page: 'launchpad' })
     expect(routeForTcode(' /N ')).toEqual({ page: 'launchpad' })
@@ -38,7 +44,7 @@ describe('routeForTcode', () => {
     expect(hrefFor({ page: 'kalkulation-bearbeiten', nummer: 12, version: 3 })).toBe('#/kalkulationen/12/3')
   })
 
-  it.each(['', '/nKA99', 'KA0', '/nKA01X', 'nKA01', '/n KA01'])('%s ist unbekannt', (code) => {
+  it.each(['', '/nKA99', 'KA0', '/nKA01X', 'nKA01'])('%s ist unbekannt', (code) => {
     expect(routeForTcode(code)).toBeNull()
   })
 })

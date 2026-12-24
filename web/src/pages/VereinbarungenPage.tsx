@@ -6,7 +6,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { Staffeltabelle } from '../components/preise/Staffeltabelle'
 import { Vereinbarungsdialog } from '../components/preise/Vereinbarungsdialog'
 import { useDarf } from '../lib/berechtigungen'
-import { formatDate } from '../lib/datum'
+import { formatDate, isoDate } from '../lib/datum'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { STAND, type Listenstand } from '../lib/preise'
 import { vereinbarungenUrl, type Vereinbarung } from '../lib/preispflege'
@@ -83,8 +83,8 @@ export function VereinbarungenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         </section>
       </div>
       {neu ? (
-        <Vereinbarungsdialog kunde={filter.kunde} onAbbruch={() => setNeu(false)} onFertig={(nummer, hinweise) => {
-          meldeNachWechsel(`Vereinbarung ${nummer} angelegt.`, ['Sie wirkt sofort in der Preisauskunft.', ...hinweise].join(' '))
+        <Vereinbarungsdialog kunde={filter.kunde} onAbbruch={() => setNeu(false)} onFertig={(nummer, gueltigAb, hinweise) => {
+          meldeNachWechsel(`Vereinbarung ${nummer} angelegt.`, [gueltigAb > isoDate(new Date()) ? `Sie wirkt ab ${formatDate(gueltigAb)}; bis dahin gilt der bisherige Preis.` : 'Sie wirkt sofort in der Preisauskunft.', ...hinweise].join(' '))
           onOpen({ page: 'vereinbarung', nummer })
         }} />
       ) : null}

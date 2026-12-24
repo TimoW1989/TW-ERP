@@ -84,7 +84,7 @@ public class BelegangabenTests
     [InlineData("pressplatte", Belegzweck.Angebot, "PE 1000 natur · Neuware · beidseitig gehobelt", "2000 × 1000 × 20 mm", "2,00 m²/Stk · 37,20 kg/Stk, gesamt 186,00 kg · Art.-Nr. 30000005")]
     [InlineData("extrusionsprofil", Belegzweck.Auftragsbestaetigung, "PE 1000 natur · Neuware", "Zeichnung P-118, Index C · Länge 3.000 mm · Ihre Bestellung 4500012345, Pos. 20", "0,42 kg/m, gesamt 252,00 kg · Art.-Nr. 30000004")]
     [InlineData("zuschnitt", Belegzweck.Lieferschein, "PE 1000 natur · Neuware · beidseitig gehobelt", "500 × 300 × 23 mm ± 0,3 · Kanten gefast · Ihre Sachnummer 88-1204 · Ihre Bestellung 4500012345, Pos. 20",
-        "0,15 m²/Stk, gesamt 6,00 m² · 3,21 kg/Stk, gesamt 128,34 kg · Charge 26-000398 · Art.-Nr. 40000002")]
+        "0,15 m²/Stk, gesamt 6,00 m² · 3,209 kg/Stk, gesamt 128,34 kg · Charge 26-000398 · Art.-Nr. 40000002")]
     [InlineData("drehteil", Belegzweck.Auftragsbestaetigung, "C45 (1.0503) +QT · brüniert", "Zeichnung Z-2041-07, Index C · Ihre Sachnummer 4711-220 · Ihre Bestellung 4500012345, Pos. 20", "Abnahmeprüfzeugnis 3.1 · Art.-Nr. 50000002")]
     [InlineData("blechteil", Belegzweck.Angebot, "S235JR (1.0038) · pulverbeschichtet RAL 7016, seidenglänzend", "Zeichnung B-0772, Index C", "Art.-Nr. 50000006")]
     [InlineData("spritzgussteil", Belegzweck.Angebot, "PE 1000 natur · Neuware", "Zeichnung K-1205, Index C · Ihre Sachnummer 77120-03", "Art.-Nr. 50000003")]
@@ -97,7 +97,7 @@ public class BelegangabenTests
     public void Zeilen_wie_in_den_Beispielen(string vorlage, Belegzweck zweck, params string[] zeilen) => Assert.Equal(zeilen, Muster(vorlage, zweck).Zeilen);
 
     [Theory]
-    [InlineData("zuschnitt", "PE 1000 natural · virgin grade · planed on both sides", "500 × 300 × 23 mm ± 0.3 · edges chamfered · Your part no. 88-1204", "0.15 m²/pc, total 6.00 m² · 3.21 kg/pc, total 128.34 kg")]
+    [InlineData("zuschnitt", "PE 1000 natural · virgin grade · planed on both sides", "500 × 300 × 23 mm ± 0.3 · edges chamfered · Your part no. 88-1204", "0.15 m²/pc, total 6.00 m² · 3.209 kg/pc, total 128.34 kg")]
     [InlineData("drehteil", "C45 (1.0503) +QT · black oxidised", "Drawing Z-2041-07, revision C · Your part no. 4711-220", "Abnahmeprüfzeugnis 3.1 · Art. no. 50000002")]
     [InlineData("blechteil", "S235JR (1.0038) · powder-coated RAL 7016, semi-gloss", "Drawing B-0772, revision C", "Art. no. 50000006")]
     public void Englische_Angebote_nennen_dieselben_Angaben_englisch(string vorlage, params string[] zeilen) => Assert.Equal(zeilen, Muster(vorlage, Belegzweck.Angebot, englisch: true).Zeilen);
@@ -194,7 +194,7 @@ public class BelegangabenTests
         var a = Muster("zuschnitt", Belegzweck.Angebot, artikel: x => x with { Nummer = "30000003", Farbe = "schwarz", Sorte = "Schwarz", Rezyklat = Rezyklatart.Rezyklat, KundenSachnummer = null },
             position: p => p with { Menge = 9.6m, Einheit = "M2", Stueckzahl = 10m, Preiseinheit = "M2", Zuschnitt = new(1200m, 800m, 20m, Dickentoleranz: new(0.5m, 0.5m), MasstoleranzMm: 2m) });
         Assert.Equal(["PE 1000 schwarz · Regenerat · beidseitig gehobelt", "1200 × 800 (± 2) × 20 mm ± 0,5 · Kanten gefast",
-            "0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg"], a.Zeilen);
+            "0,96 m²/Stk · 17,856 kg/Stk, gesamt 178,56 kg"], a.Zeilen);
         // Die Nummer unserer Platte steht erst in der Auftragsbestätigung oder wenn OMB1 sie im Angebot verlangt.
         Assert.Contains("aus Platte", string.Join('|', Muster("zuschnitt", Belegzweck.Auftragsbestaetigung, position: p => p with { Zuschnitt = new(1200m, 800m, 20m) }).Zeilen), StringComparison.Ordinal);
         Assert.Equal("10 Stk", a.Angaben.Single(x => x.Kennung == "stueckzahl").Text);
@@ -270,8 +270,23 @@ public class BelegangabenTests
     public void Zwischenstaerke_wiegt_mit_der_Endstaerke_und_die_Ausgangsdicke_steht_nirgends()
     {
         var a = Muster("zuschnitt", Belegzweck.Rechnung, position: p => p with { Zuschnitt = new(500m, 300m, 23m) });
-        Assert.Contains("3,21 kg/Stk, gesamt 128,34 kg", a.Zeilen[2], StringComparison.Ordinal);
+        Assert.Contains("3,209 kg/Stk, gesamt 128,34 kg", a.Zeilen[2], StringComparison.Ordinal);
         Assert.DoesNotContain(a.Zeilen, z => z.Contains("25", StringComparison.Ordinal) && !z.Contains("4500012345", StringComparison.Ordinal));
+    }
+
+    /// <summary>
+    /// 1250 × 500 × 20 mm: 0,625 m² und 12,5 dm³ × 0,93 = 11,625 kg je Stück; × 12 = 139,50 kg. Mit zwei Stellen ergäbe 11,63 × 12 = 139,56 und 0,63 × 12 = 7,56 statt 7,50 m².
+    /// Zwei Stellen bleiben, wo sie genügen: 1000 × 1000 mm sind 1,00 m² und 18,60 kg.
+    /// </summary>
+    [Theory]
+    [InlineData(1250, 500, 12, false, "0,625 m²/Stk · 11,625 kg/Stk, gesamt 139,50 kg")]
+    [InlineData(1250, 500, 12, true, "0.625 m²/pc · 11.625 kg/pc, total 139.50 kg")]
+    [InlineData(1250, 500, 1, false, "0,63 m²/Stk · 11,63 kg/Stk")]
+    [InlineData(1000, 1000, 12, false, "1,00 m²/Stk · 18,60 kg/Stk, gesamt 223,20 kg")]
+    public void Je_Stueck_mal_Anzahl_ergibt_die_gedruckte_Summe(int laenge, int breite, int anzahl, bool englisch, string zeile)
+    {
+        var a = Muster("zuschnitt", Belegzweck.Angebot, englisch, position: p => p with { Menge = anzahl, Einheit = "STK", Stueckzahl = anzahl, Preiseinheit = "STK", Zuschnitt = new(laenge, breite, 20m) });
+        Assert.Contains(zeile, a.Zeilen);
     }
 
     /// <summary>Zeile 8: 40 × 25 = 1 000 kg; 1 010 kg sind 40 Sack und 10 kg lose, nie stillschweigend 41 Sack.</summary>

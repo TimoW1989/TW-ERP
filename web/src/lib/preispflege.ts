@@ -169,12 +169,15 @@ export interface Einleseauftrag {
   gueltigAb: string | null
   gueltigBis: string | null
 }
-export interface Einlesezeile { dateizeilen: number[]; text: string; artikel: string | null; basis: Preisbasis; preismenge: number; staffel: Staffelstufe[]; mindestpreis: number | null; meldungen: string[] }
+export interface Einlesezeile { dateizeilen: number[]; text: string; artikel: string | null; /** leer = Einheit der Datei unbekannt */ basis: Preisbasis | ''; preismenge: number; staffel: Staffelstufe[]; mindestpreis: number | null; meldungen: string[] }
 export interface Einlesevorschau {
   spalten: { kopf: string; feld: Preisspalte; beispiele: string[] }[]
   gemerkt: boolean
   zeilen: Einlesezeile[]
+  /** Preise */
   mitFehlern: number
+  /** Zeilen der Datei, aus denen die Preise mit Fehlern bestehen */
+  dateizeilenMitFehlern: number
   anzahlMehrdeutig: number
   mehrdeutig: string[]
   hinweise: string[]
@@ -190,5 +193,5 @@ export function einlesehindernis(v: Einlesevorschau, fehlerAuslassen: boolean): 
   if (v.fehler) return v.fehler
   if (v.anzahlMehrdeutig > 0) return 'Erst sagen, was der Punkt in den Zahlen bedeutet.'
   if (v.zeilen.length === v.mitFehlern) return 'Keine Zeile lässt sich einlesen.'
-  return v.mitFehlern > 0 && !fehlerAuslassen ? `${v.mitFehlern === 1 ? 'Eine Zeile hat' : `${v.mitFehlern} Zeilen haben`} Fehler: in der Datei berichtigen oder auslassen.` : null
+  return v.mitFehlern > 0 && !fehlerAuslassen ? `${v.dateizeilenMitFehlern === 1 ? 'Eine Zeile hat' : `${v.dateizeilenMitFehlern} Zeilen haben`} Fehler: in der Datei berichtigen oder auslassen.` : null
 }

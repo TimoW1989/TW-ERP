@@ -38,6 +38,49 @@ const zeige = (start = '', rechte = ['partner.stamm.sehen', 'partner.stamm.anleg
   return { onWahl, feld: screen.getByRole<HTMLInputElement>('combobox', { name: 'Kunde' }) }
 }
 
+const ALLE = BESTAND.slice()
+const mitBestand = (...zeilen: unknown[]) => { BESTAND.splice(0, BESTAND.length, ...(zeilen as typeof BESTAND)) }
+
+describe('gesperrte Partner und Treffer über das Telefon', () => {
+  afterEach(() => mitBestand(...ALLE))
+  const gesperrt = { ...partner('100011', 'Demo Gesperrt'), sperren: ['Stammsatzsperre'], sperrgrund: 'Zahlungsverzug' }
+  // Der Name enthält hier die Ziffern, damit die Attrappe ihn wie der Server über das Telefon findet.
+  const telefon = { ...partner('100001', 'Demokunde 1100011'), nurVorschlag: true }
+
+  it.each(['Enter', 'Tab'])('die Nummer eines gesperrten Partners übernimmt mit %s keinen anderen', async (key) => {
+    mitBestand(gesperrt, telefon)
+    const { onWahl, feld } = zeige()
+    fireEvent.click(feld)
+    fireEvent.change(feld, { target: { value: '100011' } })
+    const zeile = await screen.findByRole('option', { name: /100011.*gesperrt: Zahlungsverzug/, hidden: true })
+    expect(zeile.getAttribute('aria-disabled')).toBe('true')
+    fireEvent.click(zeile)
+    fireEvent.keyDown(feld, { key })
+    fireEvent.blur(feld)
+    expect(onWahl).not.toHaveBeenCalled()
+    expect((await screen.findByRole('alert')).textContent).toBe('100011 Demo Gesperrt ist gesperrt: Zahlungsverzug.')
+    expect(screen.queryByRole('button', { name: /anlegen/ })).toBeNull()
+  })
+
+  it.each([['Enter', false], ['Tab', false], ['Enter', true], ['Tab', true]])('ein Treffer nur über das Telefon bleibt Vorschlag (%s, vor der Antwort: %s); ↓ wählt ihn', async (key, frueh) => {
+    mitBestand(telefon)
+    const { onWahl, feld } = zeige()
+    fireEvent.click(feld)
+    fireEvent.change(feld, { target: { value: '100011' } })
+    if (!frueh) await screen.findByRole('option', { name: /100001/, hidden: true })
+    fireEvent.keyDown(feld, { key })
+    fireEvent.blur(feld)
+    await screen.findByText('Noch kein Partner gewählt.')
+    expect(onWahl).not.toHaveBeenCalled()
+    fireEvent.click(feld)
+    fireEvent.change(feld, { target: { value: '1100011' } })
+    await screen.findByRole('option', { name: /100001/, hidden: true })
+    fireEvent.keyDown(feld, { key: 'ArrowDown' })
+    fireEvent.keyDown(feld, { key: 'Enter' })
+    expect(onWahl).toHaveBeenLastCalledWith('100001')
+  })
+})
+
 describe('Partnerwahl', () => {
   it('sucht am Server mit der Rolle und liefert die Nummer', async () => {
     const { onWahl, feld } = zeige()

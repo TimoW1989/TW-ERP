@@ -43,7 +43,7 @@ public sealed class KonditionenTests
     {
         var b = Musterbeleg.Erzeugen(Musterumfang.Kurz, Belegsprache.De, null, null) with { Bezug = [new("Ihre Anfrage", "ANF-2027-00123 vom 12.01.2027")] };
         var text = string.Join('\n', PdfTests.Seiten(Erzeugen(b).Pdf!));
-        Assert.All(["ANF-2027-00123 vom 12.01.2027", "Zeichnung Z-1001, Index B · Ihre Sachnummer 88-1001", "0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg", "Lieferzeit"], t => Assert.Contains(t, text, StringComparison.Ordinal));
+        Assert.All(["ANF-2027-00123 vom 12.01.2027", "Zeichnung Z-1001, Index B · Ihre Sachnummer 88-1001", "0,96 m²/Stk · 17,856 kg/Stk, gesamt 178,56 kg", "Lieferzeit"], t => Assert.Contains(t, text, StringComparison.Ordinal));
     }
 
     [Fact]

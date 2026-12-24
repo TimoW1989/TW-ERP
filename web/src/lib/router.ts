@@ -444,14 +444,14 @@ export function hrefFor(route: Route): string {
 }
 
 /**
- * Eingabe im Transaktionscode-Feld auswerten: "/nKA01" oder "KA01" öffnet die Anwendung,
+ * Eingabe im Transaktionscode-Feld auswerten: "/nKA01", "/n ka01" oder "KA01" öffnet die Anwendung,
  * "/n" allein führt zum Launchpad, "/nCR02 3101" öffnet Arbeitsplatz 3101. Unbekannte Codes liefern null.
  */
 export function routeForTcode(input: string): Route | null {
   const s = input.trim()
   const oben = s.toUpperCase()
   if (oben === '/N') return { page: 'launchpad' }
-  const ohnePraefix = oben.startsWith('/N') ? s.slice(2) : s
+  const ohnePraefix = oben.startsWith('/N') ? s.slice(2).trimStart() : s
   const mitNummer = /^CR02\s+(\S+)$/i.exec(ohnePraefix)
   if (mitNummer?.[1]) return { page: 'arbeitsplatz', nummer: mitNummer[1] }
   const kalk = /^KA02\s+(\d+)(?:\/(\d+))?$/i.exec(ohnePraefix)

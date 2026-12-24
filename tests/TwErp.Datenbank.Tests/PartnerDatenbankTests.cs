@@ -236,6 +236,35 @@ public sealed class PartnerDatenbankTests(DatenbankFixture db) : IClassFixture<D
     }
 
     [DatenbankFact]
+    public async Task Genaue_Nummer_schlaegt_alles_und_Telefon_bleibt_Vorschlag_gesperrte_mit_Grund()
+    {
+        using var admin = db.Client();
+        using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
+        var gesperrt = await Neu(admin, new { name = "Zz Gesperrte Suche", ort = "00009 Zielort" });
+        var nummer = S(gesperrt, "nummer");
+        // Kommt nach dem Namen zuerst, passt aber nur über das Telefon; der dritte trägt die Nummer im Namen.
+        var telefon = await Neu(admin, new { name = "Aa Anschluss", telefon = $"+49 000 {nummer}-0" });
+        var name = await Neu(admin, new { name = $"Mm Werk {nummer}" });
+        await Post(admin, $"{P}/{Id(gesperrt)}/sperren", new { art = "Stammsatzsperre", sperrgrund = "Zahlungsverzug" });
+
+        async Task<List<JsonElement>> Zeilen(HttpClient c, string suche) => [.. (await Get(c, $"{P}?gesperrte=true&groesse=20&rolle=Kunde&suche={suche}")).Zeilen()];
+        var zeilen = await Zeilen(admin, nummer);
+        Assert.Equal([nummer, S(name, "nummer"), S(telefon, "nummer")], zeilen.Select(z => S(z, "nummer")));
+        Assert.Equal([false, false, true], zeilen.Select(z => z.GetProperty("nurVorschlag").GetBoolean()));
+        Assert.Equal("Zahlungsverzug", S(zeilen[0], "sperrgrund"));
+        // Der Grund ist ein Feldrecht; dass gesperrt ist, sieht jeder.
+        var ohneRecht = (await Zeilen(av, nummer))[0];
+        Assert.False(ohneRecht.TryGetProperty("sperrgrund", out _));
+        Assert.Equal("Stammsatzsperre", ohneRecht.GetProperty("sperren")[0].GetString());
+
+        // Nummernanfang vor Name vor Ort.
+        var ort = await Neu(admin, new { name = "Aa Woanders", ort = "00009 Qqstadt" });
+        var imNamen = await Neu(admin, new { name = "Zz Qqstadt Werke" });
+        Assert.Equal([S(imNamen, "nummer"), S(ort, "nummer")], (await Zeilen(admin, "qqstadt")).Select(z => S(z, "nummer")));
+        Assert.StartsWith(nummer[..5], S((await Zeilen(admin, nummer[..5]))[0], "nummer"), StringComparison.Ordinal);
+    }
+
+    [DatenbankFact]
     public async Task Rechte_und_Feldrechte_je_Rolle()
     {
         using var admin = db.Client();

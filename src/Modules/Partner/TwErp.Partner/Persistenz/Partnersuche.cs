@@ -2,6 +2,7 @@ using System.Linq.Expressions;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Suche;
+using TwErp.Partner.Contracts;
 using TwErp.Partner.Domain;
 
 namespace TwErp.Partner.Persistenz;
@@ -22,6 +23,43 @@ internal static class Partnersuche
         }
         return abfrage;
     }
+
+    /// <summary>
+    /// Reihenfolge der Treffer: die genaue Nummer schlägt alles, dann Nummernanfang, Name, Ort (samt PLZ), zuletzt Kontakte und Kennungen; darin
+    /// gesperrte Stammsätze hinter den übrigen. Wer eine Nummer tippt, bekommt nie einen anderen Partner, dessen Telefonnummer sie enthält.
+    /// </summary>
+    public static Func<IQueryable<PartnerEintrag>, IOrderedQueryable<PartnerEintrag>>? NachTreffer(PartnerDbContext db, string? eingabe)
+    {
+        var worte = Suchtext.Woerter(eingabe);
+        if (worte.Count == 0)
+        {
+            return null;
+        }
+        var nummer = eingabe!.Trim();
+        var anfang = Suchtext.Muster(nummer)[1..];
+        Expression<Func<PartnerEintrag, bool>> name = p => false;
+        Expression<Func<PartnerEintrag, bool>> kontakt = p => false;
+        foreach (var wort in worte.Where(w => !Namensform.NurRechtsform(w)))
+        {
+            name = name.Oder(Suchfilter.Passt<PartnerEintrag>(wort, p => p.Name, p => p.Name2, p => p.Kurzname));
+            if (Namensform.Schluessel(wort) is { Length: > 0 } schluessel)
+            {
+                name = name.Oder(p => p.Namensschluessel.Contains(schluessel));
+            }
+            var gefaltet = Namensform.Falten(wort);
+            kontakt = kontakt.Oder(p => !p.Suche.Contains(wort) && !p.Suche.Contains(gefaltet));
+        }
+        var gesperrt = PartnerAuskunft.WirksameSperren(db).Where(s => s.Art == nameof(Sperrart.Stammsatzsperre));
+        return q => q.OrderByDescending(p => p.Nummer == nummer).ThenByDescending(p => EF.Functions.ILike(p.Nummer, anfang, "\\")).ThenBy(kontakt).ThenByDescending(name)
+            .ThenBy(p => gesperrt.Any(s => s.PartnerId == p.Id)).ThenBy(p => p.Name).ThenBy(p => p.Nummer);
+    }
+
+    /// <summary>
+    /// Passt eine getippte Ziffernfolge nur zu Telefon oder Buchungsnummer, ist der Partner ein Vorschlag: Er steht in der Liste, gilt aber nie ungesehen
+    /// (Enter, Tab).
+    /// </summary>
+    public static bool NurVorschlag(PartnerEintrag p, string? eingabe) =>
+        Suchtext.Woerter(eingabe).Any(w => Kontaktform.IstTelefon(w) && !p.Suche.Contains(w, StringComparison.Ordinal));
 
     private static Expression<Func<PartnerEintrag, bool>> Passt(PartnerDbContext db, string wort, bool kontakte, bool konditionen)
     {

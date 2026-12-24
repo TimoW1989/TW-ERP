@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mitRechten } from '../../testdaten/ich'
 import { Kundenname } from './Kundenname'
 
-const partner = (nummer: string, kurzname: string) => ({ nummer, name: `${kurzname} GmbH`, kurzname, plz: '00001', ort: 'Musterstadt' })
+const partner = (nummer: string, kurzname: string) => ({ nummer, name: `${kurzname} GmbH`, kurzname, plz: '00001', ort: 'Musterstadt', sperren: [] as string[] })
 const BEKANNT = ['Demokunde 10001', 'Probe Altkunde']
 let antwortet = true
 
@@ -33,6 +33,22 @@ const zeige = (rechte: string[], bekannt?: readonly string[]) => {
 }
 
 describe('Kundenname', () => {
+  it('die genaue Nummer meint den Partner; ein gesperrter steht mit Grund da und ist nicht wählbar', async () => {
+    const zeilen = [{ ...partner('100011', 'Demo Gesperrt'), sperren: ['Stammsatzsperre'], sperrgrund: 'Zahlungsverzug' }, partner('100002', 'Demokunde 10002')]
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ zeilen, treffer: 2, gesamt: 2, seite: 1, groesse: 20 })))))
+    const onWert = zeige(['partner.stamm.sehen'])
+    const feld = screen.getByRole<HTMLInputElement>('combobox')
+    fireEvent.click(feld)
+    fireEvent.change(feld, { target: { value: '100011' } })
+    const zeile = await screen.findByRole('option', { name: /100011 gesperrt: Zahlungsverzug/, hidden: true })
+    fireEvent.click(zeile)
+    fireEvent.keyDown(feld, { key: 'Enter' })
+    expect(onWert).toHaveBeenLastCalledWith('100011', null)
+    fireEvent.change(feld, { target: { value: '100002' } })
+    fireEvent.keyDown(feld, { key: 'Enter' })
+    await waitFor(() => expect(onWert).toHaveBeenLastCalledWith('Demokunde 10002', '100002'))
+  })
+
   it('schlägt Kurznamen vor; jeder Name steht einmal, auch wenn Stamm und Seite ihn kennen', async () => {
     const onWert = zeige(['partner.stamm.sehen'], BEKANNT)
     const feld = screen.getByRole<HTMLInputElement>('combobox')

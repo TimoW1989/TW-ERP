@@ -28,6 +28,12 @@ public static partial class Zahlenregel
     [GeneratedRegex(@"^-?\d+(?:\.\d+)?$", RegexOptions.CultureInvariant)]
     private static partial Regex MitPunkt();
 
+    [GeneratedRegex(@"^-?[1-9]\d{0,2}(?:,\d{3})+(?:\.\d+)?$", RegexOptions.CultureInvariant)]
+    private static partial Regex Englisch();
+
+    [GeneratedRegex(@"^-?[1-9]\d{0,2},\d{3}$", RegexOptions.CultureInvariant)]
+    private static partial Regex EinKomma();
+
     [GeneratedRegex(@"\s*(?:€|EUR)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Waehrungszeichen();
 
@@ -37,7 +43,12 @@ public static partial class Zahlenregel
         var s = Waehrungszeichen().Replace(text.Trim(), "");
         if (punkt == Punktbedeutung.Dezimalpunkt)
         {
-            return MitPunkt().IsMatch(s) ? Als(s, text)
+            // Die Wahl gilt dem Punkt. Ein einzelnes Komma vor drei Stellen kann trotzdem ein Dezimalkomma sein, das jemand stehen ließ.
+            if (EinKomma().IsMatch(s))
+            {
+                return new(null, $"„{text}“ ist mehrdeutig: {Preistext.Zahl(Als(s.Replace(",", "", StringComparison.Ordinal), text).Wert!.Value)} oder {Preistext.Zahl(Als(s.Replace(',', '.'), text).Wert!.Value)}. In der Datei ohne Komma schreiben.");
+            }
+            return MitPunkt().IsMatch(s) ? Als(s, text) : Englisch().IsMatch(s) ? Als(s.Replace(",", "", StringComparison.Ordinal), text)
                 : new(null, s.Contains(',', StringComparison.Ordinal) ? $"„{text}“ enthält ein Komma, für die Datei ist aber der Punkt als Dezimaltrennung gewählt." : $"„{text}“ ist keine Zahl.");
         }
         if (punkt is null && Doppeldeutig().IsMatch(s))
@@ -49,7 +60,7 @@ public static partial class Zahlenregel
         {
             return Als(Ohne(s).Replace(',', '.'), text);
         }
-        return new(null, MitPunkt().IsMatch(s) ? $"„{text}“ hat einen Dezimalpunkt. Ist das in der ganzen Datei so, oben „Punkt ist Dezimaltrennung“ wählen." : $"„{text}“ ist keine Zahl.");
+        return new(null, MitPunkt().IsMatch(s) || (Englisch().IsMatch(s) && s.Contains('.', StringComparison.Ordinal)) ? $"„{text}“ hat einen Dezimalpunkt. Ist das in der ganzen Datei so, oben „Punkt ist Dezimaltrennung“ wählen." : $"„{text}“ ist keine Zahl.");
     }
 
     private static string Ohne(string s) => string.Concat(s.Where(z => z != '.' && !char.IsWhiteSpace(z)));

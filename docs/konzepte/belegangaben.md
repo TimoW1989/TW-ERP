@@ -329,13 +329,13 @@ Zuschnitt nach Maß (Angebot)
 10  Zuschnitt PE 1000 schwarz (Rezyklat)                       10 Stk     9,60 m²
     PE 1000 schwarz · Rezyklat · beidseitig gehobelt
     1200 × 800 × 20 mm ± 0,5 · Kanten sägerau
-    0,96 m²/Stk · 17,86 kg/Stk, gesamt 178,56 kg
+    0,96 m²/Stk · 17,856 kg/Stk, gesamt 178,56 kg
 
 Standardzuschnitt mit Zwischenstärke (Lieferschein)
 20  Zuschnitt PE 1000 natur REIN 23 × 500 × 300                          40 Stk
     PE 1000 natur · Neuware · beidseitig gehobelt
     500 × 300 × 23 mm ± 0,3 · Kanten gefast · Ihre Sachnummer 88-1204
-    3,21 kg/Stk, gesamt 128,34 kg · Charge 26-000398 · Art.-Nr. 40000002
+    3,209 kg/Stk, gesamt 128,34 kg · Charge 26-000398 · Art.-Nr. 40000002
 
 Drehteil (Auftragsbestätigung)
 10  Achse Ø 38 × 120                                                    200 Stk
@@ -405,7 +405,7 @@ dem Rechenweg im Kommentar.
 | Nr | Regel | Beispiel von Hand | Ergebnis |
 |---|---|---|---|
 | 1 | Fläche je Stück = Länge × Breite; Menge in m² = Stückzahl × Fläche | 1,2 × 0,8 = 0,96; × 10 | 9,60 m² |
-| 2 | Gewicht je Zuschnitt = Länge × Breite × **Endstärke** × Dichte | 120 × 80 × 2 cm = 19.200 cm³ × 0,93 | 17,856 kg, gedruckt 17,86 |
+| 2 | Gewicht je Zuschnitt = Länge × Breite × **Endstärke** × Dichte | 120 × 80 × 2 cm = 19.200 cm³ × 0,93 | 17,856 kg, gedruckt 17,856: zwei Stellen, wenn Angabe × Stückzahl die gedruckte Summe ergibt, sonst drei |
 | 3 | Gesamtgewicht = Stückzahl × ungerundetes Stückgewicht | 10 × 17,856 (nicht 10 × 17,86) | 178,56 kg |
 | 4 | Zwischenstärke: Gewicht mit der Endstärke 23 mm, nicht mit der Ausgangsdicke 25 mm | 50 × 30 × 2,3 = 3.450 cm³ × 0,93 = 3,2085; × 40 | 128,34 kg (mit 25 mm wären es 139,50) |
 | 5 | Platte: Gewicht aus Format, Nenndicke und Dichte | 200 × 100 × 2 = 40.000 cm³ × 0,93 | 37,20 kg |
