@@ -48,6 +48,52 @@ describe('Menge (VK33)', () => {
   })
 })
 
+describe('Kunde schneller getippt als gefunden (VK33)', () => {
+  const zeige = (ms: number) => {
+    const kunden: (string | null)[] = []
+    const kunde = { nummer: '100001', kurzname: 'Demokunde', name: 'Demokunde GmbH', plz: null, ort: null, land: 'DE', rollen: [] }
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (url.endsWith('/auskunft')) {
+        const k = (JSON.parse(init?.body as string) as { kunde: string | null }).kunde
+        kunden.push(k)
+        return json({ ...ERGEBNIS, zuschnitt: null, ware: null, beleg: null, preis: { ...ERGEBNIS.preis, betrag: k ? 60.45 : 63.24 } })
+      }
+      if (url.includes('/artikel?')) return json({ zeilen: [{ nummer: '30000001', bezeichnung: 'Platte', form: 'Platte', verkaufseinheit: 'STK', lagereinheit: 'STK', basiseinheit: 'STK', einheiten: [], indizes: [] }], treffer: 1 })
+      if (url.startsWith('/api/partner')) { await new Promise((r) => { setTimeout(r, ms) }); const zeilen = url.includes('100001') ? [kunde] : []; return json({ zeilen, treffer: zeilen.length, gesamt: 1, seite: 1, groesse: 20 }) }
+      return json(url.includes('/stamm') ? { formen: [], einheiten: { feste: [{ kennung: 'STK', anzeige: 'Stk', nachkommastellen: 0 }], eigene: [] } } : [])
+    }))
+    render(mitRechten(['preise.liste.sehen', 'partner.stamm.sehen'], <PreisauskunftPage onOpen={() => undefined} />))
+    const tippe = (text: string) => {
+      const feld = screen.getByRole('combobox', { name: /^Kunde/ })
+      fireEvent.focus(feld)
+      fireEvent.change(feld, { target: { value: text } })
+      fireEvent.keyDown(feld, { key: 'Tab' })
+      fireEvent.blur(feld)
+    }
+    return { kunden, tippe }
+  }
+
+  it.each([50, 1000])('Antwort nach %i ms: bis der Kunde feststeht kein Preis, dann seiner', async (ms) => {
+    const { kunden, tippe } = zeige(ms)
+    fireEvent.change(screen.getByRole('combobox', { name: /^Artikel/ }), { target: { value: '30000001' } })
+    expect(await screen.findByText(/63,24/)).toBeTruthy()
+    tippe('100001')
+    expect(screen.queryByText(/63,24/)).toBeNull()
+    expect(screen.getByText('Kunde wird gesucht …')).toBeTruthy()
+    expect(await screen.findByText(/60,45/, undefined, { timeout: 3000 })).toBeTruthy()
+    expect(kunden).toEqual([null, '100001'])
+    expect(screen.queryByText('Standardpreis ohne Kunde.')).toBeNull()
+  })
+
+  it('bleibt er unbekannt, steht am Preis deutlich „Standardpreis ohne Kunde“', async () => {
+    const { tippe } = zeige(50)
+    fireEvent.change(screen.getByRole('combobox', { name: /^Artikel/ }), { target: { value: '30000001' } })
+    tippe('Unbekannt')
+    expect(await screen.findByText('Standardpreis ohne Kunde.')).toBeTruthy()
+    expect(await screen.findByText(/63,24/)).toBeTruthy()
+  })
+})
+
 describe('Zuschnitt nach Maß (VK33)', () => {
   it('zeigt die Farbe neben der Sorte, sobald es mehrere gibt, sonst unter den weiteren Angaben', async () => {
     const farben = WERKSTOFF.sorten[0]?.farben ?? []

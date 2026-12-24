@@ -103,6 +103,102 @@ describe('Auswahlliste mit Suche am Server', () => {
   })
 })
 
+describe('Suche am Server, langsamer als die Hand', () => {
+  const STAMM: Auswahleintrag[] = [['100001', 'Muster Nord'], ['100002', 'Muster Süd'], ['100011', 'Beispiel'], ['100012', 'Beispiel']].map(([wert = '', name = '']) => ({ wert, text: wert, zellen: [wert, name] }))
+  /** Antwortet nach `ms` und hört wie fetch auf den Abbruch. */
+  const nach = (ms: number) => (suche: string, signal: AbortSignal) => new Promise<Auswahltreffer>((ok, nein) => {
+    const t = setTimeout(() => { const e = filtereEintraege(STAMM, suche); ok({ eintraege: e, treffer: e.length }) }, ms)
+    signal.addEventListener('abort', () => { clearTimeout(t); nein(new Error('abgebrochen')) })
+  })
+  const text = () => (feld() as HTMLInputElement).value
+  const vergehe = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms))
+  beforeEach(() => { vi.useFakeTimers() })
+  afterEach(() => { vi.useRealTimers() })
+
+  const faelle = [
+    ['Tab', 'muster süd', '100002'], ['Tab', 'süd', '100002'], ['Tab', '100001', '100001'], ['Klick daneben', 'Muster Süd', '100002'],
+    // Mehrdeutig oder ungesehen nur ein Teil: nichts raten.
+    ['Tab', 'muster', 'muster'], ['Tab', 'Beispiel', 'Beispiel'], ['Klick daneben', 'süd', 'süd'], ['Tab', 'gibt es nicht', 'gibt es nicht'],
+  ] as const
+  it.each([50, 300, 1000].flatMap((ms) => faelle.map((f) => [ms, ...f] as const)))('nach %i ms, verlassen mit %s: „%s“ wird „%s“', async (ms, wie, eingabe, erwartet) => {
+    const onSucht = vi.fn()
+    const onGefunden = vi.fn()
+    render(<Feld freitext lade={nach(ms)} onSucht={onSucht} onGefunden={onGefunden} />)
+    act(() => feld().focus())
+    fireEvent.change(feld(), { target: { value: eingabe } })
+    if (wie === 'Tab') fireEvent.keyDown(feld(), { key: 'Tab' })
+    else fireEvent.pointerDown(document.body)
+    fireEvent.blur(feld())
+    expect(text()).toBe(eingabe)
+    expect(onSucht.mock.calls).toEqual([[true]])
+    await vergehe(ms + 400)
+    expect(text()).toBe(erwartet)
+    expect(onSucht.mock.calls).toEqual([[true], [false]])
+    expect(onGefunden.mock.calls).toEqual(eingabe === '100001' ? [['100001']] : [])
+  })
+
+  it('wer inzwischen neu tippt oder das Feld anders belegt bekommt, behält das Neue', async () => {
+    const aussen = vi.fn()
+    const liste = (value: string) => <Auswahlliste freitext aria-label="Feld" lade={LANGSAM} value={value} onChange={aussen} />
+    const LANGSAM = nach(300)
+    const { rerender } = render(liste(''))
+    fireEvent.change(feld(), { target: { value: 'süd' } })
+    rerender(liste('süd'))
+    fireEvent.keyDown(feld(), { key: 'Tab' })
+    rerender(liste('100011'))
+    await vergehe(1000)
+    expect(aussen.mock.calls).toEqual([['süd']].map(([value]) => [{ target: { value } }]))
+  })
+
+  it.each(['Strg+S', 'Knopf', 'Absenden'])('%s wartet auf die Antwort und sichert dann genau einmal mit der Nummer', async (wie) => {
+    const gesichert = vi.fn()
+    function Seite() {
+      const [wert, setWert] = useState('')
+      useEffect(() => {
+        const taste = (e: KeyboardEvent) => { if (e.ctrlKey && e.key === 's') gesichert(wert) }
+        window.addEventListener('keydown', taste)
+        return () => window.removeEventListener('keydown', taste)
+      })
+      return (
+        <form onSubmit={(e) => { e.preventDefault(); gesichert(wert) }}>
+          <Auswahlliste freitext aria-label="Feld" lade={LANGSAM} value={wert} onChange={(e) => setWert(e.target.value)} />
+          <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => gesichert(wert)}>Sichern</button>
+        </form>
+      )
+    }
+    const LANGSAM = nach(600)
+    render(<Seite />)
+    act(() => feld().focus())
+    fireEvent.change(feld(), { target: { value: 'Muster Süd' } })
+    const loese = () => {
+      if (wie === 'Strg+S') fireEvent.keyDown(feld(), { key: 's', ctrlKey: true })
+      else if (wie === 'Knopf') fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
+      else fireEvent.submit(document.querySelector('form') as HTMLFormElement)
+    }
+    loese()
+    loese()
+    await vergehe(500)
+    expect(gesichert).not.toHaveBeenCalled()
+    await vergehe(500)
+    await vergehe(1)
+    expect(gesichert.mock.calls).toEqual([['100002']])
+  })
+
+  it('antwortet niemand, geht das Sichern nach fünf Sekunden mit dem Text weiter', async () => {
+    const klick = vi.fn()
+    const STUMM = () => new Promise<Auswahltreffer>(() => undefined)
+    render(<><Feld freitext lade={STUMM} /><button type="button" className="tw-btn tw-btn-emphasized" onClick={klick}>Sichern</button></>)
+    fireEvent.change(feld(), { target: { value: 'Muster' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
+    await vergehe(4900)
+    expect(klick).not.toHaveBeenCalled()
+    await vergehe(200)
+    await vergehe(1)
+    expect(klick).toHaveBeenCalledOnce()
+    expect(text()).toBe('Muster')
+  })
+})
+
 describe('Auswahlliste mit Filter', () => {
   it('öffnet per Klick mit Spaltenköpfen, tippen filtert mit der gemeinsamen Suchlogik, Enter übernimmt', () => {
     const aussen = vi.fn()
@@ -300,6 +396,43 @@ describe('Tippen, bevor die Einträge geladen sind', () => {
     rerender(<Feld filter eintraege={STOFFE} aussen={aussen} />)
     expect(text()).toBe(erwartet)
     expect(aussen.mock.calls).toEqual(erwartet === eingabe ? [] : [[erwartet]])
+  })
+
+  it.each([['PE 1000', ['PE1000']], ['Unbekannt', []]])('Strg+S mit „%s“, bevor die Einträge da sind, wird nachgeholt', async (eingabe, erwartet) => {
+    vi.useFakeTimers()
+    try {
+      const gesichert = vi.fn()
+      function Seite({ eintraege }: { eintraege: Auswahleintrag[] }) {
+        const [wert, setWert] = useState('')
+        useEffect(() => {
+          const taste = (e: KeyboardEvent) => { if (e.ctrlKey && e.key === 's') gesichert(wert) }
+          window.addEventListener('keydown', taste)
+          return () => window.removeEventListener('keydown', taste)
+        })
+        return <Auswahlliste filter aria-label="Feld" eintraege={eintraege} value={wert} onChange={(e) => setWert(e.target.value)} />
+      }
+      const eintraege = STOFFE.map((s) => ({ ...s, text: s.suche ?? '' }))
+      const { rerender } = render(<Seite eintraege={[]} />)
+      tippe(eingabe)
+      fireEvent.keyDown(feld(), { key: 's', ctrlKey: true })
+      await act(() => vi.advanceTimersByTimeAsync(800))
+      expect(gesichert).not.toHaveBeenCalled()
+      expect(screen.queryByRole('alert')).toBeNull()
+      rerender(<Seite eintraege={eintraege} />)
+      await act(() => vi.advanceTimersByTimeAsync(10))
+      expect(gesichert.mock.calls.flat()).toEqual(erwartet)
+      expect(screen.queryAllByRole('alert')).toHaveLength(erwartet.length ? 0 : 1)
+    } finally { vi.useRealTimers() }
+  })
+
+  it.each(['ohnePE1000', 'PE1000ohne'])('steht „ohne“ da, ersetzt Tippen es: „%s“ sucht PE1000', (eingabe) => {
+    const aussen = vi.fn()
+    render(<Feld filter leer="ohne" eintraege={STOFFE} aussen={aussen} />)
+    expect(text()).toBe('ohne')
+    tippe(eingabe)
+    expect(text()).toBe('PE1000')
+    fireEvent.keyDown(feld(), { key: 'Tab' })
+    expect(aussen).toHaveBeenCalledExactlyOnceWith('PE1000')
   })
 
   it('noch im Feld: Die Liste erscheint mit Vorwahl, Tab übernimmt sie', () => {

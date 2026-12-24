@@ -17,16 +17,38 @@ function istHauptaktion(e: Event): boolean {
   return knopf !== null && !knopf.disabled && (knopf.matches('.tw-btn-emphasized, [data-hauptaktion]') || SICHERT.test(knopf.textContent))
 }
 
+/** Dieselbe Hauptaktion noch einmal auslösen, nachdem sie angehalten war. */
+export function wiederholer(e: Event): () => void {
+  const ziel = e.target instanceof Element ? e.target : document.body
+  if (e instanceof KeyboardEvent) {
+    const { key, code, ctrlKey, metaKey, shiftKey } = e
+    return () => { (ziel.isConnected ? ziel : document.body).dispatchEvent(new KeyboardEvent('keydown', { key, code, ctrlKey, metaKey, shiftKey, bubbles: true, cancelable: true })) }
+  }
+  if (e.type === 'submit') {
+    const ausloeser = e instanceof SubmitEvent ? e.submitter : null
+    return () => {
+      if (!(ziel instanceof HTMLFormElement) || !ziel.isConnected) return
+      if (ausloeser?.isConnected) ziel.requestSubmit(ausloeser)
+      else ziel.requestSubmit()
+    }
+  }
+  const knopf = ziel.closest('button')
+  return () => { if (knopf?.isConnected) knopf.click() }
+}
+
 /**
  * Text, der noch keinem Eintrag zugeordnet ist, darf beim Sichern nicht still verschwinden: Solange `offen`, hält die Hauptaktion derselben Seite oder
  * desselben Dialogs an, wenn `haelt` das bestätigt (es darf den Text auch noch zuordnen), und der Fokus geht in das Feld.
+ * `wartet`: Die Zuordnung läuft noch; das Feld holt die Aktion selbst nach (`wiederholer`), der Fokus bleibt.
  */
-export function useOffeneEingabe(rahmen: RefObject<HTMLElement | null>, offen: boolean, haelt: () => boolean) {
+export function useOffeneEingabe(rahmen: RefObject<HTMLElement | null>, offen: boolean, haelt: (e: Event) => boolean | 'wartet') {
   const pruefe = useEffectEvent((e: Event) => {
-    if (!istHauptaktion(e) || !rahmen.current || dialogUm(e.target) !== dialogUm(rahmen.current) || !haelt()) return
+    if (!istHauptaktion(e) || !rahmen.current || dialogUm(e.target) !== dialogUm(rahmen.current)) return
+    const halt = haelt(e)
+    if (!halt) return
     e.preventDefault()
     e.stopImmediatePropagation()
-    rahmen.current.querySelector<HTMLElement>('input, button')?.focus()
+    if (halt !== 'wartet') rahmen.current.querySelector<HTMLElement>('input, button')?.focus()
   })
   useEffect(() => {
     if (!offen) return
