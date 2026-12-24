@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import {
-  anforderungAus, ergibtText, flaechenzeilen, formatAusPresse, gemerktesAufmass, gueteText, hobeltext, jePlatteText, leeresFormat, leeresFormular, leereZeile, klemmstufen, lagergruppen, meldungenZuordnen, merkeAufmass, naechsterSchluessel, nutzbarText, restgruppen, spannerText, teilegruppen, vorherText, type Planschnitt, type Plattenplan, type Verschnittergebnis, type Zuschnittplan,
+  anforderungAus, anschlagregel, ergibtText, flaechenzeilen, formatAusPresse, gemerktesAufmass, gueteText, hobeltext, jePlatteText, leeresFormat, leeresFormular, leereZeile, lagergruppen, meldungenZuordnen, merkeAufmass, naechsterSchluessel, nutzbarText, restgruppen, spannerText, stueckText, teilegruppen, vorherText, type Planschnitt, type Plattenplan, type Verschnittergebnis, type Zuschnittplan,
 } from './verschnitt'
 
 const F = { ...leeresFormular(), werkstoff: 'PE', dicke: '20', zeilen: [{ ...leereZeile(1), laenge: '505', breite: '305,5', menge: '1.200' }] }
@@ -69,10 +69,14 @@ describe('Verschnittplan (KA31)', () => {
   it('fasst gleiche Teile und Reste zusammen, unabhängig von der Lage', () => {
     const p = {
       teile: ['2', '1', '1'].map((kennung, nr) => ({ nr, kennung, x: 0, y: 0, laenge: 1, breite: 1, gedreht: false })),
-      reste: [{ nr: 1, x: 0, y: 0, laenge: 20, breite: 900, verwertbar: false }, { nr: 2, x: 0, y: 0, laenge: 200, breite: 600, verwertbar: true }, { nr: 3, x: 0, y: 0, laenge: 600, breite: 200, verwertbar: true }],
+      reste: [[20, 900, false], [200, 600, true], [600, 200, true]].map(([laenge, breite, verwertbar], nr) => ({ nr, x: 0, y: 0, laenge, breite, rohLaenge: laenge, rohBreite: breite, verwertbar })),
     } as unknown as Plattenplan
     expect(teilegruppen(p)).toEqual([{ zeile: '1', anzahl: 2 }, { zeile: '2', anzahl: 1 }])
-    expect(restgruppen(p)).toEqual([{ mass: '600 × 200', anzahl: 2, verwertbar: true }, { mass: '900 × 20', anzahl: 1, verwertbar: false }])
+    expect(restgruppen(p)).toEqual([{ mass: '600 × 200', nutzbar: null, anzahl: 2, verwertbar: true }, { mass: '900 × 20', nutzbar: null, anzahl: 1, verwertbar: false }])
+  })
+  it('nennt einen nicht besäumten Rest mit echtem und nutzbarem Maß', () => {
+    const r = { nr: 1, x: 0, y: 15, laenge: 2060, breite: 2050, rohLaenge: 2060, rohBreite: 2080, verwertbar: true }
+    expect(restgruppen({ reste: [r] } as unknown as Plattenplan)).toEqual([{ mass: '2.080 × 2.060', nutzbar: '2.050 × 2.060', anzahl: 1, verwertbar: true }])
   })
   const PRESSE = { form: 'BM-1', bezeichnung: 'Form', laengeMm: 6140, breiteMm: 2080, presse: 'Presse', dickeVonMm: 10, dickeBisMm: 100, besaeumrandMm: 15 }
   it('füllt nur Pressplatten mit Lagerplatten auf, abgewählte mit 0', () => {
@@ -87,11 +91,16 @@ describe('Verschnittplan (KA31)', () => {
     expect(nutzbarText({ laengeMm: 2050, breiteMm: 1020, besaeumrandMm: 0 })).toBeNull()
   })
   it('sagt, wo geklemmt und wann gedreht oder gewendet wird', () => {
-    const s = (klemmseite: Planschnitt['klemmseite'], hinten: string | null = null) => ({ ergebnis: 'Zuschnitt 5', haltMm: 505, klemmseite, hinten }) as Planschnitt
+    const s = (klemmseite: Planschnitt['klemmseite'], lage: Planschnitt['lage'] = null, hinten: string | null = null) => ({ ergebnis: 'Zuschnitt 5', haltMm: 505, klemmseite, lage, hinten, stueckLaengeMm: 4105, stueckBreiteMm: 2080 }) as Planschnitt
     expect(spannerText(s('Rechts'))).toBe('505 rechts')
-    expect([vorherText(s('Rechts'), undefined), vorherText(s('Rechts'), s('Rechts')), vorherText(s('Links'), s('Rechts')), vorherText(s('Unten'), s('Links'))]).toEqual(['', '', 'wenden', 'um 90° drehen'])
-    expect([ergibtText(s('Rechts')), ergibtText(s('Rechts', 'Streifen 2'))]).toEqual(['Zuschnitt 5', 'Zuschnitt 5 und Streifen 2'])
-    expect(klemmstufen({ klemmungen: [{ stufe: 2, art: 'Laengs' }, { stufe: 1, art: 'Quer' }, { stufe: 2, art: 'Laengs' }] } as Plattenplan)).toEqual(['Stufe 1: rechts', 'Stufe 2: unten'])
+    expect(stueckText(s('Rechts'))).toBe('4.105 × 2.080')
+    expect([vorherText(s('Rechts')), vorherText(s('Rechts', 'Rechts')), vorherText(s('Links', 'Rechts')), vorherText(s('Unten', 'Links'))]).toEqual(['', '', 'wenden', 'um 90° drehen'])
+    expect([ergibtText(s('Rechts')), ergibtText(s('Rechts', null, 'Streifen 2'))]).toEqual(['Zuschnitt 5', 'Zuschnitt 5, im Spanner bleibt Streifen 2'])
+  })
+  it('erklärt den Anschlag mit einer Regel, auch beim Besäumen', () => {
+    expect(anschlagregel(5, 0)).toBe('Der Anschlag misst immer das Stück, das abfällt; die Fuge von 5 mm fällt zusätzlich weg.')
+    expect(anschlagregel(5, 15)).toContain('Auch beim Besäumen: 10 mm am Anschlag + 5 mm Fuge = 15 mm Rand.')
+    expect(anschlagregel(5, 3)).toContain('Beim Besäumen steht der Anschlag auf 0')
   })
   it('trennt Lagerplatten von Zuschnitten und den Rand vom Abfall', () => {
     const teil = (kennung: string, lager: boolean) => ({ kennung, lager, laenge: 1020, breite: 2050 })

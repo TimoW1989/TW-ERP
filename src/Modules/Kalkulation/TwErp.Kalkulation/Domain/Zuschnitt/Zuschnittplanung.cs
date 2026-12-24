@@ -115,7 +115,7 @@ public static class Zuschnittplanung
             var mitAnderer = e.Hindernis is null && andere is { } f ? rechner.Rechnen(Auftrag(teile, k, f), ct) : null;
             return new Zuschnittweg($"{Zahl(k.Laenge)} × {Zahl(k.Breite)}", k.VonHand, k.Laenge, k.Breite, k.Rand, k.Anzahl, k.Artikel, false, e,
                 Prozent(e.Flaechen.Teile, e.Flaechen.Einsatz), Prozent(e.Flaechen.Abfall, e.Flaechen.Teile + e.Flaechen.Lager), Prozent(e.Flaechen.Abfall, e.Flaechen.Teile + e.Flaechen.Lager, 2), masse,
-                e.Hindernis is null ? [.. Meldungen(e, mitAnderer, fuge, andere, k, kandidaten, k.Pressplatte && fuellung.Count > 0, klemmrand.Mm), .. Randhinweis(k, fuge, teile, lagerformate)] : [],
+                e.Hindernis is null ? [.. Meldungen(e, mitAnderer, fuge, andere, k, kandidaten, k.Pressplatte && fuellung.Count > 0, klemmrand.Mm, dicke, a.DickeMm!.Value), .. Randhinweis(k, fuge, teile, lagerformate)] : [],
                 k.Pressplatte, Prozent(e.Flaechen.Lager, e.Flaechen.Einsatz), Lagerzugaenge(e, lagerformate, gewichte, stamm.DichteGcm3, a.DickeMm!.Value));
         }).ToList();
         var geordnet = wege.Select((w, i) => (w, i)).OrderBy(x => Rang(x.w, x.i)).Select(x => x.w).ToList();
@@ -152,7 +152,7 @@ public static class Zuschnittplanung
         {
             return ([], gleicheDicke.Count > 0 && !gehobelt
                 ? "Zum Auffüllen fehlen pressblanke Lagerplatten in dieser Dicke. Für gehobelte Lagerplatten „Beide Seiten hobeln“ wählen."
-                : $"Zum Auffüllen gibt es in {Zahl(fertig)} mm keine passende Lagerplatte.");
+                : $"Nicht mit Lagerplatten gefüllt: Fertig {Zahl(fertig)} mm dick führt das Lager keine passende Platte.");
         }
         var offen = new (string Name, IEnumerable<string?> Werte)[]
         {
@@ -402,7 +402,7 @@ public static class Zuschnittplanung
         : null;
 
     private static IEnumerable<string> Meldungen(Verschnittergebnis e, Verschnittergebnis? andere, decimal fuge, decimal? andereFuge, Kandidat k, List<Kandidat> kandidaten,
-        bool gefuellt, decimal klemmrand)
+        bool gefuellt, decimal klemmrand, decimal dicke, decimal fertig)
     {
         if (e.JePlatte is { OhneSpanner: { } ohne } s && ohne > s.Hoechstens)
         {
@@ -449,7 +449,7 @@ public static class Zuschnittplanung
             var mal = e.Plaene.Sum(p => p.Anzahl * p.Reste.Count(r => Math.Max(r.Laenge, r.Breite) >= l && Math.Min(r.Laenge, r.Breite) >= b));
             if (mal > 0)
             {
-                yield return $"Im Rest steckt {(mal == 1 ? "eine Lagerplatte" : $"{mal}-mal eine Lagerplatte")} {Zahl(l)} × {Zahl(b)}.";
+                yield return $"Der Rest reicht für {(mal == 1 ? "eine ganze Platte" : $"{mal} ganze Platten")} {Zahl(l)} × {Zahl(b)}, {(dicke > fertig ? $"ungehobelt {Zahl(dicke)}" : Zahl(dicke))} mm dick; dieses Format führt das Lager.";
             }
         }
     }

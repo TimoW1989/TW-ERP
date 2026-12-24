@@ -66,6 +66,26 @@ public class SaegbarkeitTests
         }
     }
 
+    /// <summary>4140 × 2080 mit 15 mm Rand und 5 mm Fuge: Eingestellt werden 10 mm, mit der Fuge fallen 15 weg; 2080 − 15 = 2065, nach dem Wenden 2065 − 15 = 2050 bleiben stehen.</summary>
+    [Fact]
+    public void Beim_Besaeumen_misst_der_Anschlag_wie_sonst_das_Stueck_das_abfaellt()
+    {
+        var schnitte = Pruefen(Pressplatte(4140m, Gross, new Verschnittteil("1", 2050m, 1020m, 4))).Plaene[0].Schnitte.Take(3).ToList();
+
+        Assert.Equal([(10m, 2065m), (10m, 2050m), (10m, 4125m)], schnitte.Select(s => (s.AnschlagMm, s.HaltMm)));
+        Assert.Equal([(4140m, 2080m), (4140m, 2065m), (4140m, 2050m)], schnitte.Select(s => (s.StueckLaengeMm, s.StueckBreiteMm)));
+        Assert.Equal([null, Klemmseite.Unten, Klemmseite.Oben], schnitte.Select(s => s.Lage));
+    }
+
+    /// <summary>Der Rest der langen Pressplatte fällt vor dem Besäumen ab: Er liegt 2080 breit im Lager, nutzbar sind 2050.</summary>
+    [Fact]
+    public void Nicht_besaeumter_Rest_nennt_sein_echtes_Mass()
+    {
+        var rest = Assert.Single(Pruefen(Pressplatte(12250m, Gross, new Verschnittteil("1", 4000m, 2050m, 1))).Plaene[0].Reste, r => r.RohBreite != r.Breite);
+
+        Assert.Equal((2080m, 2050m, true), (rest.RohBreite, rest.Breite, rest.Verwertbar));
+    }
+
     /// <summary>Die Probe liest die fertige Schnittfolge: Dieselbe Folge fällt durch, sobald die Säge weniger kann oder eine Zeile nicht stimmt.</summary>
     [Fact]
     public void Probe_findet_jeden_Verstoss_in_der_fertigen_Schnittfolge()

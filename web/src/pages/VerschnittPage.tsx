@@ -148,7 +148,7 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onGeaendert, onOpe
   )
 
   if (druck && plan && weg) {
-    return <Blatt plan={plan} weg={weg} absender={absender} werkstoff={[f.werkstoff, f.sorte, f.farbe, einordnungText(f.einordnung)].filter(Boolean).join(' ')} endstaerke={f.dicke} saege={saege ? `${saege.nummer} · ${saege.bezeichnung}` : 'keine gewählt'} onZurueck={() => setDruck(false)} />
+    return <Blatt plan={plan} weg={weg} absender={absender} werkstoff={[f.werkstoff, f.sorte, f.farbe, einordnungText(f.einordnung)].filter(Boolean).join(' ')} endstaerke={f.dicke} saege={saege ? `${saege.nummer} · ${saege.bezeichnung}` : 'keine gewählt'} hinweise={[...(stamm ? pressformatHinweise(f.formate, stamm.pressformate, plan.plattendickeMm) : []), ...weg.meldungen, ...plan.hinweise]} onZurueck={() => setDruck(false)} />
   }
   return (
     <div className="tw-objpage">
@@ -300,8 +300,8 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onGeaendert, onOpe
             <Card title={`Plan ${weg.name} mm`} id="card-vs-plan">
               <div className="tw-vs-inhalt">
               <p><strong>{gueteText(weg.ergebnis)}</strong> {jePlatteText(weg.ergebnis)}</p>
-              {weg.meldungen.map((m) => <MessageStrip key={m} tone={/^(Im Rest|Mit .* Besäumrand)/.test(m) ? 'information' : 'warning'} title="Hinweis.">{m}</MessageStrip>)}
-              <Plandarstellung weg={weg} zuschnitte={plan.zuschnitte} klemmrandMm={plan.klemmrand.mm} />
+              {weg.meldungen.map((m) => <MessageStrip key={m} tone={/^(Der Rest reicht|Mit .* Besäumrand)/.test(m) ? 'information' : 'warning'} title="Hinweis.">{m}</MessageStrip>)}
+              <Plandarstellung weg={weg} zuschnitte={plan.zuschnitte} klemmrandMm={plan.klemmrand.mm} fugeMm={plan.fugeMm} />
               </div>
             </Card>
           ) : null}
@@ -356,7 +356,7 @@ function Vergleich({ plan, weg, fertigteil, uebernahme, onWaehlen }: { plan: Zus
 }
 
 /** Blatt für die Säge: Plan mit Maßen und offener Schnittfolge. */
-function Blatt({ plan, weg, absender, werkstoff, endstaerke, saege, onZurueck }: { plan: Zuschnittplan; weg: Zuschnittweg; absender: string; werkstoff: string; endstaerke: string; saege: string; onZurueck: () => void }) {
+function Blatt({ plan, weg, absender, werkstoff, endstaerke, saege, hinweise, onZurueck }: { plan: Zuschnittplan; weg: Zuschnittweg; absender: string; werkstoff: string; endstaerke: string; saege: string; /** Alles, was auf der Seite als Warnung oder Hinweis steht: Wer sägt, hat nur das Blatt. */ hinweise: readonly string[]; onZurueck: () => void }) {
   return (
     <div className="tw-listpage tw-vk-druckseite">
       <div className="tw-objhead-actions tw-objhead-actions-start tw-nicht-drucken">
@@ -373,7 +373,13 @@ function Blatt({ plan, weg, absender, werkstoff, endstaerke, saege, onZurueck }:
           <ul className="tw-vs-roh">{plan.zuschnitte.map((z) => <li key={z.zeile}>{rohtext(z)}</li>)}</ul>
           {hobeltext(plan) ? <p>{hobeltext(plan)}</p> : null}
         </header>
-        <Plandarstellung weg={weg} zuschnitte={plan.zuschnitte} klemmrandMm={plan.klemmrand.mm} blatt />
+        {hinweise.length > 0 ? (
+          <section aria-labelledby="vs-druck-hinweise">
+            <h2 id="vs-druck-hinweise" className="tw-vs-kopf">Bitte beachten</h2>
+            <ul className="tw-vs-roh">{hinweise.map((h) => <li key={h}>{h}</li>)}</ul>
+          </section>
+        ) : null}
+        <Plandarstellung weg={weg} zuschnitte={plan.zuschnitte} klemmrandMm={plan.klemmrand.mm} fugeMm={plan.fugeMm} blatt />
       </article>
     </div>
   )

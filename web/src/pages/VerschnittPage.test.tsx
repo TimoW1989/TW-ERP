@@ -56,6 +56,21 @@ const lege = async (dialog: HTMLElement) => {
   return angelegt[0]?.positionen[0]?.oberflaeche
 }
 
+describe('KA31 Druckblatt', () => {
+  it('nennt alle Warnungen und Hinweise des Plans: Wer sägt, hat nur das Blatt', async () => {
+    const vorher = { hinweise: PLAN.hinweise, meldungen: PLAN.wege[0]!.meldungen }
+    Object.assign(PLAN, { hinweise: ['Grenzen der Säge nicht gepflegt.'] })
+    Object.assign(PLAN.wege[0]!, { meldungen: ['Passt nur ganz genau: In der Breite bleiben 0 mm Luft.'] })
+    try {
+      const dialog = await bisZumDialog()
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Abbrechen' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Druckansicht' }))
+      const hinweise = within(await screen.findByRole('article')).getByRole('region', { name: 'Bitte beachten' })
+      expect(within(hinweise).getAllByRole('listitem').map((x) => x.textContent)).toEqual(['Passt nur ganz genau: In der Breite bleiben 0 mm Luft.', 'Grenzen der Säge nicht gepflegt.'])
+    } finally { Object.assign(PLAN, { hinweise: vorher.hinweise }); Object.assign(PLAN.wege[0]!, { meldungen: vorher.meldungen }) }
+  })
+})
+
 describe('KA31 „Ins Angebot“: Die Oberfläche ändert den Preis und wird nie still gesetzt', () => {
   it('zeigt den Vorschlag „gehobelt“ mit Grund vor dem Anlegen', async () => {
     const dialog = await bisZumDialog()

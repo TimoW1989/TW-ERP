@@ -61,7 +61,7 @@ Stufen der Automatik (F16): Im Angebot wird **vorbelegt** (Hinweis ohne Wirkung 
 |---|---|---|
 | Schnitte | Nur **durchgehende Schnitte** von Kante zu Kante. Jeder Plan ist ein Schnittbaum: ein Schnitt teilt ein Rechteck in zwei | Entspricht der Plattensäge; die Schnittfolge ergibt sich daraus |
 | Schnittfuge | Abschnitt 2.2. Rechenregel: Auf der Strecke `S` liegen `n = abrunden((S + f) / (t + f))` Teile der Kantenlänge `t` bei Fuge `f`. Zwischen Teil und Restmaterial liegt immer eine Fuge, an der Plattenkante keine. Ein Streifen schmaler als die Fuge verschwindet im Schnitt | Die Fuge ist kein fester Wert (Inhaber) |
-| Besäumen | Rand je Seite: Lagerplatte und Reststück laut Vorgabe (0), Pressplatte laut Pressform (`CF01`/`CF02`), sonst laut `OMB2` (Auslieferung 15 mm, Annahme). Im Plan änderbar, 0 schaltet ab. Geplant wird auf dem besäumten Maß; die Besäumschnitte sind die ersten im Plan. Ist die Platte länger als der längste Schnitt der Säge, werden zuerst die kurzen Seiten besäumt, dann wird quer auf sägbare Längen geteilt und jedes Stück für sich besäumt. Benachbarte Stücke bleiben dabei zusammen, solange sie gemeinsam unter den längsten Schnitt passen: weniger Besäumschnitte | Pressrand ist nie Ware; bei besäumten Lagerplatten kostet ein Pflichtrand nur Ausbeute |
+| Besäumen | Rand je Seite: Lagerplatte und Reststück laut Vorgabe (0), Pressplatte laut Pressform (`CF01`/`CF02`), sonst laut `OMB2` (Auslieferung 15 mm, Annahme). Im Plan änderbar, 0 schaltet ab. **Der Rand ist der gesamte Abtrag je Seite einschließlich Fuge:** 15 mm bei Fuge 5 heißt Anschlag 10, 5 mm werden Späne. Geplant wird auf dem besäumten Maß; die Besäumschnitte sind die ersten im Plan. Ist die Platte länger als der längste Schnitt der Säge, werden zuerst die kurzen Seiten besäumt, dann wird quer auf sägbare Längen geteilt und jedes Stück für sich besäumt. Benachbarte Stücke bleiben dabei zusammen, solange sie gemeinsam unter den längsten Schnitt passen: weniger Besäumschnitte | Pressrand ist nie Ware; bei besäumten Lagerplatten kostet ein Pflichtrand nur Ausbeute |
 | Drehen | Erlaubt (Vorgabe), je Position abschaltbar | Gemischte Ausrichtung bringt deutlich mehr Stück (Abschnitt 6); dass keine Richtung zu beachten ist, ist eine Annahme |
 | Maße | Geplant wird das Nennmaß. Toleranz Länge/Breite nach DIN ISO 2768-m (über 120 bis 400 mm ±0,5; über 400 bis 1000 ±0,8; über 1000 bis 2000 ±1,2; über 2000 bis 4000 ±2 mm) oder die der Position. Kante „gehobelt“ oder „gefast“ und engere Toleranzen bekommen eine **Kantenzugabe** je Seite (Vorgabe); geplant wird dann das Sägemaß | Die Toleranz ändert nicht die Aufteilung, nur das Sägemaß |
 | Menge | Über mehrere Platten; gleiche Aufteilungen werden zu „3 × Plan A“ zusammengefasst | Gleiche Pläne schneidet die Säge mit einer Einstellung, bei Paketschnitt gestapelt |
@@ -117,7 +117,8 @@ dem Schnitt übrig bleibt, muss mindestens so breit sein wie der Klemmrand.
 - **Folge:** Nur Teile, die in Schnittrichtung schmaler sind als der Klemmrand, können weniger werden. Beispiel: Streifen 1000 mm, Teile 100 mm, Fuge 5:
   ohne Spanner 9 Stück (60 mm frei), mit 120 mm nur 8, im Spanner bleiben 160 mm. KA31 nennt bei nur einem Maß beide Zahlen.
 - 505 × 305 und 200 × 200 bleiben mit 120 und 150 mm gleich (12, 22 und 50 Stück): Jedes Teil ist breiter als der Klemmrand.
-- Zeichnung, Druck und Schnittfolge zeigen je Schnittstufe die Klemmseite; die Schnittfolge sagt, wann gedreht und gewendet wird.
+- Die Zeichnung deutet den Platz für den Spanner an. An welcher Seite er hält, steht je Schnitt in der Schnittfolge und nur dort: Verschiedene Stücke
+  derselben Stufe können verschieden liegen. „Drehen“ und „wenden“ beziehen sich auf die letzte Lage dieses Stücks, nicht auf die Zeile darüber.
 
 Die Regel steht im Code an einer Stelle (`Suchrahmen`, `Material/Domain/Verschnitt/Schnittbaum.cs`).
 
@@ -318,6 +319,14 @@ Auftrag und Position; Reste mit Maß und Ziel; Code für die Rückmeldung.
 **Schnittfolge** aus dem Schnittbaum: zuerst Besäumen, dann je Schnittstufe alle Schnitte einer Richtung (eine Drehung je Stufe), darin
 der Schnitt zuerst, der den großen Rest abtrennt (er verlässt die Säge früh und unbeschädigt). Schnitte mit gleichem Anschlagmaß stehen
 hintereinander; gezählt werden die Anschlagwechsel.
+
+- **Eine Regel für das Anschlagmaß:** Es misst immer das Stück, das abfällt; die Fuge fällt zusätzlich weg. Das gilt auch beim Besäumen (10 + 5 = 15).
+  Daneben steht, was im Spanner bleibt. Der Satz mit den Zahlen des Plans steht über jeder Schnittfolge.
+- Jede Zeile nennt das aufgelegte Stück mit Länge × Breite in der Lage der Zeichnung. Zwischenstücke heißen „Streifen 1, 2 …“ und stehen als S1, S2 … in
+  der Zeichnung.
+- Teile, in die ihre Nummer auch gedreht nicht lesbar passt, stehen mit Streifen und Anzahl unter der Zeichnung.
+- Ein Rest, der nicht besäumt wird, steht mit echtem Maß, „nicht besäumt“ und dem nutzbaren Maß da.
+- **Alle Warnungen und Hinweise des Plans stehen auch auf dem Blatt** („Bitte beachten“): Wer sägt, hat nur das Blatt.
 
 **Rückmelden:** je Platte „wie geplant“ (ein Tipp) oder Abweichung: gute Stück, Ausschuss mit Grund, tatsächliches Restmaß. Das System
 legt je verwertbarem Rest eine Charge „Reststück“ mit Maßen als Kind der Plattencharge an, bucht den Abfall als Mahlgut mit berechneter

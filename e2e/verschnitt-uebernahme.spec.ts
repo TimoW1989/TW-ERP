@@ -171,7 +171,8 @@ test('Pressformat → Zuschnitte → mit Lagerplatten auffüllen → drucken →
   await expect(blatt).toContainText('Säge: keine gewählt')
   await expect(blatt).toContainText('Klemmrand 150 mm (Vorgabe aus OMB2)')
   await expect(blatt.getByRole('table', { name: 'Fürs Lager mitgefertigt' })).toBeVisible()
-  await expect(blatt.getByRole('columnheader', { name: 'Im Spanner mm' }).first()).toBeVisible()
+  await expect(blatt.getByText('Auch beim Besäumen: 10 mm am Anschlag + 5 mm Fuge = 15 mm Rand.').first()).toBeVisible()
+  await expect(blatt.getByRole('columnheader', { name: 'Bleibt im Spanner mm' }).first()).toBeVisible()
   await page.getByRole('button', { name: 'Zurück zur Eingabe' }).click()
 
   await page.getByRole('button', { name: 'Übernehmen' }).click()

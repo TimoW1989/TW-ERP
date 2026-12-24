@@ -12,8 +12,13 @@ export interface Verschnittstamm { vorgaben: Zuschnittvorgaben; werkstoffe: { nu
 export interface Plattenangebot { artikel: string; bezeichnung: string; sorte: string | null; farbe: string | null; oberflaeche: string | null; dickeMm: number; laengeMm: number; breiteMm: number; einordnung?: string | null }
 
 export interface Planteil { nr: number; kennung: string; x: number; y: number; laenge: number; breite: number; gedreht: boolean; lager: boolean }
-export interface Planrest { nr: number; x: number; y: number; laenge: number; breite: number; verwertbar: boolean }
-export interface Planschnitt { nr: number; stufe: number; art: 'Besaeumen' | 'Quer' | 'Laengs'; stueck: string; anschlagMm: number; laengeMm: number; ergebnis: string; x: number; y: number; haltMm: number; klemmseite: Klemmseite; hinten: string | null }
+/** Ohne Besäumrand; `roh…` ist das echte Maß, größer als das nutzbare, solange der Rand noch daran ist. */
+export interface Planrest { nr: number; x: number; y: number; laenge: number; breite: number; verwertbar: boolean; rohLaenge: number; rohBreite: number }
+/** Zwischenstück „Streifen 3“ der Schnittfolge. */
+export interface Planstreifen { nr: number; x: number; y: number; laenge: number; breite: number }
+export interface Planschnitt { nr: number; stufe: number; art: 'Besaeumen' | 'Quer' | 'Laengs'; stueck: string; anschlagMm: number; laengeMm: number; ergebnis: string; x: number; y: number; haltMm: number; klemmseite: Klemmseite; hinten: string | null
+  /** Maß des Stücks, wie es vor dem Schnitt aufliegt, und die Seite, an der es zuletzt geklemmt war (null = zum ersten Mal). */
+  stueckLaengeMm: number; stueckBreiteMm: number; lage: Klemmseite | null }
 export type Klemmseite = 'Rechts' | 'Unten' | 'Links' | 'Oben'
 /** Fläche unter dem Spanner: bei Querschnitten am rechten, bei Längsschnitten am unteren Ende des Stücks. */
 export interface Planklemmung { stufe: number; stueck: string; art: 'Quer' | 'Laengs'; x: number; y: number; laenge: number; breite: number }
@@ -21,7 +26,7 @@ export interface Planklemmung { stufe: number; stueck: string; art: 'Quer' | 'La
 export interface Flaechen { einsatz: number; teile: number; lager: number; reste: number; abfall: number; fugen: number; rand: number }
 export interface Plattenplan {
   name: string; anzahl: number; teile: Planteil[]; reste: Planrest[]; schnitte: Planschnitt[]; flaechen: Flaechen
-  schnittstufen: number; anschlagwechsel: number; luftLaengeMm: number; luftBreiteMm: number; klemmungen: Planklemmung[]
+  schnittstufen: number; anschlagwechsel: number; luftLaengeMm: number; luftBreiteMm: number; klemmungen: Planklemmung[]; streifen: Planstreifen[]
 }
 export interface Verschnittergebnis {
   hindernis: string | null; plaene: Plattenplan[]; platten: number; mindestplatten: number; bestmoeglich: boolean; fehlmenge: number; schnitte: number; flaechen: Flaechen
@@ -181,16 +186,23 @@ export function hobeltext(p: Zuschnittplan): string | null {
   return h && `Beide Seiten hobeln: je ${feldwert(h.jeSeiteMm)} mm, ${h.durchgaengeJeSeite === 1 ? 'ein Durchgang' : `${h.durchgaengeJeSeite} Durchgänge`} je Seite bei höchstens ${feldwert(h.spanMm)} mm Span${h.spanRichtwert ? ' (Schätzwert)' : ''}.`
 }
 
+export interface Restgruppe { mass: string; /** Nur bei einem Rest, an dem der Pressrand noch ist. */ nutzbar: string | null; anzahl: number; verwertbar: boolean }
+/** Echtes Maß eines Rests, längere Seite zuerst, und bei einem nicht besäumten das nutzbare. */
+export function restmass(r: Planrest): { mass: string; nutzbar: string | null } {
+  const text = (l: number, b: number) => (r.rohLaenge >= r.rohBreite ? masstext(l, b) : masstext(b, l))
+  return { mass: text(r.rohLaenge, r.rohBreite), nutzbar: r.rohLaenge === r.laenge && r.rohBreite === r.breite ? null : text(r.laenge, r.breite) }
+}
 /** Reste gleicher Größe zusammen, die verwertbaren zuerst. */
-export function restgruppen(p: Plattenplan): { mass: string; anzahl: number; verwertbar: boolean }[] {
-  const gruppen = new Map<string, { mass: string; anzahl: number; verwertbar: boolean; flaeche: number }>()
+export function restgruppen(p: Plattenplan): Restgruppe[] {
+  const gruppen = new Map<string, Restgruppe & { flaeche: number }>()
   for (const r of p.reste) {
-    const mass = masstext(Math.max(r.laenge, r.breite), Math.min(r.laenge, r.breite))
-    const g = gruppen.get(`${mass}|${r.verwertbar}`)
+    const { mass, nutzbar } = restmass(r)
+    const schluessel = `${mass}|${nutzbar}|${r.verwertbar}`
+    const g = gruppen.get(schluessel)
     if (g) g.anzahl++
-    else gruppen.set(`${mass}|${r.verwertbar}`, { mass, anzahl: 1, verwertbar: r.verwertbar, flaeche: r.laenge * r.breite })
+    else gruppen.set(schluessel, { mass, nutzbar, anzahl: 1, verwertbar: r.verwertbar, flaeche: r.laenge * r.breite })
   }
-  return [...gruppen.values()].sort((a, b) => Number(b.verwertbar) - Number(a.verwertbar) || b.flaeche - a.flaeche).map(({ mass, anzahl, verwertbar }) => ({ mass, anzahl, verwertbar }))
+  return [...gruppen.values()].sort((a, b) => Number(b.verwertbar) - Number(a.verwertbar) || b.flaeche - a.flaeche).map(({ mass, nutzbar, anzahl, verwertbar }) => ({ mass, nutzbar, anzahl, verwertbar }))
 }
 
 /** „nutzbar 6.110 × 2.050 mm (Besäumrand 15 mm je Seite)“; null ohne Besäumen. */
@@ -200,17 +212,22 @@ export const KLEMMHERKUNFT: Readonly<Record<Zuschnittplan['klemmrand']['herkunft
 const KLEMMSEITE: Readonly<Record<Klemmseite, string>> = { Rechts: 'rechts', Unten: 'unten', Links: 'links', Oben: 'oben' }
 export const spannerText = (s: Planschnitt) => `${feldwert(s.haltMm)} ${KLEMMSEITE[s.klemmseite]}`
 const quer = (k: Klemmseite) => k === 'Rechts' || k === 'Links'
-/** Was vor diesem Schnitt mit dem Stück geschieht: Der Spanner greift immer am Ende, also zeigt die Klemmseite, ob gedreht oder gewendet wird. */
-export function vorherText(s: Planschnitt, davor: Planschnitt | undefined): string {
-  if (!davor || davor.klemmseite === s.klemmseite) return ''
-  return quer(davor.klemmseite) === quer(s.klemmseite) ? 'wenden' : 'um 90° drehen'
+/** Was vor diesem Schnitt mit diesem Stück geschieht: verglichen wird mit seiner letzten Lage, nicht mit der Zeile darüber, denn dazwischen lagen oft andere Stücke auf. */
+export function vorherText(s: Pick<Planschnitt, 'lage' | 'klemmseite'>): string {
+  if (s.lage === null || s.lage === s.klemmseite) return ''
+  return quer(s.lage) === quer(s.klemmseite) ? 'wenden' : 'um 90° drehen'
 }
-export const ergibtText = (s: Planschnitt) => (s.hinten ? `${s.ergebnis} und ${s.hinten}` : s.ergebnis)
+/** Das Stück, das aufgelegt wird, in der Lage der Zeichnung. */
+export const stueckText = (s: Planschnitt) => masstext(s.stueckLaengeMm, s.stueckBreiteMm)
+export const ergibtText = (s: Planschnitt) => (s.hinten ? `${s.ergebnis}, im Spanner bleibt ${s.hinten}` : s.ergebnis)
 
-/** Je Schnittstufe ein Satz, wo der Spanner greift: „Stufe 1: rechts“. */
-export function klemmstufen(p: Plattenplan): string[] {
-  const stufen = new Map(p.klemmungen.map((k) => [k.stufe, k.art === 'Quer' ? 'rechts' : 'unten']))
-  return [...stufen].sort(([a], [b]) => a - b).map(([stufe, seite]) => `Stufe ${stufe}: ${seite}`)
+/** Eine Regel für alle Zeilen der Schnittfolge, beim Besäumen mit Zahlen. */
+export function anschlagregel(fugeMm: number, besaeumrandMm: number): string {
+  const regel = `Der Anschlag misst immer das Stück, das abfällt; die Fuge von ${feldwert(fugeMm)} mm fällt zusätzlich weg.`
+  if (besaeumrandMm <= 0) return regel
+  return besaeumrandMm > fugeMm
+    ? `${regel} Auch beim Besäumen: ${feldwert(Math.round((besaeumrandMm - fugeMm) * 10) / 10)} mm am Anschlag + ${feldwert(fugeMm)} mm Fuge = ${feldwert(besaeumrandMm)} mm Rand.`
+    : `${regel} Beim Besäumen steht der Anschlag auf 0: Die Fuge nimmt den Rand von ${feldwert(besaeumrandMm)} mm ganz weg.`
 }
 
 /** Wohin die eingesetzte Fläche geht; Lagerplatten sind kein Verschnitt. */

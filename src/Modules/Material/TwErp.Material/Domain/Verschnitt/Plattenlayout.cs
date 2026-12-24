@@ -27,8 +27,9 @@ internal sealed record Rohplatte(int Laenge, int Breite, int Rand, int Schnittla
 internal sealed class Plattenlayout
 {
     /// <param name="Besaeumen">Der Streifen hat an beiden Enden noch den Pressrand; X, Y, W und H gelten ohne ihn.</param>
+    /// <param name="Lage">Zuletzt geklemmte Seite; danach richtet sich, ob gedreht oder gewendet wird.</param>
     /// <param name="Fertig">Steht als Teil schon im Plan, es fehlt nur das Besäumen.</param>
-    private sealed record Stueck(string Name, Knoten Inhalt, int X, int Y, int W, int H, int Stufe, bool Besaeumen = false, bool Fertig = false);
+    private sealed record Stueck(string Name, Knoten Inhalt, int X, int Y, int W, int H, int Stufe, Klemmseite? Lage, bool Besaeumen = false, bool Fertig = false);
 
     private readonly Suchrahmen rahmen;
     private readonly Rohplatte roh;
@@ -39,6 +40,9 @@ internal sealed class Plattenlayout
     private readonly List<Planschnitt> schnitte = [];
     private readonly List<Planklemmung> klemmungen = [];
     private long fugen;
+    private readonly List<Planstreifen> zwischenstuecke = [];
+    /// <summary>Klemmseite des letzten Schnitts am Stück, das gerade aufliegt.</summary>
+    private Klemmseite? lage;
     private int streifen;
     private int maxStufe;
 
@@ -59,7 +63,7 @@ internal sealed class Plattenlayout
         }
         else
         {
-            offen.Enqueue(new Stueck("Platte", plan, roh.Rand, roh.Rand, rahmen.Laenge, rahmen.Breite, 1));
+            offen.Enqueue(new Stueck("Platte", plan, roh.Rand, roh.Rand, rahmen.Laenge, rahmen.Breite, 1, l.lage));
         }
         while (offen.TryDequeue(out var s))
         {
@@ -73,7 +77,7 @@ internal sealed class Plattenlayout
         return new Plattenplan(name, anzahl, fertig, l.reste, l.schnitte,
             new Flaechenbilanz(einsatz, teileflaeche, restflaeche, einsatz - teileflaeche - lagerflaeche - restflaeche, Qmm(l.fugen), lagerflaeche, Qmm(roh.Randflaeche)),
             l.maxStufe, l.schnitte.Where((s, i) => i == 0 || s.AnschlagMm != l.schnitte[i - 1].AnschlagMm || s.Art != l.schnitte[i - 1].Art).Count(),
-            Mm(rahmen.Laenge - l.Belegt(plan, Achse.X, rahmen.Laenge, rahmen.Breite)), Mm(rahmen.Breite - l.Belegt(plan, Achse.Y, rahmen.Laenge, rahmen.Breite)), l.klemmungen);
+            Mm(rahmen.Laenge - l.Belegt(plan, Achse.X, rahmen.Laenge, rahmen.Breite)), Mm(rahmen.Breite - l.Belegt(plan, Achse.Y, rahmen.Laenge, rahmen.Breite)), l.klemmungen, [.. l.zwischenstuecke.OrderBy(s => s.Nr)]);
     }
 
     /// <summary>So lang muss das Rechteck in der gefragten Richtung mindestens sein, damit der Plan noch aufgeht.</summary>
@@ -124,7 +128,11 @@ internal sealed class Plattenlayout
             (roh.Rand, strecke - roh.Rand, inX ? Klemmseite.Rechts : Klemmseite.Unten), (strecke - roh.Rand, strecke - (2 * roh.Rand), inX ? Klemmseite.Links : Klemmseite.Oben),
         })
         {
-            schnitte.Add(new(schnitte.Count + 1, stufe, Schnittart.Besaeumen, stueck, Mm(roh.Rand), Mm(inX ? h : w), "Rand", Mm(inX ? x + an : x), Mm(inX ? y : y + an), Mm(haelt), seite));
+            // Wie bei jedem Schnitt misst der Anschlag, was abfällt; die Fuge kommt dazu und steckt im Rand.
+            var auf = haelt + roh.Rand;
+            schnitte.Add(new(schnitte.Count + 1, stufe, Schnittart.Besaeumen, stueck, Mm(Math.Max(0, roh.Rand - rahmen.Fuge)), Mm(inX ? h : w), "Rand", Mm(inX ? x + an : x),
+                Mm(inX ? y : y + an), Mm(haelt), seite, Mm(inX ? auf : w), Mm(inX ? h : auf), lage));
+            lage = seite;
         }
         maxStufe = Math.Max(maxStufe, stufe);
     }
@@ -141,6 +149,7 @@ internal sealed class Plattenlayout
 
     private void Zerlegen(Stueck s, Queue<Stueck> offen)
     {
+        lage = s.Lage;
         if (s.Besaeumen)
         {
             var rand = roh.Rand;
@@ -161,7 +170,7 @@ internal sealed class Plattenlayout
         if (s.Besaeumen && kette.Achse == roh.JeStreifen)
         {
             // Nach dem Besäumen geht es in der Richtung der ersten Teilung weiter: Dafür wird noch einmal gedreht.
-            offen.Enqueue(s with { Stufe = s.Stufe + 1, Besaeumen = false });
+            offen.Enqueue(s with { Stufe = s.Stufe + 1, Lage = lage, Besaeumen = false });
             return;
         }
         maxStufe = Math.Max(maxStufe, s.Stufe);
@@ -177,13 +186,20 @@ internal sealed class Plattenlayout
             {
                 (cx, cy, lang) = (inX ? cx : cx - roh.Rand, inX ? cy - roh.Rand : cy, quer + (2 * roh.Rand));
             }
+            var seite = inX ? Klemmseite.Rechts : Klemmseite.Unten;
             schnitte.Add(new(schnitte.Count + 1, s.Stufe, inX ? Schnittart.Quer : Schnittart.Laengs, s.Name, Mm(an), Mm(lang), ergebnis, Mm(cx), Mm(cy), Mm(haelt),
-                inX ? Klemmseite.Rechts : Klemmseite.Unten, dahinter));
+                seite, Mm(inX ? bleibt : lang), Mm(inX ? lang : bleibt), lage, dahinter));
+            lage = seite;
             fugen += (long)(bleibt - an - haelt) * quer;
         }
         void Weiter(int um) => (x, y, bleibt) = (inX ? x + um : x, inX ? y : y + um, bleibt - um);
-        void Rest(int mass) => reste.Add(new Planrest(reste.Count + 1, Mm(x), Mm(y), Mm(inX ? mass : s.W), Mm(inX ? s.H : mass),
-            rahmen.Restwert(inX ? mass : s.W, inX ? s.H : mass) > 0));
+        void Rest(int mass)
+        {
+            var (w, h) = inX ? (mass, s.H) : (s.W, mass);
+            // Fällt er vor dem Besäumen ab, behält er den Rand an beiden Enden.
+            var rand = mitRand ? 2 * roh.Rand : 0;
+            reste.Add(new Planrest(reste.Count + 1, Mm(x), Mm(y), Mm(w), Mm(h), rahmen.Restwert(w, h) > 0, Mm(inX ? w : w + rand), Mm(inX ? h + rand : h)));
+        }
 
         var folge = kette.Streifen.ToList();
         var ueber = bleibt - folge.Sum(f => f.Mass) - ((folge.Count - 1) * rahmen.Fuge);
@@ -228,7 +244,7 @@ internal sealed class Plattenlayout
                 var dahinter = i == stuecke.Count - 1 ? haelt > 0 ? "Rest" : null : i == stuecke.Count - 2 && stuecke[^1].Mass == haelt ? stuecke[^1].Name : null;
                 Schnitt(mass, haelt, name, dahinter);
             }
-            var stueck = new Stueck(name, inhalt, x, y, inX ? mass : s.W, inX ? s.H : mass, s.Stufe + 1, mitRand);
+            var stueck = new Stueck(name, inhalt, x, y, inX ? mass : s.W, inX ? s.H : mass, s.Stufe + 1, lage, mitRand);
             if (inhalt is Teilknoten teil)
             {
                 teile.Add(new Planteil(teile.Count + 1, nummer, Mm(x), Mm(y), Mm(stueck.W), Mm(stueck.H), teil.Gedreht, teil.Sorte >= lagerAb));
@@ -239,6 +255,7 @@ internal sealed class Plattenlayout
             }
             else
             {
+                zwischenstuecke.Add(new(int.Parse(name.AsSpan("Streifen ".Length), System.Globalization.CultureInfo.InvariantCulture), Mm(x), Mm(y), Mm(stueck.W), Mm(stueck.H)));
                 offen.Enqueue(stueck);
             }
             Weiter(Math.Min(mass + rahmen.Fuge, bleibt));

@@ -5,7 +5,7 @@ namespace TwErp.Material.Contracts;
 /// <param name="Drehen">Darf um 90° gedreht auf der Platte liegen.</param>
 public sealed record Verschnittteil(string Kennung, decimal LaengeMm, decimal BreiteMm, int Menge, bool Drehen = true);
 
-/// <param name="BesaeumrandMm">Rand je Seite, der vor dem ersten Zuschnitt abgesägt wird (die Fuge liegt darin).</param>
+/// <param name="BesaeumrandMm">Rand je Seite: So viel fällt beim Besäumen insgesamt weg, die Schnittfuge eingeschlossen.</param>
 /// <param name="Anzahl">So viele Platten gibt es; null = beliebig viele.</param>
 public sealed record Verschnittplatte(decimal LaengeMm, decimal BreiteMm, decimal BesaeumrandMm = 0m, int? Anzahl = null);
 
@@ -28,7 +28,12 @@ public sealed record Verschnittauftrag(IReadOnlyList<Verschnittteil> Teile, Vers
 /// <param name="Lager">Eine Lagerplatte zum Auffüllen, kein bestelltes Teil.</param>
 public sealed record Planteil(int Nr, string Kennung, decimal X, decimal Y, decimal Laenge, decimal Breite, bool Gedreht, bool Lager = false);
 
-public sealed record Planrest(int Nr, decimal X, decimal Y, decimal Laenge, decimal Breite, bool Verwertbar);
+/// <summary>X, Y, Länge und Breite gelten ohne Besäumrand, danach richtet sich auch, ob der Rest verwertbar ist.</summary>
+/// <param name="RohLaenge">Mit dem Rand, der noch daran ist: Ein Rest aus der ersten Teilung einer langen Pressplatte wird nicht besäumt. Sonst gleich <paramref name="Laenge"/>.</param>
+public sealed record Planrest(int Nr, decimal X, decimal Y, decimal Laenge, decimal Breite, bool Verwertbar, decimal RohLaenge, decimal RohBreite);
+
+/// <summary>Zwischenstück, das die Schnittfolge „Streifen 3“ nennt; Lage und Maß ohne Besäumrand.</summary>
+public sealed record Planstreifen(int Nr, decimal X, decimal Y, decimal Laenge, decimal Breite);
 
 /// <summary>Besaeumen: Rand absägen. Quer: über die Plattenbreite. Laengs: entlang der Plattenlänge.</summary>
 public enum Schnittart
@@ -42,8 +47,8 @@ public enum Schnittart
 /// Ein durchgehender Schnitt. Er teilt das Stück <paramref name="Stueck"/> von Kante zu Kante: Das Maß am Anschlag ergibt
 /// <paramref name="Ergebnis"/>, was hinter der Fuge bleibt, heißt weiter wie das Stück.
 /// </summary>
+/// <param name="AnschlagMm">Immer das Maß des Stücks, das abfällt; die Fuge fällt zusätzlich weg. Auch beim Besäumen: 10 mm am Anschlag und 5 mm Fuge sind 15 mm Rand.</param>
 /// <param name="Stufe">0 = Besäumen, danach steigt sie mit jeder Drehung.</param>
-/// <param name="Stueck">„Platte“ oder „Streifen 3“.</param>
 /// <param name="Stueck">Daraus wird geschnitten: „Platte“ oder ein Stück, das ein früherer Schnitt ergeben hat.</param>
 /// <param name="Hinten">Was der letzte Schnitt eines Stücks hinter sich lässt; null = dort bleibt <paramref name="Stueck"/> oder nichts.</param>
 /// <param name="Ergebnis">„Zuschnitt 4“ (Nummer = Kennung des Teils), „Lagerplatte 301“, „Streifen 3“, „Rand“, „Rest“ oder „Anschnitt“ (nur ein schmaler Span, das Maß ist 0).</param>
@@ -51,7 +56,10 @@ public enum Schnittart
 /// <param name="LaengeMm">Länge des Schnitts.</param>
 /// <param name="Klemmseite">An dieser Seite der Zeichnung hält der Spanner. Wechselt sie zur nächsten Seite, wird gedreht; wechselt sie auf die andere, gewendet.</param>
 /// <param name="HaltMm">So breit ist das Stück hinter dem Schnitt, das der Spanner hält; 0 = dort bleibt nichts.</param>
-public sealed record Planschnitt(int Nr, int Stufe, Schnittart Art, string Stueck, decimal AnschlagMm, decimal LaengeMm, string Ergebnis, decimal X, decimal Y, decimal HaltMm, Klemmseite Klemmseite, string? Hinten = null);
+/// <param name="StueckLaengeMm">Maß des Stücks, wie es vor diesem Schnitt aufliegt, mit dem Rand, den es noch hat; Länge und Breite wie in der Zeichnung.</param>
+/// <param name="Lage">Klemmseite beim vorigen Schnitt an diesem Stück oder an dem, aus dem es kommt; null = es liegt zum ersten Mal auf.</param>
+public sealed record Planschnitt(int Nr, int Stufe, Schnittart Art, string Stueck, decimal AnschlagMm, decimal LaengeMm, string Ergebnis, decimal X, decimal Y, decimal HaltMm, Klemmseite Klemmseite,
+    decimal StueckLaengeMm, decimal StueckBreiteMm, Klemmseite? Lage = null, string? Hinten = null);
 
 public enum Klemmseite
 {
@@ -80,9 +88,11 @@ public sealed record Flaechenbilanz(decimal Einsatz, decimal Teile, decimal Rest
 /// <summary>Eine Aufteilung und wie viele Platten so gesägt werden.</summary>
 /// <param name="Name">A, B, C …</param>
 /// <param name="Klemmungen">Leer, solange an der Säge kein Klemmrand gepflegt ist.</param>
+/// <param name="Streifen">Alle Zwischenstücke der Schnittfolge, damit die Zeichnung sie nennen kann.</param>
 /// <param name="LuftLaengeMm">Um so viel dürfte die Platte in der Länge kürzer sein, entsprechend in der Breite; nahe 0 heißt: passt nur ganz genau.</param>
 public sealed record Plattenplan(string Name, int Anzahl, IReadOnlyList<Planteil> Teile, IReadOnlyList<Planrest> Reste, IReadOnlyList<Planschnitt> Schnitte,
-    Flaechenbilanz Flaechen, int Schnittstufen, int Anschlagwechsel, decimal LuftLaengeMm, decimal LuftBreiteMm, IReadOnlyList<Planklemmung> Klemmungen);
+    Flaechenbilanz Flaechen, int Schnittstufen, int Anschlagwechsel, decimal LuftLaengeMm, decimal LuftBreiteMm, IReadOnlyList<Planklemmung> Klemmungen,
+    IReadOnlyList<Planstreifen> Streifen);
 
 /// <summary>Größte Stückzahl je Platte, wenn nur ein Maß gesägt wird.</summary>
 /// <param name="Hoechstens">Mit gemischter Ausrichtung.</param>

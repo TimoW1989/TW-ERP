@@ -77,14 +77,14 @@ test('Pressplatten mit Spanner, Lagerplatten und mehreren Aufteilungen: Flächen
   const alles = seiten.join('')
   expect(seiten.length).toBeGreaterThan(2)
   expect(await pruefeZeilen(page, seiten)).toBeGreaterThan(40)
-  for (const t of ['Klemmrand', 'Fläche,', 'Besäumrand', 'FürsLagermitgefertigt', 'ImSpannermm', 'Spanner120mm,gestricheltgezeichnet']) expect(alles).toContain(t)
+  for (const t of ['Klemmrand', 'Fläche,', 'Besäumrand', 'FürsLagermitgefertigt', 'BleibtimSpannermm', 'PlatzfürdenSpanner,120mm']) expect(alles).toContain(t)
   for (const name of await blatt.getByRole('heading', { name: /^Platte [A-Z]+: / }).allInnerTexts()) {
     // Überschrift und Zeichnung derselben Aufteilung stehen zusammen: Die Seite nennt auch das Rohmaß am Rand der Zeichnung.
     const seite = seiten.find((s) => s.includes(ohneLeerraum(name)))
     expect(seite, name).toBeDefined()
     expect(seite).toContain('6.140')
-    expect(seite).toContain('Spanner,Stufe1')
+    expect(seite).toContain('Spanner')
   }
   // Seiten, die mitten in einer Schnittfolge beginnen, wiederholen deren Kopf.
-  for (const s of seiten.filter((x) => /Streifen\d/.test(x))) expect(s).toContain('ImSpannermm')
+  for (const s of seiten.filter((x) => /Streifen\d/.test(x))) expect(s).toContain('BleibtimSpannermm')
 })

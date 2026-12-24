@@ -193,7 +193,17 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
     {
         var plan = Plan(Frage(20m, new Zuschnittzeile(1000m, 500m, 1)) with { Formate = [new(6100m, 2600m, 0m)] }, Stamm([Platte(20m, 2050m, 1020m)]));
 
-        Assert.Contains(plan.Wege.Single(w => w.VonHand).Meldungen, m => m.StartsWith("Im Rest steckt", StringComparison.Ordinal) && m.EndsWith("2.050 × 1.020.", StringComparison.Ordinal));
+        Assert.Contains(plan.Wege.Single(w => w.VonHand).Meldungen, m => m.StartsWith("Der Rest reicht für ", StringComparison.Ordinal) && m.EndsWith(" 2.050 × 1.020, 20 mm dick; dieses Format führt das Lager.", StringComparison.Ordinal));
+    }
+
+    /// <summary>Fertig 18 mm aus der Pressplatte in 20 mm: Gehobelt auf 18 gibt es im Lager nichts, ungehobelt in 20 schon. Beide Sätze nennen, welche Dicke sie meinen.</summary>
+    [Fact]
+    public void Fertige_und_ungehobelte_Dicke_widersprechen_sich_nicht()
+    {
+        var plan = Plan(Gepresst(6140m, new Zuschnittzeile(1000m, 500m, 1)) with { DickeMm = 18m }, Stamm([Platte(20m, 2050m, 1020m)], GrosseSaege));
+
+        Assert.Contains("Nicht mit Lagerplatten gefüllt: Fertig 18 mm dick führt das Lager keine passende Platte.", plan.Hinweise);
+        Assert.Contains(plan.Wege.Single(w => w.VonHand).Meldungen, m => m.StartsWith("Der Rest reicht für ", StringComparison.Ordinal) && m.Contains("ungehobelt 20 mm dick", StringComparison.Ordinal));
     }
 
     [Fact]

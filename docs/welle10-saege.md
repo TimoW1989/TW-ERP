@@ -18,3 +18,21 @@ Notizen zum Paket, bis sie in Konzept und Teststrategie aufgehen.
 
 - **Der Rest fällt vorn weg,** wenn der letzte Streifen nicht an den Anschlag passt. So misst der Anschlag immer das Stück, das abfällt.
 - Pläne, die schon in einer Kalkulation stehen, bleiben, wie sie sind.
+
+## 2 bis 7, 11 Blatt und Zeichnung
+
+- **Anschlag:** Beim Besäumen steckte die Fuge im Maß, sonst nicht. Jetzt misst der Anschlag immer das Stück, das abfällt (10 statt 15 mm bei Fuge 5). Der
+  Besäumrand bleibt der gesamte Abtrag je Seite. Ist er höchstens so breit wie die Fuge, steht der Anschlag auf 0.
+- **Warnungen** standen nur auf der Seite; das Blatt hat jetzt den Abschnitt „Bitte beachten“.
+- **Vorher** (drehen, wenden) kommt aus der letzten Lage dieses Stücks, die der Rechenkern mitführt.
+- **Klemmseiten je Stufe** unter der Zeichnung sind entfallen, weil es je Stufe mehrere geben kann.
+- **Jede Zeile** nennt Länge × Breite des aufgelegten Stücks; S1, S2 … in der Zeichnung sind die Streifen der Schnittfolge.
+- **Reste** mit echtem Maß, „nicht besäumt“ und nutzbarem Maß.
+- **Kleine Teile:** gedreht, sonst als Liste unter der Zeichnung.
+
+## 8, 9, 10, 12
+
+- „Keine passende Lagerplatte in 18 mm“ meinte die fertige, „Lagerplatte im Rest“ die ungehobelte Dicke; beide Texte nennen ihre Dicke jetzt.
+- `Ressourcennummernsuche` findet Arbeitsplätze und Betriebsmittel. Suchbegriffe führen zu CR02 und CF02, im Fund stehen Wege zur Pflege.
+- Das Materialfeld in KA01 ordnet beim Verlassen einen eindeutigen Kurznamen zu; sonst steht die Meldung am Feld.
+- `Eingabefehler` macht aus einer unlesbaren Anfrage eine 400 mit Feldname. Das gilt für alle Schnittstellen, nicht nur für KA31.

@@ -1557,6 +1557,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vs-skizze text { fill: var(--ink); font-family: var(--font-sans); }
 .tw-vs-skizze g text { paint-order: stroke; stroke: var(--surface); stroke-width: 5; stroke-linejoin: round; }
 .tw-vs-skizze .tw-vs-mass { fill: var(--ink-muted); }
+.tw-vs-skizze .tw-vs-streifen { fill: var(--ink); font-weight: 600; }
 .tw-vs-platte { fill: var(--surface-alt); stroke: var(--ink-muted); stroke-width: 2; }
 .tw-vs-schraffur { stroke: var(--control-line); stroke-width: 1.5; }
 .tw-vs-teil rect { fill: var(--accent-soft); stroke: var(--accent); stroke-width: 1.5; }
@@ -1568,6 +1569,10 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vs-plan > details { margin-top: var(--space-3); }
 .tw-vs-kopf { margin: 0; font-size: var(--text-body-strong-size); line-height: var(--text-body-strong-line); font-weight: var(--text-body-strong-weight); }
 .tw-vs-roh { margin: 0; padding-left: var(--space-4); }
+/* Neun Spalten müssen hochkant auf A4 passen: Köpfe und Namen brechen um, Maße nicht. */
+.tw-vs-folge :is(th, td) { padding-inline: var(--space-1); }
+.tw-table.tw-vs-folge :is(th, td.tw-cell-wrap) { white-space: normal; }
+.tw-table.tw-vs-folge th { vertical-align: bottom; }
 .tw-vs-eingabe { max-width: 880px; }
 .tw-vs-eingabe td { min-width: 104px; }
 @media print { .tw-vs-skizze { print-color-adjust: exact; max-height: 110mm; } }

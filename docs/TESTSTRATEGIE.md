@@ -403,6 +403,13 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Formular und Sätze; Ablauf als Vertrieb, Fertigteil, OMB2 | `verschnitt.test.ts`, `zuschnittvorgaben.test.ts`, `e2e/verschnitt.spec.ts` |
 | Besäumen: Sollwerte 12250, 6140, 4140, 6100, 4100 × 2080 mit 15 mm; 17,5 mm geht, 18 mm verliert eine Platte je Reihe; Fuge 7 | `VerschnittTests`, `ZuschnittplanungTests` |
 | Grundregel: Kein Schnitt der fertigen Folge ist länger als die Säge kann, jeder hält Anschlag, Klemmmaß und Stufenzahl ein; Stückzahlen 11/4, 5/2, 4/1 auf beiden Sägen; die Probe findet verfälschte Folgen; Zufallsfälle auch mit Dicke und Gewicht der Platte | `SaegbarkeitTests`, `ZuschnittplanungTests` „Kein_angebotener_Weg…“ |
+| Anschlag misst immer, was abfällt (Besäumen 10 + 5 = 15); jede Zeile nennt Maß und letzte Lage des Stücks; nicht besäumter Rest mit echtem Maß | `SaegbarkeitTests`, `Verschnittpruefung`, `verschnitt.test.ts` |
+| Zeichnung: Text gedreht oder als Liste darunter statt unlesbar klein, Streifennummern ohne Überdeckung | `plattenskizze.test.ts` |
+| Druckblatt nennt alle Warnungen und Hinweise des Plans | `VerschnittPage.test.tsx` „KA31 Druckblatt“ |
+| Hinweise auf Lagerplatten nennen fertige und ungehobelte Dicke | `ZuschnittplanungTests` „Fertige_und_ungehobelte_Dicke…“ |
+| Unlesbare Eingabe (Stückzahl 2,5) → 400 am Feld | `VerschnittDatenbankTests` „Unlesbare_Eingabe…“ |
+| Transaktionsfeld: Arbeitsplatz- und Betriebsmittelnummern nur mit Leserecht; Pressform, Säge, Presse führen zur Pflege | `LeitungDatenbankTests` „Nummer_findet_Arbeitsplatz…“, `hilfe.test.ts`, `nummern.test.ts` |
+| Werkstoff per Tab: eindeutiger Kurzname wird zugeordnet, sonst Meldung am Feld | `Materialkarte.test.tsx` |
 | Klemmrand: genau 120 und 119,9 mm; 9 → 8 Stück bei 100-mm-Teilen; 12, 22 und 50 Stück bleiben mit 120 und 150 mm; Herkunft Säge, OMB2, von Hand | `VerschnittTests`, `ZuschnittplanungTests`, `VerschnittDatenbankTests` |
 | Auffüllen: Zuschnitte nie weniger, Pressplatten nie mehr, Höchstzahl je Format, Flächenbilanz mit Lagerplatten und Rand; geteilter Abfall 3,89 % von Hand | `VerschnittEigenschaftsTests`, `ZuschnittplanungTests`, `VerschnittDatenbankTests` |
 | Schnittfolge lückenlos: Jedes „Von“ wurde vorher erzeugt, die Klemmseite stimmt, im Spanner bleibt genug | `Verschnittpruefung` (in allen Verschnitttests) |

@@ -9,7 +9,7 @@ namespace TwErp.Material.Tests;
 internal static class Verschnittpruefung
 {
     /// <param name="Name">Wie die Schnittfolge das Stück nennt; bei Teilen und Resten des Plans leer.</param>
-    private readonly record struct Rechteck(decimal X, decimal Y, decimal L, decimal B, string Name = "")
+    private readonly record struct Rechteck(decimal X, decimal Y, decimal L, decimal B, string Name = "", Klemmseite? Lage = null)
     {
         public decimal Flaeche => L * B;
     }
@@ -45,7 +45,7 @@ internal static class Verschnittpruefung
             if (s.Art == Schnittart.Besaeumen)
             {
                 // Der Rand samt Fuge fällt weg. Erst das eine Ende, nach dem Wenden das andere.
-                Assert.Equal(r, s.AnschlagMm);
+                Assert.Equal(Math.Max(0m, r - f), s.AnschlagMm);
                 var (k, inX, vorne) = tisch.SelectMany((t, n) => new[] { (n, true, true), (n, true, false), (n, false, true), (n, false, false) }).Single(x =>
                 {
                     var t = tisch[x.Item1];
@@ -54,7 +54,8 @@ internal static class Verschnittpruefung
                         && s.HaltMm == ab - an - r && (x.Item3 ? an < r : ab > (x.Item2 ? platte.LaengeMm : platte.BreiteMm) - r);
                 });
                 Assert.Equal((inX, vorne) switch { (true, true) => Klemmseite.Rechts, (true, false) => Klemmseite.Links, (false, true) => Klemmseite.Unten, _ => Klemmseite.Oben }, s.Klemmseite);
-                var t = tisch[k];
+                var t = tisch[k] with { Lage = s.Klemmseite };
+                Assert.Equal((tisch[k].L, tisch[k].B, tisch[k].Lage), (s.StueckLaengeMm, s.StueckBreiteMm, s.Lage));
                 tisch[k] = inX ? t with { X = vorne ? s.X : t.X, L = t.L - r } : t with { Y = vorne ? s.Y : t.Y, B = t.B - r };
                 continue;
             }
@@ -66,6 +67,8 @@ internal static class Verschnittpruefung
             var stueck = tisch[i];
             Assert.Equal(s.Stueck, stueck.Name);
             Assert.Equal(quer ? Klemmseite.Rechts : Klemmseite.Unten, s.Klemmseite);
+            Assert.Equal((stueck.L, stueck.B, stueck.Lage), (s.StueckLaengeMm, s.StueckBreiteMm, s.Lage));
+            stueck = stueck with { Lage = s.Klemmseite };
             tisch.RemoveAt(i);
             var (vorn, hinten) = quer
                 ? (stueck with { L = s.X - stueck.X }, stueck with { X = stueck.X + stueck.L - s.HaltMm, L = s.HaltMm })
@@ -87,11 +90,18 @@ internal static class Verschnittpruefung
             var (x, y) = (Math.Max(t.X, r), Math.Max(t.Y, r));
             return new Rechteck(x, y, Math.Min(t.X + t.L, platte.LaengeMm - r) - x, Math.Min(t.Y + t.B, platte.BreiteMm - r) - y);
         })));
+        // Das echte Maß eines Rests steht im Plan, auch wenn sein Rand noch daran ist; jeder Streifen der Folge hat seinen Platz in der Zeichnung.
+        if (plan.Schnitte.Count > 0)
+        {
+            Assert.Equal(tisch.Where(t => t.Name == "Rest").Select(t => (t.L, t.B)).Order(), plan.Reste.Select(x => (x.RohLaenge, x.RohBreite)).Order());
+        }
+        Assert.Equal(plan.Schnitte.SelectMany(s => new[] { s.Ergebnis, s.Hinten ?? "" }).Where(n => n.StartsWith("Streifen", StringComparison.Ordinal)).Order(StringComparer.Ordinal),
+            plan.Streifen.Select(s => $"Streifen {s.Nr}").Order(StringComparer.Ordinal));
         // Was am Ende liegt, heißt in der Schnittfolge wie in der Zeichnung.
         if (plan.Schnitte.Any(s => s.Art != Schnittart.Besaeumen))
         {
             Assert.Equal(plan.Teile.Select((t, n) => teile[n] with { Name = $"{(t.Lager ? "Lagerplatte" : "Zuschnitt")} {t.Kennung}" }).OrderBy(t => t.X).ThenBy(t => t.Y),
-                tisch.Where(t => t.Name != "Rest").OrderBy(t => t.X).ThenBy(t => t.Y));
+                tisch.Where(t => t.Name != "Rest").Select(t => t with { Lage = null }).OrderBy(t => t.X).ThenBy(t => t.Y));
         }
         Assert.All(plan.Reste, x => Assert.Equal(Math.Min(x.Laenge, x.Breite) >= auftrag.RestKurzMm && Math.Max(x.Laenge, x.Breite) >= auftrag.RestLangMm, x.Verwertbar));
 

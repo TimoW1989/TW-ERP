@@ -104,6 +104,7 @@ hinter einem Vertrag belegt den Platz selbst (`Verbindungsvorrat.BelegenAsync` v
 Endpunkt. Lieber vorher lesen, dann schreiben. In den Datenbanktests zählt `Verbindungszaehler` mit; eine zweite Verbindung ohne Kennzeichen und jede dritte lässt die Anfrage scheitern. Ist keine Verbindung
 frei (Pool, `53300`, Datenbank startet), antwortet der Host 503 mit `Retry-After`; die Oberfläche wiederholt lesende Anfragen zweimal und zeigt sonst „Der Server ist gerade
 ausgelastet“. Jeder andere unerwartete Fehler ist ein 500 mit deutscher Meldung und einer Kennung, unter der er im Protokoll steht.
+Lässt sich der Inhalt einer Anfrage nicht lesen (Stückzahl 2,5, Text statt Zahl), antwortet `Eingabefehler` mit 400 und Meldung am Feld wie jede andere Prüfung.
 
 **Ohne Verbindungszeichenfolge** startet der Host trotzdem: Rechen-Endpunkte (`/berechnen`,
 `/staffel`, `/beispiel`, …) arbeiten, Persistenz-Endpunkte antworten 503 mit ProblemDetails.
@@ -812,7 +813,7 @@ Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art bele
 | GET | `/api/material/werkstoffe/stamm`, `/api/material/artikel/stamm` | Arten, Zerspanungsgruppen, Formen mit Maßfeldern, Einheiten (ohne Datenbank) |
 | GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche (Wörter einzeln, siehe „Suche in Listen“) in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
 | GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren); `sorten[{ id?, bezeichnung, neuware, farben[], gesperrt }]` = ganzer neuer Stand, fehlt das Feld: unverändert; Fehler unter `sorten[i].feld` |
-| GET | `/api/system/nummern?nummer=` | Belege mit dieser Nummer, die der Benutzer sehen darf: `[{ art, bezeichnung, transaktion }]` |
+| GET | `/api/system/nummern?nummer=` | Belege, Arbeitsplätze und Betriebsmittel mit dieser Nummer, die der Benutzer sehen darf: `[{ art, bezeichnung, transaktion }]` |
 | GET, PUT | `/api/system/nummernkreise[/{kreis}]`, `…/aenderungen` | Bereich, letzte und nächste Nummer, frei, Füllgrad, Warnung; PUT `{ von, bis, warnschwelleProzent, version }` |
 | GET | `/api/material/artikelvorlagen`, `/api/material/artikel/naechste-nummer?art=` | Arten, Vorlagen mit Feldregeln (ohne Datenbank) / voraussichtliche Nummer, frei, Warnung |
 | GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&gesperrt=&chargenpflichtig=&nummer=` | seitenweise; `form` und `art` wiederholbar; `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer`, ohne `bezeichnung` gilt der Vorschlag (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]`; nennt die Suche ein Maß („20 mm“, „2050x1020“) und fehlt `sortierung`, steht genau dieses Maß vorn |
@@ -866,7 +867,7 @@ Verträge `IChargenAuskunft`, `IRezyklatPruefung` (Abnehmer als record mit `Rezy
 | Methode | Pfad | Zweck |
 |---|---|---|
 | GET | `/api/kalkulation/verschnitt/stamm`, `…/platten?werkstoff=` | Vorgaben, Kunststoffe und Sägen; Lagerplatten eines Werkstoffs (`kalkulation.verschnitt.rechnen`) |
-| POST | `/api/kalkulation/verschnitt/berechnen` | Bedarf → Wege mit Plan; 400 mit Meldung je Feld (`zeilen[0].laengeMm`). Höchstens zwei Rechnungen zugleich |
+| POST | `/api/kalkulation/verschnitt/berechnen` | Bedarf → Wege mit Plan; 400 mit Meldung je Feld (`zeilen[0].laengeMm`). Höchstens zwei Rechnungen zugleich. `anschlagMm` ist das Maß, das abfällt, auch beim Besäumen; `lage` die Seite, an der das Stück zuletzt geklemmt war |
 | GET, PUT | `/api/material/zuschnittvorgaben`, `…/aenderungen` | OMB2 (`material.zuschnittvorgabe.aendern`); ohne eigene Zeile gelten die Werte aus `Zuschnittregeln.Auslieferung` |
 
 **Übernahme (V2).** `Verschnittebene` legt KA31 über die aufrufende Seite; diese bleibt geladen und verborgen (`.tw-durchgang[hidden]`), damit
