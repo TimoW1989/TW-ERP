@@ -402,6 +402,7 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Vorgaben je Mandant, Konflikt, Protokoll; Lagerformate, Säge aus CR02; Rechte | `VerschnittDatenbankTests` |
 | Formular und Sätze; Ablauf als Vertrieb, Fertigteil, OMB2 | `verschnitt.test.ts`, `zuschnittvorgaben.test.ts`, `e2e/verschnitt.spec.ts` |
 | Besäumen: Sollwerte 12250, 6140, 4140, 6100, 4100 × 2080 mit 15 mm; 17,5 mm geht, 18 mm verliert eine Platte je Reihe; Fuge 7 | `VerschnittTests`, `ZuschnittplanungTests` |
+| Grundregel: Kein Schnitt der fertigen Folge ist länger als die Säge kann, jeder hält Anschlag, Klemmmaß und Stufenzahl ein; Stückzahlen 11/4, 5/2, 4/1 auf beiden Sägen; die Probe findet verfälschte Folgen; Zufallsfälle auch mit Dicke und Gewicht der Platte | `SaegbarkeitTests`, `ZuschnittplanungTests` „Kein_angebotener_Weg…“ |
 | Klemmrand: genau 120 und 119,9 mm; 9 → 8 Stück bei 100-mm-Teilen; 12, 22 und 50 Stück bleiben mit 120 und 150 mm; Herkunft Säge, OMB2, von Hand | `VerschnittTests`, `ZuschnittplanungTests`, `VerschnittDatenbankTests` |
 | Auffüllen: Zuschnitte nie weniger, Pressplatten nie mehr, Höchstzahl je Format, Flächenbilanz mit Lagerplatten und Rand; geteilter Abfall 3,89 % von Hand | `VerschnittEigenschaftsTests`, `ZuschnittplanungTests`, `VerschnittDatenbankTests` |
 | Schnittfolge lückenlos: Jedes „Von“ wurde vorher erzeugt, die Klemmseite stimmt, im Spanner bleibt genug | `Verschnittpruefung` (in allen Verschnitttests) |

@@ -130,7 +130,7 @@ internal sealed class Plattenlayout
     }
 
     /// <summary>Ein Streifen, der sein Stück ganz ausfüllt, ist kein eigenes Stück: Es wird gleich in der anderen Richtung weiter geteilt.</summary>
-    private static Knoten Ausgepackt(Knoten k, int w, int h)
+    internal static Knoten Ausgepackt(Knoten k, int w, int h)
     {
         while (k is Kette { Streifen: [var (mass, inhalt)] } kette && mass == (kette.Achse == Achse.X ? w : h))
         {
@@ -158,20 +158,26 @@ internal sealed class Plattenlayout
             return;
         }
         var kette = (Kette)s.Inhalt;
+        if (s.Besaeumen && kette.Achse == roh.JeStreifen)
+        {
+            // Nach dem Besäumen geht es in der Richtung der ersten Teilung weiter: Dafür wird noch einmal gedreht.
+            offen.Enqueue(s with { Stufe = s.Stufe + 1, Besaeumen = false });
+            return;
+        }
         maxStufe = Math.Max(maxStufe, s.Stufe);
         var inX = kette.Achse == Achse.X;
         // Der erste Schnitt geht noch über den Rand, wenn er erst danach je Streifen fällt.
         var mitRand = s.Stufe == 1 && roh.JeStreifen == kette.Achse;
         var (x, y, bleibt, quer) = (s.X, s.Y, inX ? s.W : s.H, inX ? s.H : s.W);
 
-        void Schnitt(int an, int anschlag, int haelt, string ergebnis, string? dahinter = null)
+        void Schnitt(int an, int haelt, string ergebnis, string? dahinter = null)
         {
             var (cx, cy, lang) = (inX ? x + an : x, inX ? y : y + an, quer);
             if (mitRand)
             {
                 (cx, cy, lang) = (inX ? cx : cx - roh.Rand, inX ? cy - roh.Rand : cy, quer + (2 * roh.Rand));
             }
-            schnitte.Add(new(schnitte.Count + 1, s.Stufe, inX ? Schnittart.Quer : Schnittart.Laengs, s.Name, Mm(anschlag), Mm(lang), ergebnis, Mm(cx), Mm(cy), Mm(haelt),
+            schnitte.Add(new(schnitte.Count + 1, s.Stufe, inX ? Schnittart.Quer : Schnittart.Laengs, s.Name, Mm(an), Mm(lang), ergebnis, Mm(cx), Mm(cy), Mm(haelt),
                 inX ? Klemmseite.Rechts : Klemmseite.Unten, dahinter));
             fugen += (long)(bleibt - an - haelt) * quer;
         }
@@ -186,8 +192,8 @@ internal sealed class Plattenlayout
             var k = rahmen.Klemmrand;
             klemmungen.Add(new(s.Stufe, s.Name, inX ? Schnittart.Quer : Schnittart.Laengs, Mm(inX ? x + bleibt - k : x), Mm(inX ? y : y + bleibt - k), Mm(inX ? k : s.W), Mm(inX ? s.H : k)));
         }
-        // Ist der Rest zu schmal für den Spanner, kommt er vorn weg, und ein breiter Streifen bleibt hinten.
-        var restVorn = !rahmen.Frei && ueber > 0 && ueber - rahmen.Fuge < rahmen.Klemmrand;
+        // Vorn weg kommt der Rest, wenn er zu schmal für den Spanner ist oder der letzte Streifen nicht an den Anschlag passt. So misst der Anschlag immer das Stück, das abfällt.
+        var restVorn = ueber > 0 && ((!rahmen.Frei && ueber - rahmen.Fuge < rahmen.Klemmrand) || folge[^1].Mass > rahmen.Anschlag);
         if ((restVorn || ueber == 0) && folge[^1].Mass < rahmen.Klemmrand && folge.FindLastIndex(f => f.Mass >= rahmen.Klemmrand) is >= 0 and var breit)
         {
             var breiter = folge[breit];
@@ -201,26 +207,26 @@ internal sealed class Plattenlayout
             var nummer = inhalt is Teilknoten n ? kennung(n.Sorte) : "";
             return (f.Mass, Inhalt: inhalt, Kennung: nummer, Name: inhalt is not Teilknoten t ? $"Streifen {++streifen}" : t.Sorte >= lagerAb ? $"Lagerplatte {nummer}" : $"Zuschnitt {nummer}");
         });
-        if (restVorn)
+        while (restVorn && ueber > 0)
         {
-            var rest = Math.Max(0, ueber - rahmen.Fuge);
-            Schnitt(rest, rest, bleibt - ueber, rest > 0 ? "Rest" : "Anschnitt", stuecke.Count == 1 ? stuecke[0].Name : null);
+            var rest = Math.Min(Math.Max(0, ueber - rahmen.Fuge), rahmen.Anschlag);
+            var weg = Math.Min(ueber, rest + rahmen.Fuge);
+            Schnitt(rest, bleibt - weg, rest > 0 ? "Rest" : "Anschnitt", stuecke.Count == 1 && weg == ueber ? stuecke[0].Name : null);
             if (rest > 0)
             {
                 Rest(rest);
             }
-            Weiter(ueber);
+            Weiter(weg);
+            ueber -= weg;
         }
         for (var i = 0; i < stuecke.Count; i++)
         {
             var (mass, inhalt, nummer, name) = stuecke[i];
             if (mass < bleibt)
             {
-                // Passt der Streifen nicht an den Anschlag, wird das Stück dahinter gemessen.
                 var haelt = Math.Max(0, bleibt - mass - rahmen.Fuge);
-                var hinten = mass > rahmen.Anschlag;
                 var dahinter = i == stuecke.Count - 1 ? haelt > 0 ? "Rest" : null : i == stuecke.Count - 2 && stuecke[^1].Mass == haelt ? stuecke[^1].Name : null;
-                Schnitt(mass, hinten ? haelt : mass, haelt, hinten ? $"{name} (Rest am Anschlag)" : name, dahinter);
+                Schnitt(mass, haelt, name, dahinter);
             }
             var stueck = new Stueck(name, inhalt, x, y, inX ? mass : s.W, inX ? s.H : mass, s.Stufe + 1, mitRand);
             if (inhalt is Teilknoten teil)

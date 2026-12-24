@@ -74,8 +74,8 @@ internal static class Verschnittpruefung
             var weg = (quer ? stueck.L : stueck.B) - mass - s.HaltMm;
             Assert.True(weg == f || (weg > 0m && weg < f && (mass == 0m || s.HaltMm == 0m)), $"Schnitt {s.Nr}: {weg} mm Fuge.");
             Assert.True(mass > 0m || s.Ergebnis == "Anschnitt");
-            Assert.Equal(s.Ergebnis.EndsWith("(Rest am Anschlag)", StringComparison.Ordinal) ? s.HaltMm : mass, s.AnschlagMm);
-            vorn = vorn with { Name = s.Ergebnis.Replace(" (Rest am Anschlag)", "", StringComparison.Ordinal) };
+            Assert.Equal(mass, s.AnschlagMm);
+            vorn = vorn with { Name = s.Ergebnis };
             hinten = hinten with { Name = s.Hinten ?? stueck.Name };
             tisch.AddRange(new[] { vorn, hinten }.Where(t => t.L > 0m && t.B > 0m));
         }

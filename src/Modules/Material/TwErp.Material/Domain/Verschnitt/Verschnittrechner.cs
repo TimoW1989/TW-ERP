@@ -20,6 +20,9 @@ public sealed class Verschnittrechner : IVerschnittrechner
     /// <summary>Ohne gepflegte Säge: Längs-, Quer- und Nachschnitt.</summary>
     public const int StufenVorgabe = 3;
 
+    /// <summary>So beginnt die Meldung, wenn ein fertiger Plan die Probe an der Säge nicht besteht (<see cref="Saegeprobe"/>).</summary>
+    internal const string NichtSaegbar = "Aus dieser Platte ist kein sägbarer Plan gefunden worden:";
+
     /// <summary>Aufrufstapel einer Rechnung in Byte; <see cref="Suchrahmen.Suchtiefe"/> braucht rund ein Sechstel davon.</summary>
     internal const int Stapel = 16 * 1024 * 1024;
 
@@ -153,12 +156,23 @@ public sealed class Verschnittrechner : IVerschnittrechner
             .Select(t => (Teil: t, Sorte: Sorte(Zehntel(t.LaengeMm), Zehntel(t.BreiteMm), t.Drehen, rahmen, roh)))
             .Where(x => TeilHindernis(rahmen, roh, g, x.Sorte, 1) is null)
             .OrderByDescending(x => x.Sorte.Flaeche).ThenByDescending(x => Math.Max(x.Sorte.A, x.Sorte.B)).ThenBy(x => x.Teil.Kennung, StringComparer.Ordinal).ToList();
+        List<List<Verschnittteil>> herkunft = [.. gruppen.Select(x => x.ToList()), .. lager.Select(x => new List<Verschnittteil> { x.Teil })];
+        var ohneLager = plaene;
         if (lager.Count > 0)
         {
             plaene = new Lagerfuellung(rahmen, sorten, lager.ConvertAll(x => x.Sorte), ct).Fuellen(plaene, [.. lager.Select(x => x.Teil.Menge)]);
         }
-        List<List<Verschnittteil>> herkunft = [.. gruppen.Select(x => x.ToList()), .. lager.Select(x => new List<Verschnittteil> { x.Teil })];
-        return Ergebnis(plaene, herkunft, sorten, bedarf, einzeln, schranke, rahmen, roh);
+        var ergebnis = Ergebnis(plaene, herkunft, sorten, bedarf, einzeln, schranke, rahmen, roh);
+        // Zuletzt wird die fertige Schnittfolge geprüft. Scheitert sie am Auffüllen, bleibt der Platz frei; sonst gibt es keinen Plan, auch keinen halben.
+        if (Verstoss(ergebnis) is not null && lager.Count > 0)
+        {
+            ergebnis = Ergebnis(ohneLager, herkunft, sorten, bedarf, einzeln, schranke, rahmen, roh);
+        }
+        return Verstoss(ergebnis) is { } verstoss
+            ? new Verschnittergebnis($"{NichtSaegbar} {verstoss}", [], 0, 0, false, bedarf.Sum(), 0, new(0m, 0m, 0m, 0m, 0m), null)
+            : ergebnis;
+
+        string? Verstoss(Verschnittergebnis e) => e.Plaene.Select(p => Saegeprobe.Verstoss(p, rahmen, roh)).FirstOrDefault(v => v is not null);
     }
 
     /// <summary>
@@ -284,7 +298,9 @@ public sealed class Verschnittrechner : IVerschnittrechner
         var fertig = new List<Plattenplan>();
         foreach (var (plan, anzahl) in plaene)
         {
-            var geordnet = Ordnen(plan, rahmen);
+            var geordnet = roh.JeStreifen is { } achse
+                ? Querteilung.Zusammenfassen(Ordnen(Querteilung.Auflisten(plan, rahmen, achse), rahmen), rahmen, achse)
+                : Ordnen(plan, rahmen);
             var jeSorte = new int[herkunft.Count];
             Zaehlen(geordnet, jeSorte);
             for (var offen = anzahl; offen > 0;)
@@ -475,5 +491,5 @@ public sealed class Verschnittrechner : IVerschnittrechner
 
     private static int Grenze(decimal? mm) => mm is { } m ? Zehntel(m) : int.MaxValue;
 
-    private static string Zahl(decimal mm) => mm.ToString("#,##0.#", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
+    internal static string Zahl(decimal mm) => mm.ToString("#,##0.#", System.Globalization.CultureInfo.GetCultureInfo("de-DE"));
 }

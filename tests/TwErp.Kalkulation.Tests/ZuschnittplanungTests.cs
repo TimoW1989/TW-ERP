@@ -1,3 +1,6 @@
+using FsCheck;
+using FsCheck.Fluent;
+using FsCheck.Xunit;
 using TwErp.Kalkulation.Domain.Zuschnitt;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
@@ -360,6 +363,48 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
 
         Assert.Equal(Text(Plan(a)), Text(Plan(a)));
     }
+
+    private static readonly Gen<(Zuschnittanforderung Frage, Saegeangabe Saege)> Saegefall =
+        from n in Gen.Choose(1, 3)
+        from zeilen in (from l in Gen.Choose(60, 3200) from b in Gen.Choose(60, 1300) from m in Gen.Choose(1, 12) from d in Gen.Elements(true, true, false) select new Zuschnittzeile(l, b, m, d)).ArrayOf(n)
+        from dicke in Gen.Elements(8m, 20m, 60m, 100m, 118m, 150m, 198m)
+        from laenge in Gen.Elements(12250m, 6140m, 4140m)
+        from fuellen in Gen.Elements(true, false)
+        from schnitt in Gen.Elements<decimal?>(null, 2700m, 3200m, 4300m)
+        from hoehe in Gen.Elements<decimal?>(null, 120m, 200m)
+        from kg in Gen.Elements<decimal?>(null, 400m, 2500m)
+        from anschlag in Gen.Elements<decimal?>(null, 2000m, 3100m, 4300m)
+        from stufen in Gen.Choose(1, 4)
+        from klemm in Gen.Elements(120m, 150m, 300m)
+        select (Frage(dicke, zeilen) with { Hobeln = true, Auffuellen = fuellen, Formate = [new(laenge, 2080m, null, null, true)] },
+            new Saegeangabe("6102", "Säge", hoehe, kg, new(schnitt, anschlag, 30m, stufen, klemm), true));
+
+    /// <summary>Alle Grenzen der Säge auf einmal, gelesen an der fertigen Schnittfolge jedes angebotenen Wegs: auch Dicke und Gewicht der Platte.</summary>
+    [Property(MaxTest = 150)]
+    public Property Kein_angebotener_Weg_verletzt_eine_Grenze_der_Saege() => Prop.ForAll(Saegefall.ToArbitrary(), fall =>
+    {
+        var (frage, saege) = fall;
+        var lager = Lager.Concat([Platte(frage.DickeMm!.Value, 2050m, 1020m), Platte(frage.DickeMm!.Value, 3050m, 1250m)]).ToArray();
+        var plan = Plan(frage, Stamm(lager, saege), new Gewicht());
+        Assert.All(plan.Wege, w =>
+        {
+            if (w.Ergebnis.Hindernis is not null)
+            {
+                Assert.Empty(w.Ergebnis.Plaene);
+                Assert.False(w.Empfohlen);
+                return;
+            }
+            Assert.True(plan.PlattendickeMm <= (saege.SchnitthoeheMm ?? decimal.MaxValue), $"{plan.PlattendickeMm} mm dick");
+            Assert.True(w.LaengeMm * w.BreiteMm * plan.PlattendickeMm * 0.95m / 1_000_000m <= (saege.PlattenmasseKg ?? decimal.MaxValue), "zu schwer");
+            Assert.All(w.Ergebnis.Plaene.SelectMany(p => p.Schnitte), s =>
+            {
+                Assert.True(s.LaengeMm <= (saege.Grenzen.SchnittlaengeMm ?? decimal.MaxValue), $"Schnitt {s.Nr}: {s.LaengeMm} mm lang");
+                Assert.True(s.AnschlagMm <= (saege.Grenzen.AnschlagMm ?? decimal.MaxValue), $"Schnitt {s.Nr}: Anschlag {s.AnschlagMm} mm");
+                Assert.True(s.HaltMm >= saege.Grenzen.KlemmrandMm, $"Schnitt {s.Nr}: {s.HaltMm} mm im Spanner");
+                Assert.True(s.Stufe <= saege.Grenzen.Schnittstufen, $"Schnitt {s.Nr}: Stufe {s.Stufe}");
+            });
+        });
+    });
 
     private sealed class Gewicht : IHalbzeugrechner
     {

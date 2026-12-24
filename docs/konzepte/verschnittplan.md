@@ -61,7 +61,7 @@ Stufen der Automatik (F16): Im Angebot wird **vorbelegt** (Hinweis ohne Wirkung 
 |---|---|---|
 | Schnitte | Nur **durchgehende Schnitte** von Kante zu Kante. Jeder Plan ist ein Schnittbaum: ein Schnitt teilt ein Rechteck in zwei | Entspricht der Plattensäge; die Schnittfolge ergibt sich daraus |
 | Schnittfuge | Abschnitt 2.2. Rechenregel: Auf der Strecke `S` liegen `n = abrunden((S + f) / (t + f))` Teile der Kantenlänge `t` bei Fuge `f`. Zwischen Teil und Restmaterial liegt immer eine Fuge, an der Plattenkante keine. Ein Streifen schmaler als die Fuge verschwindet im Schnitt | Die Fuge ist kein fester Wert (Inhaber) |
-| Besäumen | Rand je Seite: Lagerplatte und Reststück laut Vorgabe (0), Pressplatte laut Pressform (`CF01`/`CF02`), sonst laut `OMB2` (Auslieferung 15 mm, Annahme). Im Plan änderbar, 0 schaltet ab. Geplant wird auf dem besäumten Maß; die Besäumschnitte sind die ersten im Plan. Ist die Platte länger als der längste Schnitt der Säge, werden zuerst die kurzen Seiten besäumt, dann wird quer geteilt und je Streifen besäumt | Pressrand ist nie Ware; bei besäumten Lagerplatten kostet ein Pflichtrand nur Ausbeute |
+| Besäumen | Rand je Seite: Lagerplatte und Reststück laut Vorgabe (0), Pressplatte laut Pressform (`CF01`/`CF02`), sonst laut `OMB2` (Auslieferung 15 mm, Annahme). Im Plan änderbar, 0 schaltet ab. Geplant wird auf dem besäumten Maß; die Besäumschnitte sind die ersten im Plan. Ist die Platte länger als der längste Schnitt der Säge, werden zuerst die kurzen Seiten besäumt, dann wird quer auf sägbare Längen geteilt und jedes Stück für sich besäumt. Benachbarte Stücke bleiben dabei zusammen, solange sie gemeinsam unter den längsten Schnitt passen: weniger Besäumschnitte | Pressrand ist nie Ware; bei besäumten Lagerplatten kostet ein Pflichtrand nur Ausbeute |
 | Drehen | Erlaubt (Vorgabe), je Position abschaltbar | Gemischte Ausrichtung bringt deutlich mehr Stück (Abschnitt 6); dass keine Richtung zu beachten ist, ist eine Annahme |
 | Maße | Geplant wird das Nennmaß. Toleranz Länge/Breite nach DIN ISO 2768-m (über 120 bis 400 mm ±0,5; über 400 bis 1000 ±0,8; über 1000 bis 2000 ±1,2; über 2000 bis 4000 ±2 mm) oder die der Position. Kante „gehobelt“ oder „gefast“ und engere Toleranzen bekommen eine **Kantenzugabe** je Seite (Vorgabe); geplant wird dann das Sägemaß | Die Toleranz ändert nicht die Aufteilung, nur das Sägemaß |
 | Menge | Über mehrere Platten; gleiche Aufteilungen werden zu „3 × Plan A“ zusammengefasst | Gleiche Pläne schneidet die Säge mit einer Einstellung, bei Paketschnitt gestapelt |
@@ -121,7 +121,12 @@ dem Schnitt übrig bleibt, muss mindestens so breit sein wie der Klemmrand.
 
 Die Regel steht im Code an einer Stelle (`Suchrahmen`, `Material/Domain/Verschnitt/Schnittbaum.cs`).
 
-**Ein nicht sägbarer Plan erscheint nie als gültig.** Der Rechenkern erzeugt nur Schnittbäume innerhalb der Grenzen. Gibt es keinen,
+**Grundregel:** Kein Schnitt des fertigen Plans (Teilen, Besäumen, Zuschnitt) ist länger als der längste Schnitt der Säge, keiner misst über den
+Anschlag hinaus, und jeder hält das Klemmmaß ein. Geprüft wird das an einer Stelle (`Saegeprobe`) an der **fertigen Schnittfolge**, nicht an den
+Eingaben: Sie wird an einer gedachten Platte nachgesägt, mit dem Rand, den die Stücke in diesem Augenblick noch haben.
+
+**Ein nicht sägbarer Plan erscheint nie als gültig.** Der Rechenkern erzeugt nur Schnittbäume innerhalb der Grenzen; besteht die fertige Folge die
+Probe trotzdem nicht, bleibt der Platz für Lagerplatten frei, und hilft das nicht, steht statt des Plans der Grund da. Gibt es keinen,
 steht im Vergleich der Grund („Platte 6140 mm länger als die Auflage 4200 mm“). Übersteuert jemand eine Grenze von Hand, wird der Plan
 neu geprüft. „Hobeln → Sägen“ ist nur wählbar, wenn die Platte durch den Hobel passt (Arbeitsbreite, Dickenbereich).
 
