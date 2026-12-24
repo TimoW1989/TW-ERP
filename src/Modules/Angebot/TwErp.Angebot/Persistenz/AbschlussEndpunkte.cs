@@ -85,7 +85,7 @@ internal static class AbschlussEndpunkte
 
     /// <summary>Warnungen vor der Annahme, damit sie im Dialog stehen, bevor jemand bestätigt.</summary>
     private static async Task<IResult> Vorbereiten(Guid id, AngebotDbContext db, Abschlussdienst dienst, CancellationToken ct) =>
-        await AngebotEndpunkte.LadeAsync(db, id, ct) is not { } a ? Antworten.NichtGefunden(Was, id) : Results.Ok(new { Warnungen = await dienst.WarnungenAsync(a, ct) });
+        await AngebotEndpunkte.LadeAsync(db, id, ct) is not { } a ? Antworten.NichtGefunden(Was, id) : Results.Ok(new { Warnungen = await dienst.WarnungenAsync(a, ct), Sperre = await dienst.SperreAsync(a, ct) });
 
     /// <summary>Rechnet die eingegebenen Mengen, ohne etwas zu sichern.</summary>
     private static async Task<IResult> Pruefen(Guid id, Annahmepruefung e, AngebotDbContext db, Abschlussdienst dienst, CancellationToken ct) =>
@@ -166,11 +166,13 @@ internal static class AbschlussEndpunkte
         {
             return Antworten.Ungueltig(Was, "grund", grund is null ? "Bitte den Grund angeben." : $"Höchstens {Angebotsregeln.GrundMaxLaenge} Zeichen.");
         }
-        if (await db.Angebote.AnyAsync(x => x.Nummer == a.Nummer && x.Versionsnummer > a.Versionsnummer && x.Status != Angebotsstatus.Entwurf && x.Status != Angebotsstatus.Verworfen, ct))
+        var neuere = await db.Angebote.Where(x => x.Nummer == a.Nummer && x.Versionsnummer > a.Versionsnummer && x.Status != Angebotsstatus.Entwurf && x.Status != Angebotsstatus.Verworfen).Select(x => x.Status).ToListAsync(ct);
+        // Eine Bestellung geht immer zurück, sonst ließe sich die neuere Version nie bestellen.
+        if (neuere.Count > 0 && a.Status == Angebotsstatus.Abgesagt)
         {
             return Antworten.InVerwendung(Was, "Der Kunde hat schon eine neuere Version. Dort weiterarbeiten.", "lässt sich nicht wieder öffnen");
         }
-        abschluss.Oeffnen(a, grund);
+        abschluss.Oeffnen(a, grund, neuere.Exists(s => s != Angebotsstatus.Freigegeben));
         return await FertigAsync(db, a, e.Version, dienst, abschluss, ct);
     }
 
@@ -203,7 +205,7 @@ internal static class AbschlussEndpunkte
 
     private static List<VereinbarungszeileAusgabe> Zeilen(List<(PositionEintrag P, Vereinbarungswunsch Wunsch)> wuensche, IReadOnlyList<Vereinbarungsergebnis> ergebnisse) =>
         [.. wuensche.Zip(ergebnisse, (w, r) => new VereinbarungszeileAusgabe(w.P.Nummer, w.Wunsch.Artikel, w.Wunsch.Index, w.P.Bezeichnung, [.. w.Wunsch.Stufen.Select(s => new VereinbarungsstufeAusgabe(s.AbMenge, s.Preis))], w.Wunsch.Einheit, w.Wunsch.Preismenge,
-            r.Befund, r.Vereinbarung?.Nummer, [.. r.Fehler.Values], r.Hinweise))];
+            r.Befund, r.Vereinbarung?.Nummer, [.. r.Fehler.Values], r.Hinweise, r.Verdraengt))];
 
     /// <summary>Schreibt die Preise der gewählten Positionen für den Kunden fest; ein zweiter Klick legt nichts Zweites an.</summary>
     private static async Task<IResult> Festschreiben(Guid id, FestschreibenEingabe e, AngebotDbContext db, IServiceProvider dienste, CancellationToken ct)
@@ -224,6 +226,12 @@ internal static class AbschlussEndpunkte
         if (wuensche.Count == 0)
         {
             return Antworten.Ungueltig(Was, "positionen", "Bitte mindestens eine bestellte Position mit Artikel wählen.");
+        }
+        // Was der Kunde schon zugesagt bekam, verdrängt niemand aus Versehen (Leitplanke F16).
+        var ungesehen = (await vereinbarung.VorschlagenAsync([.. wuensche.Select(w => w.Wunsch)], ct)).Zip(wuensche, (r, w) => (w.P.Nummer, Alt: r.Verdraengt.Where(v => e.Verdraengt?.Contains(v.Nummer) != true).ToList())).Where(x => x.Alt.Count > 0).ToList();
+        if (ungesehen.Count > 0)
+        {
+            return Antworten.Ungueltig(Was, "positionen", string.Join(" ", ungesehen.Select(x => $"Position {x.Nummer} verdrängt {string.Join(", ", x.Alt.Select(v => v.Nummer))}{(x.Alt.Exists(v => v.Teurer) ? "; für den Kunden wird es teurer" : "")}.")) + " Bitte bestätigen oder die Position abwählen.");
         }
         var ergebnisse = await vereinbarung.AnlegenAsync([.. wuensche.Select(w => w.Wunsch)], ct);
         return ergebnisse.Any(r => r.Befund == Vereinbarungsbefund.KeinRecht) ? Endpunktschutz.KeineBerechtigung(dienste, PreiseRechte.VereinbarungAendern, "Zum Festschreiben fehlt das Recht, Preisvereinbarungen anzulegen.")

@@ -202,8 +202,11 @@ export const jeText = (preismenge: number, einheit: string): string => `${preism
 export const dickeText = (von: number | null, bis: number | null): string =>
   von === null && bis === null ? 'alle Dicken' : von === null ? `bis ${feldwert(bis)}${NBSP}mm` : bis === null ? `ab ${feldwert(von)}${NBSP}mm` : von === bis ? `${feldwert(von)}${NBSP}mm` : `${feldwert(von)}–${feldwert(bis)}${NBSP}mm`
 
-/** Einheiten, in denen sich der Artikel verkaufen lässt; die übliche zuerst. */
-export const einheitenZu = (a: Pick<Artikel, 'verkaufseinheit' | 'lagereinheit' | 'basiseinheit' | 'einheiten'>): string[] => [...new Set([a.verkaufseinheit ?? a.lagereinheit, a.lagereinheit, a.basiseinheit, ...a.einheiten.map((e) => e.einheit)])]
+/** Einheiten, in denen sich der Artikel verkaufen lässt; die übliche zuerst. Platten bestellt der Kunde in Stück, auch wenn ihr Preis je m² gilt. */
+export const einheitenZu = (a: Pick<Artikel, 'verkaufseinheit' | 'lagereinheit' | 'basiseinheit' | 'einheiten'> & { form?: string }): string[] => {
+  const alle = [...new Set([a.verkaufseinheit ?? a.lagereinheit, a.lagereinheit, a.basiseinheit, ...a.einheiten.map((e) => e.einheit)])]
+  return a.form === 'Platte' && alle.includes('STK') ? ['STK', ...alle.filter((e) => e !== 'STK')] : alle
+}
 
 /** „0,35 € je kg“, „2,5 %“; 0 nimmt aus. */
 export const regelwert = (r: Pick<Zuschlagsregel, 'wert' | 'bezug'>): string => (r.wert === 0 ? 'kein Zuschlag' : `${r.bezug === 'Prozent' ? feldwert(r.wert) : preiswert(r.wert)}${NBSP}${BEZUG_TEXT[r.bezug]}`)

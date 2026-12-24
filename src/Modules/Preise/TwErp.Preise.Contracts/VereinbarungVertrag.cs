@@ -62,7 +62,21 @@ public sealed record VereinbarungInfo(string Nummer, string Kunde, string Artike
 /// <param name="Vereinbarung">Die angelegte, vorhandene oder vorgeschlagene (dann ohne Nummer); null bei Fehlern.</param>
 /// <param name="Fehler">Je Feld, z. B. <c>artikel</c>, <c>stufen</c>.</param>
 /// <param name="Hinweise">Hält nichts auf, vor dem Bestätigen zeigen: Überschneidung mit einer anderen Vereinbarung, Beginn in der Vergangenheit.</param>
-public sealed record Vereinbarungsergebnis(Vereinbarungsbefund Befund, VereinbarungInfo? Vereinbarung, IReadOnlyDictionary<string, string> Fehler, IReadOnlyList<string> Hinweise);
+public sealed record Vereinbarungsergebnis(Vereinbarungsbefund Befund, VereinbarungInfo? Vereinbarung, IReadOnlyDictionary<string, string> Fehler, IReadOnlyList<string> Hinweise)
+{
+    /// <summary>Bestehende Vereinbarungen, vor denen die neue an gemeinsamen Tagen gilt. Vor dem Anlegen zeigen und bestätigen lassen.</summary>
+    public IReadOnlyList<Verdraengung> Verdraengt { get; init; } = [];
+}
+
+/// <summary>Bestehende Vereinbarung, vor der eine neue gilt, mit beiden Preisen je Menge.</summary>
+/// <param name="Aus">Herkunft als Text.</param>
+/// <param name="Stufen">Mengen, für die beide gelten; leer, wenn sich die Preise nicht vergleichen lassen.</param>
+/// <param name="Teurer">Mindestens eine Menge kostet den Kunden künftig mehr.</param>
+/// <param name="Vergleichbar">false: andere Einheit oder Währung.</param>
+public sealed record Verdraengung(string Nummer, string Aus, DateOnly GueltigAb, DateOnly? GueltigBis, IReadOnlyList<Verdraengungsstufe> Stufen, bool Teurer, bool Vergleichbar);
+
+/// <param name="Bisher">Je Preismenge der neuen Vereinbarung.</param>
+public sealed record Verdraengungsstufe(decimal AbMenge, decimal Bisher, decimal Neu);
 
 /// <summary>
 /// Preise mit einem Kunden festhalten, die in einem Beleg stehen (angenommenes Angebot, später Auftrag). Ablauf: <see cref="VorschlagenAsync"/> zeigt je Position, was entstünde, der

@@ -131,6 +131,9 @@ public sealed record Positionsangaben(IReadOnlyList<Artikelangabe> Angaben, IRea
 {
     /// <summary>Dickentoleranz, die ohne Vereinbarung an der Position gilt; null, wenn es für diese Ware keine gibt.</summary>
     public Dickentoleranz? Dickenvorgabe { get; init; }
+
+    /// <summary>Bezeichnung der Anfrage ohne Kürzel, die nur im Haus etwas sagen; null ohne Bezeichnung.</summary>
+    public string? Titel { get; init; }
 }
 
 /// <summary>Die eine Stelle, die sagt, was eine Belegposition über ihren Artikel nennt und was dafür noch fehlt (Konzept Belegangaben).</summary>

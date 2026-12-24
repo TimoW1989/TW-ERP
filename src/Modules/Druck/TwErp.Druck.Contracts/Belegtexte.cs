@@ -30,6 +30,9 @@ public enum Textplatz
 
     /// <summary>Bezahltes Werkzeug bleibt beim Lieferanten.</summary>
     EigentumLieferant,
+
+    /// <summary>Wie der Kunde bestellt.</summary>
+    Bestellweg,
 }
 
 /// <summary>Werte für die Platzhalter; der Katalog ist fest. Eine Zeile mit fehlendem Wert entfällt.</summary>

@@ -55,7 +55,8 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
   const index = f.index ?? artikel?.zeichnungsindex ?? ''
   const menge = parseNumber(f.menge)
   const preismenge = f.preismenge.trim() ? parseNumber(f.preismenge) : null
-  const mengenfehler = f.menge.trim() && !(menge > 0 && (!nachMass || Number.isInteger(menge))) ? zahlmeldung(f.menge, nachMass ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null
+  const ganze = nachMass || stamm?.einheiten.feste.find((e) => e.kennung === einheit)?.nachkommastellen === 0 || stamm?.einheiten.eigene?.some((e) => e.kennung === einheit) === true
+  const mengenfehler = f.menge.trim() && !(menge > 0 && (!ganze || Number.isInteger(menge))) ? zahlmeldung(f.menge, ganze ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null
   /** Zahl größer 0, sonst null; `falsch` nur, wenn etwas dasteht. */
   const mass = (t: string, ganz = false) => { const n = parseNumber(t); const gut = n > 0 && (!ganz || Number.isInteger(n)); return { wert: t.trim() && gut ? n : null, falsch: t.trim() && !gut ? zahlmeldung(t, ganz ? 'Eine ganze Zahl größer als 0.' : 'Eine Zahl größer als 0.') : null } }
   const [laenge, breite, staerke, dicke, teile] = [mass(z.laenge), mass(z.breite), mass(z.staerke), mass(z.dicke), mass(z.teile, true)]

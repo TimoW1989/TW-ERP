@@ -267,6 +267,12 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         {
             return (null, offen, null);
         }
+        var toleranzen = dienste.GetService<IToleranzvorgaben>();
+        var vereinbart = Dickentoleranz.Aus(z.DickentoleranzMm, z.DickentoleranzMinusMm);
+        if (toleranzen is not null && await toleranzen.NichtLieferbarAsync(vereinbart, oberflaeche, ct) is { } nichtLieferbar)
+        {
+            return (null, nichtLieferbar, null);
+        }
         var werkstoff = info is null ? await WerkstoffAsync(z.Werkstoff!, ct) : null;
         if (info is null && werkstoff is null)
         {
@@ -286,7 +292,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         var ware = Zuschnittregeln.Ware(new(artikel.Werkstoff!, artikel.Sorte, artikel.Farbe, info is null ? Listenregeln.Leer(z.Rezyklat) : info.Rezyklat, z.LaengeMm, z.BreiteMm, staerke, z.DickentoleranzMm, oberflaeche, Listenregeln.Leer(z.Kante), zuschnitte, 0m, fertig, ""));
         ware = Zuschnittregeln.Ware(ware with { DickentoleranzMinusMm = z.DickentoleranzMinusMm });
         var hinweise = Zuschnittregeln.Hinweise(angabe, platte, z);
-        if (dienste.GetService<IToleranzvorgaben>() is { } toleranzen && await toleranzen.AusgangsdickePruefenAsync(Dickentoleranz.Aus(z.DickentoleranzMm, z.DickentoleranzMinusMm), oberflaeche, ct))
+        if (toleranzen is not null && await toleranzen.AusgangsdickePruefenAsync(vereinbart, oberflaeche, ct))
         {
             angabe = angabe with { Dickenwahl = await DickenwahlAsync(z, dicke, artikelstamm, ct) };
             if (z is { AusgangsdickeMm: null, Werkstoff: not null })
@@ -415,7 +421,12 @@ internal static class AuskunftEndpunkte
     public static void MapAuskunft(this RouteGroupBuilder api) =>
         api.MapPost("/auskunft", FragenAsync).Berechtigung(PreiseBerechtigungen.ListeSehen);
 
-    private static async Task<IResult> FragenAsync(Auskunftseingabe e, IPreisAuskunft auskunft, IBerechtigungen rechte, CancellationToken ct)
+    private static string? Mengenfehler(decimal? menge, string? einheit, decimal max) =>
+        menge is not { } m || m <= 0 ? "Eine Menge größer als 0 angeben."
+        : m > max ? $"Die Menge ist zu groß; höchstens {Preistext.Zahl(max)}."
+        : einheit is null ? null : Einheiten.Genauigkeit(new(m, einheit));
+
+    private static async Task<IResult> FragenAsync(Auskunftseingabe e, IPreisAuskunft auskunft, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {
         var fehler = new Dictionary<string, string>();
         var artikel = Listenregeln.Leer(e.Artikel);
@@ -428,18 +439,19 @@ internal static class AuskunftEndpunkte
             {
                 fehler[$"zuschnitt.{feld}"] = text;
             }
-            if (e.Menge is { } m && decimal.Truncate(m) != m)
+            if (dienste.GetService<IToleranzvorgaben>() is { } toleranzen
+                && await toleranzen.NichtLieferbarAsync(Dickentoleranz.Aus(zuschnitt.DickentoleranzMm, zuschnitt.DickentoleranzMinusMm), zuschnitt.Oberflaeche, ct) is { } nichtLieferbar)
             {
-                fehler["menge"] = "Zuschnitte werden in ganzen Stück angefragt.";
+                fehler.TryAdd("zuschnitt.dickentoleranzMm", nichtLieferbar);
             }
         }
         else if (artikel is null)
         {
             fehler["artikel"] = "Der Artikel fehlt.";
         }
-        if (e.Menge is null or <= 0 or > Listenregeln.MengeMax || (zuschnitt is not null && e.Menge > Zuschnittregeln.StueckMax))
+        if (Mengenfehler(e.Menge, zuschnitt is null ? Listenregeln.Leer(e.Einheit) : "STK", zuschnitt is null ? Listenregeln.MengeMax : Zuschnittregeln.StueckMax) is { } mengenfehler)
         {
-            fehler["menge"] = "Eine Menge größer als 0 angeben.";
+            fehler["menge"] = mengenfehler;
         }
         if (zuschnitt is null && Listenregeln.Leer(e.Einheit) is null)
         {

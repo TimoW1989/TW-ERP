@@ -4,7 +4,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { angebot } from '../../lib/angebot.test'
 import type { Angebot, Freigabestand, Mengenzeile } from '../../lib/angebot'
 import { Freigabehinweis } from './Abschlusskarten'
-import { Annahmedialog } from './Abschlussdialoge'
+import { Annahmedialog, Vereinbarungsdialog } from './Abschlussdialoge'
 
 beforeAll(() => {
   HTMLDialogElement.prototype.showModal = function () { this.open = true }
@@ -80,7 +80,7 @@ describe('Annahmedialog, was bestellt wird', () => {
     const gesendet = server([], { positionen: [{ position: 10, menge: 6, einheitText: 'Stk', preis: 79.05, preiseinheit: 1, wert: 474.3, hinweis: null }], wert: 474.3, zuschlaege: [], mindermenge: 'Der Warenwert liegt unter dem Mindestauftragswert.', warnungen: [teil] })
     render(<Annahmedialog a={zuschnitt()} onAbbruch={() => undefined} onFertig={() => undefined} />)
     fireEvent.change(screen.getByLabelText(/^Menge, Position 10/), { target: { value: '6' } })
-    expect(await screen.findByText('Weniger als angeboten: Der Preis ändert sich.')).toBeTruthy()
+    expect(await screen.findByText('Andere Menge als angeboten')).toBeTruthy()
     expect(text()).toContain('6 Stk zu 79,05 € = 474,30 €')
     expect(text()).toContain('Bestellwert 474,30 €')
     expect(screen.getByText('Unter dem Mindestauftragswert.')).toBeTruthy()
@@ -99,6 +99,65 @@ describe('Annahmedialog, was bestellt wird', () => {
     expect(screen.queryByText('Seit dem Angebot hat sich etwas geändert.')).toBeNull()
     expect(screen.getByLabelText(/Warum trotz der Sperre annehmen/)).toBeTruthy()
     expect(screen.queryByLabelText(/zu diesen Preisen/)).toBeNull()
+  })
+})
+
+describe('Annahmedialog, was dagegen spricht', () => {
+  const json = (inhalt: unknown, status = 200) => Promise.resolve(new Response(JSON.stringify(inhalt), { status, headers: { 'Content-Type': 'application/json' } }))
+  it('sperrt das Bestellen, wenn schon eine andere Version bestellt ist, und nennt den Ausweg', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => json(url.endsWith('/annahme') ? { warnungen: [], sperre: 'Version 1 ist schon bestellt. Dort die Bestellung wieder öffnen.' } : [])))
+    render(<Annahmedialog a={offen()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(await screen.findByText(/Dort die Bestellung wieder öffnen/)).toBeTruthy()
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Bestellt' }).disabled).toBe(true)
+  })
+  it('zeigt, was der Server erst beim Bestellen findet, und verlangt dazu nur einen Haken', async () => {
+    const doppelt = { schluessel: 'bestellnummer:2000009/1', text: 'Angebot 2000009/1 dieses Kunden ist schon mit 4500-1 angenommen.', position: null, nurBestaetigen: true }
+    const gesendet: { geseheneWarnungen: string[]; entscheidung: string | null }[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/pruefen')) return json({ positionen: [], wert: 0, zuschlaege: [], mindermenge: null, warnungen: [], fehler: {} })
+      if (init?.method !== 'POST') return json(url.endsWith('/annahme') ? { warnungen: [], sperre: null } : [])
+      const e = JSON.parse(String(init.body)) as (typeof gesendet)[number]
+      gesendet.push(e)
+      return e.geseheneWarnungen.includes(doppelt.schluessel) ? json(offen()) : json({ detail: 'Bitte die Hinweise prüfen und bestätigen.', errors: { entscheidung: ['Bitte die Hinweise prüfen und bestätigen.'] }, warnungen: [doppelt] }, 400)
+    }))
+    const fertig = vi.fn()
+    render(<Annahmedialog a={offen()} onAbbruch={() => undefined} onFertig={fertig} />)
+    fireEvent.change(screen.getByLabelText(/^Bestellnummer/), { target: { value: '4500-1' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
+    expect(await screen.findByText(/Angebot 2000009\/1 dieses Kunden/)).toBeTruthy()
+    expect(screen.queryByLabelText(/Warum trotzdem/)).toBeNull()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Geprüft, trotzdem bestellen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
+    await waitFor(() => expect(fertig).toHaveBeenCalled())
+    expect(gesendet.at(-1)).toMatchObject({ entscheidung: null, geseheneWarnungen: [doppelt.schluessel] })
+  })
+  it('meldet eine unmögliche Menge gleich am Feld', async () => {
+    server([], { positionen: [], wert: 0, zuschlaege: [], mindermenge: null, warnungen: [], fehler: { 30: 'Nur ganze Zahlen.' } })
+    render(<Annahmedialog a={offen()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    fireEvent.change(screen.getByLabelText(/^Menge, Position 30/), { target: { value: '1,25' } })
+    expect(await screen.findByText('Nur ganze Zahlen.')).toBeTruthy()
+  })
+})
+
+describe('Vereinbarungsdialog', () => {
+  it('zeigt die bestehende Vereinbarung neben den neuen Preisen, warnt und verdrängt sie nur mit Haken', async () => {
+    const grund = { artikel: 'Z-1', index: null, einheit: 'STK', preismenge: 1, befund: 'Moeglich', vereinbarung: null, fehler: [], hinweise: [] }
+    const bestehend = [{ nummer: 'PV-7', aus: 'Angebot 2000001/1', gueltigAb: '2027-01-02', gueltigBis: null, stufen: [{ abMenge: 1, bisher: 10, neu: 12 }, { abMenge: 100, bisher: 8, neu: 12 }], teurer: true, vergleichbar: true }]
+    const vorschlag = { gueltigAb: '2027-02-01', gueltigBis: '2028-01-31', zeilen: [{ ...grund, position: 10, bezeichnung: 'Buchse', stufen: [{ abMenge: 1, preis: 12 }], bestehend }, { ...grund, position: 30, bezeichnung: 'Ring', stufen: [{ abMenge: 10, preis: 4 }], bestehend: [] }] }
+    const gesendet: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => {
+      if (init?.method === 'POST') gesendet.push(JSON.parse(String(init.body)))
+      return Promise.resolve(new Response(JSON.stringify(vorschlag), { headers: { 'Content-Type': 'application/json' } }))
+    }))
+    render(<Vereinbarungsdialog a={offen()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    const buchse = await screen.findByRole<HTMLInputElement>('checkbox', { name: /^10 Buchse/ })
+    expect([buchse.checked, screen.getByRole<HTMLInputElement>('checkbox', { name: /^30 Ring/ }).checked]).toEqual([false, true])
+    expect(screen.getByText('Für den Kunden wird es teurer.')).toBeTruthy()
+    expect(screen.getAllByRole('row').map((r) => [...r.children].map((c) => c.textContent))).toEqual([['ab Menge', 'bisher', 'neu'], ['1', '10,00', '12,00'], ['100', '8,00', '12,00']])
+    fireEvent.click(buchse)
+    fireEvent.click(screen.getByRole('button', { name: 'Vereinbaren' }))
+    await waitFor(() => expect(gesendet).toHaveLength(1))
+    expect(gesendet[0]).toMatchObject({ positionen: [30, 10], verdraengt: ['PV-7'] })
   })
 })
 

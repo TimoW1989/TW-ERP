@@ -79,7 +79,7 @@ internal static class Belegsatz
         return gueltig.ToString().Normalize(NormalizationForm.FormC);
     }
 
-    /// <summary>Zeilen bis <paramref name="breite"/>: an Leerzeichen, sonst nach Bindestrich, Schräg- oder Unterstrich, im Notfall mitten im Wort. Leerzeilen bleiben.</summary>
+    /// <summary>Zeilen bis <paramref name="breite"/>: an Leerzeichen, sonst nach Bindestrich, Schräg- oder Unterstrich, im Notfall mitten im Wort. Leerzeilen bleiben. Ein Trennpunkt „·“ an der Umbruchstelle entfällt.</summary>
     public static List<string> Umbrechen(string text, Schrift schrift, double groesse, double breite)
     {
         var zeilen = new List<string>();
@@ -89,8 +89,16 @@ internal static class Belegsatz
             do
             {
                 var ende = Umbruchstelle(rest, schrift, groesse, breite);
-                zeilen.Add(rest[..ende].TrimEnd(' ').ToString());
-                rest = rest[ende..].TrimStart(' ');
+                var zeile = rest[..ende].TrimEnd(' ');
+                var danach = rest[ende..].TrimStart(' ');
+                if (danach.Length > 0)
+                {
+                    // Die neue Zeile trennt schon; ein Punkt am Anfang oder Ende sähe aus wie ein Rest.
+                    zeile = zeile.Length > 2 && zeile.EndsWith(" ·") ? zeile[..^2].TrimEnd(' ') : zeile;
+                    danach = danach.Length > 2 && danach.StartsWith("· ") ? danach[2..].TrimStart(' ') : danach;
+                }
+                zeilen.Add(zeile.ToString());
+                rest = danach;
             }
             while (rest.Length > 0);
         }
@@ -107,7 +115,7 @@ internal static class Belegsatz
             if (text[i] == ' ')
             {
                 // Ein Leerzeichen am Zeilenende darf überstehen; führende (Einrückung) sind keine Umbruchstelle.
-                leer = text[..i].TrimStart(' ').Length > 0 ? i + 1 : leer;
+                leer = text[..i].TrimStart(' ').Length > 0 && !VorNummer(text, i) ? i + 1 : leer;
             }
             summe += (schrift.Fuer(text[i])?.Breite(text[i]) ?? 0) * groesse;
             if (summe > breite && text[i] != ' ')
@@ -122,6 +130,10 @@ internal static class Belegsatz
         }
         return text.Length;
     }
+
+    /// <summary>„Art. no. 30000001“ und „Art.-Nr. 30000001“ bleiben in einer Zeile.</summary>
+    private static bool VorNummer(ReadOnlySpan<char> text, int i) =>
+        text[..i].EndsWith("no.", StringComparison.OrdinalIgnoreCase) || text[..i].EndsWith("Nr.", StringComparison.Ordinal) || (text[..i].EndsWith("Art.", StringComparison.Ordinal) && text[(i + 1)..].StartsWith("no.", StringComparison.Ordinal));
 
     public static string Datum(DateOnly d, Belegsprache sprache) => sprache == Belegsprache.De
         ? d.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)

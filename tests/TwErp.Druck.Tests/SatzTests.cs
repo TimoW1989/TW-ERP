@@ -39,7 +39,7 @@ public sealed class SatzTests
         var punkte = 20 + breite;
         var zeilen = Belegsatz.Umbrechen(rein, Schrift.Normal, 9, punkte);
         return zeilen.All(z => Schrift.Normal.Breite(z.TrimEnd(' '), 9) <= punkte)
-            && string.Concat(zeilen).Replace(" ", "", StringComparison.Ordinal) == rein.Replace(" ", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
+            && string.Concat(zeilen).Replace("·", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal) == rein.Replace("·", "", StringComparison.Ordinal).Replace(" ", "", StringComparison.Ordinal).Replace("\n", "", StringComparison.Ordinal);
     }
 
     [Fact]
@@ -49,6 +49,19 @@ public sealed class SatzTests
         Assert.Equal(["Rollen-", "halterung"], Belegsatz.Umbrechen("Rollen-halterung", Schrift.Normal, 9, 50));
         Assert.True(Belegsatz.Umbrechen(new string('W', 60), Schrift.Normal, 9, 100).Count > 4);
         Assert.Equal(["a", "", "b"], Belegsatz.Umbrechen("a\n\nb", Schrift.Normal, 9, 100));
+    }
+
+    [Fact]
+    public void Trennpunkt_steht_weder_am_Anfang_noch_am_Ende_einer_Zeile_und_die_Artikelnummer_bleibt_ganz()
+    {
+        for (var breite = 60; breite < 260; breite++)
+        {
+            var zeilen = Belegsatz.Umbrechen("3,81 m²/Stk, gesamt 7,63 m² · 70,91 kg/Stk · Art. no. 30000001 · Ihre Sachnummer A-1", Schrift.Normal, 8.5, breite);
+            Assert.DoesNotContain(zeilen, z => z.StartsWith('·') || z.EndsWith('·'));
+            Assert.Contains(zeilen, z => breite < 90 || z.Contains("Art. no. 30000001", StringComparison.Ordinal));
+        }
+        // Was jemand selbst so schreibt, bleibt.
+        Assert.Equal(["· Punkt"], Belegsatz.Umbrechen("· Punkt", Schrift.Normal, 9, 100));
     }
 
     [Theory]

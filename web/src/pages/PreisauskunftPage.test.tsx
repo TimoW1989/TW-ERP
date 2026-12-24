@@ -31,6 +31,23 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
+describe('Menge (VK33)', () => {
+  it('verlangt bei zählbaren Einheiten ganze Zahlen und fragt sonst nicht nach dem Preis', async () => {
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (url.endsWith('/auskunft')) { fragen.push(JSON.parse(init?.body as string) as (typeof fragen)[number]); return json(ERGEBNIS) }
+      if (url.includes('/artikel?')) return json({ zeilen: [{ nummer: '30000001', bezeichnung: 'Platte', form: 'Platte', verkaufseinheit: 'STK', lagereinheit: 'STK', basiseinheit: 'STK', einheiten: [], indizes: [] }], treffer: 1 })
+      return json(url.includes('/stamm') ? { formen: [], einheiten: { feste: [{ kennung: 'STK', anzeige: 'Stk', nachkommastellen: 0 }], eigene: [] } } : [])
+    }))
+    render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage onOpen={() => undefined} />))
+    fireEvent.change(screen.getByRole('combobox', { name: /^Artikel/ }), { target: { value: '30000001' } })
+    await waitFor(() => expect(fragen).toHaveLength(1))
+    fireEvent.change(screen.getByLabelText(/^Menge/), { target: { value: '9,99' } })
+    expect(await screen.findByText('Eine ganze Zahl größer als 0.')).toBeTruthy()
+    await new Promise((r) => { setTimeout(r, 400) })
+    expect(fragen).toHaveLength(1)
+  })
+})
+
 describe('Zuschnitt nach Maß (VK33)', () => {
   it('zeigt die Farbe neben der Sorte, sobald es mehrere gibt, sonst unter den weiteren Angaben', async () => {
     const farben = WERKSTOFF.sorten[0]?.farben ?? []

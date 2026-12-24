@@ -136,7 +136,14 @@ Die Prüfung läuft nur über `IKundenAuskunft.PruefeAsync`; `angebot` wertet ke
 
 **Andere Menge bestellt (24.12.2026):** Bestellt der Kunde von einem Zuschnitt oder einer Platte eine Menge, die nicht angeboten ist, ermittelt der Server den Listenpreis für diese Menge: dieselbe
 Platte, Preise vom Angebotsdatum, derselbe Nachlass in Prozent. Weicht er ab, muss der Vertrieb den Preis bestätigen. Der Bestellwert unter dem Mindestauftragswert steht dabei. Fertigteile werden
-weiter nachkalkuliert.
+weiter nachkalkuliert. Das gilt unter der kleinsten und über der größten angebotenen Menge; dazwischen bleibt der Preis der erreichten Stufe, denn so steht es im Beleg. Mehr zu bestellen macht das Stück nie teurer
+als angeboten. Beispiel: angeboten 4 zu 18,97 €, bestellt 400 → 17,30 €, zusammen 6.920,00 €. Zählbare Einheiten nehmen überall nur ganze Zahlen an (`Einheiten.Genauigkeit`).
+
+**Eine Bestellung je Angebot (24.12.2026):** Ist eine Version bestellt, nimmt keine andere eine Bestellung an; der Ausweg ist „Wieder öffnen“ an der bestellten Version. Gibt es eine neuere ausgegebene Version oder steht
+dieselbe Bestellnummer des Kunden schon an einem anderen Angebot, verlangt die Annahme eine Bestätigung.
+
+**Bestehende Vereinbarung (24.12.2026):** „Preise vereinbaren“ zeigt die bestehende Vereinbarung und die neuen Preise je Menge nebeneinander und warnt, wenn es für den Kunden teurer wird. Eine Position, die etwas
+verdrängt, ist nicht vorgewählt; ohne ihre Bestätigung lehnt auch der Server ab.
 
 **Wer gibt frei (24.12.2026):** Wer mitgearbeitet oder die Freigabe angefordert hat, bekommt die Aufgabe nicht. Bleibt niemand übrig, sagt die Meldung: zweiten Freigeber in SU01 anlegen oder in OVA2
 das Vier-Augen-Prinzip abschalten.
@@ -159,6 +166,8 @@ das Vier-Augen-Prinzip abschalten.
   Dokument. Die Angebotsversion speichert nur den Verweis und die Prüfsumme. Ein ausgegebenes PDF wird nie neu erzeugt, sondern nur angezeigt; die Vorschau eines
   Entwurfs trägt den Aufdruck „Entwurf“ und wird nicht abgelegt.
 - **Welche Angaben ein Angebot enthalten muss und welche Texte verwendet werden, ist fachkundig zu prüfen**; Demotexte sind als Beispiel gekennzeichnet.
+- **Vor dem Ausgeben (24.12.2026):** Ein Zuschnitt, der auf keine Platte passt, und pressblank mit engerer Toleranz als der üblichen sperren das Ausgeben mit Grund und Ausweg. Eine unvollständige Anschrift warnt.
+  Der Beleg sagt, wie bestellt wird, nennt ab Version 2 die ersetzte Version mit Datum und druckt das hauseigene Sortenkürzel `REIN` nicht. Ausgegebene Belege bleiben, wie sie sind.
 
 ## 9 Versand, Nachfassen, Absage, Übergabe
 

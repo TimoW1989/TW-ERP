@@ -381,4 +381,19 @@ public class BelegangabenTests
         var felder = new[] { typeof(Positionsangaben), typeof(Artikelangabe), typeof(FehlendePositionsangabe) }.SelectMany(t => t.GetProperties()).ToList();
         Assert.DoesNotContain(felder, f => verboten.Any(v => f.Name.Contains(v, StringComparison.OrdinalIgnoreCase)) || f.PropertyType == typeof(decimal) || f.PropertyType == typeof(decimal?));
     }
+
+    /// <summary>„REIN“ ist ein Kürzel des Hauses; der Kunde liest „Neuware“ in der Zeile darunter.</summary>
+    [Fact]
+    public void Titel_ohne_das_Kuerzel_des_Hauses()
+    {
+        Assert.Equal("Platte PE 1000 natur 20 mm", Muster("platte-zukauf", Belegzweck.Angebot, position: p => p with { Bezeichnung = "Platte PE 1000 natur REIN 20 mm" }).Titel);
+    }
+
+    [Theory]
+    [InlineData(0.1, 0.1, false)]
+    [InlineData(0, 3, false)]
+    [InlineData(0, 4, true)]
+    [InlineData(1, 5, true)]
+    public void Pressblank_nur_mit_der_Toleranz_der_Presse(double minus, double plus, bool geht) =>
+        Assert.Equal(geht, Toleranzvorgaben.Pressbar(new((decimal)minus, (decimal)plus), Toleranzvorgaben.Auslieferung.Pressblank) is null);
 }

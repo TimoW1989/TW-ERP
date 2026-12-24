@@ -154,7 +154,7 @@ internal static class FreigabeEndpunkte
         {
             return Antworten.Ungueltig(Was, "grund", $"Höchstens {Angebotsregeln.GrundMaxLaenge} Zeichen.");
         }
-        if (Angebotsdienst.Fehlendes(a!, Angebotsdienst.Heute()) is { Count: > 0 } fehlend)
+        if (await dienst.FehlendesAsync(a!, Angebotsdienst.Heute(), ct) is { Count: > 0 } fehlend)
         {
             return Results.Problem(title: "Angebot noch nicht vollständig", detail: string.Join(" ", fehlend), statusCode: StatusCodes.Status400BadRequest);
         }

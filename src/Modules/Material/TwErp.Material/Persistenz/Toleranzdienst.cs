@@ -23,6 +23,9 @@ internal sealed class Toleranzdienst(MaterialDbContext db) : IToleranzvorgaben
     public async Task<bool> AusgangsdickePruefenAsync(Dickentoleranz? vereinbart, string? oberflaeche, CancellationToken ct = default) =>
         vereinbart is not null && oberflaeche == nameof(Oberflaeche.Gehobelt) && vereinbart != await DickeAsync(oberflaeche, ct);
 
+    public async Task<string?> NichtLieferbarAsync(Dickentoleranz? vereinbart, string? oberflaeche, CancellationToken ct = default) =>
+        vereinbart is not null && oberflaeche == nameof(Oberflaeche.Pressblank) ? Toleranzvorgaben.Pressbar(vereinbart, (await AlleAsync(ct)).Pressblank) : null;
+
     internal static Toleranzvorgaben Wirksam(EinstellungEintrag? e) => new(
         Dickentoleranz.Aus(e?.GehobeltPlusMm, e?.GehobeltMinusMm) ?? Toleranzvorgaben.Auslieferung.Gehobelt,
         Dickentoleranz.Aus(e?.PressblankPlusMm, e?.PressblankMinusMm) ?? Toleranzvorgaben.Auslieferung.Pressblank,

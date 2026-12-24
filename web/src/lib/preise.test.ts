@@ -39,6 +39,9 @@ describe('Anzeige', () => {
   })
   it('stellt die Verkaufseinheit voran', () => {
     expect(einheitenZu({ verkaufseinheit: 'M2', lagereinheit: 'STK', basiseinheit: 'KG', einheiten: [{ einheit: 'STK' }, { einheit: 'M' }] as never })).toEqual(['M2', 'STK', 'KG', 'M'])
+    // Platten bestellt der Kunde in Stück, auch wenn der Preis je m² gilt.
+    expect(einheitenZu({ form: 'Platte', verkaufseinheit: 'M2', lagereinheit: 'STK', basiseinheit: 'KG', einheiten: [] })[0]).toBe('STK')
+    expect(einheitenZu({ form: 'Platte', verkaufseinheit: 'M2', lagereinheit: 'M2', basiseinheit: 'KG', einheiten: [] })[0]).toBe('M2')
     expect(einheitenZu({ verkaufseinheit: null, lagereinheit: 'STK', basiseinheit: 'STK', einheiten: [] })).toEqual(['STK'])
   })
 })

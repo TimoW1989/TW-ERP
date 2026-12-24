@@ -1,3 +1,5 @@
+using TwErp.Preise.Contracts;
+
 namespace TwErp.Preise.Domain;
 
 /// <summary>Vereinbarter Preis zu genau einem Kunden, Artikel und Index, wie er gesichert werden soll.</summary>
@@ -77,6 +79,19 @@ public static class Vereinbarungsregeln
             fehler["material"] = "Materialgewicht und Basispreis müssen größer als 0 sein.";
         }
         return fehler;
+    }
+
+    /// <summary>
+    /// Alter und neuer Preis je Menge, ab der sich einer von beiden ändert. Unter der kleinsten Menge der neuen Vereinbarung gilt die alte weiter, unter der der alten gab es keine: Beides fehlt hier.
+    /// </summary>
+    /// <param name="bisherJe">Preismenge der bestehenden Vereinbarung; verglichen wird je Preismenge der neuen.</param>
+    public static IReadOnlyList<Verdraengungsstufe> Vergleiche(IReadOnlyList<Staffelstufe> bisher, decimal bisherJe, IReadOnlyList<Staffelstufe> neu, decimal neuJe)
+    {
+        ArgumentNullException.ThrowIfNull(bisher);
+        ArgumentNullException.ThrowIfNull(neu);
+        static decimal? Preis(IReadOnlyList<Staffelstufe> stufen, decimal menge) => stufen.Where(s => s.AbMenge <= menge).MaxBy(s => s.AbMenge)?.Preis;
+        return [.. bisher.Concat(neu).Select(s => s.AbMenge).Distinct().Order().Select(m => (Menge: m, Alt: Preis(bisher, m), Neu: Preis(neu, m))).Where(x => x is { Alt: not null, Neu: not null })
+            .Select(x => new Verdraengungsstufe(x.Menge, x.Alt!.Value * neuJe / bisherJe, x.Neu!.Value))];
     }
 
     /// <summary>Beide Grenztage zählen mit: Endet die eine am 30.06. und beginnt die andere am 30.06., überschneiden sie sich an diesem Tag.</summary>

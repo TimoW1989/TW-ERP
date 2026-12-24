@@ -5,6 +5,9 @@ using TwErp.Kernel.Mengen;
 
 namespace TwErp.Angebot.Persistenz;
 
+/// <summary>Frühere Version, die der Kunde schon hat.</summary>
+internal sealed record Vorversion(int Nummer, DateOnly Datum);
+
 /// <summary>
 /// Setzt aus einer gespeicherten Angebotsversion den Beleg zusammen. Es kommen nur gespeicherte Werte hinein, nichts wird neu gerechnet: Die Summe im PDF ist
 /// die am Bildschirm. Woher ein Preis stammt, der Ausgangspreis und der Nachlass stehen nicht im Beleg.
@@ -15,7 +18,8 @@ internal static class Angebotsbeleg
 
     /// <param name="angaben">Je Position (<see cref="Angebotsangaben"/>).</param>
     /// <param name="deutsch">Bedingungen, die es nur deutsch gibt (<see cref="Angebotsdienst.DeutscheBedingungenAsync"/>).</param>
-    public static Beleg Erzeugen(AngebotEintrag a, Belegzustand zustand, IReadOnlyDictionary<Guid, Positionsstand> angaben, IReadOnlyList<string>? deutsch = null) => new(Belegart.Angebot, a.Nummer, a.Angebotsdatum)
+    /// <param name="ersetzt">Zuletzt ausgegebene frühere Version.</param>
+    public static Beleg Erzeugen(AngebotEintrag a, Belegzustand zustand, IReadOnlyDictionary<Guid, Positionsstand> angaben, IReadOnlyList<string>? deutsch = null, Vorversion? ersetzt = null) => new(Belegart.Angebot, a.Nummer, a.Angebotsdatum)
     {
         Version = a.Versionsnummer,
         Zustand = zustand,
@@ -24,7 +28,7 @@ internal static class Angebotsbeleg
         Anschrift = a.Anschrift.Split('\n', StringSplitOptions.RemoveEmptyEntries),
         Partner = a.Partner,
         Kontakt = a.Betreuer is { } betreuer ? new(betreuer, a.BetreuerTelefon, a.BetreuerEMail) : null,
-        Bezug = [.. Bezug(a)],
+        Bezug = [.. Bezug(a, ersetzt)],
         Kopftext = a.Kopftext,
         Positionen = [.. a.Geordnet.Select(p => Position(a, p, angaben.GetValueOrDefault(p.Id) ?? Positionsstand.Leer))],
         Summe = [.. Summe(a)],
@@ -33,7 +37,7 @@ internal static class Angebotsbeleg
         Fehlend = [.. (deutsch ?? []).Select(b => new FehlendeAngabe($"englischer Text der {b}", Einsprachig, null))],
     };
 
-    private static IEnumerable<Belegangabe> Bezug(AngebotEintrag a)
+    private static IEnumerable<Belegangabe> Bezug(AngebotEintrag a, Vorversion? ersetzt)
     {
         string T(string deutsch, string englisch) => a.Englisch ? englisch : deutsch;
         if (a.Kundenreferenz is not null || a.Anfragedatum is not null)
@@ -41,6 +45,10 @@ internal static class Angebotsbeleg
             // „4711 vom 12.01.2026“: Der Einkäufer findet seine Anfrage über beides.
             var datum = a.Anfragedatum is { } d ? T("vom ", "of ") + Angebotstext.Tag(d, a.Englisch) : null;
             yield return new(T("Ihre Anfrage", "Your enquiry"), string.Join(' ', new[] { a.Kundenreferenz, datum }.OfType<string>()));
+        }
+        if (ersetzt is { } v)
+        {
+            yield return new(T("Ersetzt", "Replaces"), $"Version {v.Nummer} {T("vom", "of")} {Angebotstext.Tag(v.Datum, a.Englisch)}");
         }
         yield return new(T("Gültig bis", "Valid until"), Angebotstext.Tag(a.GueltigBis, a.Englisch));
         if (a.Partner is { } partner)
@@ -75,7 +83,7 @@ internal static class Angebotsbeleg
         {
             fehlend.Add(new($"englische Bezeichnung in Position {nummer}", Einsprachig, null));
         }
-        return new(nummer, Angebotsangaben.Titel(a, p), zeilen,
+        return new(nummer, stand.Angaben.Titel ?? Angebotsangaben.Titel(a, p), zeilen,
             [.. mengen.Where(z => z.Preis is not null).Select(z => new Mengenzeile(new(z.Menge, z.Einheit), new(z.Preis!.Value, z.Preiseinheit, z.Einheit), z.Wert!.Value))])
         {
             Lieferzeit = p.LieferzeitAt is { } tage ? new(tage, p.Beistellung ? Lieferbeginn.Materialeingang : Lieferbeginn.Auftragsbestaetigung) : null,

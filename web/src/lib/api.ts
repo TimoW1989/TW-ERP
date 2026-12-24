@@ -187,13 +187,16 @@ export class ApiError extends Error {
   readonly aktuelleVersion: number | null
   /** Angaben, ohne die der Server nicht weitermacht, einzeln und mit Sprungziel (`#/…`), wo es eines gibt. */
   readonly fehlend: readonly FehlendeAngabe[]
-  constructor(status: number, message: string, fields: Record<string, string> = {}, aktuelleVersion: number | null = null, fehlend: readonly FehlendeAngabe[] = []) {
+  /** Hinweise, die der Benutzer erst bestätigen muss, in der Form des Endpunkts. */
+  readonly warnungen: readonly unknown[]
+  constructor(status: number, message: string, fields: Record<string, string> = {}, aktuelleVersion: number | null = null, fehlend: readonly FehlendeAngabe[] = [], warnungen: readonly unknown[] = []) {
     super(message)
     this.name = 'ApiError'
     this.status = status
     this.fields = fields
     this.aktuelleVersion = aktuelleVersion
     this.fehlend = fehlend
+    this.warnungen = warnungen
   }
 }
 
@@ -235,8 +238,9 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     const fields: Record<string, string> = {}
     let aktuelleVersion: number | null = null
     let fehlend: FehlendeAngabe[] = []
+    let warnungen: unknown[] = []
     try {
-      const problem = (await res.json()) as { detail?: unknown; title?: unknown; errors?: unknown; aktuelleVersion?: unknown; fehlend?: unknown }
+      const problem = (await res.json()) as { detail?: unknown; title?: unknown; errors?: unknown; aktuelleVersion?: unknown; fehlend?: unknown; warnungen?: unknown }
       if (typeof problem.detail === 'string' && problem.detail) message = problem.detail
       else if (typeof problem.title === 'string' && problem.title) message = problem.title
       if (problem.errors && typeof problem.errors === 'object') {
@@ -247,11 +251,12 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
       }
       if (typeof problem.aktuelleVersion === 'number') aktuelleVersion = problem.aktuelleVersion
       if (Array.isArray(problem.fehlend)) fehlend = problem.fehlend as FehlendeAngabe[]
+      if (Array.isArray(problem.warnungen)) warnungen = problem.warnungen
     } catch {
       // kein JSON – Standardmeldung bleibt
     }
     if (res.status === 401 && !OHNE_ABMELDEMELDUNG.includes(url)) for (const h of [...abmeldeHoerer]) h()
-    throw new ApiError(res.status, message, fields, aktuelleVersion, fehlend)
+    throw new ApiError(res.status, message, fields, aktuelleVersion, fehlend, warnungen)
   }
   if (method === 'POST' && url === ANMELDUNG) anmeldestand++
   if (method !== 'GET') for (const h of [...schreibHoerer]) h()

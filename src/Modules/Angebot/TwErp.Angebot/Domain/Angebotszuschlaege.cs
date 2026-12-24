@@ -98,10 +98,10 @@ public static class Angebotszuschlaege
 
     private static string Euro(decimal wert) => Angebotstext.Betrag(wert) + "\u00a0€";
 
-    private static string EuroEn(decimal wert) => "€\u00a0" + wert.ToString("N2", CultureInfo.InvariantCulture);
+    private static string EuroEn(decimal wert) => wert.ToString("N2", CultureInfo.InvariantCulture) + "\u00a0€";
 
     /// <summary>Sätze je kg haben bis zu vier Nachkommastellen.</summary>
     private static string EuroGenau(decimal wert) => wert.ToString("#,##0.00##", Angebotstext.De) + "\u00a0€";
 
-    private static string EuroGenauEn(decimal wert) => "€\u00a0" + wert.ToString("#,##0.00##", CultureInfo.InvariantCulture);
+    private static string EuroGenauEn(decimal wert) => wert.ToString("#,##0.00##", CultureInfo.InvariantCulture) + "\u00a0€";
 }

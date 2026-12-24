@@ -26,4 +26,9 @@ public interface IToleranzvorgaben
     /// Vereinbart ein gehobelter Zuschnitt eine andere Dickentoleranz als die Vorgabe, kann er eine dickere Platte brauchen. Welche, entscheidet der Mensch: Eine Hobelzugabe kennt das Programm nicht.
     /// </summary>
     Task<bool> AusgangsdickePruefenAsync(Dickentoleranz? vereinbart, string? oberflaeche, CancellationToken ct = default);
+
+    /// <summary>
+    /// Meldung, wenn eine Platte mit dieser Oberfläche die Toleranz nicht einhalten kann, sonst null: Pressblank kommt aus der Presse, wie es ist; enger als die Vorgabe geht nur gehobelt.
+    /// </summary>
+    Task<string?> NichtLieferbarAsync(Dickentoleranz? vereinbart, string? oberflaeche, CancellationToken ct = default);
 }

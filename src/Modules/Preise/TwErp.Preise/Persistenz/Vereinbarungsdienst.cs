@@ -140,9 +140,20 @@ internal sealed class Vereinbarungsdienst(PreiseDbContext db, INummernkreise num
             return new(new(Vereinbarungsbefund.Ungueltig, null, fehler, []), null);
         }
         var hinweise = new List<string>();
+        var verdraengt = new List<Verdraengung>();
         foreach (var x in bisher.Where(x => (x.Kunde == kunde!.Nummer || kunde.FruehereNummern.Contains(x.Kunde)) && x.Artikel == artikel && x.ArtikelIndex == index
-            && Vereinbarungsregeln.Ueberschneiden(x.GueltigAb, x.GueltigBis, w.GueltigAb, w.GueltigBis)).OrderByDescending(x => x.GueltigAb).ThenByDescending(x => x.Nummer).Take(5))
+            && Vereinbarungsregeln.Ueberschneiden(x.GueltigAb, x.GueltigBis, w.GueltigAb, w.GueltigBis)).OrderByDescending(x => x.GueltigAb).ThenByDescending(x => x.Nummer))
         {
+            if (x.GueltigAb <= w.GueltigAb)
+            {
+                var vergleichbar = x.Basis == v.Einheit && x.Waehrung == v.Waehrung;
+                var stufen = vergleichbar ? Vereinbarungsregeln.Vergleiche(x.Stufen, x.Preismenge, v.Staffel, v.Preismenge) : [];
+                verdraengt.Add(new(x.Nummer, x.Beleg, x.GueltigAb, x.GueltigBis, stufen, stufen.Any(s => s.Neu > s.Bisher), vergleichbar));
+            }
+            if (hinweise.Count == 5)
+            {
+                continue;
+            }
             hinweise.Add($"{x.Nummer} ({x.Beleg}) gilt {(x.GueltigBis is { } bis ? $"vom {Preistext.Tag(x.GueltigAb)} bis {Preistext.Tag(bis)}" : $"ab {Preistext.Tag(x.GueltigAb)}")}. An gemeinsamen Tagen gewinnt {(x.GueltigAb > w.GueltigAb ? "sie, weil sie später beginnt" : "die neue")}.");
         }
         if (w.GueltigAb < ListenEndpunkte.Heute())
@@ -176,7 +187,7 @@ internal sealed class Vereinbarungsdienst(PreiseDbContext db, INummernkreise num
             GeaendertAm = jetzt,
             Version = 1,
         };
-        return new(new(Vereinbarungsbefund.Moeglich, Info(eintrag), Ohne, hinweise), eintrag);
+        return new(new(Vereinbarungsbefund.Moeglich, Info(eintrag), Ohne, hinweise) { Verdraengt = verdraengt }, eintrag);
     }
 
     private static string Text(Vereinbarungsherkunft h) => string.Create(CultureInfo.InvariantCulture, $"{h.Belegart.Trim()} {h.Nummer.Trim()}{(h.Version is { } v ? $"/{v}" : "")}{(Listenregeln.Leer(h.Position) is { } p ? $" Pos. {p}" : "")}");

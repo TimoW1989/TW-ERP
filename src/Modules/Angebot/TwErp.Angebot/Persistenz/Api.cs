@@ -132,11 +132,12 @@ internal sealed record VereinbarungsstufeAusgabe(decimal AbMenge, decimal Preis)
 
 /// <param name="Vereinbarung">Nummer, sobald es sie gibt.</param>
 internal sealed record VereinbarungszeileAusgabe(int Position, string Artikel, string? Index, string Bezeichnung, IReadOnlyList<VereinbarungsstufeAusgabe> Stufen, string Einheit, decimal Preismenge, Preise.Contracts.Vereinbarungsbefund Befund,
-    string? Vereinbarung, IReadOnlyList<string> Fehler, IReadOnlyList<string> Hinweise);
+    string? Vereinbarung, IReadOnlyList<string> Fehler, IReadOnlyList<string> Hinweise, IReadOnlyList<Preise.Contracts.Verdraengung> Bestehend);
 
 internal sealed record VereinbarungsvorschlagAusgabe(DateOnly? GueltigAb, DateOnly? GueltigBis, IReadOnlyList<VereinbarungszeileAusgabe> Zeilen);
 
-internal sealed record FestschreibenEingabe(IReadOnlyList<int>? Positionen = null, DateOnly? GueltigBis = null);
+/// <param name="Verdraengt">Nummern der bestehenden Vereinbarungen, die der Benutzer im Vergleich gesehen hat und ersetzen will.</param>
+internal sealed record FestschreibenEingabe(IReadOnlyList<int>? Positionen = null, DateOnly? GueltigBis = null, IReadOnlyList<string>? Verdraengt = null);
 
 /// <summary>Ansichten der Liste VA25.</summary>
 internal enum Nachfassfilter

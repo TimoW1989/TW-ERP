@@ -115,4 +115,18 @@ public class AbschlussTests
         return menge < 50 ? b.Fehler.Count == 1 && b.Bestellt.Count == 0
             : b.Bestellt[0].Stufe.Menge <= menge && !Staffel.Any(s => s.Menge <= menge && s.Menge > b.Bestellt[0].Stufe.Menge) && b.Wert == menge * b.Bestellt[0].Stufe.Preis;
     });
+
+    [Theory]
+    [InlineData("60.5", "Nur ganze Zahlen.")]
+    [InlineData("99000000000", "Die Menge ist zu groß.")]
+    [InlineData("0", "Die Menge muss größer 0 sein.")]
+    public void Bestellt_werden_ganze_Stueck_und_der_Grund_stimmt(string menge, string erwartet) =>
+        Assert.Equal(erwartet, Abschlussregeln.Annahme([Posten(10, stufen: Staffel)], [new(10, decimal.Parse(menge, System.Globalization.CultureInfo.InvariantCulture))]).Fehler[10]);
+
+    [Theory]
+    [InlineData("Anrufer GmbH\nBeispielweg 1\n12345 Musterstadt", true)]
+    [InlineData("Anrufer GmbH\nPostfach 12\n12345 Musterstadt", true)]
+    [InlineData("Anrufer GmbH\n12345 Musterstadt", false)]
+    [InlineData("Anrufer GmbH\nEinkauf\nMusterstadt", false)]
+    public void Anschrift_reicht_fuer_einen_Brief(string anschrift, bool vollstaendig) => Assert.Equal(vollstaendig, Angebotsregeln.AnschriftVollstaendig(anschrift));
 }

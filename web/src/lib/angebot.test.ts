@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { abweichungen, abweichungText, alternativeZu, bestellbar, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, gemeinsamerNachlass, gerechneteZeile, hauptpositionen, mitNachlass, mitZaehlweise, neueMenge, neuePosition, neuerZuschnitt, unfertig, weitereMenge, type Angebot, type Mengenzeile, type PositionFormular } from './angebot'
+import { abweichungen, abweichungText, alternativeZu, bestellbar, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, gemeinsamerNachlass, gerechneteZeile, hauptpositionen, mitNachlass, mitOberflaeche, mitZaehlweise, neueMenge, neuePosition, neuerZuschnitt, unfertig, vereinbar, weitereMenge, type Angebot, type Mengenzeile, type PositionFormular } from './angebot'
 import { positionAus } from './angebotAnlegen'
 import { seitencode } from './pfad'
 import { berechtigungFuer, hrefFor, parseHash, routeForTcode, type Route } from './router'
@@ -85,6 +85,28 @@ describe('Zuschnitt, Alternativen und Nachlass', () => {
     const neu = neuerZuschnitt(rein)
     expect(neu).toMatchObject({ werkstoff: 'PE1000', sorte: 'REIN', staerkeMm: '20', laengeMm: '', zaehlweise: 'Normal', haupt: null })
     expect(formularZuEingabe({ ...stamm(), positionen: [neu] }, 3).eingabe.positionen).toEqual([])
+  })
+  it('ein weiterer Zuschnitt beginnt mit den üblichen Toleranzen, Kanten und Vorgaben; Sonderangaben der vorigen Position bleiben dort', () => {
+    const neu = neuerZuschnitt({ ...rein, farbe: 'natur', oberflaeche: 'Gehobelt', dickentoleranzMm: '± 0,1', masstoleranzMm: '0,2', kante: 'Gefast', rezyklat: 'Neuware', ausgangsdickeMm: '25', kundenSachnummer: '88-1', lieferzeitAt: '3' })
+    expect(neu).toMatchObject({ werkstoff: 'PE1000', sorte: 'REIN', farbe: 'natur', staerkeMm: '20', oberflaeche: 'Gehobelt', dickentoleranzMm: '', masstoleranzMm: '', kante: '', rezyklat: '', ausgangsdickeMm: '', kundenSachnummer: '', lieferzeitAt: '' })
+  })
+  it('eine Sondertoleranz gilt nur für die Oberfläche, für die sie vereinbart ist; ohne Angabe heißt gehobelt', () => {
+    const p = { ...rein, oberflaeche: '', dickentoleranzMm: '± 0,1' }
+    expect(mitOberflaeche(p, 'Pressblank')).toEqual({ teil: { oberflaeche: 'Pressblank', dickentoleranzMm: '' }, verworfen: '± 0,1' })
+    expect(mitOberflaeche(p, 'Gehobelt')).toEqual({ teil: { oberflaeche: 'Gehobelt' }, verworfen: null })
+    expect(mitOberflaeche({ ...p, dickentoleranzMm: '' }, 'Pressblank')).toEqual({ teil: { oberflaeche: 'Pressblank' }, verworfen: null })
+  })
+  it('zu vereinbaren gibt es nur bestellte Teile mit Artikel und Kunden im Stamm, keine Zuschnitte', () => {
+    const a = angebot([zeile({})])
+    const p = a.positionen[0]
+    if (!p) throw new Error('Position fehlt')
+    const antwort = { antwort: 'Bestellt' as const, menge: 50, preis: 18.32, preiseinheit: 1, wert: 916, grund: null, text: null }
+    const mit = (teil: Partial<typeof p>, partner: string | null = '100001') => vereinbar({ ...a, partner, positionen: [{ ...p, antwort, ...teil }] })
+    expect([mit({}), mit({ art: 'Zuschnitt', artikel: null }), mit({ art: 'Frei', artikel: null }), mit({ antwort: { ...antwort, antwort: 'Abgesagt' } }), mit({}, null)]).toEqual([true, false, false, false, false])
+  })
+  it('eine Meldung, die ihre Position schon nennt, bekommt sie nicht noch einmal', () => {
+    const p = { ...rein, nummer: 20 }
+    expect(fehlerzusammenfassung({ 'positionen[0].bezeichnung': 'Position 20 braucht eine Bezeichnung.', 'positionen[0].menge': 'Die Menge fehlt.' }, [p])).toBe('Position 20 braucht eine Bezeichnung. Position 20: Die Menge fehlt.')
   })
   it('eine Alternative gehört zur Position davor, nie zu einer anderen Alternative oder zu Text', () => {
     const [a, text] = [{ ...rein, bezeichnung: 'A' }, neuePosition('Text')]

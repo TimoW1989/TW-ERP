@@ -473,6 +473,9 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-row-link:hover td { background: var(--accent-soft); }
 .tw-cell-wrap, :is(.tw-ag-tabelle, .tw-ks-tabelle, .tw-protokoll, .tw-demozusatz) td.tw-cell-wrap { white-space: normal; }
 .tw-demozusatz td.tw-cell-wrap { padding-block: var(--space-1); }
+/* `.tw-table td` hielte die Bezeichnung sonst in einer Zeile, sie liefe in die Menge. */
+.tw-va-zeilen td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
+.tw-va-zeilen td.tw-va-textzelle { white-space: pre-line; }
 /* Listen: nur die Bezeichnung bricht um, damit die Tabelle auch bei 1280 px passt. */
 .tw-table-list td.tw-cell-wrap:nth-child(2) { white-space: normal; }
 /* Sortierbarer Spaltenkopf: Knopf in der Optik des Kopfs, Pfeil nur an der sortierten Spalte und beim Zeigen (Platz ist reserviert). */
@@ -1502,6 +1505,8 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-wahl > .tw-label { padding: 0 0 var(--space-1); }
 .tw-va-wahl .tw-caption { margin: 0; padding-left: var(--space-5); }
 .tw-va-angaben + .tw-list-plain { margin-top: var(--space-3); }
+.tw-va-vergleich { padding-left: var(--space-5); }
+.tw-va-vergleich > .tw-table { width: auto; }
 .tw-va-stufen { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .tw-va-bestellzeile { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--space-3); align-items: start; }
 .tw-va-vorgabe { align-self: flex-start; }

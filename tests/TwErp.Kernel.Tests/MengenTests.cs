@@ -135,4 +135,14 @@ public class MengenTests
         Assert.False(e.Ok);
         Assert.Contains("zu groß", e.Fehler, StringComparison.Ordinal);
     }
+
+    [Theory]
+    [InlineData("STK", "1.25", "Nur ganze Zahlen.")]
+    [InlineData("stk", "400", null)]
+    [InlineData("PLATTE", "9.99", "Nur ganze Zahlen.")]
+    [InlineData("M2", "3.8125", null)]
+    [InlineData("M2", "3.81251", "Höchstens 4 Nachkommastellen.")]
+    [InlineData("KG", "0.5", null)]
+    public void Zaehlbares_gibt_es_nur_ganz(string einheit, string menge, string? erwartet) =>
+        Assert.Equal(erwartet, Einheiten.Genauigkeit(new Menge(decimal.Parse(menge, System.Globalization.CultureInfo.InvariantCulture), einheit)));
 }

@@ -46,7 +46,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Ablehnungstext: f('Erläuterung „nicht machbar“'),
   // Kalkulation
   Losgroesse: f('Losgröße', 'Stk'),
-  Preiseinheit: f('Preiseinheit', 'Stk'),
+  Preiseinheit: f('Preis je'),
   FertiggewichtKg: f('Fertiggewicht je Stück', 'kg'),
   OberflaecheM2: f('Oberfläche je Stück', 'm²'),
   Einstellteile: f('Einstellteile je Los', 'Stk'),

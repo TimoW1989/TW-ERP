@@ -20,8 +20,17 @@ internal sealed record Preisstand(DateOnly Stichtag, string? Herkunft, DateOnly?
     /// <summary>Platte, die „Neuware“ oder „Regenerat“ erfüllt, wenn die übrigen Angaben dem widersprechen; nur ohne Preis.</summary>
     public Plattenvorschlag? Vorschlag { get; init; }
 
-    /// <summary>Bestellte Menge unter der kleinsten angebotenen mit ihrem Preis; steht an der kleinsten Mengenzeile, bis das Angebot wieder geöffnet wird.</summary>
+    /// <summary>Bestellte Menge, die nicht angeboten war, mit ihrem Preis; steht an der nächstkleineren, sonst an der kleinsten Mengenzeile, bis das Angebot wieder geöffnet wird.</summary>
     public Teilmenge? Teilmenge { get; init; }
+
+    /// <summary>So lässt sich die Ware nicht liefern, z. B. ein Zuschnitt größer als die Platte. Hält das Ausgeben auch mit einem Preis von Hand an.</summary>
+    public string? Sperre { get; init; }
+
+    /// <summary>Der Preis ist mit dem Kunden vereinbart und kommt nicht aus einer Liste.</summary>
+    public bool Vereinbart { get; init; }
+
+    /// <summary>Auch für Entwürfe aus der Zeit, als es nur den Hinweis gab.</summary>
+    public string? Unlieferbar => Sperre ?? Hinweise.FirstOrDefault(h => h.StartsWith("Der Zuschnitt passt nicht auf die Platte", StringComparison.Ordinal));
 
     public static Preisstand Kein(DateOnly stichtag, string grund) => new(stichtag, null, null, null, null, grund, [], null);
 

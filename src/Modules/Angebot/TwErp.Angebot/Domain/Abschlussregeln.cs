@@ -147,7 +147,7 @@ public static class Abschlussregeln
         var stufen = p.Stufen.OrderBy(s => s.Menge).ToList();
         var einheit = Einheiten.Anzeige(stufen[0].Einheit);
         meldung = menge is null && stufen.Count > 1 ? "Bitte die bestellte Menge wählen."
-            : menge is <= 0m or > Angebotsregeln.MengeMax ? "Die Menge muss größer 0 sein."
+            : menge is { } zahl && Angebotsregeln.Mengenfehler(zahl, stufen[0].Einheit) is { } falsch ? zahl <= 0 ? "Die Menge muss größer 0 sein." : falsch
             : p.Einmalkosten && menge is { } m && m != stufen[0].Menge ? "Einmalkosten lassen sich nur ganz bestellen."
             : menge < stufen[0].Menge ? $"Unter {Angebotstext.Zahl(stufen[0].Menge)} {einheit} gibt es keinen Preis. Die Menge nachkalkulieren lassen und in einer neuen Version anbieten."
             : null;

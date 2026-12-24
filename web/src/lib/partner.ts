@@ -188,6 +188,12 @@ export const getPartner = (nummer: string, signal?: AbortSignal) => get<Partner>
 export const getBetreuer = (signal?: AbortSignal) => get<{ id: string; name: string }[]>(`${P}/betreuer`, signal)
 export const getPartnerAenderungen = async (id: string, signal?: AbortSignal) => (await get<Aenderung[]>(`${P}/${id}/aenderungen`, signal)).map(mitTeil)
 export const deletePartner = (id: string, version: number) => anfrage<void>('DELETE', `${P}/${id}?version=${version}`)
+const glatt = (t: string | null | undefined) => (t ?? '').trim().replace(/\s+/g, ' ').toLowerCase()
+/** Gleicher Name am gleichen Ort (oder ohne Ort eingegeben): fast immer dieselbe Firma. */
+export function gleicherPartner(neu: { name: string; ort: string }, d: Pick<Dublette, 'name' | 'ort' | 'plz'>): boolean {
+  const [, plz = '', ort = ''] = /^(\d{4,5}(?=\s|$))?\s*(.*)$/.exec(glatt(neu.ort)) ?? []
+  return glatt(neu.name) === glatt(d.name) && (!plz || !d.plz || plz === d.plz.trim()) && (!ort || ort === glatt(d.ort))
+}
 export const sucheDubletten = (a: Dublettenanfrage, signal?: AbortSignal) => anfrage<Dublette[]>('POST', `${P}/dubletten`, a, signal)
 export const aktiviereRolle = (p: Partner, rolle: Partnerrolle) => anfrage<Partner>('POST', `${P}/${p.id}/rollen/${rolle}/aktivieren`, { version: p.version })
 export const pruefeRezyklatFuerKunde = (kunde: string, charge: string, lieferadresse?: string) => get<Rezyklatpruefung>(listenUrl(`${P}/rezyklat/pruefung`, { kunde, charge, lieferadresse }))

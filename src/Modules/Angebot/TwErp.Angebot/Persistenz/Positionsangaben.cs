@@ -10,6 +10,9 @@ namespace TwErp.Angebot.Persistenz;
 /// <summary>Stand der Angaben beim Ausgeben. Folgebelege übernehmen ihn, statt den Artikel noch einmal zu fragen.</summary>
 internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOnlyList<Artikelangabe> Angaben, string? Katalogstand)
 {
+    /// <summary>Bezeichnung im Beleg; null in Angeboten bis v2026.12.25, dort gilt die der Position.</summary>
+    public string? Titel { get; init; }
+
     // Ohne Namen für Aufzählungen: So stehen die Angaben schon in ausgegebenen Angeboten.
     private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web);
 
@@ -61,7 +64,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
         {
             var e = ergebnis[i];
             var j = eigene.IndexOf(teile[i]);
-            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand), [.. e.Fehlend, .. e.Fehlend.Any(f => f.Kennung == "rezyklat") ? [] : RezyklatOffen(teile[i]), .. await RezyklatWiderspruchAsync(teile[i], ct), .. await DickeOffenAsync(teile[i], ct)], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j])) { Dickenvorgabe = e.Dickenvorgabe };
+            stand[teile[i].Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand) { Titel = e.Titel }, [.. e.Fehlend, .. e.Fehlend.Any(f => f.Kennung == "rezyklat") ? [] : RezyklatOffen(teile[i]), .. await RezyklatWiderspruchAsync(teile[i], ct), .. await DickeOffenAsync(teile[i], ct)], e.Unuebersetzt, j < 0 ? [] : Abweichungen(teile[i], e, ergebnis[teile.Count + j])) { Dickenvorgabe = e.Dickenvorgabe };
         }
         return stand;
     }
