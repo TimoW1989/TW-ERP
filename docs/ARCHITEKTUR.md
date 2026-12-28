@@ -244,6 +244,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **plantafel** – Belegung der Arbeitsplätze nach Bereichen; übernimmt dann den Kapazitätsabgleich `CM01` aus `ressourcen`.
 - **Chargen, Zeugnisse, Regeneratprüfung** – Ausbau des Moduls Material ([Konzept](konzepte/kern-datenmodell.md), Paket B).
 - **Mess- und Prüfmittel** – heute eine Art des Betriebsmittels in `ressourcen` (nur Frist und Sperre). Ausbau zu Kalibrierung mit Messwerten, Zeugnis, Ausgabe, Versand an das Labor und Rückwirkungsprüfung; **Vorschlag: eigenes Modul `pruefmittel`**, noch nicht entschieden ([Konzept](konzepte/pruefmittel.md)).
+- **Zerspanwerkzeuge** – heute nur als freier Text in der Detailkalkulation und als Art „Werkzeug“ des Betriebsmittels (einzelnes, langlebiges Stück). Komponenten, Komplettwerkzeug, Werkzeugliste je Programm, Bestand bis zum Magazinplatz, Netto-Rüstliste, Standzeit, Nachschleifen, Nachbestellung, Werkzeugkosten je Auftrag; **Vorschlag: eigenes Modul `werkzeuge`**, noch nicht entschieden ([Konzept](konzepte/werkzeuge.md)).
 - **werker-terminal** – Rückmeldung, Zeichnungen und Prüfpläne an der Maschine, Anmeldung per PIN/Ausweis.
 - **einkauf, lager/versand, qualität, faktura, personal** – spätere Phasen laut Backlog.
 
@@ -355,6 +356,7 @@ sie stehen nicht in der Spalte „Nutzt“.
 | Verkaufspreise und Preislisten | `preise` (Einkaufskonditionen in `einkauf`, Sätze in `ressourcen`, Zuschläge in `kalkulation`) |
 | Arbeitsplatz/Maschine, Kalender, Betriebsmittel (Werkzeug, Form, Vorrichtung, Prüfmittel) | `ressourcen` (Wartung in `instandhaltung`, Anbindung in `maschinendaten`) |
 | **Mess- und Prüfmittel** mit Kalibrierplan, Kalibriervorgang, Zeugnis, Ausgabe, Rückwirkungsprüfung | heute `ressourcen` (Art des Betriebsmittels, nur Frist und Sperre); **Vorschlag, nicht entschieden:** eigenes Modul `pruefmittel` in Schicht 2 ([Konzept](konzepte/pruefmittel.md)) |
+| **Zerspanwerkzeuge** (Komponente, Komplettwerkzeug, Werkzeugliste, Werkzeugbestand, Magazinbelegung) | heute nirgends geführt; **Vorschlag, nicht entschieden:** eigenes Modul `werkzeuge` in Schicht 2, Werkzeugbestand dort und nicht in `lager`; benannte Sonder- und Formwerkzeuge bleiben Betriebsmittel in `ressourcen` ([Konzept](konzepte/werkzeuge.md)) |
 | Stückliste, Stammarbeitsplan, Rezeptur | `technik` |
 | Fertigungsauftrag und Rückmeldung | `fertigung` (Belegung und Termin in `plantafel`) |
 | Bestand, Reservierung | `lager` |
@@ -392,6 +394,23 @@ vom Inhaber noch nicht entschieden; Modulkatalog und Schichten oben bleiben bis 
 | Ereignisse | `pruefmittel.pruefmittel.gesperrt`, `.freigegeben`, `pruefmittel.kalibrierung.abgeschlossen`, `pruefmittel.rueckwirkung.entschieden` |
 | Geänderte Grenzen | Art „Prüfmittel“ verlässt das Betriebsmittel in `ressourcen`; „Kalibrierung“ verlässt `instandhaltung` (Prüffristen prüfpflichtiger Arbeitsmittel bleiben dort); `qualitaet` nutzt `pruefmittel` für die Prüfmittel am Messwert |
 | T-Codes | `PM01`–`PM03`, `PM05`, `PM11`, `PM13`, `PM21`, `PM31`, `PM41`, `OPM1` |
+
+#### Zerspanwerkzeuge
+
+**Vorschlag, vom Inhaber noch nicht entschieden; Modulkatalog und Schichten oben bleiben bis dahin unverändert.**
+Fräser, Bohrer, Wendeplatten und Halter sind Verbrauchsgut in Menge mit Zusammenbau, Liste je Programm und
+Bewegungen; das passt weder zum Betriebsmittel (ein benanntes Stück mit Frist) noch zum Artikel (Index, Charge,
+Kundenbeleg). CAM und Voreinstellgerät bleiben eigenständig; übernommen werden deren Ergebnisse als Datei.
+TW-ERP schreibt nie selbst in eine Steuerung. Das [Konzept](konzepte/werkzeuge.md) schlägt vor:
+
+| Punkt | Vorschlag |
+|---|---|
+| Modul | `werkzeuge` in Schicht 2 hinter `material`, `ressourcen`, `partner`; besitzt Klasse, Komponente, Komplettwerkzeug (Typ und Exemplar), Werkzeugliste, Werkzeugbestand mit Buchungen, Magazinbelegung, Schleifsendung |
+| Verträge | A `IWerkzeugAuskunft` (Stamm, Werkzeugliste, Rüstbedarf brutto und netto, Kostensatz und gebuchte Werkzeugkosten unter Feldrecht), K `IWerkzeugeinsatz` (Aufrufer `fertigung` nach der Rückmeldung), E `IWerkzeuglistenverwendung` (implementiert von `fertigung`, später `technik`) |
+| Ereignisse | `werkzeuge.bestand.meldebestand_unterschritten`, `werkzeuge.werkzeugliste.freigegeben`, `werkzeuge.exemplar.verschlissen` |
+| Geänderte Grenzen | Art „Werkzeug“ am Betriebsmittel meint nur noch benannte Sonder- und Formwerkzeuge; `lager` führt keinen Werkzeugbestand; `einkauf` übernimmt Bestellvorschläge als Bedarf; `kalkulation` kann Typnummer, werkzeugeigene Schnittwerte und einen optionalen Kostenbaustein „Werkzeugverbrauch“ nutzen |
+| Vorkehrungen ohne das Modul | `fertigung`: Programmname und Werkzeugliste am Arbeitsgang, Rüsten und Fertigen getrennt gemeldet, eine Stelle für Folgebuchungen nach der Rückmeldung; `kalkulation`: optionaler Schlüssel am Feld „Werkzeug“ |
+| T-Codes | `WZ01`–`WZ03`, `WZ05`, `WZ11`–`WZ13`, `WZ21`–`WZ23`, `WZ25`, `WZ27`, `WZ31`, `WZ41`, `WZ51`, `OWZ1` |
 
 #### Maschinen
 
