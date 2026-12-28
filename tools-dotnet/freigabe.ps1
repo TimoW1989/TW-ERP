@@ -62,7 +62,8 @@ Invoke-Stufe 'Build Release (Warnungen sind Fehler)' {
 }
 
 Invoke-Stufe 'Tests (alle .NET-Testprojekte)' {
-    $zeilen = & dotnet test $solution -c Release --no-build --nologo 2>&1 | ForEach-Object { "$_" }
+    # Höchstens zwei Testprojekte zugleich: Alle auf einmal überlasten den Rechner, und Datenbanktests laufen in die Zeitgrenze.
+    $zeilen = & dotnet test $solution -c Release --no-build --nologo -m:2 2>&1 | ForEach-Object { "$_" }
     $code = $LASTEXITCODE
     $zeilen | Write-Host
     if ($code -ne 0) { throw "Tests fehlgeschlagen (Exit $code)." }

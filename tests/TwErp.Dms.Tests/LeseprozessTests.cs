@@ -392,7 +392,8 @@ public sealed class LeseprozessTests : IDisposable
         var lesung = await prozess.LesenAsync(datei, "pdf", Erkennungsart.Auto);
 
         Assert.NotEqual(Leseabbruch.NichtVerfuegbar, lesung.Abbruch);
-        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(sekunden + 10), $"dauerte {uhr.Elapsed}");
+        // Ungebremst liefe es Stunden; die Minute dazu lässt einem beschäftigten Rechner Zeit.
+        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(sekunden + 60), $"dauerte {uhr.Elapsed}");
         Assert.True(GC.GetTotalMemory(forceFullCollection: true) - vorher < 200L * 1024 * 1024, "Der Host hält Speicher der Bombe.");
         Assert.Equal("MA-4711-01", Felder(await prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Auto))[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Wert);
     }
