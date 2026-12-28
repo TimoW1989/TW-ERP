@@ -49,7 +49,7 @@ public sealed record Freigabezeile(Guid Position, int Nummer, decimal Menge, str
 /// <summary>Alles am Angebot, wonach sich die Freigabe richtet; beim Freigeben wird es festgehalten.</summary>
 /// <param name="Hoechstwert">Siehe <see cref="Summenregel.Hoechstwert"/>.</param>
 /// <param name="Zahlungsbedingung">Text im Beleg, wenn er vom Kundenstamm abweicht, sonst null.</param>
-/// <param name="Waehrung">Währung der Beträge, wenn nicht Euro. Umgerechnet wird nicht; der Wert misst sich trotzdem an der Grenze in Euro.</param>
+/// <param name="Waehrung">Währung der Beträge, wenn nicht Euro. Ohne Kurs lässt sich keine Grenze in Euro darauf anwenden; Angebotswert und Preis von Hand ohne Vergleich brauchen dann immer die Freigabe.</param>
 public sealed record Freigabefall(decimal Angebotswert, decimal Hoechstwert, IReadOnlyList<Freigabezeile> Zeilen, int GueltigkeitTage, string? Partner, string? Zahlungsbedingung, string? Waehrung = null)
 {
     /// <summary>Derselbe Fall, als gäbe es keine Preisgrenze. Danach richtet sich, was jemand ohne Recht auf sie schon beim Tippen erfährt.</summary>
@@ -68,9 +68,13 @@ public static class Freigaberegel
         ArgumentNullException.ThrowIfNull(grenzen);
         List<Freigabegrund> gruende = [];
         void Weil(Freigabeart art, string text) => gruende.Add(new(art, text, []));
-        if (fall.Hoechstwert > grenzen.AngebotswertEuro)
+        if (fall.Waehrung is { } fremd)
         {
-            Weil(Freigabeart.Angebotswert, $"Angebotswert {Angebotstext.Betrag(fall.Hoechstwert)}\u00a0{fall.Waehrung ?? "€"} über {Angebotstext.Betrag(grenzen.AngebotswertEuro)}\u00a0€{(fall.Hoechstwert > fall.Angebotswert ? " (Alternativen und Wunschpositionen mitgezählt)" : "")}");
+            Weil(Freigabeart.Angebotswert, $"Angebotswert {Angebotstext.Betrag(fall.Hoechstwert)}\u00a0{fremd}: ohne Umrechnung nicht mit der Grenze in Euro vergleichbar");
+        }
+        else if (fall.Hoechstwert > grenzen.AngebotswertEuro)
+        {
+            Weil(Freigabeart.Angebotswert, $"Angebotswert {Angebotstext.Betrag(fall.Hoechstwert)}\u00a0€ über {Angebotstext.Betrag(grenzen.AngebotswertEuro)}\u00a0€{(fall.Hoechstwert > fall.Angebotswert ? " (Alternativen und Wunschpositionen mitgezählt)" : "")}");
         }
         if (fall.Zeilen.Where(z => z.UeberNachlass(grenzen.NachlassProzent)).Max(z => z.Nachlass) is { } nachlass)
         {
@@ -82,9 +86,10 @@ public static class Freigaberegel
         {
             gruende.Add(new(Freigabeart.Preisgrenze, Preisabweichung, darunter));
         }
-        if (fall.Zeilen.Where(z => Frei(z, grenzen)).Select(z => z.Nummer).Distinct().ToList() is { Count: > 0 } frei)
+        if (fall.Zeilen.Where(z => Frei(z, grenzen, fall.Waehrung)).Select(z => z.Nummer).Distinct().ToList() is { Count: > 0 } frei)
         {
-            Weil(Freigabeart.FreierPreis, $"Preis von Hand über {Angebotstext.Betrag(grenzen.FreierPreisEuro ?? 0m)}\u00a0€ ohne Vergleichspreis in Position {string.Join(", ", frei)}");
+            var ueber = fall.Waehrung is null ? $" über {Angebotstext.Betrag(grenzen.FreierPreisEuro ?? 0m)}\u00a0€" : $" in {fall.Waehrung}";
+            Weil(Freigabeart.FreierPreis, $"Preis von Hand{ueber} ohne Vergleichspreis in Position {string.Join(", ", frei)}");
         }
         if (fall.GueltigkeitTage > grenzen.GueltigkeitTage)
         {
@@ -108,7 +113,8 @@ public static class Freigaberegel
         return andere.Count > 0 || gruende.Count == 0 ? andere : [Preisabweichung];
     }
 
-    private static bool Frei(Freigabezeile z, Freigabegrenzen grenzen) => z.Ausgangspreis is null && z.Wert > grenzen.FreierPreisEuro;
+    /// <summary>In fremder Währung sagt der Betrag nichts über die Grenze in Euro: Dann zählt jeder Preis ohne Vergleich.</summary>
+    private static bool Frei(Freigabezeile z, Freigabegrenzen grenzen, string? waehrung) => z.Ausgangspreis is null && (waehrung is null ? z.Wert > grenzen.FreierPreisEuro : grenzen.FreierPreisEuro is not null);
 
     /// <summary>
     /// Was seit der Freigabe schlechter geworden ist; leer = sie gilt noch. Ein niedrigerer Preis zählt immer, auch innerhalb der Grenzen: Freigegeben ist das Angebot, nicht die Regel.
@@ -124,7 +130,12 @@ public static class Freigaberegel
         {
             l.Add("anderer Kunde");
         }
-        if (jetzt.Hoechstwert > grenzen.AngebotswertEuro && jetzt.Hoechstwert > frei.Hoechstwert)
+        // Freigaben von früher kennen die Währung nicht: Dann bleibt nur der Vergleich der Beträge.
+        if (frei.Waehrung is not null && jetzt.Waehrung != frei.Waehrung)
+        {
+            l.Add("andere Währung");
+        }
+        else if ((jetzt.Waehrung is not null || jetzt.Hoechstwert > grenzen.AngebotswertEuro) && jetzt.Hoechstwert > frei.Hoechstwert)
         {
             l.Add("höherer Angebotswert");
         }
@@ -133,7 +144,7 @@ public static class Freigaberegel
             var ort = $"Position {z.Nummer}";
             if (frei.Zeilen.FirstOrDefault(f => f.Position == z.Position && f.Menge == z.Menge && f.Einheit == z.Einheit) is not { } alt)
             {
-                if (z.UnterPreisgrenze || z.UeberNachlass(grenzen.NachlassProzent) || Frei(z, grenzen))
+                if (z.UnterPreisgrenze || z.UeberNachlass(grenzen.NachlassProzent) || Frei(z, grenzen, jetzt.Waehrung))
                 {
                     l.Add($"{ort}: neue Menge oder Position mit abweichendem Preis");
                 }
@@ -142,7 +153,7 @@ public static class Freigaberegel
             {
                 l.Add($"{ort}: niedrigerer Preis");
             }
-            else if ((z.UeberNachlass(grenzen.NachlassProzent) && z.Nachlass > (alt.Nachlass ?? 0m)) || (z.UnterPreisgrenze && !(alt.UnterPreisgrenze && GrenzeNichtHoeher(z, alt))) || (Frei(z, grenzen) && alt.Ausgangspreis is not null))
+            else if ((z.UeberNachlass(grenzen.NachlassProzent) && z.Nachlass > (alt.Nachlass ?? 0m)) || (z.UnterPreisgrenze && !(alt.UnterPreisgrenze && GrenzeNichtHoeher(z, alt))) || (Frei(z, grenzen, jetzt.Waehrung) && alt.Ausgangspreis is not null))
             {
                 l.Add($"{ort}: neuer Vergleichspreis");
             }

@@ -27,14 +27,34 @@ public class FreigabeTests
     public void Angebotswert_um_zehntausend_Euro(string wert, bool noetig) =>
         Assert.Equal(noetig, Arten(Fall(Zeile(Zahl(wert), Zahl(wert)))).Contains(Freigabeart.Angebotswert));
 
-    /// <summary>Umgerechnet wird nicht: 23.300 DKK stehen als DKK da, nicht als Euro. Eine Freigabe von früher kennt keine Währung und bleibt lesbar.</summary>
+    /// <summary>Umgerechnet wird nicht. 9.500 CHF können mehr als 10.000 € sein und 100 KWD sind es fast: Ohne Kurs entscheidet immer eine zweite Person, nie die Grenze in Euro.</summary>
     [Fact]
-    public void Angebotswert_steht_in_der_Waehrung_des_Angebots()
+    public void In_fremder_Waehrung_gilt_die_Grenze_in_Euro_nicht()
     {
         string Text(Freigabefall fall) => Assert.Single(Freigaberegel.Gruende(fall, Freigabegrenzen.AbWerk)).Text.Replace('\u00a0', ' ');
         var euro = Fall(Zeile(23_300m, 23_300m));
         Assert.Equal("Angebotswert 23.300,00 € über 10.000,00 €", Text(euro));
-        Assert.Equal("Angebotswert 23.300,00 DKK über 10.000,00 €", Text(euro with { Waehrung = "DKK" }));
+        Assert.Equal("Angebotswert 9.500,00 CHF: ohne Umrechnung nicht mit der Grenze in Euro vergleichbar", Text(Fall(Zeile(9_500m, 9_500m)) with { Waehrung = "CHF" }));
+        Assert.Equal("Angebotswert 100,00 KWD: ohne Umrechnung nicht mit der Grenze in Euro vergleichbar", Text(Fall(Zeile(100m)) with { Waehrung = "KWD" }));
+        // Preis von Hand ohne Vergleich: 100 € sind frei, 100 KWD nicht.
+        Assert.Empty(Arten(Fall(Zeile(100m, null))));
+        var ohneVergleich = Fall(Zeile(100m, null)) with { Waehrung = "KWD" };
+        Assert.Equal([Freigabeart.Angebotswert, Freigabeart.FreierPreis], Arten(ohneVergleich));
+        Assert.Equal("Preis von Hand in KWD ohne Vergleichspreis in Position 10", Freigaberegel.Gruende(ohneVergleich, Freigabegrenzen.AbWerk)[1].Text);
+        Assert.Equal([Freigabeart.Angebotswert], Freigaberegel.Gruende(ohneVergleich, Freigabegrenzen.AbWerk with { FreierPreisEuro = null }).Select(g => g.Art));
+    }
+
+    /// <summary>Freigegeben sind 9.500 CHF. Sie gelten weiter; ein höherer Wert in CHF oder eine andere Währung ist ein neuer Fall. Eine Freigabe von früher kennt keine Währung.</summary>
+    [Fact]
+    public void Freigabe_in_fremder_Waehrung_gilt_fuer_ihren_Wert()
+    {
+        var frei = Fall(Zeile(9_500m, 9_500m)) with { Waehrung = "CHF" };
+        IReadOnlyList<string> Seit(Freigabefall jetzt) => Freigaberegel.Verschlechtert(frei, jetzt, Freigabegrenzen.AbWerk);
+        Assert.Empty(Seit(frei));
+        Assert.Equal(["höherer Angebotswert"], Seit(frei with { Hoechstwert = 9_500.01m }));
+        Assert.Equal(["andere Währung"], Seit(frei with { Waehrung = "KWD" }));
+        Assert.Equal(["andere Währung"], Seit(frei with { Waehrung = null }));
+        Assert.Empty(Freigaberegel.Verschlechtert(frei with { Waehrung = null }, frei, Freigabegrenzen.AbWerk));
     }
 
     [Theory]
