@@ -100,16 +100,16 @@ export function Bestaetigungskarte({ a, melden, onFertig }: { a: Auftrag; melden
 
 /** Wie viele Lieferungen je Woche schon zugesagt sind: Anhalt für die Zusage, keine Kapazitätsprüfung. */
 export function Terminlastkarte({ stand }: { stand: number }) {
-  const [last, setLast] = useState<Wochenlast[]>([])
+  const [last, setLast] = useState<Wochenlast[] | 'fehler' | null>(null)
   useEffect(() => {
     const ctrl = new AbortController()
-    getTerminlast(ctrl.signal).then(setLast, () => undefined)
+    getTerminlast(ctrl.signal).then(setLast, () => { if (!ctrl.signal.aborted) setLast('fehler') })
     return () => ctrl.abort()
   }, [stand])
-  const belegt = last.filter((w) => w.termine > 0)
+  const belegt = Array.isArray(last) ? last.filter((w) => w.termine > 0) : []
   return (
     <Card title="Schon zugesagt" id="card-vo-last">
-      {belegt.length === 0 ? <p>In den nächsten Wochen ist noch nichts zugesagt.</p> : (
+      {belegt.length === 0 ? <p>{last === null ? 'Wird geladen …' : last === 'fehler' ? 'Die zugesagten Termine lassen sich gerade nicht lesen.' : 'In den nächsten Wochen ist noch nichts zugesagt.'}</p> : (
         <dl className="tw-va-zuschlaege">
           {belegt.map((w) => <div key={w.montag}><dt data-tag>{`KW ${w.woche} ab ${formatDate(w.montag)}`}</dt><dd>{w.termine === 1 ? '1 Lieferung' : `${w.termine} Lieferungen`}</dd></div>)}
         </dl>

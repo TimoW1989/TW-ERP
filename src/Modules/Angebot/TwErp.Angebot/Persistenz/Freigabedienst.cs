@@ -55,7 +55,7 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
         }
         var kunde = a.Partner is { } partner && dienste.GetService<IKundenAuskunft>() is { } kunden ? await kunden.LesenAsync(partner, ct) : null;
         return new(a.Angebotswert, Math.Max(a.Angebotswert, a.Hoechstwert()), zeilen, a.GueltigBis.DayNumber - a.Angebotsdatum.DayNumber, a.Partner,
-            Angebotsdienst.Zahlungsbedingungen(kunde) is { Count: > 0 } laut && !laut.Contains(a.Zahlungsbedingung ?? "") ? a.Zahlungsbedingung ?? "" : null);
+            Angebotsdienst.Zahlungsbedingungen(kunde) is { Count: > 0 } laut && !laut.Contains(a.Zahlungsbedingung ?? "") ? a.Zahlungsbedingung ?? "" : null, Angebotsdienst.InEuro(a) ? null : a.Waehrung);
     }
 
     /// <summary>Stand für die Ausgabe; nur ein Entwurf wird geprüft, danach steht fest, wer freigegeben hat.</summary>

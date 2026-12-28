@@ -977,6 +977,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   - **Auftragsbestätigung:** „Bestätigen“ erzeugt das PDF, auf Deutsch oder Englisch, und legt es am Auftrag ab. Danach stehen Preise und Termine fest.
   - **Freigabe:** Liegt ein Preis mehr als 5 % unter dem Angebot oder der Preisliste, gibt eine zweite Person ihn frei. Das gilt auch für Preise von Hand über 500 €, zu denen es keinen Vergleich gibt.
   - **Doppelte Bestellung:** Gibt es die Bestellnummer des Kunden schon, fragt das Programm nach dem Grund. Bei einer Bestellung am Telefon weist es auf einen gleichen Auftrag vom selben Tag hin.
+  - **Angebot in fremder Währung:** Muss eine zweite Person es wegen des Werts freigeben, steht der Betrag jetzt in der Währung des Angebots da, nicht mehr mit €.
   - **Überblick (`VA05`):** Die Liste zeigt die laufenden Aufträge und bei wem sie gerade liegen.
   - **Belegangaben (`OMB1`):** „aus Platte …“ und die eigene Artikelnummer sind jetzt zwei Angaben. „aus Platte …“ wird ab Werk nicht mehr gedruckt, die eigene Artikelnummer schon. Was Sie bisher eingestellt haben, gilt für
     beide weiter.

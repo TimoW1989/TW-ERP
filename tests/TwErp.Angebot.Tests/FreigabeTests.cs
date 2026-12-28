@@ -27,6 +27,16 @@ public class FreigabeTests
     public void Angebotswert_um_zehntausend_Euro(string wert, bool noetig) =>
         Assert.Equal(noetig, Arten(Fall(Zeile(Zahl(wert), Zahl(wert)))).Contains(Freigabeart.Angebotswert));
 
+    /// <summary>Umgerechnet wird nicht: 23.300 DKK stehen als DKK da, nicht als Euro. Eine Freigabe von früher kennt keine Währung und bleibt lesbar.</summary>
+    [Fact]
+    public void Angebotswert_steht_in_der_Waehrung_des_Angebots()
+    {
+        string Text(Freigabefall fall) => Assert.Single(Freigaberegel.Gruende(fall, Freigabegrenzen.AbWerk)).Text.Replace('\u00a0', ' ');
+        var euro = Fall(Zeile(23_300m, 23_300m));
+        Assert.Equal("Angebotswert 23.300,00 € über 10.000,00 €", Text(euro));
+        Assert.Equal("Angebotswert 23.300,00 DKK über 10.000,00 €", Text(euro with { Waehrung = "DKK" }));
+    }
+
     [Theory]
     [InlineData("95.01", false)] // (100 − 95,01) ÷ 100 = 4,99 %
     [InlineData("95.00", false)] // genau 5 %

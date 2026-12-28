@@ -49,7 +49,8 @@ public sealed record Freigabezeile(Guid Position, int Nummer, decimal Menge, str
 /// <summary>Alles am Angebot, wonach sich die Freigabe richtet; beim Freigeben wird es festgehalten.</summary>
 /// <param name="Hoechstwert">Siehe <see cref="Summenregel.Hoechstwert"/>.</param>
 /// <param name="Zahlungsbedingung">Text im Beleg, wenn er vom Kundenstamm abweicht, sonst null.</param>
-public sealed record Freigabefall(decimal Angebotswert, decimal Hoechstwert, IReadOnlyList<Freigabezeile> Zeilen, int GueltigkeitTage, string? Partner, string? Zahlungsbedingung)
+/// <param name="Waehrung">Währung der Beträge, wenn nicht Euro. Umgerechnet wird nicht; der Wert misst sich trotzdem an der Grenze in Euro.</param>
+public sealed record Freigabefall(decimal Angebotswert, decimal Hoechstwert, IReadOnlyList<Freigabezeile> Zeilen, int GueltigkeitTage, string? Partner, string? Zahlungsbedingung, string? Waehrung = null)
 {
     /// <summary>Derselbe Fall, als gäbe es keine Preisgrenze. Danach richtet sich, was jemand ohne Recht auf sie schon beim Tippen erfährt.</summary>
     public Freigabefall OhnePreisgrenze() => this with { Zeilen = [.. Zeilen.Select(z => z with { Preisgrenze = null, GrenzeUnbekannt = false })] };
@@ -69,7 +70,7 @@ public static class Freigaberegel
         void Weil(Freigabeart art, string text) => gruende.Add(new(art, text, []));
         if (fall.Hoechstwert > grenzen.AngebotswertEuro)
         {
-            Weil(Freigabeart.Angebotswert, $"Angebotswert {Angebotstext.Betrag(fall.Hoechstwert)}\u00a0€ über {Angebotstext.Betrag(grenzen.AngebotswertEuro)}\u00a0€{(fall.Hoechstwert > fall.Angebotswert ? " (Alternativen und Wunschpositionen mitgezählt)" : "")}");
+            Weil(Freigabeart.Angebotswert, $"Angebotswert {Angebotstext.Betrag(fall.Hoechstwert)}\u00a0{fall.Waehrung ?? "€"} über {Angebotstext.Betrag(grenzen.AngebotswertEuro)}\u00a0€{(fall.Hoechstwert > fall.Angebotswert ? " (Alternativen und Wunschpositionen mitgezählt)" : "")}");
         }
         if (fall.Zeilen.Where(z => z.UeberNachlass(grenzen.NachlassProzent)).Max(z => z.Nachlass) is { } nachlass)
         {
