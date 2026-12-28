@@ -305,7 +305,7 @@ Grundsatz: `fertigung` hält an und fragt Ja oder Nein; alles mit Merkmal, Messw
 | A4 | **`terminal` ist Rahmen, nicht Fachseite:** Gerät, Anmeldung, Kiosk, Bindung an den Arbeitsplatz. Die Werkerseiten (`CO11`) gehören `fertigung` und werden als T-Code aufgerufen | R9 (Sichten halten nur Einstellungen und Lesemodelle) und die Regel „Seiten importieren keine Seiten anderer Module“; nur so funktioniert Stufe 1 ohne `terminal` | Zeile `terminal`: „Laufkarte, Zeichnung, Störmeldung“ streichen bzw. als „ruft auf“ fassen |
 | A5 | **Manuelle Meldung** wird in `fertigung` gespeichert und nicht zuerst als Maschinenereignis in `maschinendaten` erzeugt | `maschinendaten` ist Komfortstufe; die Form ist dieselbe | Satz im Abschnitt „Maschinen“ präzisieren |
 | A6 | **`druck`** bekommt interne Blätter, Etikettenformate und Code; Verantwortung im Modulkatalog ergänzen | heute nur Kundenbelege | neue Bibliothek, Lizenz prüfen |
-| A7 | **F1 klarstellen:** „Kennzeichnung von Material und Ware (Karte, Aufkleber, Sperrkarte, Begleitschein außer Haus) ist kein Medienbruch, solange sie keine Angabe trägt, die nicht im System steht“ | sonst widerspricht die Materialkarte dem Wortlaut „keine Zettel“ | Änderung der Leitplanken nur durch den Inhaber |
+| A7 | **F1 klarstellen:** „Kennzeichnung von Material und Ware (Karte, Aufkleber, Sperrkarte, Begleitschein außer Haus) ist kein Medienbruch, solange sie keine Angabe trägt, die nicht im System steht“ | sonst widerspricht die Materialkarte dem Wortlaut „keine Zettel“ | erledigt: vom Inhaber freigegeben am 28.12.2026 |
 | A8 | **Rolle Meister** als Systemrolle | BACKLOG: „Rolle mit `fertigung`“ | Rollenvorschläge in den Manifesten |
 
 ## 11 Rechte: Wer sieht was
@@ -431,11 +431,13 @@ Eigenschaftstests: Summe der Umlage = Ist-Zeit des Sammelgangs; Gut + Ausschuss 
 5. **Kalkulation** ist laut Zielmodell auch Nachkalkulation, kennt als Schicht 3 aber `fertigung` nicht: gelöst über den Erweiterungspunkt, den [Auftrag](auftrag.md) 9 schon nennt; er ist noch nicht entworfen.
 6. **Pressen 3** führt den Pressauftrag als eigenes Objekt, Verschnittplan kennt keinen Oberbegriff: hier „Sammelgang“ für Nest, Sägeplan, Pressung, Ofencharge.
 7. **Benutzerverwaltung 2.6** bindet Werker an das Terminal; Stufe 1 braucht Werkerrechte auch bei gewöhnlicher Anmeldung. Die Rechte sind dieselben, die Sitzungsart eine andere.
-8. **Leitplanke F1** („keine Zettel“) gegen Karte, Sperrkarte und Begleitschein (Vorschlag A7). **F10/F11** und der Code sagen „Rezyklat“, die Konzepte „Regenerat“; dieses Konzept bleibt bei „Regenerat“.
+8. **Leitplanke F1** („keine Zettel“) gegen Karte, Sperrkarte und Begleitschein: mit A7 geklärt. **F10/F11** und der Code sagen „Rezyklat“, die Konzepte „Regenerat“; dieses Konzept bleibt bei „Regenerat“.
 9. **`material`** kennt weder ein Kennzeichen „Lebensmittelkontakt“ noch den Eigentümer einer Charge; beides braucht die Karte. Bis dahin: Lebensmittelkontakt über die geforderte Zeugnisart, Beistellung über das Kennzeichen der Auftragsposition.
 10. **`ressourcen`** gibt Schichtzeiten in keinem Vertrag heraus; der Pausenabzug braucht sie.
 
 ## 16 Fragen an den Inhaber
+
+**Entschieden am 28.12.2026: alle sechs nach Empfehlung.**
 
 1. **Sollen Zeiten gemessen werden (Start und Ende je Arbeitsgang), und mit Bezug zur Person?** *Empfehlung: Start und Ende je Arbeitsgang, ausgewertet nur je Auftrag und Maschine; Person nur im Protokoll und als Pflichtfeld beim Schweißen, wenn ein Auftrag es verlangt.* Ohne gemessene Zeit gibt es keine Nachkalkulation, und die war der Grund für das Modul; die Messung je Maschine genügt dafür. Nur „Fertig“ zu melden spart einen Klick, liefert aber keine Zeiten. Zeiten je Person bringen kaum mehr Erkenntnis, kosten Vertrauen und sind rechtlich zu prüfen.
 2. **Sieht der Werker die Vorgabezeit seines Arbeitsgangs?** *Empfehlung: ja, als Zeit, nie als Geld.* Wer die Vorgabe kennt, meldet früh, wenn sie nicht passt, und die Kalkulation lernt daraus. Verdeckte Zeiten führen dazu, dass Abweichungen erst in der Nachkalkulation auffallen; offene Zeiten können als Druck empfunden werden, deshalb ohne Vergleich zwischen Personen.
