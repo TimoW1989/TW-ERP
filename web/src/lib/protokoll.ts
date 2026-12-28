@@ -2,7 +2,7 @@
 import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
 import { ANGEBOTSSTATUS, VERSANDWEG, ZAEHLWEISE } from './angebot'
-import { AUFTRAGSSTATUS } from './auftrag'
+import { AUFTRAGSSTATUS, ENTSCHEIDUNG } from './auftrag'
 import { formatDate } from './datum'
 import { EINORDNUNG } from './einordnung'
 import { formatNumber, preiswert } from './format'
@@ -351,6 +351,7 @@ export const AUFTRAGSPROTOKOLL: Protokollnamen = {
   werte: {
     Status: { Offen: 'offen', Berechnet: 'berechnet', ...Object.fromEntries(Object.entries(AUFTRAGSSTATUS).map(([k, v]) => [k, v.text])) },
     Bestellart: { Schriftlich: 'schriftlich', Telefonisch: 'am Telefon' },
+    Entscheidung: ENTSCHEIDUNG,
     Art: { Fertigteil: 'Teil nach Zeichnung', Artikel: 'Lagerartikel', Zuschnitt: 'Zuschnitt', Frei: 'freie Position', Einmalkosten: 'Einmalkosten', Text: 'Text' },
   },
 }
