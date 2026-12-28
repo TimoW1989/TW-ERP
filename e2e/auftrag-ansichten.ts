@@ -7,12 +7,13 @@ export const VO = '/api/auftrag/auftraege'
 type Thema = 'light' | 'dark'
 type Json = Record<string, unknown>
 interface Einteilung extends Json { bestaetigterTermin: string | null }
-interface Antwort extends Json { positionen: (Json & { einteilung: Einteilung | null })[]; bestaetigungen: Json[] }
+interface Antwort extends Json { positionen: (Json & { einteilung: Einteilung | null; einteilungen: Einteilung[] })[]; bestaetigungen: Json[] }
 
 const TAG = '2027-01-12'
+const festerTermin = (t: Einteilung): Einteilung => ({ ...t, wunschtermin: '2027-02-16', fruehester: '2027-02-02', vorschlag: '2027-02-16', bestaetigterTermin: t.bestaetigterTermin && '2027-02-16', hinweis: null })
 const fest = (a: Antwort): Antwort => ({
   ...a, bestelldatum: TAG, eingang: TAG, geaendertAm: `${TAG}T08:00:00Z`, bestaetigungen: a.bestaetigungen.map((b) => ({ ...b, datum: TAG, ausgegebenAm: `${TAG}T09:00:00Z`, versendetAm: b.versendetAm ? `${TAG}T09:30:00Z` : null })),
-  positionen: a.positionen.map((p) => ({ ...p, einteilung: p.einteilung && { ...p.einteilung, wunschtermin: '2027-02-16', fruehester: '2027-02-02', vorschlag: '2027-02-16', bestaetigterTermin: p.einteilung.bestaetigterTermin && '2027-02-16', hinweis: null } })),
+  positionen: a.positionen.map((p) => ({ ...p, einteilung: p.einteilung && festerTermin(p.einteilung), einteilungen: p.einteilungen.map(festerTermin) })),
 })
 
 export async function festeTage(p: Page, aendere: (a: Antwort) => Json = () => ({})) {
@@ -51,6 +52,28 @@ export async function fuelleZuschnitt(p: Page, name: string, laenge: string, bre
   await p.getByLabel(`Länge (mm), ${name}`).fill(laenge)
   await p.getByLabel(`Breite (mm), ${name}`).fill(breite)
   await p.getByLabel(`Menge, ${name}`).fill(menge)
+}
+
+const AM = `${TAG}T08:20:00Z`
+/** Offene Änderung zum Demoauftrag: Position 10 mit anderer Menge zum alten Preis und früherem Termin. */
+const antrag = (a: Antwort, teil: Json = {}): Json => {
+  const erste = a.positionen[0] as Antwort['positionen'][number]
+  const teile = erste.einteilungen.map((t) => ({ ...t, menge: 2, wunschtermin: '2027-02-09', bestaetigterTermin: null, vorschlag: '2027-02-09' }))
+  return {
+    nummer: 1, ausloeser: 'Kunde', grund: 'Anruf am Vormittag', von: 'Demo Vertrieb', am: AM, wartetAuf: 'Arbeitsvorbereitung', brauchtStand: true, fertigungsstand: null, standVon: null, standAm: null, storno: false,
+    positionen: [{ position: { ...erste, menge: 2, einteilungen: teile, einteilung: teile[0], fundpreis: 80.1 }, neu: false, preisBleibt: true, preisfrage: true, vonHand: false, storno: null }],
+    vergleich: [
+      { position: 10, merkmal: 'Menge', bezeichnung: null, alt: { menge: erste.menge, einheit: erste.einheit }, neu: { menge: 2, einheit: erste.einheit } },
+      { position: 10, merkmal: 'Termin', bezeichnung: null, alt: { tag: '2027-02-16' }, neu: { tag: '2027-02-09' } },
+      { position: null, merkmal: 'Netto', bezeichnung: null, alt: { betrag: a.netto }, neu: { betrag: 250 } },
+    ],
+    netto: 250, freigabepflichtig: true, freigabegruende: ['Position 10: 5,67\u00A0% unter dem gefundenen Preis'], darfFreigeben: false, freigabeVon: null, freigabeAm: null, darfBestaetigen: false,
+    offen: [
+      { bei: 'Arbeitsvorbereitung', text: 'Die Arbeitsvorbereitung nennt den Stand der Fertigung und den Termin.', position: null, feld: 'stand', sprungziel: null },
+      { bei: 'Freigabe', text: 'Die Preise überschreiten die Grenzen; eine zweite Person muss freigeben.', position: null, feld: 'freigabe', sprungziel: null },
+    ],
+    hinweise: ['Beispiel: Was schon gefertigt ist, lässt sich als neue Position „Stornokosten“ vereinbaren.'], ...teil,
+  }
 }
 
 export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [
@@ -109,6 +132,38 @@ export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t
   { name: 'bestaetigt', titel: 'Bestätigter Auftrag (VA03)', open: async (p, t) => {
     await auftrag(p, t, '3000003', (a) => ({ bestaetigungen: a.bestaetigungen.map((b) => ({ ...b, beleg: { dokument: '00000000-0000-0000-0000-000000000001', version: 1, demobeleg: true }, versendetAm: null })), wartetAuf: 'Vertrieb' }))
     await expect(p.getByRole('button', { name: 'Versendet' })).toBeVisible()
+  } },
+  { name: 'aendern', titel: 'Bestätigten Auftrag ändern, Vergleich und Preisfrage (VA02)', open: async (p, t) => {
+    await auftrag(p, t, '3000003')
+    await p.route('**/api/auftrag/auftraege/3000003/aenderung/rechnen', async (r) => {
+      const a = fest((await (await r.fetch({ url: r.request().url().replace('/aenderung/rechnen', ''), method: 'GET' })).json()) as Antwort)
+      return r.fulfill({ json: antrag(a, { nummer: 0, am: null }) })
+    })
+    await p.getByRole('button', { name: 'Ändern' }).click()
+    await p.getByLabel('Menge, Position 10').fill('2')
+    await expect(p.getByRole('table', { name: 'Was sich ändert' })).toBeVisible()
+    await p.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
+    await p.getByRole('button', { name: 'In Teillieferungen aufteilen, Position 10' }).click()
+    await p.getByLabel('Menge, 1. Teillieferung, Position 10').fill('1')
+    await expect(p.getByRole('table', { name: 'Änderung' })).not.toHaveAttribute('aria-busy', 'true')
+  } },
+  { name: 'antrag', titel: 'Änderung wartet auf Stand und Freigabe (VA02)', open: async (p, t) => {
+    await auftrag(p, t, '3000003', (a) => ({ aenderung: antrag(a) }))
+    await expect(p.getByRole('heading', { name: 'Änderung, noch nicht bestätigt' })).toBeVisible()
+  } },
+  { name: 'teilgeliefert', titel: 'Teilweise geliefert, Halt, Terminverlauf und zweite Version (VA02)', open: async (p, t) => {
+    const lieferung = { position: 10, einteilung: 1, menge: 1, datum: TAG, von: 'Demo Vertrieb', am: AM, vermerk: null, ruecknahmegrund: null, zurueckgenommen: false, ruecknehmbar: true }
+    await auftrag(p, t, '3000003', (a) => ({
+      status: 'Teilgeliefert', lieferungen: [{ ...lieferung, id: 'l2', lieferschein: 'LS-1002' }, { ...lieferung, id: 'l1', lieferschein: 'LS-1001', zurueckgenommen: true, ruecknehmbar: false, ruecknahmegrund: 'Falscher Schein' }],
+      positionen: a.positionen.map((x, i) => (i ? { ...x, halt: true, haltgrund: 'Zeichnung in Klärung' } : { ...x, status: 'Teilgeliefert', einteilungen: x.einteilungen.map((y) => ({ ...y, geliefert: 1 })) })),
+      terminhistorie: [{ position: 10, einteilung: 1, art: 'Bestaetigt', alt: '2027-02-23', neu: '2027-02-16', grund: 'Vorgezogen', von: 'Demo AV', am: AM }, { position: 10, einteilung: 1, art: 'Wunsch', alt: '2027-02-23', neu: '2027-02-16', grund: null, von: 'Demo Vertrieb', am: AM }],
+      pruefung: [{ auftrag: '3000003', kunde: 'Demokunde', partner: '100001', position: 10, bezeichnung: 'Zuschnitt', artikel: null, index: null, termin: '2027-02-16', anlass: 'Kundensperre', merkmal: 'k', text: 'Der Kunde ist gesperrt.', seit: AM }],
+      bestaetigungen: [{ ...a.bestaetigungen[0], nummer: 2, art: 'Aenderung', aenderungen: (antrag(a).vergleich as Json[]) }, ...a.bestaetigungen],
+    }))
+    await expect(p.getByRole('heading', { name: 'Terminverlauf' })).toBeVisible()
+    await p.getByText('Geändert gegenüber Version 1').click()
+    await p.getByRole('button', { name: 'Lieferung melden' }).click()
+    await expect(p.getByLabel('Lieferschein')).toBeFocused()
   } },
   { name: 'einstellen', titel: 'Aufträge einstellen (OVA1)', open: async (p, t) => { await oeffneAuftrag(p, t, 'auftraege-einstellen'); await expect(p.getByLabel('Zuschnitte', { exact: true })).toHaveValue('5') } },
 ]

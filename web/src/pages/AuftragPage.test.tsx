@@ -100,7 +100,7 @@ describe('Aufträge (VA05) und Anlegen (VA01)', () => {
   it('die Arbeitsvorbereitung beginnt mit dem, was auf sie wartet, der Vertrieb mit allem', async () => {
     const rufe = server(() => seite)
     zeige(<AuftraegePage onOpen={nichts} />, AV)
-    await waitFor(() => expect(rufe[0]?.url).toContain('wartetAuf=Arbeitsvorbereitung'))
+    await waitFor(() => expect(rufe.find((r) => r.url.includes('/auftraege'))?.url).toContain('wartetAuf=Arbeitsvorbereitung'))
     expect(screen.queryByText('Netto')).toBeNull()
     cleanup()
     rufe.length = 0

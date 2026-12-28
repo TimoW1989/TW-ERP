@@ -73,8 +73,12 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
             }
         }
         var preise = Auftragsdienst.Preisstaende(alt, neu, werte);
-        var gruende = Aenderungsfreigabe.Gruende(preise, neu.Grenzen, neu.Waehrung);
-        var freigabe = gruende.Count > 0 && !(antrag.FreigabeVon is not null && antrag.Freigabestand == Aenderungsfreigabe.Stand(preise));
+        List<string> gruende = [.. Aenderungsfreigabe.Gruende(preise, neu.Grenzen, neu.Waehrung)];
+        if (Aenderungsfreigabe.Summengrund(Auftragsdienst.Preisbestand(alt, alt), Auftragsdienst.Preisbestand(neu, alt), neu.Grenzen, neu.Waehrung) is { } summe)
+        {
+            gruende.Add(summe);
+        }
+        var freigabe = gruende.Count > 0 && !(antrag.FreigabeVon is not null && antrag.Freigabestand == Auftragsdienst.Freigabestand(neu));
         if (freigabe)
         {
             offen.Add(new(Wartestelle.Freigabe, "Die Preise überschreiten die Grenzen; eine zweite Person muss freigeben.", Feld: "freigabe"));

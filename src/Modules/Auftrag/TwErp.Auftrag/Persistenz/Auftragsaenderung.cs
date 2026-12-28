@@ -545,9 +545,13 @@ internal sealed partial class Auftragsdienst
         });
     }
 
-    /// <summary>Tag, den die Arbeitsvorbereitung mit einem Klick zusagt: der gewünschte, sonst der bisherige, nie ein vergangener und immer ein Arbeitstag.</summary>
+    /// <summary>Tag, den die Arbeitsvorbereitung mit einem Klick zusagt: der gewünschte, sonst der bisherige, nie ein vergangener und immer ein Arbeitstag. Ohne Lieferzeit gibt es keinen Vorschlag.</summary>
     public async Task<DateOnly?> StandvorschlagAsync(AuftragEintrag alt, AuftragEintrag neu, PositionEintrag p, EinteilungEintrag t, CancellationToken ct)
     {
+        if (await termine.LieferzeitAsync(neu, p, ct) is null)
+        {
+            return null;
+        }
         var heute = Heute();
         var tag = t.Wunschtermin ?? alt.Einteilungen.FirstOrDefault(y => y.Id == t.Id)?.BestaetigterTermin ?? await termine.FruehesterAsync(neu, p, heute, ct);
         return tag is { } x ? await termine.VorschlagAsync(heute, x, ct) : null;
@@ -557,9 +561,36 @@ internal sealed partial class Auftragsdienst
         [.. werte.Positionen.Select(w => (Neu: neu.Positionen.First(p => p.Id == w.Position.Id), Alt: alt.Positionen.FirstOrDefault(p => p.Id == w.Position.Id)))
             .Where(x => x.Neu is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text, Status: not Positionsstatus.Storniert })
             .Select(x => new Aenderungspreis(x.Neu.Nummer, x.Neu.Preis!.Value, x.Neu.Preiseinheit, x.Neu.Wert!.Value, x.Neu.Fundpreis,
-                x.Alt is null ? null : (x.Alt.Vereinbart ?? x.Alt.Preis) / (x.Alt.Vereinbart is null ? x.Alt.Preiseinheit : x.Alt.VereinbartJe),
-                x.Alt is null || x.Alt.Menge != x.Neu.Menge || x.Alt.Artikel != x.Neu.Artikel || x.Alt.ArtikelIndex != x.Neu.ArtikelIndex,
+                x.Alt is null ? null : JeStueckVereinbart(x.Alt),
+                x.Alt is null || AndereWare(x.Alt, x.Neu),
                 x.Alt is null || x.Alt.Preis * x.Neu.Preiseinheit != x.Neu.Preis * x.Alt.Preiseinheit))];
+
+    /// <summary>Alle Preise des Auftrags für die Summe der Abweichungen. Was frühere Änderungen an Menge oder Teil geändert haben, steht im Vergleich ihrer Bestätigung.</summary>
+    public static IReadOnlyList<Auftragspreisstand> Preisbestand(AuftragEintrag a, AuftragEintrag alt)
+    {
+        var frueher = alt.Bestaetigungen.SelectMany(b => Auftragsjson.Lies<List<Aenderungszeile>>(b.Aenderungen) ?? []).ToList();
+        bool Frueher(PositionEintrag p, params Aenderungsmerkmal[] merkmale) => frueher.Exists(z => z.Position == p.Nummer && merkmale.Contains(z.Merkmal));
+        return [.. a.Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text, Status: not Positionsstatus.Storniert }).Select(p =>
+        {
+            var bisher = alt.Positionen.FirstOrDefault(x => x.Id == p.Id);
+            return new Auftragspreisstand(p.Nummer, p.Menge, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis, bisher is null ? null : JeStueckVereinbart(bisher),
+                Frueher(p, Aenderungsmerkmal.Menge, Aenderungsmerkmal.Artikel, Aenderungsmerkmal.Index) || (bisher is not null && AndereWare(bisher, p)), bisher is null || Frueher(p, Aenderungsmerkmal.NeuePosition));
+        })];
+    }
+
+    private static decimal? JeStueckVereinbart(PositionEintrag p) => p.Vereinbart is { } v ? v / p.VereinbartJe : p.Preis / p.Preiseinheit;
+
+    private static bool AndereWare(PositionEintrag alt, PositionEintrag neu) => alt.Menge != neu.Menge || alt.Artikel != neu.Artikel || alt.ArtikelIndex != neu.ArtikelIndex;
+
+    /// <summary>
+    /// Wofür eine Freigabe gilt: genau dieser Stand aus Teil, Index, Werkstoff, Menge und Preis jeder Position, Bedingungen und Währung. Ändert sich etwas davon, ist sie verfallen.
+    /// </summary>
+    public static string Freigabestand(AuftragEintrag neu) => Abgleichregel.Stand(
+    [
+        neu.Waehrung, neu.Zahlungsbedingung ?? "", neu.Lieferbedingung ?? "",
+        .. neu.Geordnet.Select(p => string.Create(CultureInfo.InvariantCulture,
+            $"{p.Nummer}|{p.Status == Positionsstatus.Storniert}|{p.Artikel}|{p.ArtikelIndex}|{p.Werkstoff}|{p.Menge:0.######}|{p.Einheit}|{p.Preis:0.00}|{p.Preiseinheit}|{p.Wert:0.00}")),
+    ]);
 
     /// <summary>Jede Zeile, die sich für den Kunden ändert, alt und neu nebeneinander.</summary>
     public static IReadOnlyList<Aenderungszeile> Vergleich(AuftragEintrag alt, AuftragEintrag neu)

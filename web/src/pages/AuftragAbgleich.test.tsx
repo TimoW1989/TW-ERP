@@ -120,9 +120,9 @@ describe('Abgleich mit der Bestellung', () => {
     expect(grund().value).toBe('Zusage')
   })
 
-  it('am bestätigten Auftrag steht, was bei einem Änderungswunsch zu tun ist', async () => {
+  it('am bestätigten Auftrag beginnt „Ändern“ einen Änderungsantrag', async () => {
     zeige(bereit({ status: 'Bestaetigt', wartetAuf: null as never }), VERTRIEB)
-    expect(await screen.findByText('Der Kunde möchte etwas ändern?')).toBeTruthy()
+    expect(await screen.findByRole('button', { name: 'Ändern' })).toBeTruthy()
   })
 })
 

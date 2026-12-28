@@ -219,11 +219,11 @@ internal static class AenderungEndpunkte
         {
             return Results.Problem(title: "Freigabe durch eine zweite Person", detail: "Sie haben an den Preisen dieses Auftrags selbst gearbeitet. Freigeben muss jemand anderes.", statusCode: StatusCodes.Status403Forbidden);
         }
-        if (await dienst.PaarAsync(nummer, ct) is not var (alt, neu) || Auftragsdienst.Anwenden(neu, Antragswerte.Aus(antrag.Werte), null, antrag.Von) is not null)
+        if (await dienst.PaarAsync(nummer, ct) is not var (_, neu) || Auftragsdienst.Anwenden(neu, Antragswerte.Aus(antrag.Werte), null, antrag.Von) is not null)
         {
             return Antworten.Konflikt(Was, null);
         }
-        (antrag.FreigabeVon, antrag.FreigabeAm, antrag.Freigabepflichtig, antrag.Freigabestand) = (dienst.Benutzername, DateTimeOffset.UtcNow, false, Aenderungsfreigabe.Stand(Auftragsdienst.Preisstaende(alt, neu, Antragswerte.Aus(antrag.Werte))));
+        (antrag.FreigabeVon, antrag.FreigabeAm, antrag.Freigabepflichtig, antrag.Freigabestand) = (dienst.Benutzername, DateTimeOffset.UtcNow, false, Auftragsdienst.Freigabestand(neu));
         antrag.Version++;
         return await AuftragEndpunkte.FertigAsync(db, a, e.Version, pruefung, ct);
     }

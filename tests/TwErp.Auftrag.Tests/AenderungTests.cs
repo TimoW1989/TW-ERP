@@ -62,6 +62,35 @@ public sealed class AenderungTests
         Assert.Empty(Gruende(9.50m, 95.00m, 10.00m, null, ware: true, anders: true));
     }
 
+    private static Auftragspreisstand Preis(int position, decimal menge, decimal preis, decimal? gefunden, decimal? vereinbart, bool ware = false, bool neu = false) =>
+        new(position, menge, preis, 1, menge * preis, gefunden, vereinbart, ware, neu);
+
+    /// <summary>Drei Positionen zu je 200 × 20,00, jede auf 19,00 gesenkt: je 5 % und 200 €. Die ersten zwei ergeben 400 €, die dritte bringt 600 € und damit mehr als 500 €.</summary>
+    [Fact]
+    public void Kleine_Abweichungen_zaehlen_im_ganzen_Auftrag_zusammen()
+    {
+        Auftragspreisstand Alt(int p) => Preis(p, 200m, 20.00m, 20.00m, 20.00m);
+        Auftragspreisstand Neu(int p) => Preis(p, 200m, 19.00m, 20.00m, 20.00m);
+        string? Grund(Auftragspreisstand[] vorher, Auftragspreisstand[] nachher, string waehrung = "EUR") => Aenderungsfreigabe.Summengrund(vorher, nachher, Grenzen, waehrung);
+        Assert.Null(Grund([Alt(10), Alt(20), Alt(30)], [Neu(10), Neu(20), Alt(30)]));
+        Assert.Equal("Alle Abweichungen im Auftrag zusammen: 600,00\u00a0€, mehr als 500\u00a0€", Grund([Neu(10), Neu(20), Alt(30)], [Neu(10), Neu(20), Neu(30)]));
+        // Nichts wird größer: Darüber ist schon entschieden. Ein Aufschlag an anderer Stelle gleicht nichts aus.
+        Assert.Null(Grund([Neu(10), Neu(20), Neu(30)], [Neu(10), Neu(20), Neu(30)]));
+        Assert.NotNull(Grund([Neu(10), Neu(20), Alt(30)], [Neu(10), Neu(20), Neu(30), Preis(40, 100m, 90.00m, 50.00m, null, neu: true)]));
+        // Umgerechnet wird nicht.
+        Assert.NotNull(Grund([Alt(10)], [Neu(10)], "CHF"));
+    }
+
+    /// <summary>Nachträglich von Hand ohne Vergleich: 300 € + 250 € = 550 €. Andere Menge: Es zählt der dafür gefundene Preis, 500 × (13,80 − 13,80) = 0.</summary>
+    [Fact]
+    public void Nachtraegliche_Handpreise_zaehlen_ganz_und_Staffelpreise_gar_nicht()
+    {
+        var (erste, zweite) = (Preis(20, 1m, 300m, null, 300m, neu: true), Preis(30, 1m, 250m, null, null, neu: true));
+        Assert.NotNull(Aenderungsfreigabe.Summengrund([erste], [erste, zweite], Grenzen, "EUR"));
+        Assert.Equal(0m, Preis(10, 500m, 13.80m, 13.80m, 15.50m, ware: true).Abweichung);
+        Assert.Equal(100m, Preis(10, 100m, 9m, null, 10m).Abweichung);
+    }
+
     /// <summary>Beispiel 11: 500 = 200 zum 01.03. + 300 zum 15.03.; geliefert 200 und 250, offen 50.</summary>
     [Fact]
     public void Beispiel_11_Teillieferung()

@@ -1596,10 +1596,29 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-unterschied { width: 116px; }
 .tw-vo-abweichung { margin-top: var(--space-3); }
 .tw-vo-knoepfe { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tw-card-body > .tw-vo-knoepfe:last-child { margin-top: var(--space-3); }
 .tw-vo-offen > li > .tw-caption { display: block; }
 .tw-vo-offen .tw-link { text-align: left; }
 .tw-vo-suche { flex: 0 1 360px; }
 .tw-vo-offen + .tw-label { margin-top: var(--space-3); }
+.tw-vo-teile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.tw-vo-teil { display: grid; grid-template-columns: 24px 120px 148px auto; align-items: center; gap: var(--space-2); }
+.tw-vo-vergleich { table-layout: fixed; }
+.tw-vo-vergleich :is(th, td) { white-space: normal; overflow-wrap: anywhere; vertical-align: baseline; }
+.tw-vo-vergleich tbody th { font-weight: 400; text-align: left; }
+.tw-vo-stornospalte { width: 184px; }
+.tw-vo-preisfrage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-bottom: var(--space-1); white-space: normal; }
+.tw-vo-anlass { margin: var(--space-3) 0; }
+.tw-vo-hinweise { margin: var(--space-2) 0; }
+.tw-vo-stand { margin: var(--space-3) 0; }
+.tw-vo-stand > .tw-btn { align-self: flex-start; }
+.tw-vo-liefermengen { max-width: 640px; }
+.tw-vo-liefermengen th[scope="row"] { font-weight: 400; text-align: left; }
+.tw-vo-liefermengen td .tw-input-cell { max-width: 120px; }
+.tw-vo-weg { text-decoration: line-through; }
+.tw-vo-pruefung { gap: var(--space-2); }
+.tw-vo-pruefung > li { white-space: normal; }
+.tw-vo-aenderungen { grid-column: 1 / -1; }
 .tw-vo-versand { margin-top: var(--space-3); }
 .tw-vo-versand > .tw-btn { align-self: flex-start; }
 @media (max-width: 1400px) {

@@ -40,6 +40,25 @@ public enum Aenderungsmerkmal
 /// <param name="PreisGeaendert">Der Preis je Einheit ist ein anderer als bestätigt.</param>
 public sealed record Aenderungspreis(int Position, decimal Preis, int Preiseinheit, decimal Wert, decimal? Gefunden, decimal? VereinbartJeStueck, bool WareGeaendert, bool PreisGeaendert);
 
+/// <summary>Position des ganzen Auftrags für die Summe der Abweichungen, auch eine, die diese Änderung nicht berührt.</summary>
+/// <param name="VereinbartJeStueck">Zuerst vereinbarter Preis je Einheit; bei einer Position dieser Änderung null.</param>
+/// <param name="AndereWare">Menge, Artikel oder Index sind andere als bei der ersten Vereinbarung: Dann zählt der Preis, der dafür gefunden wurde.</param>
+/// <param name="Nachtraeglich">Kam erst nach der ersten Bestätigung dazu.</param>
+public sealed record Auftragspreisstand(int Position, decimal Menge, decimal Preis, int Preiseinheit, decimal Wert, decimal? Gefunden, decimal? VereinbartJeStueck, bool AndereWare, bool Nachtraeglich)
+{
+    /// <summary>Um so viel liegt die Position unter ihrem Vergleichspreis. Ein höherer Preis gleicht eine andere Position nicht aus; ein nachträglicher Preis ohne Vergleich zählt ganz.</summary>
+    public decimal Abweichung
+    {
+        get
+        {
+            var gefunden = Gefunden is { } g ? g / Preiseinheit : (decimal?)null;
+            var vergleich = AndereWare ? gefunden ?? VereinbartJeStueck : gefunden is { } x && VereinbartJeStueck is { } v ? Math.Max(x, v) : gefunden ?? VereinbartJeStueck;
+            var darunter = vergleich is { } soll ? Math.Max(0m, (soll * Menge) - Wert) : 0m;
+            return Math.Round(darunter + (Nachtraeglich && Gefunden is null ? Wert : 0m), 2, MidpointRounding.AwayFromZero);
+        }
+    }
+}
+
 /// <summary>
 /// Wann ein geänderter Preis eine zweite Person braucht. Gemessen wird nie am zuletzt bestätigten Preis: Sonst käme man mit mehreren kleinen Schritten an der Grenze vorbei.
 /// </summary>
@@ -69,11 +88,21 @@ public static class Aenderungsfreigabe
         return !p.WareGeaendert && jeStueck >= vereinbart ? null : ueblich is [var weiterer, ..] ? weiterer : null;
     }
 
-    /// <summary>Was freigegeben ist; ändert sich danach ein Preis oder eine Menge, gilt die Freigabe nicht mehr.</summary>
-    public static string Stand(IEnumerable<Aenderungspreis> preise)
+    /// <summary>
+    /// Die Eurogrenze gilt auch für die Summe aller Abweichungen im Auftrag, über alle Änderungen hinweg. Gefragt wird nur, wenn diese Änderung sie vergrößert.
+    /// Umgerechnet wird nicht: In fremder Währung entscheidet bei jeder größeren Abweichung eine zweite Person.
+    /// </summary>
+    /// <returns>null = keine Freigabe wegen der Summe.</returns>
+    public static string? Summengrund(IEnumerable<Auftragspreisstand> vorher, IEnumerable<Auftragspreisstand> nachher, Freigabegrenzen grenzen, string waehrung)
     {
-        ArgumentNullException.ThrowIfNull(preise);
-        return Abgleichregel.Stand([.. preise.OrderBy(p => p.Position).Select(p => string.Create(CultureInfo.InvariantCulture, $"{p.Position}|{p.Preis:0.00}|{p.Preiseinheit}|{p.Wert:0.00}"))]);
+        ArgumentNullException.ThrowIfNull(grenzen);
+        var summe = nachher.Sum(p => p.Abweichung);
+        if (summe <= vorher.Sum(p => p.Abweichung))
+        {
+            return null;
+        }
+        return waehrung != "EUR" ? $"Abweichungen in {waehrung} im ganzen Auftrag: {summe.ToString("N2", Auftragsregeln.De)}\u00a0{waehrung}"
+            : summe > grenzen.FreiEuro ? $"Alle Abweichungen im Auftrag zusammen: {summe.ToString("N2", Auftragsregeln.De)}\u00a0€, mehr als {Auftragsregeln.Zahl(grenzen.FreiEuro)}\u00a0€" : null;
     }
 }
 
