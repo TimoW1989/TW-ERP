@@ -99,6 +99,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.Ignore(x => x.Abgeglichen);
             a.Ignore(x => x.Zurueckgegeben);
             a.Ignore(x => x.WartetAufFreigabe);
+            a.Ignore(x => x.PreisFehlt);
+            a.Ignore(x => x.Freigabeanlass);
             a.Property(x => x.RueckgabeVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
             a.Property(x => x.Rueckgabegrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             a.Property(x => x.Rueckgabestand).HasMaxLength(64);
@@ -129,6 +131,10 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.Property(x => x.Zahlungsbedingung).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
             a.Property(x => x.Zahlungsvorgabe).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
             a.Property(x => x.Lieferbedingung).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
+            a.Property(x => x.Lieferungsvorgabe).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
+            a.Property(x => x.Eingangsgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            a.Property(x => x.Entfallen).HasColumnType("jsonb");
+            a.Ignore(x => x.Entfalleneliste);
             a.Property(x => x.Steuerfall).HasMaxLength(20);
             a.Property(x => x.Kopftext).HasMaxLength(Auftragsregeln.BelegtextMaxLaenge);
             a.Property(x => x.Fusstext).HasMaxLength(Auftragsregeln.BelegtextMaxLaenge);

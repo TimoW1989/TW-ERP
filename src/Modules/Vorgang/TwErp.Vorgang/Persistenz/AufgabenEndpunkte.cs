@@ -44,7 +44,7 @@ public enum Aufgabenstand
 /// </summary>
 public sealed record Aufgabenzeile(Guid Id, string Typ, string TypBezeichnung, string Schluessel, string? Objekt, string? Transaktion, string? Text, bool VomSystem,
     string Rolle, string? Zustaendig, bool Meine, DateTimeOffset Frist, bool Ueberfaellig, Aufgabenstatus Status, DateTimeOffset? WiedervorlageAm,
-    int Eskalationsstufe, string? EskalationsRolle, DateTimeOffset ErstelltAm, DateTimeOffset? ErledigtAm, string? ErledigtVon, int Version);
+    int Eskalationsstufe, string? EskalationsRolle, DateTimeOffset ErstelltAm, DateTimeOffset? ErledigtAm, string? ErledigtVon, int Version, DateOnly? Bedarf = null);
 
 public sealed record Verlaufszeile(Guid Id, DateTimeOffset Zeit, string Art, string Wer, bool VomSystem, string? Text);
 
@@ -67,7 +67,8 @@ internal static class AufgabenEndpunkte
     private const string Was = "Aufgabe";
     private const int VerlaufHoechstens = 200;
 
-    private static readonly Listensortierung<AufgabeEintrag> Sortierung = new Listensortierung<AufgabeEintrag>("frist", a => a.Id)
+    private static readonly Listensortierung<AufgabeEintrag> Sortierung = new Listensortierung<AufgabeEintrag>("bedarf", a => a.Id)
+        .Mit("bedarf", a => a.Dringlich, gleichstand: q => q.ThenBy(a => a.Frist).ThenBy(a => a.Typ).ThenBy(a => a.Objektschluessel))
         .Mit("frist", a => a.Frist, gleichstand: q => q.ThenBy(a => a.Typ).ThenBy(a => a.Objektschluessel))
         .Mit("typ", a => a.Typ)
         .Mit("schluessel", a => a.Objektschluessel)
@@ -174,8 +175,8 @@ internal static class AufgabenEndpunkte
                 var typ = Typ(a.Typ);
                 var o = anzeigen.GetValueOrDefault((a.Typ.Split('.')[0], typ.Objektart, a.Objektschluessel));
                 var offen = Aufgabenregeln.IstOffen(a.Status);
-                return new Aufgabenzeile(a.Id, a.Typ, typ.Bezeichnung, a.Objektschluessel, o?.Bezeichnung, o?.Transaktion, o is null ? null : a.Text, a.Automatik is not null,
-                    a.Rolle, a.Zustaendig, offen && meine(a), a.Frist, offen && a.Frist < Jetzt, a.Status, a.WiedervorlageAm, a.Eskalationsstufe, a.EskalationsRolle, a.ErstelltAm, a.ErledigtAm, a.ErledigtVon, a.Version);
+                return new Aufgabenzeile(a.Id, a.Typ, a.Titel ?? typ.Bezeichnung, a.Objektschluessel, o?.Bezeichnung, o?.Transaktion, o is null ? null : a.Text, a.Automatik is not null,
+                    a.Rolle, a.Zustaendig, offen && meine(a), a.Frist, offen && a.Frist < Jetzt, a.Status, a.WiedervorlageAm, a.Eskalationsstufe, a.EskalationsRolle, a.ErstelltAm, a.ErledigtAm, a.ErledigtVon, a.Version, o is null ? null : a.Bedarf);
             })];
         }
     }

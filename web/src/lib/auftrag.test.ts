@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { auftrag, auftragsposition, einteilung } from '../testdaten/auftrag'
-import { auftraegeUrl, bestellungText, brauchtGrund, fehlertextGesamt, formularAus, formularZuEingabe, gerechnet, LEERES_FORMULAR, neuePosition, preisabweichung, zusagenAus } from './auftrag'
+import { auftraegeUrl, bestellungText, brauchtGrund, fehlertextGesamt, formularAus, formularZuEingabe, gerechnet, LEERES_FORMULAR, neuePosition, preisabweichung, staffelhinweis, zusagenAus } from './auftrag'
 
 const HEUTE = '2027-03-01'
 
@@ -72,5 +72,17 @@ describe('Auftrag: Texte und Adressen', () => {
   })
   it('die erste Seite steht nicht in der Adresse', () => {
     expect(auftraegeUrl({ wartetAuf: 'Vertrieb', seite: 1 })).toBe('/api/auftrag/auftraege?wartetAuf=Vertrieb')
+  })
+})
+
+describe('Staffel nach geänderter Menge', () => {
+  const vorher = auftragsposition({ menge: 100, fundpreis: 35.22, preiseinheit: 10 })
+  it('nennt den neuen und den bisherigen Preis; ein Preis von Hand bleibt', () => {
+    const neu = { ...vorher, menge: 500, fundpreis: 31.2 }
+    expect(staffelhinweis(vorher, neu)).toBe('Mit der neuen Menge gilt ein anderer Preis: 31,20 je 10 statt 35,22 je 10.')
+    expect(staffelhinweis(vorher, { ...neu, vonHand: true })).toContain('Der Preis von Hand bleibt')
+  })
+  it('schweigt ohne andere Menge oder bei gleichem Preis', () => {
+    expect([staffelhinweis(undefined, vorher), staffelhinweis(vorher, { ...vorher, fundpreis: 31.2 }), staffelhinweis(vorher, { ...vorher, menge: 120 }), staffelhinweis(vorher, { ...vorher, menge: 120, fundpreis: null })]).toEqual(['', '', '', ''])
   })
 })

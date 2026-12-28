@@ -98,7 +98,7 @@ Bestellung“ steht neben Preis, Menge, Index, Werkstoff, Termin sowie Zahlungs-
 - **Der Liefertermin ändert den Preis nie.** Eine Änderung nach der Bestätigung behält Stichtag und Preis; nur eine neue Position bekommt den Preis zum Tag der Änderung.
 - **Mindestauftragswert und Zuschläge** rechnet `IPreisAuskunft.BelegregelnAsync` über die Warenpositionen des Auftrags; die Zeilen stehen als „vom System“ im Auftrag (Preise,
   Abschnitt 7). Sie werden bei jeder Änderung neu gerechnet, auch nach Teilstorno. Entfernen braucht Grund und `auftrag.preis.aendern`. Abruf: siehe Frage 4.
-- **Freigabe:** Preis von Hand ohne Quelle über 500 €, übernommener Bestellpreis mehr als 5 % unter dem gefundenen Preis, abweichende Zahlungsbedingung → Bestätigen nur mit
+- **Freigabe:** Preis von Hand ohne Quelle über 500 €, Preis mehr als 5 % unter dem gefundenen, abweichende Zahlungs- oder Lieferbedingung (weitere Regeln in Abschnitt 17, 25 bis 34) → Bestätigen nur mit
   `auftrag.auftrag.freigeben`, Vier-Augen wie im Angebot. Grenzen als Daten in `OVA1`, ab Werk wie im Angebot (Frage 3).
 - **Herkunft** ist dieselbe Marke wie in `preise` und `angebot`; gespeichert als Stand von damals (B7).
 
@@ -469,8 +469,8 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
    Am Telefon gibt es nichts zu vergleichen. Eine fehlende Bestellung als PDF ist ein Hinweis vor dem Bestätigen, kein Hindernis.
 5. **Zusage durch den Vertrieb:** „Bestätigen“ sagt für Zuschnitte und Lagerartikel den Wunschtag zu, frühestens den frühesten Termin. Ein eigener Schritt entfällt.
 6. **Beistellung ohne Materialeingang** darf mit Lieferzeit statt Datum bestätigt werden; die Frist beginnt mit dem Eingang des Materials.
-7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind die Vorgabe und in `OVA1` einstellbar, sichtbar nur mit dem Recht auf Preise. Eine übernommene Zahlungs- oder Lieferbedingung braucht immer eine Freigabe,
-   auch wenn sie nach dem Eintragen der Abweichung im Kopf abgetippt wird.
+7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind die Vorgabe und in `OVA1` einstellbar, sichtbar nur mit dem Recht auf Preise. Eine andere als die vereinbarte
+   Zahlungs- oder Lieferbedingung braucht immer eine Freigabe (27).
    Der Freigeber bekommt eine Aufgabe und kann mit Grund zurückgeben; der Vertrieb ändert oder legt erneut vor. Freigeben darf niemand, der einen Preis des Auftrags eingetragen hat.
 8. **Belege und Bestellung als Dokument** sieht nur, wer Preise sehen darf; die Arbeitsvorbereitung sieht den Auftrag, nicht das PDF.
 9. **Löschen** geht nur vor der Bestätigung und ohne Dokumente; die Nummer wird nicht wieder vergeben.
@@ -497,3 +497,25 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 22. **Aufgaben:** „Auftrag klären“ (Arbeitsvorbereitung), „Auftrag bestätigen“ (Betreuer), „Auftrag freigeben“ (Freigeber außer dem, der den Preis eingetragen hat). Für einen Artikel, auf den ein Auftrag wartet, entfällt „Vorartikel
     freigeben“. Die Aufgabe „Bestellung trotz Auftragssperre“ gibt es noch nicht.
 23. **Text der Auftragsbestätigung:** „Versand am …“, der Zusatz „ab Werk“ nur, wenn die Lieferbedingung so lautet. Der Begleitsatz zum Block ist ein Beispieltext und sagt nichts über die Wirkung einer Abweichung.
+
+**Nach der Testrunde auf v2026.12.33**
+
+24. **Ohne Lieferzeit kein vorbelegter Termin:** Der Wunsch des Kunden steht daneben, zusagen muss ihn jemand bewusst.
+25. **Die Freigabe gilt für genau das gesehene Geschäft:** Kunde, Währung, Eingang, Bedingungen, Lieferanschrift, eigene Belegtexte, entfernte Einmalkosten und je Position Artikel, Index, Zeichnung, Sachnummer, Bezeichnung, Text, Werkstoff,
+    Oberfläche, Gewicht, Zuschnitt, Zeugnis, Beistellung, Menge, Einheit, gefundener Preis und Preis. Jede Änderung daran lässt sie verfallen, Termine nicht. Freigaben, die beim Update noch an einem unbestätigten Auftrag stehen, sind
+    einmal neu zu erteilen.
+26. **Werkstoff wird genau verglichen**, nicht als Teil eines Wortes: Bezeichnung, Kurzname oder Nummer ohne Leer- und Trennzeichen, dazu Sorte, Farbe und Zustand, wenn der Artikel sie nennt. Regenerat ist nie Neuware. Nennt die
+    Bestellung einen Zustand, den weder Artikel noch Zeichnung kennt, gilt sie als abweichend. Weicht der zugeordnete Artikel ab oder wird sein Werkstoff später geändert, steht es vor dem Bestätigen unter „Vorher prüfen“.
+27. **Bedingungen:** Jede Liefer- oder Zahlungsbedingung, die nicht die aus Angebot oder Kundenstamm ist, braucht die zweite Person, gleich auf welchem Weg sie in den Auftrag kam.
+28. **500 € gelten auch für die Summe** aller Nachlässe und freien Preise im Auftrag. Ein Nachlass zählt mit dem Betrag, den er kostet, ein freier Preis ohne Vergleich mit seinem vollen Wert; ein Aufschlag gleicht nichts aus. In fremder
+    Währung gibt es keinen Betrag zum Vergleichen: Dort braucht jeder Nachlass die zweite Person.
+29. **Nachlass auf Nachlass:** Liegt der Preis unter dem angebotenen und zusammen mit dessen Nachlass über der Prozentgrenze, braucht er die Freigabe. Der unveränderte Angebotspreis ist nie ein neuer Fall.
+30. **Selbst angelegte Preisvereinbarung:** Hat sie jemand angelegt, der den Auftrag erfasst oder seine Preise bearbeitet hat, und liegt sie über der Grenze unter dem Standardpreis, zählt der Standardpreis als Vergleich. Ohne Standardpreis zählt
+    sie als freier Preis, außer sie stammt aus einem angenommenen Angebot (Teile nach Zeichnung haben keinen Standardpreis). Vorstufe zur Freigabe in `VK19` ([Preise, 12a](preise.md)).
+31. **Entfernte Einmalkosten** des Angebots sind ein Nachlass in voller Höhe und brauchen immer die zweite Person.
+32. **Früherer Eingang:** Gilt ein abgelaufenes Angebot nur, weil der Eingang vor dem Erfassungstag liegt, ist ein Grund Pflicht. Er steht bei den Hinweisen vor dem Bestätigen.
+33. **Geänderte Grenzen:** Wer freigeben darf, sieht am Auftrag, wer die Grenzen in `OVA1` zuletzt geändert hat und wann.
+34. **Erst fertig, dann zur Freigabe:** Solange ein Preis fehlt oder die Arbeitsvorbereitung dran ist, gibt es keine Freigabeaufgabe. „bei:“ am Auftrag, Filter in `VA05` und Aufgaben folgen derselben Regel.
+35. **Preisgrenze bleibt geheim:** Keine dieser Regeln kennt sie; alle Vergleiche laufen gegen Preise, die der Vertrieb sieht.
+36. **Ähnliche Treffer** bietet die Suche nur an, wenn es das Wort in keinem Auftrag gibt, und sagt es dazu. Eine Nummer mit einer anderen Ziffer ist nie ähnlich.
+37. **Neuer Artikel aus der Position:** `MM05` öffnet mit allem, was Auftrag und Angebot wissen, und führt danach zum Auftrag zurück; der neue Artikel ist dort schon zugeordnet.

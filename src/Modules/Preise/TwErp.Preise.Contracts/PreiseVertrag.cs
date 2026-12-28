@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using TwErp.Kernel.Mengen;
 
 namespace TwErp.Preise.Contracts;
@@ -161,7 +162,16 @@ public sealed record Preisergebnis(Preisangabe? Preis, string? KeinPreis, IReadO
 {
     /// <summary>Platte, die eine unerfüllbare Vorgabe (Neuware oder Regenerat) erfüllt; mit ihren Werten gefragt, gibt es einen Preis. Nur ohne Preis.</summary>
     public Plattenvorschlag? Vorschlag { get; init; }
+
+    /// <summary>Nur wenn der Preis aus einer Preisvereinbarung stammt: wer sie angelegt hat und was ohne sie gälte. Für die Freigabe im Beleg, nicht für die Anzeige.</summary>
+    [JsonIgnore]
+    public Vereinbarungsvergleich? Vereinbarung { get; init; }
 }
+
+/// <param name="Von">Anmeldename dessen, der sie angelegt hat.</param>
+/// <param name="AusAngebot">Aus einem angenommenen Angebot übernommen, nicht von Hand angelegt.</param>
+/// <param name="Standard">Standardpreis für dieselbe Anfrage und Preismenge; null = es gibt keinen.</param>
+public sealed record Vereinbarungsvergleich(string Nummer, string Von, bool AusAngebot, Preisangabe? Standard);
 
 /// <summary>Andere Platte desselben Werkstoffs, auf die der Zuschnitt passt. Gewählt wird sie erst, wenn der Benutzer sie übernimmt.</summary>
 /// <param name="Rezyklat">„Neuware“ oder „Rezyklat“.</param>

@@ -18,6 +18,9 @@ internal static class Auftragsaufgaben
 {
     public const int TextMax = 500;
 
+    /// <summary>Frühester Wunschtermin, der noch nicht zugesagt ist, sonst der früheste überhaupt.</summary>
+    public static DateOnly? Bedarf(AuftragEintrag a) => a.Einteilungen.Where(t => t.BestaetigterTermin is null).Min(t => t.Wunschtermin) ?? a.Einteilungen.Min(t => t.Wunschtermin);
+
     public static string Kurz(string text) => text.Length <= TextMax ? text : text[..(TextMax - 2)] + " …";
 }
 
@@ -43,7 +46,8 @@ internal sealed class Klaerungsaufgabe(Auftragsdienst dienst, Klaerungsdienst kl
     {
         var auftraege = await dienst.ErfassteAsync(schluessel, ct);
         var lagen = await klaerung.LagenAsync(auftraege, ct);
-        return [.. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}")))];
+        return [.. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}"),
+            Titel: lagen[a.Id].Av.All(o => o.Feld == "termin") ? "Termin zusagen" : null, Bedarf: Auftragsaufgaben.Bedarf(a)))];
     }
 }
 
@@ -81,7 +85,8 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
                 : await LiegtAsync(a, ct) ? ("bestaetigen", $"Erfasst am {Auftragsregeln.Tag(Tag(a.ErstelltAm))} und noch nicht bestätigt.") : (null, "");
             if (anlass is not null)
             {
-                soll.Add(new(a.Nummer, anlass, Auftragsaufgaben.Kurz($"{a.Kunde}. {text}"), Person: a.BetreuerId));
+                soll.Add(new(a.Nummer, anlass, Auftragsaufgaben.Kurz($"{a.Kunde}. {text}"), Person: a.BetreuerId,
+                    Titel: anlass switch { "rueckfrage" => "Rückfrage beantworten", "rueckgabe" => "Freigabe zurückgegeben", _ => null }, Bedarf: Auftragsaufgaben.Bedarf(a)));
             }
         }
         return soll;
@@ -99,7 +104,7 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
 }
 
 /// <summary>Automatik „Aufträge zur Freigabe vorlegen“: Preise über den Grenzen gehen an die, die freigeben dürfen und nicht selbst daran gearbeitet haben. Freigegeben wird nie selbsttätig.</summary>
-internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvider dienste) : IAufgabenquelle
+internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, Klaerungsdienst klaerung, IServiceProvider dienste) : IAufgabenquelle
 {
     public static AutomatikDefinition Definition { get; } = new("auftrag.freigabe.melden", "Aufträge zur Freigabe vorlegen",
         "Legt den Freigebern eine Aufgabe an, wenn die Preise oder Bedingungen eines Auftrags eine zweite Person brauchen. Entschieden wird immer von einem Menschen.",
@@ -119,6 +124,12 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvid
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
         var offene = (await dienst.ErfassteAsync(schluessel, ct)).Where(a => a.WartetAufFreigabe).ToList();
+        if (offene.Count > 0)
+        {
+            // Solange die Arbeitsvorbereitung oder der Vertrieb dran ist, steht das auch am Auftrag; wer freigibt, bekommt ihn fertig.
+            var lagen = await klaerung.LagenAsync(offene, ct);
+            offene = [.. offene.Where(a => lagen[a.Id].Wartet(a.WartetAufFreigabe) == Wartestelle.Freigabe)];
+        }
         if (offene.Count == 0)
         {
             return [];
@@ -133,7 +144,7 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvid
         foreach (var a in offene)
         {
             // Ein geänderter Preis ist ein neuer Fall, auch wenn jemand die Aufgabe zum alten von Hand erledigt hat.
-            var s = new Aufgabensoll(a.Nummer, $"freigabe:{a.Freigabepruefsumme[..12]}", Auftragsaufgaben.Kurz($"Der Auftrag für {a.Kunde} braucht eine zweite Person. Die Gründe stehen am Auftrag."));
+            var s = new Aufgabensoll(a.Nummer, $"freigabe:{a.Freigabepruefsumme[..12]}", Auftragsaufgaben.Kurz($"Der Auftrag für {a.Kunde} braucht eine zweite Person. Die Gründe stehen am Auftrag."), Bedarf: Auftragsaufgaben.Bedarf(a));
             var frei = freigeber.Where(p => !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase)).ToList();
             soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
         }

@@ -39,7 +39,12 @@ internal sealed class Angebotsauskunftsdienst(AngebotDbContext db, IBerechtigung
         [.. Abschlussdienst.Angenommen(a, bestellung).Select(x => (Annahme: x, P: a.Positionen.First(p => p.Nummer == x.Position))).Select(x => new Angebotsposition(Art(x.P), x.Annahme, x.P.BezeichnungEn, x.P.Zeichnungsnummer,
             x.P.KundenSachnummer, x.P.Text, x.P.Art == Angebotspositionsart.Zuschnitt ? null : x.P.Werkstoff, x.P.Art == Angebotspositionsart.Zuschnitt ? null : x.P.Oberflaeche, x.P.GewichtKg, x.P.Beistellung,
             x.P.Art == Angebotspositionsart.Einmalkosten ? a.Positionen.FirstOrDefault(b => b.Id == x.P.BezugId)?.Nummer : null,
-            x.P.Eigentum switch { Werkzeugeigentum.Kunde => true, Werkzeugeigentum.Lieferant => false, _ => null }, Zuschnitt(x.P), Ware(a, x.P, x.Annahme)))];
+            x.P.Eigentum switch { Werkzeugeigentum.Kunde => true, Werkzeugeigentum.Lieferant => false, _ => null }, Zuschnitt(x.P), Ware(a, x.P, x.Annahme))
+            { VorNachlass = VorNachlass(a, x.P, x.Annahme.AngeboteneMenge, x.Annahme.Preis) })];
+
+    /// <summary>Nur zu dem Preis, der so im Angebot steht; für eine andere Menge gilt ein eigener ohne Nachlass. Kalkuliert ist in Euro.</summary>
+    private static decimal? VorNachlass(AngebotEintrag a, PositionEintrag p, decimal? stufe, decimal? preis) =>
+        p.Kalkulation is null || Angebotsdienst.InEuro(a) ? a.Zeilen(p).FirstOrDefault(z => z.Menge == stufe && z.Preis == preis)?.Ausgangspreis : null;
 
     private static Angebotsteilart Art(PositionEintrag p) => p.Art switch
     {
@@ -94,7 +99,8 @@ internal sealed class Angebotsauskunftsdienst(AngebotDbContext db, IBerechtigung
                 var zeile = vorschau.Positionen.FirstOrDefault(z => z.Position == p.Nummer);
                 preise.Add(new(a.Nummer, a.Versionsnummer, p.Nummer, a.Angebotsdatum, a.GueltigBis, p.ArtikelIndex, erste.Einheit, zeile?.Preis, zeile?.Preiseinheit ?? erste.Preiseinheit,
                     zeile is null ? null : a.Zeilen(p).LastOrDefault(z => z.Menge <= menge)?.Menge ?? menge, a.Waehrung, zeile is null ? vorschau.Fehler.Values.FirstOrDefault() ?? "Das Angebot nennt keinen Preis." : null, zeile?.Hinweis,
-                    p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, a.Status == Angebotsstatus.Versendet || (a.RestOffen && p.Antwort is null), zeile?.Vorschlag?.Text));
+                    p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, a.Status == Angebotsstatus.Versendet || (a.RestOffen && p.Antwort is null), zeile?.Vorschlag?.Text)
+                { VorNachlass = VorNachlass(a, p, a.Zeilen(p).LastOrDefault(z => z.Menge <= menge)?.Menge, zeile?.Preis) });
             }
         }
         return [.. preise.Take(PreiseMax)];

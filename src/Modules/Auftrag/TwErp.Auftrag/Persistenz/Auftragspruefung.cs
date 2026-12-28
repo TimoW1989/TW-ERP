@@ -51,7 +51,8 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         offen.AddRange(tage.Offen);
         var abweichungen = Abweichungsliste.Von(a, tage.Gedruckt);
         var deutsch = await dienst.DeutscheBedingungenAsync(a, ct);
-        var beleg = Auftragsbeleg.Erzeugen(a, heute, zustand, stand, tage.Gedruckt, abweichungen, deutsch);
+        Func<string, string?> englisch = dienste.GetService<IPositionsangaben>() is { } worte ? worte.Englisch : text => text;
+        var beleg = Auftragsbeleg.Erzeugen(a, heute, zustand, stand, tage.Gedruckt, abweichungen, deutsch, englisch);
         if (a.Status == Auftragsstatus.Erfasst)
         {
             // Der Belegdienst nennt fehlende Angaben der Positionen auch; einmal genügt.
@@ -63,7 +64,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
                 offen.AddRange(Belegausgabe.Aus(ausDruck).Fehlend.Where(f => !bekannt.Exists(b => f.Text.Contains(b, StringComparison.Ordinal))).Select(f => new OffenerPunkt(Wartestelle.Vertrieb, f.Text, Sprungziel: f.Sprungziel)));
                 hinweise.AddRange(ausDruck.Hinweise);
             }
-            if (a.Englisch && a.Geordnet.SelectMany(p => stand[p.Id].Unuebersetzt.Select(t => $"„{t}“ in Position {p.Nummer}")).ToList() is { Count: > 0 } unuebersetzt)
+            if (a.Englisch && a.Geordnet.SelectMany(p => stand[p.Id].Unuebersetzt.Select(t => $"„{t}“ in Position {p.Nummer}")).Concat(Abweichungsliste.Unuebersetzt(abweichungen, englisch)).Distinct().ToList() is { Count: > 0 } unuebersetzt)
             {
                 hinweise.Add($"Steht vermutlich deutsch im englischen Beleg: {string.Join(", ", unuebersetzt)}.");
             }
@@ -124,6 +125,8 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         {
             hinweise.Add($"Position {p.Nummer}: Artikel {p.Artikel} nennt eine andere Zeichnung oder einen anderen Werkstoff als das angebotene Teil. Zugeordnet mit Grund: {p.Artikelgrund}");
         }
+        var stamm = await dienst.ArtikelAsync(a.Positionen.Where(p => p.Art == Auftragspositionsart.Fertigteil).Select(p => p.Artikel), ct);
+        hinweise.AddRange(a.Geordnet.Select(p => p.Artikel is { } nummer && stamm.GetValueOrDefault(nummer) is { } info ? dienst.Werkstoffhinweis(a, p, info) : null).OfType<string>());
         foreach (var p in a.Geordnet.Where(p => p.Art is Auftragspositionsart.Zuschnitt or Auftragspositionsart.Artikel or Auftragspositionsart.Fertigteil))
         {
             var ausPreis = Preisstand.Aus(p.Preisstand)?.Rezyklat;
@@ -169,13 +172,24 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
                 hinweise.Add($"Position {p.Nummer}: Angebot {angebot} wartet noch auf eine Antwort des Kunden. Gehört die Bestellung dazu, besser dort annehmen.");
             }
         }
+        if (Auftragsdienst.Altangebot(a) is { } angebotstext)
+        {
+            if (a.Eingangsgrund is { } warum)
+            {
+                hinweise.Add($"{angebotstext} Es zählt, weil die Bestellung schon am {Auftragsregeln.Tag(a.Eingang)} eingegangen ist. Grund: {warum}");
+            }
+            else
+            {
+                offen.Add(new(Wartestelle.Vertrieb, $"{angebotstext} Den Grund für den früheren Eingang angeben.", Feld: "eingangsgrund"));
+            }
+        }
         if (a is { Freigabepflichtig: true, Zurueckgegeben: true })
         {
-            offen.Add(new(Wartestelle.Vertrieb, $"{a.RueckgabeVon} hat die Freigabe zurückgegeben. Preise überarbeiten oder den Auftrag erneut vorlegen.", Feld: "freigabe"));
+            offen.Add(new(Wartestelle.Vertrieb, $"{a.RueckgabeVon} hat die Freigabe zurückgegeben. Den Auftrag überarbeiten oder erneut vorlegen.", Feld: "freigabe"));
         }
         else if (a.Freigabepflichtig)
         {
-            offen.Add(new(Wartestelle.Freigabe, "Die Preise überschreiten die Grenzen; eine zweite Person muss freigeben.", Feld: "freigabe"));
+            offen.Add(new(Wartestelle.Freigabe, $"{a.Freigabeanlass}; eine zweite Person muss freigeben.", Feld: "freigabe"));
         }
     }
 
@@ -230,7 +244,13 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             a.Warenwert, a.Netto, a.Steuersatz, a.Steuer, a.Endbetrag, a.Freigabepflichtig, a.Freigabegruende, a.WartetAufFreigabe && schluessel.Contains(AuftragBerechtigungen.Freigeben) && !a.Preisbearbeiter.Contains(benutzer.Name),
             a.FreigabeVon, a.FreigabeAm, a.RueckgabeVon, a.RueckgabeAm, a.Rueckgabegrund, [.. stand.Abweichungen.Where(x => schluessel.Contains(AuftragBerechtigungen.PreisSehen) || !Abgleichregel.Vertraulich(x.Merkmal))], a.AbgleichVon, a.AbgleichAm, stand.Offen, [.. stand.Hinweise.Distinct()],
             [.. a.Bestaetigungen.OrderByDescending(b => b.Nummer).Select(b => new BestaetigungAusgabe(b.Nummer, b.Art, b.Datum, b.AusgegebenVon, b.AusgegebenAm, b.FreigabeVon, b.Versandweg, b.Versandempfaenger, b.VersendetVon, b.VersendetAm,
-                b.Dokument is { } d ? new(d, b.Dokumentversion ?? 1, b.Demobeleg) : null))], Belegfaehig, a.ErstelltVon, a.GeaendertAm, a.Version);
+                b.Dokument is { } d ? new(d, b.Dokumentversion ?? 1, b.Demobeleg) : null))], Belegfaehig, a.ErstelltVon, a.GeaendertAm, a.Version)
+        {
+            Lieferungsvorgabe = a.Lieferungsvorgabe,
+            Eingangsgrund = a.Eingangsgrund,
+            Altangebot = a.Status == Auftragsstatus.Erfasst ? Auftragsdienst.Altangebot(a) : null,
+            Grenzenstand = a.Status == Auftragsstatus.Erfasst && schluessel.Contains(AuftragBerechtigungen.Freigeben) ? await termine.GrenzenstandAsync(ct) : null,
+        };
     }
 
     /// <summary>Was an der Position zu klären ist, und was jemand geklärt hat.</summary>
@@ -252,7 +272,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         }
         var offen = a.Status == Auftragsstatus.Erfasst;
         var fruehester = offen ? await termine.FruehesterAsync(a, p, Auftragsdienst.Heute(), ct) : null;
-        DateOnly? vorschlag = stand.Selbst.TryGetValue(t.Id, out var tag) ? tag : fruehester is { } f ? await termine.VorschlagAsync(f, t.Wunschtermin, ct) : t.Wunschtermin;
+        DateOnly? vorschlag = stand.Selbst.TryGetValue(t.Id, out var tag) ? tag : fruehester is { } f ? await termine.VorschlagAsync(f, t.Wunschtermin, ct) : null;
         var hinweis = !offen ? null
             : p is { Beistellung: true, Materialeingang: null } ? p.LieferzeitAt is null ? "Die Lieferzeit ab Materialeingang fehlt." : "Zählt ab Eingang des beigestellten Materials."
             : fruehester is null ? "Ohne Lieferzeit gibt es keinen Vorschlag."

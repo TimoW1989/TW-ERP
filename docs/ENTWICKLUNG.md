@@ -357,6 +357,8 @@ am Feld, Sortieren nach einem Feld ohne Feldrecht → 403 (schon die Reihenfolge
    Schlüssel auflösen (`ArtikelEndpunkte.Passt`: Werkstoff), nicht mit verketten. Suchwörter unter drei Zeichen lesen die ganze Spalte (bei 50.000 Zeilen einige zehn ms).
    Nummern mit Trennzeichen (Bestellnummer, Zeichnung) stehen zusätzlich ohne sie in der Spalte; gesucht wird dann mit `Suchfilter.MitNummern`. Ändert eine Migration die berechnete Spalte, muss sie den Index
    selbst neu anlegen: PostgreSQL wirft ihn mit der alten Spalte weg, EF merkt es nicht.
+   Mehrzahl und Tippfehler verzeiht `Aehnlichsuche` (derselbe Index, Vorbild `Auftragsliste`): nur wenn die genaue Suche ohne die übrigen Filter nichts findet, nur für Wörter aus mindestens fünf Buchstaben,
+   nie für Nummern. Die Antwort trägt dann `aehnlich: true`, die Seite zeigt `AehnlicheTreffer`, und Enter öffnet nichts von selbst.
 3. **Kennzahlen** (Preise, Summen) stehen als Spalten in der Tabelle, nicht als Nachladen je Zeile. Ist ein Schnappschuss (jsonb) die Quelle, sind sie
    `GENERATED ALWAYS AS (…) STORED`: die Migration füllt den Bestand, und sie können nicht abweichen (Kalkulationsliste).
 4. **Oberfläche:** `useListenzustand({ suche: '', status: '' }, '-nummer')` hält Suche, Filter, Sortierung und Seite in der Adresse (`#/dinge?suche=rund&seite=2`,
@@ -820,7 +822,7 @@ Demodaten 900: 14 Werkstoffe (Kunststoffe mit Sorten), 26 Artikel (jede Art bele
 | GET | `/api/material/werkstoffe/stamm`, `/api/material/artikel/stamm` | Arten, Zerspanungsgruppen, Formen mit Maßfeldern, Einheiten (ohne Datenbank) |
 | GET, POST | `/api/material/werkstoffe?suche=&nummer=` | Suche (Wörter einzeln, siehe „Suche in Listen“) in Nummer, Bezeichnung, Kurzname, Werkstoffnummer, Norm; `anzahlArtikel` |
 | GET, PUT, DELETE | `/api/material/werkstoffe/{id}`, `…/aenderungen` | Nummer fest; Löschen mit Artikeln → 409 (sperren); `sorten[{ id?, bezeichnung, neuware, farben[], gesperrt }]` = ganzer neuer Stand, fehlt das Feld: unverändert; Fehler unter `sorten[i].feld` |
-| GET | `/api/system/nummern?nummer=` | Belege, Arbeitsplätze und Betriebsmittel mit dieser Nummer, die der Benutzer sehen darf: `[{ art, bezeichnung, transaktion }]` |
+| GET | `/api/system/nummern?nummer=` | Belege, Arbeitsplätze und Betriebsmittel mit dieser Nummer, die der Benutzer sehen darf: `[{ art, bezeichnung, transaktion }]`; kennt niemand die Nummer, suchen Aufträge und Angebote nach dem Text (`INummernsuche.SucheAsync`, je höchstens fünf) |
 | GET, PUT | `/api/system/nummernkreise[/{kreis}]`, `…/aenderungen` | Bereich, letzte und nächste Nummer, frei, Füllgrad, Warnung; PUT `{ von, bis, warnschwelleProzent, version }` |
 | GET | `/api/material/artikelvorlagen`, `/api/material/artikel/naechste-nummer?art=` | Arten, Vorlagen mit Feldregeln (ohne Datenbank) / voraussichtliche Nummer, frei, Warnung |
 | GET, POST | `/api/material/artikel?suche=&werkstoff=&form=&art=&vorlage=&auswahl=&gesperrt=&chargenpflichtig=&nummer=` | seitenweise; `form` und `art` wiederholbar; `auswahl` = `Freigegeben` (Vorgabe), `MitVorartikeln`, `Vorartikel`, `Archiviert`, `Alle`; POST mit `vorlage`, ohne `nummer`, ohne `bezeichnung` gilt der Vorschlag (sonst 400, außer mit `material.artikelnummer.vorgeben`); Artikel mit `einheiten[{ einheit, zaehler, nenner, herkunft, einsInBasis, basisInEinheit, rechenweg }]`; nennt die Suche ein Maß („20 mm“, „2050x1020“) und fehlt `sortierung`, steht genau dieses Maß vorn |
@@ -978,7 +980,7 @@ ergibt `Vorhanden`.
   Steuerausweis, Bezug auf die Rechnung), gibt das Fachmodul als `Beleg.Pflichtangaben` mit; der Belegdienst druckt es. Eine neue Belegart: `Belegart` ergänzen, Zeilen in die Prüfliste, Name in
   `Belegaufbau.Art`.
 - **Positionsangaben:** `Belegposition.Unterzeilen` und `Fehlend` kommen fertig aus `IPositionsangaben` (`material`): Das Belegmodul fragt mit Belegzweck, Artikel, Index und dem, was nur die Position weiß.
-  Der Belegdienst kennt keine Werkstoffe. Neue Angaben entstehen in `Belegkatalog`, die Wortlaute beider Sprachen in `Belegworte`, ein Muster je Vorlage in `Belegmuster`.
+  Der Belegdienst kennt keine Werkstoffe. Neue Angaben entstehen in `Belegkatalog`, die Wortlaute beider Sprachen in `Belegworte` (einzelne Werte übersetzt `IPositionsangaben.Englisch`), ein Muster je Vorlage in `Belegmuster`.
 - **Mengen in m² oder kg:** `Mengenzeile.Stueck` und `JeStueck` setzen Stückzahl und Stückpreis groß, Fläche und Preis je m² klein darunter; der Betrag kommt immer aus der Preismenge.
 - **Prüfen ohne PDF:** `IBelegdruck.PruefeAsync` nennt, was den endgültigen Beleg anhielte. Entwürfe zeigen es vor dem Klick.
 - **Feste Sätze** (`Belegsaetze`: Nettohinweis, Fristbeginn, Lieferzeit, Zwischenmengen, Eigentum, Bestellweg …) haben eine Vorgabe in beiden Sprachen und lassen sich in OVT1 je Kunde ersetzen. Ein eigener deutscher Satz
@@ -1082,7 +1084,7 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
 
 | Methode | Pfad unter `/api/auftrag` | Antwort |
 |---|---|---|
-| GET | `/auftraege?suche=&status=&wartetAuf=&meine=&kunde=` | seitenweise; ohne `status` nur laufende |
+| GET | `/auftraege?suche=&status=&wartetAuf=&meine=&kunde=&von=&bis=` | seitenweise; ohne `status` nur laufende; `von` und `bis` meinen den Eingang; `aehnlich` siehe [Suche](#so-baut-man-eine-liste) |
 | POST | `/auftraege` | `{ angebot, doppelgrund?, angebotsbestellung? }` übernimmt eine Bestellung zum Angebot (ohne Nummer die erste ohne Auftrag), 409 mit `auftrag`, wenn es schon einen gibt; sonst `{ partner, bestellart, bestellnummer, positionen, … }` (`auftrag.auftrag.anlegen`) |
 | POST | `/auftraege/rechnen` | wie Anlegen, speichert nichts; Bestellnummer und Besteller dürfen noch fehlen |
 | GET, PUT, DELETE | `/auftraege/{nummer}`, POST `/{nummer}/rechnen` | lesen, sichern, rechnen; Löschen nur vor der Bestätigung, ohne Dokumente und mit `?version=` (`auftrag.auftrag.aendern`; Preis von Hand `auftrag.preis.aendern`) |
@@ -1104,7 +1106,9 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
   Bei den Abweichungen entfernt der Filter ganze Zeilen (Preis, Zahlungsbedingung, Sonstiges), weil schon das Merkmal etwas verrät.
 - **Grenzen in Euro** gelten nur für Beträge in Euro. In fremder Währung braucht ein Preis ohne Vergleich immer eine zweite Person, im Auftrag wie im Angebot.
 - **„Bestellung entspricht“** gilt für den Stand, den der Bearbeiter gesehen hat (`Abgleichpruefsumme`); eine Änderung an Preis, Menge, Bedingungen oder Anschrift hebt es auf.
-- **Aufgaben** entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`. Ihr Text nennt nie einen Preis.
+- **Freigabe:** Neue Regeln gehören in `Freigaberegel.Gruende`, neue Angaben zu Teil, Preis oder Bedingung in `AuftragEintrag.Freigabepruefsumme`; sonst gilt eine alte Freigabe für ein anderes Geschäft.
+- **Werkstoffe** vergleicht nur `Artikelvergleich.GleicherWerkstoff`, und zwar genau. Kein `Contains`: PA6 steckt in PA66.
+- **Aufgaben** entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`. Ihr Text nennt nie einen Preis. `Aufgabensoll.Titel` nennt den Anlass („Termin zusagen“), `Bedarf` den frühesten Wunschtermin; nach ihm, sonst nach der Frist, ordnet SBWP.
 - **Bestätigt heißt fest:** Änderungen kommen erst mit dem Änderungsantrag (Paket 3). Die Tabellen dafür gibt es schon, gefüllt werden sie noch nicht.
 
 ### Lizenzhinweise

@@ -254,6 +254,8 @@ Verkaufs herauskommen. Kundenbezogene Einsatzpreise fehlen noch.
 
 ## 12a Freigabe vereinbarter Preise (entschieden 24.12.2026, noch nicht gebaut)
 
+**Vorstufe seit Welle 15:** Im Auftrag zählt eine Vereinbarung über der Grenze nicht, wenn der Erfasser sie selbst angelegt oder geändert hat; der Auftrag braucht dann die zweite Person ([Auftrag, 17 Punkt 30](auftrag.md)).
+
 **Entscheidung des Inhabers:** Liegt ein vereinbarter Preis (`VK19`) mehr als 5 % unter dem Standardpreis, braucht er die Freigabe des Administrators. Genau 5 % ist frei.
 
 **Warum nicht der Freigabeweg des Angebots:** Er hängt am Angebot selbst (Status, Bearbeiter, gemerkter Stand im Schema `angebot`), und `preise` darf dieses Modul nicht kennen.

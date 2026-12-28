@@ -15,6 +15,13 @@ internal sealed partial class Auftragsdienst
     /// <summary>Preisgrund einer Position, deren Preis aus der Bestellung stammt.</summary>
     public const string LautBestellung = "Laut Bestellung";
 
+    /// <summary>Wer freigibt, liest hier, warum der Preis der Bestellung gelten soll, nicht nur, dass er dort steht.</summary>
+    private static string Bestellgrund(AbweichungEintrag x)
+    {
+        var text = x.Grund is { } g ? $"{LautBestellung}: {g}" : LautBestellung;
+        return text.Length <= Auftragsregeln.GrundMaxLaenge ? text : text[..(Auftragsregeln.GrundMaxLaenge - 2)] + " …";
+    }
+
     /// <summary>Merkt eine Abweichung vor oder ändert ihre Entscheidung.</summary>
     /// <returns>Feldfehler, und ob das Recht für Preise von Hand fehlt.</returns>
     public async Task<(Dictionary<string, string> Fehler, bool PreisOhneRecht)> AbweichungAsync(AuftragEintrag a, AbweichungEingabe e, CancellationToken ct)
@@ -112,6 +119,10 @@ internal sealed partial class Auftragsdienst
         {
             preisgeaendert |= await EinsetzenAsync(a, p, zeile, fehler, ct);
         }
+        else if (entscheidung == Abweichungsentscheidung.Uebernommen && merkmal == Abweichungsmerkmal.Preis && e.Grund is not null)
+        {
+            p!.Preisgrund = Bestellgrund(zeile);
+        }
         if (fehler.Count > 0)
         {
             return (fehler, false);
@@ -178,7 +189,7 @@ internal sealed partial class Auftragsdienst
             Abweichungsmerkmal.Menge => (null, p!.Menge, 1),
             Abweichungsmerkmal.Index => (p!.ArtikelIndex, null, 1),
             Abweichungsmerkmal.Zeichnung => ((await StammAsync())?.Zeichnungsnummer ?? p!.Zeichnungsnummer, null, 1),
-            Abweichungsmerkmal.Werkstoff => (z?.Werkstoff ?? (await StammAsync() is { } w && Angaben(w).Werkstoffe is [var name, ..] ? name : p!.Werkstoff), null, 1),
+            Abweichungsmerkmal.Werkstoff => (z?.Werkstoff ?? (await StammAsync() is { } w && Angaben(w) is var g && (g.Werkstoffe is [var erster, ..] ? erster : g.LautZeichnung) is { } name ? name : p!.Werkstoff), null, 1),
             Abweichungsmerkmal.Oberflaeche => (z?.Oberflaeche ?? (await StammAsync())?.Oberflaeche ?? p!.Oberflaeche, null, 1),
             Abweichungsmerkmal.Zahlungsbedingung => (a.Zahlungsbedingung, null, 1),
             Abweichungsmerkmal.Lieferbedingung => (a.Lieferbedingung, null, 1),
@@ -208,7 +219,7 @@ internal sealed partial class Auftragsdienst
                     return false;
                 }
                 (p.Preis, p.Preiseinheit) = (preis, p.Fundpreis is null ? x.LautJe : p.Preiseinheit);
-                (p.Preisquelle, p.Preisgrund) = (Auftragspreisquelle.Hand, LautBestellung);
+                (p.Preisquelle, p.Preisgrund) = (Auftragspreisquelle.Hand, Bestellgrund(x));
                 p.Rechnen();
                 return true;
             case Abweichungsmerkmal.Menge or Abweichungsmerkmal.Index:
@@ -345,7 +356,7 @@ internal sealed partial class Auftragsdienst
             }
             if (gleich && x.Merkmal == Abweichungsmerkmal.Lieferbedingung)
             {
-                // Im Kopf abgetippt statt „übernommen“: dieselbe Übernahme. Sonst entfiele mit der Zeile die zweite Person.
+                // Im Kopf abgetippt statt „übernommen“: dieselbe Übernahme; die Zeile sagt weiter, woher die Bedingung kommt.
                 (x.Entscheidung, x.Von, x.Am) = (Abweichungsentscheidung.Uebernommen, Benutzername, DateTimeOffset.UtcNow);
                 Preisbearbeitung(a, true);
                 continue;
@@ -447,8 +458,37 @@ internal sealed partial class Auftragsdienst
         foreach (var w in await werkstoffe.LesenAsync(neu, ct))
         {
             var klar = w.Bezeichnung.Contains(w.Nummer, StringComparison.OrdinalIgnoreCase) ? w.Bezeichnung : $"{w.Bezeichnung} ({w.Nummer})";
-            werkstoffnamen[w.Nummer] = [.. new[] { klar, w.Kurzname, w.Werkstoffnummer }.OfType<string>()];
+            werkstoffnamen[w.Nummer] = [.. new[] { klar, w.Bezeichnung, w.Nummer, w.Kurzname, w.Werkstoffnummer }.OfType<string>().Distinct()];
         }
+    }
+
+    /// <summary>Hält je Artikel den Werkstoff fest, mit dem er in den Auftrag kam. Ein Vorartikel hat noch keinen; der erste zugeordnete zählt dann nicht als Änderung.</summary>
+    private async Task WerkstoffMerkenAsync(AuftragEintrag a, CancellationToken ct)
+    {
+        var stamm = await ArtikelAsync(a.Positionen.Where(p => p.Art == Auftragspositionsart.Fertigteil).Select(p => p.Artikel), ct);
+        foreach (var p in a.Positionen.Where(p => p is { Art: Auftragspositionsart.Fertigteil, Artikel: not null, Preisstand: not null }))
+        {
+            var stand = Preisstand.Aus(p.Preisstand)!;
+            if (stamm.GetValueOrDefault(p.Artikel!)?.Werkstoff is { } werkstoff && stand.Artikelwerkstoff?.StartsWith(p.Artikel + "|", StringComparison.Ordinal) != true)
+            {
+                p.Preisstand = (stand with { Artikelwerkstoff = $"{p.Artikel}|{werkstoff}" }).AlsJson();
+            }
+        }
+    }
+
+    /// <summary>Der Artikel ist heute aus einem anderen Werkstoff als bestellt oder als beim Erfassen; null = nichts zu sagen. Ein mit Grund zugeordneter Artikel hat seinen eigenen Hinweis.</summary>
+    public string? Werkstoffhinweis(AuftragEintrag a, PositionEintrag p, ArtikelInfo artikel)
+    {
+        if (p.Artikelgrund is not null)
+        {
+            return null;
+        }
+        if (Unterschiede(a, p, artikel).FirstOrDefault(u => u.Merkmal == Abweichungsmerkmal.Werkstoff) is { } u)
+        {
+            return $"Position {p.Nummer}: Bestellt ist {u.Bestellt}, am Artikel {artikel.Nummer} steht {u.Artikel ?? "kein Werkstoff"}. Bitte vor dem Bestätigen prüfen.";
+        }
+        return Preisstand.Aus(p.Preisstand)?.Artikelwerkstoff is { } erfasst && erfasst.StartsWith(artikel.Nummer + "|", StringComparison.Ordinal) && erfasst[(artikel.Nummer.Length + 1)..] is var alt && alt != artikel.Werkstoff
+            ? $"Position {p.Nummer}: Der Werkstoff am Artikel {artikel.Nummer} ist seit dem Erfassen geändert, von {alt} auf {artikel.Werkstoff ?? "keinen"}. Bitte vor dem Bestätigen prüfen." : null;
     }
 
     public IReadOnlyList<Artikelunterschied> Unterschiede(AuftragEintrag a, PositionEintrag p, ArtikelInfo artikel) => Artikelvergleich.Unterschiede(Teil(a, p), Angaben(artikel));
@@ -456,7 +496,13 @@ internal sealed partial class Auftragsdienst
     public static Teilangaben Teil(AuftragEintrag a, PositionEintrag p) => new(p.Zeichnungsnummer, p.ArtikelIndex, p.Werkstoff, a.Partner);
 
     private Artikelangaben Angaben(ArtikelInfo x) => new(x.Zeichnungsnummer, [.. (x.Indizes ?? []).Select(i => i.Index)],
-        [.. x.Werkstoff is { } w ? werkstoffnamen.GetValueOrDefault(w, [w]) : [], .. new[] { x.LautZeichnung?.Werkstoff }.OfType<string>()], x.Partner);
+        x.Werkstoff is { } w ? werkstoffnamen.GetValueOrDefault(w, [w]) : [], x.Partner)
+    {
+        LautZeichnung = x.LautZeichnung?.Werkstoff,
+        Zustand = x.Zustand,
+        Zusaetze = [.. new[] { x.Sorte, x.Farbe }.OfType<string>()],
+        Regenerat = x.Rezyklat != "Neuware",
+    };
 
     /// <summary>
     /// Ein Teil nach Zeichnung kann ohne Artikel angeboten oder frei erfasst sein; vor der Bestätigung braucht es einen. Preis und Menge bleiben. Nennt der Artikel eine andere Zeichnung oder einen anderen Werkstoff, geht es nur mit Grund,
@@ -514,6 +560,7 @@ internal sealed partial class Auftragsdienst
             Klaerungverwerfen(a, p);
         }
         await ErstmusterAsync(a, ct);
+        await WerkstoffMerkenAsync(a, ct);
         await AuffrischenAsync(a, ct);
         a.Summieren();
         return null;
@@ -542,6 +589,6 @@ internal sealed partial class Auftragsdienst
         }
         await WerkstoffnamenAsync(treffer.Values, ct);
         return [.. treffer.Values.Where(x => x is { Zeichnungsteil: true, Gesperrt: false }).Select(x => (Artikel: x, Rang: Artikelvergleich.Rang(Teil(a, p), Angaben(x)))).OrderByDescending(x => x.Rang).ThenBy(x => x.Artikel.Nummer, StringComparer.Ordinal).Take(Hoechstens)
-            .Select(x => new Artikelvorschlag(x.Artikel.Nummer, x.Artikel.Bezeichnung, x.Artikel.Zeichnungsnummer, x.Artikel.AktuellerIndex, Angaben(x.Artikel).Werkstoffe is [var w, ..] ? w : null, x.Artikel.Status, Unterschiede(a, p, x.Artikel)))];
+            .Select(x => new Artikelvorschlag(x.Artikel.Nummer, x.Artikel.Bezeichnung, x.Artikel.Zeichnungsnummer, x.Artikel.AktuellerIndex, Angaben(x.Artikel) is var g && g.Werkstoffe is [var w, ..] ? w : g.LautZeichnung, x.Artikel.Status, Unterschiede(a, p, x.Artikel)))];
     }
 }

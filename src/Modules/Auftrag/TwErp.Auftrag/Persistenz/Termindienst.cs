@@ -1,6 +1,8 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Auftrag.Domain;
+using TwErp.Kernel.Data;
 using TwErp.Kernel.Kalender;
 
 namespace TwErp.Auftrag.Persistenz;
@@ -13,6 +15,24 @@ internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste
     private IBetriebskalender? Kalender => dienste.GetService<IBetriebskalender>();
 
     public async Task<EinstellungEintrag> EinstellungAsync(CancellationToken ct) => _einstellung ??= await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new();
+
+    /// <summary>Wer die Freigabegrenzen zuletzt geändert hat, aus dem Änderungsprotokoll; null = sie stehen wie ab Werk.</summary>
+    public async Task<Grenzenstand?> GrenzenstandAsync(CancellationToken ct)
+    {
+        var mandant = db.MandantNummer;
+        var zeilen = await db.Aenderungen.AsNoTracking().Where(x => x.MandantNummer == mandant && x.Objektart == "Auftragseinstellung").OrderByDescending(x => x.Zeit).ThenByDescending(x => x.Id)
+            .Select(x => new { x.BenutzerName, x.Zeit, x.Aenderungen }).Take(200).ToListAsync(ct);
+        return zeilen.FirstOrDefault(x => (Auftragsjson.Lies<List<AenderungFeld>>(x.Aenderungen) ?? []).Exists(Grenze)) is { } z ? new(z.BenutzerName, z.Zeit) : null;
+
+        // Beim ersten Sichern stehen alle Werte im Protokoll, auch die ab Werk.
+        static bool Grenze(AenderungFeld f) => f.Feld switch
+        {
+            nameof(EinstellungEintrag.FreigabeProzent) => f.Alt is not null || !Gleich(f.Neu, Freigabegrenzen.AbWerk.Prozent),
+            nameof(EinstellungEintrag.FreigabeFreiEuro) => f.Alt is not null || !Gleich(f.Neu, Freigabegrenzen.AbWerk.FreiEuro),
+            _ => false,
+        };
+        static bool Gleich(string? text, decimal wert) => decimal.TryParse(text, NumberStyles.Number, CultureInfo.InvariantCulture, out var w) && w == wert;
+    }
 
     public async Task<bool> ArbeitstagAsync(DateOnly tag, CancellationToken ct) => Kalender is { } k ? await k.IstArbeitstagAsync(tag, ct) : Terminregel.MontagBisFreitag(tag, 0) == tag;
 

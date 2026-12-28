@@ -72,8 +72,10 @@ public interface IAufgaben
 /// <param name="Schluessel">Fachlicher Schlüssel des Objekts.</param>
 /// <param name="Anlass">Wie bei <see cref="Aufgabenauftrag"/>.</param>
 /// <param name="FristTag">Fester Kalendertag statt der Arbeitsstunden des Typs.</param>
+/// <param name="Titel">Was zu tun ist, wenn der Name des Typs zu allgemein ist („Termin zusagen“); höchstens 60 Zeichen. Er darf sich ändern, ohne dass es eine neue Aufgabe wird.</param>
+/// <param name="Bedarf">Bis wann der Kunde es braucht. Danach ordnet sich die Liste; die Frist der Aufgabe bleibt eigen.</param>
 /// <param name="Person">Zuständige Person beim Anlegen; gibt es sie im Mandanten nicht (mehr), liegt die Aufgabe bei der Rolle.</param>
-public sealed record Aufgabensoll(string Schluessel, string Anlass, string Text, DateOnly? FristTag = null, Guid? Person = null);
+public sealed record Aufgabensoll(string Schluessel, string Anlass, string Text, DateOnly? FristTag = null, Guid? Person = null, string? Titel = null, DateOnly? Bedarf = null);
 
 /// <summary>
 /// Automatik, die Aufgaben aus dem Zustand der eigenen Daten ableitet: Das Modul sagt, welche Aufgaben jetzt offen sein sollen, der

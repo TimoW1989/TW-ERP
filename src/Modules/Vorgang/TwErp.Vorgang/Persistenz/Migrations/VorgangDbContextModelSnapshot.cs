@@ -210,6 +210,16 @@ namespace TwErp.Vorgang.Persistenz.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("automatik");
 
+                    b.Property<DateOnly?>("Bedarf")
+                        .HasColumnType("date")
+                        .HasColumnName("bedarf");
+
+                    b.Property<DateTimeOffset>("Dringlich")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("dringlich")
+                        .HasComputedColumnSql("coalesce(bedarf::timestamp AT TIME ZONE 'UTC', frist)", true);
+
                     b.Property<DateTimeOffset?>("ErledigtAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("erledigt_am");
@@ -280,6 +290,11 @@ namespace TwErp.Vorgang.Persistenz.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("text");
+
+                    b.Property<string>("Titel")
+                        .HasMaxLength(60)
+                        .HasColumnType("character varying(60)")
+                        .HasColumnName("titel");
 
                     b.Property<string>("Typ")
                         .IsRequired()

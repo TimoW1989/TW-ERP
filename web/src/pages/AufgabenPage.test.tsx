@@ -59,9 +59,22 @@ const AUTOMATIK = { kennung: 'm.a.b', modul: 'Material', bezeichnung: 'Offene Fr
 
 const oeffne = async () => {
   render(mitRechten(AV, <AufgabenPage onOpen={() => undefined} />))
-  fireEvent.click(await screen.findByRole('button', { name: 'Aufgabe 50000005 bearbeiten' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Einzelheiten zu Aufgabe 50000005' }))
   return await screen.findByRole('region', { name: 'Artikel freigeben: 50000005 Halteplatte' })
 }
+
+describe('Weg zur Arbeit', () => {
+  it('„Bearbeiten“ öffnet den Beleg selbst; Titel und Wunschtermin stehen in der Zeile', async () => {
+    zeilen = [aufgabe({ typBezeichnung: 'Termin zusagen', schluessel: '3000001', objekt: '3000001 Muster GmbH', transaktion: 'VA02 3000001', bedarf: '2027-02-01' })]
+    const onOpen = vi.fn()
+    render(mitRechten(AV, <AufgabenPage onOpen={onOpen} />))
+    const zeile = (await screen.findByRole('link', { name: 'Aufgabe 3000001 bearbeiten' })).closest('tr')!
+    expect(within(zeile).getByText('01.02.2027')).toBeTruthy()
+    expect(zeile.textContent).toContain('Termin zusagen')
+    fireEvent.click(within(zeile).getByRole('link', { name: 'Aufgabe 3000001 bearbeiten' }))
+    expect(onOpen).toHaveBeenCalledWith({ page: 'auftrag', nummer: '3000001' })
+  })
+})
 
 describe('Fälligkeit und leere Liste', () => {
   it('ohne eigene Aufgaben nennt sie das Überfällige der anderen, aber nur mit dem Recht darauf', async () => {

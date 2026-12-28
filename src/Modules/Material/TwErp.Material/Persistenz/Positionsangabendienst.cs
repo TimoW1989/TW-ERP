@@ -8,6 +8,8 @@ namespace TwErp.Material.Persistenz;
 /// <summary>Vertrag <see cref="IPositionsangaben"/>: liest Artikel, Werkstoffe und Regeln des Mandanten einmal für alle Anfragen und rechnet mit <see cref="Belegangaben"/>.</summary>
 internal sealed class Positionsangabendienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Toleranzdienst toleranzen) : IPositionsangaben
 {
+    public string? Englisch(string text) => Belegworte.Englisch(text);
+
     public async Task<IReadOnlyList<Positionsangaben>> AngabenAsync(IReadOnlyList<Positionsanfrage> anfragen, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(anfragen);

@@ -1,4 +1,5 @@
 using System.Text.Json.Serialization;
+using TwErp.Kernel.Listen;
 using TwErp.Auftrag.Domain;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Partner.Contracts;
@@ -22,11 +23,12 @@ internal sealed record PositionEingabe(Guid? Id = null, Auftragspositionsart? Ar
 /// <param name="Angebotsbestellung">Welche Bestellung dazu; ohne Angabe die erste ohne Auftrag.</param>
 /// <param name="Eingang">Stichtag der Preise; ohne Angabe heute.</param>
 /// <param name="Doppelgrund">Pflicht, wenn es die Bestellnummer beim Kunden schon gibt.</param>
+/// <param name="Eingangsgrund">Pflicht, wenn nur ein Eingang vor dem Erfassungstag ein abgelaufenes Angebot wieder gelten lässt.</param>
 /// <param name="Rechnungsanschrift">null = aus dem Kundenstamm; ebenso Ansprechpartner und Bedingungen beim Anlegen.</param>
 /// <param name="Kopftext">null = Textbaustein.</param>
 internal sealed record AuftragEingabe(int Version = 0, string? Angebot = null, string? Partner = null, Bestellart Bestellart = Bestellart.Schriftlich, string? Bestellnummer = null, DateOnly? Bestelldatum = null, DateOnly? Eingang = null,
     string? Besteller = null, string? Doppelgrund = null, string? Rechnungsanschrift = null, string? Lieferanschrift = null, string? Ansprechpartner = null, string? AnsprechpartnerEMail = null, string? Zahlungsbedingung = null,
-    string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null, int? Angebotsbestellung = null);
+    string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null, int? Angebotsbestellung = null, string? Eingangsgrund = null);
 
 internal sealed record Versionseingabe(int Version);
 
@@ -60,6 +62,9 @@ internal sealed record VersandEingabe(int Version, Versandweg? Weg = null, strin
 internal sealed record Terminzusage(int Position, int Version, DateOnly? Termin = null, DateOnly? Materialeingang = null, string? Grund = null);
 
 internal sealed record TerminEingabe(IReadOnlyList<Terminzusage>? Zusagen = null);
+
+/// <param name="Aehnlich">Das Gesuchte gibt es so nicht; die Zeilen sind ähnlich geschrieben.</param>
+internal sealed record Auftragsseite(IReadOnlyList<AuftragZeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich) : Listenseite<AuftragZeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
 /// <param name="WartetAuf">null = liegt bei niemandem.</param>
 /// <param name="Termin">Frühester zugesagter Versandtag.</param>
@@ -125,7 +130,22 @@ internal sealed record AuftragAusgabe(string Nummer, Auftragsstatus Status, Wart
     string? Lieferanschrift, [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Ansprechpartner, [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? AnsprechpartnerEMail, string? Zahlungsbedingung,
     string? Zahlungsvorgabe, string? Lieferbedingung, string? Kopftext, bool KopftextEigen, string? Fusstext, bool FusstextEigen, IReadOnlyList<PositionAusgabe> Positionen, IReadOnlyList<Zuschlagausgabe> Zuschlaege,
     bool ZuschlaegeVerdeckt, decimal? Warenwert, decimal? Netto, decimal? Steuersatz, decimal? Steuer, decimal? Endbetrag, bool Freigabepflichtig, IReadOnlyList<string> Freigabegruende, bool DarfFreigeben, string? FreigabeVon,
-    DateTimeOffset? FreigabeAm, string? RueckgabeVon, DateTimeOffset? RueckgabeAm, string? Rueckgabegrund, IReadOnlyList<Abweichungszeile> Abweichungen, string? AbgleichVon, DateTimeOffset? AbgleichAm, IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise, IReadOnlyList<BestaetigungAusgabe> Bestaetigungen, bool Belegfaehig, string ErstelltVon, DateTimeOffset GeaendertAm, int Version);
+    DateTimeOffset? FreigabeAm, string? RueckgabeVon, DateTimeOffset? RueckgabeAm, string? Rueckgabegrund, IReadOnlyList<Abweichungszeile> Abweichungen, string? AbgleichVon, DateTimeOffset? AbgleichAm, IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise, IReadOnlyList<BestaetigungAusgabe> Bestaetigungen, bool Belegfaehig, string ErstelltVon, DateTimeOffset GeaendertAm, int Version)
+{
+    /// <summary>Vereinbarte Lieferbedingung zum Vergleich; eine andere braucht eine Freigabe.</summary>
+    public string? Lieferungsvorgabe { get; init; }
+
+    public string? Eingangsgrund { get; init; }
+
+    /// <summary>Der Eingang vor dem Erfassungstag lässt ein abgelaufenes Angebot gelten: Dann gehört ein Grund dazu.</summary>
+    public string? Altangebot { get; init; }
+
+    /// <summary>Wer die Freigabegrenzen zuletzt geändert hat; nur für den, der freigeben darf.</summary>
+    public Grenzenstand? Grenzenstand { get; init; }
+}
+
+/// <param name="Von">Anmeldename.</param>
+internal sealed record Grenzenstand(string Von, DateTimeOffset Am);
 
 /// <summary>Angebot vor dem Anlegen: angenommen, schon ein Auftrag, oder zuerst die Bestellung erfassen.</summary>
 /// <param name="Auftrag">Auftrag zur jüngsten Bestellung; null, solange eine Bestellung noch keinen hat.</param>

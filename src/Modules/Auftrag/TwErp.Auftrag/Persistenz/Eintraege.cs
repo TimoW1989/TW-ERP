@@ -75,6 +75,10 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     [AuchBeimAnlegen]
     public DateOnly Eingang { get; set; }
 
+    /// <summary>Warum ein Eingang vor dem Erfassungstag stimmt, durch den ein abgelaufenes Angebot wieder gilt.</summary>
+    [AuchBeimAnlegen]
+    public string? Eingangsgrund { get; set; }
+
     /// <summary>Stichtag der Zuschläge: beim Auftrag aus einem Angebot dessen Datum, wie es der Kunde angenommen hat, sonst der Eingang.</summary>
     [NichtProtokolliert]
     public DateOnly Zuschlagstag { get; set; }
@@ -128,6 +132,10 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     public string? Lieferbedingung { get; set; }
 
+    /// <summary>Aus Angebot oder Kundenstamm; eine andere braucht eine Freigabe.</summary>
+    [NichtProtokolliert]
+    public string? Lieferungsvorgabe { get; set; }
+
     [Feldberechtigung(PartnerFeldrechte.KonditionenSehen)]
     public string? Steuerfall { get; set; }
 
@@ -172,6 +180,10 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     /// <summary>Liste von <see cref="Auftragszuschlag"/>; null = keine.</summary>
     [NichtProtokolliert]
     public string? Zuschlaege { get; set; }
+
+    /// <summary>Entfernte Einmalkosten des Angebots (Liste von <see cref="Entfalleneskosten"/>); null = keine.</summary>
+    [NichtProtokolliert]
+    public string? Entfallen { get; set; }
 
     /// <summary>Überschreitet die Grenzen (<see cref="Freigaberegel"/>).</summary>
     [NichtProtokolliert]
@@ -255,15 +267,30 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     public IReadOnlyList<Auftragszuschlag> Zuschlagsliste => Auftragsjson.Lies<List<Auftragszuschlag>>(Zuschlaege) ?? [];
 
-    public IReadOnlyList<Preisfall> Preisfaelle => [.. Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text }).Select(p => new Preisfall(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis))];
+    public IReadOnlyList<Preisfall> Preisfaelle => [.. Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text }).Select(Preisfall)];
 
-    /// <summary>Übernommene Lieferbedingung der Bestellung; null = die eigene gilt.</summary>
-    private string? FremdeLieferbedingung => Abweichungen.Any(x => x is { Merkmal: Abweichungsmerkmal.Lieferbedingung, Entscheidung: Abweichungsentscheidung.Uebernommen }) ? Lieferbedingung ?? "" : null;
+    private Preisfall Preisfall(PositionEintrag p)
+    {
+        var stand = Preisstand.Aus(p.Preisstand);
+        return new(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis)
+        {
+            Menge = p.Menge,
+            VorNachlass = stand?.VorNachlass,
+            Eigene = stand?.Vereinbarung is { } v && MeineVereinbarung(v) ? new(v.Nummer, v.Standard) : null,
+        };
+    }
 
-    public IReadOnlyList<string> Freigabegruende => Freigaberegel.Gruende(Preisfaelle, Grenzen, Zahlungsbedingung != Zahlungsvorgabe, Waehrung, FremdeLieferbedingung is not null);
+    /// <summary>Wer den Auftrag erfasst oder seine Preise bearbeitet hat, hat die Vereinbarung selbst angelegt. Steht sie mit dem Preis des angenommenen Angebots da und gibt es keinen Standardpreis (Teil nach Zeichnung), ist sie nicht frei erfunden.</summary>
+    private bool MeineVereinbarung(Vereinbarungsstand v) => !(v is { AusAngebot: true, Standard: null }) && Preisbearbeiter.Append(ErstelltVon).Contains(v.Von, StringComparer.OrdinalIgnoreCase);
 
-    /// <summary>Prüfsumme dessen, was jemand freigibt.</summary>
-    public string Freigabepruefsumme => Freigaberegel.Stand(Preisfaelle, Zahlungsbedingung, FremdeLieferbedingung);
+    public IReadOnlyList<Entfalleneskosten> Entfalleneliste => Auftragsjson.Lies<List<Entfalleneskosten>>(Entfallen) ?? [];
+
+    public IReadOnlyList<string> Freigabegruende => Freigaberegel.Gruende(Preisfaelle, Grenzen, Zahlungsbedingung != Zahlungsvorgabe, Waehrung, Lieferbedingung != Lieferungsvorgabe, Entfalleneliste);
+
+    /// <summary>Prüfsumme dessen, was jemand freigibt: alles, was im Beleg das Teil, seinen Preis oder die Bedingungen bestimmt.</summary>
+    public string Freigabepruefsumme => Freigaberegel.Stand([Partner, Waehrung, Eingang, Zahlungsbedingung, Lieferbedingung, Lieferanschrift, KopftextEigen ? Kopftext : null, FusstextEigen ? Fusstext : null, Entfallen,
+        .. Geordnet.SelectMany(p => new object?[] { p.Nummer, p.Art, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bezeichnung, p.BezeichnungEn, p.Text, p.Werkstoff, p.Oberflaeche, p.GewichtKg, Auftragsjson.Lies<Zuschnittdaten>(p.Zuschnitt),
+            p.Beistellung, p.Zeugnis, p.EigentumKunde, p.Menge, p.Einheit, p.Fundpreis, p.Preis, p.Preiseinheit, p.Wert })]);
 
     /// <summary>Freigabe erteilt und seither nichts am Preis geändert.</summary>
     public bool Freigegeben => FreigabeVon is not null && Freigabestand == Freigabepruefsumme;
@@ -272,7 +299,22 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     public bool Zurueckgegeben => RueckgabeVon is not null && Rueckgabestand == Freigabepruefsumme;
 
     /// <summary>Eine zweite Person ist dran.</summary>
-    public bool WartetAufFreigabe => Freigabepflichtig && !Zurueckgegeben;
+    public bool WartetAufFreigabe => Freigabepflichtig && !Zurueckgegeben && !PreisFehlt;
+
+    /// <summary>Was noch keinen Preis hat, kann niemand freigeben; dann ist erst der Vertrieb dran.</summary>
+    public bool PreisFehlt => Positionen.Any(p => p is { Preis: null, Art: not Auftragspositionsart.Text });
+
+    /// <summary>Was die zweite Person braucht, ohne Zahl und ohne Position: Auch die Arbeitsvorbereitung liest es.</summary>
+    public string Freigabeanlass
+    {
+        get
+        {
+            var preise = Freigaberegel.Gruende(Preisfaelle, Grenzen, false, Waehrung, false, Entfalleneliste).Count > 0;
+            var bedingungen = Zahlungsbedingung != Zahlungsvorgabe || Lieferbedingung != Lieferungsvorgabe;
+            return preise && bedingungen ? "Preise überschreiten die Grenzen, und die Bedingungen weichen vom Vereinbarten ab"
+                : bedingungen ? "Die Bedingungen weichen vom Vereinbarten ab" : "Die Preise überschreiten die Grenzen";
+        }
+    }
 
     /// <summary>Alles, was sich mit der Bestellung vergleichen lässt: Ware, Menge, Preis, Wunschtermin, Bedingungen und Anschriften.</summary>
     public string Abgleichpruefsumme => Abgleichregel.Stand([Zahlungsbedingung ?? "", Lieferbedingung ?? "", Rechnungsanschrift, Lieferanschrift ?? "", .. Geordnet.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture,

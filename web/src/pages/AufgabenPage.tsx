@@ -29,7 +29,7 @@ import {
   type Empfaenger,
 } from '../lib/aufgaben'
 import { useDarf } from '../lib/berechtigungen'
-import { addDays, formatTag, isoDate } from '../lib/datum'
+import { addDays, formatDate, formatTag, isoDate } from '../lib/datum'
 import { formatNumber } from '../lib/format'
 import { mitFehlerfokus } from '../lib/fokus'
 import { faelligwert } from '../lib/leitung'
@@ -115,6 +115,7 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
               <thead>
                 <tr>
                   <Sortierkopf feld={abgeschlossen ? 'erledigtAm' : 'frist'} sortierung={sortierung} onSortiere={sortiere}>{abgeschlossen ? 'Abgeschlossen' : 'Fällig'}</Sortierkopf>
+                  <Sortierkopf feld="bedarf" sortierung={sortierung} onSortiere={sortiere}>Wunschtermin</Sortierkopf>
                   <Sortierkopf feld="typ" sortierung={sortierung} onSortiere={sortiere}>Aufgabe</Sortierkopf>
                   <Sortierkopf feld="schluessel" sortierung={sortierung} onSortiere={sortiere}>Objekt</Sortierkopf>
                   <Sortierkopf feld="rolle" sortierung={sortierung} onSortiere={sortiere}>Zuständig</Sortierkopf>
@@ -128,6 +129,7 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td>
                       {abgeschlossen ? (a.erledigtAm ? zeitpunkt(a.erledigtAm) : '–') : a.ueberfaellig ? <StatusBadge tone="negative">{`überfällig, ${fristText(a.frist)}`}</StatusBadge> : fristText(a.frist)}
                     </td>
+                    <td data-tag>{a.bedarf ? formatDate(a.bedarf) : '–'}</td>
                     <td className="tw-aufgabe">{a.typBezeichnung}{a.text ? <span className="tw-aufgabe-text">{a.text}</span> : null}</td>
                     <td className="tw-cell-wrap" onClick={(e) => e.stopPropagation()}><Objektlink aufgabe={a} onOpen={onOpen} /></td>
                     <td>{abgeschlossen && a.erledigtVon ? abschliesser(a) : zustaendigText(a)}</td>
@@ -137,12 +139,13 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                       {a.eskalationsstufe > 0 && !abgeschlossen ? <> <StatusBadge tone="negative">eskaliert</StatusBadge></> : null}
                     </td>
                     <td className="tw-end" onClick={(e) => e.stopPropagation()}>
-                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Aufgabe ${a.schluessel} bearbeiten`} onClick={() => waehle(a.id)}>Bearbeiten</button>
+                      <Bearbeiten aufgabe={a} abgeschlossen={abgeschlossen} onOpen={onOpen} />
+                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Einzelheiten zu Aufgabe ${a.schluessel}`} onClick={() => waehle(a.id)}>Mehr</button>
                     </td>
                   </tr>
                 ))}
                 {liste && zeilen.length === 0 ? (
-                  <KeineTreffer spalten={6} leer={liste.gesamt === 0} text={filter.suche ? 'Keine Aufgabe passt zur Suche.' : 'Keine Aufgabe passt zum Filter.'} onZuruecksetzen={() => zuruecksetzen({ sicht: filter.sicht, stand })}
+                  <KeineTreffer spalten={7} leer={liste.gesamt === 0} text={filter.suche ? 'Keine Aufgabe passt zur Suche.' : 'Keine Aufgabe passt zum Filter.'} onZuruecksetzen={() => zuruecksetzen({ sicht: filter.sicht, stand })}
                     leerText={stand === 'Offen' ? <NichtsZuTun fragen={filter.sicht !== 'Alle' && darf('vorgang.alle.sehen')} meine={filter.sicht === 'Meine'} /> : stand === 'Zurueckgestellt' ? 'Nichts zurückgestellt.' : 'Noch nichts abgeschlossen.'} />
                 ) : null}
               </tbody>
@@ -180,6 +183,12 @@ function Objektlink({ aufgabe, onOpen }: { aufgabe: Aufgabe; onOpen: (r: Route) 
   const ziel = aufgabenziel(aufgabe)
   if (aufgabe.objekt === null) return <span className="tw-muted">{`${aufgabe.schluessel} nicht mehr vorhanden`}</span>
   return ziel ? <a className="tw-link" href={hrefFor(ziel)} onClick={(e) => { e.preventDefault(); onOpen(ziel) }}>{aufgabe.objekt}</a> : <>{aufgabe.objekt}</>
+}
+
+/** Führt gleich dorthin, wo die Arbeit geschieht; angenommen, weitergegeben und zurückgestellt wird unter „Mehr“. */
+function Bearbeiten({ aufgabe, abgeschlossen, onOpen }: { aufgabe: Aufgabe; abgeschlossen: boolean; onOpen: (r: Route) => void }) {
+  const ziel = abgeschlossen ? null : aufgabenziel(aufgabe)
+  return ziel ? <a className="tw-btn tw-btn-transparent" aria-label={`Aufgabe ${aufgabe.schluessel} bearbeiten`} href={hrefFor(ziel)} onClick={(e) => { e.preventDefault(); onOpen(ziel) }}>Bearbeiten</a> : null
 }
 
 type Formular = 'weitergeben' | 'zurueckstellen' | 'erledigen' | 'kommentar'
