@@ -381,6 +381,8 @@ export interface ZeileFormular {
 }
 /** Maße und Material des Zuschnitts als Text; bei anderen Positionen leer. */
 export type Zuschnittformular = Record<keyof Zuschnittmasse, string>
+/** Was `Zuschnittfelder` braucht; im Angebot und im Auftrag gleich. */
+export type Zuschnittangaben = Zuschnittformular & { werkstoff: string; oberflaeche: string }
 export interface PositionFormular extends Zuschnittformular {
   key: number
   id: string | null
@@ -487,7 +489,7 @@ export function neuerZuschnitt(voriger: PositionFormular | undefined): PositionF
   return alsNeu({ ...neu, werkstoff, sorte, farbe, staerkeMm, oberflaeche })
 }
 /** Andere Oberfläche: Eine vereinbarte Dickentoleranz galt für die alte und fällt weg. Ohne Angabe ist ein Zuschnitt gehobelt. */
-export function mitOberflaeche(p: PositionFormular, oberflaeche: string): { teil: Partial<PositionFormular>; verworfen: string | null } {
+export function mitOberflaeche(p: Zuschnittangaben, oberflaeche: string): { teil: Partial<Zuschnittangaben>; verworfen: string | null } {
   const gewechselt = (p.oberflaeche || 'Gehobelt') !== (oberflaeche || 'Gehobelt')
   return gewechselt && p.dickentoleranzMm.trim() ? { teil: { oberflaeche, dickentoleranzMm: '' }, verworfen: p.dickentoleranzMm.trim() } : { teil: { oberflaeche }, verworfen: null }
 }

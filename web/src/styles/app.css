@@ -1547,6 +1547,37 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 @media (max-width: 1100px) {
   .tw-va-body { grid-template-columns: minmax(0, 1fr); }
 }
+.tw-vo-zeilen { min-width: 860px; table-layout: fixed; }
+.tw-vo-zeilen[data-ohne-preise] { min-width: 640px; }
+.tw-vo-zeilen td { vertical-align: baseline; }
+.tw-vo-zeilen td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
+.tw-vo-zeilen td.tw-va-textzelle { white-space: pre-line; }
+.tw-vo-zeilen tbody > tr:not(:last-child) > td { border-bottom: 0; }
+.tw-vo-zeilen > * > tr > :is(th, td) { padding-left: var(--space-1); padding-right: var(--space-1); }
+.tw-vo-zeilen[aria-busy="true"] strong { color: var(--ink-muted); }
+.tw-vo-nr { width: 44px; }
+.tw-vo-menge { width: 72px; }
+.tw-vo-einheit { width: 64px; }
+.tw-vo-preis, .tw-vo-wert { width: 92px; }
+.tw-vo-je { width: 60px; }
+.tw-vo-datum { width: 132px; }
+.tw-vo-aktion { width: 116px; }
+.tw-vo-wer { display: block; white-space: normal; }
+.tw-vo-grund { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-3); padding-bottom: var(--space-1); white-space: normal; }
+.tw-vo-grund > .tw-label { display: flex; flex-direction: column; gap: var(--space-1); flex: 0 1 320px; }
+.tw-vo-grund .tw-input-cell { font-weight: 400; }
+.tw-vo-offen > li > .tw-caption { display: block; }
+.tw-vo-offen + .tw-label { margin-top: var(--space-3); }
+.tw-vo-versand { margin-top: var(--space-3); }
+.tw-vo-versand > .tw-btn { align-self: flex-start; }
+@media (max-width: 1400px) {
+  .tw-vo-preis, .tw-vo-wert { width: 80px; }
+  .tw-vo-menge { width: 64px; }
+  .tw-vo-je { width: 52px; }
+  .tw-vo-datum { width: 124px; }
+  .tw-vo-aktion { width: 108px; }
+  .tw-vo-zeilen td.tw-end > .tw-btn { padding-left: var(--space-2); padding-right: var(--space-2); }
+}
 .tw-bd-mindest { align-items: flex-start; }
 .tw-bd-mindest > .tw-btn { margin-top: calc(var(--text-label-line) + var(--space-1)); }
 

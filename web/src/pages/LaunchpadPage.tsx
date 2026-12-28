@@ -32,6 +32,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Preise ändern', sub: 'Viele Listen um Prozent oder Betrag, mit Vorschau', tcode: 'VK15', route: { page: 'preise-aendern' } },
       { title: 'Angebote', sub: 'Aus Anfragen anlegen, Staffel und Nachlass, PDF', tcode: 'VA22', route: { page: 'angebote' } },
       { title: 'Angebote nachfassen', sub: 'Offene Angebote, die eine Antwort brauchen', tcode: 'VA25', route: { page: 'angebote-nachfassen' } },
+      { title: 'Aufträge', sub: 'Bestellungen annehmen, Termine zusagen, bestätigen', tcode: 'VA05', route: { page: 'auftraege' } },
     ],
   },
   {

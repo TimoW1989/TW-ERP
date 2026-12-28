@@ -3,6 +3,7 @@ import { Aenderungen } from '../components/Aenderungen'
 import { Absagedialog, Annahmedialog, Freigabedialog, Nachfassdialog, Vereinbarungsdialog } from '../components/angebot/Abschlussdialoge'
 import { Antwortkarte, Freigabehinweis, Nachfasskarte, OffenerWert } from '../components/angebot/Abschlusskarten'
 import { Angebotspositionen } from '../components/angebot/Angebotspositionen'
+import { Auftragsknopf } from '../components/auftrag/Auftragsknopf'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Dialog } from '../components/Dialog'
@@ -287,7 +288,8 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
             {a && !nurLesen && ausgeben && !entscheidet ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || (a.freigabe.status === 'Angefordert' && !geaendert)} onClick={() => void gebeAus()}>{zeige?.freigabe.sperrt ? 'Freigabe anfordern' : 'Ausgeben'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
             {a && !nurLesen ? <button type="button" className={`tw-btn${ausgeben ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || !geaendert} onClick={() => void sichern()}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {a?.status === 'Entwurf' && a.belegfaehig ? (geaendert && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={zeigeVorschau}>Sichern und Vorschau</button> : <a className="tw-btn" href={vorschauUrl(a)} target="_blank" rel="noreferrer">Vorschau</a>) : null}
-            {pdf ? <a className="tw-btn tw-btn-emphasized" href={pdf} target="_blank" rel="noreferrer">PDF öffnen</a> : null}
+            {bestellt && !nurAnzeigen ? <Auftragsknopf angebot={a.nummer} onOpen={onOpen} onFehler={(e) => melde(e, 'Auftrag nicht angelegt.')} /> : null}
+            {pdf ? <a className={`tw-btn${bestellt ? '' : ' tw-btn-emphasized'}`} href={pdf} target="_blank" rel="noreferrer">PDF öffnen</a> : null}
             {a?.status === 'Freigegeben' && ausgeben ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('versand')}>Versendet …</button> : null}
             {beimKunden && abschliessen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('annahme')}>Bestellung …</button> : null}
             {beimKunden && abschliessen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('absage')}>Absage …</button> : null}

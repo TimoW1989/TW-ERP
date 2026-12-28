@@ -1,0 +1,470 @@
+// Aufträge (VA01–VA05): Typen, Aufrufe und reine Formularfunktionen. Preise, Termine und Summe rechnet nur der Server; die Seite schickt den Stand
+// des Formulars an „rechnen“ und zeigt die Antwort. Ohne auftrag.preis.sehen fehlen die Preisfelder in jeder Antwort.
+import { mitPosition, type Feldfehler, type Versandweg, type Zuschnittformular, type Zuschnittmasse } from './angebot'
+import { anfrage, type Aenderung } from './api'
+import { formatDate, isoDate } from './datum'
+import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
+import { listenUrl, type Listenseite } from './listenseite'
+import { alsFelder, ausFeldern, liesToleranz, TOLERANZ_HINWEIS, toleranzText } from './toleranz'
+
+const A = '/api/auftrag/auftraege'
+const get = <T,>(url: string, signal?: AbortSignal) => anfrage<T>('GET', url, undefined, signal)
+
+export type Auftragsstatus = 'Erfasst' | 'Bestaetigt' | 'Teilgeliefert' | 'Geliefert' | 'Abgeschlossen' | 'Storniert'
+export const AUFTRAGSSTATUS: Readonly<Record<Auftragsstatus, { text: string; tone: 'neutral' | 'information' | 'positive' | 'warning' | 'negative' }>> = {
+  Erfasst: { text: 'erfasst', tone: 'information' },
+  Bestaetigt: { text: 'bestätigt', tone: 'positive' },
+  Teilgeliefert: { text: 'teilweise geliefert', tone: 'positive' },
+  Geliefert: { text: 'geliefert', tone: 'positive' },
+  Abgeschlossen: { text: 'abgeschlossen', tone: 'neutral' },
+  Storniert: { text: 'storniert', tone: 'neutral' },
+}
+export type Wartestelle = 'Vertrieb' | 'Arbeitsvorbereitung' | 'Freigabe'
+export const WARTESTELLE: Readonly<Record<Wartestelle, string>> = { Vertrieb: 'Vertrieb', Arbeitsvorbereitung: 'Arbeitsvorbereitung', Freigabe: 'Freigabe' }
+/** Fertigteil: Artikel mit Zeichnung; ob ein Artikel eine hat, weiß der Server. */
+export type Auftragsteilart = 'Fertigteil' | 'Artikel' | 'Zuschnitt' | 'Frei' | 'Einmalkosten' | 'Text'
+export type Bestellart = 'Schriftlich' | 'Telefonisch'
+export const BESTELLART: Readonly<Record<Bestellart, string>> = { Schriftlich: 'schriftlich', Telefonisch: 'am Telefon' }
+
+export interface AuftragZeile {
+  nummer: string
+  kunde: string
+  partner: string
+  bestellnummer: string | null
+  eingang: string
+  status: Auftragsstatus
+  wartetAuf: Wartestelle | null
+  /** Frühester zugesagter Versandtag. */
+  termin: string | null
+  wunschtermin: string | null
+  positionen: number
+  /** Positionen ohne zugesagten Termin. */
+  offen: number
+  netto?: number | null
+  waehrung: string
+  betreuer: string | null
+  angebot: string | null
+  geaendertAm: string
+}
+export interface Einteilung {
+  nummer: number
+  menge: number
+  wunschtermin: string | null
+  bestaetigterTermin: string | null
+  /** Aus Starttag und Lieferzeit; null, wenn er sich nicht rechnen lässt. */
+  fruehester: string | null
+  /** Vorbelegung der Zusage: der Wunsch, aber nie früher als möglich. */
+  vorschlag: string | null
+  hinweis: string | null
+  /** Sagt der Vertrieb mit der Bestätigung zu. */
+  selbst: boolean
+  zugesagtVon: string | null
+  zugesagtAm: string | null
+  version: number
+}
+export interface Auftragsposition extends Zuschnittmasse {
+  id: string
+  nummer: number
+  art: Auftragsteilart
+  /** Aus dem Angebot übernommen: Artikel, Maße und Menge stehen fest. */
+  angebotsposition: number | null
+  artikel: string | null
+  index: string | null
+  zeichnungsnummer: string | null
+  kundenSachnummer: string | null
+  bestellposition: string | null
+  bezeichnung: string
+  bezeichnungEn: string | null
+  text: string | null
+  menge: number
+  einheit: string
+  einheitText: string
+  preis?: number | null
+  preiseinheit?: number
+  wert?: number | null
+  /** Gefundener Preis aus Angebot, Vereinbarung oder Liste. */
+  fundpreis?: number | null
+  /** Positiv = unter dem gefundenen Preis. */
+  abweichungProzent?: number | null
+  vonHand?: boolean
+  preisgrund?: string | null
+  herkunft?: string | null
+  keinPreis?: string | null
+  preishinweise?: string[]
+  kalkulation: number | null
+  kalkulationsversion: number | null
+  werkstoff: string | null
+  oberflaeche: string | null
+  gewichtKg: number | null
+  dickentoleranzMinusMm?: number | null
+  lieferzeitAt: number | null
+  /** Lieferzeit der Einstellungen (OVA1), wenn an der Position keine steht. */
+  lieferzeitVorgabe: number | null
+  beistellung: boolean
+  materialeingang: string | null
+  zeugnis: string | null
+  zuPosition: number | null
+  eigentumKunde: boolean | null
+  /** Zeilen unter der Bezeichnung, wie sie in der Auftragsbestätigung stehen. */
+  angaben: string[]
+  einteilung: Einteilung | null
+}
+/** Was vor der Bestätigung fehlt und wer es erledigt. */
+export interface OffenerPunkt { bei: Wartestelle; text: string; position: number | null; feld: string | null; sprungziel: string | null }
+export interface Belegverweis { dokument: string; version: number; demobeleg: boolean }
+export interface Bestaetigung {
+  nummer: number
+  art: string
+  datum: string
+  ausgegebenVon: string
+  ausgegebenAm: string
+  freigabeVon: string | null
+  versandweg: Versandweg | null
+  versandempfaenger?: string | null
+  versendetVon: string | null
+  versendetAm: string | null
+  beleg?: Belegverweis | null
+}
+export interface Auftrag {
+  nummer: string
+  status: Auftragsstatus
+  wartetAuf: Wartestelle | null
+  partner: string
+  kunde: string
+  angebot: string | null
+  angebotsversion: number | null
+  bestellart: Bestellart
+  bestellnummer: string | null
+  doppelgrund: string | null
+  bestelldatum: string
+  /** Stichtag der Preise. */
+  eingang: string
+  besteller?: string | null
+  /** Bestellung, die schon am Angebot liegt. */
+  bestellung: Belegverweis | null
+  betreuer: string | null
+  sprache: 'de' | 'en'
+  waehrung: string
+  rechnungsanschrift: string
+  lieferanschrift: string | null
+  ansprechpartner?: string | null
+  ansprechpartnerEMail?: string | null
+  zahlungsbedingung?: string | null
+  /** Bedingung des Kunden zum Vergleich; eine andere braucht eine Freigabe. */
+  zahlungsvorgabe?: string | null
+  lieferbedingung: string | null
+  kopftext: string | null
+  kopftextEigen: boolean
+  fusstext: string | null
+  fusstextEigen: boolean
+  positionen: Auftragsposition[]
+  zuschlaege?: { text: string; betrag: number; position: number | null }[]
+  /** In der Summe steckt ein Mindermengenzuschlag, den der Benutzer nicht sehen darf. */
+  zuschlaegeVerdeckt: boolean
+  warenwert?: number | null
+  netto?: number | null
+  steuersatz: number | null
+  steuer?: number | null
+  endbetrag?: number | null
+  freigabepflichtig: boolean
+  freigabegruende?: string[]
+  darfFreigeben: boolean
+  freigabeVon: string | null
+  freigabeAm: string | null
+  offen: OffenerPunkt[]
+  hinweise: string[]
+  bestaetigungen: Bestaetigung[]
+  belegfaehig: boolean
+  erstelltVon: string
+  geaendertAm: string
+  version: number
+}
+export interface Einheit { kennung: string; text: string; nachkommastellen: number }
+/** Angenommenes Angebot ohne Auftrag. */
+export interface Angebotsannahme { nummer: string; version: number; partner: string | null; kunde: string; bestellnummer: string | null; bestelldatum: string | null }
+export interface Angebotsstandort { nummer: string; version: number; angenommen: boolean; stand: string; kunde: string; auftrag: string | null }
+export interface Bestellnummertreffer { auftrag: string; bestelldatum: string; status: Auftragsstatus }
+export interface Wochenlast { woche: number; montag: string; termine: number }
+export interface Auftragseinstellung {
+  lieferzeitZuschnitt: number | null
+  lieferzeitArtikel: number | null
+  lieferzeitFertigteil: number | null
+  selbstZuschnitt: boolean
+  selbstArtikel: boolean
+  endbetragAusweisen: boolean
+  steuersatz: number
+  version: number
+}
+export interface PositionEingabe extends Zuschnittmasse {
+  id: string | null
+  art: Auftragsteilart
+  artikel: string | null
+  index: string | null
+  bezeichnung: string | null
+  bezeichnungEn: string | null
+  zeichnungsnummer: string | null
+  kundenSachnummer: string | null
+  bestellposition: string | null
+  text: string | null
+  menge: number | null
+  einheit: string | null
+  vonHand: boolean
+  preis: number | null
+  preiseinheit: number | null
+  preisgrund: string | null
+  werkstoff: string | null
+  oberflaeche: string | null
+  gewichtKg: number | null
+  dickentoleranzMinusMm?: number | null
+  lieferzeitAt: number | null
+  beistellung: boolean
+  zeugnis: string | null
+  wunschtermin: string | null
+}
+export interface AuftragEingabe {
+  version: number
+  partner: string | null
+  bestellart: Bestellart
+  bestellnummer: string | null
+  bestelldatum: string | null
+  eingang: string | null
+  besteller: string | null
+  doppelgrund: string | null
+  rechnungsanschrift: string
+  lieferanschrift: string | null
+  ansprechpartner: string | null
+  ansprechpartnerEMail: string | null
+  zahlungsbedingung: string | null
+  lieferbedingung: string | null
+  kopftext: string | null
+  fusstext: string | null
+  positionen: PositionEingabe[]
+}
+export interface Terminzusage { position: number; version: number; termin: string | null; materialeingang: string | null; grund: string | null }
+
+export interface Auftragsfilter { suche?: string; status?: string; wartetAuf?: string; meine?: string; kunde?: string; sortierung?: string; seite?: number; groesse?: number }
+export const auftraegeUrl = (f: Auftragsfilter): string => listenUrl(A, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
+export const getAuftraege = (f: Auftragsfilter, signal?: AbortSignal) => get<Listenseite<AuftragZeile>>(auftraegeUrl(f), signal)
+export const getAuftrag = (nummer: string, signal?: AbortSignal) => get<Auftrag>(`${A}/${encodeURIComponent(nummer)}`, signal)
+export const getAuftragsstamm = (signal?: AbortSignal) => get<{ einheiten: Einheit[] }>('/api/auftrag/stamm', signal)
+export const getAngebotsannahmen = (signal?: AbortSignal) => get<Angebotsannahme[]>('/api/auftrag/angebote', signal)
+export const getAngebotsstandort = (angebot: string, signal?: AbortSignal) => get<Angebotsstandort>(`/api/auftrag/angebote/${encodeURIComponent(angebot)}`, signal)
+export const getBestellnummer = (partner: string, nummer: string, auftrag: string | null, signal?: AbortSignal) =>
+  get<Bestellnummertreffer[]>(`/api/auftrag/bestellnummer?${new URLSearchParams({ partner, nummer, ...(auftrag ? { auftrag } : {}) }).toString()}`, signal)
+export const getTerminlast = (signal?: AbortSignal) => get<Wochenlast[]>('/api/auftrag/terminlast', signal)
+export const createAusAngebot = (angebot: string, doppelgrund: string | null) => anfrage<Auftrag>('POST', A, { angebot, doppelgrund })
+export const createAuftrag = (e: AuftragEingabe) => anfrage<Auftrag>('POST', A, e)
+/** Neuer Auftrag, wie er wäre: Kundendaten, Preise, früheste Termine. */
+export const rechneNeu = (e: Partial<AuftragEingabe>, signal?: AbortSignal) => anfrage<Auftrag>('POST', `${A}/rechnen`, e, signal)
+type Satz = Pick<Auftrag, 'nummer' | 'version'>
+const aktion = (a: Satz, name: string, mehr: object = {}) => anfrage<Auftrag>('POST', `${A}/${a.nummer}/${name}`, { version: a.version, ...mehr })
+export const updateAuftrag = (a: Satz, e: AuftragEingabe) => anfrage<Auftrag>('PUT', `${A}/${a.nummer}`, e)
+export const rechne = (a: Satz, e: AuftragEingabe, signal?: AbortSignal) => anfrage<Auftrag>('POST', `${A}/${a.nummer}/rechnen`, e, signal)
+export const deleteAuftrag = (a: Satz) => anfrage<void>('DELETE', `${A}/${a.nummer}?version=${a.version}`)
+export const sageTermineZu = (a: Satz, zusagen: Terminzusage[]) => anfrage<Auftrag>('POST', `${A}/${a.nummer}/termine`, { zusagen })
+export const gibFrei = (a: Satz) => aktion(a, 'freigeben')
+export const bestaetigeAuftrag = (a: Satz) => aktion(a, 'bestaetigen')
+export const meldeVersand = (a: Satz, weg: Versandweg, empfaenger: string) => aktion(a, 'versendet', { weg, empfaenger })
+export const vorschauUrl = (a: Satz) => `${A}/${a.nummer}/vorschau?stand=${a.version}`
+export const getAuftragAenderungen = (nummer: string, signal?: AbortSignal) => get<Aenderung[]>(`${A}/${encodeURIComponent(nummer)}/aenderungen`, signal)
+export const getAuftragseinstellung = (signal?: AbortSignal) => get<Auftragseinstellung>('/api/auftrag/einstellung', signal)
+export const updateAuftragseinstellung = (e: Auftragseinstellung) => anfrage<Auftragseinstellung>('PUT', '/api/auftrag/einstellung', e)
+export const auftragsbezug = (nummer: string) => ({ modul: 'auftrag', objektart: 'Auftrag', schluessel: nummer })
+
+// ---------- Formular ----------
+
+export interface PositionFormular extends Zuschnittformular {
+  key: number
+  id: string | null
+  art: Auftragsteilart
+  nummer: number | null
+  /** Aus dem Angebot: Ware und Menge stehen fest. */
+  fest: boolean
+  artikel: string
+  index: string
+  bezeichnung: string
+  bezeichnungEn: string
+  zeichnungsnummer: string
+  kundenSachnummer: string
+  bestellposition: string
+  text: string
+  menge: string
+  einheit: string
+  preiseinheit: string
+  /** Preis von Hand; null = der gefundene. */
+  preis: string | null
+  preisgrund: string
+  werkstoff: string
+  oberflaeche: string
+  gewichtKg: string
+  lieferzeitAt: string
+  beistellung: boolean
+  zeugnis: string
+  wunschtermin: string
+  /** Neue Position: Fingerabdruck beim Anlegen, damit jede Eingabe auffällt; sonst leer. */
+  ausgang: string
+}
+export interface AuftragFormular {
+  bestellart: Bestellart
+  bestellnummer: string
+  bestelldatum: string
+  eingang: string
+  besteller: string
+  doppelgrund: string
+  rechnungsanschrift: string
+  lieferanschrift: string
+  ansprechpartner: string
+  ansprechpartnerEMail: string
+  zahlungsbedingung: string
+  lieferbedingung: string
+  /** null = Vorgabetext des Textbausteins. */
+  kopftext: string | null
+  fusstext: string | null
+  positionen: PositionFormular[]
+}
+export const LEERES_FORMULAR: AuftragFormular = {
+  bestellart: 'Schriftlich', bestellnummer: '', bestelldatum: '', eingang: '', besteller: '', doppelgrund: '', rechnungsanschrift: '', lieferanschrift: '', ansprechpartner: '', ansprechpartnerEMail: '', zahlungsbedingung: '', lieferbedingung: '',
+  kopftext: null, fusstext: null, positionen: [],
+}
+
+let naechster = 1
+const MASSE = ['laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'masstoleranzMm'] as const
+const MATERIAL = ['sorte', 'farbe', 'rezyklat', 'kante'] as const
+const OHNE_MASSE: Zuschnittformular = { sorte: '', farbe: '', rezyklat: '', kante: '', laengeMm: '', breiteMm: '', staerkeMm: '', ausgangsdickeMm: '', dickentoleranzMm: '', masstoleranzMm: '' }
+const abdruck = (p: PositionFormular): string => JSON.stringify(p, (feld, wert: unknown) => (['key', 'id', 'nummer', 'ausgang'].includes(feld) ? undefined : typeof wert === 'string' ? wert.trim() : wert))
+const alsNeu = (p: PositionFormular): PositionFormular => ({ ...p, ausgang: abdruck(p) })
+export type NeueArt = 'Artikel' | 'Zuschnitt' | 'Frei' | 'Text'
+
+/** Neue Position hinter `voriger`: Der Wunschtermin gilt meist für die ganze Bestellung, das Material eines Zuschnitts meist auch für den nächsten. */
+export function neuePosition(art: NeueArt, vorige: readonly PositionFormular[] = []): PositionFormular {
+  const wunschtermin = art === 'Text' ? '' : (vorige.findLast((p) => p.wunschtermin)?.wunschtermin ?? '')
+  const platte = art === 'Zuschnitt' ? vorige.findLast((p) => p.art === 'Zuschnitt') : undefined
+  return alsNeu({
+    ausgang: '', ...OHNE_MASSE, key: naechster++, id: null, art, nummer: null, fest: false, artikel: '', index: '', bezeichnung: '', bezeichnungEn: '', zeichnungsnummer: '', kundenSachnummer: '', bestellposition: '', text: '', menge: '', einheit: 'STK',
+    preiseinheit: '', preis: null, preisgrund: '', werkstoff: '', oberflaeche: '', gewichtKg: '', lieferzeitAt: '', beistellung: false, zeugnis: '', wunschtermin,
+    ...(platte ? { werkstoff: platte.werkstoff, sorte: platte.sorte, farbe: platte.farbe, staerkeMm: platte.staerkeMm, oberflaeche: platte.oberflaeche } : {}),
+  })
+}
+/** Positionen, die Ware liefern: Sie haben Menge und Termin. */
+export const liefert = (art: Auftragsteilart): boolean => art !== 'Text' && art !== 'Einmalkosten'
+
+export const formularAus = (a: Auftrag): AuftragFormular => ({
+  bestellart: a.bestellart, bestellnummer: a.bestellnummer ?? '', bestelldatum: a.bestelldatum, eingang: a.eingang, besteller: a.besteller ?? '', doppelgrund: a.doppelgrund ?? '', rechnungsanschrift: a.rechnungsanschrift, lieferanschrift: a.lieferanschrift ?? '',
+  ansprechpartner: a.ansprechpartner ?? '', ansprechpartnerEMail: a.ansprechpartnerEMail ?? '', zahlungsbedingung: a.zahlungsbedingung ?? '', lieferbedingung: a.lieferbedingung ?? '',
+  kopftext: a.kopftextEigen ? (a.kopftext ?? '') : null, fusstext: a.fusstextEigen ? (a.fusstext ?? '') : null,
+  positionen: a.positionen.map((p) => ({
+    ausgang: '', key: naechster++, id: p.id, art: p.art, nummer: p.nummer, fest: p.angebotsposition !== null, ...OHNE_MASSE, ...Object.fromEntries([...MASSE.map((m) => [m, feldwert(p[m])]), ...MATERIAL.map((m) => [m, p[m] ?? ''])]),
+    dickentoleranzMm: ((t) => (t ? toleranzText(t) : ''))(ausFeldern(p.dickentoleranzMm, p.dickentoleranzMinusMm)), artikel: p.artikel ?? '', index: p.index ?? '', bezeichnung: p.bezeichnung, bezeichnungEn: p.bezeichnungEn ?? '',
+    zeichnungsnummer: p.zeichnungsnummer ?? '', kundenSachnummer: p.kundenSachnummer ?? '', bestellposition: p.bestellposition ?? '', text: p.text ?? '', menge: p.art === 'Text' ? '' : feldwert(p.menge), einheit: p.einheit,
+    preiseinheit: p.preiseinheit === undefined ? '' : String(p.preiseinheit), preis: p.vonHand ? preiswert(p.preis) : null, preisgrund: p.preisgrund ?? '', werkstoff: p.werkstoff ?? '', oberflaeche: p.oberflaeche ?? '', gewichtKg: feldwert(p.gewichtKg),
+    lieferzeitAt: feldwert(p.lieferzeitAt), beistellung: p.beistellung, zeugnis: p.zeugnis ?? '', wunschtermin: p.einteilung?.wunschtermin ?? '',
+  })),
+})
+
+const text = (t: string) => t.trim() || null
+/** Neue Position ohne jede Eingabe: Sie steht noch da, wie sie angelegt wurde, und zählt nicht. */
+const unberuehrt = (p: PositionFormular) => p.id === null && abdruck(p) === p.ausgang
+/** Neue Position, der noch eine Pflichtangabe fehlt: Beim Tippen wird sie nicht gerechnet und nicht bemängelt. */
+export const unfertig = (p: PositionFormular): boolean =>
+  p.id === null && p.art !== 'Text' && (!p.menge.trim() || (p.art === 'Artikel' && !p.artikel.trim()) || (p.art === 'Frei' && !p.bezeichnung.trim()) || (p.art === 'Zuschnitt' && ![p.werkstoff, p.laengeMm, p.breiteMm, p.staerkeMm || p.ausgangsdickeMm].every((t) => t.trim())))
+
+/** Eingabe für den Server; hier fällt nur auf, was keine Zahl ist. `plaetze` ordnet die gesendeten Positionen denen des Formulars zu (unberührte neue fehlen, beim Rechnen auch unfertige). */
+export function formularZuEingabe(f: AuftragFormular, version: number, partner: string | null, nurFertige = false): { eingabe: AuftragEingabe; fehler: Feldfehler; plaetze: number[] } {
+  const fehler: Feldfehler = {}
+  const zahl = (wert: string | null, feld: string): number | null => {
+    if (!wert?.trim()) return null
+    const n = parseNumber(wert)
+    if (Number.isNaN(n)) fehler[feld] = zahlmeldung(wert, `„${wert.trim()}“ ist keine Zahl.`)
+    return Number.isNaN(n) ? null : n
+  }
+  const toleranz = (wert: string, feld: string) => {
+    const t = liesToleranz(wert)
+    if (wert.trim() && !t) fehler[feld] = zahlmeldung(wert, TOLERANZ_HINWEIS)
+    return alsFelder(t)
+  }
+  const plaetze = f.positionen.flatMap((p, i) => (unberuehrt(p) || (nurFertige && unfertig(p)) ? [] : [i]))
+  const positionen = plaetze.map((i): PositionEingabe => {
+    const p = f.positionen[i] as PositionFormular
+    const o = `positionen[${i}]`
+    return {
+      id: p.id, art: p.art, artikel: text(p.artikel), index: text(p.index), bezeichnung: text(p.bezeichnung), bezeichnungEn: text(p.bezeichnungEn), zeichnungsnummer: text(p.zeichnungsnummer), kundenSachnummer: text(p.kundenSachnummer),
+      bestellposition: text(p.bestellposition), text: text(p.text), menge: zahl(p.menge, `${o}.menge`), einheit: text(p.einheit), vonHand: p.preis !== null, preis: zahl(p.preis, `${o}.preis`), preiseinheit: p.preiseinheit ? Number(p.preiseinheit) : null,
+      preisgrund: text(p.preisgrund), werkstoff: text(p.werkstoff), oberflaeche: text(p.oberflaeche), gewichtKg: zahl(p.gewichtKg, `${o}.gewichtKg`), sorte: text(p.sorte), farbe: text(p.farbe), rezyklat: text(p.rezyklat), kante: text(p.kante),
+      laengeMm: zahl(p.laengeMm, `${o}.laengeMm`), breiteMm: zahl(p.breiteMm, `${o}.breiteMm`), staerkeMm: zahl(p.staerkeMm, `${o}.staerkeMm`), ausgangsdickeMm: zahl(p.ausgangsdickeMm, `${o}.ausgangsdickeMm`),
+      ...toleranz(p.dickentoleranzMm, `${o}.dickentoleranzMm`), masstoleranzMm: zahl(p.masstoleranzMm, `${o}.masstoleranzMm`), lieferzeitAt: zahl(p.lieferzeitAt, `${o}.lieferzeitAt`), beistellung: p.beistellung, zeugnis: text(p.zeugnis),
+      wunschtermin: text(p.wunschtermin),
+    }
+  })
+  return {
+    eingabe: {
+      version, partner, bestellart: f.bestellart, bestellnummer: text(f.bestellnummer), bestelldatum: text(f.bestelldatum), eingang: text(f.eingang), besteller: f.besteller.trim(), doppelgrund: text(f.doppelgrund), rechnungsanschrift: f.rechnungsanschrift,
+      lieferanschrift: text(f.lieferanschrift), ansprechpartner: text(f.ansprechpartner), ansprechpartnerEMail: text(f.ansprechpartnerEMail), zahlungsbedingung: text(f.zahlungsbedingung), lieferbedingung: text(f.lieferbedingung),
+      kopftext: f.kopftext, fusstext: f.fusstext, positionen,
+    },
+    fehler, plaetze,
+  }
+}
+
+/** Antwort zu einer Position des Formulars: gesicherte über die Id, neue in der Reihenfolge, in der sie geschickt wurden (`gesendet`: ihre Schlüssel). */
+export function gerechnet(antwort: Auftrag, gesendet: readonly number[], positionen: readonly PositionFormular[], p: PositionFormular): Auftragsposition | undefined {
+  if (p.id) return antwort.positionen.find((x) => x.id === p.id)
+  const bekannt = new Set(positionen.flatMap((x) => x.id ?? []))
+  const neu = gesendet.filter((k) => positionen.some((x) => x.key === k && x.id === null))
+  const stelle = neu.indexOf(p.key)
+  return stelle < 0 ? undefined : antwort.positionen.filter((x) => !bekannt.has(x.id))[stelle]
+}
+
+export function fehlertextGesamt(fehler: Feldfehler, positionen: readonly PositionFormular[]): string {
+  const alle = Object.entries(fehler).flatMap(([k, v]) => {
+    const i = /^positionen\[(\d+)\]/.exec(k)?.[1]
+    const p = i === undefined ? undefined : positionen[Number(i)]
+    return v ? [p ? mitPosition(p.nummer ?? (p.bezeichnung.trim() || p.artikel.trim() || 'neu'), v) : v] : []
+  })
+  return alle.length > 3 ? `${alle.slice(0, 3).join(' ')} Und ${alle.length - 3} weitere.` : alle.join(' ')
+}
+
+// ---------- Termine ----------
+
+/** Was jemand von Hand zu einer Zusage eingetragen hat, je Position. */
+export interface Zusage { termin?: string; grund?: string; materialeingang?: string }
+export type Zusagen = Readonly<Record<number, Zusage>>
+
+/** Beistellung ohne Material: Der Termin zählt erst ab dem Eingang, vorher verspricht ihn niemand. */
+const wartetAufMaterial = (p: Auftragsposition): boolean => p.beistellung && p.materialeingang === null
+
+/** Termin, der im Feld der Arbeitsvorbereitung steht. */
+export const terminwert = (p: Auftragsposition, z: Zusage | undefined): string => z?.termin ?? p.einteilung?.bestaetigterTermin ?? p.einteilung?.vorschlag ?? ''
+
+/**
+ * Was die Arbeitsvorbereitung mit einem Klick zusagt: alles Eingetragene und jede Position, die noch keinen Termin hat und die der Vertrieb nicht selbst
+ * zusagt. Ohne Vorschlag und ohne Eingabe bleibt eine Position stehen; sie steht dann in `ohne`.
+ */
+export function zusagenAus(positionen: readonly Auftragsposition[], eingaben: Zusagen, heute = isoDate(new Date())): { zusagen: Terminzusage[]; ohne: number[] } {
+  const zusagen: Terminzusage[] = []
+  const ohne: number[] = []
+  for (const p of positionen) {
+    const t = p.einteilung
+    if (!t) continue
+    const z = eingaben[p.nummer]
+    const vorbei = t.bestaetigterTermin !== null && t.bestaetigterTermin < heute
+    const offen = vorbei || (t.bestaetigterTermin === null && !t.selbst && !wartetAufMaterial(p))
+    if (!z && !offen) continue
+    const termin = z?.termin || (offen || z?.grund ? terminwert(p, z) : '') || null
+    if (!termin && !z?.materialeingang) { ohne.push(p.nummer); continue }
+    zusagen.push({ position: p.nummer, version: t.version, termin, materialeingang: z?.materialeingang || null, grund: z?.grund?.trim() || null })
+  }
+  return { zusagen, ohne }
+}
+
+/** Früher als möglich: Dann gehört ein Grund dazu. */
+export const brauchtGrund = (p: Auftragsposition, z: Zusage | undefined): boolean => Boolean(p.einteilung?.fruehester && z?.termin && z.termin < p.einteilung.fruehester)
+
+/** „5 % unter dem gefundenen Preis 35,22“ */
+export function preisabweichung(p: Auftragsposition): string {
+  if (!p.abweichungProzent || p.fundpreis == null) return ''
+  return `${feldwert(Math.abs(p.abweichungProzent))}\u00A0% ${p.abweichungProzent > 0 ? 'unter' : 'über'} dem gefundenen Preis ${formatNumber(p.fundpreis)}`
+}
+
+/** „4500123 vom 05.12.2026“, „am Telefon, Erika Beispiel, 05.12.2026“ */
+export const bestellungText = (a: Pick<Auftrag, 'bestellart' | 'bestellnummer' | 'bestelldatum' | 'besteller'>): string =>
+  a.bestellart === 'Telefonisch' ? ['am Telefon', a.bestellnummer, a.besteller, formatDate(a.bestelldatum)].filter(Boolean).join(', ') : `${a.bestellnummer ?? '–'} vom ${formatDate(a.bestelldatum)}`

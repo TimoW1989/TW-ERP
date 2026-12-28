@@ -44,7 +44,7 @@ describe('Belegvorlagen', () => {
     expect(feldname('Vorgabe', DRUCKFELDER)).toBe('Vorgabe')
   })
 
-  it('ein ausgegebener Beleg ist die einzige unveränderliche Dokumentart', () => {
-    expect((Object.keys(DOKUMENTART) as (keyof typeof DOKUMENTART)[]).filter(istBeleg)).toEqual(['Angebot'])
+  it('nur ausgegebene Belege sind unveränderlich', () => {
+    expect((Object.keys(DOKUMENTART) as (keyof typeof DOKUMENTART)[]).filter(istBeleg)).toEqual(['Angebot', 'Auftragsbestaetigung'])
   })
 })

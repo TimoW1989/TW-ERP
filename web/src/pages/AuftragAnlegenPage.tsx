@@ -1,0 +1,85 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Card } from '../components/Card'
+import { MessageStrip } from '../components/MessageStrip'
+import { Partnerwahl } from '../components/partner/Partnerwahl'
+import { ApiError, fehlertext } from '../lib/api'
+import { getAngebotsannahmen, type Angebotsannahme } from '../lib/auftrag'
+import { legeAuftragAn } from '../lib/auftragAnlegen'
+import { formatDate } from '../lib/datum'
+import { hrefFor, type Route } from '../lib/router'
+import { sucher } from '../lib/suche'
+
+/** Auftrag anlegen (VA01): aus einem angenommenen Angebot mit einem Klick, oder ohne Angebot für einen Kunden. */
+export function AuftragAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
+  const [annahmen, setAnnahmen] = useState<Angebotsannahme[] | null>(null)
+  const [suche, setSuche] = useState('')
+  const [meldung, setMeldung] = useState<{ titel: string; text: string } | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getAngebotsannahmen(ctrl.signal).then(setAnnahmen, (e: unknown) => { if (!ctrl.signal.aborted) { setAnnahmen([]); setMeldung({ titel: 'Angebote nicht geladen.', text: fehlertext(e) }) } })
+    return () => ctrl.abort()
+  }, [])
+  const zeilen = useMemo(() => {
+    const passt = sucher(suche)
+    return (annahmen ?? []).filter((a) => passt(`${a.nummer} ${a.kunde} ${a.partner ?? ''} ${a.bestellnummer ?? ''}`))
+  }, [annahmen, suche])
+  const lege = async (a: Angebotsannahme) => {
+    if (laeuft) return
+    setLaeuft(true)
+    setMeldung(null)
+    try {
+      const ziel = await legeAuftragAn(a.nummer)
+      if (ziel) { onOpen(ziel); return }
+    } catch (e) { setMeldung({ titel: 'Auftrag nicht angelegt.', text: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) }) }
+    setLaeuft(false)
+  }
+  return (
+    <div className="tw-listpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <h1 className="tw-objhead-title">Auftrag anlegen</h1>
+          <p className="tw-objhead-sub">Aus einem angenommenen Angebot mit Preisen und Bestellung, oder ohne Angebot für einen Kunden</p>
+        </div>
+        <div className="tw-objhead-actions">
+          <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'auftraege' })}>Aufträge</button>
+        </div>
+      </header>
+      <div className="tw-listbody">
+        {meldung ? <MessageStrip tone="negative" title={meldung.titel} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+        <Card title="Ohne Angebot" id="card-vo-ohne">
+          <div className="tw-va-ohne">
+            <Partnerwahl id="vo-kunde" label="Kunde" rolle="Kunde" value="" hint="Wiederholteil, Lagerartikel oder Zuschnitt; das Formular öffnet sich gleich" onChange={(partner) => { if (partner) onOpen({ page: 'auftrag-anlegen', partner }) }} />
+          </div>
+        </Card>
+        <div className="tw-filterbar" role="search">
+          <div className="tw-field">
+            <label htmlFor="vo-angebot" className="tw-label">Angenommene Angebote</label>
+            <div className="tw-control"><input id="vo-angebot" type="search" className="tw-input" autoComplete="off" placeholder="Angebot, Kunde oder Bestellnummer" value={suche} onChange={(e) => setSuche(e.target.value)} /></div>
+          </div>
+          <p className="tw-caption" role="status">{annahmen ? `${zeilen.length} von ${annahmen.length} ohne Auftrag` : ''}</p>
+        </div>
+        <section className="tw-card" aria-labelledby="vo-anlegen-titel">
+          <h2 id="vo-anlegen-titel" className="tw-visually-hidden">Angenommene Angebote ohne Auftrag</h2>
+          <div className="tw-tabelle-region">
+            <table className="tw-table" aria-labelledby="vo-anlegen-titel" aria-busy={annahmen === null}>
+              <thead><tr><th scope="col" className="tw-col-key">Angebot</th><th scope="col">Kunde</th><th scope="col">Bestellnummer</th><th scope="col">Bestellt am</th><th scope="col"><span className="tw-visually-hidden">Aktion</span></th></tr></thead>
+              <tbody>
+                {zeilen.map((a) => (
+                  <tr key={a.nummer}>
+                    <td className="tw-mono"><a className="tw-link" href={hrefFor({ page: 'angebot', nummer: a.nummer, version: a.version })}>{a.nummer}/{a.version}</a></td>
+                    <td className="tw-cell-wrap">{a.kunde}</td>
+                    <td className="tw-cell-wrap">{a.bestellnummer ?? 'am Telefon'}</td>
+                    <td data-tag>{a.bestelldatum ? formatDate(a.bestelldatum) : '–'}</td>
+                    <td className="tw-end"><button type="button" className="tw-btn" disabled={laeuft} aria-label={`Auftrag anlegen zu Angebot ${a.nummer}`} onClick={() => void lege(a)}>Auftrag anlegen</button></td>
+                  </tr>
+                ))}
+                {annahmen && zeilen.length === 0 ? <tr><td colSpan={5} className="tw-muted">{annahmen.length === 0 ? 'Kein angenommenes Angebot ohne Auftrag. Die Bestellung zuerst am Angebot erfassen (VA22), oder oben den Kunden wählen.' : 'Kein Angebot passt zur Suche.'}</td></tr> : null}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      </div>
+    </div>
+  )
+}

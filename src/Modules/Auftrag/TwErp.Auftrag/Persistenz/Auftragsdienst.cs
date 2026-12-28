@@ -219,10 +219,10 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
 
     /// <summary>Übernimmt die Eingabe und rechnet. Bei Fehlern bleibt der Eintrag unbrauchbar und darf nicht gesichert werden.</summary>
     /// <returns>Feldfehler und ob jemand ohne Preisrecht einen Preis geändert hat.</returns>
-    public async Task<(Dictionary<string, string> Fehler, bool PreisOhneRecht)> UebernehmenAsync(AuftragEintrag a, AuftragEingabe e, bool neu, CancellationToken ct)
+    public async Task<(Dictionary<string, string> Fehler, bool PreisOhneRecht)> UebernehmenAsync(AuftragEintrag a, AuftragEingabe e, bool neu, bool nurRechnen, CancellationToken ct)
     {
         var fehler = new Dictionary<string, string>();
-        Bestellung(a, e, fehler);
+        Bestellung(a, e, nurRechnen, fehler);
         var preisgeaendert = await KopfAsync(a, e, neu, fehler, ct);
         preisgeaendert |= await PositionenAsync(a, e.Positionen ?? [], fehler, ct);
         if (fehler.Count == 0)
@@ -246,7 +246,8 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         return t;
     }
 
-    private static void Bestellung(AuftragEintrag a, AuftragEingabe e, Dictionary<string, string> fehler)
+    /// <param name="nurRechnen">Am Telefon steht der Preis fest, bevor Bestellnummer oder Name genannt sind; sie fehlen erst beim Sichern.</param>
+    private static void Bestellung(AuftragEintrag a, AuftragEingabe e, bool nurRechnen, Dictionary<string, string> fehler)
     {
         var heute = Heute();
         var eingang = e.Eingang ?? (a.Eingang == default ? heute : a.Eingang);
@@ -273,11 +274,11 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         {
             fehler["bestellart"] = "Bitte aus der Liste wählen.";
         }
-        if (e.Bestellart == Bestellart.Telefonisch && a.Besteller is null)
+        if (!nurRechnen && e.Bestellart == Bestellart.Telefonisch && a.Besteller is null)
         {
             fehler["besteller"] = "Bei einer Bestellung am Telefon bitte den Namen des Bestellers angeben.";
         }
-        if (e.Bestellart == Bestellart.Schriftlich && a.Bestellschluessel is null)
+        if (!nurRechnen && e.Bestellart == Bestellart.Schriftlich && a.Bestellschluessel is null)
         {
             fehler["bestellnummer"] = "Die Bestellnummer des Kunden fehlt. Ohne Nummer bitte „am Telefon“ wählen.";
         }

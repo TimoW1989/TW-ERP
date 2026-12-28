@@ -292,6 +292,9 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal((211.32m, 250.00m, 38.68m), (D(a, "warenwert"), D(a, "netto"), D(Liste(a, "zuschlaege").Single(), "betrag")));
         Assert.Contains(Liste(p, "preishinweise"), h => h.ToString().Contains($"Auftrag {T(erster, "nummer")}", StringComparison.Ordinal));
 
+        // Beim Rechnen darf die Bestellnummer noch fehlen, beim Anlegen nicht.
+        Assert.Equal("Demokunde 10001", T(await Post(vertrieb, A + "/rechnen", new { partner = "100001" }), "kunde"));
+        await Post(vertrieb, A, new { partner = "100001", positionen = new object[] { Zuschnitt(1) } }, HttpStatusCode.BadRequest);
         var klein = await Post(vertrieb, A + "/rechnen", Neu(9));
         Assert.Null(Position(klein)["preis"]);
         Assert.Contains("Position 10: Der Preis fehlt.", Offen(klein));

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { mitOberflaeche, type Feldfehler, type PositionFormular, type ZeileFormular, type Zuschnittmasse } from '../../lib/angebot'
+import { mitOberflaeche, type Zuschnittangaben, type Feldfehler, type PositionFormular, type ZeileFormular, type Zuschnittmasse } from '../../lib/angebot'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../../lib/auswahlsuche'
 import { findArtikel, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, umrechnen, type Werkstoff } from '../../lib/material'
 import { feldwert, parseNumber } from '../../lib/format'
@@ -14,14 +14,14 @@ type Massfeld = { [K in keyof Zuschnittmasse]: Zuschnittmasse[K] extends number 
 
 /** Material, Maße und Ausführung eines Zuschnitts, in der Reihenfolge, in der sie am Telefon kommen. Was fehlt, sucht die Preisauskunft oder nennt der Hinweis vor dem Ausgeben. */
 export function Zuschnittfelder({ p, name, ort, fehler, werkstoffe, onAendern }: {
-  p: PositionFormular
+  p: Zuschnittangaben
   /** „Position 10“ für die Beschriftung. */
   name: string
   /** Pfad der Position in den Feldfehlern. */
   ort: string
   fehler: Feldfehler
   werkstoffe: readonly Werkstoff[]
-  onAendern: (teil: Partial<PositionFormular>) => void
+  onAendern: (teil: Partial<Zuschnittangaben>) => void
 }) {
   const vorgaben = useToleranzen()
   const [verworfen, setVerworfen] = useState<string | null>(null)

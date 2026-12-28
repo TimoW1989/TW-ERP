@@ -26,6 +26,7 @@
 //   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
+//   #/auftraege[/<nr>] → Aufträge (VA05, VA02), #/auftraege-anzeigen[/<nr>] (VA03), #/auftrag-anlegen[/<kunde>] (VA01), #/auftraege-einstellen (OVA1),
 //   #/angebote-nachfassen → offene Angebote (VA25), #/angebote-einstellen → Freigabegrenzen und Fristen (OVA2),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36), #/belegvorlagen → Briefkopf und Textbausteine (OVT1),
@@ -115,6 +116,11 @@ export type Route =
   | { page: 'angebot-anlegen' }
   | { page: 'angebote-nachfassen' }
   | { page: 'angebote-einstellen' }
+  | { page: 'auftraege'; nurAnzeigen?: boolean }
+  | { page: 'auftrag'; nummer: string; nurAnzeigen?: boolean }
+  /** Mit Kunde beginnt gleich das Formular. */
+  | { page: 'auftrag-anlegen'; partner?: string }
+  | { page: 'auftraege-einstellen' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
   | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'partner-anlegen' }
@@ -188,6 +194,10 @@ const FEST: Record<string, Route> = {
   '/angebot-anlegen': { page: 'angebot-anlegen' },
   '/angebote-nachfassen': { page: 'angebote-nachfassen' },
   '/angebote-einstellen': { page: 'angebote-einstellen' },
+  '/auftraege': { page: 'auftraege' },
+  '/auftraege-anzeigen': { page: 'auftraege', nurAnzeigen: true },
+  '/auftrag-anlegen': { page: 'auftrag-anlegen' },
+  '/auftraege-einstellen': { page: 'auftraege-einstellen' },
   '/partner': { page: 'partnerliste' },
   '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
   '/partner-anlegen': { page: 'partner-anlegen' },
@@ -260,6 +270,11 @@ export const TCODES: Readonly<Record<string, Route>> = {
   VA23: { page: 'angebote', nurAnzeigen: true },
   VA25: { page: 'angebote-nachfassen' },
   OVA2: { page: 'angebote-einstellen' },
+  VA01: { page: 'auftrag-anlegen' },
+  VA02: { page: 'auftraege' },
+  VA03: { page: 'auftraege', nurAnzeigen: true },
+  VA05: { page: 'auftraege' },
+  OVA1: { page: 'auftraege-einstellen' },
   BP01: { page: 'partner-anlegen' },
   BP02: { page: 'partnerliste' },
   BP03: { page: 'partnerliste', nurAnzeigen: true },
@@ -356,6 +371,8 @@ export function parseHash(hash: string): Route {
   if (vd?.[1]) return { page: 'preisliste-druck', nummer: decodeURIComponent(vd[1]), version: Number(vd[2]) }
   const va = /^\/(angebote|angebote-anzeigen)\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: decodeURIComponent(va[2]), ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toLowerCase() === 'angebote-anzeigen' ? { nurAnzeigen: true } : {}) }
+  const vo = /^\/(auftraege|auftraege-anzeigen|auftrag-anlegen)\/([^/]+)$/i.exec(path)
+  if (vo?.[1] && vo[2]) return vo[1].toLowerCase() === 'auftrag-anlegen' ? { page: 'auftrag-anlegen', partner: decodeURIComponent(vo[2]) } : { page: 'auftrag', nummer: decodeURIComponent(vo[2]), ...(vo[1].toLowerCase() === 'auftraege-anzeigen' ? { nurAnzeigen: true } : {}) }
   const bp = /^\/(partner|partner-anzeigen)\/([^/]+)$/i.exec(path)
   if (bp?.[1] && bp[2]) return { page: 'partner', nummer: decodeURIComponent(bp[2]), ...(bp[1].toLowerCase() === 'partner-anzeigen' ? { nurAnzeigen: true } : {}) }
   // Sprungmarken (#…) und leere Adressen sind die Startseite; alles andere sagt, dass es die Seite nicht gibt.
@@ -435,6 +452,10 @@ export function hrefFor(route: Route): string {
     case 'angebot-anlegen': return '#/angebot-anlegen'
     case 'angebote-nachfassen': return '#/angebote-nachfassen'
     case 'angebote-einstellen': return '#/angebote-einstellen'
+    case 'auftraege': return route.nurAnzeigen ? '#/auftraege-anzeigen' : '#/auftraege'
+    case 'auftrag': return `#/${route.nurAnzeigen ? 'auftraege-anzeigen' : 'auftraege'}/${encodeURIComponent(route.nummer)}`
+    case 'auftrag-anlegen': return `#/auftrag-anlegen${route.partner ? `/${encodeURIComponent(route.partner)}` : ''}`
+    case 'auftraege-einstellen': return '#/auftraege-einstellen'
     case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
     case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
     case 'partner-anlegen': return '#/partner-anlegen'
@@ -505,6 +526,8 @@ export function routeForTcode(input: string): Route | null {
   if (vp?.[1]) return { page: 'vereinbarung', nummer: vp[1].toUpperCase() }
   const va = /^(VA22|VA23)\s+([^\s/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(ohnePraefix)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: va[2], ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toUpperCase() === 'VA23' ? { nurAnzeigen: true } : {}) }
+  const vo = /^(VA02|VA03|VA05)\s+([^\s/]+)$/i.exec(ohnePraefix)
+  if (vo?.[1] && vo[2]) return { page: 'auftrag', nummer: vo[2], ...(vo[1].toUpperCase() === 'VA03' ? { nurAnzeigen: true } : {}) }
   const bp = /^(BP02|BP03)\s+(\S+)$/i.exec(ohnePraefix)
   if (bp?.[1] && bp[2]) return { page: 'partner', nummer: bp[2], ...(bp[1].toUpperCase() === 'BP03' ? { nurAnzeigen: true } : {}) }
   return TCODES[ohnePraefix.toUpperCase()] ?? null
@@ -601,6 +624,10 @@ export function berechtigungFuer(route: Route): string | null {
     case 'angebote-einstellen':
     case 'angebot': return 'angebot.angebot.sehen'
     case 'angebot-anlegen': return 'angebot.angebot.anlegen'
+    case 'auftraege':
+    case 'auftraege-einstellen':
+    case 'auftrag': return 'auftrag.auftrag.sehen'
+    case 'auftrag-anlegen': return 'auftrag.auftrag.anlegen'
     case 'partnerliste':
     case 'partner': return 'partner.stamm.sehen'
     case 'partner-anlegen': return 'partner.stamm.anlegen'
@@ -641,6 +668,8 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'preisliste-einlesen') return route.nummer ? 'VK12' : 'VK11'
   if (route.page === 'vereinbarung') return 'VK19'
   if (route.page === 'angebot' || route.page === 'angebote') return route.nurAnzeigen ? 'VA23' : 'VA22'
+  if (route.page === 'auftraege') return route.nurAnzeigen ? 'VA03' : 'VA05'
+  if (route.page === 'auftrag') return route.nurAnzeigen ? 'VA03' : 'VA02'
   if (route.page === 'partner' || route.page === 'partnerliste') return route.nurAnzeigen ? 'BP03' : 'BP02'
   if (route.page === 'anfrage' || route.page === 'anfragen') return route.nurAnzeigen ? 'KA23' : 'KA22'
   if (route.page === 'schema' || route.page === 'schemata') return route.nurAnzeigen ? 'KS03' : 'KS02'

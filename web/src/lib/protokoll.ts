@@ -2,6 +2,7 @@
 import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
 import { ANGEBOTSSTATUS, VERSANDWEG, ZAEHLWEISE } from './angebot'
+import { AUFTRAGSSTATUS } from './auftrag'
 import { formatDate } from './datum'
 import { EINORDNUNG } from './einordnung'
 import { formatNumber, preiswert } from './format'
@@ -336,6 +337,18 @@ export const ANGEBOTSPROTOKOLL: Protokollnamen = {
     Freigabe: { Keine: 'keine', Angefordert: 'angefordert', Erteilt: 'erteilt', Abgelehnt: 'zurückgegeben' },
     Antwort: { Bestellt: 'bestellt', Abgesagt: 'abgesagt' },
     Bestellart: { Schriftlich: 'schriftlich', Telefonisch: 'am Telefon' },
+  },
+}
+
+export const AUFTRAGSPROTOKOLL: Protokollnamen = {
+  felder: {
+    BestaetigterTermin: 'Versandtermin', Eingang: 'Eingang bei uns', Doppelgrund: 'Grund für die zweite Bestellung', Betreuer: 'Bearbeitung', Angebotsversion: 'Version des Angebots', FreigabeVon: 'Freigegeben von',
+    AnsprechpartnerEMail: 'E-Mail des Ansprechpartners', Lieferanschrift: 'Lieferung an', Rechnungsanschrift: 'Rechnung an', ArtikelIndex: 'Index', Materialeingang: 'Material des Kunden da seit',
+  },
+  werte: {
+    Status: { Offen: 'offen', Berechnet: 'berechnet', ...Object.fromEntries(Object.entries(AUFTRAGSSTATUS).map(([k, v]) => [k, v.text])) },
+    Bestellart: { Schriftlich: 'schriftlich', Telefonisch: 'am Telefon' },
+    Art: { Fertigteil: 'Teil nach Zeichnung', Artikel: 'Lagerartikel', Zuschnitt: 'Zuschnitt', Frei: 'freie Position', Einmalkosten: 'Einmalkosten', Text: 'Text' },
   },
 }
 

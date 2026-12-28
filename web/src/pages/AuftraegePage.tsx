@@ -1,0 +1,98 @@
+import { useCallback } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
+import { MessageStrip } from '../components/MessageStrip'
+import { StatusBadge } from '../components/StatusBadge'
+import { AUFTRAGSSTATUS, auftraegeUrl, WARTESTELLE, type Auftragsstatus, type AuftragZeile, type Wartestelle } from '../lib/auftrag'
+import { useDarf } from '../lib/berechtigungen'
+import { formatDate, formatTag, isoDate } from '../lib/datum'
+import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
+import { geldText } from '../lib/preise'
+import { hrefFor, type Route } from '../lib/router'
+
+const STATUS = (Object.keys(AUFTRAGSSTATUS) as Auftragsstatus[]).map((s) => ({ wert: s, text: AUFTRAGSSTATUS[s].text }))
+const STELLEN = (Object.keys(WARTESTELLE) as Wartestelle[]).map((w) => ({ wert: w, text: WARTESTELLE[w] }))
+
+/** Offene Aufträge (VA05), auch der Einstieg für VA02 und VA03. Die Arbeitsvorbereitung beginnt mit dem, was auf sie wartet. */
+export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
+  const darf = useDarf()
+  const nurTermine = darf('auftrag.termin.zusagen') && !darf('auftrag.auftrag.aendern') && !nurAnzeigen
+  const preise = darf('auftrag.preis.sehen')
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '', wartetAuf: nurTermine ? 'Arbeitsvorbereitung' : '', meine: '' }, '-nummer')
+  const { liste, aktuell, fehler } = useListe<Listenseite<AuftragZeile>>(auftraegeUrl({ ...filter, sortierung, seite }), blaettere)
+  const oeffne = useCallback((a: AuftragZeile): Route => ({ page: 'auftrag', nummer: a.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) }), [nurAnzeigen])
+  const zeilen = liste?.zeilen ?? []
+  const heute = isoDate(new Date())
+  return (
+    <div className="tw-listpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <h1 className="tw-objhead-title">Aufträge</h1>
+          <p className="tw-objhead-sub">Laufende Aufträge mit Termin und wer als Nächstes dran ist</p>
+        </div>
+        <div className="tw-objhead-actions">
+          {darf('auftrag.auftrag.anlegen') ? <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'auftrag-anlegen' })}>Auftrag anlegen</button> : null}
+        </div>
+      </header>
+      <div className="tw-listbody">
+        {fehler ? <MessageStrip tone="negative" title="Aufträge nicht geladen.">{fehler}</MessageStrip> : null}
+        <div className="tw-filterbar" role="search">
+          <Suchfeld id="vo-suche" placeholder="Auftrag, Kunde, Bestellnummer, Angebot oder Artikel" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(oeffne(a))} />
+          <div className="tw-field">
+            <label htmlFor="vo-status" className="tw-label">Status</label>
+            <div className="tw-control tw-control-select"><Auswahlliste id="vo-status" leer="Laufende" value={filter.status} onChange={(e) => setze({ status: e.target.value })} eintraege={STATUS} /></div>
+          </div>
+          <div className="tw-field">
+            <label htmlFor="vo-wartet" className="tw-label">Wartet auf</label>
+            <div className="tw-control tw-control-select"><Auswahlliste id="vo-wartet" leer="alle" value={filter.wartetAuf} onChange={(e) => setze({ wartetAuf: e.target.value })} eintraege={STELLEN} /></div>
+          </div>
+          {darf('auftrag.auftrag.aendern') ? <label className="tw-check"><input type="checkbox" checked={filter.meine === 'true'} onChange={(e) => setze({ meine: e.target.checked ? 'true' : '' })} />nur meine</label> : null}
+          <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Aufträge" einzahl="Auftrag" />
+        </div>
+        <section className="tw-card" aria-labelledby="vo-liste-titel">
+          <h2 id="vo-liste-titel" className="tw-visually-hidden">Aufträge</h2>
+          <div className="tw-tabelle-region">
+            <table className="tw-table" aria-labelledby="vo-liste-titel" aria-busy={!aktuell}>
+              <thead>
+                <tr>
+                  <Sortierkopf feld="nummer" className="tw-col-key" sortierung={sortierung} onSortiere={sortiere}>Nummer</Sortierkopf>
+                  <Sortierkopf feld="kunde" sortierung={sortierung} onSortiere={sortiere}>Kunde</Sortierkopf>
+                  <Sortierkopf feld="bestellnummer" sortierung={sortierung} onSortiere={sortiere}>Bestellnummer</Sortierkopf>
+                  <Sortierkopf feld="eingang" sortierung={sortierung} onSortiere={sortiere}>Eingang</Sortierkopf>
+                  <Sortierkopf feld="wunschtermin" sortierung={sortierung} onSortiere={sortiere}>Wunsch</Sortierkopf>
+                  <Sortierkopf feld="termin" sortierung={sortierung} onSortiere={sortiere}>Versand</Sortierkopf>
+                  <th scope="col">Status</th>
+                  <th scope="col">Wartet auf</th>
+                  {preise ? <th scope="col" className="tw-end">Netto</th> : null}
+                  <th scope="col">Bearbeitung</th>
+                  <Sortierkopf feld="geaendertAm" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>Geändert am</Sortierkopf>
+                </tr>
+              </thead>
+              <tbody>
+                {zeilen.map((a) => (
+                  <tr key={a.nummer} className="tw-row-link" onClick={() => onOpen(oeffne(a))}>
+                    <td className="tw-mono"><a className="tw-link" href={hrefFor(oeffne(a))} onClick={(e) => e.stopPropagation()}>{a.nummer}</a></td>
+                    <td className="tw-cell-wrap">{a.kunde}</td>
+                    <td className="tw-cell-wrap">{a.bestellnummer ?? 'am Telefon'}</td>
+                    <td data-tag>{formatDate(a.eingang)}</td>
+                    <td data-tag>{a.wunschtermin ? formatDate(a.wunschtermin) : '–'}</td>
+                    <td data-tag>{a.termin ? `${formatDate(a.termin)}${a.termin < heute && (a.status === 'Erfasst' || a.status === 'Bestaetigt') ? ' (vorbei)' : ''}` : '–'}{a.offen > 0 && a.termin ? <span className="tw-caption tw-vo-wer">{`${a.offen} offen`}</span> : null}</td>
+                    <td className="tw-nowrap"><StatusBadge tone={AUFTRAGSSTATUS[a.status].tone}>{AUFTRAGSSTATUS[a.status].text}</StatusBadge></td>
+                    <td>{a.wartetAuf ? WARTESTELLE[a.wartetAuf] : '–'}</td>
+                    {preise ? <td className="tw-end tw-nowrap">{a.netto == null ? '–' : geldText(a.netto, a.waehrung)}</td> : null}
+                    <td className="tw-cell-wrap">{a.betreuer ?? '–'}</td>
+                    <td className="tw-end" data-geaendert>{formatTag(a.geaendertAm)}</td>
+                  </tr>
+                ))}
+                {liste && zeilen.length === 0 ? (
+                  <KeineTreffer spalten={preise ? 11 : 10} leer={liste.gesamt === 0} leerText="Noch kein Auftrag. „Auftrag anlegen“ beginnt mit einem angenommenen Angebot oder mit dem Kunden." text="Kein Auftrag passt zu Suche und Filter." onZuruecksetzen={() => { zuruecksetzen(); setze({ wartetAuf: '' }) }} />
+                ) : null}
+              </tbody>
+            </table>
+          </div>
+          <Seitenwahl liste={liste} onSeite={blaettere} />
+        </section>
+      </div>
+    </div>
+  )
+}

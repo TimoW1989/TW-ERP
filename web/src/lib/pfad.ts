@@ -6,7 +6,7 @@ import { TCODES, tcodeFuer, type Route } from './router'
 export interface Pfadteil { text: string; tcode?: string; ziel?: Route }
 
 /** Ohne Änderungsrecht zeigt die Seite nur an: dann steht der Anzeige-Code im Pfad (MM03 statt MM02). */
-const ANZEIGE: Readonly<Record<string, { code: string; recht: string }>> = {
+const ANZEIGE: Readonly<Record<string, { code: string; recht: string; /** Auch wer nur das darf, ändert dort etwas. */ oder?: string }>> = {
   KA02: { code: 'KA03', recht: 'kalkulation.kalkulation.aendern' },
   KA22: { code: 'KA23', recht: 'kalkulation.anfrage.aendern' },
   KS02: { code: 'KS03', recht: 'kalkulation.schema.aendern' },
@@ -14,6 +14,7 @@ const ANZEIGE: Readonly<Record<string, { code: string; recht: string }>> = {
   MSC2: { code: 'MSC3', recht: 'material.charge.aendern' },
   VK12: { code: 'VK13', recht: 'preise.liste.aendern' },
   VA22: { code: 'VA23', recht: 'angebot.angebot.aendern' },
+  VA02: { code: 'VA03', recht: 'auftrag.auftrag.aendern', oder: 'auftrag.termin.zusagen' },
   BP02: { code: 'BP03', recht: 'partner.stamm.aendern' },
   CF02: { code: 'CF03', recht: 'ressourcen.betriebsmittel.aendern' },
 }
@@ -25,7 +26,7 @@ const NUR_AENDERN: Readonly<Record<string, string>> = { CR02: 'ressourcen.arbeit
 export function seitencode(route: Route, darf: (recht: string) => boolean): string | null {
   const code = tcodeFuer(route)
   const anzeige = code ? ANZEIGE[code] : undefined
-  return anzeige && !darf(anzeige.recht) ? anzeige.code : code
+  return anzeige && !darf(anzeige.recht) && !(anzeige.oder && darf(anzeige.oder)) ? anzeige.code : code
 }
 
 /** Letzter Teil für ein Objekt: seine Nummer, bei Seiten mit technischer Id der gemeldete Name. */
@@ -39,6 +40,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'preisliste-druck':
     case 'preisliste': return `${route.nummer}${route.version ? `/${route.version}` : ''}`
     case 'arbeitsplatz':
+    case 'auftrag':
     case 'artikel':
     case 'vorartikel-freigeben':
     case 'werkstoff':

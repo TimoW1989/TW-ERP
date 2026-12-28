@@ -14,10 +14,10 @@ export const partnerbezug = (nummer: string): Objektbezug => ({ modul: 'partner'
 /** Alle Versionen einer Preisliste teilen sich die Dokumente. */
 export const preislistenbezug = (nummer: string): Objektbezug => ({ modul: 'preise', objektart: 'Preisliste', schluessel: nummer })
 
-export type Dokumentart = 'Zeichnung' | 'Step' | 'Zeugnis' | 'EMail' | 'Sonstiges' | 'Angebot'
-export const DOKUMENTART: Readonly<Record<Dokumentart, string>> = { Zeichnung: 'Zeichnung', Step: 'STEP', Zeugnis: 'Zeugnis', EMail: 'E-Mail', Sonstiges: 'Sonstiges', Angebot: 'Angebot' }
+export type Dokumentart = 'Zeichnung' | 'Step' | 'Zeugnis' | 'EMail' | 'Sonstiges' | 'Angebot' | 'Bestellung' | 'Auftragsbestaetigung'
+export const DOKUMENTART: Readonly<Record<Dokumentart, string>> = { Zeichnung: 'Zeichnung', Step: 'STEP', Zeugnis: 'Zeugnis', EMail: 'E-Mail', Sonstiges: 'Sonstiges', Angebot: 'Angebot', Bestellung: 'Bestellung', Auftragsbestaetigung: 'Auftragsbestätigung' }
 /** Ausgegebene Belege legt nur das System ab; danach ändert, ersetzt oder entfernt sie niemand mehr. */
-export const istBeleg = (art: Dokumentart) => art === 'Angebot'
+export const istBeleg = (art: Dokumentart) => art === 'Angebot' || art === 'Auftragsbestaetigung'
 
 export interface Dokumentversion {
   nummer: number
@@ -64,14 +64,14 @@ export const alsBase64 = (teil: Blob) => new Promise<string>((fertig, fehler) =>
 })
 
 /** Anfrage zum Ablegen: Angaben zuerst, dann der Inhalt in Blöcken – so prüft der Server Rechte und Typ, bevor er alles empfängt. */
-export async function ablageinhalt(o: Objektbezug, datei: File, zusatz: { dokument?: string; stand?: number; grund?: string } = {}): Promise<Blob> {
+export async function ablageinhalt(o: Objektbezug, datei: File, zusatz: { dokument?: string; stand?: number; grund?: string; art?: Dokumentart } = {}): Promise<Blob> {
   const teile: string[] = [JSON.stringify({ ...o, dateiname: datei.name, ...zusatz }).slice(0, -1), ',"bloecke":[']
   for (let i = 0; i < datei.size; i += BLOCK) teile.push(`${i ? ',' : ''}"${await alsBase64(datei.slice(i, i + BLOCK))}"`)
   return new Blob([...teile, ']}'], { type: 'application/json' })
 }
 
-export const lege = async (o: Objektbezug, datei: File, ziel: Dokument | null = null, grund: string | null = null) =>
-  anfrage<Ablageantwort>('POST', `${DMS}/dokumente`, await ablageinhalt(o, datei, { ...(ziel ? { dokument: ziel.id, stand: ziel.stand } : {}), ...(grund ? { grund } : {}) }))
+export const lege = async (o: Objektbezug, datei: File, ziel: Dokument | null = null, grund: string | null = null, art: Dokumentart | null = null) =>
+  anfrage<Ablageantwort>('POST', `${DMS}/dokumente`, await ablageinhalt(o, datei, { ...(ziel ? { dokument: ziel.id, stand: ziel.stand } : {}), ...(grund ? { grund } : {}), ...(art && !ziel ? { art } : {}) }))
 
 /** Was sich vor dem Übertragen sagen lässt; geprüft wird am Server. */
 export function vorpruefung(datei: Pick<File, 'name' | 'size'>, stamm: Dokumentstamm | null): string | null {
@@ -119,9 +119,11 @@ export function bilanzText(b: Ablagebilanz): { tone: 'positive' | 'information' 
  * Dateien nacheinander ablegen. Verlangt der Server eine Begründung (freigegebener Index), fragt `frageGrund` einmal für alle;
  * null = abgebrochen. Ein Fehler hält die übrigen Dateien nicht auf.
  */
-export async function legeAlle(o: Objektbezug, dateien: readonly File[], { ziel = null, stamm = null, frageGrund, onFortschritt }: {
+export async function legeAlle(o: Objektbezug, dateien: readonly File[], { ziel = null, stamm = null, art = null, frageGrund, onFortschritt }: {
   ziel?: Dokument | null
   stamm?: Dokumentstamm | null
+  /** Dokumentart der neuen Dateien; ohne Angabe schließt der Server aus dem Dateinamen. */
+  art?: Dokumentart | null
   frageGrund?: (text: string) => Promise<string | null>
   onFortschritt?: (nr: number, name: string) => void
 } = {}): Promise<Ablagebilanz> {
@@ -134,12 +136,12 @@ export async function legeAlle(o: Objektbezug, dateien: readonly File[], { ziel 
     try {
       let r: Ablageantwort
       try {
-        r = await lege(o, datei, ziel, grund)
+        r = await lege(o, datei, ziel, grund, art)
       } catch (e) {
         if (!(e instanceof ApiError) || !e.fields.grund || grund || !frageGrund) throw e
         grund = await frageGrund(e.fields.grund)
         if (grund === null) { bilanz.fehler.push(`${datei.name}: abgebrochen.`); continue }
-        r = await lege(o, datei, ziel, grund)
+        r = await lege(o, datei, ziel, grund, art)
       }
       if (r.befund === 'Vorhanden') bilanz.vorhanden.push(r.dateiname)
       else if (r.befund === 'NeueVersion') bilanz.versionen.push(`${r.dateiname} ist jetzt Version ${r.version}`)

@@ -35,7 +35,7 @@ const frageGrund = (text: string) => frageText({ titel: 'Freigegebene Zeichnung 
  * Karte „Dokumente“ für jedes Objekt, an dem Dokumente hängen können: ansehen, ablegen (ziehen, wählen, einfügen), neue Version, Art,
  * entfernen. Gesichert wird sofort, unabhängig vom Formular der Seite. Was geht, sagt der Server zum Objekt; ohne Recht fehlt die Karte.
  */
-export function Dokumentekarte({ objekt, titel = 'Dokumente', id = 'card-dokumente', actions, nurLesen = false, stand = '', onAnzahl }: {
+export function Dokumentekarte({ objekt, titel = 'Dokumente', id = 'card-dokumente', actions, nurLesen = false, stand = '', art = null, onAnzahl }: {
   objekt: Objektbezug
   titel?: string
   /** Eigene Id, wenn zwei Karten auf einer Seite stehen. */
@@ -44,6 +44,8 @@ export function Dokumentekarte({ objekt, titel = 'Dokumente', id = 'card-dokumen
   nurLesen?: boolean
   /** Zustand des Objekts, der die Rechte ändert (z. B. Status des Index): neuer Wert lädt neu. */
   stand?: string
+  /** Dokumentart neuer Dateien, wenn sie hier feststeht (z. B. Bestellung am Auftrag). */
+  art?: Dokumentart | null
   /** Zahl der Dokumente nach jedem Laden, z. B. für einen Sprung im Seitenkopf (muss stabil sein). */
   onAnzahl?: (anzahl: number) => void
 }) {
@@ -51,12 +53,12 @@ export function Dokumentekarte({ objekt, titel = 'Dokumente', id = 'card-dokumen
   if (!useDarf()('dms.dokument.sehen')) return null
   return (
     <Card title={titel} id={id} actions={actions} className="tw-dok-karte">
-      <Inhalt key={`${modul}|${objektart}|${schluessel}`} objekt={objekt} nurLesen={nurLesen} stand={stand} onAnzahl={onAnzahl} />
+      <Inhalt key={`${modul}|${objektart}|${schluessel}`} objekt={objekt} nurLesen={nurLesen} stand={stand} art={art} onAnzahl={onAnzahl} />
     </Card>
   )
 }
 
-function Inhalt({ objekt: { modul, objektart, schluessel }, nurLesen, stand, onAnzahl }: { objekt: Objektbezug; nurLesen: boolean; stand: string; onAnzahl?: (anzahl: number) => void }) {
+function Inhalt({ objekt: { modul, objektart, schluessel }, nurLesen, stand, art: neueArt, onAnzahl }: { objekt: Objektbezug; nurLesen: boolean; stand: string; art: Dokumentart | null; onAnzahl?: (anzahl: number) => void }) {
   const [liste, setListe] = useState<Dokumentliste | null>(null)
   const [stamm, setStamm] = useState<Dokumentstamm | null>(null)
   const [entfernte, setEntfernte] = useState(false)
@@ -107,7 +109,7 @@ function Inhalt({ objekt: { modul, objektart, schluessel }, nurLesen, stand, onA
     // Eingefügt wird von überall auf der Seite: das Ergebnis soll zu sehen sein.
     document.getElementById('card-dokumente')?.scrollIntoView?.({ block: 'nearest' })
     return bilanzText(await legeAlle({ modul, objektart, schluessel }, ziel ? dateien.slice(0, 1) : dateien, {
-      ziel, stamm, frageGrund, onFortschritt: (nr, name) => setLaeuft(dateien.length > 1 && !ziel ? `${nr} von ${dateien.length}: ${name} …` : `${name} wird abgelegt …`),
+      ziel, stamm, art: neueArt, frageGrund, onFortschritt: (nr, name) => setLaeuft(dateien.length > 1 && !ziel ? `${nr} von ${dateien.length}: ${name} …` : `${name} wird abgelegt …`),
     }))
   })
   const aendereArt = (d: Dokument, art: Dokumentart) => void ausfuehren(async () => {

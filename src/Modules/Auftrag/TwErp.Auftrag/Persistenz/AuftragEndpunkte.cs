@@ -75,7 +75,7 @@ internal static class AuftragEndpunkte
     // ---- Anlegen ----
 
     /// <summary>Baut den neuen Auftrag aus Angebot oder Eingabe, ohne zu sichern.</summary>
-    private static async Task<(AuftragEintrag? Auftrag, Vorhabenbefund? Befund, IResult? Problem)> NeuAsync(AuftragEingabe e, AuftragDbContext db, Auftragsdienst dienst, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<(AuftragEintrag? Auftrag, Vorhabenbefund? Befund, IResult? Problem)> NeuAsync(AuftragEingabe e, bool nurRechnen, AuftragDbContext db, Auftragsdienst dienst, IServiceProvider dienste, CancellationToken ct)
     {
         const string Geht = "lässt sich nicht anlegen";
         Angebotsauskunft? q = null;
@@ -123,7 +123,7 @@ internal static class AuftragEndpunkte
         }
         var a = await dienst.NeuAsync(heute, heute, ct);
         Auftragsdienst.Kundendaten(a, kunde);
-        return (a, befund, Eingabefehler(await dienst.UebernehmenAsync(a, e, neu: true, ct), dienste));
+        return (a, befund, Eingabefehler(await dienst.UebernehmenAsync(a, e, neu: true, nurRechnen, ct), dienste));
     }
 
     private static IResult SchonDa(string angebot, string auftrag) => Results.Problem(title: "Zu diesem Angebot gibt es schon einen Auftrag", detail: $"Angebot {angebot} ist als Auftrag {auftrag} erfasst.",
@@ -131,7 +131,7 @@ internal static class AuftragEndpunkte
 
     private static async Task<IResult> Anlegen(AuftragEingabe e, AuftragDbContext db, INummernkreise nummern, Auftragsdienst dienst, Auftragspruefung pruefung, IServiceProvider dienste, CancellationToken ct)
     {
-        var (a, befund, problem) = await NeuAsync(e, db, dienst, dienste, ct);
+        var (a, befund, problem) = await NeuAsync(e, false, db, dienst, dienste, ct);
         if (problem is not null)
         {
             return problem;
@@ -162,7 +162,7 @@ internal static class AuftragEndpunkte
     /// <summary>Dieselbe Rechnung wie beim Anlegen, ohne zu sichern.</summary>
     private static async Task<IResult> NeuRechnen(AuftragEingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, IServiceProvider dienste, CancellationToken ct)
     {
-        var (a, _, problem) = await NeuAsync(e, db, dienst, dienste, ct);
+        var (a, _, problem) = await NeuAsync(e, true, db, dienst, dienste, ct);
         return problem ?? Results.Ok(await pruefung.AusgabeAsync(a!, ct));
     }
 
@@ -199,14 +199,14 @@ internal static class AuftragEndpunkte
     private static async Task<IResult> Aendern(string nummer, AuftragEingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, false, ct);
-        return Unveraenderlich(a, nummer, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, neu: false, ct), dienste) ?? await DoppelteBestellnummerAsync(a!, dienst, ct)
+        return Unveraenderlich(a, nummer, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, neu: false, nurRechnen: false, ct), dienste) ?? await DoppelteBestellnummerAsync(a!, dienst, ct)
             ?? await FertigAsync(db, a!, e.Version, pruefung, ct);
     }
 
     private static async Task<IResult> Rechnen(string nummer, AuftragEingabe e, Auftragsdienst dienst, Auftragspruefung pruefung, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, true, ct);
-        return Unveraenderlich(a, nummer, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, neu: false, ct), dienste) ?? Results.Ok(await pruefung.AusgabeAsync(a!, ct));
+        return Unveraenderlich(a, nummer, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, neu: false, nurRechnen: true, ct), dienste) ?? Results.Ok(await pruefung.AusgabeAsync(a!, ct));
     }
 
     private static async Task<IResult> FertigAsync(AuftragDbContext db, AuftragEintrag a, int gelesen, Auftragspruefung pruefung, CancellationToken ct)
