@@ -177,6 +177,32 @@ public sealed partial class AuftragDatenbankTests
         await Beantragen(ohne, a, HttpStatusCode.Forbidden, new { id = Id(a), vonHand = true, preis = 80.00m });
     }
 
+    /// <summary>
+    /// Je 60 Stück von 75,56 auf 71,80: (75,56 − 71,80) ÷ 75,56 = 4,98 %, also frei, und 60 × 3,76 = 225,60 € weniger. Zwei Positionen ergeben 451,20 €. Die dritte in einer zweiten Änderung bringt 676,80 € und damit mehr als 500 €.
+    /// Die Freigabe gilt für genau diesen Stand: Ein Stück mehr, und sie ist verfallen.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Summe_aller_Abweichungen_zaehlt_ueber_mehrere_Aenderungen()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var a = await Bestaetigen(vertrieb, await Telefon(vertrieb, HttpStatusCode.Created, Zuschnitt(60), Zuschnitt(60), Zuschnitt(60)));
+        object Neu(int position) => new { id = Id(a, position), vonHand = true, preis = 71.80m };
+        a = await Beantragen(vertrieb, a, Neu(10), Neu(20));
+        Assert.Empty(Liste(a["aenderung"]!, "freigabegruende"));
+        a = await Aenderungsschritt(vertrieb, a, "bestaetigen");
+        a = await Beantragen(vertrieb, a, Neu(30));
+        Assert.Contains("676,80", Liste(a["aenderung"]!, "freigabegruende").Single().ToString(), StringComparison.Ordinal);
+        await Aenderungsschritt(vertrieb, a, "bestaetigen", HttpStatusCode.BadRequest);
+        a = await Aenderungsschritt(admin, a, "freigeben");
+        a = await Beantragen(vertrieb, a, new { id = Id(a, 30), menge = 61, vonHand = true, preis = 71.80m });
+        Assert.True(a["aenderung"]!["freigabepflichtig"]!.GetValue<bool>());
+        a = await Beantragen(vertrieb, a, Neu(30));
+        a = await Aenderungsschritt(admin, a, "freigeben");
+        a = await Aenderungsschritt(vertrieb, a, "bestaetigen");
+        Assert.Equal(3 * 60 * 71.80m, D(a, "netto"));
+    }
+
     // ---- Storno ----
 
     /// <summary>

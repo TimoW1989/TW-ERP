@@ -177,36 +177,38 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
 
   return (
     <Card title="Änderung" id="card-vo-aenderung">
-      <div className="tw-tabelle-region tw-va-region">
-        <table className="tw-table tw-vo-zeilen" data-ohne-preise={preise ? undefined : true} aria-labelledby="card-vo-aenderung" aria-busy={rechnet || undefined}>
-          <thead>
-            <tr>
-              <th scope="col" className="tw-end tw-vo-nr">Pos.</th><th scope="col">Bezeichnung</th><th scope="col" className="tw-end tw-vo-menge">Menge</th><th scope="col" className="tw-vo-einheit">Einheit</th>
-              {preise ? <><th scope="col" className="tw-end tw-vo-preis">Preis {a.waehrung}</th><th scope="col" className="tw-end tw-vo-je">je</th></> : null}
-              <th scope="col" className="tw-vo-datum">Wunschtermin</th><th scope="col" className="tw-vo-stornospalte"><span className="tw-visually-hidden">Aktionen</span></th>
-            </tr>
-          </thead>
-          {form.zeilen.map((z) => { const p = a.positionen.find((x) => x.id === z.id); return p ? zeile(z, p) : null })}
-        </table>
-      </div>
-      {form.zeilen.length > 1 && form.zeilen.some((z) => !z.storno) ? <p><Menueknopf text="Alles stornieren" eintraege={GRUENDE} onWahl={(g) => setForm((f) => ({ ...f, zeilen: f.zeilen.map((z) => ({ ...z, storno: g as Stornogrund })), neue: [] }))} /></p> : null}
-      <h3 id="vo-neue-titel" className="tw-label">Position dazu</h3>
-      <Auftragspositionen titelId="vo-neue-titel" leertext={null} positionen={form.neue} stand={{ ...a, status: 'Erfasst', abweichungen: [], positionen: antwort?.positionen.filter((x) => x.neu).map((x) => x.position) ?? [] }} gesendet={vorschau?.gesendet ?? []} einheiten={einheiten} fehler={fehler} nurLesen={false} preise={preise} preisAendern={preisAendern}
-        rechnet={rechnet} zusagen={{}} onAendern={(f) => { setForm((alt) => ({ ...alt, neue: f(alt.neue) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }} />
-      <div className="tw-form-grid tw-vo-anlass">
-        <Field id="vo-ae-wer" label="Wer will die Änderung?"><Auswahlliste id="vo-ae-wer" value={form.ausloeser} eintraege={AUSLOESER} onChange={(e) => setForm((f) => ({ ...f, ausloeser: e.target.value as 'Kunde' | 'Wir' }))} /></Field>
-        <Field id="vo-ae-grund" label="Vermerk (nur intern)" error={fehler.grund}><input id="vo-ae-grund" className="tw-input" maxLength={200} autoComplete="off" value={form.grund} onChange={(e) => setForm((f) => ({ ...f, grund: e.target.value }))} {...fieldAria('vo-ae-grund', fehler.grund)} /></Field>
-      </div>
-      <div aria-live="polite" aria-busy={rechnet || undefined}>
-        {!leer && vorschau?.fehler ? <p className="tw-msg tw-msg-error" role="status">{vorschau.fehler}</p> : null}
-        {fehler.positionen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.positionen}</p> : null}
-        {antwort && antwort.vergleich.length > 0 ? <Aenderungsvergleich titel="Was sich ändert" zeilen={antwort.vergleich} waehrung={a.waehrung} einheit={einheitText} /> : null}
-        {antwort ? <Aenderungspunkte x={antwort} preise={preise} /> : null}
-      </div>
-      <div className="tw-vo-knoepfe">
-        <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || leer} onClick={() => void lege(fertig)}>{fertig ? 'Änderung bestätigen' : 'Änderung vorlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button>
-        {fertig ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void lege(false)}>Nur sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
-        <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void brichAb()}>Abbrechen <span className="tw-btn-key" aria-hidden="true">Esc</span></button>
+      <div className="tw-vo-inhalt">
+        <div className="tw-tabelle-region tw-va-region">
+          <table className="tw-table tw-vo-zeilen" data-ohne-preise={preise ? undefined : true} aria-labelledby="card-vo-aenderung" aria-busy={rechnet || undefined}>
+            <thead>
+              <tr>
+                <th scope="col" className="tw-end tw-vo-nr">Pos.</th><th scope="col">Bezeichnung</th><th scope="col" className="tw-end tw-vo-menge">Menge</th><th scope="col" className="tw-vo-einheit">Einheit</th>
+                {preise ? <><th scope="col" className="tw-end tw-vo-preis">Preis {a.waehrung}</th><th scope="col" className="tw-end tw-vo-je">je</th></> : null}
+                <th scope="col" className="tw-vo-datum">Wunschtermin</th><th scope="col" className="tw-vo-stornospalte"><span className="tw-visually-hidden">Aktionen</span></th>
+              </tr>
+            </thead>
+            {form.zeilen.map((z) => { const p = a.positionen.find((x) => x.id === z.id); return p ? zeile(z, p) : null })}
+          </table>
+        </div>
+        {form.zeilen.length > 1 && form.zeilen.some((z) => !z.storno) ? <p><Menueknopf text="Alles stornieren" eintraege={GRUENDE} onWahl={(g) => setForm((f) => ({ ...f, zeilen: f.zeilen.map((z) => ({ ...z, storno: g as Stornogrund })), neue: [] }))} /></p> : null}
+        <h3 id="vo-neue-titel" className="tw-label">Position dazu</h3>
+        <Auftragspositionen titelId="vo-neue-titel" leertext={null} positionen={form.neue} stand={{ ...a, status: 'Erfasst', abweichungen: [], positionen: antwort?.positionen.filter((x) => x.neu).map((x) => x.position) ?? [] }} gesendet={vorschau?.gesendet ?? []} einheiten={einheiten} fehler={fehler} nurLesen={false} preise={preise} preisAendern={preisAendern}
+          rechnet={rechnet} zusagen={{}} onAendern={(f) => { setForm((alt) => ({ ...alt, neue: f(alt.neue) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }} />
+        <div className="tw-form-grid tw-vo-anlass">
+          <Field id="vo-ae-wer" label="Wer will die Änderung?"><Auswahlliste id="vo-ae-wer" value={form.ausloeser} eintraege={AUSLOESER} onChange={(e) => setForm((f) => ({ ...f, ausloeser: e.target.value as 'Kunde' | 'Wir' }))} /></Field>
+          <Field id="vo-ae-grund" label="Vermerk (nur intern)" error={fehler.grund}><input id="vo-ae-grund" className="tw-input" maxLength={200} autoComplete="off" value={form.grund} onChange={(e) => setForm((f) => ({ ...f, grund: e.target.value }))} {...fieldAria('vo-ae-grund', fehler.grund)} /></Field>
+        </div>
+        <div aria-live="polite" aria-busy={rechnet || undefined}>
+          {!leer && vorschau?.fehler ? <p className="tw-msg tw-msg-error" role="status">{vorschau.fehler}</p> : null}
+          {fehler.positionen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.positionen}</p> : null}
+          {antwort && antwort.vergleich.length > 0 ? <Aenderungsvergleich titel="Was sich ändert" zeilen={antwort.vergleich} waehrung={a.waehrung} einheit={einheitText} /> : null}
+          {antwort ? <Aenderungspunkte x={antwort} preise={preise} /> : null}
+        </div>
+        <div className="tw-vo-knoepfe">
+          <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || leer} onClick={() => void lege(fertig)}>{fertig ? 'Änderung bestätigen' : 'Änderung vorlegen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button>
+          {fertig ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void lege(false)}>Nur sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+          <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void brichAb()}>Abbrechen <span className="tw-btn-key" aria-hidden="true">Esc</span></button>
+        </div>
       </div>
     </Card>
   )

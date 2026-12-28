@@ -558,12 +558,11 @@ internal sealed partial class Auftragsdienst
     }
 
     public static IReadOnlyList<Aenderungspreis> Preisstaende(AuftragEintrag alt, AuftragEintrag neu, Antragswerte werte) =>
-        [.. werte.Positionen.Select(w => (Neu: neu.Positionen.First(p => p.Id == w.Position.Id), Alt: alt.Positionen.FirstOrDefault(p => p.Id == w.Position.Id)))
-            .Where(x => x.Neu is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text, Status: not Positionsstatus.Storniert })
-            .Select(x => new Aenderungspreis(x.Neu.Nummer, x.Neu.Preis!.Value, x.Neu.Preiseinheit, x.Neu.Wert!.Value, x.Neu.Fundpreis,
-                x.Alt is null ? null : JeStueckVereinbart(x.Alt),
-                x.Alt is null || AndereWare(x.Alt, x.Neu),
-                x.Alt is null || x.Alt.Preis * x.Neu.Preiseinheit != x.Neu.Preis * x.Alt.Preiseinheit))];
+        [.. from fall in neu.Preisfaelle
+            join p in neu.Positionen on fall.Position equals p.Nummer
+            where werte.Positionen.Any(w => w.Position.Id == p.Id)
+            let bisher = alt.Positionen.FirstOrDefault(x => x.Id == p.Id)
+            select new Aenderungspreis(fall, bisher is null ? null : JeStueckVereinbart(bisher), bisher is null || AndereWare(bisher, p), bisher is null || bisher.Preis * p.Preiseinheit != p.Preis * bisher.Preiseinheit)];
 
     /// <summary>Alle Preise des Auftrags für die Summe der Abweichungen. Was frühere Änderungen an Menge oder Teil geändert haben, steht im Vergleich ihrer Bestätigung.</summary>
     public static IReadOnlyList<Auftragspreisstand> Preisbestand(AuftragEintrag a, AuftragEintrag alt)

@@ -1596,7 +1596,8 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-unterschied { width: 116px; }
 .tw-vo-abweichung { margin-top: var(--space-3); }
 .tw-vo-knoepfe { display: flex; flex-wrap: wrap; gap: var(--space-2); }
-.tw-card-body > .tw-vo-knoepfe:last-child { margin-top: var(--space-3); }
+.tw-vo-inhalt { display: flex; flex-direction: column; gap: var(--space-3); }
+.tw-vo-inhalt p { margin: 0; }
 .tw-vo-offen > li > .tw-caption { display: block; }
 .tw-vo-offen .tw-link { text-align: left; }
 .tw-vo-suche { flex: 0 1 360px; }
@@ -1608,9 +1609,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-vergleich tbody th { font-weight: 400; text-align: left; }
 .tw-vo-stornospalte { width: 184px; }
 .tw-vo-preisfrage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); padding-bottom: var(--space-1); white-space: normal; }
-.tw-vo-anlass { margin: var(--space-3) 0; }
 .tw-vo-hinweise { margin: var(--space-2) 0; }
-.tw-vo-stand { margin: var(--space-3) 0; }
 .tw-vo-stand > .tw-btn { align-self: flex-start; }
 .tw-vo-liefermengen { max-width: 640px; }
 .tw-vo-liefermengen th[scope="row"] { font-weight: 400; text-align: left; }

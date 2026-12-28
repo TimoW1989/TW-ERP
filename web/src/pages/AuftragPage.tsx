@@ -380,6 +380,7 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
   const pdf = a && preise ? pdfUrl(a) : undefined
   const getippt = Object.keys(zusagen).length > 0
   const zusageBetont = zusagt && zusage.zusagen.length > 0 && !entscheidet
+  const lieferkarte = a && (liefert || a.lieferungen.length > 0) ? <Lieferkarte key={`${a.version}-${liefert}`} a={a} melden={meldetLieferung} offen={liefert} onSchliessen={() => setLiefert(false)} onFertig={fertig} onMelde={melde} /> : null
   const titel = neu ? `Neuer Auftrag${a ? ` · ${a.kunde}` : ''}` : a ? `Auftrag ${a.nummer} · ${a.kunde}` : `Auftrag ${nummer}`
 
   return (
@@ -433,7 +434,7 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
             {a.positionen.filter((p) => p.halt).map((p) => <MessageStrip key={p.id} tone="warning" title={`Position ${p.nummer} steht auf Halt.`} actions={haelt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(false, p.nummer)}>{`Halt für Position ${p.nummer} aufheben`}</button> : undefined}>{p.haltgrund ?? ''}</MessageStrip>)}
             {a.pruefung.length > 0 ? <Card title="Seit der Bestätigung geändert" id="card-vo-pruefung"><Pruefzeilen zeilen={a.pruefung} onEntschieden={() => setStand((s) => s + 1)} /></Card> : null}
             {a.aenderung && !aendert ? <Antragskarte key={`${a.version}`} a={a} preise={preise} aendern={aendertGern} zusagen={darf('auftrag.termin.zusagen') && !nurAnzeigen} onBearbeiten={() => { setMeldung(null); setAendert(true) }} onFertig={(x, titel) => fertig(x, titel, '', titel === 'Änderung bestätigt.' ? pdfUrl(x) : undefined)} onMelde={melde} /> : null}
-            {liefert || a.lieferungen.length > 0 ? <Lieferkarte key={`${a.version}-${liefert}`} a={a} melden={meldetLieferung} offen={liefert} onSchliessen={() => setLiefert(false)} onFertig={fertig} onMelde={melde} /> : null}
+            {liefert ? lieferkarte : null}
             {aendert ? <Aenderungskarte key={a.version} a={a} einheiten={einheiten} preise={preise} preisAendern={darf('auftrag.preis.aendern')} onFertig={aenderungFertig} onMelde={melde} onAbbrechen={() => setAendert(false)} /> : null}
             <form className="tw-form" aria-label="Auftrag" noValidate onSubmit={(e) => e.preventDefault()}>
               {nurLesen ? null : (
@@ -487,6 +488,7 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
             </form>
             {neu ? null : (
               <>
+                {liefert ? null : lieferkarte}
                 <Terminverlauf a={a} />
                 {preise ? <Dokumentekarte objekt={auftragsbezug(a.nummer)} nurLesen={Boolean(nurAnzeigen) || !(darf('auftrag.auftrag.aendern') || bestaetigen)} stand={`${a.nummer}-${a.version}`} art={erfasst ? 'Bestellung' : null} /> : null}
                 <Aenderungen laden={ladeAenderungen} stand={`${a.nummer}-${a.version}`} namen={AUFTRAGSPROTOKOLL} />

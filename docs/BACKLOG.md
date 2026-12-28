@@ -336,7 +336,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Nutzung“.
    21. ~~**Welle 14**~~ (umgesetzt 28.12., Release v2026.12.33): `auftrag` Paket 2 (Abgleich und Klärung, [Auftrag](konzepte/auftrag.md) Abschnitt 17), mehrere Bestellungen je Angebot, Suche und Termine in `VA05`, Funde der
        Testrunde. Offenes steht unter „Aus der Nutzung“. **Nächster Schritt: `auftrag` Paket 3** (Änderung, Storno, Teillieferung).
-   22. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` (übrige Pakete) → `lager` → `einkauf` → `fertigung` →
+   22. Danach `auftrag` Paket 4 (Leitung und Wiederholteil) → **Fertigungsauftrag** (`fertigung` mit dem, was er aus `technik` braucht; bestätigt vom Inhaber am 28.12.) → `auftrag` Paket 5 (Rahmen und Abruf) und weitere
+       Detailkalkulationen → Ausbau `vorgang` → `lager` → `einkauf` → übrige `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.

@@ -1,6 +1,6 @@
 # Konzept Kundenauftrag und Auftragsbestätigung (`auftrag`)
 
-Stand 28.12.2026. Die Pakete 1 und 2 sind gebaut; die Fragen in Abschnitt 16 sind entschieden, alle nach Empfehlung. Wo der gebaute Stand vom Konzept abweicht, steht es in Abschnitt 17. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `auftrag`, Schicht 4), Leitplanken B1, B7, B9,
+Stand 28.12.2026. Die Pakete 1 bis 3 sind gebaut; die Fragen in Abschnitt 16 sind entschieden, alle nach Empfehlung. Wo der gebaute Stand vom Konzept abweicht, steht es in Abschnitt 17. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `auftrag`, Schicht 4), Leitplanken B1, B7, B9,
 B12, B14, F1–F5, F13–F16, T2–T5, T11–T13, Q5, Konzepte [Angebot](angebot.md) (Abschnitte 7, 9), [Preise](preise.md) (Abschnitte 4, 7, Frage 3), [Partner](partner.md) (Abschnitte 3, 4),
 [Belegangaben](belegangaben.md), [Anfragebearbeitung](anfragebearbeitung.md) (3.3, 3.4), [Vorgangskommunikation](vorgangskommunikation.md), [Automatisierung](automatisierung.md)
 (Zeilen 3, 8, 11, 12, 20). Geprüft gegen den Code: `Vorhaben.Auftrag` und `Sperrregel` in `partner`, `Belegart.Auftragsbestaetigung` in `druck`, `Dokumentart` in `dms`,
@@ -246,8 +246,8 @@ Alle fremden Verträge werden optional aufgelöst (T4): ohne `angebot` Wege B un
 | `auftrag.preis.sehen` (Feldbündel) | Preise, Werte, Summen, Herkunft, Zahlungsbedingung, Abgleichszeilen zum Preis | x | x | – | x | – | – |
 | `auftrag.auftrag.anlegen` / `.aendern` | erfassen, Abgleich, Änderungsantrag stellen | x | – | – | x | – | – |
 | `auftrag.preis.aendern` | Preis von Hand, Bestellpreis übernehmen, Systemzeile entfernen | x | – | – | x | – | – |
-| `auftrag.klaerung.bearbeiten` | technische Klärungspunkte, Stand der Fertigung am Antrag | x | x | x | – | – | – |
-| `auftrag.termin.zusagen` | Termin je Einteilung zusagen und ändern | x | – | x | – | – | – |
+| `auftrag.klaerung.bearbeiten` | technische Klärungspunkte, Entscheidung zu gesperrtem Artikel oder Index | x | x | x | – | – | – |
+| `auftrag.termin.zusagen` | Termin je Einteilung zusagen und ändern, Stand der Fertigung am Antrag | x | – | x | – | – | – |
 | `auftrag.auftrag.bestaetigen` | AB ausgeben, „Versendet“, Änderung bestätigen | x | – | – | x | – | – |
 | `auftrag.auftrag.freigeben` | Freigabe bei Grenzüberschreitung (Vier-Augen) | x | – | – | – | – | – |
 | `auftrag.auftrag.stornieren` | Storno bestätigen | x | – | – | – | – | – |
@@ -455,7 +455,7 @@ telefonische Aufträge ja, mit Name des Bestellers; bis 5 % Preisabweichung im V
    (Material bestellt, Teile gefertigt), Termin- und Mengenänderungen bestätigt der Vertrieb, den Storno von Positionen oder Aufträgen der Administrator; das System schlägt eine Position „Stornokosten“ vor,
    über die der Freigeber entscheidet.* So ist bei jeder Kulanz bekannt, was sie kostet. Ob und in welcher Höhe Kosten verlangt werden können, ist fachkundig zu prüfen.
 
-## 17 Gebauter Stand (Pakete 1 und 2) und Abweichungen
+## 17 Gebauter Stand (Pakete 1 bis 3) und Abweichungen
 
 Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 
@@ -497,3 +497,30 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 22. **Aufgaben:** „Auftrag klären“ (Arbeitsvorbereitung), „Auftrag bestätigen“ (Betreuer), „Auftrag freigeben“ (Freigeber außer dem, der den Preis eingetragen hat). Für einen Artikel, auf den ein Auftrag wartet, entfällt „Vorartikel
     freigeben“. Die Aufgabe „Bestellung trotz Auftragssperre“ gibt es noch nicht.
 23. **Text der Auftragsbestätigung:** „Versand am …“, der Zusatz „ab Werk“ nur, wenn die Lieferbedingung so lautet. Der Begleitsatz zum Block ist ein Beispieltext und sagt nichts über die Wirkung einer Abweichung.
+
+**Paket 3**
+
+24. **„Ändern“ statt eigener Antragsmaske:** Der Knopf am bestätigten Auftrag macht aus der Positionstabelle ein Formular mit den alten Werten daneben. Darunter steht laufend derselbe Vergleich wie später im Beleg.
+    Muss niemand gefragt werden, sichert und bestätigt ein Klick. Sonst heißt der Knopf „Änderung vorlegen“, und der Antrag steht mit „bei: …“ am Auftrag und in `VA05`.
+25. **Arbeitsvorbereitung wird gefragt**, wenn sich Ware, Menge, Aufteilung oder Wunschtermin eines Teils ändert, das sie zusagt, wenn storniert wird oder ein Tag fehlt. Ein geänderter Preis geht sie nichts an.
+    „Stand und Termine melden“ ohne Eingabe heißt „Noch nicht begonnen“ und übernimmt die vorgeschlagenen Tage. Ohne Lieferzeit gibt es keinen Vorschlag; dann trägt sie den Tag ein.
+26. **Preis zur neuen Menge** ist eine offene Frage: neuer Preis, alter Preis oder von Hand. Ohne Antwort lässt sich nicht bestätigen.
+27. **Freigabe:** Der zuerst vereinbarte Preis bleibt an der Position gespeichert (`vereinbart`) und verschiebt sich durch keine Änderung. Gemessen wird an ihm und am gefundenen Preis, bei anderer Menge oder anderem Teil am
+    dafür gefundenen. Die 500 € gelten außerdem für die Summe aller Abweichungen nach unten im Auftrag, über alle Änderungen hinweg; Aufschläge gleichen nichts aus, nachträgliche Preise von Hand ohne Vergleich zählen ganz.
+    Gefragt wird, wenn eine Änderung die Summe vergrößert. In fremder Währung braucht jede größere Abweichung eine zweite Person.
+    Die Freigabe gehört zu genau einem Stand aus Teil, Index, Werkstoff, Menge, Preis, Bedingungen und Währung. Zahlungs- und Lieferbedingung lassen sich nach der Bestätigung nicht ändern.
+28. **Teillieferungen:** Die letzte offene trägt immer den Rest, so geht die Summe auf. Sie lassen sich beim Erfassen und in der Änderung eintragen, jede mit eigener Zusage. Der Regelfall mit einer Lieferung sieht aus wie bisher.
+29. **Liefermeldung** (Arbeitsvorbereitung, Administrator): Vorbelegt ist der Rest dessen, was als Nächstes fällig ist; einzutragen bleibt der Lieferschein. Mehr als erlaubt wird abgelehnt. „Keine Teillieferung“ laut Kunde verlangt einen
+    Vermerk. Zurücknehmen geht mit Grund, die Meldung bleibt durchgestrichen stehen. Kundensperre für Lieferungen und Halt halten sie an.
+30. **Geliefertes ist fest.** Storno einer teilweise gelieferten Position setzt ihre Menge auf das Gelieferte. Artikel und Index sind nur änderbar, solange nichts geliefert ist.
+31. **Storno** bestätigt nur, wer `auftrag.auftrag.stornieren` hat (ab Werk der Administrator). Kosten sind nur ein Hinweis auf eine mögliche Position „Stornokosten“; ob und wie viel verlangt werden kann, ist fachkundig zu prüfen.
+    Ein stornierter Auftrag bleibt an seiner Bestellung zum Angebot, die Menge wird dort nicht noch einmal bestellbar.
+32. **Auftragsbestätigung ab Version 2** nennt die Version, die sie ersetzt, und jede Änderung mit altem und neuem Wert. Der Satz darüber ist ein gekennzeichneter Beispieltext. Der Abweichungsblock zur Bestellung steht nur in Version 1.
+33. **Halt** für Auftrag oder Position mit Grund, ohne neue Auftragsbestätigung; Folgemodule erfahren es mit `geaendert`.
+34. **`abgeschlossen`** kommt, wenn alles geliefert oder storniert ist, nach einer Rücknahme erneut. Mit `faktura` gehört das Berechnen dazu.
+35. **Prüfliste** über `VA05` und am Auftrag: gesperrter Artikel oder Index, gesperrter Kunde, geänderte Vorgabe. Je Zeile „weiter wie bestätigt“ oder anhalten. Grenze: Wird derselbe Index nach einer Freigabe noch einmal aus demselben
+    Grund gesperrt, erscheint er nicht erneut.
+36. **Noch nicht gebaut:** `IAuftragsbindung` (Paket 6), Aufgabe „Termin überschritten“ (Paket 4).
+
+**Gezählt:** andere Menge oder anderer Termin, vom Vertrieb selbst zugesagt: 1 Feld, 3 Klicks samt „Versendet“; mit Arbeitsvorbereitung 1 Feld, 4 Klicks und dort 1 Klick; wechselt die Staffel, 1 Klick mehr. Storno einer Position: 4 Klicks,
+Arbeitsvorbereitung 1, Administrator 2. Teilmenge melden: 2 Felder, 2 Klicks, ganze Restmenge 1 Feld, 2 Klicks. Der Weg ohne Änderung kostet nichts zusätzlich.

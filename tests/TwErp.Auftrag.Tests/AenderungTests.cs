@@ -11,7 +11,7 @@ public sealed class AenderungTests
     private static readonly Freigabegrenzen Grenzen = Freigabegrenzen.AbWerk;
 
     private static IReadOnlyList<string> Gruende(decimal preis, decimal wert, decimal? gefunden, decimal? vereinbart, bool ware, bool anders, string waehrung = "EUR") =>
-        Aenderungsfreigabe.Gruende([new(10, preis, 1, wert, gefunden, vereinbart, ware, anders)], Grenzen, waehrung);
+        Aenderungsfreigabe.Gruende([new(new(10, preis, 1, wert, gefunden), vereinbart, ware, anders)], Grenzen, waehrung);
 
     /// <summary>Staffel 50/200/500 zu 18,32/15,50/13,80. Statt 200 nur noch 50, der Preis soll bleiben: (18,32 − 15,50) ÷ 18,32 = 2,82 ÷ 18,32 = 15,39 %.</summary>
     [Fact]

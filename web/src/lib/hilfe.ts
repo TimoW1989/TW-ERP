@@ -198,10 +198,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VA02: {
     titel: 'Auftrag bearbeiten',
     wozu: 'Einen Auftrag vervollständigen, Termine zusagen und die Auftragsbestätigung ausgeben.',
-    schritte: ['Rechts steht unter „Offen vor der Bestätigung“, was fehlt und wer es erledigt. Ein Klick springt zum Feld.', 'Arbeitsvorbereitung: Termine prüfen, bei Bedarf ändern, „Termine wie vorgeschlagen zusagen“.', '„Vorschau“ zeigt die Auftragsbestätigung als Entwurf.', '„Bestätigen“ erzeugt das PDF; danach stehen Preise und Termine fest.', 'Ist das PDF beim Kunden, rechts „Versendet“ melden.'],
+    schritte: ['Rechts steht unter „Offen vor der Bestätigung“, was fehlt und wer es erledigt. Ein Klick springt zum Feld.', 'Arbeitsvorbereitung: Termine prüfen, bei Bedarf ändern, „Termine wie vorgeschlagen zusagen“.', '„Vorschau“ zeigt die Auftragsbestätigung als Entwurf.', '„Bestätigen“ erzeugt das PDF; danach stehen Preise und Termine fest.', 'Will der Kunde danach etwas anderes: „Ändern“, nur das Neue eintragen, „Änderung bestätigen“ oder „Änderung vorlegen“. Bis dahin gilt der alte Stand.', 'Geht Ware hinaus: „Lieferung melden“, auch für eine Teilmenge.', 'Ist das PDF beim Kunden, rechts „Versendet“ melden.'],
     tasten: [SICHERN, ['Strg+Enter', 'Bestätigen'], ['Einfg', 'Artikel einfügen'], ['F2', 'Mehr Angaben zur Position'], ZUR_LISTE],
     verwandt: ['VA05', 'VA01', 'VA22', 'OVA1'],
-    suche: ['Auftrag ändern', 'Auftragsbestätigung', 'AB schreiben', 'Termin zusagen', 'Liefertermin', 'Auftrag bestätigen', 'Auftrag freigeben', 'Auftrag löschen'],
+    suche: ['Auftrag ändern', 'Auftragsbestätigung', 'AB schreiben', 'Termin zusagen', 'Liefertermin', 'Auftrag bestätigen', 'Auftrag freigeben', 'Auftrag löschen', 'Menge ändern', 'Termin vorziehen', 'Auftrag stornieren', 'Position stornieren', 'Teillieferung', 'Lieferung melden', 'Auftrag anhalten'],
   },
   VA03: {
     titel: 'Auftrag anzeigen',
@@ -214,7 +214,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VA05: {
     titel: 'Offene Aufträge',
     wozu: 'Sehen, welche Aufträge laufen und bei wem sie gerade liegen.',
-    schritte: ['„Wartet auf“ grenzt ein: Vertrieb, Arbeitsvorbereitung oder Freigabe.', '„nur meine“ zeigt die eigenen Aufträge.', 'Ein Klick auf die Zeile öffnet den Auftrag.'],
+    schritte: ['„Wartet auf“ grenzt ein: Vertrieb, Arbeitsvorbereitung oder Freigabe.', '„nur meine“ zeigt die eigenen Aufträge.', 'Ein Klick auf die Zeile öffnet den Auftrag.', 'Steht oben „zu prüfen“, hat sich seit der Bestätigung eine Sperre oder Kundenvorgabe geändert: ansehen und je Position entscheiden.'],
     tasten: [BLAETTERN],
     verwandt: ['VA01', 'VA02', 'VA03', 'OVA1'],
     suche: ['Auftragsliste', 'Aufträge ohne Termin', 'nicht bestätigte Aufträge', 'Auftragsbestand', 'Arbeitsvorrat Aufträge'],

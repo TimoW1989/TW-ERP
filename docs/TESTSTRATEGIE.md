@@ -755,6 +755,15 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Arbeitsvorbereitung ohne Preise: Antworten, Abweichungen, Aufgaben, Ereignisse, Protokoll | `AuftragHostTests`, `AuftragAbgleichDatenbankTests.cs`, `e2e/auftrag.spec.ts` „Fall 4…“ |
 | Kein Umweg um Abgleich und Freigabe: Die Zeile zu einem anderen Artikel bleibt, eine abgetippte Lieferbedingung braucht die zweite Person, ein neuer Artikel einen neuen Grund | `AuftragAbgleichSchutzDatenbankTests` |
 | Der Normalfall kostet keinen Klick mehr; eine Abweichung ein Feld und zwei Klicks | `e2e/auftrag.spec.ts` (gezählt), `AuftragAbgleich.test.tsx` |
+| Änderung nach der Bestätigung: Staffel neu geprüft, 15,39 % / 7,85 % / 8,68 % mit zweiter Person, viele kleine Schritte und Storno mit neuer Position umgehen nichts | `AenderungTests`, `AuftragAenderungDatenbankTests` |
+| Summe aller Abweichungen: 400 € frei, 600 € mit zweiter Person; Aufschläge gleichen nichts aus; jede Änderung am Stand lässt die Freigabe verfallen | `AenderungTests` „Kleine_Abweichungen…“, `AuftragAenderungDatenbankTests` |
+| Alter Stand gilt bis zur Bestätigung; jede Version bleibt abrufbar; zwei Personen zugleich | `AuftragAenderungDatenbankTests` „Gleichzeitige_Aenderungen…“, `e2e/auftrag-aenderung.spec.ts` |
+| Storno: 340,02 € − 302,24 € + 212,22 € Mindermenge = 250,00 €; Menge am Angebot nicht noch einmal bestellbar | `AuftragAenderungDatenbankTests` „Storno_…“ |
+| Teillieferung 500 = 200 + 300, offen 50; Über- und Unterlieferung nach Kundenvorgabe; Geliefertes ist fest | `AenderungTests`, `AuftragAenderungDatenbankTests`, `auftragAenderung.test.ts` |
+| Vergleich zur vorigen Version im Beleg, deutsch und englisch | `Druck.Tests`, `AuftragAenderungDatenbankTests` „Position_dazu…“ |
+| Rechte: Arbeitsvorbereitung ohne Preise im Antrag, Storno nur mit Recht, Termine nur wer zusagen darf | `AuftragHostTests`, `EndpunktschutzTests`, `AuftragAenderung.test.tsx` |
+| Migration lässt bestätigte Aufträge und Belege unverändert | `AuftragAenderungDatenbankTests` „Migration_laesst…“ |
+| Klicks je Weg: andere Menge 1 Feld und 3 Klicks, früherer Termin 1 Feld und 4 + 1 Klicks, Storno 4 + 1 + 2, Teilmenge 2 Felder und 2 Klicks | `e2e/auftrag-aenderung.spec.ts`, `e2e/auftrag.spec.ts` |
 
 ## Funde der Testrunde (Welle 14)
 

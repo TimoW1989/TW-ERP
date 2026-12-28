@@ -34,11 +34,11 @@ public enum Aenderungsmerkmal
 }
 
 /// <summary>Preis einer geänderten Position aus Sicht der Freigabe.</summary>
-/// <param name="Gefunden">Preis aus Angebot oder Preisliste zur neuen Menge, je Preiseinheit; null = es gibt keinen.</param>
+/// <param name="Fall">Preis und gefundener Preis zur neuen Menge, wie ihn die Freigabe vor der Bestätigung prüft.</param>
 /// <param name="VereinbartJeStueck">Preis je Einheit aus der Bestätigung, mit der die Position zum ersten Mal vereinbart wurde; null bei neuen Positionen.</param>
 /// <param name="WareGeaendert">Menge, Artikel oder Index sind andere als bestätigt.</param>
 /// <param name="PreisGeaendert">Der Preis je Einheit ist ein anderer als bestätigt.</param>
-public sealed record Aenderungspreis(int Position, decimal Preis, int Preiseinheit, decimal Wert, decimal? Gefunden, decimal? VereinbartJeStueck, bool WareGeaendert, bool PreisGeaendert);
+public sealed record Aenderungspreis(Preisfall Fall, decimal? VereinbartJeStueck, bool WareGeaendert, bool PreisGeaendert);
 
 /// <summary>Position des ganzen Auftrags für die Summe der Abweichungen, auch eine, die diese Änderung nicht berührt.</summary>
 /// <param name="VereinbartJeStueck">Zuerst vereinbarter Preis je Einheit; bei einer Position dieser Änderung null.</param>
@@ -74,15 +74,15 @@ public static class Aenderungsfreigabe
     private static string? Grund(Aenderungspreis p, Freigabegrenzen grenzen, string waehrung)
     {
         // Neue Position, oder eine andere Menge mit eigenem Preis: dieselbe Regel wie vor der Bestätigung.
-        var ueblich = Freigaberegel.Gruende([new(p.Position, p.Preis, p.Preiseinheit, p.Wert, p.Gefunden)], grenzen, false, waehrung);
-        if (p.VereinbartJeStueck is not { } vereinbart || (p.WareGeaendert && p.Gefunden is not null))
+        var ueblich = Freigaberegel.Gruende([p.Fall], grenzen, false, waehrung);
+        if (p.VereinbartJeStueck is not { } vereinbart || (p.WareGeaendert && p.Fall.Gefunden is not null))
         {
             return ueblich is [var grund, ..] ? grund : null;
         }
-        var jeStueck = p.Preis / p.Preiseinheit;
+        var jeStueck = p.Fall.Preis / p.Fall.Preiseinheit;
         if (Freigaberegel.Abweichung(vereinbart, jeStueck) is { } prozent && prozent > grenzen.Prozent)
         {
-            return $"Position {p.Position}: {Math.Round(prozent, 2, MidpointRounding.AwayFromZero).ToString("0.##", Auftragsregeln.De)}\u00a0% unter dem ursprünglich vereinbarten Preis";
+            return $"Position {p.Fall.Position}: {Math.Round(prozent, 2, MidpointRounding.AwayFromZero).ToString("0.##", Auftragsregeln.De)}\u00a0% unter dem ursprünglich vereinbarten Preis";
         }
         // Dieselbe Ware, nicht billiger als vereinbart: Darüber hat schon die erste Bestätigung entschieden.
         return !p.WareGeaendert && jeStueck >= vereinbart ? null : ueblich is [var weiterer, ..] ? weiterer : null;

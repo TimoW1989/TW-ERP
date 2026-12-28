@@ -11,7 +11,6 @@ import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentaste
 import { Einheitenfeld, useWerkstoffe, Zuschnittfelder } from '../angebot/Zuschnittfelder'
 import { Auswahlliste } from '../Auswahlliste'
 import { Artikelzuordnung, Unterschiede, type OrdneZu } from './Artikelzuordnung'
-import { STORNOGRUND } from '../../lib/auftragAenderung'
 import { Klaerungszeilen, type Klaeren, type Klaerungsrechte } from './Klaerungszeilen'
 import { Teilfelder, Teilstand } from './Teillieferungen'
 
@@ -179,7 +178,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                       ) : null}
                       {abweichungen > 0 ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{abweichungen === 1 ? '1 Abweichung von der Bestellung' : `${abweichungen} Abweichungen von der Bestellung`}</span> : null}
                       {g?.halt ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{`Halt: ${g.haltgrund ?? ''}`}</span> : null}
-                      {g?.status === 'Storniert' ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{`Storniert${g.stornogrund && g.stornogrund in STORNOGRUND ? `: ${STORNOGRUND[g.stornogrund as keyof typeof STORNOGRUND]}` : ''}`}</span> : null}
+                      {g?.status === 'Storniert' ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{`Storniert${g.stornogrund ? `: ${g.stornogrund}` : ''}`}</span> : null}
                       {g && nurLesen ? <Teilstand p={g} /> : null}
                     </td>
                     {p.art === 'Text' ? <td colSpan={breite - 2} className="tw-cell-wrap tw-va-textzelle">{p.text}</td> : (
@@ -203,7 +202,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                             <td className="tw-end">{!nurLesen && preisAendern && vonHand && g?.fundpreis == null
                               ? <Auswahlliste zelle eintraege={PREISEINHEITEN.map((x) => ({ wert: String(x), text: ZAHLEN.format(x) }))} value={p.preiseinheit || '1'} data-spalte="preiseinheit" aria-label={`Preis je, ${name}`} aria-invalid={falsch('preiseinheit')} onChange={(e) => setze(p.key, { preiseinheit: e.target.value })} />
                               : ZAHLEN.format(je)}</td>
-                            <td className="tw-end tw-nowrap">{g?.wert == null ? '–' : <strong>{formatNumber(g.wert)}</strong>}</td>
+                            <td className="tw-end tw-nowrap">{g?.wert == null || g.status === 'Storniert' ? '–' : <strong>{formatNumber(g.wert)}</strong>}</td>
                           </>
                         ) : null}
                         <td data-tag>{!liefert(p.art) ? null : geteilt ? <span className="tw-caption">je Teillieferung</span> : nurLesen ? (p.wunschtermin ? formatDate(p.wunschtermin) : '–')
