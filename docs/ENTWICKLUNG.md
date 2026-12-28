@@ -223,9 +223,10 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Erstinstallation:** Gibt es keinen aktiven Systemverwalter, schreibt der Start einen Einrichtungscode
   ins Log und in `einrichtung.txt` neben der exe (`Anmeldung:Einrichtungsdatei`); die Anmeldeseite bietet
   dann „Ersteinrichtung“.
-- **Demobenutzer** je Rolle im Mandanten 900 (`demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`,
+- **Demobenutzer** je Rolle im Mandanten 900 (`demo.system`, `demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`,
   `demo.werker`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
-  Zurücksetzen des Demomandanten stellt sie wieder her (Ids bleiben, Sitzungen auch).
+  Zurücksetzen des Demomandanten stellt sie wieder her (Ids bleiben, Sitzungen auch). `demo.system` trägt das Kennzeichen
+  Systemverwalter nur zum Ansehen (SCC4, SPAM): Neue Funktionen für die ganze Installation prüfen `Systemverwalter && !Demo`.
 - **Ohne Datenbank** in Development greift der Gast (alle Berechtigungen, Mandant 900), in Production nie
   (`Anmeldung:OhneDatenbank` = `Gast` | `Gesperrt`).
 - **Entwickler-Konto (optional):** das User Secret `Anmeldung:EntwicklerPasswort` legt in Development den
@@ -1039,7 +1040,9 @@ hier darf nie aus `Herstellkosten` oder `Preisgrenze` kommen. Der Browser rechne
 | Methode | Pfad unter `/api/angebot` | Antwort |
 |---|---|---|
 | GET | `/angebote?suche=&status=&anfrage=&kunde=&faellig=&bei=` | seitenweise, je Version eine Zeile; ohne `status` nur laufende; `faellig` (`Ueberfaellig`, `Heute`, `Woche`) nach „gültig bis“ ausgegebener und versendeter Versionen, `bei` = Betreuer oder `-`; `nachfassen` (`Offen`, `Faellig`, `NichtVersendet`, `Abgelaufen`, `Freigabe`) für VA25 (`angebot.angebot.sehen`) |
-| POST | `/angebote` | `{ anfrage, trotzdem? }` → Entwurf aus der Mappe; 409 mit `angebot`, wenn schon eines läuft. Ohne Anfrage `{ partner? oder kunde?, positionen? }` mit Positionen wie beim Sichern (`angebot.angebot.anlegen`) |
+| POST | `/angebote` | `{ anfrage, trotzdem? }` → Entwurf aus der Mappe; 409 mit `angebot`, wenn schon eines läuft. Ohne Anfrage `{ partner? oder kunde?, positionen?, kalkulation? }` mit Positionen wie beim Sichern (`angebot.angebot.anlegen`); 409 mit `warnungen`, wenn die Kalkulation schon angeboten ist oder zu einer offenen Anfrage gehört |
+| GET, POST | `/kalkulationen/{nummer}/ziele?partner=`, `/angebote/{id}/kalkulation` | Kunde der Kalkulation und seine Entwürfe oder `grund`, warum sie sich nicht anbieten lässt; `{ version, kalkulation }` hängt sie an (beides zusätzlich `kalkulation.kalkulation.sehen`) |
+| POST | `/angebote/{id}/kopie/vorschau`, `/kopie` | was übernommen wird, mit altem und neuem Preis und `schluessel`; mit ihm anlegen. Derselbe Schlüssel legt nur einmal an |
 | GET | `/angebote/{id}`, `/angebote/nummer/{nummer}?version=`, `…/aenderungen` | ohne Version die neueste, die nicht verworfen ist |
 | PUT, POST | `/angebote/{id}`, `/{id}/rechnen` | Entwurf sichern oder nur rechnen. Preis null = kalkuliert, Nachlass in %, Kopf- und Fußtext null = Textbaustein, `sprache` de oder en (`angebot.angebot.aendern`; Preis, Nachlass, freie Position: `angebot.preis.aendern`) |
 | POST | `/angebote/{id}/kundendaten`, `/preise`, `/anfrageposition`, `/positionen/{pid}/neue-kalkulation` | Angaben neu holen, jeweils `{ version, … }`; `kundendaten` mit `partner` ordnet einen Kunden zu; `preise` holt Listenpreise, Zuschläge und Mindestauftragswert von heute |
