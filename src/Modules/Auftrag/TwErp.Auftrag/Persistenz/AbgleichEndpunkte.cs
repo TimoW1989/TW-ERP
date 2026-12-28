@@ -207,10 +207,10 @@ internal static class AbgleichEndpunkte
 
     // ---- Artikel ----
 
-    /// <summary>Passende Artikel zu einem Teil ohne Artikel; was abweicht, steht dabei.</summary>
-    private static async Task<IResult> Artikelvorschlaege(string nummer, int position, Auftragsdienst dienst, CancellationToken ct) =>
+    /// <summary>Passende Artikel zu einem Teil ohne Artikel; was abweicht, steht dabei. Mit <paramref name="artikel"/> nur dieser, zum Gegenüberstellen vor dem Zuordnen.</summary>
+    private static async Task<IResult> Artikelvorschlaege(string nummer, int position, string? artikel, Auftragsdienst dienst, CancellationToken ct) =>
         await dienst.LadeAsync(nummer, true, ct) is not { } a ? Antworten.NichtGefunden(Was, nummer)
-        : a.Positionen.FirstOrDefault(p => p.Nummer == position) is { } p && Auftragspreise.TeilOhneArtikel(p) ? Results.Ok(await dienst.VorschlaegeAsync(a, p, ct)) : Results.Ok(Array.Empty<Artikelvorschlag>());
+        : a.Positionen.FirstOrDefault(p => p.Nummer == position) is { } p && Auftragspreise.TeilOhneArtikel(p) ? Results.Ok(await dienst.VorschlaegeAsync(a, p, Auftragsregeln.Leer(artikel), ct)) : Results.Ok(Array.Empty<Artikelvorschlag>());
 
     private static async Task<IResult> Artikel(string nummer, ArtikelEingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {

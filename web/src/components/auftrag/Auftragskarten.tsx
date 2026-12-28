@@ -32,6 +32,7 @@ export function Summenkarte({ a, rechnet, fehler }: { a: Auftrag; rechnet: boole
           : a.netto == null ? <p>Die Summe steht da, sobald alle Preise feststehen.</p> : <p className="tw-caption">netto, ohne Umsatzsteuer</p>}
         {fehler ? <p className="tw-msg tw-msg-error" role="status">Noch nicht gerechnet: {fehler}</p> : null}
       </div>
+      {a.freigabepflichtig && a.rueckgabeVon ? <MessageStrip tone="warning" title={`${a.rueckgabeVon} hat die Freigabe zurückgegeben.`}>{a.rueckgabegrund ?? ''}</MessageStrip> : null}
       {a.freigabepflichtig ? <MessageStrip tone="warning" title="Eine zweite Person muss freigeben.">{`${(a.freigabegruende ?? []).join('; ')}.`}</MessageStrip>
         : a.freigabeVon ? <p className="tw-caption">{`Freigegeben von ${a.freigabeVon}${a.freigabeAm ? ` am ${formatTag(a.freigabeAm)}` : ''}`}</p> : null}
     </Card>

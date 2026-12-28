@@ -479,7 +479,7 @@ internal sealed partial class Auftragsdienst
     }
 
     /// <summary>Artikel, die zu einem Teil ohne Artikel passen könnten, der beste zuerst.</summary>
-    public async Task<IReadOnlyList<Artikelvorschlag>> VorschlaegeAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct)
+    public async Task<IReadOnlyList<Artikelvorschlag>> VorschlaegeAsync(AuftragEintrag a, PositionEintrag p, string? nur, CancellationToken ct)
     {
         const int Je = 20;
         const int Hoechstens = 8;
@@ -488,7 +488,11 @@ internal sealed partial class Auftragsdienst
             return [];
         }
         Dictionary<string, ArtikelInfo> treffer = [];
-        foreach (var wort in new[] { p.Zeichnungsnummer, p.KundenSachnummer }.OfType<string>().Distinct())
+        if (nur is not null)
+        {
+            treffer = await ArtikelAsync([nur], ct);
+        }
+        foreach (var wort in nur is null ? new[] { p.Zeichnungsnummer, p.KundenSachnummer }.OfType<string>().Distinct() : [])
         {
             foreach (var x in await stamm.SucheAsync(wort, Je, true, ct))
             {

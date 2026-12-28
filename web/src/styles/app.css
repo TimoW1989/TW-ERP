@@ -1579,6 +1579,13 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-grund { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2) var(--space-3); padding-bottom: var(--space-1); white-space: normal; }
 .tw-vo-grund > .tw-label { display: flex; flex-direction: column; gap: var(--space-1); flex: 0 1 320px; }
 .tw-vo-grund .tw-input-cell { font-weight: 400; }
+.tw-vo-grund > .tw-vo-tage { flex: 0 1 150px; }
+.tw-vo-klaerung, .tw-vo-zuordnung { display: flex; flex-direction: column; gap: var(--space-1); }
+.tw-vo-ungeklaert { color: var(--warning); }
+.tw-vo-entscheiden { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.tw-vo-gegenueber { width: auto; }
+.tw-vo-abweichung { margin-top: var(--space-3); }
+.tw-vo-knoepfe { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .tw-vo-offen > li > .tw-caption { display: block; }
 .tw-vo-offen .tw-link { text-align: left; }
 .tw-vo-suche { flex: 0 1 360px; }

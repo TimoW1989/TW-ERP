@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { Fehlliste } from '../components/angebot/Fehlliste'
+import { Abgleichkarte } from '../components/auftrag/Abgleichkarte'
 import { Bestaetigungskarte, Offenkarte, Summenkarte, Terminlastkarte } from '../components/auftrag/Auftragskarten'
 import { Auftragspositionen, type Feldsprung } from '../components/auftrag/Auftragspositionen'
 import { Auswahlliste } from '../components/Auswahlliste'
@@ -13,8 +14,8 @@ import { StatusBadge } from '../components/StatusBadge'
 import { fehlerImFormular, type Feldfehler } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import {
-  auftragsbezug, AUFTRAGSSTATUS, BESTELLART, bestaetigeAuftrag, bestellungText, createAuftrag, deleteAuftrag, fehlertextGesamt, formularAus, formularZuEingabe, getAuftrag, getAuftragAenderungen, getAuftragsstamm, getBestellnummer, gibFrei, LEERES_FORMULAR,
-  neuePosition, rechne, rechneNeu, sageTermineZu, updateAuftrag, vorschauUrl, WARTESTELLE, zusagenAus, type Auftrag, type AuftragFormular, type Bestellart, type Bestellnummertreffer, type Einheit, type OffenerPunkt, type Zusagen,
+  auftragsbezug, AUFTRAGSSTATUS, BESTELLART, bestaetigeAuftrag, bestellungText, createAuftrag, deleteAuftrag, entferneAbweichung, fehlertextGesamt, formularAus, formularZuEingabe, getAuftrag, getAuftragAenderungen, getAuftragsstamm, getBestellnummer, gibFrei, gibZurueck, haltAbweichungFest, klaere, legeErneutVor, LEERES_FORMULAR,
+  neuePosition, ordneArtikelZu, rechne, rechneNeu, sageTermineZu, updateAuftrag, verfehlteTermine, vorschauUrl, WARTESTELLE, zusagenAus, type Abweichung, type AbweichungEingabe, type Auftrag, type AuftragFormular, type Bestellart, type Bestellnummertreffer, type Einheit, type KlaerungEingabe, type OffenerPunkt, type Zusagen,
 } from '../lib/auftrag'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
@@ -22,7 +23,7 @@ import { getDokumentstamm, inhaltUrl, legeAlle, type Dokumentstamm } from '../li
 import { fokussiereFeld, mitFehlerfokus } from '../lib/fokus'
 import { AUFTRAGSPROTOKOLL } from '../lib/protokoll'
 import { hrefFor, type Route } from '../lib/router'
-import { bestaetige } from '../lib/rueckfrage'
+import { bestaetige, frageText } from '../lib/rueckfrage'
 import { meldeNachWechsel, schliesseSeitenmeldung } from '../lib/seitenmeldung'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
@@ -37,6 +38,9 @@ const pdfUrl = (a: Auftrag) => { const b = a.bestaetigungen[0]?.beleg; return b 
  * Auftrag anlegen (VA01, mit `partner` statt `nummer`), ändern (VA02) und anzeigen (VA03). Änderbar ist er bis zur Bestätigung. Die Arbeitsvorbereitung sagt hier
  * die Versandtermine zu und sieht keine Preise.
  */
+/** Was am Feld falsch ist; ohne Feldangabe die Meldung selbst. */
+const eingabefehler = (e: ApiError) => Object.values(e.fields).join(' ') || fehlertext(e)
+
 export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?: string; partner?: string; nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const neu = nummer === undefined
@@ -58,6 +62,7 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
   const [laeuft, setLaeuft] = useState(false)
   const [sprung, setSprung] = useState<Feldsprung | null>(null)
   const [stand, setStand] = useState(0)
+  const [abweichend, setAbweichend] = useState<{ position: number; folge: number } | null>(null)
 
   const uebernimm = useCallback((x: Auftrag, mitLeererZeile = false) => {
     const f = formularAus(x)
@@ -201,7 +206,11 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
     }
     // Beim Anlegen liegt die Bestellung gleich noch nicht am Auftrag; das ist dann kein Hinweis.
     const pruefen = neu && dateien.length > 0 ? x.hinweise.filter((h) => !h.startsWith('Die Bestellung des Kunden liegt')) : x.hinweise
-    if (pruefen.length > 0 && !(await bestaetige({ titel: `Auftrag ${x.nummer} bestätigen?`, text: 'Danach stehen Preise und Termine fest.', aktion: 'Bestätigen', ton: 'normal', liste: { titel: 'Vorher prüfen', zeilen: pruefen } }))) {
+    const spaeter = verfehlteTermine(x)
+    if (pruefen.length + spaeter.length > 0 && !(await bestaetige({
+      titel: `Auftrag ${x.nummer} bestätigen?`, text: 'Danach stehen Preise und Termine fest.', aktion: 'Bestätigen', ton: 'normal',
+      ...(spaeter.length > 0 ? { warnung: { titel: 'Später als vom Kunden gewünscht', zeilen: spaeter } } : {}), ...(pruefen.length > 0 ? { liste: { titel: 'Vorher prüfen', zeilen: pruefen } } : {}),
+    }))) {
       if (neu) await wechsle(x, `Auftrag ${x.nummer} angelegt, noch nicht bestätigt.`, '')
       return
     }
@@ -226,6 +235,53 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
       setMeldung({ tone: 'positive', title: `Auftrag ${x.nummer} freigegeben.`, text: '' })
     } catch (e) { melde(e, 'Nicht freigegeben.') }
   })
+  const gebeZurueck = () => einmal(async () => {
+    if (!a) return
+    const grund = await frageText({ titel: `Auftrag ${a.nummer} zurückgeben`, text: 'Der Vertrieb bekommt eine Aufgabe und sieht den Grund am Auftrag.', aktion: 'Zurückgeben', feld: 'Was muss sich ändern?', maxLength: 200 })
+    if (grund === null) return
+    try {
+      const x = await gibZurueck(a, grund)
+      uebernimm(x)
+      setMeldung({ tone: 'information', title: `Auftrag ${x.nummer} zurückgegeben.`, text: 'Er liegt wieder beim Vertrieb.' })
+    } catch (e) { melde(e, 'Nicht zurückgegeben.') }
+  })
+  const legeVor = () => einmal(async () => {
+    if (!a) return
+    try { uebernimm(await legeErneutVor(a)); setMeldung({ tone: 'positive', title: `Auftrag ${a.nummer} erneut vorgelegt.`, text: '' }) } catch (e) { melde(e, 'Nicht vorgelegt.') }
+  })
+  /** Gesicherter Stand für eine Aktion an einer Zeile; ungesicherte Eingaben gehen vorher mit. */
+  const mitStand = async <T,>(tu: (x: Auftrag) => Promise<T>, sonst: T): Promise<T> => {
+    let ergebnis = sonst
+    await einmal(async () => { const x = await sichere(); if (x) ergebnis = await tu(x) })
+    return ergebnis
+  }
+  const halteFest = (e: AbweichungEingabe) => mitStand<Feldfehler | null>(async (x) => {
+    try { uebernimm(await haltAbweichungFest(x, e)); setMeldung(null); return null } catch (f) {
+      if (f instanceof ApiError && f.status === 400) return Object.keys(f.fields).length > 0 ? f.fields : { laut: fehlertext(f) }
+      melde(f, 'Abweichung nicht gesichert.')
+      return {}
+    }
+  }, {})
+  const entferne = (x: Abweichung) => mitStand(async (stand) => { try { uebernimm(await entferneAbweichung(stand, x.id ?? '')); setMeldung(null) } catch (e) { melde(e, 'Abweichung nicht entfernt.') } }, undefined)
+  /** Klärungspunkte ändern weder Formular noch Zusagen; Eingetragenes bleibt stehen. */
+  const klaereNun = async (e: KlaerungEingabe): Promise<string | null> => {
+    let text: string | null = null
+    await einmal(async () => {
+      if (!a) return
+      try { setA(await klaere(a, e)); setVorschau(null); setMeldung(null) } catch (f) {
+        if (f instanceof ApiError && f.status === 400) text = eingabefehler(f)
+        else { melde(f, 'Nicht gesichert.'); text = fehlertext(f) }
+      }
+    })
+    return text
+  }
+  const ordneZu = (position: number, artikel: string, grund: string | null) => mitStand<string | null>(async (x) => {
+    try { uebernimm(await ordneArtikelZu(x, position, artikel, grund)); setMeldung({ tone: 'positive', title: `Position ${position}: Artikel ${artikel} zugeordnet.`, text: '' }); return null } catch (e) {
+      if (e instanceof ApiError && e.status === 400) return eingabefehler(e)
+      melde(e, 'Artikel nicht zugeordnet.')
+      return null
+    }
+  }, null)
   const loesche = () => einmal(async () => {
     if (!a || !(await bestaetige({ titel: `Auftrag ${a.nummer} löschen?`, text: 'Das geht nur, solange er nicht bestätigt ist und keine Dokumente daran liegen. Die Nummer wird nicht noch einmal vergeben.', aktion: 'Löschen' }))) return
     try {
@@ -246,6 +302,8 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
 
   const liste: Route = { page: 'auftraege', ...(nurAnzeigen ? { nurAnzeigen } : {}) }
   const zusagt = darf('auftrag.termin.zusagen') && erfasst && !neu
+  const klaert = { av: darf('auftrag.klaerung.bearbeiten'), vertrieb: darf('auftrag.auftrag.aendern') }
+  const klaerbar = erfasst && !neu && (klaert.av || klaert.vertrieb)
   const bestaetigbar = bestaetigen && erfasst
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (e.defaultPrevented) return
@@ -312,6 +370,8 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
           ) : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {entscheidet ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void gebeFrei()}>Freigeben</button> : null}
+            {entscheidet ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void gebeZurueck()}>Zurückgeben …</button> : null}
+            {erfasst && !nurLesen && a.rueckgabeVon && a.freigabepflichtig && !geaendert ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVor()}>Erneut vorlegen</button> : null}
             {zusagt && (zusage.zusagen.length > 0 || getippt) ? <button type="button" className={`tw-btn${zusageBetont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => void sageZu()}>{getippt ? 'Termine zusagen' : 'Termine wie vorgeschlagen zusagen'}{bestaetigbar ? null : <> <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></>}</button> : null}
             {bestaetigbar ? <button type="button" className={`tw-btn${entscheidet || zusageBetont ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void bestaetigeNun()}>{neu ? 'Anlegen und bestätigen' : 'Bestätigen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
             {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || (!geaendert && !neu)} onClick={() => void sichern()}>{neu ? 'Anlegen' : 'Sichern'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
@@ -350,8 +410,11 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
               <Card title="Positionen" id="card-vo-positionen">
                 <Auftragspositionen positionen={form.positionen} stand={zeige} gesendet={gerechnet?.gesendet ?? KEINE} einheiten={einheiten} fehler={fehler} nurLesen={nurLesen} preise={preise} preisAendern={darf('auftrag.preis.aendern')} rechnet={rechnet} zusagen={zusagen} sprung={sprung}
                   onZusage={zusagt ? (position, teil) => setZusagen((alt) => ({ ...alt, [position]: { ...alt[position], ...teil } })) : undefined}
+                  klaerung={klaerbar ? { rechte: klaert, onKlaeren: klaereNun } : undefined} sperre={laeuft} onZuordnen={klaerbar ? ordneZu : undefined} kalkulation={darf('kalkulation.kalkulation.sehen')}
+                  onAbweichung={!nurLesen && !neu && a.bestellart === 'Schriftlich' ? (position) => setAbweichend((s) => ({ position, folge: (s?.folge ?? 0) + 1 })) : undefined}
                   onAendern={(f) => { setForm((alt) => ({ ...alt, positionen: f(alt.positionen) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }} />
               </Card>
+              {neu || (a.bestellart === 'Telefonisch' && a.abweichungen.length === 0) ? null : <Abgleichkarte a={a} aendern={!nurLesen} preise={preise} sperre={laeuft} vorwahl={abweichend} onFesthalten={halteFest} onEntfernen={(x) => void entferne(x)} />}
               {neu ? (
                 <Card title="Bestellung als Datei" id="card-vo-datei">
                   <Dateiannahme id="vo-datei" stamm={dokumentstamm} ueberall hinweis="Die Bestellung des Kunden; sie wird mit dem Auftrag abgelegt" onDateien={(neue) => setDateien((alt) => [...alt, ...neue])}>
@@ -387,6 +450,9 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
             )}
           </div>
           <div className="tw-col-side">
+            {!neu && a.status === 'Bestaetigt' && darf('auftrag.auftrag.aendern') ? (
+              <MessageStrip tone="information" title="Der Kunde möchte etwas ändern?">Ein bestätigter Auftrag lässt sich noch nicht ändern oder stornieren. Bitte den Kundenwunsch schriftlich bestätigen, bei den Dokumenten ablegen und die Arbeitsvorbereitung informieren.</MessageStrip>
+            ) : null}
             {neu ? null : <Bestaetigungskarte key={a.bestaetigungen.length} a={a} melden={bestaetigen} onFertig={(x) => { uebernimm(x); schliesseSeitenmeldung(); setMeldung({ tone: 'positive', title: `Auftragsbestätigung ${x.nummer} als versendet gemeldet.`, text: '' }) }} />}
             {preise ? <Summenkarte a={zeige} rechnet={rechnet} fehler={gerechnet?.fehler ?? null} /> : null}
             <Offenkarte a={zeige} onSpringe={springe} />

@@ -11,9 +11,9 @@ import type { Route } from '../lib/router'
 
 type Zahlfeld = 'gueltigkeitTage' | 'steuersatz' | 'freigabeAbWert' | 'freigabeAbNachlass' | 'freigabeAbFreiemPreis' | 'freigabeAbTagen' | 'nachfassenNachVersand' | 'nachfassenVorAblauf'
 const FELDER: Readonly<Record<Zahlfeld, { label: string; einheit: string; hinweis?: string; betrag?: boolean; ganz?: boolean; leer?: boolean }>> = {
-  freigabeAbWert: { label: 'Angebotswert über', einheit: '€', betrag: true, hinweis: 'Alternativen und Wunschpositionen zählen mit' },
+  freigabeAbWert: { label: 'Angebotswert über', einheit: '€', betrag: true, hinweis: 'Alternativen und Wunschpositionen zählen mit; in fremder Währung immer' },
   freigabeAbNachlass: { label: 'Nachlass über', einheit: '%', hinweis: 'gegenüber Kalkulation oder Preisliste, je Mengenzeile' },
-  freigabeAbFreiemPreis: { label: 'Preis von Hand ohne Vergleich über', einheit: '€', betrag: true, leer: true, hinweis: 'je Mengenzeile; leer heißt nicht prüfen' },
+  freigabeAbFreiemPreis: { label: 'Preis von Hand ohne Vergleich über', einheit: '€', betrag: true, leer: true, hinweis: 'je Mengenzeile, in fremder Währung immer; leer heißt nicht prüfen' },
   freigabeAbTagen: { label: 'Gültigkeit über', einheit: 'Tage', ganz: true },
   nachfassenNachVersand: { label: 'Nach dem Versand', einheit: 'Arbeitstage', ganz: true, hinweis: '0 heißt keine erste Aufgabe' },
   nachfassenVorAblauf: { label: 'Vor dem Ablauf', einheit: 'Arbeitstage', ganz: true },

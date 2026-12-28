@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Feldfehler, ZeileFormular } from '../../lib/angebot'
-import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, terminVorbei, terminwert, unfertig, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
+import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, spaeterAlsWunsch, terminVorbei, terminwert, unfertig, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { formatDate, isoDate } from '../../lib/datum'
 import { formatNumber, parseNumber, preiswert } from '../../lib/format'
@@ -10,10 +10,12 @@ import { hrefFor } from '../../lib/router'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { Einheitenfeld, useWerkstoffe, Zuschnittfelder } from '../angebot/Zuschnittfelder'
 import { Auswahlliste } from '../Auswahlliste'
+import { Artikelzuordnung, Unterschiede, type OrdneZu } from './Artikelzuordnung'
+import { Klaerungszeilen, type Klaeren, type Klaerungsrechte } from './Klaerungszeilen'
 
-const ANGABEN = ['artikel', 'bezeichnung', 'menge', 'einheit', 'art', 'preis', 'preiseinheit', 'preisgrund', 'wunschtermin', 'index', 'bezeichnungEn', 'zeichnungsnummer', 'kundenSachnummer', 'bestellposition', 'text', 'werkstoff', 'oberflaeche', 'gewichtKg', 'lieferzeitAt', 'zeugnis', 'beistellung', 'sorte', 'farbe', 'rezyklat', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
+const ANGABEN = ['artikel', 'artikelgrund', 'bezeichnung', 'menge', 'einheit', 'art', 'preis', 'preiseinheit', 'preisgrund', 'wunschtermin', 'index', 'bezeichnungEn', 'zeichnungsnummer', 'kundenSachnummer', 'bestellposition', 'text', 'werkstoff', 'oberflaeche', 'gewichtKg', 'lieferzeitAt', 'zeugnis', 'beistellung', 'sorte', 'farbe', 'rezyklat', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
 /** Diese Felder stehen in der Zeile selbst oder gleich darunter, alle anderen in der aufgeklappten Fläche. */
-const IN_DER_ZEILE: readonly string[] = ['artikel', 'bezeichnung', 'menge', 'einheit', 'art', 'preis', 'preiseinheit', 'preisgrund', 'wunschtermin', 'termin']
+const IN_DER_ZEILE: readonly string[] = ['artikel', 'artikelgrund', 'nachfolger', 'klaerung', 'bezeichnung', 'menge', 'einheit', 'art', 'preis', 'preiseinheit', 'preisgrund', 'wunschtermin', 'termin']
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
 const PREISEINHEITEN = [1, 10, 100, 1000]
 const ZAHLEN = new Intl.NumberFormat('de-DE')
@@ -23,7 +25,7 @@ type Textfeld = 'index' | 'bezeichnungEn' | 'zeichnungsnummer' | 'kundenSachnumm
 export interface Feldsprung { position: number; feld: string; folge: number }
 
 /** Positionen des Auftrags. Ware und Menge aus dem Angebot stehen fest; Preise und früheste Termine kommen vom Server (`stand`). */
-export function Auftragspositionen({ positionen, stand, gesendet, einheiten, fehler, nurLesen, preise, preisAendern, rechnet, zusagen, onZusage, sprung, onAendern }: {
+export function Auftragspositionen({ positionen, stand, gesendet, einheiten, fehler, nurLesen, preise, preisAendern, rechnet, zusagen, onZusage, sprung, onAendern, klaerung, sperre = false, onZuordnen, onAbweichung, kalkulation = false }: {
   positionen: PositionFormular[]
   stand: Auftrag
   /** Schlüssel der Positionen, aus denen `stand` gerechnet ist. */
@@ -40,7 +42,16 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
   onZusage?: (position: number, teil: Zusage) => void
   sprung?: Feldsprung | null
   onAendern: (f: (alt: PositionFormular[]) => PositionFormular[]) => void
+  /** Solange der Auftrag erfasst ist: wer welche Punkte klärt. */
+  klaerung?: { rechte: Klaerungsrechte; onKlaeren: Klaeren }
+  sperre?: boolean
+  /** Artikel zu einem gesicherten Teil ohne Artikel, auch durch die Arbeitsvorbereitung. */
+  onZuordnen?: OrdneZu
+  onAbweichung?: (position: number) => void
+  /** Recht, die Kalkulation zu öffnen. */
+  kalkulation?: boolean
 }) {
+  const altesPreisfeld = useRef<number | null>(null)
   const region = useRef<HTMLDivElement>(null)
   const [offen, setOffen] = useState<ReadonlySet<number>>(new Set())
   const [fokus, setFokus] = useState<{ zeile: number; spalte: string } | null>(null)
@@ -70,7 +81,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
     setFokus({ zeile: neu.key, spalte: art === 'Artikel' ? 'artikel' : art === 'Text' ? 'text' : art === 'Zuschnitt' ? 'werkstoff' : 'bezeichnung' })
   }
   const waehleArtikel = (p: PositionFormular, nummer: string) => {
-    setze(p.key, { artikel: nummer, index: '' })
+    setze(p.key, { artikel: nummer, index: '', artikelgrund: '' })
     if (p.fest || !/^\S{3,}$/.test(nummer.trim())) return
     findArtikel(nummer.trim()).then((a) => {
       const einheit = a ? einheitenZu(a)[0] : undefined
@@ -106,7 +117,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
               <tr>
                 <th scope="col" className="tw-end tw-vo-nr">Pos.</th><th scope="col">Artikel oder Bezeichnung</th><th scope="col" className="tw-end tw-vo-menge">Menge</th><th scope="col" className="tw-vo-einheit">Einheit</th>
                 {preise ? <><th scope="col" className="tw-end tw-vo-preis">Preis {stand.waehrung}</th><th scope="col" className="tw-end tw-vo-je">je</th><th scope="col" className="tw-end tw-vo-wert">Wert {stand.waehrung}</th></> : null}
-                <th scope="col" className="tw-vo-datum">Wunschtermin</th><th scope="col" className="tw-vo-datum">Versand ab Werk</th><th scope="col" className="tw-vo-aktion"><span className="tw-visually-hidden">Aktionen</span></th>
+                <th scope="col" className="tw-vo-datum">Wunschtermin</th><th scope="col" className="tw-vo-datum">Versand am</th><th scope="col" className="tw-vo-aktion"><span className="tw-visually-hidden">Aktionen</span></th>
               </tr>
             </thead>
             {positionen.map((p, i) => {
@@ -140,6 +151,9 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
               const zeileFuerEinheit: ZeileFormular = { key: p.key, id: null, menge: p.menge, einheit: p.einheit, preiseinheit: '', nachlass: '', preis: p.preis }
               const z = p.nummer === null ? undefined : zusagen[p.nummer]
               const grund = g && brauchtGrund(g, z)
+              const spaeter = g && !grund && spaeterAlsWunsch(g, z)
+              const ordnetZu = onZuordnen && g?.ohneArtikel && !(artikel && !fest) && p.id !== null && p.nummer !== null
+              const abweichungen = p.nummer === null ? 0 : stand.abweichungen.filter((x) => x.position === p.nummer).length
               return (
                 <tbody key={p.key}>
                   <tr data-zeile={p.key}>
@@ -149,6 +163,14 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                         : fest || p.art === 'Text' ? (p.art === 'Text' ? 'Text' : p.bezeichnung)
                         : <input className="tw-input-cell" autoComplete="off" maxLength={200} data-spalte="bezeichnung" aria-label={`Bezeichnung, ${name}`} aria-invalid={falsch('bezeichnung')} placeholder={zuschnitt ? 'Zuschnitt aus Platte' : 'Bezeichnung'} value={p.bezeichnung} onChange={(e) => setze(p.key, { bezeichnung: e.target.value })} />}
                       {herkunft ? <span className="tw-caption tw-va-herkunft">{herkunft}</span> : null}
+                      {g && (g.artikel || (kalkulation && g.kalkulation)) ? (
+                        <span className="tw-caption tw-va-herkunft">
+                          {g.artikel ? <a className="tw-link" aria-label={`Artikel ${g.artikel}, ${name}`} href={hrefFor({ page: 'artikel', nummer: g.artikel, nurAnzeigen: true })}>{g.zeichnungsnummer ? 'Artikel und Zeichnung' : 'Artikel'}</a> : null}
+                          {g.artikel && kalkulation && g.kalkulation ? ' · ' : null}
+                          {kalkulation && g.kalkulation ? <a className="tw-link" aria-label={`Kalkulation ${g.kalkulation}, ${name}`} href={hrefFor({ page: 'kalkulation-bearbeiten', nummer: g.kalkulation, version: g.kalkulationsversion ?? undefined })}>{`Kalkulation ${g.kalkulation}/${g.kalkulationsversion ?? 1}`}</a> : null}
+                        </span>
+                      ) : null}
+                      {abweichungen > 0 ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{abweichungen === 1 ? '1 Abweichung von der Bestellung' : `${abweichungen} Abweichungen von der Bestellung`}</span> : null}
                     </td>
                     {p.art === 'Text' ? <td colSpan={breite - 2} className="tw-cell-wrap tw-va-textzelle">{p.text}</td> : (
                       <>
@@ -159,7 +181,13 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                         {preise ? (
                           <>
                             <td className="tw-end">{nurLesen || !preisAendern || (!g && unfertig(p)) ? (g?.preis == null ? '–' : formatNumber(g.preis)) : (
-                              <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte="preis" aria-label={`Preis, ${name}`} aria-invalid={falsch('preis')} value={p.preis ?? preiswert(g?.preis)} onChange={(e) => setze(p.key, { preis: e.target.value })}
+                              <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte="preis" aria-label={`Preis, ${name}`} aria-invalid={falsch('preis')} value={p.preis ?? preiswert(g?.preis)} onFocus={() => { altesPreisfeld.current = p.key }}
+                                onChange={(e) => {
+                                  // Der Grund gehört zum alten Preis; der neue braucht seinen eigenen.
+                                  const erste = altesPreisfeld.current === p.key
+                                  altesPreisfeld.current = null
+                                  setze(p.key, { preis: e.target.value, ...(erste ? { preisgrund: '' } : {}) })
+                                }}
                                 onBlur={() => { if (p.preis !== null && (!p.preis.trim() || (g?.fundpreis != null && parseNumber(p.preis) === g.fundpreis))) setze(p.key, { preis: null }) }} />
                             )}</td>
                             <td className="tw-end">{!nurLesen && preisAendern && vonHand && g?.fundpreis == null
@@ -175,6 +203,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                     )}
                     <td className="tw-nowrap tw-end">
                       <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={auf} aria-label={`${auf ? 'Weniger' : 'Mehr'} Angaben, ${name}`} onClick={() => klappe(p.key)}>{auf ? 'Weniger' : 'Mehr'}</button>
+                      {onAbweichung && p.nummer !== null && p.art !== 'Text' ? <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Bestellung weicht ab, ${name}`} title="Bestellung weicht ab" onClick={() => onAbweichung(p.nummer ?? 0)}>≠</button> : null}
                       {nurLesen ? null : <button type="button" className="tw-btn tw-btn-transparent" aria-label={`${name} entfernen`} onClick={() => onAendern((alt) => alt.filter((x) => x.key !== p.key))}>×</button>}
                     </td>
                   </tr>
@@ -193,11 +222,24 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                   {g?.keinPreis && !vonHand ? darunter('keinPreis', <p className="tw-va-hinweis">{g.keinPreis}</p>) : null}
                   {(g?.preishinweise ?? []).map((h) => darunter(h, <p className="tw-caption tw-va-belegzeilen">{h}</p>))}
                   {g?.einteilung?.hinweis ? darunter('termin', <p className="tw-va-hinweis">{g.einteilung.hinweis}</p>) : null}
-                  {onZusage && g && p.nummer !== null && (grund || (g.beistellung && !g.materialeingang)) ? (
+                  {g?.einteilung?.vermerk && !(onZusage && (grund || spaeter)) ? darunter('vermerk', <p className="tw-va-hinweis">{`Hinweis der Arbeitsvorbereitung: ${g.einteilung.vermerk}`}</p>) : null}
+                  {ordnetZu && !p.artikel && g ? <tr data-zeile={p.key} key="zuordnung"><td /><td colSpan={breite}><Artikelzuordnung auftrag={stand.nummer} p={g} name={name} sperre={sperre} onZuordnen={onZuordnen} /></td></tr> : null}
+                  {!ordnetZu && !nurLesen && g && p.artikel && g.artikelunterschiede.length > 0 ? (
+                    <tr data-zeile={p.key}><td /><td colSpan={breite}>
+                      <Unterschiede artikel={p.artikel} unterschiede={g.artikelunterschiede} />
+                      <div className="tw-vo-grund"><label className="tw-label">Grund, warum dieser Artikel richtig ist<input className="tw-input-cell" autoComplete="off" maxLength={200} data-spalte="artikelgrund" aria-label={`Grund für den abweichenden Artikel, ${name}`} aria-invalid={falsch('artikelgrund')} value={p.artikelgrund} onChange={(e) => setze(p.key, { artikelgrund: e.target.value })} /></label></div>
+                    </td></tr>
+                  ) : null}
+                  {g?.nachfolger ? darunter('nachfolger', <p className="tw-va-hinweis">{`Artikel ${g.artikel ?? ''} ist durch ${g.nachfolger} ersetzt. `}{onZuordnen && p.nummer !== null ? <button type="button" className="tw-link" data-spalte="nachfolger" disabled={sperre} onClick={() => void onZuordnen(p.nummer ?? 0, g.nachfolger ?? '', null)}>{`Auf ${g.nachfolger} umstellen`}</button> : null}</p>) : null}
+                  {g && p.nummer !== null && (g.klaerung.length > 0 || (auf && klaerung?.rechte.av && liefert(p.art))) ? (
+                    <tr data-zeile={p.key}><td /><td colSpan={breite}><Klaerungszeilen p={g} name={name} rechte={klaerung?.rechte ?? { av: false, vertrieb: false }} offen={auf} sperre={sperre} onKlaeren={klaerung?.onKlaeren} /></td></tr>
+                  ) : null}
+                  {onZusage && g && p.nummer !== null && (grund || spaeter || (g.beistellung && !g.materialeingang)) ? (
                     <tr data-zeile={p.key}><td /><td colSpan={breite}>
                       <div className="tw-vo-grund">
                         {g.beistellung && !g.materialeingang ? <label className="tw-label">Material des Kunden ist da seit<input type="date" className="tw-input-cell" max={isoDate(new Date())} data-spalte="materialeingang" aria-label={`Materialeingang, ${name}`} value={z?.materialeingang ?? ''} onChange={(e) => onZusage(p.nummer ?? 0, { materialeingang: e.target.value })} /></label> : null}
                         {grund ? <label className="tw-label">{`Früher als ${formatDate(g.einteilung?.fruehester ?? '')}: Grund`}<input className="tw-input-cell" maxLength={200} autoComplete="off" data-spalte="termingrund" aria-label={`Grund für den frühen Termin, ${name}`} value={z?.grund ?? ''} onChange={(e) => onZusage(p.nummer ?? 0, { grund: e.target.value })} /></label> : null}
+                        {spaeter ? <label className="tw-label">{`Später als gewünscht (${formatDate(g.einteilung?.wunschtermin ?? '')}): Grund oder Hinweis an den Vertrieb`}<input className="tw-input-cell" maxLength={200} autoComplete="off" data-spalte="termingrund" aria-label={`Hinweis an den Vertrieb zum Termin, ${name}`} value={z?.grund ?? g.einteilung?.vermerk ?? ''} onChange={(e) => onZusage(p.nummer ?? 0, { grund: e.target.value })} /></label> : null}
                       </div>
                     </td></tr>
                   ) : null}
@@ -212,9 +254,9 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                           </label>
                           {p.art === 'Text' ? null : (
                             <>
-                              {!nurLesen && (p.fest ? g?.ohneArtikel : p.art === 'Frei' && p.zeichnungsnummer.trim()) ? (
+                              {!nurLesen && p.id === null && p.art === 'Frei' && p.zeichnungsnummer.trim() ? (
                                 <div className="tw-label">Artikel zuordnen
-                                  <Auswahlliste zelle freitext lade={sucheArtikelMitVorartikeln} spalten={ARTIKELSPALTEN} data-spalte="artikel" value={p.artikel} maxLength={40} placeholder="Artikelnummer" keineTreffer="Kein Artikel gefunden." aria-label={`Artikel, ${name}`} aria-invalid={falsch('artikel')} onChange={(e) => setze(p.key, { artikel: e.target.value })} />
+                                  <Auswahlliste zelle freitext lade={sucheArtikelMitVorartikeln} spalten={ARTIKELSPALTEN} data-spalte="artikel" value={p.artikel} maxLength={40} placeholder="Artikelnummer" keineTreffer="Kein Artikel gefunden." aria-label={`Artikel, ${name}`} aria-invalid={falsch('artikel')} onChange={(e) => setze(p.key, { artikel: e.target.value, artikelgrund: '' })} />
                                 </div>
                               ) : null}
                               {angabe('bestellposition', 'Position in der Bestellung', 60)}
@@ -231,8 +273,6 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                               {p.art === 'Fertigteil' || p.art === 'Artikel' || p.art === 'Frei' ? <label className="tw-check tw-va-haken"><input type="checkbox" checked={p.beistellung} disabled={fest} aria-label={`Kunde stellt Material bei, ${name}`} onChange={(e) => setze(p.key, { beistellung: e.target.checked })} />Kunde stellt Material bei (Lieferzeit ab dessen Eingang)</label> : null}
                             </>
                           )}
-                          {g?.kalkulation && preise ? <span className="tw-label">Kalkulation<a className="tw-link" href={hrefFor({ page: 'kalkulation-bearbeiten', nummer: g.kalkulation, version: g.kalkulationsversion ?? undefined })}>{`${g.kalkulation}/${g.kalkulationsversion ?? 1}`}</a></span> : null}
-                          {g?.artikel ? <span className="tw-label">Artikelstamm<a className="tw-link" href={hrefFor({ page: 'artikel', nummer: g.artikel, nurAnzeigen: true })}>{g.artikel}</a></span> : null}
                         </div>
                       </td>
                     </tr>
@@ -263,12 +303,14 @@ function Versandtermin({ p, name, z, erfasst, onZusage }: { p: Auftragsposition;
   const t = p.einteilung
   if (!t) return null
   const zugesagt = t.bestaetigterTermin
+  const vorher = !zugesagt && t.hinfaellig ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{`Zusage ${formatDate(t.hinfaellig)} gilt nicht mehr`}</span> : null
   const wer = zugesagt ? null : t.selbst ? 'mit der Bestätigung' : p.beistellung && !p.materialeingang ? 'nach Materialeingang' : 'noch nicht zugesagt'
   if (erfasst && onZusage) {
     return (
       <>
         <input type="date" className="tw-input-cell" data-spalte="termin" aria-label={`Versandtermin, ${name}`} value={terminwert(p, z)} onChange={(e) => onZusage({ termin: e.target.value })} />
-        <span className="tw-caption tw-vo-wer">{terminVorbei(p) && !z?.termin ? 'war zugesagt, ist vorbei' : zugesagt ? 'zugesagt' : wer}</span>
+        <span className="tw-caption tw-vo-wer">{terminVorbei(p) && !z?.termin ? 'war zugesagt, ist vorbei' : zugesagt ? 'zugesagt' : wer}{t.fruehester ? `, frühestens ${formatDate(t.fruehester)}` : ''}</span>
+        {vorher}
       </>
     )
   }
@@ -277,6 +319,7 @@ function Versandtermin({ p, name, z, erfasst, onZusage }: { p: Auftragsposition;
     <>
       {tag ? <span>{formatDate(tag)}</span> : null}
       {wer ? <span className="tw-caption tw-vo-wer">{wer}{!tag && t.vorschlag ? `, frühestens ${formatDate(t.fruehester ?? t.vorschlag)}` : ''}</span> : null}
+      {vorher}
     </>
   )
 }

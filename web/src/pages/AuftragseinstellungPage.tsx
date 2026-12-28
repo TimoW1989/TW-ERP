@@ -10,13 +10,15 @@ import { mitFehlerfokus } from '../lib/fokus'
 import { feldwert, parseNumber, zahlmeldung } from '../lib/format'
 import type { Route } from '../lib/router'
 
-type Zahlfeld = 'lieferzeitZuschnitt' | 'lieferzeitArtikel' | 'lieferzeitFertigteil' | 'steuersatz'
+type Zahlfeld = 'lieferzeitZuschnitt' | 'lieferzeitArtikel' | 'lieferzeitFertigteil' | 'steuersatz' | 'freigabeProzent' | 'freigabeFreiEuro'
 type Schalter = 'selbstZuschnitt' | 'selbstArtikel' | 'endbetragAusweisen'
 const FELDER: Readonly<Record<Zahlfeld, { label: string; einheit: string; hinweis?: string; leer?: boolean }>> = {
   lieferzeitZuschnitt: { label: 'Zuschnitte', einheit: 'Arbeitstage', leer: true },
   lieferzeitArtikel: { label: 'Lagerartikel', einheit: 'Arbeitstage', leer: true, hinweis: '0 heißt ab Lager' },
   lieferzeitFertigteil: { label: 'Teile nach Zeichnung', einheit: 'Arbeitstage', leer: true, hinweis: 'nur, wenn weder Angebot noch letzter Auftrag eine nennt' },
   steuersatz: { label: 'Umsatzsteuer', einheit: '%' },
+  freigabeProzent: { label: 'Preis unter dem gefundenen um mehr als', einheit: '%' },
+  freigabeFreiEuro: { label: 'Preis von Hand ohne Vergleich über', einheit: '€', hinweis: 'je Position; in fremder Währung immer' },
 }
 const NAMEN = Object.keys(FELDER) as Zahlfeld[]
 const SCHALTER: readonly Schalter[] = ['selbstZuschnitt', 'selbstArtikel', 'endbetragAusweisen']
@@ -43,7 +45,8 @@ export function AuftragseinstellungPage({ onOpen }: { onOpen: (r: Route) => void
   const sichern = async () => {
     if (!alt || !texte || laeuft) return
     const falsch: Record<string, string> = {}
-    const werte = Object.fromEntries(NAMEN.map((n) => {
+    // Ohne das Recht auf Preise fehlen die Grenzen in der Antwort; dann bleiben sie, wie sie sind.
+    const werte = Object.fromEntries(NAMEN.filter((n) => alt[n] !== undefined).map((n) => {
       const text = texte[n].trim()
       const zahl = text ? parseNumber(text) : null
       if (zahl === null ? !FELDER[n].leer : Number.isNaN(zahl)) falsch[n] = zahl === null ? 'Bitte eine Zahl angeben.' : zahlmeldung(text, `„${text}“ ist keine Zahl.`)
@@ -63,7 +66,7 @@ export function AuftragseinstellungPage({ onOpen }: { onOpen: (r: Route) => void
     const { label, einheit, hinweis, leer } = FELDER[n]
     return (
       <Field key={n} id={`ovo-${n}`} label={label} number unit={einheit} required={pflegen && !leer} error={fehler[n]} hint={hinweis}>
-        <input id={`ovo-${n}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" maxLength={6} readOnly={!pflegen} aria-required={(pflegen && !leer) || undefined} value={texte?.[n] ?? ''}
+        <input id={`ovo-${n}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" maxLength={10} readOnly={!pflegen} aria-required={(pflegen && !leer) || undefined} value={texte?.[n] ?? ''}
           onChange={(e) => { const wert = e.target.value; setTexte((t) => (t ? { ...t, [n]: wert } : t)); setFehler((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== n))) }} {...fieldAria(`ovo-${n}`, fehler[n], hinweis)} />
       </Field>
     )
@@ -74,7 +77,7 @@ export function AuftragseinstellungPage({ onOpen }: { onOpen: (r: Route) => void
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Aufträge einstellen</h1>
-          <p className="tw-objhead-sub">Lieferzeiten, Terminzusage und Auftragsbestätigung für den ganzen Betrieb <span className="tw-mono">OVA1</span></p>
+          <p className="tw-objhead-sub">Lieferzeiten, Terminzusage, Freigabe und Auftragsbestätigung für den ganzen Betrieb <span className="tw-mono">OVA1</span></p>
         </div>
         <div className="tw-objhead-actions"><button type="button" className="tw-btn" onClick={() => onOpen({ page: 'auftraege' })}>Aufträge</button></div>
       </header>
@@ -91,6 +94,12 @@ export function AuftragseinstellungPage({ onOpen }: { onOpen: (r: Route) => void
               {haken('selbstArtikel', 'Lagerartikel sagt der Vertrieb mit der Bestätigung selbst zu')}
               <p className="tw-caption">Teile nach Zeichnung sagt immer die Arbeitsvorbereitung zu.</p>
             </div></Card>
+            {alt?.freigabeProzent === undefined ? null : (
+              <Card title="Wann eine zweite Person freigibt" id="card-ovo-freigabe"><div className="tw-form">
+                <div className="tw-form-grid">{(['freigabeProzent', 'freigabeFreiEuro'] as const).map(feld)}</div>
+                <p className="tw-caption">Eine andere Zahlungs- oder Lieferbedingung als vereinbart braucht immer eine Freigabe. Niemand gibt eigene Preise frei.</p>
+              </div></Card>
+            )}
             <Card title="Auftragsbestätigung" id="card-ovo-beleg"><div className="tw-form">
               <div className="tw-form-grid">{feld('steuersatz')}</div>
               {haken('endbetragAusweisen', 'Umsatzsteuer und Endbetrag zeigen')}
