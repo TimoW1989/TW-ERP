@@ -149,6 +149,16 @@ public sealed partial class AngebotDatenbankTests
         Assert.Equal((1, 0), await Suche("Spannpratze", "&alleStaende=true"));
         Assert.Equal((1, 0), await Suche("Spannpratze", "&status=Angenommen"));
         Assert.Equal((0, 1), await Suche("Spannpratze", "&nachfassen=Offen"));
+        // Mehrzahl und Tippfehler: gekennzeichnet, und auch dort zählen die anderen Stände.
+        async Task<(bool, int, int)> Aehnlich(string suche, string filter = "")
+        {
+            var s = await Get(vertrieb, $"{V}?suche={Uri.EscapeDataString(suche)}{filter}");
+            return (s["aehnlich"]!.GetValue<bool>(), I(s, "treffer"), I(s, "andereStaende"));
+        }
+        Assert.Equal((false, 0, 1), await Aehnlich("Spannpratze"));
+        Assert.Equal((true, 0, 1), await Aehnlich("Spannpratzen"));
+        Assert.Equal((true, 1, 0), await Aehnlich("Spanpratze", "&alleStaende=true"));
+        Assert.Equal((false, 0, 0), await Aehnlich("Zahnriemen"));
         // Ohne Suche zählt niemand: Dort ist „Laufende“ gewollt.
         Assert.Equal(0, I(await Get(vertrieb, V), "andereStaende"));
     }

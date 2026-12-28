@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Pruefzeilen } from '../components/auftrag/Pruefliste'
 import { Auswahlliste } from '../components/Auswahlliste'
-import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
+import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { AUFTRAGSSTATUS, auftraegeUrl, sagtNurZu, terminspanne, WARTESTELLE, type Auftragsstatus, type AuftragZeile, type Pruefzeile, type Wartestelle } from '../lib/auftrag'
@@ -57,8 +57,8 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
   const darf = useDarf()
   const nurTermine = sagtNurZu(darf) && !nurAnzeigen
   const preise = darf('auftrag.preis.sehen')
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '', wartetAuf: nurTermine ? 'Arbeitsvorbereitung' : '', meine: '' }, '-nummer')
-  const { liste, aktuell, fehler } = useListe<Listenseite<AuftragZeile>>(auftraegeUrl({ ...filter, sortierung, seite }), blaettere)
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '', wartetAuf: nurTermine ? 'Arbeitsvorbereitung' : '', meine: '', von: '', bis: '' }, '-nummer')
+  const { liste, aktuell, fehler } = useListe<Listenseite<AuftragZeile> & { aehnlich?: boolean }>(auftraegeUrl({ ...filter, sortierung, seite }), blaettere)
   const oeffne = useCallback((a: AuftragZeile): Route => ({ page: 'auftrag', nummer: a.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) }), [nurAnzeigen])
   const zeilen = liste?.zeilen ?? []
   const heute = isoDate(new Date())
@@ -77,7 +77,7 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
         {fehler ? <MessageStrip tone="negative" title="Aufträge nicht geladen.">{fehler}</MessageStrip> : null}
         {nurAnzeigen ? null : <Pruefhinweis />}
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="vo-suche" placeholder="Auftrag, Bestellung, Kunde oder Teil" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(oeffne(a))} />
+          <Suchfeld id="vo-suche" placeholder="Auftrag, Bestellung, Kunde oder Teil" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={liste?.aehnlich ? [] : zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(oeffne(a))} />
           <div className="tw-field">
             <label htmlFor="vo-status" className="tw-label">Status</label>
             <div className="tw-control tw-control-select"><Auswahlliste id="vo-status" leer="Laufende" value={filter.status} onChange={(e) => setze({ status: e.target.value })} eintraege={STATUS} /></div>
@@ -86,9 +86,18 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
             <label htmlFor="vo-wartet" className="tw-label">Wartet auf</label>
             <div className="tw-control tw-control-select"><Auswahlliste id="vo-wartet" leer="alle" value={filter.wartetAuf} onChange={(e) => setze({ wartetAuf: e.target.value })} eintraege={STELLEN} /></div>
           </div>
+          <div className="tw-field">
+            <label htmlFor="vo-von" className="tw-label">Eingang von</label>
+            <div className="tw-control"><input id="vo-von" className="tw-input" type="date" max={filter.bis || undefined} value={filter.von} onChange={(e) => setze({ von: e.target.value })} /></div>
+          </div>
+          <div className="tw-field">
+            <label htmlFor="vo-bis" className="tw-label">bis</label>
+            <div className="tw-control"><input id="vo-bis" className="tw-input" type="date" min={filter.von || undefined} value={filter.bis} onChange={(e) => setze({ bis: e.target.value })} /></div>
+          </div>
           {darf('auftrag.auftrag.aendern') ? <label className="tw-check"><input type="checkbox" checked={filter.meine === 'true'} onChange={(e) => setze({ meine: e.target.checked ? 'true' : '' })} />nur meine</label> : null}
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Aufträge" einzahl="Auftrag" />
         </div>
+        {aktuell && liste?.aehnlich ? <AehnlicheTreffer suche={filter.suche} /> : null}
         <section className="tw-card" aria-labelledby="vo-liste-titel">
           <h2 id="vo-liste-titel" className="tw-visually-hidden">Aufträge</h2>
           <div className="tw-tabelle-region">

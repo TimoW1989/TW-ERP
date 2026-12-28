@@ -2,7 +2,7 @@
 // des Formulars an „rechnen“ und zeigt die Antwort. Ohne auftrag.preis.sehen fehlen die Preisfelder in jeder Antwort.
 import { mitPosition, type Feldfehler, type Versandweg, type Zuschnittformular, type Zuschnittmasse } from './angebot'
 import { anfrage, type Aenderung } from './api'
-import { formatDate, isoDate } from './datum'
+import { formatDate, formatTag, isoDate } from './datum'
 import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 import { alsFelder, ausFeldern, liesToleranz, TOLERANZ_HINWEIS, toleranzText } from './toleranz'
@@ -273,6 +273,13 @@ export interface Auftrag {
   /** Bedingung des Kunden zum Vergleich; eine andere braucht eine Freigabe. */
   zahlungsvorgabe?: string | null
   lieferbedingung: string | null
+  lieferungsvorgabe?: string | null
+  /** Warum ein Eingang stimmt, durch den ein abgelaufenes Angebot wieder gilt. */
+  eingangsgrund?: string | null
+  /** Welches Angebot nur wegen des früheren Eingangs gilt. */
+  altangebot?: string | null
+  /** Wer die Freigabegrenzen zuletzt geändert hat; nur für den, der freigeben darf. */
+  grenzenstand?: { von: string; am: string } | null
   kopftext: string | null
   kopftextEigen: boolean
   fusstext: string | null
@@ -378,13 +385,14 @@ export interface AuftragEingabe {
   ansprechpartnerEMail: string | null
   zahlungsbedingung: string | null
   lieferbedingung: string | null
+  eingangsgrund: string | null
   kopftext: string | null
   fusstext: string | null
   positionen: PositionEingabe[]
 }
 export interface Terminzusage { position: number; version: number; termin: string | null; materialeingang: string | null; grund: string | null; einteilung?: number }
 
-export interface Auftragsfilter { suche?: string; status?: string; wartetAuf?: string; meine?: string; kunde?: string; sortierung?: string; seite?: number; groesse?: number }
+export interface Auftragsfilter { suche?: string; status?: string; wartetAuf?: string; meine?: string; kunde?: string; von?: string; bis?: string; sortierung?: string; seite?: number; groesse?: number }
 export const auftraegeUrl = (f: Auftragsfilter): string => listenUrl(A, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getAuftraege = (f: Auftragsfilter, signal?: AbortSignal) => get<Listenseite<AuftragZeile>>(auftraegeUrl(f), signal)
 /** „01.02. – 15.02.2027 (2 Termine)“; ein einziger Termin steht allein da. */
@@ -510,13 +518,14 @@ export interface AuftragFormular {
   ansprechpartnerEMail: string
   zahlungsbedingung: string
   lieferbedingung: string
+  eingangsgrund: string
   /** null = Vorgabetext des Textbausteins. */
   kopftext: string | null
   fusstext: string | null
   positionen: PositionFormular[]
 }
 export const LEERES_FORMULAR: AuftragFormular = {
-  bestellart: 'Schriftlich', bestellnummer: '', bestelldatum: '', eingang: '', besteller: '', doppelgrund: '', rechnungsanschrift: '', lieferanschrift: '', ansprechpartner: '', ansprechpartnerEMail: '', zahlungsbedingung: '', lieferbedingung: '',
+  bestellart: 'Schriftlich', bestellnummer: '', bestelldatum: '', eingang: '', besteller: '', doppelgrund: '', rechnungsanschrift: '', lieferanschrift: '', ansprechpartner: '', ansprechpartnerEMail: '', zahlungsbedingung: '', lieferbedingung: '', eingangsgrund: '',
   kopftext: null, fusstext: null, positionen: [],
 }
 
@@ -543,7 +552,7 @@ export const liefert = (art: Auftragsteilart): boolean => art !== 'Text' && art 
 
 export const formularAus = (a: Auftrag): AuftragFormular => ({
   bestellart: a.bestellart, bestellnummer: a.bestellnummer ?? '', bestelldatum: a.bestelldatum, eingang: a.eingang, besteller: a.besteller ?? '', doppelgrund: a.doppelgrund ?? '', rechnungsanschrift: a.rechnungsanschrift, lieferanschrift: a.lieferanschrift ?? '',
-  ansprechpartner: a.ansprechpartner ?? '', ansprechpartnerEMail: a.ansprechpartnerEMail ?? '', zahlungsbedingung: a.zahlungsbedingung ?? '', lieferbedingung: a.lieferbedingung ?? '',
+  ansprechpartner: a.ansprechpartner ?? '', ansprechpartnerEMail: a.ansprechpartnerEMail ?? '', zahlungsbedingung: a.zahlungsbedingung ?? '', lieferbedingung: a.lieferbedingung ?? '', eingangsgrund: a.eingangsgrund ?? '',
   kopftext: a.kopftextEigen ? (a.kopftext ?? '') : null, fusstext: a.fusstextEigen ? (a.fusstext ?? '') : null,
   positionen: a.positionen.map((p) => ({
     ausgang: '', key: naechster++, id: p.id, art: p.art, nummer: p.nummer, fest: p.angebotsposition !== null, ...OHNE_MASSE, ...Object.fromEntries([...MASSE.map((m) => [m, feldwert(p[m])]), ...MATERIAL.map((m) => [m, p[m] ?? ''])]),
@@ -593,7 +602,7 @@ export function formularZuEingabe(f: AuftragFormular, version: number, partner: 
   return {
     eingabe: {
       version, partner, bestellart: f.bestellart, bestellnummer: text(f.bestellnummer), bestelldatum: text(f.bestelldatum), eingang: text(f.eingang), besteller: f.besteller.trim(), doppelgrund: text(f.doppelgrund), rechnungsanschrift: f.rechnungsanschrift,
-      lieferanschrift: text(f.lieferanschrift), ansprechpartner: text(f.ansprechpartner), ansprechpartnerEMail: text(f.ansprechpartnerEMail), zahlungsbedingung: text(f.zahlungsbedingung), lieferbedingung: text(f.lieferbedingung),
+      lieferanschrift: text(f.lieferanschrift), ansprechpartner: text(f.ansprechpartner), ansprechpartnerEMail: text(f.ansprechpartnerEMail), zahlungsbedingung: text(f.zahlungsbedingung), lieferbedingung: text(f.lieferbedingung), eingangsgrund: text(f.eingangsgrund),
       kopftext: f.kopftext, fusstext: f.fusstext, positionen,
     },
     fehler, plaetze,
@@ -652,6 +661,21 @@ export function zusagenAus(positionen: readonly Auftragsposition[], eingaben: Zu
   return { zusagen, ohne }
 }
 
+/** Der dringendste andere Auftrag, der auf die Arbeitsvorbereitung wartet; ohne ihn oder bei einem Fehler nichts. */
+export const naechsterWartender = async (nummer: string): Promise<string | undefined> => {
+  try {
+    const l = await anfrage<Listenseite<AuftragZeile>>('GET', auftraegeUrl({ wartetAuf: 'Arbeitsvorbereitung', sortierung: 'wunschtermin', groesse: 2 }))
+    return l.zeilen.find((z) => z.nummer !== nummer)?.nummer
+  } catch { return undefined }
+}
+
+/** Was die zweite Person vor der Freigabe liest: die Gründe, was der Vertrieb zu seinen Preisen schreibt, und ob jemand an den Grenzen gedreht hat. */
+export const freigabezeilen = (a: Pick<Auftrag, 'freigabegruende' | 'positionen' | 'grenzenstand'>): string[] => [
+  ...(a.freigabegruende ?? []),
+  ...a.positionen.flatMap((p) => (p.vonHand && p.preisgrund ? [`Begründung zu Position ${p.nummer}: ${p.preisgrund}`] : [])),
+  ...(a.grenzenstand ? [`Die Freigabegrenzen hat ${a.grenzenstand.von} am ${formatTag(a.grenzenstand.am)} zuletzt geändert.`] : []),
+]
+
 /** Früher als möglich: Dann gehört ein Grund dazu. */
 export const brauchtGrund = (p: Auftragsposition, z: Zusage | undefined): boolean => Boolean(p.einteilung?.fruehester && z?.termin && z.termin < p.einteilung.fruehester)
 
@@ -663,6 +687,14 @@ export const verfehlteTermine = (a: Pick<Auftrag, 'abweichungen'>): string[] => 
   .map((x) => `Position ${x.position ?? ''}: gewünscht ${formatDate(x.lautTag ?? '')}, ${x.unserTag ? `bestätigt wird ${formatDate(x.unserTag)}` : 'bestätigt wird eine Lieferzeit ab Eingang des Materials'}`)
 
 /** „5 % unter dem gefundenen Preis 35,22“ */
+/** Nach geänderter Menge gilt eine andere Staffel; leer, solange der gefundene Preis derselbe ist. */
+export function staffelhinweis(vorher: Auftragsposition | undefined, p: Auftragsposition): string {
+  if (!vorher || vorher.menge === p.menge || vorher.artikel !== p.artikel || vorher.fundpreis == null || p.fundpreis == null) return ''
+  const je = (x: Auftragsposition) => `${formatNumber(x.fundpreis ?? 0)} je ${x.preiseinheit ?? 1}`
+  if (p.fundpreis * (vorher.preiseinheit ?? 1) === vorher.fundpreis * (p.preiseinheit ?? 1)) return ''
+  return `Mit der neuen Menge gilt ein anderer Preis: ${je(p)} statt ${je(vorher)}.${p.vonHand ? ' Der Preis von Hand bleibt, bis Sie den gefundenen nehmen.' : ''}`
+}
+
 export function preisabweichung(p: Auftragsposition): string {
   if (!p.abweichungProzent || p.fundpreis == null) return ''
   return `${feldwert(Math.abs(p.abweichungProzent))}\u00A0% ${p.abweichungProzent > 0 ? 'unter' : 'über'} dem gefundenen Preis ${formatNumber(p.fundpreis)}`

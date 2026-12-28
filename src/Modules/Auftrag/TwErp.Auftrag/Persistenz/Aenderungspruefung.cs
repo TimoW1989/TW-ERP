@@ -50,6 +50,8 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
             hinweise.AddRange(teil.Geordnet.Where(p => p.Erstmuster).Select(p => $"Position {p.Nummer}: Der Kunde verlangt Erstmuster vor der Serie."));
         }
         Preise(geaendert, offen);
+        hinweise.AddRange(await dienst.WerkstoffhinweiseAsync(alt, neu, geaendert.Select(x => x.Position), ct));
+        hinweise.AddRange(neu.Eingangsgrund is null ? geaendert.Where(x => Preisstand.Aus(x.Position.Preisstand)?.AbgelaufenAm is not null && x.Position.Fundpreis is not null).Select(x => Auftragsdienst.Altangebot(x.Position)!) : []);
         var brauchtStand = antrag is { BrauchtStand: true, StandVon: null };
         if (brauchtStand)
         {
@@ -72,13 +74,10 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
                 }
             }
         }
-        var preise = Auftragsdienst.Preisstaende(alt, neu, werte);
-        List<string> gruende = [.. Aenderungsfreigabe.Gruende(preise, neu.Grenzen, neu.Waehrung)];
-        if (Aenderungsfreigabe.Summengrund(Auftragsdienst.Preisbestand(alt, alt), Auftragsdienst.Preisbestand(neu, alt), neu.Grenzen, neu.Waehrung) is { } summe)
-        {
-            gruende.Add(summe);
-        }
-        var freigabe = gruende.Count > 0 && !(antrag.FreigabeVon is not null && antrag.Freigabestand == Auftragsdienst.Freigabestand(neu));
+        neu.Antragsbearbeiter = [.. neu.Antragsbearbeiter, .. antrag.Bearbeiter];
+        var gruende = Freigaberegel.Gruende(Auftragsdienst.Freigabefall(neu, alt), neu.Grenzen, neu.Waehrung, Auftragsdienst.Freigabefall(alt, alt));
+        // Was noch keinen Preis hat, kann niemand freigeben; dann ist erst der Vertrieb dran.
+        var freigabe = gruende.Count > 0 && !offen.Exists(o => o.Feld == "preis") && !(antrag.FreigabeVon is not null && antrag.Freigabestand == neu.Freigabepruefsumme);
         if (freigabe)
         {
             offen.Add(new(Wartestelle.Freigabe, "Die Preise überschreiten die Grenzen; eine zweite Person muss freigeben.", Feld: "freigabe"));

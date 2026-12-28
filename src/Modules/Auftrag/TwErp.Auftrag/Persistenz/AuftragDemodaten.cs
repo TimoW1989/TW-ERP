@@ -86,6 +86,7 @@ internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise numme
             Zahlungsbedingung = zahlung,
             Zahlungsvorgabe = zahlung,
             Lieferbedingung = "Frei Haus einschließlich Verpackung.",
+            Lieferungsvorgabe = "Frei Haus einschließlich Verpackung.",
             Steuerfall = "Inland",
             ErstelltVon = Quelle,
             ErstelltAm = jetzt,

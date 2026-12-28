@@ -20,6 +20,8 @@ public static class Aufgabenregeln
     public const int SchluesselMaxLaenge = 100;
     public const int AnlassMaxLaenge = 100;
     public const int TextMaxLaenge = 500;
+
+    public const int TitelMaxLaenge = 60;
     public const int KommentarMaxLaenge = 1000;
 
     public static bool IstOffen(Aufgabenstatus status) => status is Aufgabenstatus.Offen or Aufgabenstatus.InArbeit or Aufgabenstatus.Zurueckgestellt;
@@ -45,10 +47,10 @@ public static class Aufgabenregeln
 }
 
 /// <summary>Vorhandene Aufgabe, wie der Abgleich sie sieht.</summary>
-public sealed record Aufgabenist(Guid Id, string Schluessel, string Anlass, string Text, Aufgabenstatus Status, bool VomSystemAbgeschlossen);
+public sealed record Aufgabenist(Guid Id, string Schluessel, string Anlass, string Text, Aufgabenstatus Status, bool VomSystemAbgeschlossen, string? Titel = null, DateOnly? Bedarf = null);
 
 /// <summary>Was zu tun ist, damit der Bestand dem Soll entspricht.</summary>
-public sealed record Abgleichsplan(IReadOnlyList<Aufgabensoll> Anlegen, IReadOnlyList<(Guid Id, Aufgabensoll Soll)> Oeffnen, IReadOnlyList<(Guid Id, string Text)> Texte, IReadOnlyList<Guid> Abschliessen)
+public sealed record Abgleichsplan(IReadOnlyList<Aufgabensoll> Anlegen, IReadOnlyList<(Guid Id, Aufgabensoll Soll)> Oeffnen, IReadOnlyList<(Guid Id, Aufgabensoll Soll)> Texte, IReadOnlyList<Guid> Abschliessen)
 {
     public bool Leer => Anlegen.Count + Oeffnen.Count + Texte.Count + Abschliessen.Count == 0;
 }
@@ -67,7 +69,7 @@ public static class Abgleich
         var gewollt = soll.DistinctBy(s => (s.Schluessel, s.Anlass)).ToDictionary(s => (s.Schluessel, s.Anlass));
         List<Aufgabensoll> anlegen = [];
         List<(Guid, Aufgabensoll)> oeffnen = [];
-        List<(Guid, string)> texte = [];
+        List<(Guid, Aufgabensoll)> texte = [];
         foreach (var (schluessel, s) in gewollt)
         {
             if (!bestand.TryGetValue(schluessel, out var a))
@@ -76,9 +78,9 @@ public static class Abgleich
             }
             else if (Aufgabenregeln.IstOffen(a.Status))
             {
-                if (a.Text != s.Text)
+                if ((a.Text, a.Titel, a.Bedarf) != (s.Text, s.Titel, s.Bedarf))
                 {
-                    texte.Add((a.Id, s.Text));
+                    texte.Add((a.Id, s));
                 }
             }
             else if (a.VomSystemAbgeschlossen)

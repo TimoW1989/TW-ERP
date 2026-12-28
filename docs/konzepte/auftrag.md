@@ -98,7 +98,7 @@ Bestellung“ steht neben Preis, Menge, Index, Werkstoff, Termin sowie Zahlungs-
 - **Der Liefertermin ändert den Preis nie.** Eine Änderung nach der Bestätigung behält Stichtag und Preis; nur eine neue Position bekommt den Preis zum Tag der Änderung.
 - **Mindestauftragswert und Zuschläge** rechnet `IPreisAuskunft.BelegregelnAsync` über die Warenpositionen des Auftrags; die Zeilen stehen als „vom System“ im Auftrag (Preise,
   Abschnitt 7). Sie werden bei jeder Änderung neu gerechnet, auch nach Teilstorno. Entfernen braucht Grund und `auftrag.preis.aendern`. Abruf: siehe Frage 4.
-- **Freigabe:** Preis von Hand ohne Quelle über 500 €, übernommener Bestellpreis mehr als 5 % unter dem gefundenen Preis, abweichende Zahlungsbedingung → Bestätigen nur mit
+- **Freigabe:** Preis von Hand ohne Quelle über 500 €, Preis mehr als 5 % unter dem gefundenen, abweichende Zahlungs- oder Lieferbedingung (weitere Regeln in Abschnitt 17, 25 bis 34) → Bestätigen nur mit
   `auftrag.auftrag.freigeben`, Vier-Augen wie im Angebot. Grenzen als Daten in `OVA1`, ab Werk wie im Angebot (Frage 3).
 - **Herkunft** ist dieselbe Marke wie in `preise` und `angebot`; gespeichert als Stand von damals (B7).
 
@@ -469,8 +469,8 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
    Am Telefon gibt es nichts zu vergleichen. Eine fehlende Bestellung als PDF ist ein Hinweis vor dem Bestätigen, kein Hindernis.
 5. **Zusage durch den Vertrieb:** „Bestätigen“ sagt für Zuschnitte und Lagerartikel den Wunschtag zu, frühestens den frühesten Termin. Ein eigener Schritt entfällt.
 6. **Beistellung ohne Materialeingang** darf mit Lieferzeit statt Datum bestätigt werden; die Frist beginnt mit dem Eingang des Materials.
-7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind die Vorgabe und in `OVA1` einstellbar, sichtbar nur mit dem Recht auf Preise. Eine übernommene Zahlungs- oder Lieferbedingung braucht immer eine Freigabe,
-   auch wenn sie nach dem Eintragen der Abweichung im Kopf abgetippt wird.
+7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind die Vorgabe und in `OVA1` einstellbar, sichtbar nur mit dem Recht auf Preise. Eine andere als die vereinbarte
+   Zahlungs- oder Lieferbedingung braucht immer eine Freigabe (27).
    Der Freigeber bekommt eine Aufgabe und kann mit Grund zurückgeben; der Vertrieb ändert oder legt erneut vor. Freigeben darf niemand, der einen Preis des Auftrags eingetragen hat.
 8. **Belege und Bestellung als Dokument** sieht nur, wer Preise sehen darf; die Arbeitsvorbereitung sieht den Auftrag, nicht das PDF.
 9. **Löschen** geht nur vor der Bestätigung und ohne Dokumente; die Nummer wird nicht wieder vergeben.
@@ -498,29 +498,52 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
     freigeben“. Die Aufgabe „Bestellung trotz Auftragssperre“ gibt es noch nicht.
 23. **Text der Auftragsbestätigung:** „Versand am …“, der Zusatz „ab Werk“ nur, wenn die Lieferbedingung so lautet. Der Begleitsatz zum Block ist ein Beispieltext und sagt nichts über die Wirkung einer Abweichung.
 
-**Paket 3**
+**Nach der Testrunde auf v2026.12.33**
 
-24. **„Ändern“ statt eigener Antragsmaske:** Der Knopf am bestätigten Auftrag macht aus der Positionstabelle ein Formular mit den alten Werten daneben. Darunter steht laufend derselbe Vergleich wie später im Beleg.
+24. **Ohne Lieferzeit kein vorbelegter Termin:** Der Wunsch des Kunden steht daneben, zusagen muss ihn jemand bewusst.
+25. **Die Freigabe gilt für genau das gesehene Geschäft:** Kunde, Währung, Eingang, Bedingungen, Lieferanschrift, eigene Belegtexte, entfernte Einmalkosten und je Position Artikel, Index, Zeichnung, Sachnummer, Bezeichnung, Text, Werkstoff,
+    Oberfläche, Gewicht, Zuschnitt, Zeugnis, Beistellung, Menge, Einheit, gefundener Preis und Preis. Jede Änderung daran lässt sie verfallen, Termine nicht. Freigaben, die beim Update noch an einem unbestätigten Auftrag stehen, sind
+    einmal neu zu erteilen.
+26. **Werkstoff wird genau verglichen**, nicht als Teil eines Wortes: Bezeichnung, Kurzname oder Nummer ohne Leer- und Trennzeichen, dazu Sorte, Farbe und Zustand, wenn der Artikel sie nennt. Regenerat ist nie Neuware. Nennt die
+    Bestellung einen Zustand, den weder Artikel noch Zeichnung kennt, gilt sie als abweichend. Weicht der zugeordnete Artikel ab oder wird sein Werkstoff später geändert, steht es vor dem Bestätigen unter „Vorher prüfen“.
+27. **Bedingungen:** Jede Liefer- oder Zahlungsbedingung, die nicht die aus Angebot oder Kundenstamm ist, braucht die zweite Person, gleich auf welchem Weg sie in den Auftrag kam.
+28. **500 € gelten auch für die Summe** aller Nachlässe und freien Preise im Auftrag. Ein Nachlass zählt mit dem Betrag, den er kostet, ein freier Preis ohne Vergleich mit seinem vollen Wert; ein Aufschlag gleicht nichts aus. In fremder
+    Währung gibt es keinen Betrag zum Vergleichen: Dort braucht jeder Nachlass die zweite Person.
+29. **Nachlass auf Nachlass:** Liegt der Preis unter dem angebotenen und zusammen mit dessen Nachlass über der Prozentgrenze, braucht er die Freigabe. Der unveränderte Angebotspreis ist nie ein neuer Fall.
+30. **Selbst angelegte Preisvereinbarung:** Hat sie jemand angelegt, der den Auftrag erfasst oder seine Preise bearbeitet hat, und liegt sie über der Grenze unter dem Standardpreis, zählt der Standardpreis als Vergleich. Ohne Standardpreis zählt
+    sie als freier Preis, außer sie stammt aus einem angenommenen Angebot (Teile nach Zeichnung haben keinen Standardpreis). Vorstufe zur Freigabe in `VK19` ([Preise, 12a](preise.md)).
+31. **Entfernte Einmalkosten** des Angebots sind ein Nachlass in voller Höhe und brauchen immer die zweite Person.
+32. **Früherer Eingang:** Gilt ein abgelaufenes Angebot nur, weil der Eingang vor dem Erfassungstag liegt, ist ein Grund Pflicht. Er steht bei den Hinweisen vor dem Bestätigen.
+33. **Geänderte Grenzen:** Wer freigeben darf, sieht am Auftrag, wer die Grenzen in `OVA1` zuletzt geändert hat und wann.
+34. **Erst fertig, dann zur Freigabe:** Solange ein Preis fehlt oder die Arbeitsvorbereitung dran ist, gibt es keine Freigabeaufgabe. „bei:“ am Auftrag, Filter in `VA05` und Aufgaben folgen derselben Regel.
+35. **Preisgrenze bleibt geheim:** Keine dieser Regeln kennt sie; alle Vergleiche laufen gegen Preise, die der Vertrieb sieht.
+36. **Ähnliche Treffer** bietet die Suche nur an, wenn es das Wort in keinem Auftrag gibt, und sagt es dazu. Eine Nummer mit einer anderen Ziffer ist nie ähnlich.
+37. **Neuer Artikel aus der Position:** `MM05` öffnet mit allem, was Auftrag und Angebot wissen, und führt danach zum Auftrag zurück; der neue Artikel ist dort schon zugeordnet.
+
+**Paket 3: Änderung, Storno, Teillieferung**
+
+38. **„Ändern“ statt eigener Antragsmaske:** Der Knopf am bestätigten Auftrag macht aus der Positionstabelle ein Formular mit den alten Werten daneben. Darunter steht laufend derselbe Vergleich wie später im Beleg.
     Muss niemand gefragt werden, sichert und bestätigt ein Klick. Sonst heißt der Knopf „Änderung vorlegen“, und der Antrag steht mit „bei: …“ am Auftrag und in `VA05`.
-25. **Arbeitsvorbereitung wird gefragt**, wenn sich Ware, Menge, Aufteilung oder Wunschtermin eines Teils ändert, das sie zusagt, wenn storniert wird oder ein Tag fehlt. Ein geänderter Preis geht sie nichts an.
+39. **Arbeitsvorbereitung wird gefragt**, wenn sich Ware, Menge, Aufteilung oder Wunschtermin eines Teils ändert, das sie zusagt, wenn storniert wird oder ein Tag fehlt. Ein geänderter Preis geht sie nichts an.
     „Stand und Termine melden“ ohne Eingabe heißt „Noch nicht begonnen“ und übernimmt die vorgeschlagenen Tage. Ohne Lieferzeit gibt es keinen Vorschlag; dann trägt sie den Tag ein.
-26. **Preis zur neuen Menge** ist eine offene Frage: neuer Preis, alter Preis oder von Hand. Ohne Antwort lässt sich nicht bestätigen.
-27. **Freigabe:** Der zuerst vereinbarte Preis bleibt an der Position gespeichert (`vereinbart`) und verschiebt sich durch keine Änderung. Gemessen wird an ihm und am gefundenen Preis, bei anderer Menge oder anderem Teil am
-    dafür gefundenen. Die 500 € gelten außerdem für die Summe aller Abweichungen nach unten im Auftrag, über alle Änderungen hinweg; Aufschläge gleichen nichts aus, nachträgliche Preise von Hand ohne Vergleich zählen ganz.
-    Gefragt wird, wenn eine Änderung die Summe vergrößert. In fremder Währung braucht jede größere Abweichung eine zweite Person.
-    Die Freigabe gehört zu genau einem Stand aus Teil, Index, Werkstoff, Menge, Preis, Bedingungen und Währung. Zahlungs- und Lieferbedingung lassen sich nach der Bestätigung nicht ändern.
-28. **Teillieferungen:** Die letzte offene trägt immer den Rest, so geht die Summe auf. Sie lassen sich beim Erfassen und in der Änderung eintragen, jede mit eigener Zusage. Der Regelfall mit einer Lieferung sieht aus wie bisher.
-29. **Liefermeldung** (Arbeitsvorbereitung, Administrator): Vorbelegt ist der Rest dessen, was als Nächstes fällig ist; einzutragen bleibt der Lieferschein. Mehr als erlaubt wird abgelehnt. „Keine Teillieferung“ laut Kunde verlangt einen
+    „bei:“ nennt erst sie, dann die zweite Person, dann den Vertrieb; Aufgabe, Titel und betonter Knopf folgen dem. Bekommt die Änderung einen Artikel aus anderem Werkstoff (PA66 statt PA6), steht das dabei.
+40. **Preis zur neuen Menge** ist eine offene Frage: neuer Preis, alter Preis oder von Hand. Ohne Antwort lässt sich nicht bestätigen.
+41. **Freigabe:** Für die Änderung gilt dieselbe Regel und dieselbe Prüfsumme wie vor der ersten Bestätigung (25 und 27 bis 31). Der zuerst vereinbarte Preis bleibt an der Position gespeichert (`vereinbart`) und verschiebt sich durch keine
+    Änderung. Gemessen wird an ihm und am gefundenen Preis; der höhere zählt. Bei anderer Menge oder anderem Teil zählt der dafür gefundene. Was schon bestätigt ist, fragt niemand noch einmal: ein höherer Preis, ein früher
+    freigegebener Nachlass, abweichende Bedingungen. Die Summe zählt den ganzen Auftrag und verlangt die zweite Person, sobald ein Nachlass größer wird oder dazukommt; ein Storno an anderer Stelle verdeckt das nicht.
+    Stornierte Einmalkosten des Angebots sind ein Nachlass, solange ihr Teil bestellt bleibt. Zahlungs- und Lieferbedingung lassen sich nach der Bestätigung nicht ändern.
+42. **Teillieferungen:** Die letzte offene trägt immer den Rest, so geht die Summe auf. Sie lassen sich beim Erfassen und in der Änderung eintragen, jede mit eigener Zusage. Der Regelfall mit einer Lieferung sieht aus wie bisher.
+43. **Liefermeldung** (Arbeitsvorbereitung, Administrator): Vorbelegt ist der Rest dessen, was als Nächstes fällig ist; einzutragen bleibt der Lieferschein. Mehr als erlaubt wird abgelehnt. „Keine Teillieferung“ laut Kunde verlangt einen
     Vermerk. Zurücknehmen geht mit Grund, die Meldung bleibt durchgestrichen stehen. Kundensperre für Lieferungen und Halt halten sie an.
-30. **Geliefertes ist fest.** Storno einer teilweise gelieferten Position setzt ihre Menge auf das Gelieferte. Artikel und Index sind nur änderbar, solange nichts geliefert ist.
-31. **Storno** bestätigt nur, wer `auftrag.auftrag.stornieren` hat (ab Werk der Administrator). Kosten sind nur ein Hinweis auf eine mögliche Position „Stornokosten“; ob und wie viel verlangt werden kann, ist fachkundig zu prüfen.
+44. **Geliefertes ist fest.** Storno einer teilweise gelieferten Position setzt ihre Menge auf das Gelieferte. Artikel und Index sind nur änderbar, solange nichts geliefert ist.
+45. **Storno** bestätigt nur, wer `auftrag.auftrag.stornieren` hat (ab Werk der Administrator). Kosten sind nur ein Hinweis auf eine mögliche Position „Stornokosten“; ob und wie viel verlangt werden kann, ist fachkundig zu prüfen.
     Ein stornierter Auftrag bleibt an seiner Bestellung zum Angebot, die Menge wird dort nicht noch einmal bestellbar.
-32. **Auftragsbestätigung ab Version 2** nennt die Version, die sie ersetzt, und jede Änderung mit altem und neuem Wert. Der Satz darüber ist ein gekennzeichneter Beispieltext. Der Abweichungsblock zur Bestellung steht nur in Version 1.
-33. **Halt** für Auftrag oder Position mit Grund, ohne neue Auftragsbestätigung; Folgemodule erfahren es mit `geaendert`.
-34. **`abgeschlossen`** kommt, wenn alles geliefert oder storniert ist, nach einer Rücknahme erneut. Mit `faktura` gehört das Berechnen dazu.
-35. **Prüfliste** über `VA05` und am Auftrag: gesperrter Artikel oder Index, gesperrter Kunde, geänderte Vorgabe. Je Zeile „weiter wie bestätigt“ oder anhalten. Grenze: Wird derselbe Index nach einer Freigabe noch einmal aus demselben
+46. **Auftragsbestätigung ab Version 2** nennt die Version, die sie ersetzt, und jede Änderung mit altem und neuem Wert. Der Satz darüber ist ein gekennzeichneter Beispieltext. Der Abweichungsblock zur Bestellung steht nur in Version 1.
+47. **Halt** für Auftrag oder Position mit Grund, ohne neue Auftragsbestätigung; Folgemodule erfahren es mit `geaendert`.
+48. **`abgeschlossen`** kommt, wenn alles geliefert oder storniert ist, nach einer Rücknahme erneut. Mit `faktura` gehört das Berechnen dazu.
+49. **Prüfliste** über `VA05` und am Auftrag: gesperrter Artikel oder Index, gesperrter Kunde, geänderte Vorgabe. Je Zeile „weiter wie bestätigt“ oder anhalten. Grenze: Wird derselbe Index nach einer Freigabe noch einmal aus demselben
     Grund gesperrt, erscheint er nicht erneut.
-36. **Noch nicht gebaut:** `IAuftragsbindung` (Paket 6), Aufgabe „Termin überschritten“ (Paket 4).
+50. **Noch nicht gebaut:** `IAuftragsbindung` (Paket 6), Aufgabe „Termin überschritten“ (Paket 4).
 
 **Gezählt:** andere Menge oder anderer Termin, vom Vertrieb selbst zugesagt: 1 Feld, 3 Klicks samt „Versendet“; mit Arbeitsvorbereitung 1 Feld, 4 Klicks und dort 1 Klick; wechselt die Staffel, 1 Klick mehr. Storno einer Position: 4 Klicks,
 Arbeitsvorbereitung 1, Administrator 2. Teilmenge melden: 2 Felder, 2 Klicks, ganze Restmenge 1 Feld, 2 Klicks. Der Weg ohne Änderung kostet nichts zusätzlich.

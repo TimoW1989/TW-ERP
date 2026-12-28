@@ -25,6 +25,14 @@ internal static class Nummernauskunft
             {
                 treffer.AddRange(await suche.FindeAsync(gesucht, ct));
             }
+            // Unter drei Zeichen hilft kein Index, und die Antwort wäre beliebig.
+            if (treffer.Count == 0 && gesucht.Length >= 3)
+            {
+                foreach (var suche in suchen)
+                {
+                    treffer.AddRange(await suche.SucheAsync(gesucht, ct));
+                }
+            }
         }
         return Results.Ok(treffer);
     }

@@ -26,7 +26,7 @@ public class AufgabenregelnTests
 
         Assert.Equal(["neu"], plan.Anlegen.Select(s => s.Schluessel));
         Assert.Equal([zurueck.Id], plan.Oeffnen.Select(o => o.Id));
-        Assert.Equal([(gestellt.Id, "neu")], plan.Texte);
+        Assert.Equal([(gestellt.Id, "neu")], plan.Texte.Select(t => (t.Id, t.Soll.Text)));
         Assert.Equal([weg.Id], plan.Abschliessen);
     }
 
@@ -41,7 +41,7 @@ public class AufgabenregelnTests
     private static Aufgabenist Angewandt(Aufgabenist a, Abgleichsplan p) =>
         p.Abschliessen.Contains(a.Id) ? a with { Status = Aufgabenstatus.Erledigt, VomSystemAbgeschlossen = true }
         : p.Oeffnen.Any(o => o.Id == a.Id) ? a with { Status = Aufgabenstatus.Offen, VomSystemAbgeschlossen = false, Text = p.Oeffnen.First(o => o.Id == a.Id).Soll.Text }
-        : p.Texte.Any(t => t.Id == a.Id) ? a with { Text = p.Texte.First(t => t.Id == a.Id).Text }
+        : p.Texte.Any(t => t.Id == a.Id) ? a with { Text = p.Texte.First(t => t.Id == a.Id).Soll.Text }
         : a;
 
     [Property]

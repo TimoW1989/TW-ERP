@@ -96,7 +96,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         (a.Ansprechpartner, a.AnsprechpartnerEMail) = (Auftragsregeln.Kurz(person?.Name, Auftragsregeln.NameMaxLaenge), Auftragsregeln.Kurz(person?.EMail, Auftragsregeln.EmpfaengerMaxLaenge));
         var (zahlung, lieferung) = Bedingungen(k);
         a.Zahlungsbedingung = a.Zahlungsvorgabe = a.Englisch ? zahlung.En ?? zahlung.De : zahlung.De;
-        a.Lieferbedingung = a.Englisch ? lieferung.En ?? lieferung.De : lieferung.De;
+        a.Lieferbedingung = a.Lieferungsvorgabe = a.Englisch ? lieferung.En ?? lieferung.De : lieferung.De;
         a.Rechnungsanschrift = Anschrift(k, k.Rechnungsadresse);
         a.Lieferanschrift = Lieferanschrift(k);
     }
@@ -155,7 +155,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         a.Rechnungsanschrift = q.Anschrift.Length > 0 ? q.Anschrift : a.Rechnungsanschrift;
         (a.Ansprechpartner, a.AnsprechpartnerEMail) = (q.Ansprechpartner ?? a.Ansprechpartner, q.Ansprechpartner is null ? a.AnsprechpartnerEMail : q.AnsprechpartnerEMail);
         a.Zahlungsbedingung = a.Zahlungsvorgabe = q.Zahlungsbedingung ?? a.Zahlungsbedingung;
-        a.Lieferbedingung = q.Lieferbedingung ?? a.Lieferbedingung;
+        a.Lieferbedingung = a.Lieferungsvorgabe = q.Lieferbedingung ?? a.Lieferbedingung;
         (a.Bestellart, a.Bestellnummer, a.Bestellschluessel, a.Besteller) = (q.Telefonisch ? Bestellart.Telefonisch : Bestellart.Schriftlich, q.Bestellnummer, Auftragsregeln.Bestellschluessel(q.Bestellnummer), q.Besteller);
         (a.Bestelldokument, a.Bestelldokumentversion) = (q.Dokument, q.Dokumentversion);
         var artikel = await ArtikelAsync(q.Positionen.Select(p => p.Annahme.Artikel), ct);
@@ -214,7 +214,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     {
         var x = q0.Annahme;
         (p.Fundpreis, p.Preiseinheit, p.Kalkulation, p.Kalkulationsversion) = (x.Preis, x.Preiseinheit, x.Kalkulation, x.Kalkulationsversion);
-        p.Preisstand = new Preisstand(Auftragspreise.AusAnnahme, q.Angebotsdatum, $"Angebot {q.Nummer}/{q.Version}, Position {x.Position}", null, Ware(q0), x.Hinweis is { } h ? [h] : [], Angebot: $"{q.Nummer}/{q.Version}", Mengenhinweis: x.Mengenhinweis,
+        p.Preisstand = new Preisstand(Auftragspreise.AusAnnahme, q.Angebotsdatum, $"Angebot {q.Nummer}/{q.Version}, Position {x.Position}", null, Ware(q0), x.Hinweis is { } h ? [h] : [], Angebot: $"{q.Nummer}/{q.Version}", Mengenhinweis: x.Mengenhinweis, VorNachlass: q0.VorNachlass,
             OhneArtikel: (q0.Art == Angebotsteilart.Fertigteil || (q0.Art is not (Angebotsteilart.Artikel or Angebotsteilart.Zuschnitt or Angebotsteilart.Einmalkosten) && q0.Zeichnungsnummer is not null)) && x.Artikel is null).AlsJson();
     }
 
@@ -267,13 +267,22 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         Bestellung(a, e, nurRechnen, fehler);
         var preisgeaendert = await KopfAsync(a, e, neu, fehler, ct);
         preisgeaendert |= await PositionenAsync(a, e.Positionen ?? [], nurRechnen, fehler, ct);
+        if (!nurRechnen && Altangebot(a) is { } angebot && a.Eingangsgrund is null)
+        {
+            fehler["eingangsgrund"] = $"{angebot} Bitte angeben, warum die Bestellung schon am {Auftragsregeln.Tag(a.Eingang)} da war.";
+        }
+        Preisbearbeitung(a, preisgeaendert);
         if (fehler.Count == 0)
         {
             await FertigrechnenAsync(a, ct);
         }
-        Preisbearbeitung(a, preisgeaendert);
         return (fehler, preisgeaendert && !await rechte.HatAsync(AuftragBerechtigungen.PreisAendern, ct));
     }
+
+    /// <summary>Ein Angebot, das am Tag des Erfassens abgelaufen war und nur gilt, weil der Eingang davor liegt; null = keines.</summary>
+    public static string? Altangebot(AuftragEintrag a) => a.Geordnet.Select(Altangebot).FirstOrDefault(t => t is not null);
+
+    public static string? Altangebot(PositionEintrag p) => Preisstand.Aus(p.Preisstand) is { AbgelaufenAm: { } bis } s ? $"Position {p.Nummer}: Angebot {s.Angebot} galt nur bis {Auftragsregeln.Tag(bis)}." : null;
 
     private static string? Text(Dictionary<string, string> fehler, string feld, string? wert, int max)
     {
@@ -309,6 +318,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         a.Bestellschluessel = Auftragsregeln.Bestellschluessel(a.Bestellnummer);
         a.Besteller = Text(fehler, "besteller", e.Besteller, Auftragsregeln.NameMaxLaenge) ?? (e.Besteller is null ? a.Besteller : null);
         a.Doppelgrund = Text(fehler, "doppelgrund", e.Doppelgrund, Auftragsregeln.GrundMaxLaenge);
+        a.Eingangsgrund = Text(fehler, "eingangsgrund", e.Eingangsgrund, Auftragsregeln.GrundMaxLaenge);
         if (!Enum.IsDefined(e.Bestellart))
         {
             fehler["bestellart"] = "Bitte aus der Liste wählen.";
@@ -323,7 +333,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         }
     }
 
-    /// <returns>true, wenn sich die Zahlungsbedingung geändert hat.</returns>
+    /// <returns>true, wenn sich die Zahlungs- oder Lieferbedingung geändert hat.</returns>
     private async Task<bool> KopfAsync(AuftragEintrag a, AuftragEingabe e, bool neu, Dictionary<string, string> fehler, CancellationToken ct)
     {
         string? Anschrift(string feld, string wert)
@@ -350,11 +360,11 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
             a.Ansprechpartner = Text(fehler, "ansprechpartner", e.Ansprechpartner, Auftragsregeln.NameMaxLaenge);
             a.AnsprechpartnerEMail = Text(fehler, "ansprechpartnerEMail", e.AnsprechpartnerEMail, Auftragsregeln.EmpfaengerMaxLaenge);
         }
+        var (zahlung, lieferung) = (a.Zahlungsbedingung, a.Lieferbedingung);
         if (e.Lieferbedingung is not null || !neu)
         {
             a.Lieferbedingung = Text(fehler, "lieferbedingung", e.Lieferbedingung, Auftragsregeln.BedingungMaxLaenge);
         }
-        var zahlung = a.Zahlungsbedingung;
         if (e.Zahlungsbedingung is not null || !neu)
         {
             a.Zahlungsbedingung = Text(fehler, "zahlungsbedingung", e.Zahlungsbedingung, Auftragsregeln.BedingungMaxLaenge);
@@ -362,7 +372,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         (a.KopftextEigen, a.FusstextEigen) = (e.Kopftext is not null, e.Fusstext is not null);
         a.Kopftext = a.KopftextEigen ? Text(fehler, "kopftext", e.Kopftext, Auftragsregeln.BelegtextMaxLaenge) : null;
         a.Fusstext = a.FusstextEigen ? Text(fehler, "fusstext", e.Fusstext, Auftragsregeln.BelegtextMaxLaenge) : null;
-        return zahlung != a.Zahlungsbedingung;
+        return zahlung != a.Zahlungsbedingung || lieferung != a.Lieferbedingung;
     }
 
     private async Task<bool> PositionenAsync(AuftragEintrag a, IReadOnlyList<PositionEingabe> eingaben, bool nurRechnen, Dictionary<string, string> fehler, CancellationToken ct)
@@ -404,8 +414,13 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
             Angaben(p, e, neue.Contains(p), feld, fehler);
             alle.Add((p, e, feld));
         }
+        List<Entfalleneskosten> entfallen = [];
         foreach (var weg in alt.Values)
         {
+            if (weg is { Art: Auftragspositionsart.Einmalkosten, Angebotsposition: not null, Fundpreis: { } angeboten })
+            {
+                entfallen.Add(new(weg.Nummer, weg.Bezeichnung, Kernel.Mengen.Geldrundung.Positionswert(angeboten, weg.Menge, weg.Preiseinheit)));
+            }
             a.Positionen.Remove(weg);
             foreach (var t in a.Einteilungen.Where(t => t.PositionId == weg.Id).ToList())
             {
@@ -416,12 +431,16 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
                 p.BezugId = null;
             }
         }
+        if (entfallen.Count > 0)
+        {
+            a.Entfallen = Auftragsjson.Schreibe<IReadOnlyList<Entfalleneskosten>>([.. a.Entfalleneliste, .. entfallen]);
+        }
         if (fehler.Count > 0)
         {
             return false;
         }
         await ZeugnisVorgabeAsync(a, neue, ct);
-        var geaendert = false;
+        var geaendert = entfallen.Count > 0;
         foreach (var (p, e, feld) in alle)
         {
             geaendert |= await PreisAsync(a, p, e, nurRechnen, feld, fehler, ct);
@@ -739,8 +758,14 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         var einstellung = await termine.EinstellungAsync(ct);
         a.Steuersatz = einstellung.EndbetragAusweisen && a.Steuerfall == "Inland" ? einstellung.Steuersatz : null;
         await ErstmusterAsync(a, ct);
+        await WerkstoffMerkenAsync(a, ct);
         await AuffrischenAsync(a, ct);
         await preise.ZuschlaegeAsync(a, ct);
+        // Wer sich den Preis selbst vereinbart hat, gibt ihn nicht auch noch frei.
+        if (a.Preisfaelle.Any(p => p.Eigene is not null) && !a.Preisbearbeiter.Contains(a.ErstelltVon))
+        {
+            a.Preisbearbeiter = [.. a.Preisbearbeiter, a.ErstelltVon];
+        }
         a.Summieren();
     }
 

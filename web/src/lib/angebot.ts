@@ -57,7 +57,7 @@ export interface AngebotZeile {
   restOffen?: boolean
 }
 /** `andereStaende`: Treffer der Suche, die der Status gerade verbirgt. */
-export type Angebotsseite = Listenseite<AngebotZeile> & { andereStaende?: number }
+export type Angebotsseite = Listenseite<AngebotZeile> & { andereStaende?: number; aehnlich?: boolean }
 export type Freigabestatus = 'Keine' | 'Angefordert' | 'Erteilt' | 'Abgelehnt'
 export interface Freigabestand {
   /** Ohne Recht auf die Preisgrenze steht dazu höchstens „Preisabweichung“ da, beim Rechnen nichts. */

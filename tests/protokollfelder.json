@@ -388,6 +388,7 @@
       "Zurueckgezogen"
     ],
     "Text": [],
+    "Titel": [],
     "Typ": [],
     "WiedervorlageAm": [],
     "Zustaendig": []
@@ -439,6 +440,7 @@
     "Betreuer": [],
     "Doppelgrund": [],
     "Eingang": [],
+    "Eingangsgrund": [],
     "FreigabeVon": [],
     "Fusstext": [],
     "Halt": [],

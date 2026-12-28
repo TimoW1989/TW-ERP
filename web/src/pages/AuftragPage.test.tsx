@@ -43,6 +43,19 @@ describe('Auftrag (VA02)', () => {
     expect(rufe.find((r) => r.methode === 'POST')?.inhalt).toEqual({ zusagen: [{ position: 10, version: 3, termin: '2099-03-26', materialeingang: null, grund: null }] })
   })
 
+  it('betont ist nur, was als Nächstes dran ist: erst die Termine, dann die Freigabe', async () => {
+    const rechte = [...AV, ...VERTRIEB]
+    server(stammOder(auftrag({ freigabepflichtig: true, darfFreigeben: true, wartetAuf: 'Arbeitsvorbereitung' })))
+    zeige(<AuftragPage nummer="3000001" onOpen={nichts} />, rechte)
+    await screen.findByRole('button', { name: 'Freigeben' })
+    expect(betont()).toEqual(['Termine wie vorgeschlagen zusagen'])
+    cleanup()
+    server(stammOder(auftrag({ freigabepflichtig: true, darfFreigeben: true, wartetAuf: 'Freigabe' })))
+    zeige(<AuftragPage nummer="3000001" onOpen={nichts} />, rechte)
+    await screen.findByRole('button', { name: 'Freigeben' })
+    expect(betont()).toEqual(['Freigeben'])
+  })
+
   it('Vertrieb: „Bestätigen“ mit offenen Punkten schickt nichts und nennt sie', async () => {
     const rufe = server(stammOder(auftrag()))
     zeige(<AuftragPage nummer="3000001" onOpen={nichts} />, VERTRIEB)

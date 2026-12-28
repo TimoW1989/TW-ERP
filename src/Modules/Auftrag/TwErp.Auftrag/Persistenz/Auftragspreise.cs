@@ -48,6 +48,8 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
         var gewaehlt = wahl.Angebot is { } gilt ? angebote.FirstOrDefault(x => Kennung(x) == gilt.Kennung) : null;
         (p.Fundpreis, p.Preiseinheit, p.Preisquelle) = (wahl.Betrag, wahl.Preiseinheit, wahl.Quelle);
         (p.Kalkulation, p.Kalkulationsversion) = (gewaehlt?.Kalkulation, gewaehlt?.Kalkulationsversion);
+        var vereinbarung = wahl.Quelle == Auftragspreisquelle.Preisliste ? preis?.Vereinbarung : null;
+        var erfasst = DateOnly.FromDateTime(a.ErstelltAm.LocalDateTime);
         p.LieferzeitAt ??= gewaehlt?.LieferzeitAt;
         List<string> hinweise = [.. wahl.Hinweise];
         if (wahl.Quelle == Auftragspreisquelle.Preisliste && preis is not null)
@@ -61,8 +63,12 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
         var offen = angebote.FirstOrDefault(x => x.Offen && x.GueltigBis >= a.Eingang);
         p.Preisstand = new Preisstand(frage, a.Eingang, wahl.Herkunft, wahl.KeinPreis, preis?.Position, hinweise, preis?.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.Plattenformat)?.Text,
             preis?.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.RezyklatVorgabe)?.Text, (gewaehlt ?? offen) is { } bezug ? Kennung(bezug) : null, offen is not null,
-            Mengenhinweis: gewaehlt is not null ? gewaehlt.Mengenhinweis : wahl.Quelle == Auftragspreisquelle.Preisliste && preis?.Position?.Groessere.OrderBy(g => g.Menge).FirstOrDefault(g => g.Ersparnis > 0) is { } g ? Mengentext(g) : null).AlsJson();
+            Mengenhinweis: gewaehlt is not null ? gewaehlt.Mengenhinweis : wahl.Quelle == Auftragspreisquelle.Preisliste && preis?.Position?.Groessere.OrderBy(g => g.Menge).FirstOrDefault(g => g.Ersparnis > 0) is { } g ? Mengentext(g) : null,
+            VorNachlass: gewaehlt?.VorNachlass, Vereinbarung: vereinbarung is null ? null : new(vereinbarung.Nummer, vereinbarung.Von, vereinbarung.Standard is { } s ? Betrag(s, p.Menge) : null, vereinbarung.AusAngebot),
+            AbgelaufenAm: gewaehlt?.GueltigBis < erfasst ? gewaehlt.GueltigBis : null, Artikelwerkstoff: Preisstand.Aus(p.Preisstand)?.Artikelwerkstoff).AlsJson();
     }
+
+    private static decimal Betrag(Preisangabe preis, decimal menge) => preis.Mindestpreis is { } mindest ? Geldrundung.FuerMindestpreis(mindest, menge, (int)preis.Preismenge) : preis.Betrag;
 
     private static string Mengentext(Mengenvorteil g) => $"{Auftragsregeln.Zahl(g.Menge)} {Einheiten.Anzeige(g.Einheit)} wären {Auftragsregeln.Betrag(g.Ersparnis)}\u00a0{(g.Waehrung == "EUR" ? "€" : g.Waehrung)} günstiger";
 
@@ -95,7 +101,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
             return (new(null, e.Preis is { } x ? (int)x.Preismenge : 1, null, grund), e);
         }
         var je = (int)e.Preis!.Preismenge;
-        return (new(e.Preis.Mindestpreis is { } mindest ? Geldrundung.FuerMindestpreis(mindest, p.Menge, je) : e.Preis.Betrag, je, e.Preis.Herkunft.Text, null), e);
+        return (new(Betrag(e.Preis, p.Menge), je, e.Preis.Herkunft.Text, null), e);
     }
 
     private async Task<IReadOnlyList<Angebotspreis>> AngeboteAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct) =>

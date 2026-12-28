@@ -18,6 +18,16 @@ internal static class Auftragsaufgaben
 {
     public const int TextMax = 500;
 
+    /// <summary>Frühester Wunschtermin, der noch nicht zugesagt ist, sonst der früheste überhaupt.</summary>
+    /// <remarks>Bei einer offenen Änderung zählt zuerst, was sie wünscht.</remarks>
+    public static DateOnly? Bedarf(AuftragEintrag a) => (a.Antrag is { } x ? Bedarf(Antragswerte.Aus(x.Werte).Positionen.Where(w => w.Storno is null).SelectMany(w => w.Einteilungen)) : null) ?? Bedarf(a.Einteilungen);
+
+    private static DateOnly? Bedarf(IEnumerable<EinteilungEintrag> alle)
+    {
+        var offen = alle.Where(t => !t.Erledigt).ToList();
+        return offen.Where(t => t.BestaetigterTermin is null).Min(t => t.Wunschtermin) ?? offen.Min(t => t.Wunschtermin);
+    }
+
     public static string Kurz(string text) => text.Length <= TextMax ? text : text[..(TextMax - 2)] + " …";
 }
 
@@ -44,8 +54,10 @@ internal sealed class Klaerungsaufgabe(Auftragsdienst dienst, Klaerungsdienst kl
         var auftraege = await dienst.ErfassteAsync(schluessel, ct);
         var lagen = await klaerung.LagenAsync(auftraege, ct);
         var geaendert = (await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag!.WartetAuf == Wartestelle.Arbeitsvorbereitung)
-            .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}:{a.Antrag.Warenstand[..12]}", Auftragsaufgaben.Kurz($"{a.Kunde} {(a.Antrag.Storno ? "storniert" : "ändert")} einen bestätigten Auftrag. Bitte den Stand der Fertigung nennen; die Änderung steht am Auftrag.")));
-        return [.. geaendert, .. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}")))];
+            .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}:{a.Antrag.Warenstand[..12]}", Auftragsaufgaben.Kurz($"{a.Kunde} {(a.Antrag.Storno ? "storniert" : "ändert")} einen bestätigten Auftrag. Bitte den Stand der Fertigung nennen; die Änderung steht am Auftrag."),
+                Titel: a.Antrag.Storno ? "Storno: Stand nennen" : "Stand der Fertigung nennen", Bedarf: Auftragsaufgaben.Bedarf(a)));
+        return [.. geaendert, .. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}"),
+            Titel: lagen[a.Id].Av.All(o => o.Feld == "termin") ? "Termin zusagen" : null, Bedarf: Auftragsaufgaben.Bedarf(a)))];
     }
 }
 
@@ -83,12 +95,13 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
                 : await LiegtAsync(a, ct) ? ("bestaetigen", $"Erfasst am {Auftragsregeln.Tag(Tag(a.ErstelltAm))} und noch nicht bestätigt.") : (null, "");
             if (anlass is not null)
             {
-                soll.Add(new(a.Nummer, anlass, Auftragsaufgaben.Kurz($"{a.Kunde}. {text}"), Person: a.BetreuerId));
+                soll.Add(new(a.Nummer, anlass, Auftragsaufgaben.Kurz($"{a.Kunde}. {text}"), Person: a.BetreuerId,
+                    Titel: anlass switch { "rueckfrage" => "Rückfrage beantworten", "rueckgabe" => "Freigabe zurückgegeben", _ => null }, Bedarf: Auftragsaufgaben.Bedarf(a)));
             }
         }
         // Was der Vertrieb gerade erst eingetragen hat, muss ihm niemand melden; erst eine Antwort bringt den Antrag zurück.
         soll.AddRange((await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag is { WartetAuf: Wartestelle.Vertrieb } x && (x.StandVon ?? x.FreigabeVon) is not null)
-            .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}", Auftragsaufgaben.Kurz($"{a.Kunde}. Die Rückmeldung zur Änderung ist da. Sie lässt sich prüfen und bestätigen."), Person: a.BetreuerId)));
+            .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}", Auftragsaufgaben.Kurz($"{a.Kunde}. Die Rückmeldung zur Änderung ist da. Sie lässt sich prüfen und bestätigen."), Person: a.BetreuerId, Titel: "Änderung bestätigen", Bedarf: Auftragsaufgaben.Bedarf(a))));
         return soll;
     }
 
@@ -104,7 +117,7 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
 }
 
 /// <summary>Automatik „Aufträge zur Freigabe vorlegen“: Preise über den Grenzen gehen an die, die freigeben dürfen und nicht selbst daran gearbeitet haben. Freigegeben wird nie selbsttätig.</summary>
-internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvider dienste) : IAufgabenquelle
+internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, Klaerungsdienst klaerung, IServiceProvider dienste) : IAufgabenquelle
 {
     public static AutomatikDefinition Definition { get; } = new("auftrag.freigabe.melden", "Aufträge zur Freigabe vorlegen",
         "Legt den Freigebern eine Aufgabe an, wenn die Preise oder Bedingungen eines Auftrags eine zweite Person brauchen. Entschieden wird immer von einem Menschen.",
@@ -125,6 +138,12 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvid
     {
         var offene = (await dienst.ErfassteAsync(schluessel, ct)).Where(a => a.WartetAufFreigabe).ToList();
         var antraege = (await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag!.WartetAuf == Wartestelle.Freigabe).ToList();
+        if (offene.Count > 0)
+        {
+            // Solange die Arbeitsvorbereitung oder der Vertrieb dran ist, steht das auch am Auftrag; wer freigibt, bekommt ihn fertig.
+            var lagen = await klaerung.LagenAsync(offene, ct);
+            offene = [.. offene.Where(a => lagen[a.Id].Wartet(a.WartetAufFreigabe) == Wartestelle.Freigabe)];
+        }
         if (offene.Count + antraege.Count == 0)
         {
             return [];
@@ -140,14 +159,15 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvid
         {
             var x = a.Antrag!;
             var preise = x is { Freigabepflichtig: true, FreigabeVon: null };
-            var s = new Aufgabensoll(a.Nummer, $"aenderung:{x.Nummer}:{x.Warenstand[..12]}:{(preise ? "preis" : "storno")}", Auftragsaufgaben.Kurz($"{a.Kunde}. {(preise ? "Die Änderung eines bestätigten Auftrags braucht eine zweite Person." : "Ein Storno wartet auf die Bestätigung.")} Einzelheiten stehen am Auftrag."));
+            var s = new Aufgabensoll(a.Nummer, $"aenderung:{x.Nummer}:{x.Warenstand[..12]}:{(preise ? "preis" : "storno")}", Auftragsaufgaben.Kurz($"{a.Kunde}. {(preise ? "Die Änderung eines bestätigten Auftrags braucht eine zweite Person." : "Ein Storno wartet auf die Bestätigung.")} Einzelheiten stehen am Auftrag."),
+                Titel: preise ? "Änderung freigeben" : "Storno bestätigen", Bedarf: Auftragsaufgaben.Bedarf(a));
             var frei = freigeber.Where(p => !preise || (!x.Bearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase) && !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase))).ToList();
             soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
         }
         foreach (var a in offene)
         {
             // Ein geänderter Preis ist ein neuer Fall, auch wenn jemand die Aufgabe zum alten von Hand erledigt hat.
-            var s = new Aufgabensoll(a.Nummer, $"freigabe:{a.Freigabepruefsumme[..12]}", Auftragsaufgaben.Kurz($"Der Auftrag für {a.Kunde} braucht eine zweite Person. Die Gründe stehen am Auftrag."));
+            var s = new Aufgabensoll(a.Nummer, $"freigabe:{a.Freigabepruefsumme[..12]}", Auftragsaufgaben.Kurz($"Der Auftrag für {a.Kunde} braucht eine zweite Person. Die Gründe stehen am Auftrag."), Bedarf: Auftragsaufgaben.Bedarf(a));
             var frei = freigeber.Where(p => !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase)).ToList();
             soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
         }

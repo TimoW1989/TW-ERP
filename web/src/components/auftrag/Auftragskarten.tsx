@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { VERSANDWEG, type Versandweg } from '../../lib/angebot'
 import { ApiError, fehlertext } from '../../lib/api'
-import { getTerminlast, meldeVersand, WARTESTELLE, type Auftrag, type OffenerPunkt, type Wochenlast } from '../../lib/auftrag'
+import { freigabezeilen, getTerminlast, meldeVersand, WARTESTELLE, type Auftrag, type OffenerPunkt, type Wochenlast } from '../../lib/auftrag'
 import { formatDate, formatTag } from '../../lib/datum'
 import { inhaltUrl } from '../../lib/dokumente'
 import { feldwert, formatNumber } from '../../lib/format'
@@ -34,7 +34,7 @@ export function Summenkarte({ a, rechnet, fehler }: { a: Auftrag; rechnet: boole
         {fehler ? <p className="tw-msg tw-msg-error" role="status">Noch nicht gerechnet: {fehler}</p> : null}
       </div>
       {a.freigabepflichtig && a.rueckgabeVon ? <MessageStrip tone="warning" title={`${a.rueckgabeVon} hat die Freigabe zurückgegeben.`}>{a.rueckgabegrund ?? ''}</MessageStrip> : null}
-      {a.freigabepflichtig ? <MessageStrip tone="warning" title="Eine zweite Person muss freigeben.">{`${(a.freigabegruende ?? []).join('; ')}.`}</MessageStrip>
+      {a.freigabepflichtig ? <MessageStrip tone="warning" title="Eine zweite Person muss freigeben.">{a.darfFreigeben ? <ul className="tw-list-plain">{freigabezeilen(a).map((z) => <li key={z}>{z}</li>)}</ul> : `${(a.freigabegruende ?? []).join('; ')}.`}</MessageStrip>
         : a.freigabeVon ? <p className="tw-caption">{`Freigegeben von ${a.freigabeVon}${a.freigabeAm ? ` am ${formatTag(a.freigabeAm)}` : ''}`}</p> : null}
     </Card>
   )
@@ -49,7 +49,7 @@ export function Offenkarte({ a, onSpringe }: { a: Auftrag; onSpringe: (o: Offene
         <ul className="tw-list-plain tw-vo-offen">
           {a.offen.map((o) => (
             <li key={`${o.position ?? ''}${o.text}`}>
-              {o.sprungziel?.startsWith('#/') ? <a href={o.sprungziel}>{o.text}</a> : o.feld ? <button type="button" className="tw-link" onClick={() => onSpringe(o)}>{o.text}</button> : o.text}
+              {o.sprungziel?.startsWith('#/') ? <a className="tw-link" href={o.sprungziel}>{o.text}</a> : o.feld ? <button type="button" className="tw-link" onClick={() => onSpringe(o)}>{o.text}</button> : o.text}
               <span className="tw-caption">{WARTESTELLE[o.bei]}</span>
             </li>
           ))}
@@ -61,7 +61,7 @@ export function Offenkarte({ a, onSpringe }: { a: Auftrag; onSpringe: (o: Offene
 }
 
 /** Ausgegebene Auftragsbestätigungen. Solange die neueste nicht gemeldet ist, steht der Versand gleich hier: Weg und Empfänger sind vorbelegt. */
-export function Bestaetigungskarte({ a, melden, onFertig }: { a: Auftrag; melden: boolean; onFertig: (x: Auftrag) => void }) {
+export function Bestaetigungskarte({ a, melden, betont, onFertig }: { a: Auftrag; melden: boolean; betont: boolean; onFertig: (x: Auftrag) => void }) {
   const neueste = a.bestaetigungen[0]
   const [weg, setWeg] = useState<Versandweg>('EMail')
   const [eigener, setEigener] = useState<string | null>(null)
@@ -94,7 +94,7 @@ export function Bestaetigungskarte({ a, melden, onFertig }: { a: Auftrag; melden
           {fehler ? <MessageStrip tone="negative" title="Nicht gemeldet.">{fehler}</MessageStrip> : null}
           <Field id="vo-weg" label="Weg"><Auswahlliste id="vo-weg" value={weg} eintraege={WEGE} onChange={(e) => setWeg(e.target.value as Versandweg)} /></Field>
           <Field id="vo-empfaenger" label="Empfänger"><input id="vo-empfaenger" className="tw-input" maxLength={200} autoComplete="off" value={empfaenger} onChange={(e) => setEigener(e.target.value)} /></Field>
-          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>Versendet</button>
+          <button type="submit" className={`tw-btn${betont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft}>Versendet</button>
         </form>
       ) : null}
     </Card>

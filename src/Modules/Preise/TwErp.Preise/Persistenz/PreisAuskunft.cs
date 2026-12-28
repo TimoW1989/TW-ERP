@@ -145,6 +145,11 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         var teuerung = artikel.Material is { } material ? Zuschlagsregeln.Finde(await RegelnAsync(kunden, ct), Zuschlagsart.Materialteuerung, kunden, material, anfrage.Stichtag) : null;
         var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, basis.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id])), .. vereinbart.Select(v => v.ZuDomain())],
             einstellung.AbgelaufenesKundenblatt, einstellung.Rundung, teuerung);
+        if (ergebnis.Preis is { Herkunft: { Quelle: Preisquelle.Vereinbarung } aus, Preismenge: var je } && vereinbart.Find(v => v.Nummer == aus.Liste) is { } gilt)
+        {
+            var standard = Preisfindung.Finde(new(anfrage.Stichtag, basis.Menge, artikel, je, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Where(l => l.Kunde is null).Select(l => l.ZuDomain(zeilen[l.Id]))], einstellung.AbgelaufenesKundenblatt, einstellung.Rundung, teuerung);
+            ergebnis = ergebnis with { Vereinbarung = new(gilt.Nummer, gilt.ErstelltVon, gilt.Objektmodul == "angebot", standard.Preis is { } s && s.Waehrung == ergebnis.Preis.Waehrung ? s : null) };
+        }
         var text = kunde?.ErsetztFuer is { } alt ? $"Kunde {alt} ist durch {kunde.Nummer} {kunde.Kurzname} ersetzt."
             : ergebnis.Preis is { Herkunft: var h } && koepfe.Find(l => l.Nummer == h.Liste && l.Versionsnummer == h.Version) is { Kunde: { } blattkunde } blatt && blattkunde != kunde?.Nummer
                 ? $"Kundenblatt {blatt.Kennung} steht noch unter der ersetzten Nummer {blattkunde}."

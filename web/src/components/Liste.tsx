@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, useRef, type ReactNode } from 'react'
+import { MessageStrip } from './MessageStrip'
 import { formatNumber } from '../lib/format'
 import { letzteSeite, type Listenseite } from '../lib/listen'
 
@@ -63,13 +64,18 @@ export function AndereStaende({ anzahl: n, alle, onAlle }: { anzahl: number; all
   return <p className="tw-filterbar-count">{alle ? 'Alle Stände. ' : ''}<button type="button" className="tw-link" onClick={() => onAlle(!alle)}>{alle ? 'Nur die Auswahl zeigen' : `${anzahl(n)} Treffer in anderen Ständen anzeigen`}</button></p>
 }
 
+/** Das Gesuchte gibt es so nicht: Was darunter steht, ist nur ähnlich geschrieben. */
+export function AehnlicheTreffer({ suche }: { suche: string }) {
+  return <MessageStrip tone="information" title={`„${suche.trim()}“ gibt es so nicht.`}>Gezeigt werden ähnliche Schreibweisen.</MessageStrip>
+}
+
 /** Tabellenzeile ohne Treffer: noch nichts angelegt oder Filter zu eng, dann mit „Filter zurücksetzen“. */
 /** `onSucheLeeren`: „Filter zurücksetzen“ behält dann die Suche; ist nichts gefiltert (`gefiltert` false), hilft nur, sie zu leeren. */
-export function KeineTreffer({ spalten, leer, leerText, text, onZuruecksetzen, gefiltert = true, onSucheLeeren }: { spalten: number; leer: boolean; leerText: ReactNode; text: string; onZuruecksetzen: () => void; gefiltert?: boolean; onSucheLeeren?: () => void }) {
+export function KeineTreffer({ spalten, leer, leerText, text, onZuruecksetzen, gefiltert = true, onSucheLeeren, andereStaende = 0, onAndere }: { /** Treffer, die der Status verbirgt: Genau hier sucht man danach. */ andereStaende?: number; onAndere?: () => void; spalten: number; leer: boolean; leerText: ReactNode; text: string; onZuruecksetzen: () => void; gefiltert?: boolean; onSucheLeeren?: () => void }) {
   return (
     <tr>
       <td colSpan={spalten} className="tw-muted">
-        {leer ? leerText : <>{text}{gefiltert || !onSucheLeeren ? <> <button type="button" className="tw-link" onClick={onZuruecksetzen}>Filter zurücksetzen</button></> : null}{onSucheLeeren ? <> <button type="button" className="tw-link" onClick={onSucheLeeren}>Suche leeren</button></> : null}</>}
+        {leer ? leerText : andereStaende > 0 && onAndere ? <>{andereStaende === 1 ? 'Der einzige Treffer hat' : `Alle ${anzahl(andereStaende)} Treffer haben`} einen anderen Stand. <button type="button" className="tw-btn" onClick={onAndere}>Treffer anzeigen</button></> : <>{text}{gefiltert || !onSucheLeeren ? <> <button type="button" className="tw-link" onClick={onZuruecksetzen}>Filter zurücksetzen</button></> : null}{onSucheLeeren ? <> <button type="button" className="tw-link" onClick={onSucheLeeren}>Suche leeren</button></> : null}</>}
       </td>
     </tr>
   )

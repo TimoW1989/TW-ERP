@@ -115,7 +115,7 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
         }
         var ist = await bestand
             .Where(a => a.Status == Aufgabenstatus.Offen || a.Status == Aufgabenstatus.InArbeit || a.Status == Aufgabenstatus.Zurueckgestellt || gewollt.Contains(a.Objektschluessel))
-            .Select(a => new Aufgabenist(a.Id, a.Objektschluessel, a.Anlass, a.Text, a.Status, a.VomSystemAbgeschlossen)).ToListAsync(ct);
+            .Select(a => new Aufgabenist(a.Id, a.Objektschluessel, a.Anlass, a.Text, a.Status, a.VomSystemAbgeschlossen, a.Titel, a.Bedarf)).ToListAsync(ct);
         var plan = Abgleich.Planen(soll, ist);
         if (plan.Leer)
         {
@@ -129,6 +129,7 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
             {
                 Pruefe(s.Schluessel, s.Anlass, s.Text);
                 var a = await NeuAsync(typ, s.Schluessel, s.Anlass, s.Text, quelle.Automatik, typ.FristStunden, s.FristTag, ct);
+                (a.Titel, a.Bedarf) = (s.Titel, s.Bedarf);
                 if (s.Person is { } person && personen.TryGetValue(person, out var p))
                 {
                     (a.ZustaendigId, a.Zustaendig) = (p.Id, p.Name);
@@ -136,10 +137,14 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
             }
             await BlockSichernAsync(ct);
         }
-        await JeBlockAsync(plan.Oeffnen.ToDictionary(o => o.Id, o => o.Soll), (a, s) => WiederOeffnenAsync(a, typ, s.Text, typ.FristStunden, s.FristTag, ct), ct);
-        await JeBlockAsync(plan.Texte.ToDictionary(t => t.Id, t => t.Text), (a, text) =>
+        await JeBlockAsync(plan.Oeffnen.ToDictionary(o => o.Id, o => o.Soll), (a, s) =>
         {
-            a.Text = text;
+            (a.Titel, a.Bedarf) = (s.Titel, s.Bedarf);
+            return WiederOeffnenAsync(a, typ, s.Text, typ.FristStunden, s.FristTag, ct);
+        }, ct);
+        await JeBlockAsync(plan.Texte.ToDictionary(t => t.Id, t => t.Soll), (a, s) =>
+        {
+            (a.Text, a.Titel, a.Bedarf) = (s.Text, s.Titel, s.Bedarf);
             Geaendert(a);
             return Task.CompletedTask;
         }, ct);

@@ -19,6 +19,17 @@ internal sealed class AufgabeEintrag : IMandantEigen
 
     public string Text { get; set; } = "";
 
+    /// <summary>Statt des Typnamens, z. B. „Termin zusagen“.</summary>
+    public string? Titel { get; set; }
+
+    /// <summary>Bis wann der Kunde es braucht.</summary>
+    [NichtProtokolliert]
+    public DateOnly? Bedarf { get; set; }
+
+    /// <summary>Berechnet: Beginn des Tages <see cref="Bedarf"/>, sonst die Frist.</summary>
+    [NichtProtokolliert]
+    public DateTimeOffset Dringlich { get; private set; }
+
     /// <summary>Automatik, die die Aufgabe führt; null, wenn ein Modul sie auf eine Benutzeraktion hin angelegt hat.</summary>
     public string? Automatik { get; set; }
 

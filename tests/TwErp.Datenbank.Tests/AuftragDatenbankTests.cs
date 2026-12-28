@@ -80,7 +80,7 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassF
     /// <summary>
     /// Angebot über ein kalkuliertes Teil, beim Kunden und angenommen. Rechnung wie in <see cref="AngebotDatenbankTests"/>: je 10 Stück 66,77 / 35,22 / 29,31 € bei 10 / 50 / 200; Werkzeug 132,00 €.
     /// </summary>
-    private async Task<string> Angenommen(string zeichnung, decimal menge, string bestellnummer, bool annehmen = true, int? lieferzeit = null)
+    private async Task<string> Angenommen(string zeichnung, decimal menge, string bestellnummer, bool annehmen = true, int? lieferzeit = null, decimal? nachlass = null)
     {
         using var c = await Vertrieb();
         using var kalkulator = await Angemeldet("demo.kalkulator", "Demo-Kalkulator-900!");
@@ -108,6 +108,14 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassF
         if (lieferzeit is not null)
         {
             Position(a)["lieferzeitAt"] = lieferzeit;
+            a = await Put(c, pfad, a);
+        }
+        if (nachlass is not null)
+        {
+            foreach (var z in Liste(Position(a), "mengen"))
+            {
+                (z["preis"], z["nachlass"]) = (null, I(z, "menge") == 50 ? nachlass : null);
+            }
             a = await Put(c, pfad, a);
         }
         a = await Post(c, pfad + "/ausgeben", new { version = I(a, "version") });
@@ -389,6 +397,12 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassF
         var text = await Pdftext(vertrieb, Pfad(a) + "/vorschau");
         Assert.All(["Order confirmation", T(a, "nummer")!, "PO 7788", "1000 × 625", "virgin grade", "planed on both sides", "20 mm ± 0.2", "Dispatch date", "395.25", Heute.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)], x => Assert.Contains(x, text, StringComparison.OrdinalIgnoreCase));
         Assert.All(["Auftragsbestätigung", "Versandtermin", "Zahlbar", "gehobelt", "Bestellung"], x => Assert.DoesNotContain(x, text, StringComparison.OrdinalIgnoreCase));
+
+        // Auch im Block der Abweichungen: bestellt „pressblank“, bestätigt „Gehobelt“.
+        a = await Abweichung(vertrieb, a, "Oberflaeche", "UnserWertBleibt", laut: "pressblank");
+        text = await Pdftext(vertrieb, Pfad(a) + "/vorschau");
+        Assert.Contains("as pressed", text, StringComparison.OrdinalIgnoreCase);
+        Assert.All(["pressblank", "gehobelt"], x => Assert.DoesNotContain(x, text, StringComparison.OrdinalIgnoreCase));
     }
 
     // ---- Preis von Hand ----
@@ -558,7 +572,7 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassF
             bestellnummer = "BS-1",
             positionen = new object[]
             {
-                new { art = "Artikel", artikel = "50000002", menge = 100, einheit = "STK", vonHand = true, preis = 4.00m, preisgrund = "Vereinbart", lieferzeitAt = 15, beistellung = true },
+                new { art = "Artikel", artikel = "50000002", menge = 100, einheit = "STK", vonHand = true, preis = 2.50m, preisgrund = "Vereinbart", lieferzeitAt = 15, beistellung = true },
                 new { art = "Artikel", artikel = "50000001", menge = 100, einheit = "STK", vonHand = true, preis = 2.00m, preisgrund = "Vereinbart", lieferzeitAt = 10 },
             },
         }, HttpStatusCode.Created);

@@ -49,7 +49,7 @@ internal static class AenderungEndpunkte
 
     // ---- Stellen ----
 
-    private static async Task<(Aenderungsstand? Stand, IResult? Problem)> AusEingabeAsync(string nummer, AenderungEingabe e, AenderungsantragEintrag? bisher, bool nurRechnen, Auftragsdienst dienst, Aenderungspruefung aenderungen, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<(Aenderungsstand? Stand, IResult? Problem)> AusEingabeAsync(string nummer, AenderungEingabe e, AenderungsantragEintrag? bisher, bool nurRechnen, Auftragsdienst dienst, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
     {
         if (await dienst.PaarAsync(nummer, ct) is not var (alt, neu))
         {
@@ -76,9 +76,10 @@ internal static class AenderungEndpunkte
             (antrag.Fertigungsstand, antrag.StandVon, antrag.StandAm) = (null, null, null);
         }
         antrag.Warenstand = ware;
+        neu.Antragsbearbeiter = [benutzer.Name, dienst.Benutzername];
         var stand = await aenderungen.PruefeAsync(alt, neu, werte, antrag, Belegzustand.Entwurf, true, ct);
         antrag.Freigabepflichtig = stand.Freigabepflichtig;
-        if (stand.Freigabepflichtig || stand.Freigabegruende.Count == 0)
+        if (stand.Freigabegruende.Count == 0 || antrag.Freigabestand != neu.Freigabepruefsumme)
         {
             (antrag.FreigabeVon, antrag.FreigabeAm, antrag.Freigabestand) = (null, null, null);
         }
@@ -87,14 +88,14 @@ internal static class AenderungEndpunkte
     }
 
     /// <summary>Vergleich alt und neu mit allem, was die Änderung verlangt, ohne zu sichern.</summary>
-    private static async Task<IResult> Rechnen(string nummer, AenderungEingabe e, Auftragsdienst dienst, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Rechnen(string nummer, AenderungEingabe e, Auftragsdienst dienst, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, true, ct);
         if (NichtAenderbar(a, nummer, e.Version) is { } nicht)
         {
             return nicht;
         }
-        var (stand, problem) = await AusEingabeAsync(nummer, e, a!.Antrag, true, dienst, aenderungen, dienste, ct);
+        var (stand, problem) = await AusEingabeAsync(nummer, e, a!.Antrag, true, dienst, aenderungen, benutzer, dienste, ct);
         return problem ?? Results.Ok(await aenderungen.AusgabeAsync(stand!, await rechte.SchluesselAsync(ct), pruefung, ct));
     }
 
@@ -107,7 +108,7 @@ internal static class AenderungEndpunkte
             return nicht;
         }
         var bisher = a!.Antrag;
-        var (stand, problem) = await AusEingabeAsync(nummer, e, bisher, false, dienst, aenderungen, dienste, ct);
+        var (stand, problem) = await AusEingabeAsync(nummer, e, bisher, false, dienst, aenderungen, benutzer, dienste, ct);
         if (problem is not null)
         {
             return problem;
@@ -117,7 +118,9 @@ internal static class AenderungEndpunkte
             return Antworten.Ungueltig(Aenderung, "positionen", "Es ist nichts geändert.");
         }
         var antrag = stand.Antrag;
-        antrag.Bearbeiter = [.. antrag.Bearbeiter.Append(benutzer.Name).Append(dienst.Benutzername).Distinct()];
+        antrag.Bearbeiter = [.. antrag.Bearbeiter.Append(benutzer.Name).Append(dienst.Benutzername)
+            // Wer sich den Preis selbst vereinbart hat, gibt ihn nicht auch noch frei.
+            .Concat(stand.Neu.Preisfaelle.Any(p => p.Eigene is not null) ? [a.ErstelltVon] : []).Distinct()];
         if (bisher is null)
         {
             antrag.Nummer = a.Antraege.Select(x => x.Nummer).DefaultIfEmpty(0).Max() + 1;
@@ -223,7 +226,7 @@ internal static class AenderungEndpunkte
         {
             return Antworten.Konflikt(Was, null);
         }
-        (antrag.FreigabeVon, antrag.FreigabeAm, antrag.Freigabepflichtig, antrag.Freigabestand) = (dienst.Benutzername, DateTimeOffset.UtcNow, false, Auftragsdienst.Freigabestand(neu));
+        (antrag.FreigabeVon, antrag.FreigabeAm, antrag.Freigabepflichtig, antrag.Freigabestand) = (dienst.Benutzername, DateTimeOffset.UtcNow, false, neu.Freigabepruefsumme);
         antrag.Version++;
         return await AuftragEndpunkte.FertigAsync(db, a, e.Version, pruefung, ct);
     }

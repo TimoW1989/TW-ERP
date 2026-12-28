@@ -30,6 +30,8 @@ export interface Aufgabe {
   zustaendig: string | null
   meine: boolean
   frist: string
+  /** Bis wann der Kunde es braucht; danach ist die Liste geordnet. */
+  bedarf?: string | null
   ueberfaellig: boolean
   status: Aufgabenstatus
   wiedervorlageAm: string | null

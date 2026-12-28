@@ -6,7 +6,7 @@ import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
 import { useStartfokus } from './lib/fokus'
-import { nichtGefunden, pflegewege, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
+import { listensuche, nichtGefunden, pflegewege, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
 import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { verwirfRueckfrage } from './lib/rueckfrage'
 import { schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from './lib/seitenmeldung'
@@ -223,9 +223,10 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     try {
       const treffer = eingabe && ich?.art !== 'gast' ? await sucheNummer(eingabe, ctrl.signal) : []
       if (ctrl.signal.aborted) return
-      const ziel = treffer.length === 1 && treffer[0] ? routeForTcode(treffer[0].transaktion) : null
+      // Ein Wort wie „Halteplatte“ meint selten genau einen Beleg; eine Nummer schon.
+      const ziel = treffer.length === 1 && treffer[0] && /\d/.test(eingabe) ? routeForTcode(treffer[0].transaktion) : null
       if (ziel) oeffne(ziel, eingabe)
-      else if (treffer.length > 1) { setTcodeError(null); setBelegwahl({ nummer: eingabe, treffer }) }
+      else if (treffer.length > 0) { setTcodeError(null); setBelegwahl({ nummer: eingabe, treffer }) }
       else { setTcodeError(nichtGefunden(eingabe)); setOhneTreffer(eingabe) }
     } catch (e) {
       if (!ctrl.signal.aborted) setTcodeError(fehlertext(e))
@@ -242,6 +243,16 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
       setTcodeError(null)
       setTcode('')
       setHilfe(true)
+      return
+    }
+    const liste = listensuche(eingabe)
+    if (liste) {
+      const noetig = berechtigungFuer(liste.route)
+      if (noetig && ich && !darf(ich, noetig)) { oeffne(liste.route, eingabe); return }
+      setTcodeError(null)
+      setTcode('')
+      e.currentTarget.blur()
+      window.location.hash = liste.href
       return
     }
     const r = routeForTcode(tcode)
@@ -297,7 +308,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
               <input
                 className="tw-shell-input tw-shell-tcode"
                 aria-label="Transaktionscode"
-                title="Kürzel wie KA21 oder MM02, die Nummer eines Belegs, Artikels, Arbeitsplatzes oder Betriebsmittels, /n für die Startseite; dann Enter"
+                title="Kürzel wie KA21 oder MM02, eine Nummer, ein Suchwort für Aufträge und Angebote, „VA05 Halteplatte“ für die Liste, /n für die Startseite; dann Enter"
                 placeholder="/n …"
                 value={tcode}
                 spellCheck={false}
@@ -350,7 +361,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
       {verlassenfrage ? <VerlassenDialog frage={verlassenfrage} /> : null}
       <RueckfrageDialog />
       {ich && belegwahl ? (
-        <Belegwahl {...belegwahl} onAbbruch={() => setBelegwahl(null)} onWahl={(t) => {
+        <Belegwahl {...belegwahl} wege={suchwege(belegwahl.nummer, (recht) => ich !== null && darf(ich, recht))} onAbbruch={() => setBelegwahl(null)} onWahl={(t) => {
           setBelegwahl(null)
           const ziel = routeForTcode(t.transaktion)
           if (ziel) oeffne(ziel, belegwahl.nummer)

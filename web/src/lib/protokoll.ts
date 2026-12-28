@@ -440,7 +440,7 @@ export const ANGEBOTSPROTOKOLL: Protokollnamen = {
 
 export const AUFTRAGSPROTOKOLL: Protokollnamen = {
   felder: {
-    Eingang: 'Eingang bei uns', Doppelgrund: 'Grund für die zweite Bestellung', Betreuer: 'Bearbeitung', Angebotsversion: 'Version des Angebots', FreigabeVon: 'Freigegeben von',
+    Eingang: 'Eingang bei uns', Doppelgrund: 'Grund für die zweite Bestellung', Eingangsgrund: 'Grund für den früheren Eingang', Betreuer: 'Bearbeitung', Angebotsversion: 'Version des Angebots', FreigabeVon: 'Freigegeben von',
     AnsprechpartnerEMail: 'E-Mail des Ansprechpartners', Lieferanschrift: 'Lieferung an', Rechnungsanschrift: 'Rechnung an', ArtikelIndex: 'Index', Materialeingang: 'Material des Kunden da seit',
     HinfaelligerTermin: 'Frühere Zusage, nicht mehr gültig', Hinweis: 'Hinweis der Arbeitsvorbereitung', AbgleichVon: 'Bestellung verglichen von', RueckgabeVon: 'Freigabe zurückgegeben von', Rueckgabegrund: 'Grund der Rückgabe', Artikelgrund: 'Grund für den abweichenden Artikel',
     FreigabeProzent: 'Freigabe ab Abweichung', FreigabeFreiEuro: 'Freigabe ab Preis ohne Vergleich',

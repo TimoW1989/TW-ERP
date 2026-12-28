@@ -42,7 +42,8 @@ internal static class Abweichungsliste
     /// <summary>
     /// Was in der Auftragsbestätigung steht: nur, wo unser Wert gilt. Übernommenes steht ohnehin in der Position, Offenes hält die Bestätigung an, und Gründe bleiben intern.
     /// </summary>
-    public static IReadOnlyList<Belegabweichung> FuerBeleg(AuftragEintrag a, IReadOnlyList<Abweichungszeile> zeilen)
+    /// <param name="englisch">Übersetzt bekannte Werte für den englischen Beleg; Unbekanntes bleibt, wie es dasteht.</param>
+    public static IReadOnlyList<Belegabweichung> FuerBeleg(AuftragEintrag a, IReadOnlyList<Abweichungszeile> zeilen, Func<string, string?>? englisch = null)
     {
         string T(string deutsch, string englisch) => a.Englisch ? englisch : deutsch;
         List<Belegabweichung> l = [];
@@ -55,12 +56,21 @@ internal static class Abweichungsliste
                 (Abweichungsmerkmal.Menge, { } menge, { } ware) => new(Menge: new(menge, ware.Einheit)),
                 (Abweichungsmerkmal.Termin, _, _) when tag is null => new(p?.LieferzeitAt is { } tage ? T($"{tage} Arbeitstage ab Eingang des beigestellten Materials", $"{tage} working days from receipt of the material supplied by you") : null),
                 (Abweichungsmerkmal.Termin, _, _) => new(Tag: tag),
+                (Abweichungsmerkmal.Oberflaeche or Abweichungsmerkmal.Werkstoff, _, _) when text is not null => new(a.Englisch ? englisch?.Invoke(text) ?? text : AlsText(text)),
                 _ => new(text),
             };
             l.Add(new(x.Position?.ToString(CultureInfo.InvariantCulture), Name(x.Merkmal, a.Englisch), Wert(x.LautZahl, x.LautJe, x.LautBestellung, x.LautTag), Wert(x.UnserZahl, x.UnserJe, x.UnserWert, x.UnserTag)));
         }
         return l;
     }
+
+    /// <summary>Eigene Werte ohne Übersetzung; was der Kunde geschrieben hat, kann schon englisch sein und zählt nicht.</summary>
+    public static IEnumerable<string> Unuebersetzt(IReadOnlyList<Abweichungszeile> zeilen, Func<string, string?> englisch) =>
+        zeilen.Where(x => x is { Entscheidung: Abweichungsentscheidung.UnserWertBleibt, Merkmal: Abweichungsmerkmal.Oberflaeche or Abweichungsmerkmal.Werkstoff, UnserWert: not null } && englisch(x.UnserWert) is null)
+            .Select(x => $"„{x.UnserWert}“ in Position {x.Position}");
+
+    /// <summary>Am Zuschnitt steht die Kennung der Oberfläche („Gehobelt“); im Satz schreibt man sie klein.</summary>
+    private static string AlsText(string wert) => wert is "Gehobelt" or "Pressblank" ? wert.ToLowerInvariant() : wert;
 
     private static string Name(Abweichungsmerkmal merkmal, bool englisch)
     {

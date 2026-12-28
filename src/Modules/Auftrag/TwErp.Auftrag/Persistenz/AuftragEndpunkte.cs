@@ -208,7 +208,7 @@ internal static class AuftragEndpunkte
 
     public static IResult? Eingabefehler((Dictionary<string, string> Fehler, bool PreisOhneRecht) ergebnis, IServiceProvider dienste) =>
         ergebnis.Fehler.Count > 0 ? Antworten.Ungueltig(Was, ergebnis.Fehler)
-        : ergebnis.PreisOhneRecht ? Endpunktschutz.KeineBerechtigung(dienste, AuftragBerechtigungen.PreisAendern, $"Nicht gesichert: Preis oder Zahlungsbedingung geändert. Dafür fehlt das Recht „Preis von Hand eintragen“ ({AuftragBerechtigungen.PreisAendern}).")
+        : ergebnis.PreisOhneRecht ? Endpunktschutz.KeineBerechtigung(dienste, AuftragBerechtigungen.PreisAendern, $"Nicht gesichert: Preis oder Bedingung geändert. Dafür fehlt das Recht „Preis von Hand eintragen“ ({AuftragBerechtigungen.PreisAendern}).")
         : null;
 
     private static async Task<IResult> Aendern(string nummer, AuftragEingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, IServiceProvider dienste, CancellationToken ct)

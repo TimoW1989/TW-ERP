@@ -10,7 +10,7 @@ namespace TwErp.Kernel.Objekte;
 public sealed record Nummerntreffer(string Art, string Bezeichnung, string Transaktion);
 
 /// <summary>
-/// Meldet die Nummern eines Moduls beim Befehlsfeld an. Gesucht wird die ganze Nummer, kein Teil davon. Was der angemeldete Benutzer
+/// Meldet die Nummern eines Moduls beim Befehlsfeld an. Zuerst zählt die ganze Nummer; erst wenn kein Modul sie kennt, wird in Belegen gesucht. Was der angemeldete Benutzer
 /// nicht sehen darf, fehlt im Ergebnis; nach außen ist das nicht von „gibt es nicht“ zu unterscheiden.
 /// </summary>
 [Erweiterungspunkt]
@@ -18,6 +18,11 @@ public interface INummernsuche
 {
     /// <param name="nummer">Ohne Leerraum am Rand, höchstens <see cref="Belegnummer.MaxLaenge"/> Zeichen.</param>
     Task<IReadOnlyList<Nummerntreffer>> FindeAsync(string nummer, CancellationToken ct = default);
+
+    /// <summary>Laufende Suche, z. B. nach Bestellnummer, Zeichnung oder Bezeichnung; höchstens <see cref="HoechstensTreffer"/>, die neuesten zuerst.</summary>
+    Task<IReadOnlyList<Nummerntreffer>> SucheAsync(string text, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Nummerntreffer>>([]);
+
+    const int HoechstensTreffer = 5;
 }
 
 /// <summary>Schreibweise „Nummer/Version“, z. B. <c>2000003/2</c>.</summary>

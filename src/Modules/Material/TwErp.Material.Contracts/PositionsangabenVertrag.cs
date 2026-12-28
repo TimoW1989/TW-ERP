@@ -139,6 +139,9 @@ public sealed record Positionsangaben(IReadOnlyList<Artikelangabe> Angaben, IRea
 /// <summary>Die eine Stelle, die sagt, was eine Belegposition über ihren Artikel nennt und was dafür noch fehlt (Konzept Belegangaben).</summary>
 public interface IPositionsangaben
 {
+    /// <summary>Oberfläche, Zustand oder Farbe auf Englisch, z. B. „beidseitig gehobelt“; null, wenn ein Wort unbekannt ist.</summary>
+    string? Englisch(string text) => null;
+
     /// <summary>Je Anfrage ein Ergebnis in derselben Reihenfolge. Ein unbekannter Artikel zählt als fehlende Artikelnummer.</summary>
     Task<IReadOnlyList<Positionsangaben>> AngabenAsync(IReadOnlyList<Positionsanfrage> anfragen, CancellationToken ct = default);
 }

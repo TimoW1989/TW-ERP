@@ -142,6 +142,20 @@ describe('Artikel zuordnen', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Artikel 50000007 zuordnen, Position 10' }))
     await waitFor(() => expect(rufe.find((r) => r.methode === 'POST')?.inhalt).toEqual({ version: 3, position: 10, artikel: '50000007', grund: null }))
   })
+  it('nach dem Zuordnen steht der Fokus im nächsten Teil ohne Artikel', async () => {
+    const zweites = auftragsposition({ id: 'p2', nummer: 20, angebotsposition: 20, artikel: null, index: null, ohneArtikel: true, zeichnungsnummer: 'DEMO-1003' })
+    zeige({ ...ohne, positionen: [...ohne.positionen, zweites] }, VERTRIEB, (r) => r.methode === 'POST' ? { ...ohne, version: 4, positionen: [{ ...ohne.positionen[0], artikel: '50000007', ohneArtikel: false }, zweites] } : r.url.includes('position=20') ? [] : suche(r))
+    fireEvent.click(await screen.findByRole('button', { name: 'Artikel 50000007 zuordnen, Position 10' }))
+    await waitFor(() => expect(document.activeElement?.getAttribute('aria-label')).toBe('Artikel, Position 20'))
+  })
+  it('„Neuen Artikel anlegen“ führt mit Auftrag und Position nach MM05, nur mit dem Recht dazu', async () => {
+    zeige(ohne, [...VERTRIEB, 'material.vorartikel.anlegen'], suche)
+    expect((await screen.findByRole('link', { name: 'Neuen Artikel anlegen, Position 10' })).getAttribute('href')).toBe(`#/vorartikel?auftrag=${ohne.nummer}&position=10`)
+    cleanup()
+    zeige(ohne, VERTRIEB, suche)
+    await screen.findByRole('button', { name: 'Artikel 50000007 zuordnen, Position 10' })
+    expect(screen.queryByRole('link', { name: /Neuen Artikel anlegen/ })).toBeNull()
+  })
   it('ein anderes Teil wird gegenübergestellt und braucht einen Grund', async () => {
     const rufe = zeige(ohne, VERTRIEB, suche)
     fireEvent.change(await screen.findByRole('combobox', { name: 'Artikel, Position 10' }), { target: { value: '50000002' } })

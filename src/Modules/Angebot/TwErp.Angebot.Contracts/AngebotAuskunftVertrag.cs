@@ -32,7 +32,11 @@ public sealed record Angebotsware(decimal? GewichtKg, string? Werkstoff, string?
 /// <param name="EigentumKunde">Einmalkosten: Das Bezahlte gehört dem Kunden; null = nicht festgelegt.</param>
 /// <param name="Werkstoff">Text laut Anfrage; geht dem Artikel vor. Beim Zuschnitt null.</param>
 public sealed record Angebotsposition(Angebotsteilart Art, AngenommenePosition Annahme, string? BezeichnungEn, string? Zeichnungsnummer, string? KundenSachnummer, string? Text, string? Werkstoff, string? Oberflaeche,
-    decimal? GewichtKg, bool Beistellung, int? ZuPosition, bool? EigentumKunde, Angebotszuschnitt? Zuschnitt, Angebotsware? Ware);
+    decimal? GewichtKg, bool Beistellung, int? ZuPosition, bool? EigentumKunde, Angebotszuschnitt? Zuschnitt, Angebotsware? Ware)
+{
+    /// <summary>Kalkulierter Preis oder Listenpreis vor dem Nachlass, zur Preiseinheit der Annahme; null = keiner, oder der Preis gilt für eine nicht angebotene Menge.</summary>
+    public decimal? VorNachlass { get; init; }
+}
 
 /// <summary>Ein Angebot aus Sicht des Auftrags: das angenommene, sonst das, das der Kunde zuletzt bekommen hat.</summary>
 /// <param name="Angenommen">Ohne Annahme sind <paramref name="Positionen"/> und die Angaben zur Bestellung leer; zuerst die Bestellung erfassen (<see cref="IAngebotAnnahme"/>).</param>
@@ -60,7 +64,11 @@ public sealed record Angebotsannahme(string Nummer, int Version, string? Partner
 /// <param name="Offen">Beim Kunden und noch ohne Antwort, auch als offener Rest: Die Bestellung gehört dann zuerst an das Angebot.</param>
 /// <param name="Mengenhinweis">Nur intern, nie im Beleg: Eine größere angebotene Menge kostet insgesamt weniger.</param>
 public sealed record Angebotspreis(string Nummer, int Version, int Position, DateOnly Angebotsdatum, DateOnly GueltigBis, string? Index, string Einheit, decimal? Preis, int Preiseinheit, decimal? AngeboteneMenge,
-    string Waehrung, string? KeinPreis, string? Hinweis, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, bool Offen, string? Mengenhinweis = null);
+    string Waehrung, string? KeinPreis, string? Hinweis, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, bool Offen, string? Mengenhinweis = null)
+{
+    /// <summary>Wie <see cref="Angebotsposition.VorNachlass"/>, zur <see cref="Preiseinheit"/>.</summary>
+    public decimal? VorNachlass { get; init; }
+}
 
 /// <summary>
 /// Auskunft über Angebote für den Auftrag. Ohne das Recht, Angebote zu sehen, ist jede Antwort leer. Die Angaben enthalten Preise, aber nie Kosten, Zuschläge der Kalkulation oder Preisgrenzen.

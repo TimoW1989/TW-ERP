@@ -38,6 +38,8 @@ internal sealed class VorgangDbContext(DbContextOptions<VorgangDbContext> option
             a.Property(x => x.Objektschluessel).HasMaxLength(Aufgabenregeln.SchluesselMaxLaenge).IsRequired();
             a.Property(x => x.Anlass).HasMaxLength(Aufgabenregeln.AnlassMaxLaenge).IsRequired();
             a.Property(x => x.Text).HasMaxLength(Aufgabenregeln.TextMaxLaenge).IsRequired();
+            a.Property(x => x.Titel).HasMaxLength(Aufgabenregeln.TitelMaxLaenge);
+            a.Property(x => x.Dringlich).HasComputedColumnSql("coalesce(bedarf::timestamp AT TIME ZONE 'UTC', frist)", stored: true);
             a.Property(x => x.Automatik).HasMaxLength(AutomatikDefinition.KennungMaxLaenge);
             a.Property(x => x.AngelegtVon).HasMaxLength(100).IsRequired();
             a.Property(x => x.Rolle).HasMaxLength(RolleMaxLaenge).IsRequired();

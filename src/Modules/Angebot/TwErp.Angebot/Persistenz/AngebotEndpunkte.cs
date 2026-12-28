@@ -86,34 +86,41 @@ internal static class AngebotEndpunkte
             IReadOnlyList<string> kunden = dienste.GetService<IKundenAuskunft>() is { } stamm && await stamm.LesenAsync(k, ct) is { } info ? [.. info.FruehereNummern.Append(info.Nummer).Append(k).Distinct()] : [k];
             abfrage = abfrage.Where(a => a.Partner != null && kunden.Contains(a.Partner));
         }
-        abfrage = Gesucht(Angebotsfristen.Bei(abfrage, bei), db, anfragen.Suche);
+        var ohneSuche = Angebotsfristen.Bei(abfrage, bei);
+        var aehnlich = Aehnlichsuche.Moeglich(anfragen.Suche) && !await Gesucht(ohneSuche, db, anfragen.Suche).AnyAsync(ct);
+        abfrage = Gesucht(ohneSuche, db, anfragen.Suche, aehnlich);
         var jederStand = abfrage;
         abfrage = alleStaende == true ? abfrage
             : nachfassen is { } ansicht ? Ansicht(abfrage, ansicht, heute)
             : status is { } s ? abfrage.Where(a => a.Status == s)
             : anfrage is null && nummern.Count == 0 ? abfrage.Where(a => a.Status == Angebotsstatus.Entwurf || a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet || (a.RestOffen && a.GueltigBis >= heute)) : abfrage;
         abfrage = Angebotsfristen.ImZeitraum(abfrage, faellig, Zeitgrenzen.Zu(zeit.GetUtcNow()));
-        var seite = await abfrage.SeiteAsync(alle, anfragen, Sortierung, q => q.Select(a => new AngebotZeile(a.Id, a.Nummer, a.Versionsnummer, a.Kunde, a.Partner, a.Anfrage, a.Kundenreferenz, a.Status, a.Angebotsdatum,
+        async Task<(Listenseite<AngebotZeile> Seite, int Andere)> LesenAsync()
+        {
+            var seite = await abfrage.SeiteAsync(alle, anfragen, Sortierung, q => q.Select(a => new AngebotZeile(a.Id, a.Nummer, a.Versionsnummer, a.Kunde, a.Partner, a.Anfrage, a.Kundenreferenz, a.Status, a.Angebotsdatum,
             a.GueltigBis, a.Netto, a.Angebotswert, a.Waehrung, a.Betreuer, a.GeaendertAm,
             a.VersendetAm, a.Status == Angebotsstatus.Versendet || (a.RestOffen && a.GueltigBis >= heute) ? a.NachfassenAm ?? (a.Nachfassungen.Any(n => n.Tag >= a.ErinnernAb) ? null : a.ErinnernAb) : null,
             (a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet) && a.GueltigBis < heute,
             (a.Status == Angebotsstatus.Versendet || (a.RestOffen && a.GueltigBis >= heute)) && (a.NachfassenAm <= heute || (a.ErinnernAb <= heute && !a.Nachfassungen.Any(n => n.Tag >= a.ErinnernAb))), a.Freigabe,
             a.Nachfassungen.OrderByDescending(n => n.Zeit).Select(n => n.Text).FirstOrDefault(), a.Nachfassungen.Max(n => (DateTimeOffset?)n.Zeit), a.RestOffen && a.GueltigBis >= heute, null)), ct);
-        var andere = alleStaende != true && Suchtext.Woerter(anfragen.Suche).Count > 0 ? await jederStand.CountAsync(ct) - seite.Treffer : 0;
+            return (seite, alleStaende != true && Suchtext.Woerter(anfragen.Suche).Count > 0 ? await jederStand.CountAsync(ct) - seite.Treffer : 0);
+        }
+        var (seite, andere) = aehnlich ? await Aehnlichsuche.MitSchwelleAsync(db, LesenAsync, ct) : await LesenAsync();
         var ids = seite.Zeilen.Select(z => z.Id).ToList();
         var offen = (await db.Angebote.AsNoTracking().Include(a => a.Positionen).Include(a => a.Mengenzeilen).AsSplitQuery().Where(a => ids.Contains(a.Id) && a.Positionen.Any(p => p.Antwort != null)).ToListAsync(ct))
             .ToDictionary(a => a.Id, a => a.OffenerWert());
-        return Results.Ok(new Angebotsseite([.. seite.Zeilen.Select(z => z with { OffenerWert = offen.GetValueOrDefault(z.Id) })], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, andere));
+        return Results.Ok(new Angebotsseite([.. seite.Zeilen.Select(z => z with { OffenerWert = offen.GetValueOrDefault(z.Id) })], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, andere, aehnlich && seite.Treffer + andere > 0));
     }
 
     /// <summary>Jedes Wort steht im Kopf oder an einer Position; die Treffer kommen je Tabelle über ihren Index und werden vereinigt.</summary>
-    private static IQueryable<AngebotEintrag> Gesucht(IQueryable<AngebotEintrag> abfrage, AngebotDbContext db, string? suche)
+    /// <param name="aehnlich">Verzeiht Mehrzahl und Tippfehler; nur in <see cref="Aehnlichsuche.MitSchwelleAsync"/>.</param>
+    internal static IQueryable<AngebotEintrag> Gesucht(IQueryable<AngebotEintrag> abfrage, AngebotDbContext db, string? suche, bool aehnlich = false)
     {
         foreach (var wort in Suchtext.Woerter(suche))
         {
             // Die Position trägt keinen Mandanten; ihn setzt der Filter auf dem Kopf.
-            var treffer = db.Angebote.Where(Suchfilter.InSpalte<AngebotEintrag>(wort, a => a.Suche)).Select(a => a.Id)
-                .Union(db.Set<PositionEintrag>().Where(Suchfilter.MitNummern<PositionEintrag>(wort, p => p.Suche)).Select(p => p.AngebotId));
+            var treffer = db.Angebote.Where(aehnlich ? Aehnlichsuche.InSpalte<AngebotEintrag>(wort, a => a.Suche) : Suchfilter.InSpalte<AngebotEintrag>(wort, a => a.Suche)).Select(a => a.Id)
+                .Union(db.Set<PositionEintrag>().Where(aehnlich ? Aehnlichsuche.InSpalte<PositionEintrag>(wort, p => p.Suche) : Suchfilter.MitNummern<PositionEintrag>(wort, p => p.Suche)).Select(p => p.AngebotId));
             abfrage = abfrage.Where(a => treffer.Contains(a.Id));
         }
         return abfrage;

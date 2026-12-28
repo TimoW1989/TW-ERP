@@ -43,11 +43,11 @@ public sealed class AbgleichTests
     public void Einstellbare_Grenzen_gelten_und_in_fremder_Waehrung_zaehlt_kein_Eurobetrag()
     {
         Preisfall[] p = [new(10, 15.00m, 1, 4500m, 15.50m)];
-        Assert.Empty(Freigaberegel.Gruende(p, Freigabegrenzen.AbWerk, false));
-        Assert.Single(Freigaberegel.Gruende(p, new(3m, 500m), false));
+        Assert.Empty(Freigabe.Gruende(p, Freigabegrenzen.AbWerk, false));
+        Assert.Single(Freigabe.Gruende(p, new(3m, 500m), false));
         Preisfall[] ohne = [new(10, 900m, 1, 900m, null)];
-        Assert.Empty(Freigaberegel.Gruende(ohne, new(5m, 1000m), false));
-        Assert.Single(Freigaberegel.Gruende(ohne, new(5m, 1000m), false, "DKK"));
+        Assert.Empty(Freigabe.Gruende(ohne, new(5m, 1000m), false));
+        Assert.Single(Freigabe.Gruende(ohne, new(5m, 1000m), false, "DKK"));
     }
 
     // ---- Artikel ----
@@ -61,12 +61,49 @@ public sealed class AbgleichTests
     }
 
     [Theory]
-    [InlineData("demo 1002", "EN AW-6082", 0)] // andere Schreibweise, ohne Zustand
+    [InlineData("demo 1002", "en aw 6082-T6", 0)] // andere Schreibweise
+    [InlineData("DEMO-1002", "EN AW-6082", 1)] // Zustand T6 steht nirgends am Artikel
     [InlineData("DEMO-1002", "S235JR", 1)]
-    [InlineData(null, "EN AW-6082", 1)] // Artikel ohne Zeichnung
+    [InlineData(null, "EN AW-6082 T6", 1)] // Artikel ohne Zeichnung
     [InlineData("DEMO-1002", null, 0)] // Artikel nennt keinen Werkstoff
     public void Verglichen_wird_ohne_Schreibweise(string? zeichnung, string? werkstoff, int unterschiede) =>
         Assert.Equal(unterschiede, Artikelvergleich.Unterschiede(Halteplatte, new(zeichnung, [], werkstoff is null ? [] : [werkstoff], null)).Count);
+
+    /// <summary>Kurze Bezeichnungen stecken in längeren: PA6 in PA66, PE1000 in PE1000R. Im Zweifel ist es ein anderer Werkstoff.</summary>
+    [Theory]
+    [InlineData("PA6", "PA 6 (Polyamid 6)", true)]
+    [InlineData("Polyamid 6", "PA 6 (Polyamid 6)", true)]
+    [InlineData("PA66", "PA 6 (Polyamid 6)", false)]
+    [InlineData("PA6", "PA66", false)]
+    [InlineData("PA6 GF30", "PA6", false)]
+    [InlineData("PE1000R", "PE-UHMW (PE 1000)", false)]
+    [InlineData("PE 1000 Regenerat", "PE-UHMW (PE 1000)", false)]
+    [InlineData("PE 1000 Neuware", "PE-UHMW (PE 1000)", true)]
+    [InlineData("PE500", "PE 1000", false)]
+    [InlineData("1.0503 C45", "C45 (1.0503)", true)]
+    [InlineData("C45E", "C45 (1.0503)", false)]
+    [InlineData("1.4301", "1.4301", true)]
+    [InlineData("1.430", "1.4301", false)]
+    public void Werkstoff_wird_genau_verglichen(string bestellt, string artikel, bool gleich) =>
+        Assert.Equal(gleich, Artikelvergleich.GleicherWerkstoff(bestellt, new(null, [], [artikel], null)));
+
+    [Fact]
+    public void Regenerat_ist_nicht_Neuware_und_der_Zustand_muss_irgendwo_stehen()
+    {
+        Artikelangaben regenerat = new(null, [], ["PE 1000"], null) { Regenerat = true, Zusaetze = ["SCHWARZ"] }, alu = new(null, [], ["EN AW-6082"], null);
+        Assert.False(Artikelvergleich.GleicherWerkstoff("PE1000", regenerat));
+        Assert.True(Artikelvergleich.GleicherWerkstoff("PE1000 schwarz (Regenerat)", regenerat));
+        Assert.Equal("PE 1000, Regenerat", Assert.Single(Artikelvergleich.Unterschiede(new(null, null, "PE1000", "1"), regenerat)).Artikel);
+        Assert.False(Artikelvergleich.GleicherWerkstoff("EN AW-6082 T6", alu));
+        Assert.True(Artikelvergleich.GleicherWerkstoff("EN AW-6082 T6", alu with { LautZeichnung = "EN AW-6082 T6" }));
+        Assert.True(Artikelvergleich.GleicherWerkstoff("EN AW-6082 T6", alu with { Zustand = "T6" }));
+        Assert.False(Artikelvergleich.GleicherWerkstoff("EN AW-6082 T6", alu with { Zustand = "T4", LautZeichnung = "EN AW-6082 T6" }));
+        Assert.True(Artikelvergleich.GleicherWerkstoff("PE 1000 Regenerat", new(null, [], [], null) { LautZeichnung = "PE1000 Regenerat" }));
+    }
+
+    [Property]
+    public bool Jeder_Zusatz_macht_einen_anderen_Werkstoff(FsCheck.PositiveInt zahl) =>
+        !Artikelvergleich.GleicherWerkstoff($"PA6{zahl.Get}", new(null, [], ["PA6"], null)) && !Artikelvergleich.GleicherWerkstoff("PA6", new(null, [], [$"PA6{zahl.Get}"], null));
 
     [Fact]
     public void Ohne_Angabe_am_Teil_gibt_es_nichts_zu_vergleichen() => Assert.Empty(Artikelvergleich.Unterschiede(new(null, null, null, "100001"), new("Z-1", ["A"], ["C45"], null)));

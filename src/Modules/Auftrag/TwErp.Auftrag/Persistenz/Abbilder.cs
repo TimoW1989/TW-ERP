@@ -34,14 +34,24 @@ internal sealed record Zuschnittdaten(string? Werkstoff = null, string? Sorte = 
 /// <param name="Angebot">Angebot, dessen Preis gilt oder das dazu passt, „2000123/2“.</param>
 /// <param name="OhneArtikel">Aus dem Angebot ohne Artikel übernommen; er lässt sich hier zuordnen.</param>
 /// <param name="Mengenhinweis">Eine größere Menge kostet insgesamt weniger. Nur intern, nie im Beleg; mit einem Preis von Hand gilt er nicht.</param>
+/// <param name="VorNachlass">Preis des Angebots vor seinem Nachlass, zur Preiseinheit der Position.</param>
+/// <param name="Vereinbarung">Gesetzt, wenn der Preis aus einer Preisvereinbarung stammt.</param>
+/// <param name="AbgelaufenAm">Das Angebot galt nur bis zu diesem Tag vor dem Erfassen; es zählt nur wegen des früheren Eingangs.</param>
+/// <param name="Artikelwerkstoff">„Artikel|Werkstoffnummer“ beim Erfassen; ändert jemand den Stamm, fällt es vor der Bestätigung auf.</param>
 /// <param name="AngebotOffen">Es wartet noch auf eine Antwort; die Bestellung gehört dann dorthin.</param>
 internal sealed record Preisstand(string Frage, DateOnly Stichtag, string? Herkunft, string? KeinPreis, Belegposition? Ware, IReadOnlyList<string> Hinweise, string? Sperre = null, string? Rezyklat = null, string? Angebot = null,
-    bool AngebotOffen = false, bool OhneArtikel = false, string? Mengenhinweis = null)
+    bool AngebotOffen = false, bool OhneArtikel = false, string? Mengenhinweis = null, decimal? VorNachlass = null,
+    Vereinbarungsstand? Vereinbarung = null, DateOnly? AbgelaufenAm = null, string? Artikelwerkstoff = null)
 {
     public string AlsJson() => Auftragsjson.Schreibe(this);
 
     public static Preisstand? Aus(string? json) => Auftragsjson.Lies<Preisstand>(json);
 }
+
+/// <param name="Von">Wer sie angelegt hat.</param>
+/// <param name="Standard">Standardpreis zur Preiseinheit der Position; null = keiner.</param>
+/// <param name="AusAngebot">Mit dem Preis eines angenommenen Angebots angelegt.</param>
+internal sealed record Vereinbarungsstand(string Nummer, string Von, decimal? Standard, bool AusAngebot = false);
 
 /// <summary>Angaben im Beleg, wie sie bestätigt wurden. Lieferschein und Rechnung übernehmen sie, statt den Artikel noch einmal zu fragen.</summary>
 internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOnlyList<Artikelangabe> Angaben, string? Katalogstand, string? Titel)

@@ -68,6 +68,7 @@ internal sealed partial class Auftragsdienst
         if (fehler.Count == 0)
         {
             // Ein neuer Termin allein rechnet nichts neu; der Betrag bleibt auf den Cent.
+            await WerkstoffMerkenAsync(neu, ct);
             hinweise = zaehlt ? await preise.ZuschlaegeAsync(neu, ct) : [];
             neu.Rechnen();
         }
@@ -308,6 +309,10 @@ internal sealed partial class Auftragsdienst
         {
             await NeuBepreisenAsync(neu, p, ct);
         }
+        if (Preisstand.Aus(p.Preisstand) is { } neuerStand && Preisstand.Aus(vorher.Preisstand)?.Artikelwerkstoff is { } werkstoff)
+        {
+            p.Preisstand = (neuerStand with { Artikelwerkstoff = werkstoff }).AlsJson();
+        }
         var (fund, je) = (p.Fundpreis, p.Preiseinheit);
         var gleich = fund is { } f && vorher.Preis is { } b && f * vorher.Preiseinheit == b * je;
         if (!x.VonHand && !gleich && fund is not null && x.PreisBleibt == false)
@@ -316,7 +321,7 @@ internal sealed partial class Auftragsdienst
         }
         // Verglichen und gerechnet wird in der Preiseinheit, die in der Bestätigung steht.
         p.Fundpreis = fund is { } neuer ? decimal.Round(neuer * vorher.Preiseinheit / je, 2, MidpointRounding.AwayFromZero) : null;
-        p.Preiseinheit = vorher.Preiseinheit;
+        Umrechnen(p, je, vorher.Preiseinheit);
         if (x.VonHand && x.Preis != vorher.Preis)
         {
             (p.Preis, p.Preisquelle, p.Preisgrund) = (x.Preis, Auftragspreisquelle.Hand, handgrund);
@@ -330,6 +335,18 @@ internal sealed partial class Auftragsdienst
         }
         (p.Preisquelle, p.Preisgrund) = (Auftragspreisquelle.Hand, PreisWieVereinbart);
         return (x.PreisBleibt != true && !x.VonHand, false);
+    }
+
+    /// <summary>Was die Freigabe mit dem gefundenen Preis vergleicht, gilt zur selben Preiseinheit wie er.</summary>
+    private static void Umrechnen(PositionEintrag p, int von, int nach)
+    {
+        p.Preiseinheit = nach;
+        if (von == nach || Preisstand.Aus(p.Preisstand) is not { } stand)
+        {
+            return;
+        }
+        decimal? Je(decimal? preis) => preis is { } x ? decimal.Round(x * nach / von, 2, MidpointRounding.AwayFromZero) : null;
+        p.Preisstand = (stand with { VorNachlass = Je(stand.VorNachlass), Vereinbarung = stand.Vereinbarung is { } v ? v with { Standard = Je(v.Standard) } : null }).AlsJson();
     }
 
     /// <summary>
@@ -508,7 +525,7 @@ internal sealed partial class Auftragsdienst
     /// <summary>Aufträge mit offenem Antrag, für Aufgaben.</summary>
     public async Task<IReadOnlyList<AuftragEintrag>> MitAntragAsync(IReadOnlyCollection<string>? nummern, CancellationToken ct)
     {
-        var abfrage = db.Auftraege.AsNoTracking().Include(a => a.Antraege.Where(x => x.Status == AenderungsantragEintrag.Offen)).Where(a => a.Antraege.Any(x => x.Status == AenderungsantragEintrag.Offen));
+        var abfrage = db.Auftraege.AsNoTracking().Include(a => a.Einteilungen).Include(a => a.Antraege.Where(x => x.Status == AenderungsantragEintrag.Offen)).AsSplitQuery().Where(a => a.Antraege.Any(x => x.Status == AenderungsantragEintrag.Offen));
         return await (nummern is null ? abfrage : abfrage.Where(a => nummern.Contains(a.Nummer))).OrderBy(a => a.Nummer).ToListAsync(ct);
     }
 
@@ -557,39 +574,28 @@ internal sealed partial class Auftragsdienst
         return tag is { } x ? await termine.VorschlagAsync(heute, x, ct) : null;
     }
 
-    public static IReadOnlyList<Aenderungspreis> Preisstaende(AuftragEintrag alt, AuftragEintrag neu, Antragswerte werte) =>
-        [.. from fall in neu.Preisfaelle
-            join p in neu.Positionen on fall.Position equals p.Nummer
-            where werte.Positionen.Any(w => w.Position.Id == p.Id)
-            let bisher = alt.Positionen.FirstOrDefault(x => x.Id == p.Id)
-            select new Aenderungspreis(fall, bisher is null ? null : JeStueckVereinbart(bisher), bisher is null || AndereWare(bisher, p), bisher is null || bisher.Preis * p.Preiseinheit != p.Preis * bisher.Preiseinheit)];
-
-    /// <summary>Alle Preise des Auftrags für die Summe der Abweichungen. Was frühere Änderungen an Menge oder Teil geändert haben, steht im Vergleich ihrer Bestätigung.</summary>
-    public static IReadOnlyList<Auftragspreisstand> Preisbestand(AuftragEintrag a, AuftragEintrag alt)
+    /// <summary>Der Auftrag aus Sicht der Freigabe, gemessen am zuerst Vereinbarten. Was frühere Änderungen an Menge oder Teil geändert haben, steht im Vergleich ihrer Bestätigung.</summary>
+    /// <param name="alt">Zuletzt bestätigter Stand; für ihn selbst ist <paramref name="a"/> derselbe.</param>
+    public static Freigabefall Freigabefall(AuftragEintrag a, AuftragEintrag alt)
     {
-        var frueher = alt.Bestaetigungen.SelectMany(b => Auftragsjson.Lies<List<Aenderungszeile>>(b.Aenderungen) ?? []).ToList();
-        bool Frueher(PositionEintrag p, params Aenderungsmerkmal[] merkmale) => frueher.Exists(z => z.Position == p.Nummer && merkmale.Contains(z.Merkmal));
-        return [.. a.Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text, Status: not Positionsstatus.Storniert }).Select(p =>
+        var frueher = alt.Bestaetigungen.SelectMany(b => Auftragsjson.Lies<List<Aenderungszeile>>(b.Aenderungen) ?? [])
+            .Where(z => z.Merkmal is Aenderungsmerkmal.Menge or Aenderungsmerkmal.Artikel or Aenderungsmerkmal.Index).Select(z => z.Position).ToHashSet();
+        var fall = a.Freigabefall;
+        return fall with
         {
-            var bisher = alt.Positionen.FirstOrDefault(x => x.Id == p.Id);
-            return new Auftragspreisstand(p.Nummer, p.Menge, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis, bisher is null ? null : JeStueckVereinbart(bisher),
-                Frueher(p, Aenderungsmerkmal.Menge, Aenderungsmerkmal.Artikel, Aenderungsmerkmal.Index) || (bisher is not null && AndereWare(bisher, p)), bisher is null || Frueher(p, Aenderungsmerkmal.NeuePosition));
-        })];
+            Preise = [.. fall.Preise.Select(f =>
+            {
+                var p = a.Positionen.First(x => x.Nummer == f.Position);
+                var bisher = alt.Positionen.FirstOrDefault(x => x.Id == p.Id);
+                var anders = bisher is null || AndereWare(bisher, p);
+                return f with { Vereinbart = bisher is null ? null : JeStueckVereinbart(bisher) * f.Preiseinheit, AndereWare = anders || frueher.Contains(p.Nummer), WareGeaendert = anders };
+            })],
+        };
     }
 
     private static decimal? JeStueckVereinbart(PositionEintrag p) => p.Vereinbart is { } v ? v / p.VereinbartJe : p.Preis / p.Preiseinheit;
 
     private static bool AndereWare(PositionEintrag alt, PositionEintrag neu) => alt.Menge != neu.Menge || alt.Artikel != neu.Artikel || alt.ArtikelIndex != neu.ArtikelIndex;
-
-    /// <summary>
-    /// Wofür eine Freigabe gilt: genau dieser Stand aus Teil, Index, Werkstoff, Menge und Preis jeder Position, Bedingungen und Währung. Ändert sich etwas davon, ist sie verfallen.
-    /// </summary>
-    public static string Freigabestand(AuftragEintrag neu) => Abgleichregel.Stand(
-    [
-        neu.Waehrung, neu.Zahlungsbedingung ?? "", neu.Lieferbedingung ?? "",
-        .. neu.Geordnet.Select(p => string.Create(CultureInfo.InvariantCulture,
-            $"{p.Nummer}|{p.Status == Positionsstatus.Storniert}|{p.Artikel}|{p.ArtikelIndex}|{p.Werkstoff}|{p.Menge:0.######}|{p.Einheit}|{p.Preis:0.00}|{p.Preiseinheit}|{p.Wert:0.00}")),
-    ]);
 
     /// <summary>Jede Zeile, die sich für den Kunden ändert, alt und neu nebeneinander.</summary>
     public static IReadOnlyList<Aenderungszeile> Vergleich(AuftragEintrag alt, AuftragEintrag neu)

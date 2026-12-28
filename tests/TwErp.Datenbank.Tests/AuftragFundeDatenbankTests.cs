@@ -81,12 +81,12 @@ public sealed partial class AuftragDatenbankTests
         Assert.Equal(1, await db.ZaehleAsync("select count(*) from pg_indexes where schemaname = '{p}auftrag' and indexname = 'ix_auftrag_suche'"));
         try
         {
-            foreach (var suche in new[] { "ZMASSE-1", "Seltenes", "KSM-1", "Ottokar", "MASSE1" })
+            foreach (var suche in new[] { "ZMASSE-1", "Seltenes", "KSM-1", "Ottokar", "MASSE1", "Selltenes" })
             {
                 Task Anfrage(HttpClient c) => Finde(c, suche);
                 Assert.Equal(T(a, "nummer"), Assert.Single(await Finde(vertrieb, suche)));
                 var aufwand = await Abfragemesser.MessenAsync(db, vertrieb, Anfrage);
-                Assert.All(aufwand.Plaene.Where(p => p.Sql.Contains("LIKE", StringComparison.Ordinal)), p =>
+                Assert.All(aufwand.Plaene.Where(p => p.Sql.Contains("LIKE", StringComparison.Ordinal) || p.Sql.Contains("<%", StringComparison.Ordinal)), p =>
                 {
                     Assert.DoesNotContain("Seq Scan | position", p.Plan, StringComparison.Ordinal);
                     Assert.True(p.Angefasst < 2_000, $"{suche}: {p.Angefasst} Zeilen angefasst\n{p.Plan}");
@@ -97,6 +97,48 @@ public sealed partial class AuftragDatenbankTests
         {
             await db.AusfuehrenAsync("delete from {p}auftrag.auftrag where nummer >= '8000000' and length(nummer) = 7; analyze {p}auftrag.auftrag; analyze {p}auftrag.position;");
         }
+    }
+
+    /// <summary>Mehrzahl und Tippfehler finden ähnlich Geschriebenes, aber nur, wenn es das Wort nirgends gibt. Nummern sind nie ähnlich.</summary>
+    [DatenbankFact]
+    public async Task Suche_verzeiht_Mehrzahl_und_Tippfehler_und_sagt_es()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Post(vertrieb, A, new { partner = "100001", bestellnummer = "AE-1", eingang = Tag(Heute.AddDays(-3)), bestelldatum = Tag(Heute.AddDays(-3)), positionen = new[] { Frei("Sensorgehäuse links", null, "8811-77") } }, HttpStatusCode.Created);
+        async Task<(bool Aehnlich, bool Dabei, int Treffer)> Finden(string suche, string mehr = "")
+        {
+            var l = await Get(vertrieb, $"{A}?suche={Uri.EscapeDataString(suche)}{mehr}");
+            return (l["aehnlich"]!.GetValue<bool>(), Liste(l, "zeilen").Any(z => T(z, "nummer") == T(a, "nummer")), I(l, "treffer"));
+        }
+        Assert.Equal((false, true, 1), await Finden("Sensorgehäuse"));
+        Assert.Equal((true, true, 1), await Finden("Sensorgehäusen"));
+        Assert.Equal((true, true, 1), await Finden("Sensrgehäuse"));
+        Assert.Equal((false, false, 0), await Finden("Riemenscheibe"));
+        // Ohne Trennzeichen dieselbe Zeichnung; eine Ziffer anders ist ein anderes Teil.
+        Assert.Equal((false, true, 1), await Finden("881177"));
+        Assert.Equal((false, false, 0), await Finden("8811-78"));
+        // Der Filter verbirgt den genauen Treffer: kein Anlass, etwas Ähnliches anzubieten.
+        Assert.Equal((false, false, 0), await Finden("Sensorgehäuse", "&status=Bestaetigt"));
+        // Zeitraum: Eingang vor drei Tagen, beide Grenzen zählen mit.
+        Assert.True((await Finden("Sensorgehäuse", $"&von={Tag(Heute.AddDays(-3))}&bis={Tag(Heute.AddDays(-3))}")).Dabei);
+        Assert.Equal((false, false), ((await Finden("Sensorgehäuse", $"&von={Tag(Heute.AddDays(-2))}")).Dabei, (await Finden("Sensorgehäuse", $"&bis={Tag(Heute.AddDays(-4))}")).Dabei));
+    }
+
+    /// <summary>Kopffeld: Was keine Nummer ist, sucht in Aufträgen und Angeboten; jeder sieht nur, was er öffnen darf.</summary>
+    [DatenbankFact]
+    public async Task Kopffeld_findet_Auftraege_und_Angebote_nach_Bestellung_Zeichnung_und_Bezeichnung()
+    {
+        using var vertrieb = await Vertrieb();
+        var angebot = await Angenommen("KF-4711-33", 100, "KF-B-900");
+        var a = await Post(vertrieb, A, new { angebot }, HttpStatusCode.Created);
+        async Task<List<string>> Suche(HttpClient c, string text) => [.. ((System.Text.Json.Nodes.JsonArray)await Get(c, $"/api/system/nummern?nummer={Uri.EscapeDataString(text)}")).Select(t => T(t, "transaktion")!)];
+        Assert.Equal([$"VA02 {T(a, "nummer")}"], await Suche(vertrieb, "KF-B-900"));
+        Assert.Equal([$"VA02 {T(a, "nummer")}", $"VA22 {angebot}"], (await Suche(vertrieb, "KF471133")).Order());
+        Assert.Equal([$"VA02 {T(a, "nummer")}"], await Suche(vertrieb, T(a, "nummer")!));
+        Assert.InRange((await Suche(vertrieb, "Distanzbuchse")).Count, 2, 10);
+        using var niemand = db.Factory.Als(Systemrollen.Werker);
+        Assert.Empty(await Suche(niemand, "KF471133"));
+        Assert.Empty(await Suche(vertrieb, "KF-gibt-es-nicht"));
     }
 
     [DatenbankFact]

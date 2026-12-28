@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import type { Feldfehler } from '../../lib/angebot'
 import { ApiError, fehlertext } from '../../lib/api'
-import { WARTESTELLE, type Auftrag, type Auftragsaenderung, type Auftragsposition, type Einheit, type Stornogrund } from '../../lib/auftrag'
+import { freigabezeilen, WARTESTELLE, type Auftrag, type Auftragsaenderung, type Auftragsposition, type Einheit, type Stornogrund } from '../../lib/auftrag'
 import { aenderungsfehler, aenderungsfehlertext, aenderungsformular, aenderungZuEingabe, bestaetigeAenderung, geliefertVon, rechneAenderung, sichereAenderung, STORNOGRUND, type AenderungFormular, type Zeilenform } from '../../lib/auftragAenderung'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { formatDate } from '../../lib/datum'
@@ -215,10 +215,11 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
 }
 
 /** Was vor der Bestätigung noch fehlt und worauf zu achten ist. */
-export function Aenderungspunkte({ x, preise }: { x: Auftragsaenderung; preise: boolean }) {
+export function Aenderungspunkte({ x, preise, grenzenstand }: { x: Auftragsaenderung; preise: boolean; grenzenstand?: Auftrag['grenzenstand'] }) {
+  const gruende = x.freigabegruende ?? []
   return (
     <>
-      {preise && x.freigabepflichtig ? <MessageStrip tone="warning" title="Eine zweite Person muss freigeben.">{`${(x.freigabegruende ?? []).join('; ')}.`}</MessageStrip> : null}
+      {preise && x.freigabepflichtig ? <MessageStrip tone="warning" title="Eine zweite Person muss freigeben.">{x.darfFreigeben ? <ul className="tw-list-plain">{freigabezeilen({ freigabegruende: gruende, positionen: x.positionen.map((p) => p.position), grenzenstand }).map((z) => <li key={z}>{z}</li>)}</ul> : `${gruende.join('; ')}.`}</MessageStrip> : null}
       {x.offen.length > 0 ? (
         <ul className="tw-list-plain tw-vo-offen" aria-label="Offen vor der Bestätigung">
           {x.offen.map((o) => <li key={`${o.position ?? ''}${o.text}`}>{o.sprungziel?.startsWith('#/') ? <a href={o.sprungziel}>{o.text}</a> : o.text}<span className="tw-caption">{WARTESTELLE[o.bei]}</span></li>)}

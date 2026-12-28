@@ -74,7 +74,8 @@ internal static class Auftragsbeleg
     /// <param name="termine">Zugesagter Versandtag je Einteilung; im Entwurf der Vorschlag.</param>
     /// <param name="abweichungen">Gegenüber der Bestellung; der Beleg nennt, wo unser Wert gilt.</param>
     /// <param name="deutsch">Bedingungen, die es nur deutsch gibt.</param>
-    public static Beleg Erzeugen(AuftragEintrag a, DateOnly datum, Belegzustand zustand, IReadOnlyDictionary<Guid, Positionsstand> angaben, IReadOnlyDictionary<Guid, DateOnly> termine, IReadOnlyList<Abweichungszeile> abweichungen, IReadOnlyList<string> deutsch) =>
+    /// <param name="englisch">Übersetzung bekannter Werte in den Abweichungen.</param>
+    public static Beleg Erzeugen(AuftragEintrag a, DateOnly datum, Belegzustand zustand, IReadOnlyDictionary<Guid, Positionsstand> angaben, IReadOnlyDictionary<Guid, DateOnly> termine, IReadOnlyList<Abweichungszeile> abweichungen, IReadOnlyList<string> deutsch, Func<string, string?>? englisch = null) =>
         new(Belegart.Auftragsbestaetigung, a.Nummer, datum)
         {
             Version = 1,
@@ -86,7 +87,7 @@ internal static class Auftragsbeleg
             Kontakt = a.Betreuer is { } betreuer ? new(betreuer, a.BetreuerTelefon, a.BetreuerEMail) : null,
             Bezug = [.. Bezug(a)],
             Kopftext = a.Kopftext,
-            Abweichungen = Abweichungsliste.FuerBeleg(a, abweichungen),
+            Abweichungen = Abweichungsliste.FuerBeleg(a, abweichungen, englisch),
             Positionen = [.. a.Geordnet.Where(p => p.Status != Positionsstatus.Storniert).Select(p => Position(a, p, angaben[p.Id], termine))],
             Summe = [.. Summe(a)],
             Konditionen = new() { Zahlung = a.Zahlungsbedingung, Lieferung = a.Lieferbedingung, Nettopreise = a.Endbetrag is null },

@@ -27,7 +27,7 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
     private const string Freigabe = "material.freigabe.melden";
     private const string Pruefung = "ressourcen.pruefung.erinnern";
 
-    /// <summary>Uhr für Stillstand und Fristablauf; die Datenbank selbst rechnet nirgends mit ihrer eigenen Zeit.</summary>
+    /// <summary>Uhr für Stillstand und Fristablauf; mit ihrer eigenen Zeit ordnet die Datenbank nur die Aufgabenliste.</summary>
     private sealed class Uhr(DateTimeOffset start) : TimeProvider
     {
         public DateTimeOffset Jetzt { get; set; } = start;
@@ -110,6 +110,23 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
         var aufgaben = await Aufgaben(av, string.Concat(nummern.Select(n => $"&nummern={n}")));
         Assert.Single(aufgaben.Select(a => a.GetProperty("frist").GetDateTimeOffset()).Distinct());
         Assert.Equal(nummern.Order(StringComparer.Ordinal), aufgaben.Select(a => S(a, "schluessel")));
+    }
+
+    /// <summary>Dringlich ist, was der Kunde zuerst braucht, ohne Wunschtermin die Frist; eine überschrittene Frist geht vor, auch bei fernem Wunschtermin.</summary>
+    [DatenbankFact]
+    public async Task Aufgaben_stehen_nach_Dringlichkeit()
+    {
+        using var av = Av();
+        List<string> nummern = [];
+        // Frist und Wunschtermin, in Tagen von heute; angelegt in verkehrter Reihenfolge.
+        foreach (var (frist, bedarf) in new[] { (3, (int?)null), (5, 1), (-2, 40), (1, 60) })
+        {
+            var nummer = S(await Betriebsmittel(av, InTagen(3)), "nummer")!;
+            nummern.Add(nummer);
+            await Waechter(db.Factory).AbgleichenAsync("900", Pruefung, [nummer]);
+            await db.AusfuehrenAsync($"update {{p}}vorgang.aufgabe set frist = now() + interval '{frist} days', bedarf = {(bedarf is { } b ? $"'{InTagen(b):yyyy-MM-dd}'" : "null")} where objektschluessel = '{nummer}'");
+        }
+        Assert.Equal([nummern[2], nummern[1], nummern[0], nummern[3]], (await Aufgaben(av, string.Concat(nummern.Select(n => $"&nummern={n}")))).Select(a => S(a, "schluessel")));
     }
 
     // ---------- Automatik (a): Freigabe ----------

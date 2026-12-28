@@ -77,6 +77,35 @@ describe('Auftrag ändern nach der Bestätigung', () => {
     expect(screen.queryByRole('button', { name: 'Änderung bestätigen' })).toBeNull()
   })
 
+  it('AV: nach dem Stand geht es zum nächsten Auftrag, der auf sie wartet', async () => {
+    const offen = antrag({ brauchtStand: true, wartetAuf: 'Arbeitsvorbereitung', darfBestaetigen: false })
+    server((r) => r.url.endsWith('/stand') ? { ...fest, aenderung: antrag({ standVon: 'av', darfBestaetigen: false }) } : /3000001$/.test(r.url) ? { ...fest, aenderung: offen }
+      : r.url.includes('wartetAuf=Arbeitsvorbereitung') ? { zeilen: [{ nummer: '3000001' }, { nummer: '3000007' }], treffer: 2, gesamt: 2, seite: 1, groesse: 2 } : undefined)
+    seite(AV)
+    const knopf = await screen.findByRole('button', { name: 'Stand und Termine melden' })
+    expect(knopf.className).toContain('tw-btn-emphasized')
+    fireEvent.click(knopf)
+    expect((await screen.findByRole('link', { name: 'Nächster Auftrag 3000007' })).getAttribute('href')).toContain('3000007')
+  })
+
+  it('betont nur, wer dran ist: Freigeben geht schon vorher, die Gründe stehen einzeln da', async () => {
+    const x = antrag({ brauchtStand: true, wartetAuf: 'Arbeitsvorbereitung', freigabepflichtig: true, darfFreigeben: true, freigabegruende: ['Position 10: 8,68 % unter dem ursprünglich vereinbarten Preis'], offen: [{ bei: 'Freigabe', text: 'Freigeben', position: null, feld: 'freigabe', sprungziel: null }] })
+    const a = { ...fest, bestaetigungen: [{ nummer: 1, art: 'Bestaetigung', datum: '2027-01-04', ausgegebenVon: 'demo', ausgegebenAm: '2027-01-04T08:00:00Z', versendetAm: null, versandweg: null, versandempfaenger: null, versendetVon: null, freigabeVon: null, beleg: null, aenderungen: [] }], grenzenstand: { von: 'chef', am: '2027-01-02T08:00:00Z' } }
+    let dran: Auftragsaenderung = x
+    server((r) => /3000001$/.test(r.url) ? { ...a, aenderung: dran } : undefined)
+    const betont = () => screen.getAllByRole('button').filter((b) => b.className.includes('tw-btn-emphasized')).map((b) => b.textContent)
+    seite([...VERTRIEB, 'auftrag.preis.freigeben'])
+    await screen.findByRole('button', { name: 'Änderung freigeben' })
+    expect(betont()).toEqual([])
+    expect(screen.getByText('Position 10: 8,68 % unter dem ursprünglich vereinbarten Preis').tagName).toBe('LI')
+    expect(screen.getByText(/Freigabegrenzen hat chef/)).toBeTruthy()
+    cleanup()
+    dran = { ...x, wartetAuf: 'Freigabe' }
+    seite([...VERTRIEB, 'auftrag.preis.freigeben'])
+    await screen.findByRole('button', { name: 'Änderung freigeben' })
+    expect(betont()).toEqual(['Änderung freigeben'])
+  })
+
   it('Lieferung melden: offene Menge vorbelegt, nur der Lieferschein fehlt', async () => {
     const rufe = server((r) => r.url.endsWith('/lieferung') ? { ...fest, version: 6 } : /3000001$/.test(r.url) ? fest : undefined)
     seite(VERTRIEB)

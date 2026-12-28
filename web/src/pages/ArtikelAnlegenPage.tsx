@@ -60,6 +60,7 @@ import {
   type Nummernvorschau,
   type Werkstoff,
 } from '../lib/material'
+import { auftragsbezug } from '../lib/artikelZumAuftrag'
 import { hrefFor, type Route } from '../lib/router'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 import { gebeArtikelFrei } from '../lib/vorartikel'
@@ -107,6 +108,8 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
   const ich = useIch()
   const werkstoffSehen = darf('material.werkstoff.sehen')
   const freigabe = vorartikelnummer !== null
+  /** Aus einem Auftrag geöffnet: Dorthin geht es nach der Freigabe zurück. */
+  const [bezug] = useState(() => auftragsbezug(window.location.hash))
   const [stamm, setStamm] = useState<ArtikelStamm | null>(null)
   const [vorlagen, setVorlagen] = useState<Artikelvorlagen | null>(null)
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
@@ -475,7 +478,8 @@ function Anlage({ neustart, einstiegswert, vorartikelnummer, onOpen, onFertig, o
             <div className="tw-objhead-actions tw-objhead-actions-start">
               {fertig ? (
                 <>
-                  {freigabe ? <button type="button" id="aa-danach" className="tw-btn tw-btn-emphasized" onClick={zurListe}>Zur Arbeitsliste</button>
+                  {freigabe && bezug ? <a id="aa-danach" className="tw-btn tw-btn-emphasized" href={hrefFor({ page: 'auftrag', nummer: bezug.auftrag })}>{`Zurück zum Auftrag ${bezug.auftrag}`}</a>
+                    : freigabe ? <button type="button" id="aa-danach" className="tw-btn tw-btn-emphasized" onClick={zurListe}>Zur Arbeitsliste</button>
                     : <button type="button" id="aa-danach" className="tw-btn tw-btn-emphasized" onClick={() => onNeu(form.vorlage)}>Weiteren Artikel anlegen</button>}
                   <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'artikel', nummer: fertig.nummer })}>Artikel öffnen</button>
                   {freigabe ? null : <button type="button" className="tw-btn" onClick={() => onNeu(fertig.nummer)}>Als Vorlage kopieren</button>}

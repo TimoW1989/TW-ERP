@@ -757,6 +757,8 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Der Normalfall kostet keinen Klick mehr; eine Abweichung ein Feld und zwei Klicks | `e2e/auftrag.spec.ts` (gezählt), `AuftragAbgleich.test.tsx` |
 | Änderung nach der Bestätigung: Staffel neu geprüft, 15,39 % / 7,85 % / 8,68 % mit zweiter Person, viele kleine Schritte und Storno mit neuer Position umgehen nichts | `AenderungTests`, `AuftragAenderungDatenbankTests` |
 | Summe aller Abweichungen: 400 € frei, 600 € mit zweiter Person; Aufschläge gleichen nichts aus; jede Änderung am Stand lässt die Freigabe verfallen | `AenderungTests` „Kleine_Abweichungen…“, `AuftragAenderungDatenbankTests` |
+| Eine Freigaberegel auch für die Änderung: Nachlass im Angebot 7,72 %, stornierte Einmalkosten, selbst angelegte Vereinbarung, anderer Artikel nach der Freigabe, PA66 statt PA6 | `AenderungTests`, `AuftragAenderungFreigabeDatenbankTests` |
+| Änderung ohne Lieferzeit hat keinen vorbelegten Termin; „bei:“, Liste, Aufgabe, Titel und Bedarf stimmen für Änderung, Halt und Storno; betont ist nur der nächste Schritt, danach „Nächster Auftrag“ | `AuftragAenderungFreigabeDatenbankTests` „Aenderung_ohne_Lieferzeit…“, `AuftragAenderung.test.tsx` |
 | Alter Stand gilt bis zur Bestätigung; jede Version bleibt abrufbar; zwei Personen zugleich | `AuftragAenderungDatenbankTests` „Gleichzeitige_Aenderungen…“, `e2e/auftrag-aenderung.spec.ts` |
 | Storno: 340,02 € − 302,24 € + 212,22 € Mindermenge = 250,00 €; Menge am Angebot nicht noch einmal bestellbar | `AuftragAenderungDatenbankTests` „Storno_…“ |
 | Teillieferung 500 = 200 + 300, offen 50; Über- und Unterlieferung nach Kundenvorgabe; Geliefertes ist fest | `AenderungTests`, `AuftragAenderungDatenbankTests`, `auftragAenderung.test.ts` |

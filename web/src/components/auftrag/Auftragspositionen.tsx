@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Feldfehler, ZeileFormular } from '../../lib/angebot'
-import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, spaeterAlsWunsch, teileVon, terminVorbei, terminwert, unfertig, zusageort, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
+import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, spaeterAlsWunsch, staffelhinweis, teileVon, terminVorbei, terminwert, unfertig, zusageort, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { formatDate, isoDate } from '../../lib/datum'
 import { formatNumber, parseNumber, preiswert } from '../../lib/format'
@@ -26,9 +26,11 @@ type Textfeld = 'index' | 'bezeichnungEn' | 'zeichnungsnummer' | 'kundenSachnumm
 export interface Feldsprung { position: number; feld: string; folge: number }
 
 /** Positionen des Auftrags. Ware und Menge aus dem Angebot stehen fest; Preise und früheste Termine kommen vom Server (`stand`). */
-export function Auftragspositionen({ positionen, stand, gesendet, einheiten, fehler, nurLesen, preise, preisAendern, rechnet, zusagen, onZusage, sprung, onAendern, klaerung, sperre = false, onZuordnen, onAbweichung, kalkulation = false, titelId = 'card-vo-positionen', leertext = 'Noch keine Position.' }: {
+export function Auftragspositionen({ positionen, stand, gesichert, gesendet, einheiten, fehler, nurLesen, preise, preisAendern, rechnet, zusagen, onZusage, sprung, onAendern, klaerung, sperre = false, onZuordnen, onAbweichung, kalkulation = false, titelId = 'card-vo-positionen', leertext = 'Noch keine Position.' }: {
   positionen: PositionFormular[]
   stand: Auftrag
+  /** Zuletzt gesicherte Positionen, zum Vergleich nach einer geänderten Menge. */
+  gesichert?: readonly Auftragsposition[]
   /** Schlüssel der Positionen, aus denen `stand` gerechnet ist. */
   gesendet: readonly number[]
   einheiten: readonly Einheit[]
@@ -228,6 +230,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                       </div>
                     </td></tr>
                   ) : null}
+                  {preise && g && staffelhinweis(gesichert?.find((x) => x.nummer === p.nummer), g) ? darunter('staffel', <p className="tw-va-hinweis" role="status">{staffelhinweis(gesichert?.find((x) => x.nummer === p.nummer), g)}</p>) : null}
                   {g?.keinPreis && !vonHand ? darunter('keinPreis', <p className="tw-va-hinweis">{g.keinPreis}</p>) : null}
                   {(g?.preishinweise ?? []).map((h) => darunter(h, <p className="tw-caption tw-va-belegzeilen">{h}</p>))}
                   {g?.einteilung?.hinweis ? darunter('termin', <p className="tw-va-hinweis">{g.einteilung.hinweis}</p>) : null}

@@ -68,6 +68,36 @@ describe('Suche über alle Stände', () => {
   })
 })
 
+describe('Suche ohne genauen Treffer', () => {
+  const angebot = { id: 'x', nummer: '2000007', versionsnummer: 1, partner: null, kunde: 'Demokunde', anfrage: null, kundenreferenz: null, status: 'Versendet', angebotsdatum: '2027-01-10', gueltigBis: '2099-02-10', netto: 100, angebotswert: 100, waehrung: 'EUR', betreuer: null,
+    geaendertAm: '2027-01-10T08:00:00Z', versendetAm: null, nachfassenAm: null, abgelaufen: false, faellig: false, freigabe: 'Keine', letzteNotiz: null, letzteNotizAm: null, offenerWert: null, restOffen: false }
+  it('kennzeichnet ähnliche Treffer; Enter öffnet dann nichts ungefragt', async () => {
+    window.location.hash = '#/angebote?suche=Halteplatten'
+    server(() => ({ ...seite([angebot], 9), andereStaende: 0, aehnlich: true }))
+    const oeffne = vi.fn()
+    zeige(<AngebotePage onOpen={oeffne} />)
+    expect(await screen.findByText('„Halteplatten“ gibt es so nicht.')).toBeTruthy()
+    fireEvent.keyDown(screen.getByLabelText('Suche'), { key: 'Enter' })
+    expect(oeffne).not.toHaveBeenCalled()
+  })
+  it('ist die Liste leer, stehen die Treffer in anderen Ständen dort, wo man hinsieht', async () => {
+    window.location.hash = '#/angebote?suche=Spannpratze'
+    server((url) => (url.includes('alleStaende=true') ? { ...seite([angebot], 9), andereStaende: 0 } : { ...seite([], 9), andereStaende: 2 }))
+    zeige(<AngebotePage onOpen={nichts} />)
+    const zelle = (await screen.findByText(/^Alle 2 Treffer haben einen anderen Stand/)).closest('td') as HTMLElement
+    fireEvent.click(within(zelle).getByRole('button', { name: 'Treffer anzeigen' }))
+    expect(await screen.findByText('2000007/1')).toBeTruthy()
+  })
+  it('VA05 grenzt den Eingang ein', async () => {
+    const urls: string[] = []
+    server((url) => { urls.push(url); return seite([], 9) })
+    zeige(<AuftraegePage onOpen={nichts} />)
+    fireEvent.change(await screen.findByLabelText('Eingang von'), { target: { value: '2027-01-01' } })
+    fireEvent.change(screen.getByLabelText('bis'), { target: { value: '2027-01-31' } })
+    await waitFor(() => expect(urls.at(-1)).toContain('von=2027-01-01&bis=2027-01-31'))
+  })
+})
+
 describe('Termine in VA05', () => {
   const zeile = (mehr: object) => ({ nummer: '3000001', kunde: 'Demokunde', partner: '100001', bestellnummer: 'B-1', eingang: '2027-01-10', status: 'Bestaetigt', wartetAuf: null, termin: '2999-02-01', wunschtermin: null, positionen: 3, offen: 0, waehrung: 'EUR', betreuer: null, angebot: null,
     geaendertAm: '2027-01-10T08:00:00Z', terminBis: '2999-02-01', termine: 1, wunschterminBis: null, wunschtermine: 0, einzeltermine: [], ...mehr })

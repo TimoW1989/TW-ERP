@@ -2,7 +2,7 @@ import { useCallback } from 'react'
 import { Angebotswert } from '../components/angebot/Angebotswert'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Beifilter, Faelligfilter } from '../components/Faelligfilter'
-import { AndereStaende, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
+import { AehnlicheTreffer, AndereStaende, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { angebotskennung, ANGEBOTSSTATUS, angeboteUrl, type Angebotsseite, type AngebotZeile, type Angebotsstatus } from '../lib/angebot'
@@ -40,7 +40,7 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Angebote nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="va-suche" placeholder="Nummer, Kunde, Zeichnung oder Teil" value={filter.suche} onChange={(suche) => setze({ suche, ...(suche.trim() ? {} : { staende: '' }) })} treffer={zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(oeffne(a))} />
+          <Suchfeld id="va-suche" placeholder="Nummer, Kunde, Zeichnung oder Teil" value={filter.suche} onChange={(suche) => setze({ suche, ...(suche.trim() ? {} : { staende: '' }) })} treffer={liste?.aehnlich ? [] : zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(oeffne(a))} />
           <div className="tw-field">
             <label htmlFor="va-status" className="tw-label">Status</label>
             <div className="tw-control tw-control-select"><Auswahlliste id="va-status" leer="Laufende" value={filter.status} onChange={(e) => setze({ status: e.target.value, staende: '' })} eintraege={STATUS} /></div>
@@ -50,6 +50,7 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Versionen" einzahl="Version" />
           <AndereStaende anzahl={liste?.andereStaende ?? 0} alle={alleStaende} onAlle={(an) => setze({ staende: an ? 'alle' : '' })} />
         </div>
+        {aktuell && liste?.aehnlich ? <AehnlicheTreffer suche={filter.suche} /> : null}
         <section className="tw-card" aria-labelledby="va-liste-titel">
           <h2 id="va-liste-titel" className="tw-visually-hidden">Angebote</h2>
           <div className="tw-tabelle-region">
@@ -82,7 +83,7 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
                   </tr>
                 ))}
                 {liste && zeilen.length === 0 ? (
-                  <KeineTreffer spalten={9} leer={liste.gesamt === 0} leerText="Noch kein Angebot. „Angebot anlegen“ beginnt mit einer Anfrage oder direkt mit dem Kunden." text="Kein Angebot passt zu Suche und Filter." gefiltert={filter.status !== '' || faellig !== '' || filter.bei !== ''} onZuruecksetzen={() => zuruecksetzen({ suche: filter.suche })} onSucheLeeren={filter.suche.trim() ? () => setze({ suche: '', staende: '' }) : undefined} />
+                  <KeineTreffer spalten={9} leer={liste.gesamt === 0} leerText="Noch kein Angebot. „Angebot anlegen“ beginnt mit einer Anfrage oder direkt mit dem Kunden." text="Kein Angebot passt zu Suche und Filter." andereStaende={liste.andereStaende} onAndere={() => setze({ staende: 'alle' })} gefiltert={filter.status !== '' || faellig !== '' || filter.bei !== ''} onZuruecksetzen={() => zuruecksetzen({ suche: filter.suche })} onSucheLeeren={filter.suche.trim() ? () => setze({ suche: '', staende: '' }) : undefined} />
                 ) : null}
               </tbody>
             </table>

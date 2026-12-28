@@ -366,10 +366,19 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("date")
                         .HasColumnName("eingang");
 
+                    b.Property<string>("Eingangsgrund")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("eingangsgrund");
+
                     b.Property<decimal?>("Endbetrag")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
                         .HasColumnName("endbetrag");
+
+                    b.Property<string>("Entfallen")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("entfallen");
 
                     b.Property<DateTimeOffset>("ErstelltAm")
                         .HasColumnType("timestamp with time zone")
@@ -453,6 +462,11 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("lieferbedingung");
+
+                    b.Property<string>("Lieferungsvorgabe")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("lieferungsvorgabe");
 
                     b.Property<string>("MandantNummer")
                         .IsRequired()
