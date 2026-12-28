@@ -2,14 +2,13 @@
 
 Notizen zum Bau; die Regeln stehen in [preise.md 12a](konzepte/preise.md).
 
-## Stand (angehalten am 28.12.2026)
+## Stand (28.12.2026)
 
-- **Fertig:** Vergleich und Regeln, Modell und Migration, Dienst, Endpunkte, Aufgaben, Listenregel, Verträge zu `angebot` und `auftrag`, Rolle und Demobenutzer, Oberfläche (VK19, OVK1, Preisliste, Angebot), Konzepte.
-- **Gelaufen:** Domain-, Architektur- und Host-Tests; Webtests im vollen Lauf bis auf zwei Fälle grün, diese danach gezielt; Datenbanktests zu Preisen, Aufträgen, Angeboten, Benutzern, Listen: 190 von 192.
-- **Offen:** Die zwei roten Datenbanktests sind berichtigt, der Lauf danach wurde angehalten: `AngebotDatenbankTests` „Freigabe_sperrt…“ und „Eine_spaeter_freigegebene_Liste…“ noch einmal laufen lassen.
-- **Noch nie gelaufen:** E2E `preise.spec.ts` (neuer Fall „VK19: Weit unter dem Standardpreis…“, geänderter Fall VK19), a11y und Bilder der Ansicht „freigabe“ (Bildvorlagen fehlen); der volle Datenbank- und E2E-Lauf.
-- **Danach:** Durchspielen als Vertrieb, Vertriebsleitung und Administrator bei 1280 px und Dunkel; Welle 15 auf Nachricht einmischen und der Rolle `auftrag.auftrag.stornieren` geben.
-- **Nächster Schritt:** die zwei Datenbanktests, dann `preise.spec.ts` und a11y „Preise:“ (Port 5083, Schema `w16p_`).
+- **Fertig:** Regeln, Modell und Migration, Dienst, Endpunkte, Aufgaben, Listenregel, Zusammenspiel mit Angebot, Auftrag und Änderung, Rolle und Demobenutzer, Oberfläche, Konzepte. Welle 15 ist bis `f72673d` eingemischt.
+- **Durchgespielt** als Vertrieb, Vertriebsleitung (dunkel) und Administrator bei 1280 px.
+- **Bilder:** neu sind `preise-freigabe-light` und `-dark`. Von dieser Arbeit weichen ab und sind nicht erneuert: `preise-vereinbarung`, `preise-vereinbaren`, `preise-regeln`, `preise-regel` (hell und dunkel) und `preise-regeln-1280`.
+  Die Bilder `auftrag-*` und die Startseite der Arbeitsvorbereitung weichen durch Welle 15 ab.
+- **Offen:** Bildvorlagen nach der Zusammenführung erneuern; spätere Commits der Welle 15 einmischen.
 
 ## Entscheidungen
 

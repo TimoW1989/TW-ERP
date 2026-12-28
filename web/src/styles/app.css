@@ -479,6 +479,7 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-va-zeilen td.tw-va-textzelle { white-space: pre-line; }
 /* Listen: nur die Bezeichnung bricht um, damit die Tabelle auch bei 1280 px passt. */
 .tw-table-list td.tw-cell-wrap:nth-child(2) { white-space: normal; }
+.tw-vb-liste td.tw-cell-wrap { white-space: normal; }
 /* Sortierbarer Spaltenkopf: Knopf in der Optik des Kopfs, Pfeil nur an der sortierten Spalte und beim Zeigen (Platz ist reserviert). */
 .tw-table th.tw-th-sort > button { background: none; border: 0; margin: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .tw-table th.tw-th-sort > button::after { content: '\25B2' / ''; display: inline-block; width: 1em; margin-left: var(--space-1); text-align: center; opacity: 0; }

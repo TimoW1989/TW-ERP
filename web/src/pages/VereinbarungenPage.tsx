@@ -49,7 +49,7 @@ export function VereinbarungenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         <section className="tw-card" aria-labelledby="vb-liste-titel">
           <h2 id="vb-liste-titel" className="tw-visually-hidden">Vereinbarte Preise</h2>
           <div className="tw-tabelle-region">
-            <table className="tw-table" aria-labelledby="vb-liste-titel" aria-busy={!aktuell}>
+            <table className="tw-table tw-vb-liste" aria-labelledby="vb-liste-titel" aria-busy={!aktuell}>
               <thead>
                 <tr>
                   <Sortierkopf feld="nummer" className="tw-col-key" sortierung={sortierung} onSortiere={sortiere}>Nummer</Sortierkopf>
