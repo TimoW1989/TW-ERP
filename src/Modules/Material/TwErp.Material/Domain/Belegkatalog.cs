@@ -45,7 +45,7 @@ public sealed record Belegregel(string Angabe, IReadOnlyList<Angabenstufe> Stufe
 public static class Belegkatalog
 {
     /// <summary>Stand der Vorgabe; steigt, wenn sich eine Regel im Code ändert.</summary>
-    public const int Stand = 2;
+    public const int Stand = 3;
 
     /// <summary>Spalten der Matrix. Die Gutschrift folgt der Rechnung.</summary>
     public static IReadOnlyList<Belegzweck> Spalten { get; } =
@@ -86,6 +86,7 @@ public static class Belegkatalog
         new("charge", "Charge", "Batch", 3, Angabenquelle.Charge, Bedingung: "wenn chargenpflichtig"),
         new("zeugnis", "Zeugnis", "Certificate", 3, Angabenquelle.Position, Bedingung: "wenn gefordert"),
         new("artikelnummer", "Unsere Artikelnummer", "Our article number", 3, Angabenquelle.Artikel, "nummer"),
+        new(Plattennummer, "Nummer unserer Platte (Zuschnitt nach Maß)", "Our sheet number (cut to size)", 3, Angabenquelle.Artikel),
         new("ausgangsdicke", "Ausgangsdicke, Abtrag, Pressprogramm", "Raw thickness", 3, Angabenquelle.Betriebsintern),
         new("kunde", "Kunde des Teils, andere Kunden", "Customer of the part", 3, Angabenquelle.Betriebsintern),
         new("betriebsintern", "Kosten, Einkaufspreis, Nachlass, Zeiten, Lieferant", "Internal data", 3, Angabenquelle.Betriebsintern),
@@ -141,11 +142,11 @@ public static class Belegkatalog
         ("werkstoff", "- - P P P P"), ("farbe", "- - P P P P"), ("rezyklat", "- - P P P P"), ("zeichnung", "- - B B B B"), ("laenge", "- - P P P S"), ("gewicht", "- - S S P B"),
     ];
 
-    // Im Angebot sagt die Nummer unserer Platte dem Kunden nichts; wer sie drucken will, stellt das in OMB1 ein.
+    // Die Nummer unserer Platte sagt dem Kunden nichts und ist ab Werk aus; wer sie drucken will, stellt das in OMB1 ein. Die eigene Nummer steht allgemein.
     private static readonly (string, string)[] Zuschnitt =
     [
         ("werkstoff", "P P P P P P"), ("zustand", "S S S S S S"), ("farbe", "P P P P P P"), ("rezyklat", "P P P P P P"), ("plattenoberflaeche", "P P P P P P"), ("stueckzahl", "P P P P P P"),
-        ("masse", "P P P P P P"), ("dickentoleranz", "S S S B B -"), ("kanten", "P P P P P S"), ("flaeche", "- S B B S B"), ("gewicht", "- S S S P B"), ("artikelnummer", "S S - P P P"),
+        ("masse", "P P P P P P"), ("dickentoleranz", "S S S B B -"), ("kanten", "P P P P P S"), ("flaeche", "- S B B S B"), ("gewicht", "- S S S P B"), (Plattennummer, "- - - - - -"),
         ("ausgangsdicke", "I I I I I I"),
     ];
 
@@ -183,6 +184,14 @@ public static class Belegkatalog
 
     public const string Zuschnittvorlage = "zuschnitt";
 
+    /// <summary>Nur beim Zuschnitt nach Maß; der Standardzuschnitt hat eine eigene Artikelnummer.</summary>
+    public const string Plattennummer = "plattennummer";
+
+    private const string Artikelnummer = "artikelnummer";
+
+    // Bis Stand 2 galt „Unsere Artikelnummer“ beim Zuschnitt auch für die Nummer der Platte.
+    private const string ArtikelnummerBisStand2 = "S S - P P P";
+
     /// <summary>Vorgabe im Code, in Druckreihenfolge.</summary>
     public static IReadOnlyList<Belegregel> Vorgabe(string vorlage) => Vorgaben.GetValueOrDefault(vorlage) ?? [];
 
@@ -194,10 +203,27 @@ public static class Belegkatalog
     {
         ArgumentNullException.ThrowIfNull(eigene);
         var vorgabe = Vorgabe(vorlage);
+        eigene = Getrennt(vorlage, eigene);
         var nach = vorgabe.ToDictionary(r => r.Angabe, StringComparer.Ordinal);
         return [.. eigene.Where(e => nach.ContainsKey(e.Angabe) && e.Stufen.Count == Spalten.Count)
             .Select(e => e with { Stufen = [.. e.Stufen.Select((s, i) => Grenze(vorlage, e.Angabe, nach[e.Angabe].Stufen[i], s) is null ? s : nach[e.Angabe].Stufen[i])] }),
             .. vorgabe.Where(v => eigene.All(e => e.Angabe != v.Angabe))];
+    }
+
+    /// <summary>
+    /// Vor der Trennung gespeicherte Regeln des Zuschnitts: Was der Mandant selbst eingestellt hat, gilt für beide Nummern weiter; wo er bei der alten Vorgabe
+    /// geblieben ist, gilt die neue.
+    /// </summary>
+    private static IReadOnlyList<Belegregel> Getrennt(string vorlage, IReadOnlyList<Belegregel> eigene)
+    {
+        if (vorlage != Zuschnittvorlage || eigene.Any(e => e.Angabe == Plattennummer)
+            || eigene.FirstOrDefault(e => e.Angabe == Artikelnummer) is not { } alt || alt.Stufen.Count != Spalten.Count)
+        {
+            return eigene;
+        }
+        IReadOnlyList<Angabenstufe> bisher = [.. ArtikelnummerBisStand2.Split(' ').Select(Stufe)];
+        Belegregel Neu(string angabe) => new(angabe, [.. Vorgabe(vorlage).First(r => r.Angabe == angabe).Stufen.Select((s, i) => alt.Stufen[i] == bisher[i] ? s : alt.Stufen[i])]);
+        return [.. eigene.SelectMany(e => ReferenceEquals(e, alt) ? [Neu(Artikelnummer), Neu(Plattennummer)] : new[] { e })];
     }
 
     /// <summary>Feldfehler eines neuen Stands: unbekannte oder doppelte Angaben und verletzte feste Grenzen.</summary>

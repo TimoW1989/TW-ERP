@@ -36,7 +36,7 @@ public class BelegangabenTests
     [InlineData("platte-zukauf", "werkstoff:PPPPPP farbe:PPPPPP rezyklat:PPPPPP plattenoberflaeche:PPPPPP masse:PPPPPP dickentoleranz:SSSSS- flaeche:-SSSPB gewicht:-SSSPB ausgangsdicke:IIIIII")]
     [InlineData("pressplatte", "werkstoff:PPPPPP farbe:PPPPPP rezyklat:PPPPPP plattenoberflaeche:PPPPPP masse:PPPPPP dickentoleranz:SSSSS- flaeche:-SSSPB gewicht:-SSSPB ausgangsdicke:IIIIII")]
     [InlineData("extrusionsprofil", "werkstoff:--PPPP farbe:--PPPP rezyklat:--PPPP zeichnung:--BBBB laenge:--PPPS gewicht:--SSPB")]
-    [InlineData("zuschnitt", "werkstoff:PPPPPP zustand:SSSSSS farbe:PPPPPP rezyklat:PPPPPP plattenoberflaeche:PPPPPP stueckzahl:PPPPPP masse:PPPPPP dickentoleranz:SSSBB- kanten:PPPPPS flaeche:-SBBSB gewicht:-SSSPB artikelnummer:SS-PPP ausgangsdicke:IIIIII")]
+    [InlineData("zuschnitt", "werkstoff:PPPPPP zustand:SSSSSS farbe:PPPPPP rezyklat:PPPPPP plattenoberflaeche:PPPPPP stueckzahl:PPPPPP masse:PPPPPP dickentoleranz:SSSBB- kanten:PPPPPS flaeche:-SBBSB gewicht:-SSSPB plattennummer:------ ausgangsdicke:IIIIII")]
     [InlineData("drehteil", "zeichnung:PPPPPP werkstoff:PPPPSS zustand:SBSBS- beschichtung:BBBBSS gewicht:SS--S-")]
     [InlineData("fraesteil", "zeichnung:PPPPPP werkstoff:PPPPSS zustand:SBSBS- beschichtung:BBBBSS gewicht:SS--S-")]
     [InlineData("blechteil", "zeichnung:PPPPPP werkstoff:PPPPSS zustand:SBSBS- beschichtung:BBBBSS gewicht:SS--S-")]
@@ -97,7 +97,7 @@ public class BelegangabenTests
     public void Zeilen_wie_in_den_Beispielen(string vorlage, Belegzweck zweck, params string[] zeilen) => Assert.Equal(zeilen, Muster(vorlage, zweck).Zeilen);
 
     [Theory]
-    [InlineData("zuschnitt", "PE 1000 natural · virgin grade · planed on both sides", "500 × 300 × 23 mm ± 0.3 · edges chamfered · Your part no. 88-1204", "0.15 m²/pc, total 6.00 m² · 3.209 kg/pc, total 128.34 kg")]
+    [InlineData("zuschnitt", "PE 1000 natural · virgin grade · planed on both sides", "500 × 300 × 23 mm ± 0.3 · edges chamfered · Your part no. 88-1204", "0.15 m²/pc, total 6.00 m² · 3.209 kg/pc, total 128.34 kg · Art. no. 40000002")]
     [InlineData("drehteil", "C45 (1.0503) +QT · black oxidised", "Drawing Z-2041-07, revision C · Your part no. 4711-220", "Abnahmeprüfzeugnis 3.1 · Art. no. 50000002")]
     [InlineData("blechteil", "S235JR (1.0038) · powder-coated RAL 7016, semi-gloss", "Drawing B-0772, revision C", "Art. no. 50000006")]
     public void Englische_Angebote_nennen_dieselben_Angaben_englisch(string vorlage, params string[] zeilen) => Assert.Equal(zeilen, Muster(vorlage, Belegzweck.Angebot, englisch: true).Zeilen);
@@ -195,10 +195,45 @@ public class BelegangabenTests
             position: p => p with { Menge = 9.6m, Einheit = "M2", Stueckzahl = 10m, Preiseinheit = "M2", Zuschnitt = new(1200m, 800m, 20m, Dickentoleranz: new(0.5m, 0.5m), MasstoleranzMm: 2m) });
         Assert.Equal(["PE 1000 schwarz · Regenerat · beidseitig gehobelt", "1200 × 800 (± 2) × 20 mm ± 0,5 · Kanten gefast",
             "0,96 m²/Stk · 17,856 kg/Stk, gesamt 178,56 kg"], a.Zeilen);
-        // Die Nummer unserer Platte steht erst in der Auftragsbestätigung oder wenn OMB1 sie im Angebot verlangt.
-        Assert.Contains("aus Platte", string.Join('|', Muster("zuschnitt", Belegzweck.Auftragsbestaetigung, position: p => p with { Zuschnitt = new(1200m, 800m, 20m) }).Zeilen), StringComparison.Ordinal);
+        // Die Nummer unserer Platte steht ab Werk auf keinem Beleg und fehlt dort auch nicht.
+        Assert.All(Enum.GetValues<Belegzweck>(), zweck =>
+        {
+            var b = Muster("zuschnitt", zweck, position: p => p with { Zuschnitt = new(1200m, 800m, 20m) });
+            Assert.DoesNotContain(b.Angaben, x => x.Kennung is "artikelnummer" or "plattennummer");
+            Assert.DoesNotContain(b.Fehlend, x => x.Kennung is "artikelnummer" or "plattennummer");
+        });
         Assert.Equal("10 Stk", a.Angaben.Single(x => x.Kennung == "stueckzahl").Text);
         Assert.Contains(Muster("zuschnitt", Belegzweck.Angebot, position: p => p with { Menge = 9.6m, Einheit = "M2" }).Fehlend, f => f.Kennung == "stueckzahl" && f.Sprungziel is null);
+    }
+
+    private static IReadOnlyList<Belegregel> BisStand2(string artikelnummer) =>
+        [.. Belegkatalog.Vorgabe("zuschnitt").Where(r => r.Angabe != "plattennummer").Select(r => r.Angabe != "artikelnummer" ? r
+            : r with { Stufen = [.. artikelnummer.Select(c => c switch { 'P' => Angabenstufe.Pflicht, 'S' => Angabenstufe.Sinnvoll, _ => Angabenstufe.Entfaellt })] })];
+
+    /// <summary>Gespeicherte Regeln aus der Zeit, als beide Nummern eine Angabe waren: Eigenes gilt für beide weiter, die alte Vorgabe weicht der neuen.</summary>
+    [Theory]
+    [InlineData("SS-PPP", "SPSPPP", "------")]
+    [InlineData("SSSPPP", "SPSPPP", "--S---")]
+    [InlineData("SS---P", "SPS--P", "------")]
+    [InlineData("PPPSSS", "PPPSSS", "PPPSSS")]
+    public void Gespeicherte_Regeln_vor_der_Trennung_gelten_weiter(string alt, string artikelnummer, string plattennummer)
+    {
+        var wirksam = Belegkatalog.Wirksam("zuschnitt", BisStand2(alt));
+        Assert.Equal((artikelnummer, plattennummer), (Stufen(wirksam.Single(r => r.Angabe == "artikelnummer")), Stufen(wirksam.Single(r => r.Angabe == "plattennummer"))));
+        // Einmal neu gesichert, ändert die Übernahme nichts mehr.
+        Assert.All(wirksam.Zip(Belegkatalog.Wirksam("zuschnitt", wirksam)), x => Assert.True(x.First.Gleich(x.Second)));
+        Assert.Equal(Belegkatalog.Vorgabe("zuschnitt").Count, wirksam.Count);
+    }
+
+    [Fact]
+    public void Im_Angebot_eingeschaltete_Plattennummer_bleibt_gedruckt_und_der_Standardzuschnitt_nennt_seine_eigene()
+    {
+        var regeln = Belegkatalog.Wirksam("zuschnitt", BisStand2("SSSPPP"));
+        var (position, artikel) = Belegmuster.Fuer("zuschnitt", Belegzweck.Angebot);
+        Assert.Contains("aus Platte 30000001", Belegangaben.Erzeugen(position with { Zuschnitt = new(1200m, 800m, 20m) }, artikel with { Nummer = "30000001" }, regeln, "").Zeilen[^1], StringComparison.Ordinal);
+        var standard = Belegangaben.Erzeugen(position, artikel, regeln, "").Zeilen[^1];
+        Assert.Contains("Art.-Nr. 40000002", standard, StringComparison.Ordinal);
+        Assert.DoesNotContain("aus Platte", standard, StringComparison.Ordinal);
     }
 
     /// <summary>Ohne Vereinbarung gelten die Vorgaben, an der Position geht jede anders. Eine ganze Platte wird nicht auf Länge und Breite gesägt.</summary>

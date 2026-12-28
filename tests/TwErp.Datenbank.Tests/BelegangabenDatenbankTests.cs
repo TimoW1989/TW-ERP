@@ -61,6 +61,28 @@ public sealed class BelegangabenDatenbankTests(DatenbankFixture db) : IClassFixt
         Assert.Equal(Regel(vorgabe, "zustand")["stufen"]!.ToJsonString(), Regel(zurueck, "zustand")["stufen"]!.ToJsonString());
     }
 
+    /// <summary>Bestand vor der Trennung: gespeicherte Zeilen des Zuschnitts ohne „Nummer unserer Platte“. Sie gelten ohne Migration weiter.</summary>
+    [DatenbankFact]
+    public async Task Vor_der_Trennung_gespeicherter_Zuschnitt_gilt_weiter()
+    {
+        await db.MandantAnlegenAsync("903");
+        using var client = db.Client("903");
+        var neu = Eingabe(await Lies(client.GetAsync(U($"{B}/zuschnitt"))));
+        Regel(neu, "artikelnummer")["stufen"]![2] = "Sinnvoll";
+        Regel(neu, "gewicht")["stufen"]![2] = "Entfaellt";
+        await Lies(client.PutAsJsonAsync(U($"{B}/zuschnitt"), neu));
+        // Stand wie aus v2026.12.30: eine Zeile für beide Nummern, im Angebot eingeschaltet, sonst die alte Vorgabe.
+        const string zeilen = "belegvorlage_id in (select id from {p}material.belegvorlage where mandant_nummer = '903' and vorlage = 'zuschnitt')";
+        await db.AusfuehrenAsync($"delete from {{p}}material.belegangabe where angabe = 'plattennummer' and {zeilen}");
+        await db.AusfuehrenAsync($"update {{p}}material.belegangabe set bestellung = 'Sinnvoll' where angabe = 'artikelnummer' and {zeilen}");
+
+        var gelesen = await Lies(client.GetAsync(U($"{B}/zuschnitt")));
+        Assert.Equal(["Sinnvoll", "Pflicht", "Sinnvoll", "Pflicht", "Pflicht", "Pflicht"], Regel(gelesen, "artikelnummer")["stufen"]!.AsArray().Select(s => s!.ToString()));
+        Assert.Equal(["Entfaellt", "Entfaellt", "Sinnvoll", "Entfaellt", "Entfaellt", "Entfaellt"], Regel(gelesen, "plattennummer")["stufen"]!.AsArray().Select(s => s!.ToString()));
+        Assert.Equal("Entfaellt", Regel(gelesen, "gewicht")["stufen"]![2]!.ToString());
+        Assert.Equal(Regel(gelesen, "plattennummer").ToJsonString(), Regel(await Lies(client.PutAsJsonAsync(U($"{B}/zuschnitt"), Eingabe(gelesen))), "plattennummer").ToJsonString());
+    }
+
     [DatenbankFact]
     public async Task Feste_Grenze_und_fehlendes_Recht_halten_an()
     {

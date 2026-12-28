@@ -117,7 +117,8 @@ Eigenhalbzeug wird nicht bestellt; LA und BE gelten dort für den seltenen Zukau
 | Kanten (sägerau, gefast, gehobelt) | P | P | P | P | P | S | vorbelegt „sägerau“, fehlt deshalb nie |
 | Fläche je Stück und gesamt | – | S | P\* | P\* | S | P\* | wenn der Preis je m² gilt: der Beleg muss nachrechenbar sein. Beim Zuschnitt mit Stückpreis nur je Stück |
 | Gewicht je Stück und gesamt | – | S | S | S | P | P\* | Versand; Rechnung, wenn nach kg berechnet wird |
-| Artikelnummer der Platte (Zuschnitt nach Maß) bzw. des Standardzuschnitts | S | S | – | P | P | P | im Angebot ab Werk aus (24.12.2026): dem Kunden sagt sie nichts; mit OMB1 einschaltbar |
+| Unsere Artikelnummer (nur Standardzuschnitt) | S | P | S | P | P | P | Schlüssel für Rückfragen, wie bei jedem Artikel |
+| Nummer unserer Platte (Zuschnitt nach Maß) | – | – | – | – | – | – | ab Werk aus: dem Kunden sagt sie nichts; mit OMB1 einschaltbar. Bis Katalogstand 2 (28.12.2026) mit der eigenen Nummer eine Angabe; was in OMB1 davon abweichend gespeichert war, gilt für beide weiter |
 | Ausgangsdicke, Abtrag, Reihenfolge Hobeln/Sägen, Teile je Zuschnitt, Reststück | I | I | I | I | I | I | Fertigungs- und Preisgrundlage |
 
 ### 3.5 Fertigteile und Baugruppen (Art 5 und 6)

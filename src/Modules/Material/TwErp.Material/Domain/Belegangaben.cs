@@ -230,9 +230,17 @@ public static class Belegangaben
 
         private decimal? Stueckzahl => p.Stueckzahl ?? (p.Einheit is "STK" ? p.Menge : null);
 
-        /// <summary>Farbe und Neuware gibt es nur bei Kunststoff und bei Rohstoffen.</summary>
-        public bool Betrifft(string kennung) => kennung is not ("farbe" or "rezyklat")
-            || Kunststoff || a.Vorlage is "granulat" or "masterbatch" or "eigenmischung" or Artikelvorlagen.Mahlgut;
+        /// <summary>
+        /// Farbe und Neuware gibt es nur bei Kunststoff und bei Rohstoffen. Beim Zuschnitt nach Maß ist der Artikel unsere Platte; eine eigene Nummer hat nur der
+        /// Standardzuschnitt.
+        /// </summary>
+        public bool Betrifft(string kennung) => kennung switch
+        {
+            "farbe" or "rezyklat" => Kunststoff || a.Vorlage is "granulat" or "masterbatch" or "eigenmischung" or Artikelvorlagen.Mahlgut,
+            "artikelnummer" => z is null || a.Ausgangsartikel is not null,
+            Belegkatalog.Plattennummer => z is not null,
+            _ => true,
+        };
 
         public bool Bedingung(string kennung) => kennung switch
         {
@@ -290,7 +298,8 @@ public static class Belegangaben
             "gewicht" => Gewicht(),
             "gebinde" => Gebinde(),
             "zeugnis" => T(p.Zeugnis),
-            "artikelnummer" => Artikelnummer(),
+            "artikelnummer" => a.Nummer is { } nummer ? $"{(en ? "Art. no." : "Art.-Nr.")} {nummer}" : null,
+            Belegkatalog.Plattennummer => (a.Ausgangsartikel ?? a.Nummer) is { } platte ? $"{(en ? "from sheet" : "aus Platte")} {platte}" : null,
             _ => null,
         };
 
@@ -483,10 +492,6 @@ public static class Belegangaben
             return (p.Chargen is [var eine] ? $"{(en ? "Batch" : "Charge")} {eine.Nummer}"
                 : $"{(en ? "Batches" : "Chargen")} {string.Join(", ", p.Chargen.Select(c => $"{c.Nummer} ({Belegworte.Zahl(c.Menge, en)}{einheit})"))}", grund);
         }
-
-        private string? Artikelnummer() => a.Nummer is not { } nummer ? null
-            : z is not null ? $"{(en ? "from sheet" : "aus Platte")} {nummer}"
-            : $"{(en ? "Art. no." : "Art.-Nr.")} {nummer}";
 
         private string Z(decimal wert) => Belegworte.Zahl(wert, en);
 
