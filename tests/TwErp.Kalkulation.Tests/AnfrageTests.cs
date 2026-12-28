@@ -259,8 +259,9 @@ public class TabelleneinlesenTests
     }
 
     /// <summary>
-    /// Vergleicht mit einem Achtel der Menge im selben Lauf statt mit festen Sekunden: Eine Mustersuche, die sich festläuft, braucht für das Achtfache
-    /// das Vierundsechzigfache, eine gesunde etwa das Achtfache. Wie schnell der Rechner ist und ob die Abdeckung mitgemessen wird, ist so gleichgültig.
+    /// Vergleicht mit einem Vierundsechzigstel der Menge im selben Lauf statt mit festen Sekunden: Eine gesunde Mustersuche braucht für das 64-Fache
+    /// etwa 64-mal so lange, eine, die sich festläuft, 4096-mal. Die Grenze liegt mit 512 von beiden gleich weit weg, damit weder ein beschäftigter
+    /// Rechner noch die mitgemessene Abdeckung zählt.
     /// </summary>
     private static void WaechstMitDerMenge(int menge, Action<int> arbeit)
     {
@@ -271,17 +272,17 @@ public class TabelleneinlesenTests
             return uhr.Elapsed;
         }
 
-        arbeit(menge / 8);
-        var klein = Enumerable.Range(0, 3).Min(_ => Dauer(menge / 8));
+        arbeit(menge / 64);
+        var klein = Enumerable.Range(0, 5).Min(_ => Dauer(menge / 64));
         var ganz = TimeSpan.MaxValue;
         // Ein einzelner Aussetzer des Rechners zählt nicht; wächst die Zeit wirklich zu stark, sind alle drei Läufe zu lang.
         for (var i = 0; i < 3 && ganz > Grenze(klein); i++)
         {
             ganz = Min(ganz, Dauer(menge));
         }
-        Assert.True(ganz <= Grenze(klein), $"{menge} Zeichen: {ganz.TotalMilliseconds:0} ms, ein Achtel davon: {klein.TotalMilliseconds:0} ms");
+        Assert.True(ganz <= Grenze(klein), $"{menge} Zeichen: {ganz.TotalMilliseconds:0} ms, ein Vierundsechzigstel davon: {klein.TotalMilliseconds:0} ms");
 
-        static TimeSpan Grenze(TimeSpan klein) => (24 * klein) + TimeSpan.FromMilliseconds(250);
+        static TimeSpan Grenze(TimeSpan klein) => (512 * klein) + TimeSpan.FromMilliseconds(250);
         static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
 
