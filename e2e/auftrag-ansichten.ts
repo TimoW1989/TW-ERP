@@ -81,6 +81,31 @@ export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t
     await expect(p.getByText('Nicht gesichert.')).toBeVisible()
     await expect(p.getByText(/^Noch nicht gerechnet/)).toBeVisible()
   } },
+  { name: 'abgleich', titel: 'Bestellung weicht ab, Klärung offen (VA02)', open: async (p, t) => {
+    const am = `${TAG}T08:20:00Z`
+    const zeile = { lautBestellung: null, unserWert: null, lautZahl: null, lautJe: 1, unserZahl: null, unserJe: 1, einheit: null, lautTag: null, unserTag: null, betragsdifferenz: null, prozentDifferenz: null, abweichungsgrund: null, von: 'Demo Vertrieb', am }
+    const punkt = { tag: null, menge: null, tage: null, vermerk: null, antwort: null, von: 'Demo AV', am, antwortVon: null, antwortAm: null, version: 1 }
+    await auftrag(p, t, '3000001', (a) => ({
+      abweichungen: [
+        { ...zeile, id: 'a1', position: 10, merkmal: 'Preis', lautZahl: 23.5, unserZahl: 24.8, betragsdifferenz: -26, prozentDifferenz: -5.24, entscheidung: 'UnserWertBleibt', abweichungsgrund: 'Preis aus dem Angebot' },
+        { ...zeile, id: 'a2', position: 20, merkmal: 'Index', lautBestellung: 'B', unserWert: 'A', entscheidung: 'Offen' },
+        { ...zeile, id: null, position: 20, merkmal: 'Termin', lautTag: '2027-02-16', unserTag: '2027-02-19', entscheidung: 'UnserWertBleibt', von: null, am: null },
+      ],
+      positionen: a.positionen.map((x, i) => ({ ...x, klaerung: i ? [{ ...punkt, art: 'Rueckfrage', bei: 'Vertrieb', erledigt: false, vermerk: 'Ist die Bohrung durchgehend?' }] : [{ ...punkt, art: 'Fremdleistung', bei: 'Arbeitsvorbereitung', erledigt: true, tage: 5, vermerk: 'Härten' }] })),
+    }))
+    await p.getByRole('button', { name: 'Bestellung weicht ab, Position 20' }).click()
+    await expect(p.getByLabel(/^Laut Bestellung/)).toBeFocused()
+  } },
+  { name: 'zuordnen', titel: 'Artikel zuordnen, anderes Teil gegenübergestellt (VA02)', open: async (p, t) => {
+    await p.route('**/api/auftrag/auftraege/3000001/artikelvorschlaege?*', (r) => r.fulfill({ json: r.request().url().includes('artikel=')
+      ? [{ nummer: '50000002', bezeichnung: 'Achse C45 Ø 38 × 120', zeichnungsnummer: 'Z-2041-12', index: 'A', werkstoff: 'C45', status: 'Aktiv', unterschiede: [{ merkmal: 'Zeichnung', bestellt: 'DEMO-1002', artikel: 'Z-2041-12' }, { merkmal: 'Werkstoff', bestellt: 'EN AW-6082', artikel: 'C45' }] }]
+      : [{ nummer: '50000007', bezeichnung: 'Halteplatte', zeichnungsnummer: 'DEMO-1002', index: 'A', werkstoff: 'EN AW-6082', status: 'Aktiv', unterschiede: [] }] }))
+    await auftrag(p, t, '3000001', (a) => ({ positionen: a.positionen.map((x, i) => (i ? x : { ...x, angebotsposition: 10, artikel: null, index: null, ohneArtikel: true, bezeichnung: 'Halteplatte', zeichnungsnummer: 'DEMO-1002', werkstoff: 'EN AW-6082' })) }))
+    await expect(p.getByRole('button', { name: 'Artikel 50000007 zuordnen, Position 10' })).toBeVisible()
+    await p.getByRole('combobox', { name: 'Artikel, Position 10' }).fill('50000002')
+    await expect(p.getByRole('table', { name: 'Artikel 50000002 weicht ab' })).toBeVisible()
+    await p.keyboard.press('Escape')
+  } },
   { name: 'bestaetigt', titel: 'Bestätigter Auftrag (VA03)', open: async (p, t) => {
     await auftrag(p, t, '3000003', (a) => ({ bestaetigungen: a.bestaetigungen.map((b) => ({ ...b, beleg: { dokument: '00000000-0000-0000-0000-000000000001', version: 1, demobeleg: true }, versendetAm: null })), wartetAuf: 'Vertrieb' }))
     await expect(p.getByRole('button', { name: 'Versendet' })).toBeVisible()

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Feldfehler, ZeileFormular } from '../../lib/angebot'
 import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, spaeterAlsWunsch, terminVorbei, terminwert, unfertig, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
@@ -148,6 +148,10 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                 p.art === 'Einmalkosten' ? `einmalig${g?.zuPosition ? ` zu Position ${g.zuPosition}` : ''}` : null, zuschnitt ? [p.werkstoff, p.sorte, p.farbe].filter(Boolean).join(' ') : null,
                 zuschnitt && p.laengeMm && p.breiteMm ? `${p.laengeMm} × ${p.breiteMm} × ${p.staerkeMm || p.ausgangsdickeMm || '…'} mm` : null, p.bestellposition ? `Bestellposition ${p.bestellposition}` : null,
               ].filter(Boolean).join(' · ')
+              const verweise = [
+                ...(g?.artikel ? [{ text: g.zeichnungsnummer ? 'Artikel und Zeichnung' : 'Artikel', nummer: ` ${g.artikel}`, href: hrefFor({ page: 'artikel', nummer: g.artikel, nurAnzeigen: true }) }] : []),
+                ...(kalkulation && g?.kalkulation ? [{ text: `Kalkulation ${g.kalkulation}/${g.kalkulationsversion ?? 1}`, nummer: '', href: hrefFor({ page: 'kalkulation-bearbeiten', nummer: g.kalkulation, version: g.kalkulationsversion ?? undefined }) }] : []),
+              ]
               const zeileFuerEinheit: ZeileFormular = { key: p.key, id: null, menge: p.menge, einheit: p.einheit, preiseinheit: '', nachlass: '', preis: p.preis }
               const z = p.nummer === null ? undefined : zusagen[p.nummer]
               const grund = g && brauchtGrund(g, z)
@@ -162,13 +166,8 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                       {artikel && !fest ? <Auswahlliste zelle freitext lade={sucheArtikelMitVorartikeln} spalten={ARTIKELSPALTEN} data-spalte="artikel" value={p.artikel} maxLength={40} placeholder="Artikelnummer oder Suchwort" keineTreffer="Kein Artikel gefunden." aria-label={`Artikel, ${name}`} aria-invalid={falsch('artikel')} onChange={(e) => waehleArtikel(p, e.target.value)} />
                         : fest || p.art === 'Text' ? (p.art === 'Text' ? 'Text' : p.bezeichnung)
                         : <input className="tw-input-cell" autoComplete="off" maxLength={200} data-spalte="bezeichnung" aria-label={`Bezeichnung, ${name}`} aria-invalid={falsch('bezeichnung')} placeholder={zuschnitt ? 'Zuschnitt aus Platte' : 'Bezeichnung'} value={p.bezeichnung} onChange={(e) => setze(p.key, { bezeichnung: e.target.value })} />}
-                      {herkunft ? <span className="tw-caption tw-va-herkunft">{herkunft}</span> : null}
-                      {g && (g.artikel || (kalkulation && g.kalkulation)) ? (
-                        <span className="tw-caption tw-va-herkunft">
-                          {g.artikel ? <a className="tw-link" aria-label={`Artikel ${g.artikel}, ${name}`} href={hrefFor({ page: 'artikel', nummer: g.artikel, nurAnzeigen: true })}>{g.zeichnungsnummer ? 'Artikel und Zeichnung' : 'Artikel'}</a> : null}
-                          {g.artikel && kalkulation && g.kalkulation ? ' · ' : null}
-                          {kalkulation && g.kalkulation ? <a className="tw-link" aria-label={`Kalkulation ${g.kalkulation}, ${name}`} href={hrefFor({ page: 'kalkulation-bearbeiten', nummer: g.kalkulation, version: g.kalkulationsversion ?? undefined })}>{`Kalkulation ${g.kalkulation}/${g.kalkulationsversion ?? 1}`}</a> : null}
-                        </span>
+                      {herkunft || verweise.length > 0 ? (
+                        <span className="tw-caption tw-va-herkunft">{herkunft}{verweise.map((v, i) => <Fragment key={v.text}>{herkunft || i > 0 ? ' · ' : null}<a className="tw-link" aria-label={`${v.text}${v.nummer}, ${name}`} href={v.href}>{v.text}</a></Fragment>)}</span>
                       ) : null}
                       {abweichungen > 0 ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{abweichungen === 1 ? '1 Abweichung von der Bestellung' : `${abweichungen} Abweichungen von der Bestellung`}</span> : null}
                     </td>
@@ -291,7 +290,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
           <button type="button" className="tw-btn" onClick={() => fuegeEin('Zuschnitt')}>Zuschnitt</button>
           {preisAendern ? <button type="button" className="tw-btn" onClick={() => fuegeEin('Frei')}>Freie Position</button> : null}
           <button type="button" className="tw-btn" onClick={() => fuegeEin('Text')}>Textposition</button>
-          <span className="tw-caption">F2: Text, Bestellposition, Index, Lieferzeit und Zeugnis</span>
+          <span className="tw-caption">F2: Text, Bestellposition, Index, Lieferzeit und Zeugnis{onAbweichung ? ' · ≠: Bestellung weicht ab' : ''}</span>
         </p>
       )}
     </div>

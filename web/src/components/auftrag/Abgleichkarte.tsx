@@ -80,7 +80,7 @@ export function Abgleichkarte({ a, aendern, preise, sperre, vorwahl, onFesthalte
   return (
     <Card title="Abgleich mit der Bestellung" id="card-vo-abgleich">
       {a.abweichungen.length === 0 ? <p>{a.abgleichVon ? `Verglichen von ${a.abgleichVon}${a.abgleichAm ? ` am ${formatTag(a.abgleichAm)}` : ''}: Die Bestellung entspricht dem Auftrag.` : 'Keine Abweichung eingetragen. Mit „Bestätigen“ halten Sie fest, dass die Bestellung dem Auftrag entspricht.'}</p> : (
-        <div className="tw-tabelle-region">
+        <div><div className="tw-tabelle-region">
           <table className="tw-table tw-vo-abgleich" aria-labelledby="card-vo-abgleich">
             <thead><tr><th scope="col" className="tw-end">Pos.</th><th scope="col">Merkmal</th><th scope="col">Laut Bestellung</th><th scope="col">Bei uns</th>{preise ? <th scope="col" className="tw-end">Unterschied</th> : null}<th scope="col">Entscheidung</th></tr></thead>
             <tbody>
@@ -109,7 +109,7 @@ export function Abgleichkarte({ a, aendern, preise, sperre, vorwahl, onFesthalte
               })}
             </tbody>
           </table>
-        </div>
+        </div></div>
       )}
       {!bearbeitbar ? null : !offen ? <p className="tw-vk-neu"><button type="button" className="tw-btn" onClick={() => setOffen(true)}>Abweichung eintragen</button></p> : (
         <div className="tw-form tw-vo-abweichung" role="group" aria-label="Abweichung eintragen">

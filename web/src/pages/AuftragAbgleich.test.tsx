@@ -166,8 +166,8 @@ describe('Klärung und Termine der Arbeitsvorbereitung', () => {
     fireEvent.change(await screen.findByLabelText('Rückfrage an den Vertrieb, Position 10'), { target: { value: 'Bohrung durchgehend?' } })
     fireEvent.click(screen.getByRole('button', { name: 'Fragen, Position 10' }))
     await waitFor(() => expect(rufe.find((r) => r.url.endsWith('/klaerung'))?.inhalt).toEqual({ position: 10, art: 'Rueckfrage', version: 0, vermerk: 'Bohrung durchgehend?' }))
-    expect(screen.getByRole('link', { name: 'Artikel 50000001, Position 10' })).toBeTruthy()
-    expect(screen.getByRole('link', { name: 'Kalkulation 40000001, Position 10' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Artikel und Zeichnung 50000001, Position 10' })).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Kalkulation 40000001/2, Position 10' })).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Preis|€|18,32/)
   })
 

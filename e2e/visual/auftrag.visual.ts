@@ -21,7 +21,7 @@ for (const theme of ['light', 'dark'] as const) {
     })
   }
 }
-for (const a of AUFTRAGSANSICHTEN.filter((x) => ['liste', 'neu', 'termine', 'fehler'].includes(x.name))) {
+for (const a of AUFTRAGSANSICHTEN.filter((x) => ['liste', 'neu', 'termine', 'fehler', 'abgleich', 'zuordnen'].includes(x.name))) {
   test(`Aufträge ${a.name} 1280`, async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)
     await page.setViewportSize({ width: 1280, height: 800 })

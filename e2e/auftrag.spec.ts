@@ -174,6 +174,66 @@ test('Fall 3: drei Zuschnitte am Telefon bestätigt der Vertrieb allein', async 
   expect(z).toEqual({ felder: 16, klicks: 5 })
 })
 
+test('Fall 4: Der Preis der Bestellung weicht ab', async ({ page, browser, request }) => {
+  // 1,0 × 0,625 × 0,02 m × 930 kg/m³ = 11,625 kg × 6,50 = 75,56 je Stück, 4 Stück 302,24. Der Kunde schreibt 70,00: 4 × 5,56 = 22,24 weniger, 5,56 / 75,56 = 7,36 %.
+  const a = (await (await request.post(VO, { data: { partner: '100001', bestellnummer: kennung(), positionen: [{ art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', oberflaeche: 'Gehobelt', laengeMm: 1000, breiteMm: 625, staerkeMm: 20, menge: 4, einheit: 'STK' }] } })).json()) as { nummer: string }
+  await page.goto(`/#/auftraege/${a.nummer}`)
+  const { z, fuelle, klick } = zaehler(page)
+  await klick('Bestellung weicht ab, Position 10')
+  await expect(page.getByLabel(/^Laut Bestellung/)).toBeFocused()
+  await fuelle(/^Laut Bestellung/, '70,00')
+  await klick('Übernehmen')
+  await expect(page.getByText('-22,24 EUR')).toBeVisible()
+  await expect(page.getByText('-7,36\u00a0%')).toBeVisible()
+  await expect(summe(page)).toHaveText('280,00\u00a0€')
+  // Über 5 %: eine zweite Person. Der Vertrieb gibt den eigenen Preis nicht selbst frei.
+  await expect(page.getByText(/Position 10: 7,36.% unter dem gefundenen Preis/).first()).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Freigeben', exact: true })).toHaveCount(0)
+  await alsAv(browser, page, async (av) => {
+    await av.goto(`/#/auftraege/${a.nummer}`)
+    await expect(av.getByRole('heading', { level: 1, name: new RegExp(`^Auftrag ${a.nummer}`) })).toBeVisible()
+    await expect(av.locator('main')).not.toContainText(/70,00|75,56|7,36|22,24|280,00/)
+  })
+  // Eine Entscheidung später doch anders: ein Klick, der alte Preis gilt wieder.
+  await klick('Unser Wert bleibt: Preis, Position 10')
+  await expect(summe(page)).toHaveText('302,24\u00a0€')
+  await klick(/^Bestätigen/)
+  await bestaetige(page, `Auftrag ${a.nummer} bestätigen?`, 'Bestätigen')
+  z.klicks++
+  await expect(page.getByText(`Auftrag ${a.nummer} bestätigt.`)).toBeVisible()
+  // Öffnen, übernehmen, umentscheiden, bestätigen und die Rückfrage zur fehlenden Datei.
+  expect(z).toEqual({ felder: 1, klicks: 5 })
+  // Was in der PDF steht, prüfen die Tests von Druck und Datenbank; hier zählt, dass der Beleg mit unserem Wert entsteht und die Abweichung als Nachweis bleibt.
+  const x = (await (await request.get(`${VO}/${a.nummer}`)).json()) as { netto: number; abweichungen: { lautZahl: number; unserZahl: number; entscheidung: string }[]; bestaetigungen: { beleg: { dokument: string } }[] }
+  expect(x.netto).toBe(302.24)
+  expect(x.abweichungen).toMatchObject([{ lautZahl: 70, unserZahl: 75.56, entscheidung: 'UnserWertBleibt' }])
+  expect((await request.get(`/api/dms/dokumente/${x.bestaetigungen[0]?.beleg.dokument}/versionen/1/inhalt`)).headers()['content-type']).toContain('pdf')
+})
+
+test.describe('Freigabe', () => {
+  test.use({ rolle: 'admin' })
+  test('Zurückgeben mit Grund, erneut vorlegen', async ({ page, browser }) => {
+    const ctx = await browser.newContext({ storageState: authDatei('vertrieb'), baseURL: new URL(test.info().project.use.baseURL ?? '').origin, locale: 'de-DE' })
+    try {
+      const vertrieb = await ctx.newPage()
+      const a = (await (await ctx.request.post(VO, { headers: { 'X-TW-Anfrage': '1' }, data: { partner: '100001', bestellnummer: kennung(), positionen: [{ art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', oberflaeche: 'Gehobelt', laengeMm: 1000, breiteMm: 625, staerkeMm: 20, menge: 4, einheit: 'STK', vonHand: true, preis: 60, preiseinheit: 1, preisgrund: 'Zusage' }] } })).json()) as { nummer: string; freigabepflichtig: boolean }
+      expect(a.freigabepflichtig).toBe(true)
+      await page.goto(`/#/auftraege/${a.nummer}`)
+      await page.getByRole('button', { name: 'Zurückgeben …' }).click()
+      await page.getByLabel(/^Was muss sich ändern\?/).fill('Bitte höchstens 5 % Nachlass')
+      await page.getByRole('button', { name: 'Zurückgeben', exact: true }).click()
+      await expect(page.getByText(`Auftrag ${a.nummer} zurückgegeben.`)).toBeVisible()
+      await vertrieb.goto(`/#/auftraege/${a.nummer}`)
+      await expect(vertrieb.getByText('Bitte höchstens 5 % Nachlass')).toBeVisible()
+      await vertrieb.getByRole('button', { name: 'Erneut vorlegen', exact: true }).click()
+      await expect(vertrieb.getByText(`Auftrag ${a.nummer} erneut vorgelegt.`)).toBeVisible()
+      await page.reload()
+      await page.getByRole('button', { name: 'Freigeben', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'Zurückgeben …' })).toHaveCount(0)
+    } finally { await ctx.close() }
+  })
+})
+
 test.describe('Konflikt', () => {
   test.use({ expectedConsoleErrors: [/409/] })
   test('VA02: Vertrieb und Arbeitsvorbereitung zugleich; ein überholter Stand heißt „Neu laden“', async ({ page, request }) => {
