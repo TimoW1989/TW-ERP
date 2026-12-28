@@ -79,6 +79,16 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/angebot/absagegruende"] = Fest,
         ["/api/angebot/einstellung"] = EinObjekt,
 
+        ["/api/auftrag/stamm"] = Fest,
+        ["/api/auftrag/terminlast"] = "eine Zeile je Kalenderwoche, zwölf Wochen",
+        ["/api/auftrag/angebote"] = "angenommene Angebote ohne Auftrag, höchstens 200",
+        ["/api/auftrag/angebote/{nummer}"] = EinObjekt,
+        ["/api/auftrag/bestellnummer"] = "höchstens fünf Treffer, die neuesten zuerst",
+        ["/api/auftrag/auftraege/{nummer}"] = "ein Objekt mit höchstens 600 Positionen",
+        ["/api/auftrag/auftraege/{nummer}/vorschau"] = "ein PDF",
+        ["/api/auftrag/auftraege/{nummer}/aenderungen"] = Protokoll,
+        ["/api/auftrag/einstellung"] = EinObjekt,
+
         ["/api/kalkulation/{id:guid}"] = EinObjekt,
         ["/api/kalkulation/{id:guid}/freigabevorschau"] = "eine Zeile je offenem Teil einer Baugruppe; Freigeben braucht alle auf einmal",
         ["/api/kalkulation/{id:guid}/aenderungen"] = Protokoll,

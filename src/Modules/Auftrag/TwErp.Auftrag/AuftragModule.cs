@@ -3,14 +3,19 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Angebot.Contracts;
 using TwErp.Auftrag.Contracts;
 using TwErp.Auftrag.Domain;
 using TwErp.Auftrag.Persistenz;
+using TwErp.Dms.Contracts;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
 
 namespace TwErp.Auftrag;
 
@@ -42,11 +47,27 @@ public sealed class AuftragModule : IModule
     public void RegisterServices(IServiceCollection services, IConfiguration configuration)
     {
         services.AddModulDbContext<AuftragDbContext>();
+        services.AddScoped<Auftragsdienst>();
+        services.AddScoped<Auftragspreise>();
+        services.AddScoped<Auftragsangaben>();
+        services.AddScoped<Auftragspruefung>();
+        services.AddScoped<Termindienst>();
+        services.AddScoped<IAngebotsbindung, Angebotsbindung>();
+        services.AddScoped<IObjektbezugAufloeser, Auftragsaufloeser>();
         services.AddScoped<INummernkreisBestand, Auftragsnummernbestand>();
+        services.AddScoped<INummernsuche, Auftragsnummernsuche>();
+        services.AddScoped<IDokumentobjekt, AuftragDokumente>();
+        services.AddScoped<IPartnerbezug, Partnerbezug>();
+        services.AddScoped<IArtikelverwendung, Artikelverwendung>();
+        services.AddScoped<IIndexverwendung, Artikelverwendung>();
+        services.AddScoped<IEinheitenverwendung, Einheitenverwendung>();
     }
 
     public void MapEndpoints(IEndpointRouteBuilder endpoints)
     {
+        var gespeichert = endpoints.MapGroup("/api/auftrag").WithTags("Auftrag").MapGroup("").ErfordertDatenbankUndMandant();
+        gespeichert.MapAuftraege();
+        gespeichert.MapEinstellung();
     }
 }
 
@@ -95,7 +116,7 @@ public static class Preisfelder
 {
     public static IReadOnlyList<string> Alle { get; } =
     [
-        "preis", "preiseinheit", "wert", "fundpreis", "abweichungProzent", "preisquelle", "preisgrund", "herkunft", "keinPreis", "preishinweise", "zuschlaege", "warenwert", "netto", "steuer", "endbetrag",
+        "preis", "preiseinheit", "wert", "fundpreis", "abweichungProzent", "preisquelle", "vonHand", "preisgrund", "herkunft", "keinPreis", "preishinweise", "zuschlaege", "warenwert", "netto", "steuer", "endbetrag",
         "zahlungsbedingung", "zahlungsvorgabe", "freigabegruende", "beleg",
     ];
 }
