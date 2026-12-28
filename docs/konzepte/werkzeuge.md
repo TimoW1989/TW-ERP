@@ -217,6 +217,8 @@ Aufwand in Wellen (ein zusammenhängender Arbeitsblock mit Tests); grobe Schätz
 
 ## 8 Rechenbeispiele, Risiken, Fragen
 
+**Entschieden am 28.12.2026: alle sechs nach Empfehlung.**
+
 ### 8.1 Handrechnungen (Q5)
 
 **Rechnung 1, Werkzeugkosten je Teil.** Schaftfräser Hartmetall Ø 12: Preis 48,00 €, zwei Nachschliffe zu je 14,00 €. Standzeit neu 60 min, nach Schliff je 48 min.
