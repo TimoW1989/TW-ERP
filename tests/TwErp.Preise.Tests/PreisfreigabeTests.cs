@@ -122,6 +122,16 @@ public class PreisfreigabeTests
         Pruefe(grund, Preisfreigabe.Unterschreitung(blatt, [Standard], Leer, 5m, Heute));
     }
 
+    private static Blattzeile Z(int nr, decimal von, decimal bis, decimal preis) => new(nr, null, null, Platte with { DickeVon = von, DickeBis = bis }, "KG", 1m, [new(0, preis)]);
+
+    /// <summary>Zeile 1: (6,80 − 6,40) ÷ 6,80 = 5,88 %; Zeile 2: (6,80 − 5,00) ÷ 6,80 = 26,47 %. Genannt wird die größte Abweichung.</summary>
+    [Fact]
+    public void Grund_nennt_die_groesste_Abweichung_und_wie_viele_Zeilen_es_sind()
+    {
+        var blatt = Liste("500001", 1, "100001", Heute, Z(1, 20, 22, 6.40m), Z(2, 23, 25, 5m), Z(3, 26, 30, 6.80m));
+        Pruefe("Zeile 2 liegt 26,5\u00a0% unter dem Standardpreis (und eine weitere Zeile); ohne", Preisfreigabe.Unterschreitung(blatt, [Standard with { Zeilen = [Gruppe((0, 6.80m))] }], Leer, 5m, Heute));
+    }
+
     [Fact]
     public void Mehrere_kleine_Senkungen_der_Standardliste_zaehlen_zusammen()
     {
@@ -139,7 +149,6 @@ public class PreisfreigabeTests
     public void Preisgruppe_wird_an_jeder_Dickengrenze_verglichen()
     {
         // Der Standard steigt ab 25,1 mm auf 9,00 €; eine Zeile 20 bis 30 mm zu 6,60 € liegt nur dort zu tief.
-        Blattzeile Z(int nr, decimal von, decimal bis, decimal preis) => new(nr, null, null, Platte with { DickeVon = von, DickeBis = bis }, "KG", 1m, [new(0, preis)]);
         var standard = Liste("500000", 1, null, new(2026, 1, 1), Z(1, 20, 25, 6.80m), Z(2, 25.1m, 30, 9m));
         Pruefe("Zeile 1 liegt 26,7", Preisfreigabe.Unterschreitung(Liste("500001", 1, "100001", Heute, Z(1, 20, 30, 6.60m)), [standard], Leer, 5m, Heute));
         Assert.Null(Preisfreigabe.Unterschreitung(Liste("500001", 1, "100001", Heute, Z(1, 20, 25, 6.60m)), [standard], Leer, 5m, Heute));

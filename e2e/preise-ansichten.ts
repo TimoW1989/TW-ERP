@@ -60,7 +60,7 @@ async function wartend(p: Page) {
     const antwort = await r.fetch()
     const ansicht = (await antwort.json()) as { vereinbarung: object }
     const stufe = (abMenge: number, preis: number, standard: number, abweichungProzent: number, bisher: number) => ({ abMenge, preis, standard, standardAm: '2027-01-01', standardAus: 'Liste 500000/1', abweichungProzent, ueberGrenze: abweichungProzent > 5, unklar: false, bisher, bisherWaehrung: 'EUR', bisherAus: 'Kundenblatt 500001/1' })
-    await r.fulfill({ response: antwort, json: { ...ansicht, vereinbarung: { ...ansicht.vereinbarung, ...stand }, stufen: [stufe(0, 6.46, 6.8, 5, 6.5), stufe(100, 5.88, 6.2, 5.1613, 6)], hinweis: 'Der Preis ab 100 kg liegt 5,2 % unter dem Standardpreis.', entscheiden: true, warumNicht: null, grenze: 5 } })
+    await r.fulfill({ response: antwort, json: { ...ansicht, vereinbarung: { ...ansicht.vereinbarung, ...stand }, stufen: [stufe(500, 11.8, 12.4, 4.8387, 12), stufe(1000, 11.2, 11.8, 5.0847, 11.4)], hinweis: 'Der Preis ab 1.000 Stk liegt 5,1 % unter dem Standardpreis.', entscheiden: true, warumNicht: null, grenze: 5 } })
   })
 }
 

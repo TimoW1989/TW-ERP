@@ -118,6 +118,9 @@ public static class Preisfreigabe
         var jeArtikel = new Dictionary<string, IReadOnlyList<Preisblatt>>(StringComparer.Ordinal);
         IReadOnlyList<Preisblatt> Nur(string schluessel, Func<Blattzeile, bool> passt) =>
             jeArtikel.TryGetValue(schluessel, out var da) ? da : jeArtikel[schluessel] = [.. standards.Select(b => b with { Zeilen = [.. b.Zeilen.Where(passt)] })];
+        string? unklar = null;
+        var zeilen = new HashSet<int>();
+        var hoechste = (Zeile: 0, Prozent: 0m);
         foreach (var z in liste.Zeilen)
         {
             IReadOnlyList<Preisblatt> blaetter;
@@ -146,18 +149,25 @@ public static class Preisfreigabe
                 {
                     // Genau statt gerundet: Listenpreise dürfen mehr als zwei Nachkommastellen haben.
                     var v = Vergleiche(s, liste.Waehrung, tage.Select(t => (t, Preisfindung.Standard(a, t, new(s.AbMenge, z.Basis), z.Preismenge, blaetter, Rundungsstufe.Cent, null) is var p && p.Betrag is null ? p : p with { Betrag = p.Genau })), prozent);
-                    if (v.Unklar is { } unklar)
+                    if (v.Unklar is { } text)
                     {
-                        return $"Zeile {z.Nr}: {unklar}";
+                        unklar ??= $"Zeile {z.Nr}: {text}";
                     }
-                    if (v.UeberGrenze)
+                    else if (v.UeberGrenze)
                     {
-                        return $"Zeile {z.Nr} liegt {Prozent(v.AbweichungProzent!.Value)} unter dem {(liste.Kunde is null ? "höchsten Standardpreis der letzten zwölf Monate" : "Standardpreis")}; ohne zweite Person sind {Preistext.Zahl(prozent)}\u00a0% erlaubt.";
+                        zeilen.Add(z.Nr);
+                        if (v.AbweichungProzent!.Value > hoechste.Prozent)
+                        {
+                            hoechste = (z.Nr, v.AbweichungProzent.Value);
+                        }
                     }
                 }
             }
         }
-        return null;
+        // Wer freigibt, soll die größte Abweichung sehen, nicht die erste.
+        var weitere = zeilen.Count switch { <= 1 => "", 2 => " (und eine weitere Zeile)", var n => $" (und {n - 1} weitere Zeilen)" };
+        return zeilen.Count == 0 ? unklar
+            : $"Zeile {hoechste.Zeile} liegt {Prozent(hoechste.Prozent)} unter dem {(liste.Kunde is null ? "höchsten Standardpreis der letzten zwölf Monate" : "Standardpreis")}{weitere}; ohne zweite Person sind {Preistext.Zahl(prozent)}\u00a0% erlaubt.";
     }
 
     /// <summary>Dicken, an denen sich im Bereich der Zeile der Standardpreis ändern kann.</summary>

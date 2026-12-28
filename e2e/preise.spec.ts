@@ -141,9 +141,9 @@ test('Matrix und Regeln: Blatt mit der Tastatur füllen, einfügen, Staffel mit 
     await expect(page.getByText(/^Preisliste 5\d{5} angelegt\.$/)).toBeVisible()
     await page.getByRole('button', { name: 'Matrix' }).click()
     await expect(page.getByText('2 Stufen, mind. 90,00')).toBeVisible()
-    // 6,00 € liegt 11,8 % unter dem Standardpreis: Wer das Blatt angelegt hat, gibt es nicht frei.
+    // 6,00 € liegt weit unter dem Standardpreis von 6,80 €: Wer das Blatt angelegt hat, gibt es nicht frei.
     await expect(page.getByRole('button', { name: 'Freigeben' })).toBeDisabled()
-    await expect(page.getByText(/11,8\s% unter dem Standardpreis/)).toBeVisible()
+    await expect(page.getByText(/% unter dem Standardpreis \(und .*weitere/)).toBeVisible()
     const leitung = await playwright.request.newContext({ baseURL, storageState: authDatei('vertriebsleitung'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
     const blatt = (await (await leitung.get(`${L}/nummer/${nummerAus(page)}`)).json()) as { id: string; version: number }
     expect((await leitung.post(`${L}/${blatt.id}/freigeben`, { data: { version: blatt.version } })).status()).toBe(200)

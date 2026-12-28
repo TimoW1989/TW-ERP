@@ -100,10 +100,10 @@ public sealed partial class AuftragDatenbankTests
         Assert.Equal((5.00m, 0), (Preis(probe), Gruende(probe).Count));
 
         object ohneStandard = new { neu = new { art = "Artikel", artikel = "50000001", artikelIndex = "B", menge = 10, einheit = "STK" } };
-        Assert.Matches("^Position 20: Preis ohne Vergleich über 500 € \\(Preisvereinbarung .+ selbst angelegt\\)$", Assert.Single(Gruende(await Rechne(ohneStandard))));
+        Assert.Matches("^Position 20: Preis ohne Vergleich über 500 € \\(Preisvereinbarung .+ selbst angelegt\\)$", Assert.Single(Gruende(await Rechne(ohneStandard))));
         a = await Beantragen(vertrieb, a, ohneStandard);
         // Auch wer den Antrag nur liest, sieht denselben Grund.
-        Assert.Matches("ohne Vergleich über 500 €", Assert.Single(Gruende((await Get(admin, Pfad(a)))["aenderung"]!)));
+        Assert.Matches("ohne Vergleich über 500 €", Assert.Single(Gruende((await Get(admin, Pfad(a)))["aenderung"]!)));
         await Aenderungsschritt(vertrieb, a, "bestaetigen", HttpStatusCode.BadRequest);
     }
 

@@ -102,7 +102,7 @@ export function VereinbarungPage({ nummer, onOpen }: { nummer: string; onOpen: (
                 <dd>{ziel && (!recht || darf(recht)) ? <a className="tw-link" href={hrefFor(ziel)}>{v.beleg}</a> : v.beleg}</dd>
                 {v.bemerkung ? <><dt>Bemerkung</dt><dd>{v.bemerkung}</dd></> : null}
                 <dt>Angelegt von</dt>
-                <dd>{v.erstelltVon}{v.erstelltAm ? `, ${zeitpunkt(v.erstelltAm)}` : ''}{v.geaendertVon ? `; geändert von ${v.geaendertVon}` : ''}</dd>
+                <dd>{v.erstelltVon}{v.erstelltAm ? <span data-geaendert>, {zeitpunkt(v.erstelltAm)}</span> : null}{v.geaendertVon ? `; geändert von ${v.geaendertVon}` : ''}</dd>
               </dl>
             </Card>
           ) : null}

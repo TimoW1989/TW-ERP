@@ -20,14 +20,18 @@ Notizen zum Bau; die Regeln stehen in [preise.md 12a](konzepte/preise.md).
    wer geändert hat, entscheidet nicht mit.
 4. **Entscheiden** darf, wer `preise.liste.freigeben` hat und sie weder angelegt noch geändert hat, auch unter Administratoren und unabhängig vom Schalter in OVK1. Die Version verhindert, dass jemand etwas anderes freigibt, als er gesehen hat.
 5. **Angebot:** Hat eine zweite Person das Angebot freigegeben, braucht die unveränderte Vereinbarung daraus keine eigene Freigabe (`ImBelegFreigegebenVon`). Wer am Angebot mitgearbeitet hat, zählt nicht als zweite Person.
-6. **Auftrag:** Die Übergangsregel aus Welle 15 greift nur noch, wenn es keinen Standardpreis zum Vergleichen gab (`Vereinbarungsvergleich.Geprueft`).
+6. **Auftrag und Änderung:** Die Übergangsregel aus Welle 15 greift nur noch, wenn es keinen Standardpreis zum Vergleichen gab (`Vereinbarungsvergleich.Geprueft`). Das fließt in den `Preisfall` ein; `Freigaberegel.Gruende` und die Prüfsumme
+   bleiben für Auftrag und Änderung dieselben.
 7. **Preislisten:** Der Schalter „nicht der Ersteller“ bleibt. Neu und unabhängig davon: Wer eine Version angelegt oder zuletzt geändert hat, gibt sie nicht selbst frei, wenn eine Zeile weiter als die Grenze unter dem Standardpreis liegt.
    Ein Kundenblatt misst sich am Standard, eine Standardliste am höchsten Standard der letzten zwölf Monate, damit kleine Senkungen zusammenzählen. Gilt auch für VK15 und das Einlesen aus Dateien; anders kommen Preise nicht aus Dateien.
-8. **Aufgaben** gehen einzeln an alle, die dürfen, sobald einer davon nicht Administrator ist; bei der Rolle Administrator sähe die Vertriebsleitung sie nicht. Das gilt nun auch für Angebote und Aufträge.
-9. **Vertriebsleitung** sieht keine Kosten und keine Preisgrenze und ändert keine Regeln. Heißt eine eigene Rolle einer Installation schon so, bleibt sie unverändert, und die mitgelieferte entfällt dort.
+8. **Aufgaben** gehen einzeln an alle, die dürfen, sobald einer davon nicht Administrator ist; bei der Rolle Administrator sähe die Vertriebsleitung sie nicht. Das gilt nun auch für Angebote, Aufträge und Änderungen. Storno-Aufgaben gehen an alle mit `auftrag.auftrag.stornieren`.
+9. **Vertriebsleitung** gibt Angebote, Aufträge, Listen und Vereinbarungen frei und bestätigt Stornos. Sie sieht keine Kosten und keine Preisgrenze und ändert keine Regeln. Heißt eine eigene Rolle einer Installation schon so, bleibt sie unverändert, und die mitgelieferte entfällt dort.
 
 ## Verbleibende Umgehungen
 
 - Bestand gilt nach Vorgabe des Inhabers als freigegeben, auch wenn er weit unter dem Standard liegt.
 - Wer Regeln ändern darf (Administrator), kann die Grenze in OVK1 heben; das steht im Änderungsprotokoll.
 - Wer freigeben darf, kann eine Standardliste allein zurückziehen; danach gibt es für ihre Artikel keinen Vergleich mehr.
+- Preislisten kennen nur Ersteller und letzten Bearbeiter. Wer dazwischen geändert hat, darf freigeben; der letzte Bearbeiter hat den Stand dann aber gesehen.
+- Ohne Standardpreis gibt es weder an der Vereinbarung noch am Kundenblatt einen Vergleich; im Auftrag bleibt es bei der Regel für Preise ohne Vergleich.
+- Ein Betrieb mit nur einer Person, die freigeben darf, kann eigene Preise unter der Grenze nicht freigeben. Er stellt die Grenze in OVK1 auf 100 %.
