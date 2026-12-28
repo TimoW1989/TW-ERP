@@ -22,6 +22,8 @@ const angebotAls = async (p: Page, t: Thema, aendere: (a: Json & { freigabe: Jso
   await oeffne(p, t, 'angebote/2000001')
   await expect(p.getByRole('heading', { level: 1, name: /^Angebot 2000001/ })).toBeVisible()
 }
+/** Bestellt ist das Angebot nur im Bild, der Server kennt es als Entwurf und fände deshalb keins für den Auftrag. */
+const ohneAuftrag = (p: Page) => p.route('**/api/auftrag/angebote/*', (r) => r.fulfill({ json: { nummer: '2000001', version: 1, id: '00000000-0000-0000-0000-000000000001', angenommen: true, stand: 'Teilweise angenommen', kunde: 'Demokunde 10001', auftrag: null } }))
 const beimKunden = { status: 'Versendet', versandweg: 'EMail', versandempfaenger: 'einkauf@example.com', versendetAm: '2027-01-12T09:00:00Z', nachfassenAm: '2027-01-21', nachfassungen: [{ zeit: '2027-01-15T09:00:00Z', von: 'demo.vertrieb', text: 'Muster ist angekommen, Entscheidung in der nächsten Woche' }] }
 const gruende = ['Nachlass 7,2\u00A0% über 5\u00A0%', 'Preisabweichung']
 const zeile = (nummer: string, mehr: Json) => ({
@@ -68,8 +70,7 @@ export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, 
     await expect(p.getByRole('dialog').getByLabel(/Warum bestellt der Kunde nicht/)).toBeVisible()
   } },
   { name: 'bestellt', titel: 'Teilweise bestellt (VA22)', open: async (p, t) => {
-    // Bestellt ist das Angebot nur im Bild, der Server kennt es als Entwurf.
-    await p.route('**/api/auftrag/angebote/*', (r) => r.fulfill({ json: { nummer: '2000001', version: 1, id: '00000000-0000-0000-0000-000000000001', angenommen: true, stand: 'Teilweise angenommen', kunde: 'Demokunde 10001', auftrag: null } }))
+    await ohneAuftrag(p)
     await angebotAls(p, t, (a) => ({
       ...beimKunden, status: 'TeilweiseAngenommen', nachfassenAm: null,
       abschluss: { bestellart: 'Schriftlich', bestellnummer: '4500-123', bestelldatum: '2027-01-20', besteller: null, bestellung: null, wert: 916, absagegrund: null, absagetext: null, entscheidung: 'Kulanz, Material liegt da', von: 'demo.vertrieb', am: '2027-01-20T09:00:00Z', interessent: false },
@@ -78,6 +79,7 @@ export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, 
     await expect(p.getByText('Kulanz, Material liegt da')).toBeVisible()
   } },
   { name: 'kopie', titel: 'Kopie nach Teilbestellung: alt gegen neu (VA22)', open: async (p, t) => {
+    await ohneAuftrag(p)
     await p.route('**/kopie/vorschau', (r) => r.fulfill({ json: KOPIE }))
     await angebotAls(p, t, () => ({ ...beimKunden, status: 'TeilweiseAngenommen', nachfassenAm: null, restpositionen: true, herkunft: { nummer: '2000009', versionsnummer: 1, art: 'Alles', status: null, kunde: null }, kopien: [{ nummer: '2000012', versionsnummer: 2, art: 'Offene', status: 'Entwurf', kunde: 'Demokunde 10002' }] }))
     await p.getByRole('button', { name: 'Offene Positionen in neues Angebot …' }).click()
