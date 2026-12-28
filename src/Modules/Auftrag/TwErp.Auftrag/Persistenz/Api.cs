@@ -49,11 +49,12 @@ internal sealed record EinteilungAusgabe(int Nummer, decimal Menge, DateOnly? Wu
 
 /// <param name="AbweichungProzent">Unter dem gefundenen Preis; negativ darüber.</param>
 /// <param name="Angaben">Zeilen, wie sie im Beleg stehen.</param>
+/// <param name="OhneArtikel">Teil nach Zeichnung, dem sich hier ein Artikel zuordnen lässt.</param>
 internal sealed record PositionAusgabe(Guid Id, int Nummer, Auftragspositionsart Art, Positionsstatus Status, int? Angebotsposition, string? Artikel, string? Index, string? Zeichnungsnummer, string? KundenSachnummer, string? Bestellposition,
     string Bezeichnung, string? BezeichnungEn, string? Text, decimal Menge, string Einheit, string EinheitText, decimal? Preis, int Preiseinheit, decimal? Wert, decimal? Fundpreis, decimal? AbweichungProzent, Auftragspreisquelle Preisquelle, bool VonHand,
     string? Preisgrund, string? Herkunft, string? KeinPreis, IReadOnlyList<string> Preishinweise, int? Kalkulation, int? Kalkulationsversion, string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? Sorte, string? Farbe,
     string? Rezyklat, decimal? LaengeMm, decimal? BreiteMm, decimal? StaerkeMm, decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? DickentoleranzMinusMm, decimal? MasstoleranzMm, string? Kante, int? LieferzeitAt,
-    int? LieferzeitVorgabe, bool Beistellung, DateOnly? Materialeingang, string? Zeugnis, int? ZuPosition, bool? EigentumKunde, IReadOnlyList<string> Angaben, EinteilungAusgabe? Einteilung);
+    int? LieferzeitVorgabe, bool Beistellung, DateOnly? Materialeingang, string? Zeugnis, int? ZuPosition, bool? EigentumKunde, IReadOnlyList<string> Angaben, EinteilungAusgabe? Einteilung, bool OhneArtikel);
 
 internal sealed record Zuschlagausgabe(string Text, decimal Betrag, int? Position);
 

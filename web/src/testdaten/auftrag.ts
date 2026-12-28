@@ -7,7 +7,7 @@ export const auftragsposition = (teil: Partial<Auftragsposition> = {}): Auftrags
   id: 'p10', nummer: 10, art: 'Fertigteil', angebotsposition: null, artikel: '50000001', index: 'A', zeichnungsnummer: 'Z-2041-07', kundenSachnummer: null, bestellposition: null, bezeichnung: 'Lagerbuchse', bezeichnungEn: null, text: null,
   menge: 60, einheit: 'STK', einheitText: 'Stk', preis: 18.32, preiseinheit: 1, wert: 1099.2, fundpreis: 18.32, abweichungProzent: null, vonHand: false, preisgrund: null, herkunft: 'Angebot 2000001/1', keinPreis: null, preishinweise: [],
   kalkulation: null, kalkulationsversion: null, werkstoff: null, oberflaeche: null, gewichtKg: null, lieferzeitAt: 20, lieferzeitVorgabe: null, beistellung: false, materialeingang: null, zeugnis: null, zuPosition: null, eigentumKunde: null,
-  angaben: [], einteilung: einteilung(), sorte: null, farbe: null, rezyklat: null, kante: null, laengeMm: null, breiteMm: null, staerkeMm: null, ausgangsdickeMm: null, dickentoleranzMm: null, masstoleranzMm: null, ...teil,
+  angaben: [], einteilung: einteilung(), ohneArtikel: false, sorte: null, farbe: null, rezyklat: null, kante: null, laengeMm: null, breiteMm: null, staerkeMm: null, ausgangsdickeMm: null, dickentoleranzMm: null, masstoleranzMm: null, ...teil,
 } as Auftragsposition)
 export const auftrag = (teil: Partial<Auftrag> = {}): Auftrag => ({
   nummer: '3000001', status: 'Erfasst', wartetAuf: 'Arbeitsvorbereitung', partner: '100001', kunde: 'Demokunde', angebot: null, angebotsversion: null, bestellart: 'Schriftlich', bestellnummer: 'B-1', doppelgrund: null, bestelldatum: '2027-01-04',

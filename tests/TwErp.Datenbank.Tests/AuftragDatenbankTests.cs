@@ -292,6 +292,9 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal((211.32m, 250.00m, 38.68m), (D(a, "warenwert"), D(a, "netto"), D(Liste(a, "zuschlaege").Single(), "betrag")));
         Assert.Contains(Liste(p, "preishinweise"), h => h.ToString().Contains($"Auftrag {T(erster, "nummer")}", StringComparison.Ordinal));
 
+        // Die Nummer kommt erst mit dem Anlegen; ihr Fehlen ist beim Rechnen keine offene Angabe.
+        Assert.DoesNotContain(Offen(a), x => x.Contains("Belegnummer", StringComparison.Ordinal));
+
         // Beim Rechnen darf die Bestellnummer noch fehlen, beim Anlegen nicht.
         Assert.Equal("Demokunde 10001", T(await Post(vertrieb, A + "/rechnen", new { partner = "100001" }), "kunde"));
         await Post(vertrieb, A, new { partner = "100001", positionen = new object[] { Zuschnitt(1) } }, HttpStatusCode.BadRequest);
@@ -368,6 +371,19 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         var last = (JsonArray)await Get(vertrieb, "/api/auftrag/terminlast");
         Assert.Equal(12, last.Count);
         Assert.True(last.Sum(w => I(w!, "termine")) >= 2);
+    }
+
+    /// <summary>Kunde 100007 bekommt englische Belege: Festtexte, Maße und Datum in seiner Sprache, kein deutsches Wort aus den Festtexten. 11,625 kg × 6,80 = 79,05; × 5 = 395,25 €.</summary>
+    [DatenbankFact]
+    public async Task Auftragsbestaetigung_auf_Englisch()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Post(vertrieb, A, new { partner = "100007", bestellnummer = "PO 7788", positionen = new[] { Zuschnitt(5) } }, HttpStatusCode.Created);
+        Assert.Equal("en", T(a, "sprache"));
+        Assert.Contains(Offen(a), x => x.Contains("noch Interessent", StringComparison.Ordinal));
+        var text = await Pdftext(vertrieb, Pfad(a) + "/vorschau");
+        Assert.All(["Order confirmation", T(a, "nummer")!, "PO 7788", "1000 × 625", "virgin grade", "planed on both sides", "20 mm ± 0.2", "Confirmed dispatch date ex works", "395.25", Heute.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)], x => Assert.Contains(x, text, StringComparison.OrdinalIgnoreCase));
+        Assert.All(["Auftragsbestätigung", "Versandtermin", "Zahlbar", "gehobelt", "Bestellung"], x => Assert.DoesNotContain(x, text, StringComparison.OrdinalIgnoreCase));
     }
 
     // ---- Preis von Hand ----
@@ -539,6 +555,35 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
             (stand["selbstZuschnitt"], stand["endbetragAusweisen"], stand["lieferzeitZuschnitt"]) = (true, false, 5);
             await Put(admin, E, stand);
         }
+    }
+
+    /// <summary>Ein frei erfasstes Teil mit Zeichnung braucht vor der Bestätigung einen Artikel; er wird an der Position zugeordnet, Preis und Menge bleiben.</summary>
+    [DatenbankFact]
+    public async Task Freies_Teil_mit_Zeichnung_bekommt_seinen_Artikel_an_der_Position()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Post(vertrieb, A, new
+        {
+            partner = "100001",
+            bestellnummer = "FT-1",
+            positionen = new object[]
+            {
+                new { art = "Frei", bezeichnung = "Achse", zeichnungsnummer = "Z-2041-12", index = "A", menge = 10, einheit = "STK", vonHand = true, preis = 25m, preisgrund = "Telefonisch vereinbart", lieferzeitAt = 10 },
+                new { art = "Frei", bezeichnung = "Prüfprotokoll", menge = 1, einheit = "STK", vonHand = true, preis = 40m, preisgrund = "Aufwand", lieferzeitAt = 10 },
+            },
+        }, HttpStatusCode.Created);
+        Assert.True(Position(a)["ohneArtikel"]!.GetValue<bool>());
+        var offen = Assert.Single(Offen(a), x => x.StartsWith("Position 10", StringComparison.Ordinal) && !x.Contains("Termin", StringComparison.Ordinal));
+        Assert.Contains("noch keinen Artikel", offen, StringComparison.Ordinal);
+        var e = a.DeepClone();
+        Position(e)["artikel"] = "70000001";
+        await Put(vertrieb, Pfad(a), e, HttpStatusCode.BadRequest);
+        Position(e)["artikel"] = "50000002";
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Equal(("Fertigteil", "50000002", "A", 10m, 25m, 250m), (T(Position(a), "art"), T(Position(a), "artikel"), T(Position(a), "index"), D(Position(a), "menge"), D(Position(a), "preis"), D(Position(a), "wert")));
+        Assert.DoesNotContain(Offen(a), x => x.Contains("keinen Artikel", StringComparison.Ordinal));
+        a = await Bestaetigen(vertrieb, a, HttpStatusCode.BadRequest);
+        Assert.All(Offen(a, "fehlend"), x => Assert.Contains("Termin zusagen", x, StringComparison.Ordinal));
     }
 
     // ---- Ohne Nachbarmodule ----

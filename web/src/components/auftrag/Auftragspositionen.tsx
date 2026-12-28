@@ -186,7 +186,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                         {nurLesen ? <span className="tw-caption">{`Preis von Hand${p.preisgrund ? `: ${p.preisgrund}` : ''}`}</span>
                           : <label className="tw-label">Grund für den Preis von Hand (nur intern)<input className="tw-input-cell" autoComplete="off" maxLength={200} data-spalte="preisgrund" aria-label={`Grund für den Preis, ${name}`} aria-invalid={falsch('preisgrund')} value={p.preisgrund} onChange={(e) => setze(p.key, { preisgrund: e.target.value })} /></label>}
                         {g && preisabweichung(g) ? <span className="tw-va-abweichung">{preisabweichung(g)}</span> : null}
-                        {!nurLesen && g?.fundpreis != null ? <button type="button" className="tw-link" aria-label={`Gefundenen Preis nehmen, ${name}`} onClick={() => setze(p.key, { preis: null, preisgrund: '' })}>{`Gefundenen Preis ${formatNumber(g.fundpreis)} nehmen`}</button> : null}
+                        {!nurLesen && g?.fundpreis != null ? <button type="button" className="tw-link" aria-label={`Gefundenen Preis ${formatNumber(g.fundpreis)} nehmen, ${name}`} onClick={() => setze(p.key, { preis: null, preisgrund: '' })}>{`Gefundenen Preis ${formatNumber(g.fundpreis)} nehmen`}</button> : null}
                       </div>
                     </td></tr>
                   ) : null}
@@ -212,7 +212,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                           </label>
                           {p.art === 'Text' ? null : (
                             <>
-                              {p.fest && artikel && !g?.artikel && !nurLesen ? (
+                              {!nurLesen && (p.fest ? g?.ohneArtikel : p.art === 'Frei' && p.zeichnungsnummer.trim()) ? (
                                 <div className="tw-label">Artikel zuordnen
                                   <Auswahlliste zelle freitext lade={sucheArtikelMitVorartikeln} spalten={ARTIKELSPALTEN} data-spalte="artikel" value={p.artikel} maxLength={40} placeholder="Artikelnummer" keineTreffer="Kein Artikel gefunden." aria-label={`Artikel, ${name}`} aria-invalid={falsch('artikel')} onChange={(e) => setze(p.key, { artikel: e.target.value })} />
                                 </div>

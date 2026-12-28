@@ -108,6 +108,8 @@ export interface Auftragsposition extends Zuschnittmasse {
   /** Zeilen unter der Bezeichnung, wie sie in der Auftragsbestätigung stehen. */
   angaben: string[]
   einteilung: Einteilung | null
+  /** Teil nach Zeichnung, dem sich hier ein Artikel zuordnen lässt. */
+  ohneArtikel: boolean
 }
 /** Was vor der Bestätigung fehlt und wer es erledigt. */
 export interface OffenerPunkt { bei: Wartestelle; text: string; position: number | null; feld: string | null; sprungziel: string | null }

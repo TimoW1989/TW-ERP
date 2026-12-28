@@ -172,7 +172,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
                 Zuschnitt = q0.Zuschnitt is { } z ? Auftragsjson.Schreibe(new Zuschnittdaten(z.Werkstoff, z.Sorte, z.Farbe, z.Rezyklat, z.Oberflaeche, z.LaengeMm, z.BreiteMm, z.StaerkeMm, z.AusgangsdickeMm, z.DickentoleranzMm,
                     z.DickentoleranzMinusMm, z.MasstoleranzMm, z.Kante)) : null,
                 Preisstand = new Preisstand(Auftragspreise.AusAnnahme, q.Angebotsdatum, $"Angebot {q.Nummer}/{q.Version}, Position {x.Position}", null, Ware(q0), x.Hinweis is { } h ? [h] : [], Angebot: $"{q.Nummer}/{q.Version}",
-                    OhneArtikel: q0.Art == Angebotsteilart.Fertigteil && x.Artikel is null).AlsJson(),
+                    OhneArtikel: (q0.Art == Angebotsteilart.Fertigteil || (q0.Art is not (Angebotsteilart.Artikel or Angebotsteilart.Zuschnitt or Angebotsteilart.Einmalkosten) && q0.Zeichnungsnummer is not null)) && x.Artikel is null).AlsJson(),
             };
             neu[x.Position] = p.Id;
             p.BezugId = q0.ZuPosition is { } zu && neu.TryGetValue(zu, out var bezug) ? bezug : null;
@@ -396,10 +396,10 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         return geaendert;
     }
 
-    /// <summary>Ein kalkuliertes Teil kann noch ohne Artikel angeboten sein; vor der Bestätigung braucht es einen. Preis und Menge bleiben.</summary>
+    /// <summary>Ein Teil nach Zeichnung kann ohne Artikel angeboten oder frei erfasst sein; vor der Bestätigung braucht es einen. Preis und Menge bleiben.</summary>
     private static void Zuordnen(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, ArtikelInfo> artikel, Dictionary<string, string> fehler)
     {
-        if (Preisstand.Aus(p.Preisstand)?.OhneArtikel != true || Auftragsregeln.Leer(e.Artikel) is not { } nummer)
+        if (!Auftragspreise.TeilOhneArtikel(p) || Auftragsregeln.Leer(e.Artikel) is not { } nummer)
         {
             return;
         }
@@ -408,7 +408,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             fehler[$"{feld}.artikel"] = $"{nummer} ist kein Artikel mit Zeichnung.";
             return;
         }
-        p.Artikel = info.Nummer;
+        (p.Artikel, p.Art) = (info.Nummer, Auftragspositionsart.Fertigteil);
         p.ArtikelIndex ??= info.AktuellerIndex;
     }
 
@@ -463,6 +463,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             einheit = p.Art == Auftragspositionsart.Einmalkosten ? "STK" : einheit;
             p.Zeichnungsnummer = Text(fehler, $"{feld}.zeichnungsnummer", e.Zeichnungsnummer, Auftragsregeln.SchluesselMaxLaenge);
             p.ArtikelIndex = Text(fehler, $"{feld}.index", e.Index, Auftragsregeln.SchluesselMaxLaenge);
+            Zuordnen(p, e, feld, artikel, fehler);
         }
         var menge = p.Art == Auftragspositionsart.Einmalkosten ? 1m : e.Menge;
         if (!einheiten.ContainsKey(einheit))

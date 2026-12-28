@@ -24,6 +24,9 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
 
     public static bool HatFundpreis(PositionEintrag p) => p.Art is Auftragspositionsart.Fertigteil or Auftragspositionsart.Artikel or Auftragspositionsart.Zuschnitt;
 
+    /// <summary>Ein Teil nach Zeichnung ohne eigenen Artikel, der sich hier noch zuordnen lässt; aus dem Angebot auch danach, solange der Auftrag nicht bestätigt ist.</summary>
+    public static bool TeilOhneArtikel(PositionEintrag p) => p.Angebotsposition is null ? p is { Art: Auftragspositionsart.Frei, Zeichnungsnummer: not null } : Persistenz.Preisstand.Aus(p.Preisstand)?.OhneArtikel == true;
+
     private static string Frage(AuftragEintrag a, PositionEintrag p) => string.Join('|', a.Partner, a.Waehrung, a.Eingang.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         p.Art == Auftragspositionsart.Zuschnitt && Zuschnitt(p)?.Werkstoff is not null ? "" : p.Artikel, p.ArtikelIndex, p.Menge.ToString("0.######", CultureInfo.InvariantCulture), p.Einheit,
         p.Art == Auftragspositionsart.Zuschnitt ? Auftragsjson.Schreibe(Zuschnitt(p)) : null);

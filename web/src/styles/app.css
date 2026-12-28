@@ -1567,15 +1567,21 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-grund > .tw-label { display: flex; flex-direction: column; gap: var(--space-1); flex: 0 1 320px; }
 .tw-vo-grund .tw-input-cell { font-weight: 400; }
 .tw-vo-offen > li > .tw-caption { display: block; }
+.tw-vo-offen .tw-link { text-align: left; }
+.tw-vo-suche { flex: 0 1 360px; }
 .tw-vo-offen + .tw-label { margin-top: var(--space-3); }
 .tw-vo-versand { margin-top: var(--space-3); }
 .tw-vo-versand > .tw-btn { align-self: flex-start; }
 @media (max-width: 1400px) {
-  .tw-vo-preis, .tw-vo-wert { width: 80px; }
-  .tw-vo-menge { width: 64px; }
-  .tw-vo-je { width: 52px; }
-  .tw-vo-datum { width: 124px; }
-  .tw-vo-aktion { width: 108px; }
+  .tw-vo-nr { width: 32px; }
+  .tw-vo-preis, .tw-vo-wert { width: 72px; }
+  .tw-vo-menge { width: 56px; }
+  .tw-vo-einheit { width: 56px; }
+  .tw-vo-je { width: 60px; }
+  .tw-vo-datum { width: 116px; }
+  .tw-vo-aktion { width: 104px; }
+  .tw-vo-zeilen td > input[type="date"] { padding-left: var(--space-1); padding-right: 0; }
+  .tw-vo-zeilen td > .tw-auswahl-zelle > .tw-auswahl-feld { padding-left: var(--space-1); padding-right: var(--space-4); }
   .tw-vo-zeilen td.tw-end > .tw-btn { padding-left: var(--space-2); padding-right: var(--space-2); }
 }
 .tw-bd-mindest { align-items: flex-start; }

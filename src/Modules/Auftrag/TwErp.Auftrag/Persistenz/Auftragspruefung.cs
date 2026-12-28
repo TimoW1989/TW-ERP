@@ -15,6 +15,9 @@ internal sealed record Pruefstand(IReadOnlyDictionary<Guid, Positionsstand> Anga
 /// <summary>Prüft auf dem Server, was der Auftragsbestätigung im Weg steht (Konzept Auftrag, 5), und stellt die Antwort für die Oberfläche zusammen.</summary>
 internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragsdienst dienst, Auftragsangaben angaben, Termindienst termine)
 {
+    /// <summary>Beim Rechnen vor dem Anlegen gibt es noch keine Nummer; das ist keine Lücke, die jemand schließen könnte.</summary>
+    private const string NochOhneNummer = "neu";
+
     public bool Belegfaehig => dienste.GetService<IBelegdruck>() is not null && dienste.GetService<IDokumentablage>() is not null;
 
     /// <param name="mitDruck">Der Benutzer sieht Preise und Dokumente: auch den Belegdienst fragen, der Lücken nennt, die nur er kennt (Briefkopf), und nach der Bestellung sehen.</param>
@@ -63,8 +66,8 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         if (a.Status == Auftragsstatus.Erfasst)
         {
             // Der Belegdienst nennt fehlende Angaben der Positionen auch; einmal genügt.
-            var ausDruck = mitDruck && a.Positionen.Count > 0 && a.Rechnungsanschrift.Length > 0 && dienste.GetService<IBelegdruck>() is { } druck ? await druck.PruefeAsync(beleg, ct) : null;
-            offen.AddRange(a.Geordnet.SelectMany(p => stand[p.Id].Fehlend.Select(f => new OffenerPunkt(f.Artikel is null ? Wartestelle.Vertrieb : Wartestelle.Arbeitsvorbereitung, $"Position {p.Nummer}: {f.Klartext} fehlt.", p.Nummer, f.Artikel is null ? f.Kennung : null, f.Sprungziel))));
+            var ausDruck = mitDruck && a.Positionen.Count > 0 && a.Rechnungsanschrift.Length > 0 && dienste.GetService<IBelegdruck>() is { } druck ? await druck.PruefeAsync(a.Nummer.Length > 0 ? beleg : beleg with { Nummer = NochOhneNummer }, ct) : null;
+            offen.AddRange(a.Geordnet.Where(p => !BrauchtArtikel(p)).SelectMany(p => stand[p.Id].Fehlend.Select(f => new OffenerPunkt(f.Artikel is null ? Wartestelle.Vertrieb : Wartestelle.Arbeitsvorbereitung, $"Position {p.Nummer}: {f.Klartext} fehlt.", p.Nummer, f.Artikel is null ? f.Kennung : null, f.Sprungziel))));
             if (ausDruck is not null)
             {
                 var bekannt = beleg.Positionen.SelectMany(p => p.Fehlend).Where(f => f.Grundlage == "Belegangaben").Select(f => $"{f.Bezeichnung} ({f.Grundlage})").ToList();
@@ -121,6 +124,9 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         }
     }
 
+    /// <summary>Teil nach Zeichnung ohne Artikel. Was dem Beleg sonst noch fehlt, steht am Artikel und wird erst mit ihm geprüft.</summary>
+    private static bool BrauchtArtikel(PositionEintrag p) => p.Artikel is null && (p.Art == Auftragspositionsart.Fertigteil || p is { Art: Auftragspositionsart.Frei, Zeichnungsnummer: not null });
+
     private async Task ArtikelAsync(AuftragEintrag a, List<OffenerPunkt> offen, List<string> hinweise, CancellationToken ct)
     {
         if (!a.Positionen.Any(p => p.Art != Auftragspositionsart.Text))
@@ -128,7 +134,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             offen.Add(new(Wartestelle.Vertrieb, "Der Auftrag hat keine Position.", Feld: "positionen"));
         }
         var stamm = await dienst.ArtikelAsync(a.Positionen.Select(p => p.Artikel), ct);
-        foreach (var p in a.Geordnet.Where(p => p is { Art: Auftragspositionsart.Fertigteil, Artikel: null }))
+        foreach (var p in a.Geordnet.Where(BrauchtArtikel))
         {
             offen.Add(new(Wartestelle.Arbeitsvorbereitung, $"Position {p.Nummer}: Zu diesem Teil gibt es noch keinen Artikel. Bitte anlegen und hier zuordnen.", p.Nummer, "artikel"));
         }
@@ -239,7 +245,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
                 einheiten.GetValueOrDefault(p.Einheit, p.Einheit), p.Preis, p.Preiseinheit, p.Wert, p.Fundpreis, abweichung is null or 0 ? null : Math.Round(abweichung.Value, 2, MidpointRounding.AwayFromZero), p.Preisquelle, p.Preisquelle == Auftragspreisquelle.Hand, p.Preisgrund,
                 preis?.Herkunft, p.Preis is null ? preis?.KeinPreis : null, preis?.Hinweise ?? [], p.Kalkulation, p.Kalkulationsversion, z?.Werkstoff ?? p.Werkstoff, z?.Oberflaeche ?? p.Oberflaeche, p.GewichtKg, z?.Sorte, z?.Farbe, z?.Rezyklat,
                 z?.LaengeMm, z?.BreiteMm, z?.StaerkeMm, z?.AusgangsdickeMm, z?.DickentoleranzMm, z?.DickentoleranzMinusMm, z?.MasstoleranzMm, z?.Kante, p.LieferzeitAt, einstellung.Lieferzeit(p.Art), p.Beistellung, p.Materialeingang, p.Zeugnis,
-                a.Positionen.FirstOrDefault(y => y.Id == p.BezugId)?.Nummer, p.EigentumKunde, stand.Angaben[p.Id].Angaben.Zeilen, await EinteilungAsync(a, p, stand, ct)));
+                a.Positionen.FirstOrDefault(y => y.Id == p.BezugId)?.Nummer, p.EigentumKunde, stand.Angaben[p.Id].Angaben.Zeilen, await EinteilungAsync(a, p, stand, ct), a.Status == Auftragsstatus.Erfasst && Auftragspreise.TeilOhneArtikel(p)));
         }
         // Den Mindestauftragswert schützt das Modul Partner; die Zeile würde ihn verraten.
         var mindestwert = schluessel.Contains(PartnerFeldrechte.KonditionenSehen);

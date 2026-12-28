@@ -53,7 +53,7 @@ export function AuftragAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
           </div>
         </Card>
         <div className="tw-filterbar" role="search">
-          <div className="tw-field">
+          <div className="tw-field tw-vo-suche">
             <label htmlFor="vo-angebot" className="tw-label">Angenommene Angebote</label>
             <div className="tw-control"><input id="vo-angebot" type="search" className="tw-input" autoComplete="off" placeholder="Angebot, Kunde oder Bestellnummer" value={suche} onChange={(e) => setSuche(e.target.value)} /></div>
           </div>
@@ -71,7 +71,7 @@ export function AuftragAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td className="tw-cell-wrap">{a.kunde}</td>
                     <td className="tw-cell-wrap">{a.bestellnummer ?? 'am Telefon'}</td>
                     <td data-tag>{a.bestelldatum ? formatDate(a.bestelldatum) : '–'}</td>
-                    <td className="tw-end"><button type="button" className="tw-btn" disabled={laeuft} aria-label={`Auftrag anlegen zu Angebot ${a.nummer}`} onClick={() => void lege(a)}>Auftrag anlegen</button></td>
+                    <td className="tw-end"><button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`Auftrag anlegen zu Angebot ${a.nummer}`} onClick={() => void lege(a)}>Auftrag anlegen</button></td>
                   </tr>
                 ))}
                 {annahmen && zeilen.length === 0 ? <tr><td colSpan={5} className="tw-muted">{annahmen.length === 0 ? 'Kein angenommenes Angebot ohne Auftrag. Die Bestellung zuerst am Angebot erfassen (VA22), oder oben den Kunden wählen.' : 'Kein Angebot passt zur Suche.'}</td></tr> : null}
