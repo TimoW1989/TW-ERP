@@ -1618,6 +1618,8 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-pruefung { gap: var(--space-2); }
 .tw-vo-pruefung > li { white-space: normal; }
 .tw-vo-aenderungen { grid-column: 1 / -1; }
+.tw-vo-aenderungsliste { margin-top: var(--space-2); }
+.tw-form + .tw-vo-lieferungen { margin-top: var(--space-4); }
 .tw-vo-versand { margin-top: var(--space-3); }
 .tw-vo-versand > .tw-btn { align-self: flex-start; }
 @media (max-width: 1400px) {

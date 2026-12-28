@@ -11,7 +11,7 @@ import { Card } from '../Card'
 import { Field } from '../Field'
 import { MessageStrip } from '../MessageStrip'
 import { StatusBadge } from '../StatusBadge'
-import { Aenderungsvergleich } from './Aenderungsvergleich'
+import { Aenderungsliste } from './Aenderungsvergleich'
 
 const WEGE = (Object.keys(VERSANDWEG) as Versandweg[]).map((w) => ({ wert: w, text: VERSANDWEG[w] }))
 
@@ -84,7 +84,7 @@ export function Bestaetigungskarte({ a, melden, onFertig }: { a: Auftrag; melden
             <span>{b.beleg ? <a className="tw-link" href={inhaltUrl(b.beleg.dokument, b.beleg.version, true)} target="_blank" rel="noreferrer">{`Version ${b.nummer} vom ${formatDate(b.datum)}`}</a> : `Version ${b.nummer} vom ${formatDate(b.datum)}`}</span>
             <StatusBadge tone={b.versendetAm ? 'positive' : 'warning'}>{b.versendetAm ? 'versendet' : 'nicht versendet'}</StatusBadge>
             <span className="tw-caption" data-tag>{`Ausgegeben ${formatTag(b.ausgegebenAm)} von ${b.ausgegebenVon}${b.versendetAm && b.versandweg ? `, versendet ${formatTag(b.versendetAm)} (${VERSANDWEG[b.versandweg]}${b.versandempfaenger ? ` an ${b.versandempfaenger}` : ''})` : ''}`}</span>
-            {b.aenderungen.length > 0 ? <details className="tw-vo-aenderungen"><summary>{`Geändert gegenüber Version ${b.nummer - 1}`}</summary><Aenderungsvergleich titel={`Änderungen in Version ${b.nummer}`} zeilen={b.aenderungen} waehrung={a.waehrung} einheit={(k) => a.positionen.find((p) => p.einheit === k)?.einheitText ?? k} /></details> : null}
+            {b.aenderungen.length > 0 ? <details className="tw-vo-aenderungen"><summary>{`Geändert gegenüber Version ${b.nummer - 1}`}</summary><Aenderungsliste titel={`Änderungen in Version ${b.nummer}`} zeilen={b.aenderungen} waehrung={a.waehrung} einheit={(k) => a.positionen.find((p) => p.einheit === k)?.einheitText ?? k} /></details> : null}
           </li>
         ))}
       </ul>

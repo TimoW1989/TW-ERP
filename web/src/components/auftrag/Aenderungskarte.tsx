@@ -198,7 +198,7 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
           <Field id="vo-ae-wer" label="Wer will die Änderung?"><Auswahlliste id="vo-ae-wer" value={form.ausloeser} eintraege={AUSLOESER} onChange={(e) => setForm((f) => ({ ...f, ausloeser: e.target.value as 'Kunde' | 'Wir' }))} /></Field>
           <Field id="vo-ae-grund" label="Vermerk (nur intern)" error={fehler.grund}><input id="vo-ae-grund" className="tw-input" maxLength={200} autoComplete="off" value={form.grund} onChange={(e) => setForm((f) => ({ ...f, grund: e.target.value }))} {...fieldAria('vo-ae-grund', fehler.grund)} /></Field>
         </div>
-        <div aria-live="polite" aria-busy={rechnet || undefined}>
+        <div className="tw-vo-inhalt" aria-live="polite" aria-busy={rechnet || undefined}>
           {!leer && vorschau?.fehler ? <p className="tw-msg tw-msg-error" role="status">{vorschau.fehler}</p> : null}
           {fehler.positionen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.positionen}</p> : null}
           {antwort && antwort.vergleich.length > 0 ? <Aenderungsvergleich titel="Was sich ändert" zeilen={antwort.vergleich} waehrung={a.waehrung} einheit={einheitText} /> : null}

@@ -60,12 +60,13 @@ const antrag = (a: Antwort, teil: Json = {}): Json => {
   const erste = a.positionen[0] as Antwort['positionen'][number]
   const teile = erste.einteilungen.map((t) => ({ ...t, menge: 2, wunschtermin: '2027-02-09', bestaetigterTermin: null, vorschlag: '2027-02-09' }))
   return {
-    nummer: 1, ausloeser: 'Kunde', grund: 'Anruf am Vormittag', von: 'Demo Vertrieb', am: AM, wartetAuf: 'Arbeitsvorbereitung', brauchtStand: true, fertigungsstand: null, standVon: null, standAm: null, storno: false,
+    nummer: 1, ausloeser: 'Kunde', grund: a.netto == null ? null : 'Anruf am Vormittag', von: 'Demo Vertrieb', am: AM, wartetAuf: 'Arbeitsvorbereitung', brauchtStand: true, fertigungsstand: null, standVon: null, standAm: null, storno: false,
     positionen: [{ position: { ...erste, menge: 2, einteilungen: teile, einteilung: teile[0], fundpreis: 80.1 }, neu: false, preisBleibt: true, preisfrage: true, vonHand: false, storno: null }],
     vergleich: [
       { position: 10, merkmal: 'Menge', bezeichnung: null, alt: { menge: erste.menge, einheit: erste.einheit }, neu: { menge: 2, einheit: erste.einheit } },
       { position: 10, merkmal: 'Termin', bezeichnung: null, alt: { tag: '2027-02-16' }, neu: { tag: '2027-02-09' } },
-      { position: null, merkmal: 'Netto', bezeichnung: null, alt: { betrag: a.netto }, neu: { betrag: 250 } },
+      // Wer keine Preise sieht, bekommt die Zeile nicht.
+      ...(a.netto == null ? [] : [{ position: null, merkmal: 'Netto', bezeichnung: null, alt: { betrag: a.netto }, neu: { betrag: 250 } }]),
     ],
     netto: 250, freigabepflichtig: true, freigabegruende: ['Position 10: 5,67\u00A0% unter dem gefundenen Preis'], darfFreigeben: false, freigabeVon: null, freigabeAm: null, darfBestaetigen: false,
     offen: [
