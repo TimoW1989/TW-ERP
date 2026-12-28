@@ -329,6 +329,8 @@ führt zum Artikel; ist der Werkstoff dort zugeordnet, prüft die Freigabe wiede
 
 ## 11 Einfachere Bedienung: eine Tabelle, ein Einstieg (Entwurf 28.12.2026, noch nicht gebaut)
 
+**Entschieden am 28.12.2026 nach Empfehlung** (Skizze vom Inhaber bestätigt, Einzelfragen im Rahmen seines Auftrags): Sichern mit Strg+S; ungenutzter Vorartikel geht mit der Position; Ersatzkennung für Teile ohne Zeichnung; Zuschnitte vorerst nicht in dieselbe Tabelle.
+
 Anlass: Der Inhaber findet das Hinzufügen von Positionen von Hand nicht eingängig; nicht jeder Kunde schickt eine Tabelle mit Staffelmengen. Die Richtung (eine Ablagefläche,
 eine Tabelle zum direkten Eintippen, Mengen je Zeile) hat er an einer Skizze bestätigt. Grundlage ist ein Durchspielen von acht Fällen am 28.12.2026 an der Oberfläche
 (1707 × 960, Rolle mit allen Rechten, erfundene Unterlagen). Leitplanken: B4, B13, B14, F13, F16, S12, T15.
