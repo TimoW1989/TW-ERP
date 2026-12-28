@@ -261,7 +261,7 @@ public class TabelleneinlesenTests
     /// <summary>
     /// Vergleicht mit einem Vierundsechzigstel der Menge im selben Lauf statt mit festen Sekunden: Eine gesunde Mustersuche braucht für das 64-Fache
     /// etwa 64-mal so lange, eine, die sich festläuft, 4096-mal. Die Grenze liegt mit 512 von beiden gleich weit weg, damit weder ein beschäftigter
-    /// Rechner noch die mitgemessene Abdeckung zählt.
+    /// Rechner noch die mitgemessene Abdeckung zählt. Die Sekunde dazu fängt auf, dass ein Vierundsechzigstel nur ein, zwei Millisekunden braucht.
     /// </summary>
     private static void WaechstMitDerMenge(int menge, Action<int> arbeit)
     {
@@ -282,7 +282,7 @@ public class TabelleneinlesenTests
         }
         Assert.True(ganz <= Grenze(klein), $"{menge} Zeichen: {ganz.TotalMilliseconds:0} ms, ein Vierundsechzigstel davon: {klein.TotalMilliseconds:0} ms");
 
-        static TimeSpan Grenze(TimeSpan klein) => (512 * klein) + TimeSpan.FromMilliseconds(250);
+        static TimeSpan Grenze(TimeSpan klein) => (512 * klein) + TimeSpan.FromSeconds(1);
         static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
     }
 

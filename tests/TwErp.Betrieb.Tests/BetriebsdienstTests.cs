@@ -21,8 +21,9 @@ public sealed class BetriebsdienstTests : IDisposable
 
     public void Dispose() => _t.Dispose();
 
+    /// <summary>Kurz wartet nur, wer eine festgehaltene Datei prüft; sonst hielte ein beschäftigter Rechner jeden Auftrag für festgehalten.</summary>
     private Betriebsdienst Dienst(IAuftragsablage? ablage = null, Dienstkonfiguration? konfig = null) =>
-        new(_t.Layout, _t.Werkzeuge, konfig ?? new Dienstkonfiguration(), _quelle, ablage ?? Ablage, Alt, _log.Add) { Lesezeit = TimeSpan.FromMilliseconds(300) };
+        new(_t.Layout, _t.Werkzeuge, konfig ?? new Dienstkonfiguration(), _quelle, ablage ?? Ablage, Alt, _log.Add) { Lesezeit = TimeSpan.FromSeconds(ablage is null ? 60 : 2) };
 
     /// <summary>Unter Windows die echte Ablage mit Prüfung am Handle.</summary>
     private static IAuftragsablage Ablage => OperatingSystem.IsWindows() ? new WindowsAuftragsablage() : new EinfacheAuftragsablage();

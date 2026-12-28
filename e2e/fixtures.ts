@@ -21,8 +21,17 @@ export const test = base.extend<{ consoleGuard: void; expectedConsoleErrors: Reg
       // Die Meldung zu einer gescheiterten Anfrage nennt die Adresse nicht im Text; ohne sie ist ein seltener 404 nicht zu finden.
       page.on('console', (m) => { if (m.type() === 'error') errors.push(`console: ${m.text()}${m.location().url ? ` (${m.location().url})` : ''}`) })
       page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`))
+      // Das Protokoll liest kurz nach jedem Sichern nach. Räumt der Test das Objekt in diesem Augenblick weg, antwortet es mit 404. Das zählt
+      // nicht, wenn derselbe Weg in diesem Test schon geantwortet hat; ein Protokoll, das es gar nicht gibt, fällt weiter auf.
+      const weg = (url: string) => (/^[^?]*\/aenderungen(?=\?|$)/.exec(url)?.[0] ?? '').replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, '{id}')
+      const gelesen = new Set<string>()
+      page.on('response', (r) => { if (r.ok()) gelesen.add(weg(r.url())) })
+      const weggeraeumt = (e: string) => {
+        const url = /status of 404 .* \((\S+)\)$/.exec(e)?.[1]
+        return url !== undefined && weg(url) !== '' && gelesen.has(weg(url))
+      }
       await use()
-      expect(errors.filter((e) => !expectedConsoleErrors.some((re) => re.test(e))), 'Konsolenfehler oder Seitenfehler').toEqual([])
+      expect(errors.filter((e) => !weggeraeumt(e) && !expectedConsoleErrors.some((re) => re.test(e))), 'Konsolenfehler oder Seitenfehler').toEqual([])
     },
     { auto: true },
   ],
