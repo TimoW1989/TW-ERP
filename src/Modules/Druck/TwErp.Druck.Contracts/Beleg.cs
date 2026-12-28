@@ -66,6 +66,11 @@ public sealed record Beleg(Belegart Art, string Nummer, DateOnly Datum)
     /// <summary>Text vor den Positionen; Zeilenumbrüche bleiben.</summary>
     public string? Kopftext { get; init; }
 
+    /// <summary>
+    /// Worin die Auftragsbestätigung von der Bestellung des Empfängers abweicht. Steht als Tabelle über den Positionen; die betroffene Position trägt eine Marke. Leer: kein Block.
+    /// </summary>
+    public IReadOnlyList<Belegabweichung> Abweichungen { get; init; } = [];
+
     public IReadOnlyList<Belegposition> Positionen { get; init; } = [];
 
     /// <summary>Summenblock; leer beim Staffelangebot. Nur mit Summe gibt es Überträge.</summary>
@@ -91,6 +96,14 @@ public sealed record Beleg(Belegart Art, string Nummer, DateOnly Datum)
 }
 
 public sealed record Belegangabe(string Bezeichnung, string Wert);
+
+/// <summary>Eine Abweichung von der Bestellung des Empfängers.</summary>
+/// <param name="Position">Nummer der Position; null = der ganze Beleg.</param>
+/// <param name="Merkmal">Was abweicht, in der Sprache des Belegs.</param>
+public sealed record Belegabweichung(string? Position, string Merkmal, Abweichungswert Bestellt, Abweichungswert Bestaetigt);
+
+/// <summary>Genau eine Angabe ist gesetzt; der Belegdienst schreibt sie wie in den Positionen.</summary>
+public sealed record Abweichungswert(string? Text = null, Preis? Preis = null, Menge? Menge = null, DateOnly? Tag = null);
 
 /// <summary>Ob eine Position in die Summe zählt; Alternativen und optionale Positionen sind im Beleg gekennzeichnet.</summary>
 public enum Positionsart

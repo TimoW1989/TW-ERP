@@ -29,6 +29,8 @@ internal static class Belegsaetze
         new(Textplatz.EigentumKunde, "Eigentum beim Kunden", "Geht nach vollständiger Bezahlung in Ihr Eigentum über.", "Becomes your property upon full payment."),
         new(Textplatz.Bestellweg, "So wird bestellt", "Zum Bestellen genügt eine Nachricht mit Angebotsnummer, Positionen und Mengen.", "To order, simply send us the quotation number, items and quantities."),
         new(Textplatz.EigentumLieferant, "Eigentum beim Lieferanten", "Bleibt unser Eigentum.", "Remains our property."),
+        // Beispieltext: Er beschreibt nur die Tabelle und sagt nichts über die rechtliche Wirkung.
+        new(Textplatz.Abweichungen, "Hinweis zu Abweichungen von der Bestellung", "In diesen Punkten unterscheidet sich die Bestätigung von Ihrer Bestellung. Bitte prüfen Sie sie.", "In these points our confirmation differs from your order. Please check them."),
     ];
 
     public static Satz? Finde(Textplatz platz) => Alle.FirstOrDefault(s => s.Platz == platz);
@@ -86,6 +88,9 @@ internal sealed class Satzwahl(Belegsprache sprache, string? partner, IReadOnlyL
 /// <param name="Eigentum">Je Positionsnummer der Satz zum Eigentum am Werkzeug.</param>
 internal sealed record Belegzusatz(IReadOnlyList<Belegangabe> Zeilen, IReadOnlyDictionary<string, string> Lieferzeiten, IReadOnlyDictionary<string, string> Eigentum)
 {
+    /// <summary>Satz über den Abweichungen von der Bestellung; null ohne Abweichung.</summary>
+    public string? Abweichungssatz { get; init; }
+
     public static Belegzusatz Leer { get; } = new([], new Dictionary<string, string>(), new Dictionary<string, string>());
 }
 
@@ -162,7 +167,8 @@ internal static class Konditionenregel
 
         var eigentum = b.Positionen.Where(p => p.Einmalig?.Eigentum is not null).DistinctBy(p => p.Nummer)
             .ToDictionary(p => p.Nummer, p => saetze.Text(p.Einmalig!.Eigentum == Eigentum.Kunde ? Textplatz.EigentumKunde : Textplatz.EigentumLieferant)!);
-        return (new(zeilen, lieferzeiten, eigentum), [.. fehlend, .. saetze.Fehlend], hinweise);
+        var abweichungssatz = b.Abweichungen.Count > 0 ? saetze.Text(Textplatz.Abweichungen) : null;
+        return (new(zeilen, lieferzeiten, eigentum) { Abweichungssatz = abweichungssatz }, [.. fehlend, .. saetze.Fehlend], hinweise);
     }
 
     /// <summary>„14 Tage 2 % Skonto“ sagt nicht, ab wann. Vorkasse nennt keine Tage und bleibt unverändert.</summary>

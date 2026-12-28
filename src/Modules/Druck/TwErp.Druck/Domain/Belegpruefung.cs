@@ -34,6 +34,8 @@ internal static class Belegpruefung
         Wenn(b.Kopftext?.Length > MaxText || b.Fusstext?.Length > MaxText, $"Kopf- und Fußtext haben höchstens {MaxText} Zeichen.");
         Wenn(new[] { b.Konditionen.Zahlung, b.Konditionen.Lieferung, b.Konditionen.Verpackung }.Any(t => t?.Length > MaxText), $"Eine Bedingung hat mehr als {MaxText} Zeichen.");
         Wenn(b.Kontakt is { } k && new[] { k.Name, k.Telefon, k.EMail }.OfType<string>().Any(ZuLang), "Eine Angabe zum Ansprechpartner ist zu lang.");
+        Wenn(b.Abweichungen.Count > MaxPositionen || b.Abweichungen.Any(a => ZuLang(a.Merkmal) || new[] { a.Bestellt, a.Bestaetigt }.Any(w => w.Text?.Length > MaxText)), "Zu viele oder zu lange Abweichungen von der Bestellung.");
+        Wenn(b.Abweichungen.Any(a => a.Position is { } nr && !b.Positionen.Any(p => p.Nummer == nr)), "Eine Abweichung nennt eine Position, die es nicht gibt.");
         Wenn(b.Positionen.Count == 0, "Der Beleg hat keine Position.");
         Wenn(b.Positionen.Count > MaxPositionen, $"Der Beleg hat mehr als {MaxPositionen} Positionen.");
         Wenn(b.Positionen.Select(p => p.Nummer).Distinct(StringComparer.Ordinal).Count() != b.Positionen.Count, "Eine Positionsnummer kommt doppelt vor.");

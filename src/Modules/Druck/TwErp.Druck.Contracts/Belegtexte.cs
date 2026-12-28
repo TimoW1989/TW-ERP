@@ -33,6 +33,9 @@ public enum Textplatz
 
     /// <summary>Wie der Kunde bestellt.</summary>
     Bestellweg,
+
+    /// <summary>Satz über der Tabelle der Abweichungen von der Bestellung.</summary>
+    Abweichungen,
 }
 
 /// <summary>Werte für die Platzhalter; der Katalog ist fest. Eine Zeile mit fehlendem Wert entfällt.</summary>

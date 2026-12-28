@@ -167,8 +167,8 @@ public sealed class KonditionenTests
     {
         var b = Belege.Angebot([Belege.Position(10, "Teil", Belege.Zeile(50, 2)), Belege.Position(20, "Vorrichtung", Belege.Zeile(1, 450)) with { Einmalig = new("10", Eigentum.Kunde) }]);
         var texte = Belege.Texte(Belege.Anordnen(b).Seiten[0]);
-        Assert.Contains("einmalig, zu Pos. 10", texte);
-        Assert.Contains("einmalig", texte);
+        Assert.Contains("zu Pos. 10", texte);
+        Assert.Single(texte, "einmalig");
         Assert.DoesNotContain("1\u00A0Stk", texte);
         Assert.Contains(texte, t => t.StartsWith("Geht nach vollständiger Bezahlung", StringComparison.Ordinal));
         Assert.DoesNotContain(Belege.Texte(Belege.Anordnen(b with { Positionen = [b.Positionen[0], b.Positionen[1] with { Einmalig = new("10") }] }).Seiten[0]), t => t.Contains("Eigentum", StringComparison.Ordinal));

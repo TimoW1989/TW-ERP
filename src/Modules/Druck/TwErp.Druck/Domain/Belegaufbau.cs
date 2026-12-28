@@ -160,6 +160,7 @@ internal sealed class Belegaufbau
         var a = new Belegaufbau(beleg, kopf, zaehleinheiten, demo, zusatz ?? Belegzusatz.Leer);
         a.ErsteSeite();
         a.Absaetze(beleg.Kopftext);
+        a.Abweichungsblock();
         a.Positionen();
         a.Schluss();
         a.Seitenfuss();
@@ -383,6 +384,95 @@ internal sealed class Belegaufbau
         }
     }
 
+    // Spalten der Abweichungen, gemessen ab dem linken Rand; „laut Bestellung“ und „bestätigt“ teilen sich den Rest.
+    private const double Merkmalspalte = 118;
+    private const double Rahmenluft = 6;
+
+    /// <summary>Abweichungen von der Bestellung, eingerahmt über den Positionen, damit niemand sie überliest.</summary>
+    private void Abweichungsblock()
+    {
+        if (_beleg.Abweichungen.Count == 0)
+        {
+            return;
+        }
+        const double links = Links + Rahmenluft;
+        const double bestellt = links + Textspalte + Merkmalspalte;
+        const double breite = (Rechts - Rahmenluft - bestellt) / 2;
+        var satz = Briefkopfregeln.Leer(_zusatz.Abweichungssatz) is { } t ? Belegsatz.Umbrechen(Rein(t), Schrift.Normal, 9, Satzbreite - (2 * Rahmenluft)) : [];
+        var zeilen = _beleg.Abweichungen.Select(a => (Nummer: Einzeilig(a.Position), Merkmal: Belegsatz.Umbrechen(Einzeilig(a.Merkmal), Schrift.Normal, 9, Merkmalspalte - Spaltenabstand),
+            Bestellt: Belegsatz.Umbrechen(Abweichungstext(a.Bestellt), Schrift.Normal, 9, breite - Spaltenabstand), Bestaetigt: Belegsatz.Umbrechen(Abweichungstext(a.Bestaetigt), Schrift.Fett, 9, breite))).ToList();
+        void Kopf()
+        {
+            _y += Zeile;
+            Seite.Add(new Textelement(links, _y - 3, 8, T("Pos.", "Item"), Fett: true));
+            Seite.Add(new Textelement(links + Textspalte, _y - 3, 8, T("Merkmal", "Subject"), Fett: true));
+            Seite.Add(new Textelement(bestellt, _y - 3, 8, T("Laut Ihrer Bestellung", "As per your order"), Fett: true));
+            Seite.Add(new Textelement(bestellt + breite, _y - 3, 8, T("Bestätigt", "Confirmed"), Fett: true));
+            _y += 2;
+            Seite.Add(new Linie(links, _y, Rechts - Rahmenluft, _y, 0.4));
+        }
+        var oben = 0d;
+        void Rahmen()
+        {
+            _y += 3;
+            Seite.Add(new Linie(Links, oben, Rechts, oben, 1));
+            Seite.Add(new Linie(Links, _y, Rechts, _y, 1));
+            Seite.Add(new Linie(Links, oben, Links, _y, 1));
+            Seite.Add(new Linie(Rechts, oben, Rechts, _y, 1));
+        }
+        _y += 8;
+        // Überschrift, Satz, Tabellenkopf und die erste Zeile bleiben zusammen.
+        NeueSeiteOhnePlatz(24 + (satz.Count * Zeile) + (2 * Zeile) + 12);
+        oben = _y;
+        _y += 16;
+        Seite.Add(new Textelement(links, _y - 3, 10, T("Abweichungen von Ihrer Bestellung", "Differences from your order"), Fett: true));
+        foreach (var z in satz)
+        {
+            _y += Zeile;
+            Seite.Add(new Textelement(links, _y - 3, 9, z));
+        }
+        Kopf();
+        foreach (var z in zeilen)
+        {
+            var hoch = Math.Max(z.Merkmal.Count, Math.Max(z.Bestellt.Count, z.Bestaetigt.Count));
+            for (var i = 0; i < hoch; i++)
+            {
+                // Eine Zeile bleibt zusammen, wenn sie auf eine Seite passt; sehr lange Texte laufen weiter.
+                if (_y + (Zeile * (i == 0 ? Math.Min(hoch, Zusammen) : 1)) + 6 > _unten)
+                {
+                    Rahmen();
+                    Folgeseite();
+                    oben = _y;
+                    Kopf();
+                }
+                _y += Zeile;
+                if (i == 0)
+                {
+                    Passend(links, _y - 3, 9, Textspalte - Spaltenluft, z.Nummer);
+                }
+                void Text(double x, List<string> text, bool fett = false)
+                {
+                    if (i < text.Count && text[i].Length > 0)
+                    {
+                        Seite.Add(new Textelement(x, _y - 3, 9, text[i], fett));
+                    }
+                }
+                Text(links + Textspalte, z.Merkmal);
+                Text(bestellt, z.Bestellt);
+                Text(bestellt + breite, z.Bestaetigt, fett: true);
+            }
+        }
+        Rahmen();
+    }
+
+    private string Abweichungstext(Abweichungswert w) => w switch
+    {
+        { Preis: { } preis } => Preistext(preis),
+        { Menge: { } menge } => Mengentext(menge),
+        { Tag: { } tag } => Belegsatz.Datum(tag, _beleg.Sprache),
+        _ => Rein(w.Text).Trim() is { Length: > 0 } text ? text : "–",
+    };
+
     /// <summary>Rechte Seite einer Tabellenzeile: Menge, Preis und Betrag in ihren Spalten oder ein Satz über alle drei.</summary>
     private sealed record Rechtszeile(string? Menge = null, string? Preis = null, string? Betrag = null, string? Satz = null, bool Klein = false);
 
@@ -536,13 +626,23 @@ internal sealed class Belegaufbau
                 : T("Auf Wunsch", "Optional") + (Briefkopfregeln.Leer(p.AlternativeZu) is { } haupt ? T(", zu Pos. ", ", for item ") + Einzeilig(haupt) : ""), 8.5, fett: true);
         }
         Text(Rein(p.Bezeichnung).Trim(), 9, fett: true);
+        if (_beleg.Abweichungen.Any(a => a.Position == p.Nummer))
+        {
+            Text(T("Abweichung von Ihrer Bestellung, siehe oben", "Differs from your order, see above"), 8.5, fett: true);
+        }
         if (p.Mengen.Count > 1)
         {
             Text(T("Mengen zur Wahl", "Choose one quantity"), 8.5);
         }
         if (p.Einmalig is { } einmalig)
         {
-            Text(T("einmalig", "one-off") + (einmalig.ZuPosition is { } zu ? T(", zu Pos. ", ", for item ") + Einzeilig(zu) : ""), 8.5);
+            // „einmalig“ steht schon in der Mengenspalte; hier fehlt nur, wozu die Kosten gehören.
+            var steht = p.Mengen.Any(m => m.Menge.Wert == 1);
+            var zu = Briefkopfregeln.Leer(einmalig.ZuPosition) is { } nr ? Einzeilig(nr) : null;
+            if (!steht || zu is not null)
+            {
+                Text(steht ? T("zu Pos. ", "for item ") + zu : T("einmalig", "one-off") + (zu is null ? "" : T(", zu Pos. ", ", for item ") + zu), 8.5);
+            }
             if (_zusatz.Eigentum.GetValueOrDefault(p.Nummer) is { } eigentum)
             {
                 Text(Rein(eigentum), 8.5, grau: true);
