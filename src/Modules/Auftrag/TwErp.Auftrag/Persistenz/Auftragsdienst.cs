@@ -224,7 +224,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         var fehler = new Dictionary<string, string>();
         Bestellung(a, e, nurRechnen, fehler);
         var preisgeaendert = await KopfAsync(a, e, neu, fehler, ct);
-        preisgeaendert |= await PositionenAsync(a, e.Positionen ?? [], fehler, ct);
+        preisgeaendert |= await PositionenAsync(a, e.Positionen ?? [], nurRechnen, fehler, ct);
         if (fehler.Count == 0)
         {
             await FertigrechnenAsync(a, ct);
@@ -246,7 +246,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         return t;
     }
 
-    /// <param name="nurRechnen">Am Telefon steht der Preis fest, bevor Bestellnummer oder Name genannt sind; sie fehlen erst beim Sichern.</param>
+    /// <param name="nurRechnen">Am Telefon steht der Preis fest, bevor Bestellnummer, Name oder der Grund für einen Preis von Hand genannt sind; sie fehlen erst beim Sichern.</param>
     private static void Bestellung(AuftragEintrag a, AuftragEingabe e, bool nurRechnen, Dictionary<string, string> fehler)
     {
         var heute = Heute();
@@ -326,7 +326,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         return zahlung != a.Zahlungsbedingung;
     }
 
-    private async Task<bool> PositionenAsync(AuftragEintrag a, IReadOnlyList<PositionEingabe> eingaben, Dictionary<string, string> fehler, CancellationToken ct)
+    private async Task<bool> PositionenAsync(AuftragEintrag a, IReadOnlyList<PositionEingabe> eingaben, bool nurRechnen, Dictionary<string, string> fehler, CancellationToken ct)
     {
         if (eingaben.Count > Auftragsregeln.PositionenMax)
         {
@@ -385,7 +385,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         var geaendert = false;
         foreach (var (p, e, feld) in alle)
         {
-            geaendert |= await PreisAsync(a, p, e, feld, fehler, ct);
+            geaendert |= await PreisAsync(a, p, e, nurRechnen, feld, fehler, ct);
             Einteilen(a, p, e.Wunschtermin);
             if (e.Wunschtermin is { } wunsch && wunsch < a.Bestelldatum)
             {
@@ -587,7 +587,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
     }
 
     /// <returns>true, wenn ein Mensch den Preis geändert hat.</returns>
-    private async Task<bool> PreisAsync(AuftragEintrag a, PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, string> fehler, CancellationToken ct)
+    private async Task<bool> PreisAsync(AuftragEintrag a, PositionEintrag p, PositionEingabe e, bool nurRechnen, string feld, Dictionary<string, string> fehler, CancellationToken ct)
     {
         if (p.Art == Auftragspositionsart.Text)
         {
@@ -628,7 +628,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             fehler[$"{feld}.preis"] = "Größer als 0, höchstens zwei Nachkommastellen.";
             return false;
         }
-        if (p.Preisgrund is null && Auftragspreise.HatFundpreis(p))
+        if (!nurRechnen && p.Preisgrund is null && Auftragspreise.HatFundpreis(p))
         {
             fehler[$"{feld}.preisgrund"] = "Bitte angeben, warum der Preis von Hand gilt.";
         }

@@ -187,12 +187,12 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
     const x = await sichere()
     if (!x) return
     if (x.offen.length > 0) {
-      // Fehlte zuletzt nur die Zusage, kann sie inzwischen da sein, während die Seite offen stand.
+      // Zusage oder Freigabe können gekommen sein, während die Seite offen stand.
       const frisch = neu ? null : await getAuftrag(x.nummer).catch(() => null)
       if (frisch && frisch.offen.length < x.offen.length) {
         uebernimm(frisch)
         schliesseSeitenmeldung()
-        setMeldung(frisch.offen.length > 0 ? { tone: 'negative', title: 'Noch nicht bestätigt.', text: '', fehlend: frisch.offen } : { tone: 'information', title: 'Die Termine sind inzwischen zugesagt.', text: 'Bitte prüfen und noch einmal bestätigen.' })
+        setMeldung(frisch.offen.length > 0 ? { tone: 'negative', title: 'Noch nicht bestätigt.', text: '', fehlend: frisch.offen } : { tone: 'information', title: 'Es ist nichts mehr offen.', text: 'Termin oder Freigabe sind inzwischen da. Bitte prüfen und noch einmal bestätigen.' })
         return
       }
       if (neu) await wechsle(x, `Auftrag ${x.nummer} angelegt, noch nicht bestätigt.`, 'Was noch fehlt, steht rechts.')

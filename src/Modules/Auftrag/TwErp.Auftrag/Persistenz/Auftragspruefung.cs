@@ -67,7 +67,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         {
             // Der Belegdienst nennt fehlende Angaben der Positionen auch; einmal genügt.
             var ausDruck = mitDruck && a.Positionen.Count > 0 && a.Rechnungsanschrift.Length > 0 && dienste.GetService<IBelegdruck>() is { } druck ? await druck.PruefeAsync(a.Nummer.Length > 0 ? beleg : beleg with { Nummer = NochOhneNummer }, ct) : null;
-            offen.AddRange(a.Geordnet.Where(p => !BrauchtArtikel(p)).SelectMany(p => stand[p.Id].Fehlend.Select(f => new OffenerPunkt(f.Artikel is null ? Wartestelle.Vertrieb : Wartestelle.Arbeitsvorbereitung, $"Position {p.Nummer}: {f.Klartext} fehlt.", p.Nummer, f.Artikel is null ? f.Kennung : null, f.Sprungziel))));
+            offen.AddRange(a.Geordnet.Where(p => !BrauchtArtikel(p)).SelectMany(p => stand[p.Id].Fehlend.Where(f => !KommtMitDerPlatte(p, f.Kennung)).Select(f => new OffenerPunkt(f.Artikel is null ? Wartestelle.Vertrieb : Wartestelle.Arbeitsvorbereitung, $"Position {p.Nummer}: {f.Klartext} fehlt.", p.Nummer, f.Artikel is null ? f.Kennung : null, f.Sprungziel))));
             if (ausDruck is not null)
             {
                 var bekannt = beleg.Positionen.SelectMany(p => p.Fehlend).Where(f => f.Grundlage == "Belegangaben").Select(f => $"{f.Bezeichnung} ({f.Grundlage})").ToList();
@@ -126,6 +126,9 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
 
     /// <summary>Teil nach Zeichnung ohne Artikel. Was dem Beleg sonst noch fehlt, steht am Artikel und wird erst mit ihm geprüft.</summary>
     private static bool BrauchtArtikel(PositionEintrag p) => p.Artikel is null && (p.Art == Auftragspositionsart.Fertigteil || p is { Art: Auftragspositionsart.Frei, Zeichnungsnummer: not null });
+
+    /// <summary>Farbe und Neuware bringt die Platte mit. Solange sie nicht feststeht, fehlt auch der Preis; der nennt schon, was dafür anzugeben ist.</summary>
+    private static bool KommtMitDerPlatte(PositionEintrag p, string angabe) => p is { Art: Auftragspositionsart.Zuschnitt, Artikel: null, Preis: null } && angabe is ("farbe" or "rezyklat");
 
     private async Task ArtikelAsync(AuftragEintrag a, List<OffenerPunkt> offen, List<string> hinweise, CancellationToken ct)
     {

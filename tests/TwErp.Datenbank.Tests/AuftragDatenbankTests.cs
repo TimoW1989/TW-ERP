@@ -409,6 +409,11 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
             return await Put(c, Pfad(a), e, erwartet);
         }
         await Preis(vertrieb, 71.79m, null, HttpStatusCode.BadRequest);
+        // Beim Verhandeln zeigt die Rechnung die Wirkung sofort; der Grund fehlt erst beim Sichern.
+        var probe = (await Get(vertrieb, Pfad(a))).DeepClone();
+        (Position(probe)["vonHand"], Position(probe)["preis"]) = (true, 71.78m);
+        probe = await Post(vertrieb, Pfad(a) + "/rechnen", probe);
+        Assert.Equal((287.12m, true), (D(Position(probe), "wert"), probe["freigabepflichtig"]!.GetValue<bool>()));
         a = await Preis(vertrieb, 71.79m, "Laut Bestellung");
         Assert.Equal((false, "Hand", 75.56m), (a["freigabepflichtig"]!.GetValue<bool>(), T(Position(a), "preisquelle"), D(Position(a), "fundpreis")));
         a = await Preis(vertrieb, 71.78m, "Laut Bestellung");
@@ -474,6 +479,17 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         {
             await Waehrung("EUR");
         }
+    }
+
+    /// <summary>Beim Zuschnitt fehlt nur die Oberfläche: Dann steht nicht auch noch „Farbe“ und „Neuware“ da, die mit der Platte kommen.</summary>
+    [DatenbankFact]
+    public async Task Fehlende_Oberflaeche_ist_ein_Punkt_und_nicht_drei()
+    {
+        using var vertrieb = await Vertrieb();
+        object Stueck(string? oberflaeche) => new { art = "Zuschnitt", werkstoff = "PE1000", sorte = "REIN", oberflaeche, laengeMm = 1000, breiteMm = 625, staerkeMm = 20, menge = 3, einheit = "STK" };
+        var a = await Telefon(vertrieb, HttpStatusCode.Created, Stueck(null));
+        Assert.Equal(["Position 10: Der Preis fehlt.", "Position 10: Oberfläche fehlt."], Offen(a));
+        Assert.Empty(Offen(await Telefon(vertrieb, HttpStatusCode.Created, Stueck("Gehobelt"))));
     }
 
     // ---- Vertrieb und Arbeitsvorbereitung zugleich, Beistellung ----
