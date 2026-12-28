@@ -586,6 +586,23 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.All(Offen(a, "fehlend"), x => Assert.Contains("Termin zusagen", x, StringComparison.Ordinal));
     }
 
+    // ---- Demodaten ----
+
+    /// <summary>Von Hand: 20 × 24,80 = 496,00 und 100 × 313,27 je 100 = 313,27, zusammen 809,27; 4 × 45,50 + 2 × 88,00 = 358,00, über dem Mindestauftragswert 250; 50 × 9,40 = 470,00.</summary>
+    [DatenbankFact]
+    public async Task Demoauftraege_zeigen_je_eine_Stelle_und_der_vom_Telefon_laesst_sich_sofort_bestaetigen()
+    {
+        await using var host = db.NeuerHost();
+        using var c = host.Als(Systemrollen.Vertrieb);
+        var eins = await Get(c, A + "/3000001");
+        Assert.Equal((809.27m, "Arbeitsvorbereitung", 2), (D(eins, "netto"), T(eins, "wartetAuf"), Liste(eins, "offen").Count(o => T(o, "feld") == "termin")));
+        var zwei = await Get(c, A + "/3000002");
+        Assert.Equal((358.00m, "Telefonisch", 0, false), (D(zwei, "netto"), T(zwei, "bestellart"), Liste(zwei, "offen").Count, zwei["freigabepflichtig"]!.GetValue<bool>()));
+        Assert.Contains("1000 × 625", string.Join('|', Liste(zwei, "positionen").Last()["angaben"]!.AsArray().Select(x => x!.GetValue<string>())), StringComparison.Ordinal);
+        var drei = await Get(c, A + "/3000003");
+        Assert.Equal((470.00m, "Bestaetigt"), (D(drei, "netto"), T(drei, "status")));
+    }
+
     // ---- Ohne Nachbarmodule ----
 
     /// <summary>Ohne Angebote, Preise und Belegdruck bleibt der Auftrag benutzbar: Preis von Hand, Auftragsbestätigung ohne PDF.</summary>

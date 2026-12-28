@@ -58,6 +58,7 @@ public sealed class AuftragModule : IModule
         services.AddScoped<INummernsuche, Auftragsnummernsuche>();
         services.AddScoped<IDokumentobjekt, AuftragDokumente>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
+        services.AddScoped<IDemodaten, AuftragDemodaten>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
         services.AddScoped<IIndexverwendung, Artikelverwendung>();
         services.AddScoped<IEinheitenverwendung, Einheitenverwendung>();

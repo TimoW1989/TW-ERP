@@ -1,0 +1,89 @@
+import { expect, type Page } from '@playwright/test'
+import { waehle } from './fixtures'
+
+// Aufträge für E2E, axe und Visual. Die Ansichten nutzen die Demoaufträge 3000001 bis 3000003 und sichern nichts. Die Demodaten hängen am heutigen Tag, die Bilder nicht:
+// Uhr und Tage kommen fest aus der Antwort.
+export const VO = '/api/auftrag/auftraege'
+type Thema = 'light' | 'dark'
+type Json = Record<string, unknown>
+interface Einteilung extends Json { bestaetigterTermin: string | null }
+interface Antwort extends Json { positionen: (Json & { einteilung: Einteilung | null })[]; bestaetigungen: Json[] }
+
+const TAG = '2027-01-12'
+const fest = (a: Antwort): Antwort => ({
+  ...a, bestelldatum: TAG, eingang: TAG, geaendertAm: `${TAG}T08:00:00Z`, bestaetigungen: a.bestaetigungen.map((b) => ({ ...b, datum: TAG, ausgegebenAm: `${TAG}T09:00:00Z`, versendetAm: b.versendetAm ? `${TAG}T09:30:00Z` : null })),
+  positionen: a.positionen.map((p) => ({ ...p, einteilung: p.einteilung && { ...p.einteilung, wunschtermin: '2027-02-16', fruehester: '2027-02-02', vorschlag: '2027-02-16', bestaetigterTermin: p.einteilung.bestaetigterTermin && '2027-02-16', hinweis: null } })),
+})
+
+export async function festeTage(p: Page, aendere: (a: Antwort) => Json = () => ({})) {
+  await p.clock.setFixedTime(new Date(`${TAG}T10:00:00`))
+  await p.route((u) => /\/api\/auftrag\/auftraege\/(\d{7}|rechnen)(\/rechnen)?$/.test(u.pathname), async (r) => {
+    // Für den Server läge der feste Tag in der Zukunft; er bekommt den heutigen.
+    const heute = new Date().toISOString().slice(0, 10)
+    const antwort = await r.fetch({ postData: r.request().postData()?.replaceAll(TAG, heute) })
+    if (!antwort.ok()) return r.fulfill({ response: antwort })
+    const a = fest((await antwort.json()) as Antwort)
+    return r.fulfill({ response: antwort, json: { ...a, ...aendere(a) } })
+  })
+  await p.route((u) => u.pathname === VO, async (r) => {
+    if (r.request().method() !== 'GET') return r.fallback()
+    const antwort = await r.fetch()
+    const l = (await antwort.json()) as { zeilen: Json[] }
+    return r.fulfill({ response: antwort, json: { ...l, zeilen: l.zeilen.map((z) => ({ ...z, eingang: TAG, wunschtermin: '2027-02-16', termin: z.termin && '2027-02-16', geaendertAm: `${TAG}T08:00:00Z` })) } })
+  })
+  await p.route('**/api/auftrag/terminlast', (r) => r.fulfill({ json: Array.from({ length: 12 }, (_, i) => ({ woche: 2 + i, montag: new Date(Date.UTC(2027, 0, 11 + 7 * i)).toISOString().slice(0, 10), termine: [1, 4, 7, 3, 0, 5, 2, 0, 0, 1, 0, 0][i] })) }))
+}
+export async function oeffneAuftrag(p: Page, t: Thema, hash: string, aendere?: (a: Antwort) => Json) {
+  await festeTage(p, aendere)
+  await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
+  await p.goto(`/#/${hash}`)
+}
+const auftrag = async (p: Page, t: Thema, nummer: string, aendere?: (a: Antwort) => Json) => {
+  await oeffneAuftrag(p, t, `auftraege/${nummer}`, aendere)
+  await expect(p.getByRole('heading', { level: 1, name: new RegExp(`^Auftrag ${nummer}`) })).toBeVisible()
+}
+/** Zuschnitt PE 1000 in der Zeile `name`: die fünf Angaben, die am Telefon kommen. */
+export async function fuelleZuschnitt(p: Page, name: string, laenge: string, breite: string, menge: string, stoff = true) {
+  if (stoff) {
+    for (const [feld, wert] of [['Werkstoff', 'PE1000'], ['Sorte', 'REIN'], ['Oberfläche', 'Gehobelt']] as const) await waehle(p.getByRole('combobox', { name: `${feld}, ${name}` }), wert)
+    await p.getByLabel(`Dicke (mm), ${name}`).fill('20')
+  }
+  await p.getByLabel(`Länge (mm), ${name}`).fill(laenge)
+  await p.getByLabel(`Breite (mm), ${name}`).fill(breite)
+  await p.getByLabel(`Menge, ${name}`).fill(menge)
+}
+
+export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [
+  { name: 'liste', titel: 'Offene Aufträge (VA05)', open: async (p, t) => { await oeffneAuftrag(p, t, 'auftraege?suche=100001'); await expect(p.getByRole('link', { name: '3000002', exact: true })).toBeVisible() } },
+  { name: 'anlegen', titel: 'Auftrag anlegen (VA01)', open: async (p, t) => {
+    await p.route('**/api/auftrag/angebote', (r) => r.fulfill({ json: [
+      { nummer: '2000041', version: 2, partner: '100001', kunde: 'Demokunde 10001', bestellnummer: '4500-0815', bestelldatum: '2027-01-11' }, { nummer: '2000038', version: 1, partner: '100003', kunde: 'Demokunde 10003', bestellnummer: null, bestelldatum: '2027-01-08' },
+    ] }))
+    await oeffneAuftrag(p, t, 'auftrag-anlegen')
+    await expect(p.getByRole('button', { name: 'Auftrag anlegen zu Angebot 2000041' })).toBeVisible()
+  } },
+  { name: 'neu', titel: 'Neuer Auftrag mit Zuschnitt am Telefon (VA01)', open: async (p, t) => {
+    await oeffneAuftrag(p, t, 'auftrag-anlegen/100001')
+    await waehle(p.getByRole('combobox', { name: 'Bestellt' }), 'Telefonisch')
+    await p.getByLabel(/^Besteller/).fill('Erika Beispiel')
+    await p.getByRole('button', { name: 'neue Position 1 entfernen' }).click()
+    await p.getByRole('button', { name: 'Zuschnitt', exact: true }).click()
+    await fuelleZuschnitt(p, 'neue Position 1', '1000', '625', '2')
+    await expect(p.locator('.tw-vk-preis strong')).toContainText('250,00')
+    await expect(p.locator('.tw-vo-zeilen')).not.toHaveAttribute('aria-busy', 'true')
+  } },
+  { name: 'termine', titel: 'Auftrag wartet auf Termine (VA02)', open: async (p, t) => { await auftrag(p, t, '3000001'); await expect(p.getByRole('button', { name: 'Termine wie vorgeschlagen zusagen' })).toBeVisible() } },
+  { name: 'fehler', titel: 'Preis von Hand und Fehler (VA02)', open: async (p, t) => {
+    await auftrag(p, t, '3000001', (a) => ({ freigabepflichtig: true, wartetAuf: 'Freigabe', darfFreigeben: true, freigabegruende: ['Position 10: 6,45\u00A0% unter dem gefundenen Preis'], positionen: a.positionen.map((x, i) => (i ? x : { ...x, fundpreis: 26.51, abweichungProzent: 6.45 })) }))
+    await expect(p.getByRole('button', { name: 'Freigeben' })).toBeVisible()
+    await p.getByLabel('Preis, Position 20', { exact: true }).fill('abc')
+    await p.keyboard.press('Control+s')
+    await expect(p.getByText('Nicht gesichert.')).toBeVisible()
+    await expect(p.getByText(/^Noch nicht gerechnet/)).toBeVisible()
+  } },
+  { name: 'bestaetigt', titel: 'Bestätigter Auftrag (VA03)', open: async (p, t) => {
+    await auftrag(p, t, '3000003', (a) => ({ bestaetigungen: a.bestaetigungen.map((b) => ({ ...b, beleg: { dokument: '00000000-0000-0000-0000-000000000001', version: 1, demobeleg: true }, versendetAm: null })), wartetAuf: 'Vertrieb' }))
+    await expect(p.getByRole('button', { name: 'Versendet' })).toBeVisible()
+  } },
+  { name: 'einstellen', titel: 'Aufträge einstellen (OVA1)', open: async (p, t) => { await oeffneAuftrag(p, t, 'auftraege-einstellen'); await expect(p.getByLabel('Zuschnitte', { exact: true })).toHaveValue('5') } },
+]

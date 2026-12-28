@@ -4,6 +4,7 @@ import { demoKalkulation, demoWelle, expect, mitDatenbank, neuesFraesdetail, ope
 import { anfrageLoeschen, ANFRAGEANSICHTEN, bunteAnfrage, NACHKALKULATIONSANSICHTEN, nachkalkulationsanfrage, type Mappe } from './anfrage-ansichten'
 import { ABSCHLUSSANSICHTEN } from './angebot-abschluss-ansichten'
 import { ANGEBOTSANSICHTEN } from './angebot-ansichten'
+import { AUFTRAGSANSICHTEN } from './auftrag-ansichten'
 import { BELEGANGABENANSICHTEN } from './belegangaben-ansichten'
 import { BELEGVORLAGENANSICHTEN } from './belegvorlagen-ansichten'
 import { FIRMENDATENANSICHTEN } from './firmenangaben-ansichten'
@@ -162,6 +163,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   ...PREISANSICHTEN.map((a) => ({ name: `Preise: ${a.titel}`, db: true, open: a.open })),
   ...ANGEBOTSANSICHTEN.map((a) => ({ name: `Angebote: ${a.titel}`, db: true, open: a.open })),
   ...ABSCHLUSSANSICHTEN.map((a) => ({ name: `Angebote: ${a.titel}`, db: true, open: a.open })),
+  ...AUFTRAGSANSICHTEN.map((a) => ({ name: `Aufträge: ${a.titel}`, db: true, open: a.open })),
   ...UEBERFUEHRUNGSANSICHTEN.map((a) => ({ name: `Überführung: ${a.titel}`, db: true, open: a.open })),
   ...FIRMENDATENANSICHTEN.map((a) => ({ name: `Firmendaten: ${a.titel}`, db: true, open: a.open })),
   ...BELEGVORLAGENANSICHTEN.map((a) => ({ name: `Belegvorlagen: ${a.titel}`, db: true, open: a.open })),

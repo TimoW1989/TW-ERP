@@ -1,0 +1,208 @@
+import type { Browser, Page } from '@playwright/test'
+import { authDatei } from './anmeldung-zustand'
+import { anfrageLoeschen } from './anfrage-ansichten'
+import { anfrageZumAnbieten, raeumeAngeboteWeg, VA } from './angebot-ansichten'
+import { VO } from './auftrag-ansichten'
+import { alsAdmin, bestaetige, expect, mitDatenbank, OHNE_DB, test, waehle } from './fixtures'
+
+// Kundenauftrag und Auftragsbestätigung als Vertrieb und Arbeitsvorbereitung, mit gezählten Eingaben und Klicks (Konzept Auftrag, Abschnitt 11). Bestätigte Aufträge bleiben als Nachweis stehen.
+test.use({ rolle: 'vertrieb' })
+test.beforeEach(async ({ request }) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+})
+
+const kennung = () => `VO${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`
+const summe = (page: Page) => page.locator('.tw-vk-preis strong')
+const nummerAus = async (page: Page) => {
+  await page.waitForURL(/auftraege\/3\d{6}$/)
+  return /(3\d{6})$/.exec(page.url())?.[1] ?? ''
+}
+const bestellung = { name: 'bestellung.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n2 0 obj<</Type/Pages/Count 0/Kids[]>>endobj\ntrailer<</Root 1 0 R>>\n%%EOF') }
+
+/** Zählt wie jemand am Schreibtisch: Eine Auswahl aus einer Liste und eine abgelegte Datei sind eine Eingabe. */
+function zaehler(page: Page) {
+  const z = { felder: 0, klicks: 0 }
+  return {
+    z,
+    fuelle: async (feld: string | RegExp, wert: string) => { z.felder++; await page.getByLabel(feld).fill(wert) },
+    nimm: async (feld: string | RegExp, wert: string) => { z.felder++; await waehle(page.getByRole('combobox', { name: feld }), wert) },
+    klick: async (knopf: string | RegExp) => { z.klicks++; await page.getByRole('button', { name: knopf }).first().click() },
+  }
+}
+async function alsAv<T>(browser: Browser, page: Page, tun: (av: Page) => Promise<T>): Promise<T> {
+  const ctx = await browser.newContext({ storageState: authDatei('av'), locale: 'de-DE', timezoneId: 'Europe/Berlin', baseURL: new URL(page.url()).origin })
+  try { return await tun(await ctx.newPage()) } finally { await ctx.close() }
+}
+const sageZu = async (av: Page, nummer: string) => {
+  await av.goto('/#/auftraege')
+  await expect(av.getByRole('combobox', { name: 'Wartet auf' })).toContainText('Arbeitsvorbereitung')
+  await av.goto(`/#/auftraege/${nummer}`)
+  await av.getByRole('button', { name: 'Termine wie vorgeschlagen zusagen' }).click()
+  await expect(av.getByText(/Termine? zugesagt\.$/)).toBeVisible()
+}
+/** Angebot des Vertriebs beim Kunden, zwei Teile zu je 50 Stück mit 15 Arbeitstagen Lieferzeit; die Artikel sind freigegeben. */
+async function angebotBeimKunden(page: Page) {
+  const m = await alsAdmin((r) => anfrageZumAnbieten(r, kennung(), 2))
+  await page.goto(`/#/anfragen/${m.nummer}`)
+  await page.getByRole('button', { name: 'Angebot anlegen' }).click()
+  await page.waitForURL(/angebote\/\d{7}/)
+  const nummer = /angebote\/(\d{7})/.exec(page.url())?.[1] ?? ''
+  for (const p of ['10', '30']) {
+    await page.getByRole('button', { name: `Mehr Angaben, Position ${p}` }).click()
+    await page.getByLabel(`Lieferzeit (Arbeitstage), Position ${p}`).fill('15')
+  }
+  await page.keyboard.press('Control+Enter')
+  await bestaetige(page, `Angebot ${nummer}/1 ausgeben?`, 'Ausgeben')
+  await expect(page.getByText(`Angebot ${nummer}/1 ausgegeben.`)).toBeVisible()
+  const artikel = await alsAdmin(async (r) => {
+    const a = (await (await r.get(`${VA}/nummer/${nummer}`)).json()) as { id: string; version: number; positionen: { artikel: string | null }[] }
+    expect((await r.post(`${VA}/${a.id}/versendet`, { data: { version: a.version, weg: 'EMail' } })).ok()).toBe(true)
+    const nummern = [...new Set(a.positionen.flatMap((p) => p.artikel ?? []))]
+    for (const n of nummern) {
+      const { zeilen } = (await (await r.get(`/api/material/artikel?nummer=${n}`)).json()) as { zeilen: { id: string }[] }
+      const pfad = `/api/material/artikel/${zeilen[0]?.id}`
+      const x = (await (await r.get(pfad)).json()) as Record<string, unknown>
+      const y = (await (await r.put(pfad, { data: { ...x, vorlage: 'drehteil', werkstoff: 'C45', stueckgewichtKg: 0.15, einheiten: [] } })).json()) as { version: number; indizes: { id: string }[] }
+      expect((await r.post(`${pfad}/indizes/${y.indizes[0]?.id}/freigeben`, { data: { version: y.version } })).ok()).toBe(true)
+      expect((await r.post(`${pfad}/freigeben`, { data: { version: y.version + 1, index: 'A' } })).ok()).toBe(true)
+    }
+    return nummern
+  })
+  return { nummer, artikel, anfrage: m.nummer }
+}
+
+test('Fall 1 und 2: aus dem Angebot und dasselbe Teil noch einmal ohne Angebot', async ({ page, browser, request }) => {
+  test.setTimeout(180_000)
+  const q = await angebotBeimKunden(page)
+  try {
+    const b = kennung()
+    await page.reload()
+    const eins = zaehler(page)
+    await eins.klick('Bestellung …')
+    eins.z.felder++
+    await page.keyboard.type(b)
+    await eins.klick(/^Bestellt$/)
+    await expect(page.getByText(`Bestellung zu Angebot ${q.nummer}/1 erfasst.`)).toBeVisible()
+    await eins.klick('Auftrag anlegen')
+    const nummer = await nummerAus(page)
+    await expect(page.getByText(`Auftrag ${nummer} angelegt.`)).toBeVisible()
+    const netto = await summe(page).textContent()
+    await expect(page.getByRole('button', { name: /Termin zusagen/ }).first()).toBeVisible()
+    await alsAv(browser, page, async (av) => {
+      await sageZu(av, nummer)
+      await expect(av.getByText('Preis EUR')).toHaveCount(0)
+    })
+    // Der Vertrieb hat die Seite noch offen: Die Zusage der Arbeitsvorbereitung ändert seinen Stand nicht.
+    await page.reload()
+    await eins.klick(/^Bestätigen/)
+    await bestaetige(page, `Auftrag ${nummer} bestätigen?`, 'Bestätigen')
+    eins.z.klicks++
+    await expect(page.getByText(`Auftrag ${nummer} bestätigt.`)).toBeVisible()
+    await eins.klick(/^Versendet$/)
+    await expect(page.getByText(`Auftragsbestätigung ${nummer} als versendet gemeldet.`)).toBeVisible()
+    await expect(summe(page)).toHaveText(netto ?? '')
+    // Ohne PDF der Bestellung kommt eine Rückfrage dazu.
+    expect(eins.z).toEqual({ felder: 1, klicks: 6 })
+
+    // Am Angebot führt derselbe Knopf jetzt zum Auftrag.
+    await page.goto(`/#/angebote/${q.nummer}/1`)
+    await page.getByRole('button', { name: new RegExp(`Auftrag ${nummer}`) }).or(page.getByRole('link', { name: new RegExp(`Auftrag ${nummer}`) })).first().click()
+    await page.waitForURL(new RegExp(`auftraege/${nummer}`))
+
+    // Fall 2: Wiederholteil per Mail. Der Preis kommt aus dem gültigen Angebot.
+    await page.goto('/#/auftrag-anlegen')
+    const zwei = zaehler(page)
+    await zwei.fuelle('Kunde', '100001')
+    await page.getByRole('option', { name: /100001/ }).click()
+    await zwei.fuelle(/^Bestellnummer/, `${b}-W`)
+    await zwei.fuelle('Artikel, neue Position 1', q.artikel[0] ?? '')
+    await zwei.fuelle('Menge, neue Position 1', '50')
+    await zwei.fuelle('Wunschtermin, neue Position 1', new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10))
+    await page.getByTestId('vo-datei-dateien').setInputFiles(bestellung)
+    await expect(page.getByText(new RegExp(`^Preis: Angebot ${q.nummer}/1`))).toBeVisible()
+    await zwei.klick(/^Anlegen und bestätigen/)
+    const wieder = await nummerAus(page)
+    await expect(page.getByText(`Auftrag ${wieder} angelegt, noch nicht bestätigt.`)).toBeVisible()
+    await expect(page.getByRole('link', { name: /bestellung\.pdf/ }).or(page.getByText('bestellung.pdf')).first()).toBeVisible()
+    await alsAv(browser, page, (av) => sageZu(av, wieder))
+    await page.reload()
+    await zwei.klick(/^Bestätigen/)
+    await expect(page.getByText(`Auftrag ${wieder} bestätigt.`)).toBeVisible()
+    await zwei.klick(/^Versendet$/)
+    await expect(page.getByText(`Auftragsbestätigung ${wieder} als versendet gemeldet.`)).toBeVisible()
+    expect(zwei.z).toEqual({ felder: 5, klicks: 3 })
+    const a = (await (await request.get(`${VO}/${wieder}`)).json()) as { bestaetigungen: { beleg: { dokument: string } }[] }
+    expect((await request.get(`/api/dms/dokumente/${a.bestaetigungen[0]?.beleg.dokument}/versionen/1/inhalt`)).headers()['content-type']).toContain('pdf')
+  } finally {
+    await alsAdmin(async (r) => { await raeumeAngeboteWeg(r, q.anfrage); await anfrageLoeschen(r, q.anfrage).catch(() => undefined) })
+  }
+})
+
+test('Fall 3: drei Zuschnitte am Telefon bestätigt der Vertrieb allein, zwei Klicks', async ({ page }) => {
+  await page.goto('/#/auftrag-anlegen/100001')
+  const { z, fuelle, nimm, klick } = zaehler(page)
+  z.felder++ // Kunde, auf der Seite davor gewählt
+  await nimm('Bestellt', 'Telefonisch')
+  await fuelle(/^Besteller/, 'Erika Beispiel')
+  // Die leere Artikelzeile stört nicht: Sie zählt nicht als Position.
+  for (const [i, laenge, menge] of [[2, '1000', '2'], [3, '500', '1'], [4, '500', '4']] as const) {
+    await page.getByRole('button', { name: 'Zuschnitt', exact: true }).click()
+    const name = `neue Position ${i}`
+    if (i === 2) {
+      await nimm(`Werkstoff, ${name}`, 'PE1000')
+      await nimm(`Sorte, ${name}`, 'REIN')
+      await nimm(`Oberfläche, ${name}`, 'Gehobelt')
+      await fuelle(`Dicke (mm), ${name}`, '20')
+    }
+    await fuelle(`Länge (mm), ${name}`, laenge)
+    await fuelle(`Breite (mm), ${name}`, '625')
+    await fuelle(`Menge, ${name}`, menge)
+  }
+  // 1,0 × 0,625 × 0,02 m × 930 kg/m³ = 11,625 kg × 6,50 = 75,56; halb so lang 37,78. 2 × 75,56 + 37,78 + 4 × 37,78 = 340,02.
+  await expect(summe(page)).toHaveText(/^340,02\s€$/)
+  await klick(/^Anlegen und bestätigen/)
+  const nummer = await nummerAus(page)
+  await expect(page.getByText(`Auftrag ${nummer} angelegt und bestätigt.`)).toBeVisible()
+  await klick(/^Versendet$/)
+  await expect(page.getByText(`Auftragsbestätigung ${nummer} als versendet gemeldet.`)).toBeVisible()
+  expect(z).toEqual({ felder: 16, klicks: 2 })
+})
+
+test.describe('Konflikt', () => {
+test.use({ expectedConsoleErrors: [/409/] })
+test('VA02: Vertrieb und Arbeitsvorbereitung zugleich; ein überholter Stand heißt „Neu laden“', async ({ page, request }) => {
+  const a = (await (await request.post(VO, { data: { partner: '100001', bestellnummer: kennung(), positionen: [{ art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', oberflaeche: 'Gehobelt', laengeMm: 1000, breiteMm: 625, staerkeMm: 20, menge: 4, einheit: 'STK' }] } })).json()) as { nummer: string; version: number }
+  await page.goto(`/#/auftraege/${a.nummer}`)
+  await page.getByLabel('Menge, Position 10').fill('5')
+  const stand = (await (await request.get(`${VO}/${a.nummer}`)).json()) as Record<string, unknown>
+  expect((await request.put(`${VO}/${a.nummer}`, { data: { ...stand, lieferbedingung: 'Ab Werk' } })).ok()).toBe(true)
+  await page.keyboard.press('Control+s')
+  await page.getByRole('button', { name: 'Neu laden' }).click()
+  await expect(page.getByLabel('Menge, Position 10')).toHaveValue('4')
+  await expect(page.getByLabel('Lieferbedingung')).toHaveValue('Ab Werk')
+
+  // Tastatur: Einfg legt eine Zeile an, F2 klappt auf, Esc fragt vor dem Verwerfen, F3 führt zur Liste.
+  await page.getByLabel('Menge, Position 10').press('Insert')
+  await expect(page.getByLabel('Artikel, neue Position 2')).toBeFocused()
+  await page.getByLabel('Menge, Position 10').press('F2')
+  await expect(page.getByLabel('Position in der Bestellung, Position 10')).toBeVisible()
+  await page.getByLabel('Menge, Position 10').press('Escape')
+  await bestaetige(page, 'Änderungen zurücknehmen?', 'Zurücknehmen')
+  await expect(page.getByLabel('Artikel, neue Position 2')).toHaveCount(0)
+  await page.getByRole('button', { name: 'Löschen …' }).click()
+  await bestaetige(page, `Auftrag ${a.nummer} löschen?`)
+  await expect(page.getByText(`Auftrag ${a.nummer} gelöscht.`)).toBeVisible()
+})
+})
+
+test.describe('Rollen', () => {
+  test.use({ rolle: 'lesen' })
+  test('Nur Lesen: kein Preis, kein Knopf zum Ändern, kein Anlegen', async ({ page }) => {
+    await page.goto('/#/auftraege/3000001')
+    await expect(page.getByRole('heading', { level: 1, name: /^Auftrag 3000001/ })).toBeVisible()
+    await expect(page.getByText('Preis EUR')).toHaveCount(0)
+    for (const name of [/^Bestätigen/, /^Sichern/, /Termine/, /Löschen/, 'Freigeben']) await expect(page.getByRole('button', { name })).toHaveCount(0)
+    await page.goto('/#/auftraege')
+    await expect(page.getByRole('button', { name: 'Auftrag anlegen' })).toHaveCount(0)
+  })
+})
