@@ -1,6 +1,7 @@
 using TwErp.Angebot.Contracts;
 using TwErp.Angebot.Domain;
 using TwErp.Kalkulation.Contracts;
+using TwErp.Kernel.Listen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Partner.Contracts;
 
@@ -63,7 +64,10 @@ internal sealed record VersandEingabe(int Version, Versandweg? Weg = null, strin
 /// <param name="OffenerWert">Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge; sonst null.</param>
 internal sealed record AngebotZeile(Guid Id, string Nummer, int Versionsnummer, string Kunde, string? Partner, int? Anfrage, string? Kundenreferenz, Angebotsstatus Status, DateOnly Angebotsdatum, DateOnly GueltigBis,
     decimal? Netto, decimal Angebotswert, string Waehrung, string? Betreuer, DateTimeOffset GeaendertAm, DateTimeOffset? VersendetAm, DateOnly? NachfassenAm, bool Abgelaufen, bool Faellig, Freigabestatus Freigabe,
-    string? LetzteNotiz, DateTimeOffset? LetzteNotizAm, decimal? OffenerWert = null);
+    string? LetzteNotiz, DateTimeOffset? LetzteNotizAm, bool RestOffen, decimal? OffenerWert = null);
+
+/// <param name="AndereStaende">Treffer der Suche, die der Status gerade verbirgt, z. B. bestellte unter „Laufende“; 0 ohne Suche.</param>
+internal sealed record Angebotsseite(IReadOnlyList<AngebotZeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, int AndereStaende) : Listenseite<AngebotZeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
 /// <summary>Nur intern: Eine größere Menge kostet insgesamt weniger. Steht nie im Beleg.</summary>
 /// <param name="Text">„34 statt 33 Stk kosten insgesamt 12,40 € weniger.“</param>
@@ -111,7 +115,13 @@ internal sealed record PositionAusgabe(Guid Id, int Nummer, Angebotspositionsart
 /// <summary>Was der Kunde zur Position gesagt hat.</summary>
 /// <param name="Preis">Preis der erreichten Mengenzeile.</param>
 /// <param name="Grund">Absagegrund als Text.</param>
-internal sealed record Positionsabschluss(Positionsantwort Antwort, decimal? Menge, decimal? Preis, int? Preiseinheit, decimal? Wert, string? Grund, string? Text);
+/// <param name="Bestellung">Nummer der Bestellung, 1 = die erste.</param>
+internal sealed record Positionsabschluss(Positionsantwort Antwort, decimal? Menge, decimal? Preis, int? Preiseinheit, decimal? Wert, string? Grund, string? Text, int? Bestellung);
+
+/// <param name="Positionen">Nummern der Positionen, die sie enthält.</param>
+/// <param name="Wert">Summe dieser Positionen ohne Zuschläge.</param>
+internal sealed record Bestellungsausgabe(int Nummer, Bestellart Bestellart, string? Bestellnummer, DateOnly Bestelldatum, [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Besteller, Belegverweis? Dokument,
+    IReadOnlyList<int> Positionen, decimal Wert, string? Entscheidung, string? Von, DateTimeOffset? Am);
 
 /// <param name="Wert">Summe der bestellten Positionen ohne Zuschläge; die rechnet erst der Auftrag.</param>
 /// <param name="Interessent">Der Kunde ist im Stamm noch Interessent.</param>
@@ -125,15 +135,17 @@ internal sealed record NachfassEingabe(int Version, string? Text = null, DateOnl
 
 internal sealed record BestellpositionEingabe(int? Position = null, decimal? Menge = null);
 
-/// <param name="Restgrund">Warum der Kunde die übrigen Positionen nicht bestellt.</param>
+/// <param name="RestOffen">Der Kunde bestellt den Rest vielleicht später.</param>
+/// <param name="Restgrund">Warum der Kunde die übrigen Positionen nicht bestellt; entfällt, wenn der Rest offen bleibt.</param>
 /// <param name="Entscheidung">Warum trotz der Warnungen angenommen wird.</param>
 internal sealed record AnnahmeEingabe(int Version, string? Bestellnummer = null, DateOnly? Bestelldatum = null, bool Telefonisch = false, string? Besteller = null, IReadOnlyList<BestellpositionEingabe>? Positionen = null,
-    string? Restgrund = null, string? Resttext = null, string? Entscheidung = null, IReadOnlyList<string>? GeseheneWarnungen = null);
+    string? Restgrund = null, string? Resttext = null, string? Entscheidung = null, IReadOnlyList<string>? GeseheneWarnungen = null, bool RestOffen = false);
 
 internal sealed record Annahmepruefung(IReadOnlyList<BestellpositionEingabe>? Positionen = null);
 
 /// <param name="Preis">Je <paramref name="Preiseinheit"/>.</param>
-internal sealed record Bestellzeile(int Position, decimal Menge, string EinheitText, decimal Preis, int Preiseinheit, decimal Wert, string? Hinweis);
+/// <param name="Vorschlag">Eine größere angebotene Menge kostet insgesamt weniger; nur intern.</param>
+internal sealed record Bestellzeile(int Position, decimal Menge, string EinheitText, decimal Preis, int Preiseinheit, decimal Wert, string? Hinweis, Mengenvorschlag? Vorschlag = null);
 
 internal sealed record Bestellzuschlag(string Text, decimal? Betrag);
 
@@ -221,6 +233,8 @@ internal sealed record Belegverweis(Guid Dokument, int Version, string? Pruefsum
 /// <param name="Positionssumme">Zählende Positionen ohne Zuschläge; null ohne Summe.</param>
 /// <param name="ZuschlagVerdeckt">Im Netto steckt ein Mindermengenzuschlag, den dieser Benutzer nicht sehen darf.</param>
 /// <param name="OffenerWert">Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge. Die Summe bleibt, wie sie im Beleg steht.</param>
+/// <param name="RestOffen">Der Rest lässt sich noch zu diesen Bedingungen bestellen.</param>
+/// <param name="RestAbgelaufen">Der Rest war offen geblieben, das Angebot gilt nicht mehr; eine Bestellung aus der Zeit davor lässt sich noch erfassen.</param>
 /// <param name="Belegfaehig">Belegdienst und Dokumentablage sind installiert: Ausgeben erzeugt ein PDF.</param>
 internal sealed record AngebotAusgabe(Guid Id, string Nummer, int Versionsnummer, Angebotsstatus Status, string? Partner, string Kunde, int? Anfrage, string? Kundenreferenz, string? Betreuer,
     DateOnly Angebotsdatum, DateOnly GueltigBis, string Sprache, string Waehrung, string Anschrift,
@@ -235,7 +249,7 @@ internal sealed record AngebotAusgabe(Guid Id, string Nummer, int Versionsnummer
     string? VersendetVon, DateTimeOffset? VersendetAm, string? Aenderungsgrund, string? Verwerfungsgrund, IReadOnlyList<VersionKurz> Versionen, string ErstelltVon, DateTimeOffset GeaendertAm, int Version,
     DateOnly? Anfragedatum, string? BetreuerTelefon, string? BetreuerEMail, decimal? Positionssumme, IReadOnlyList<Zuschlagausgabe> Zuschlaege, bool ZuschlagVerdeckt,
     bool Abgelaufen, DateOnly? NachfassenAm, IReadOnlyList<NachfassungAusgabe> Nachfassungen, Abschlussausgabe? Abschluss, decimal? OffenerWert,
-    Angebotsverweis? Herkunft, IReadOnlyList<Angebotsverweis> Kopien, bool Restpositionen);
+    Angebotsverweis? Herkunft, IReadOnlyList<Angebotsverweis> Kopien, bool Restpositionen, bool RestOffen, bool RestAbgelaufen, IReadOnlyList<Bestellungsausgabe> Bestellungen);
 
 /// <summary>Anderes Angebot, aus dem dieses kopiert ist oder das aus ihm entstanden ist.</summary>
 internal sealed record Angebotsverweis(string Nummer, int Versionsnummer, Kopierart Art, Angebotsstatus? Status, string? Kunde);

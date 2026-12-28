@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using TwErp.Auftrag.Domain;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Partner.Contracts;
@@ -17,13 +18,14 @@ internal sealed record PositionEingabe(Guid? Id = null, Auftragspositionsart? Ar
     string? Zeugnis = null, DateOnly? Wunschtermin = null);
 
 /// <param name="Angebot">Nur beim Anlegen: Nummer des angenommenen Angebots; dann genügt sie.</param>
+/// <param name="Angebotsbestellung">Welche Bestellung dazu; ohne Angabe die erste ohne Auftrag.</param>
 /// <param name="Eingang">Stichtag der Preise; ohne Angabe heute.</param>
 /// <param name="Doppelgrund">Pflicht, wenn es die Bestellnummer beim Kunden schon gibt.</param>
 /// <param name="Rechnungsanschrift">null = aus dem Kundenstamm; ebenso Ansprechpartner und Bedingungen beim Anlegen.</param>
 /// <param name="Kopftext">null = Textbaustein.</param>
 internal sealed record AuftragEingabe(int Version = 0, string? Angebot = null, string? Partner = null, Bestellart Bestellart = Bestellart.Schriftlich, string? Bestellnummer = null, DateOnly? Bestelldatum = null, DateOnly? Eingang = null,
     string? Besteller = null, string? Doppelgrund = null, string? Rechnungsanschrift = null, string? Lieferanschrift = null, string? Ansprechpartner = null, string? AnsprechpartnerEMail = null, string? Zahlungsbedingung = null,
-    string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null);
+    string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null, int? Angebotsbestellung = null);
 
 internal sealed record Versionseingabe(int Version);
 
@@ -44,8 +46,18 @@ internal sealed record TerminEingabe(IReadOnlyList<Terminzusage>? Zusagen = null
 /// <param name="WartetAuf">null = liegt bei niemandem.</param>
 /// <param name="Termin">Frühester zugesagter Versandtag.</param>
 /// <param name="Offen">Positionen ohne zugesagten Termin.</param>
+/// <param name="TerminBis">Spätester zugesagter Versandtag; <paramref name="Termine"/> zählt die verschiedenen.</param>
 internal sealed record AuftragZeile(string Nummer, string Kunde, string Partner, string? Bestellnummer, DateOnly Eingang, Auftragsstatus Status, Wartestelle? WartetAuf, DateOnly? Termin, DateOnly? Wunschtermin, int Positionen, int Offen,
-    decimal? Netto, string Waehrung, string? Betreuer, string? Angebot, DateTimeOffset GeaendertAm);
+    decimal? Netto, string Waehrung, string? Betreuer, string? Angebot, DateTimeOffset GeaendertAm, DateOnly? TerminBis, int Termine, DateOnly? WunschterminBis, int Wunschtermine)
+{
+    /// <summary>Termine je Position, wenn der Auftrag mehr als einen hat.</summary>
+    public IReadOnlyList<Einzeltermin> Einzeltermine { get; init; } = [];
+
+    [JsonIgnore]
+    public bool Verschieden => Termine > 1 || Wunschtermine > 1 || (Termine > 0 && Offen > 0);
+}
+
+internal sealed record Einzeltermin(int Position, string Bezeichnung, DateOnly? Termin, DateOnly? Wunschtermin);
 
 /// <param name="Fruehester">Vorschlag aus Starttag und Lieferzeit; null, wenn sich keiner rechnen lässt.</param>
 /// <param name="Vorschlag">Was die Zusage vorbelegt: der Wunschtermin, aber nie früher als möglich.</param>
@@ -86,7 +98,11 @@ internal sealed record AuftragAusgabe(string Nummer, Auftragsstatus Status, Wart
     DateTimeOffset? FreigabeAm, IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise, IReadOnlyList<BestaetigungAusgabe> Bestaetigungen, bool Belegfaehig, string ErstelltVon, DateTimeOffset GeaendertAm, int Version);
 
 /// <summary>Angebot vor dem Anlegen: angenommen, schon ein Auftrag, oder zuerst die Bestellung erfassen.</summary>
-internal sealed record Angebotsstandort(string Nummer, int Version, Guid Id, bool Angenommen, string Stand, string Kunde, string? Auftrag);
+/// <param name="Auftrag">Auftrag zur jüngsten Bestellung; null, solange eine Bestellung noch keinen hat.</param>
+/// <param name="Bestellungen">Je Bestellung ein Auftrag.</param>
+internal sealed record Angebotsstandort(string Nummer, int Version, Guid Id, bool Angenommen, string Stand, string Kunde, string? Auftrag, IReadOnlyList<Bestellstandort> Bestellungen);
+
+internal sealed record Bestellstandort(int Nummer, string? Bestellnummer, DateOnly Bestelldatum, string? Auftrag);
 
 internal sealed record Bestellnummertreffer(string Auftrag, DateOnly Bestelldatum, Auftragsstatus Status);
 

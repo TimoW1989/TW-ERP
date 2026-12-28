@@ -245,6 +245,22 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public DateTimeOffset? AbgeschlossenAm { get; set; }
 
+    /// <summary>Nach einer Teilbestellung: Der Kunde bestellt den Rest vielleicht später. Er gilt, bis das Angebot abläuft.</summary>
+    public bool RestOffen { get; set; }
+
+    /// <summary>Weitere Bestellungen nach der ersten; die steht am Kopf.</summary>
+    public ICollection<BestellungEintrag> Folgebestellungen { get; init; } = [];
+
+    public bool Bestellt => Status is Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen;
+
+    /// <summary>Alle Bestellungen zu dieser Version, die erste zuerst.</summary>
+    public IReadOnlyList<Bestellangabe> Bestellungen => !Bestellt ? []
+        : [new(1, Bestellart ?? Domain.Bestellart.Schriftlich, Bestellnummer, Bestelldatum ?? Angebotsdatum, Besteller, Bestelldokument, Bestelldokumentversion, Entscheidung, AbgeschlossenVon, AbgeschlossenAm),
+            .. Folgebestellungen.OrderBy(b => b.Nummer).Select(b => new Bestellangabe(b.Nummer, b.Bestellart, b.Bestellnummer, b.Bestelldatum, b.Besteller, b.Dokument, b.Dokumentversion, b.Entscheidung, b.Von, b.Am))];
+
+    /// <summary>Der Rest lässt sich an diesem Tag noch zu den Bedingungen des Angebots bestellen.</summary>
+    public bool RestGilt(DateOnly tag) => RestOffen && !Angebotsregeln.Abgelaufen(GueltigBis, tag);
+
     // ---- Kopie ----
 
     /// <summary>Nummer des Angebots, aus dem dieses kopiert ist; null = selbst angelegt.</summary>
@@ -301,9 +317,21 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
     /// <summary>Siehe <see cref="Summenregel.Hoechstwert"/>.</summary>
     public decimal Hoechstwert() => Summenregel.Hoechstwert(Wertgruppen, Angebotswert - Summenregel.Berechne(Wertpositionen).Angebotswert);
 
-    /// <summary>Siehe <see cref="Summenregel.OffenerWert"/>; null, solange der Kunde nichts abgesagt hat oder das Angebot nicht mehr offen ist.</summary>
-    public decimal? OffenerWert() => Angebotsregeln.Offen(Status) && Positionen.Where(p => p.Antwort == Positionsantwort.Abgesagt).Select(p => p.Id).ToHashSet() is { Count: > 0 } abgesagt
-        ? Summenregel.OffenerWert(Wertgruppen, abgesagt) : null;
+    /// <summary>Siehe <see cref="Summenregel.OffenerWert"/>; null, solange der Kunde nichts abgesagt oder bestellt hat oder das Angebot nicht mehr offen ist.</summary>
+    public decimal? OffenerWert()
+    {
+        if (!Angebotsregeln.Offen(Status) && !RestOffen)
+        {
+            return null;
+        }
+        // Von einer bestellten Gruppe ist auch die Alternative weg.
+        var gruppen = Positionen.Where(p => p.Antwort == Positionsantwort.Bestellt).Select(Gruppe).ToHashSet();
+        var weg = Positionen.Where(p => p.Antwort is not null || gruppen.Contains(Gruppe(p))).Select(p => p.Id).ToHashSet();
+        return weg.Count > 0 ? Summenregel.OffenerWert(Wertgruppen, weg) : null;
+    }
+
+    /// <summary>Hauptposition, für die eine Alternative steht; sonst die Position selbst.</summary>
+    public static Guid Gruppe(PositionEintrag p) => p.Zaehlweise == Zaehlweise.Alternative && p.BezugId is { } b ? b : p.Id;
 
     private List<Wertgruppe> Wertgruppen => [.. Positionen.Select(p => new Wertgruppe(p.Id, Zeilen(p).Max(z => z.Wert) ?? 0m, p.Zaehlweise, p.Art == Angebotspositionsart.Einmalkosten, p.BezugId))];
 
@@ -436,7 +464,56 @@ internal sealed class PositionEintrag
 
     public string? Absagetext { get; set; }
 
-    public void Zuruecksetzen() => (Antwort, BestellteMenge, BestellteStufe, Absagegrund, Absagetext) = (null, null, null, null, null);
+    /// <summary>Folgebestellung, mit der die Antwort kam; null = mit der ersten.</summary>
+    [NichtProtokolliert]
+    public int? Bestellung { get; set; }
+
+    /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
+    [NichtProtokolliert]
+    public string Suche { get; private set; } = "";
+
+    public void Zuruecksetzen() => (Antwort, BestellteMenge, BestellteStufe, Absagegrund, Absagetext, Bestellung) = (null, null, null, null, null, null);
+}
+
+/// <param name="Nummer">1 = die erste.</param>
+internal sealed record Bestellangabe(int Nummer, Bestellart Bestellart, string? Bestellnummer, DateOnly Bestelldatum, string? Besteller, Guid? Dokument, int? Dokumentversion, string? Entscheidung, string? Von, DateTimeOffset? Am);
+
+/// <summary>Tabelle <c>angebot.bestellung</c>: weitere Bestellung zu einem teilweise angenommenen Angebot, ab Nummer 2.</summary>
+[ProtokollTeil("Bestellung", Bezeichner = nameof(Nummer))]
+internal sealed class BestellungEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid AngebotId { get; set; }
+
+    [NichtProtokolliert]
+    public int Nummer { get; set; }
+
+    public Bestellart Bestellart { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Bestellnummer { get; set; }
+
+    [AuchBeimAnlegen]
+    public DateOnly Bestelldatum { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Besteller { get; set; }
+
+    [NichtProtokolliert]
+    public Guid? Dokument { get; set; }
+
+    [NichtProtokolliert]
+    public int? Dokumentversion { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Entscheidung { get; set; }
+
+    [NichtProtokolliert]
+    public string Von { get; set; } = "";
+
+    [NichtProtokolliert]
+    public DateTimeOffset Am { get; set; }
 }
 
 /// <summary>Tabelle <c>angebot.nachfassung</c>: Notiz zu einem Gespräch über das versendete Angebot.</summary>

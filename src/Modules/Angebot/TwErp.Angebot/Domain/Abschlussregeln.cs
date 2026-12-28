@@ -26,7 +26,8 @@ public sealed record Annahmestufe(decimal Menge, string Einheit, decimal Preis, 
 /// <summary>Position, wie sie angeboten ist.</summary>
 /// <param name="Bezug">Hauptposition einer Alternative oder Wunschposition, Teil der Einmalkosten.</param>
 /// <param name="Stufen">Mengenzeilen; leer bei Text.</param>
-public sealed record Angebotsposten(Guid Id, int Nummer, bool Einmalkosten, Zaehlweise Zaehlweise, Guid? Bezug, IReadOnlyList<Annahmestufe> Stufen);
+/// <param name="Bestellt">Steht schon in einer früheren Bestellung zu diesem Angebot.</param>
+public sealed record Angebotsposten(Guid Id, int Nummer, bool Einmalkosten, Zaehlweise Zaehlweise, Guid? Bezug, IReadOnlyList<Annahmestufe> Stufen, bool Bestellt = false);
 
 /// <summary>Bestellte Position.</summary>
 /// <param name="Menge">Darf bei nur einer angebotenen Menge fehlen.</param>
@@ -88,7 +89,7 @@ public static class Abschlussregeln
 
     /// <summary>
     /// Ordnet jeder bestellten Position ihre Mengenzeile zu. Zwischen zwei Staffeln gilt der Preis der erreichten, unter der kleinsten gibt es keinen. Je Gruppe aus Hauptposition und Alternativen
-    /// geht genau eine. Einmalkosten folgen ihrem Teil.
+    /// geht genau eine. Einmalkosten folgen ihrem Teil. Was eine frühere Bestellung schon enthält, lässt sich nicht noch einmal bestellen, auch nicht seine Alternative.
     /// </summary>
     public static Annahmebefund Annahme(IReadOnlyList<Angebotsposten> angebot, IReadOnlyList<Bestellwunsch> wuensche)
     {
@@ -98,6 +99,8 @@ public static class Abschlussregeln
         var mitPreis = angebot.Where(p => p.Stufen.Count > 0).ToList();
         var teile = mitPreis.ToDictionary(p => p.Id);
         bool Folgt(Angebotsposten p) => p is { Einmalkosten: true, Bezug: { } b } && b != p.Id && teile.ContainsKey(b);
+        Guid Gruppe(Angebotsposten p) => p.Zaehlweise == Zaehlweise.Alternative && p.Bezug is { } b && teile.ContainsKey(b) ? b : p.Id;
+        var vergeben = mitPreis.Where(p => p.Bestellt && !Folgt(p)).GroupBy(Gruppe).ToDictionary(g => g.Key, g => g.First().Nummer);
         var bestellt = new Dictionary<Guid, Bestellposten>();
         foreach (var w in wuensche)
         {
@@ -108,6 +111,10 @@ public static class Abschlussregeln
             else if (Folgt(p))
             {
                 fehler[w.Position] = $"Die Einmalkosten gehören zu Position {teile[p.Bezug!.Value].Nummer} und kommen mit ihr.";
+            }
+            else if (vergeben.TryGetValue(Gruppe(p), out var frueher))
+            {
+                fehler[w.Position] = frueher == p.Nummer ? $"Position {p.Nummer} ist schon bestellt." : $"Position {frueher} ist schon bestellt; Position {p.Nummer} ist dazu die Alternative.";
             }
             else if (bestellt.ContainsKey(p.Id))
             {
@@ -122,7 +129,7 @@ public static class Abschlussregeln
                 fehler[w.Position] = meldung!;
             }
         }
-        foreach (var gruppe in mitPreis.Where(p => !Folgt(p)).GroupBy(p => p.Zaehlweise == Zaehlweise.Alternative && p.Bezug is { } b && teile.ContainsKey(b) ? b : p.Id))
+        foreach (var gruppe in mitPreis.Where(p => !Folgt(p)).GroupBy(Gruppe))
         {
             foreach (var zuviel in gruppe.Where(p => bestellt.ContainsKey(p.Id)).Skip(1))
             {
@@ -133,12 +140,12 @@ public static class Abschlussregeln
         {
             fehler[0] = "Bitte mindestens eine Position bestellen; will der Kunde nichts, ist es eine Absage.";
         }
-        foreach (var e in mitPreis.Where(e => Folgt(e) && bestellt.ContainsKey(e.Bezug!.Value)))
+        foreach (var e in mitPreis.Where(e => Folgt(e) && !e.Bestellt && bestellt.ContainsKey(e.Bezug!.Value)))
         {
             bestellt[e.Id] = Posten(e, e.Stufen[0].Menge, out _)!;
         }
         // Eine Gruppe steht für ihre Hauptposition.
-        var offen = mitPreis.Where(p => p.Zaehlweise == Zaehlweise.Normal && !Folgt(p) && !bestellt.ContainsKey(p.Id) && !mitPreis.Exists(a => a.Zaehlweise == Zaehlweise.Alternative && a.Bezug == p.Id && bestellt.ContainsKey(a.Id))).ToList();
+        var offen = mitPreis.Where(p => p.Zaehlweise == Zaehlweise.Normal && !Folgt(p) && !vergeben.ContainsKey(p.Id) && !bestellt.ContainsKey(p.Id) && !mitPreis.Exists(a => a.Zaehlweise == Zaehlweise.Alternative && a.Bezug == p.Id && bestellt.ContainsKey(a.Id))).ToList();
         return new([.. bestellt.Values.OrderBy(b => b.Nummer)], [.. offen.Select(p => p.Id)], offen.Count == 0, fehler);
     }
 

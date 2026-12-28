@@ -46,7 +46,10 @@ public sealed record Annahmeauftrag(string Nummer, int Version, string? Bestelln
 
     public int? Dokumentversion { get; init; }
 
-    /// <summary>Warum der Kunde den Rest nicht bestellt: Schlüssel aus <see cref="IAngebotAnnahme.Absagegruende"/>. Pflicht, wenn eine Position fehlt.</summary>
+    /// <summary>Der Kunde bestellt den Rest vielleicht später: Er bleibt bis zum Ablauf des Angebots bestellbar und im Nachfassen.</summary>
+    public bool RestOffen { get; init; }
+
+    /// <summary>Warum der Kunde den Rest nicht bestellt: Schlüssel aus <see cref="IAngebotAnnahme.Absagegruende"/>. Pflicht, wenn eine Position fehlt und der Rest nicht offen bleibt.</summary>
     public string? Restgrund { get; init; }
 
     public string? Resttext { get; init; }
@@ -90,15 +93,16 @@ public sealed record Annahmewarnung(string Schluessel, string Text, int? Positio
 /// <param name="Preis">Je <paramref name="Preiseinheit"/> auf Cent.</param>
 /// <param name="AngeboteneMenge">Erreichte Staffel.</param>
 /// <param name="Hinweis">Die Menge war so nicht angeboten.</param>
+/// <param name="Mengenhinweis">Nur intern, nie im Beleg: Eine größere angebotene Menge kostet insgesamt weniger.</param>
 public sealed record AngenommenePosition(int Position, string Bezeichnung, string? Artikel, string? Index, decimal Menge, string Einheit, decimal Preis, int Preiseinheit, decimal Wert, decimal AngeboteneMenge, int? LieferzeitAt,
-    int? Kalkulation, int? Kalkulationsversion, string? Hinweis);
+    int? Kalkulation, int? Kalkulationsversion, string? Hinweis, string? Mengenhinweis = null);
 
 /// <param name="Fehler">Je Feld, z. B. <c>bestellnummer</c> oder <c>position.20</c>.</param>
 /// <param name="Positionen">Nur bei <see cref="Annahmeausgang.Angenommen"/> und <see cref="Annahmeausgang.Vorhanden"/>.</param>
 public sealed record Annahmeergebnis(Annahmeausgang Ausgang, string? Meldung, IReadOnlyDictionary<string, string> Fehler, IReadOnlyList<Annahmewarnung> Warnungen, IReadOnlyList<AngenommenePosition> Positionen, bool Teilweise);
 
 /// <summary>
-/// Annahme eines Angebots (Kommando des Moduls <c>angebot</c>), damit eine Bestellung nur einmal erfasst wird, gleich ob in VA22 oder beim Anlegen des Auftrags. Eigene Transaktion; ein zweiter Aufruf
+/// Annahme eines Angebots (Kommando des Moduls <c>angebot</c>), auch eine weitere Bestellung zum offenen Rest, damit eine Bestellung nur einmal erfasst wird, gleich ob in VA22 oder beim Anlegen des Auftrags. Eigene Transaktion; ein zweiter Aufruf
 /// mit derselben Bestellung ändert nichts. Prüft das Recht des angemeldeten Benutzers, Angebote abzuschließen; das Ergebnis enthält Preise.
 /// </summary>
 public interface IAngebotAnnahme

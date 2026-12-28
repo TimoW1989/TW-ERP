@@ -12,7 +12,7 @@ internal sealed class Angebotsauskunftsdienst(AngebotDbContext db, IBerechtigung
 
     private IQueryable<AngebotEintrag> Lesend => db.Angebote.AsNoTracking().Include(a => a.Positionen).Include(a => a.Mengenzeilen).AsSplitQuery();
 
-    public async Task<Angebotsauskunft?> LesenAsync(string nummer, CancellationToken ct = default)
+    public async Task<Angebotsauskunft?> LesenAsync(string nummer, int? bestellung = null, CancellationToken ct = default)
     {
         if (!await rechte.HatAsync(AngebotBerechtigungen.Sehen, ct))
         {
@@ -25,14 +25,18 @@ internal sealed class Angebotsauskunftsdienst(AngebotDbContext db, IBerechtigung
         {
             return null;
         }
-        var angenommen = a.Status is Angebotsstatus.Angenommen or Angebotsstatus.TeilweiseAngenommen;
-        return new(a.Id, a.Nummer, a.Versionsnummer, angenommen, Angebotsregeln.Text(a.Status), a.Angebotsdatum, a.GueltigBis, a.Partner, a.Kunde, a.Sprache, a.Waehrung, a.Anschrift, a.Ansprechpartner,
-            a.AnsprechpartnerEMail, a.Zahlungsbedingung, a.Lieferbedingung, a.Steuerfall, a.Bestellart == Bestellart.Telefonisch, a.Bestellnummer, a.Bestelldatum, a.Besteller, a.Bestelldokument, a.Bestelldokumentversion,
-            angenommen ? Positionen(a) : []);
+        var gewaehlt = a.Bestellungen.FirstOrDefault(b => b.Nummer == (bestellung ?? 1));
+        if (gewaehlt is null && bestellung is not null)
+        {
+            return null;
+        }
+        return new(a.Id, a.Nummer, a.Versionsnummer, a.Bestellt, Angebotsregeln.Text(a.Status), a.Angebotsdatum, a.GueltigBis, a.Partner, a.Kunde, a.Sprache, a.Waehrung, a.Anschrift, a.Ansprechpartner,
+            a.AnsprechpartnerEMail, a.Zahlungsbedingung, a.Lieferbedingung, a.Steuerfall, gewaehlt?.Bestellart == Bestellart.Telefonisch, gewaehlt?.Bestellnummer, gewaehlt?.Bestelldatum, gewaehlt?.Besteller, gewaehlt?.Dokument, gewaehlt?.Dokumentversion,
+            gewaehlt is null ? [] : Positionen(a, gewaehlt.Nummer), gewaehlt?.Nummer ?? 0, [.. a.Bestellungen.Select(b => new Angebotsbestellung(b.Nummer, b.Bestellnummer, b.Bestelldatum))]);
     }
 
-    private static List<Angebotsposition> Positionen(AngebotEintrag a) =>
-        [.. Abschlussdienst.Angenommen(a).Select(x => (Annahme: x, P: a.Positionen.First(p => p.Nummer == x.Position))).Select(x => new Angebotsposition(Art(x.P), x.Annahme, x.P.BezeichnungEn, x.P.Zeichnungsnummer,
+    private static List<Angebotsposition> Positionen(AngebotEintrag a, int bestellung) =>
+        [.. Abschlussdienst.Angenommen(a, bestellung).Select(x => (Annahme: x, P: a.Positionen.First(p => p.Nummer == x.Position))).Select(x => new Angebotsposition(Art(x.P), x.Annahme, x.P.BezeichnungEn, x.P.Zeichnungsnummer,
             x.P.KundenSachnummer, x.P.Text, x.P.Art == Angebotspositionsart.Zuschnitt ? null : x.P.Werkstoff, x.P.Art == Angebotspositionsart.Zuschnitt ? null : x.P.Oberflaeche, x.P.GewichtKg, x.P.Beistellung,
             x.P.Art == Angebotspositionsart.Einmalkosten ? a.Positionen.FirstOrDefault(b => b.Id == x.P.BezugId)?.Nummer : null,
             x.P.Eigentum switch { Werkzeugeigentum.Kunde => true, Werkzeugeigentum.Lieferant => false, _ => null }, Zuschnitt(x.P), Ware(a, x.P, x.Annahme)))];
@@ -58,9 +62,14 @@ internal sealed class Angebotsauskunftsdienst(AngebotDbContext db, IBerechtigung
 
     public async Task<IReadOnlyList<Angebotsannahme>> AngenommeneAsync(DateOnly seit, int max, CancellationToken ct = default) =>
         !await rechte.HatAsync(AngebotBerechtigungen.Sehen, ct) ? []
-            : await db.Angebote.AsNoTracking().Where(a => (a.Status == Angebotsstatus.Angenommen || a.Status == Angebotsstatus.TeilweiseAngenommen) && a.Bestelldatum >= seit)
+            : [.. (await db.Angebote.AsNoTracking().Where(a => (a.Status == Angebotsstatus.Angenommen || a.Status == Angebotsstatus.TeilweiseAngenommen) && a.Bestelldatum >= seit)
                 .OrderByDescending(a => a.Bestelldatum).ThenByDescending(a => a.Nummer).Take(max)
-                .Select(a => new Angebotsannahme(a.Nummer, a.Versionsnummer, a.Partner, a.Kunde, a.Bestellnummer, a.Bestelldatum)).ToListAsync(ct);
+                .Select(a => new Angebotsannahme(a.Nummer, a.Versionsnummer, a.Partner, a.Kunde, a.Bestellnummer, a.Bestelldatum, 1)).ToListAsync(ct))
+                .Concat(await db.Angebote.AsNoTracking().Where(a => a.Status == Angebotsstatus.Angenommen || a.Status == Angebotsstatus.TeilweiseAngenommen)
+                    .SelectMany(a => a.Folgebestellungen.Where(b => b.Bestelldatum >= seit), (a, b) => new { a.Nummer, a.Versionsnummer, a.Partner, a.Kunde, b.Bestellnummer, b.Bestelldatum, Folge = b.Nummer })
+                    .OrderByDescending(x => x.Bestelldatum).ThenByDescending(x => x.Nummer).Take(max)
+                    .Select(x => new Angebotsannahme(x.Nummer, x.Versionsnummer, x.Partner, x.Kunde, x.Bestellnummer, x.Bestelldatum, x.Folge)).ToListAsync(ct))
+                .OrderByDescending(x => x.Bestelldatum).ThenByDescending(x => x.Nummer, StringComparer.Ordinal).ThenByDescending(x => x.Bestellung).Take(max)];
 
     public async Task<IReadOnlyList<Angebotspreis>> PreiseAsync(IReadOnlyCollection<string> kunden, string artikel, decimal menge, string einheit, CancellationToken ct = default)
     {
@@ -81,11 +90,11 @@ internal sealed class Angebotsauskunftsdienst(AngebotDbContext db, IBerechtigung
                 {
                     continue;
                 }
-                var vorschau = await abschluss.VorschauAsync(a, [new(p.Nummer, menge)], ct);
+                var vorschau = await abschluss.VorschauAsync(a, [new(p.Nummer, menge)], ct, alsNeu: true);
                 var zeile = vorschau.Positionen.FirstOrDefault(z => z.Position == p.Nummer);
                 preise.Add(new(a.Nummer, a.Versionsnummer, p.Nummer, a.Angebotsdatum, a.GueltigBis, p.ArtikelIndex, erste.Einheit, zeile?.Preis, zeile?.Preiseinheit ?? erste.Preiseinheit,
                     zeile is null ? null : a.Zeilen(p).LastOrDefault(z => z.Menge <= menge)?.Menge ?? menge, a.Waehrung, zeile is null ? vorschau.Fehler.Values.FirstOrDefault() ?? "Das Angebot nennt keinen Preis." : null, zeile?.Hinweis,
-                    p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, a.Status == Angebotsstatus.Versendet));
+                    p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, a.Status == Angebotsstatus.Versendet || (a.RestOffen && p.Antwort is null), zeile?.Vorschlag?.Text));
             }
         }
         return [.. preise.Take(PreiseMax)];

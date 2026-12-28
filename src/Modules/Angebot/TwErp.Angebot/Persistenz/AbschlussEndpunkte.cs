@@ -37,7 +37,7 @@ internal static class AbschlussEndpunkte
     /// <summary>404, 409 (nicht beim Kunden) oder 409 (Version veraltet); null = darf weitergehen.</summary>
     private static IResult? NichtOffen(AngebotEintrag? a, Guid id, int version, string titel) =>
         a is null ? Antworten.NichtGefunden(Was, id)
-        : !Angebotsregeln.Offen(a.Status) ? Antworten.InVerwendung(Was, $"Version {a.Kennung} ist {Angebotsregeln.Text(a.Status)}. Das geht nur bei einer ausgegebenen oder versendeten.", titel)
+        : !Angebotsregeln.Offen(a.Status) && !a.RestOffen ? Antworten.InVerwendung(Was, $"Version {a.Kennung} ist {Angebotsregeln.Text(a.Status)}. Das geht nur bei einer ausgegebenen oder versendeten oder mit offenem Rest.", titel)
         : a.Version != version ? Antworten.Konflikt(Was, a.Version)
         : null;
 
@@ -108,6 +108,7 @@ internal static class AbschlussEndpunkte
         {
             Telefonisch = e.Telefonisch,
             Besteller = e.Besteller,
+            RestOffen = e.RestOffen,
             Restgrund = e.Restgrund,
             Resttext = e.Resttext,
             Entscheidung = e.Entscheidung,
@@ -140,6 +141,10 @@ internal static class AbschlussEndpunkte
         {
             return Antworten.Ungueltig(Was, fehler);
         }
+        if (e.Positionen is { } gewaehlt && a!.Positionen.Where(p => p.Antwort == Positionsantwort.Bestellt && gewaehlt.Contains(p.Nummer)).Select(p => p.Nummer).Order().ToList() is { Count: > 0 } bestellt)
+        {
+            return Antworten.Ungueltig(Was, "positionen", $"Position {string.Join(", ", bestellt)} ist schon bestellt und lässt sich nicht absagen.");
+        }
         if (abschluss.Absagen(a!, e.Positionen, e.Grund!, Angebotsregeln.Leer(e.Text)) is { Count: > 0 } unbekannt)
         {
             return Antworten.Ungueltig(Was, "positionen", $"Position {string.Join(", ", unbekannt)} gibt es im Angebot nicht.");
@@ -151,8 +156,12 @@ internal static class AbschlussEndpunkte
     private static async Task<IResult> Zuruecknehmen(Guid id, RuecknahmeEingabe e, AngebotDbContext db, Angebotsdienst dienst, Abschlussdienst abschluss, CancellationToken ct)
     {
         var a = await AngebotEndpunkte.LadeAsync(db, id, ct);
-        return NichtOffen(a, id, e.Version, "hat keine einzelne Absage") is { } problem ? problem
-            : e.Position is not { } nummer || !abschluss.Zuruecknehmen(a!, nummer) ? Antworten.Ungueltig(Was, "position", "Diese Position ist nicht abgesagt.")
+        if (a is { Status: Angebotsstatus.TeilweiseAngenommen, RestOffen: false } && Angebotsregeln.Abgelaufen(a.GueltigBis, Angebotsdienst.Heute()))
+        {
+            return Antworten.InVerwendung(Was, $"Das Angebot galt nur bis {Angebotstext.Tag(a.GueltigBis)}. Der Rest braucht ein neues Angebot.", "ist abgelaufen");
+        }
+        return (a is { Status: Angebotsstatus.TeilweiseAngenommen, RestOffen: false } && a.Version == e.Version ? null : NichtOffen(a, id, e.Version, "hat keine einzelne Absage")) is { } problem ? problem
+            : e.Position is not { } nummer || !await abschluss.ZuruecknehmenAsync(a!, nummer, ct) ? Antworten.Ungueltig(Was, "position", "Diese Position ist nicht abgesagt.")
             : await FertigAsync(db, a!, e.Version, dienst, null, ct);
     }
 
@@ -171,9 +180,10 @@ internal static class AbschlussEndpunkte
         {
             return Antworten.Konflikt(Was, a.Version);
         }
-        foreach (var bindung in dienste.GetServices<IAngebotsbindung>())
+        // Zurück geht immer nur die letzte Bestellung.
+        foreach (var bindung in a.Bestellt ? dienste.GetServices<IAngebotsbindung>() : [])
         {
-            if (await bindung.BelegAsync(a.Nummer, ct) is { } beleg)
+            if (await bindung.BelegAsync(a.Nummer, a.Bestellungen[^1].Nummer, ct) is { } beleg)
             {
                 return Antworten.InVerwendung(Was, $"Aus der Bestellung ist schon {beleg} entstanden.", "lässt sich nicht wieder öffnen");
             }
@@ -199,10 +209,10 @@ internal static class AbschlussEndpunkte
     /// Bestellte Teile mit Artikel und allen angebotenen Staffeln. Zuschnitte haben keinen eigenen Artikel; ihr Preis kommt aus der Preisliste und braucht keine Vereinbarung.
     /// </summary>
     private static List<(PositionEintrag P, Vereinbarungswunsch Wunsch)> Wuensche(AngebotEintrag a, DateOnly? bis) =>
-        a is not { Partner: { } kunde, Bestelldatum: { } ab } ? [] :
+        a is not { Partner: { } kunde, Bestelldatum: not null } ? [] :
         [.. a.Geordnet.Where(p => p is { Antwort: Positionsantwort.Bestellt, Artikel: not null, Art: Angebotspositionsart.Kalkulation or Angebotspositionsart.Artikel }).Select(p => (P: p, Zeilen: a.Zeilen(p)))
             .Where(x => x.Zeilen.Count > 0 && x.Zeilen.All(z => z.Preis is not null && z.Preiseinheit == x.Zeilen[0].Preiseinheit && Preiseinheiten.Contains(z.Einheit)))
-            .Select(x => (x.P, new Vereinbarungswunsch(kunde, x.P.Artikel!, x.P.ArtikelIndex, x.Zeilen[0].Einheit, x.Zeilen[0].Preiseinheit, [.. x.Zeilen.Select(z => new Vereinbarungsstufe(z.Menge, z.Preis!.Value))], ab, bis,
+            .Select(x => (x.P, new Vereinbarungswunsch(kunde, x.P.Artikel!, x.P.ArtikelIndex, x.Zeilen[0].Einheit, x.Zeilen[0].Preiseinheit, [.. x.Zeilen.Select(z => new Vereinbarungsstufe(z.Menge, z.Preis!.Value))], a.Bestellungen.First(b => b.Nummer == (x.P.Bestellung ?? 1)).Bestelldatum, bis,
                 new("Angebot", a.Nummer, a.Versionsnummer, x.P.Nummer.ToString(System.Globalization.CultureInfo.InvariantCulture), new Objektbezug(AngebotModule.Kennung, AngebotEintrag.Art, a.Kennung))) { Waehrung = a.Waehrung }))];
 
     private static async Task<IResult> Vereinbarungsvorschlag(Guid id, AngebotDbContext db, IServiceProvider dienste, IBerechtigungen rechte, CancellationToken ct)

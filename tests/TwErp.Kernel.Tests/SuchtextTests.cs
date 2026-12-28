@@ -44,6 +44,18 @@ public class SuchtextTests
     [InlineData(" ", null, false)]
     public void Gleich_in_Vergleichsform(string? a, string? b, bool gleich) => Assert.Equal(gleich, Suchtext.Gleich(a, b));
 
+    [Theory]
+    [InlineData("b-2027-002", "b2027002")]
+    [InlineData("b2027002", "b2027002")]
+    [InlineData("zq-4711-20", "zq471120")]
+    [InlineData("4500/123", "4500123")]
+    [InlineData("4500", null)] // zu kurz: fände jede Nummer mit 4500
+    [InlineData("2.5", null)]
+    [InlineData("60.3x5", null)]
+    [InlineData("10mm", null)]
+    [InlineData("a-", null)]
+    public void Ohne_Trennzeichen_nur_bei_Nummern(string wort, string? erwartet) => Assert.Equal(erwartet, Suchtext.OhneTrennzeichen(wort));
+
     [Fact]
     public void Muster_maskiert_LIKE_Sonderzeichen() => Assert.Equal("%50\\%\\_a\\\\b%", Suchtext.Muster("50%_a\\b"));
 

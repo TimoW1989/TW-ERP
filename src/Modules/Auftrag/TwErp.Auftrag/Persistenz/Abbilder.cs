@@ -33,9 +33,10 @@ internal sealed record Zuschnittdaten(string? Werkstoff = null, string? Sorte = 
 /// <param name="Rezyklat">Warnung zur Rezyklatvorgabe des Kunden.</param>
 /// <param name="Angebot">Angebot, dessen Preis gilt oder das dazu passt, „2000123/2“.</param>
 /// <param name="OhneArtikel">Aus dem Angebot ohne Artikel übernommen; er lässt sich hier zuordnen.</param>
+/// <param name="Mengenhinweis">Eine größere Menge kostet insgesamt weniger. Nur intern, nie im Beleg; mit einem Preis von Hand gilt er nicht.</param>
 /// <param name="AngebotOffen">Es wartet noch auf eine Antwort; die Bestellung gehört dann dorthin.</param>
 internal sealed record Preisstand(string Frage, DateOnly Stichtag, string? Herkunft, string? KeinPreis, Belegposition? Ware, IReadOnlyList<string> Hinweise, string? Sperre = null, string? Rezyklat = null, string? Angebot = null,
-    bool AngebotOffen = false, bool OhneArtikel = false)
+    bool AngebotOffen = false, bool OhneArtikel = false, string? Mengenhinweis = null)
 {
     public string AlsJson() => Auftragsjson.Schreibe(this);
 

@@ -39,31 +39,39 @@ public sealed record Angebotsposition(Angebotsteilart Art, AngenommenePosition A
 /// <param name="Stand">Status in Klartext, z. B. „versendet“.</param>
 /// <param name="Partner">Partnernummer; null, solange der Kunde nur als Name dasteht.</param>
 /// <param name="Dokument">Abgelegte Bestellung im Modul Dokumente (Leitplanke F2: nur der Verweis).</param>
+/// <param name="Bestellung">Bestellung, deren Angaben und <paramref name="Positionen"/> hier stehen; 1 = die erste, 0 = noch keine.</param>
+/// <param name="Bestellungen">Alle zu dieser Version, die erste zuerst. Je Bestellung gibt es einen Auftrag.</param>
 public sealed record Angebotsauskunft(Guid Id, string Nummer, int Version, bool Angenommen, string Stand, DateOnly Angebotsdatum, DateOnly GueltigBis, string? Partner, string Kunde, string Sprache, string Waehrung,
     string Anschrift, string? Ansprechpartner, string? AnsprechpartnerEMail, string? Zahlungsbedingung, string? Lieferbedingung, string? Steuerfall, bool Telefonisch, string? Bestellnummer, DateOnly? Bestelldatum,
-    string? Besteller, Guid? Dokument, int? Dokumentversion, IReadOnlyList<Angebotsposition> Positionen);
+    string? Besteller, Guid? Dokument, int? Dokumentversion, IReadOnlyList<Angebotsposition> Positionen, int Bestellung, IReadOnlyList<Angebotsbestellung> Bestellungen);
 
-/// <summary>Angenommenes Angebot in einer Liste, ohne Preise.</summary>
-public sealed record Angebotsannahme(string Nummer, int Version, string? Partner, string Kunde, string? Bestellnummer, DateOnly? Bestelldatum);
+/// <param name="Nummer">Zählt je Version des Angebots ab 1.</param>
+public sealed record Angebotsbestellung(int Nummer, string? Bestellnummer, DateOnly Bestelldatum);
+
+/// <summary>Bestellung zu einem Angebot in einer Liste, ohne Preise.</summary>
+/// <param name="Bestellung">Nummer der Bestellung zu diesem Angebot.</param>
+public sealed record Angebotsannahme(string Nummer, int Version, string? Partner, string Kunde, string? Bestellnummer, DateOnly? Bestelldatum, int Bestellung);
 
 /// <summary>Preis, den ein Angebot für diese Menge nennt, oder der Grund, warum es keinen nennt.</summary>
 /// <param name="Index">Angebotener Zeichnungsindex; der Aufrufer vergleicht ihn mit dem bestellten.</param>
 /// <param name="Preis">Je <paramref name="Preiseinheit"/>, nach derselben Staffelregel wie bei der Annahme; null mit <paramref name="KeinPreis"/>.</param>
 /// <param name="AngeboteneMenge">Erreichte Mengenzeile.</param>
 /// <param name="Waehrung">Der Kundenstamm kann inzwischen eine andere nennen; der Aufrufer vergleicht.</param>
-/// <param name="Offen">Beim Kunden und noch ohne Antwort: Die Bestellung gehört dann zuerst an das Angebot.</param>
+/// <param name="Offen">Beim Kunden und noch ohne Antwort, auch als offener Rest: Die Bestellung gehört dann zuerst an das Angebot.</param>
+/// <param name="Mengenhinweis">Nur intern, nie im Beleg: Eine größere angebotene Menge kostet insgesamt weniger.</param>
 public sealed record Angebotspreis(string Nummer, int Version, int Position, DateOnly Angebotsdatum, DateOnly GueltigBis, string? Index, string Einheit, decimal? Preis, int Preiseinheit, decimal? AngeboteneMenge,
-    string Waehrung, string? KeinPreis, string? Hinweis, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, bool Offen);
+    string Waehrung, string? KeinPreis, string? Hinweis, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, bool Offen, string? Mengenhinweis = null);
 
 /// <summary>
 /// Auskunft über Angebote für den Auftrag. Ohne das Recht, Angebote zu sehen, ist jede Antwort leer. Die Angaben enthalten Preise, aber nie Kosten, Zuschläge der Kalkulation oder Preisgrenzen.
 /// </summary>
 public interface IAngebotAuskunft
 {
-    /// <summary>null, wenn es zu dieser Nummer kein ausgegebenes Angebot gibt.</summary>
-    Task<Angebotsauskunft?> LesenAsync(string nummer, CancellationToken ct = default);
+    /// <summary>null, wenn es zu dieser Nummer kein ausgegebenes Angebot oder diese Bestellung nicht gibt.</summary>
+    /// <param name="bestellung">Bestellung, um die es geht; null = die erste.</param>
+    Task<Angebotsauskunft?> LesenAsync(string nummer, int? bestellung = null, CancellationToken ct = default);
 
-    /// <summary>Seit diesem Tag angenommene Angebote, die jüngste Annahme zuerst.</summary>
+    /// <summary>Bestellungen zu Angeboten seit diesem Tag, die jüngste zuerst.</summary>
     Task<IReadOnlyList<Angebotsannahme>> AngenommeneAsync(DateOnly seit, int max, CancellationToken ct = default);
 
     /// <summary>Angebote dieses Kunden über diesen Artikel, das jüngste zuerst, höchstens fünf; auch abgelaufene und solche mit anderem Index. Ob eines gilt, entscheidet der Aufrufer.</summary>
@@ -75,6 +83,7 @@ public interface IAngebotAuskunft
 [Erweiterungspunkt]
 public interface IAngebotsbindung
 {
+    /// <param name="bestellung">Nummer der Bestellung zum Angebot.</param>
     /// <returns>Name des Belegs, z. B. „Auftrag 3000001“; null = keiner.</returns>
-    Task<string?> BelegAsync(string angebot, CancellationToken ct = default);
+    Task<string?> BelegAsync(string angebot, int bestellung, CancellationToken ct = default);
 }

@@ -111,6 +111,11 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             a.Property(x => x.ErstelltVon).HasMaxLength(Angebotsregeln.NameMaxLaenge).IsRequired();
             a.Property(x => x.Version).IsConcurrencyToken();
             a.HatSuchspalte(x => x.Suche, "nummer", "kunde", "partner", "kundenreferenz", "anfrage::text");
+            a.Ignore(x => x.Bestellungen);
+            a.Ignore(x => x.Bestellt);
+            // Ohne die Folgebestellungen wäre jede Auskunft zur Bestellung falsch; es sind höchstens eine Handvoll.
+            a.HasMany(x => x.Folgebestellungen).WithOne().HasForeignKey(b => b.AngebotId).OnDelete(DeleteBehavior.Cascade);
+            a.Navigation(x => x.Folgebestellungen).AutoInclude();
             a.HasMany(x => x.Positionen).WithOne().HasForeignKey(p => p.AngebotId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Mengenzeilen).WithOne().HasForeignKey(m => m.AngebotId).OnDelete(DeleteBehavior.Cascade);
         });
@@ -156,6 +161,20 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             p.Property(x => x.Absagegrund).HasMaxLength(20);
             p.Property(x => x.Absagetext).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
             p.Property(x => x.Preisgrund).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            p.HatSuchspalte(x => x.Suche, "artikel", "zeichnungsnummer", "bezeichnung", "bezeichnung_en", "kunden_sachnummer", Suchspalte.OhneTrennzeichen("zeichnungsnummer"), Suchspalte.OhneTrennzeichen("kunden_sachnummer"));
+        });
+
+        modelBuilder.Entity<BestellungEintrag>(b =>
+        {
+            b.ToTable("bestellung");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.AngebotId, x.Nummer }).IsUnique();
+            b.Property(x => x.Bestellart).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.Bestellnummer).HasMaxLength(Angebotsregeln.ReferenzMaxLaenge);
+            b.Property(x => x.Besteller).HasMaxLength(Angebotsregeln.NameMaxLaenge);
+            b.Property(x => x.Entscheidung).HasMaxLength(Angebotsregeln.GrundMaxLaenge);
+            b.Property(x => x.Von).HasMaxLength(Angebotsregeln.NameMaxLaenge).IsRequired();
         });
 
         modelBuilder.Entity<MengenzeileEintrag>(m =>

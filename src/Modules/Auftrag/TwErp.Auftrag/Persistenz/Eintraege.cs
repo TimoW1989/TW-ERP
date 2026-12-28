@@ -52,6 +52,10 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public Guid? AngebotId { get; set; }
 
+    /// <summary>Welche Bestellung zum Angebot; bestellt der Kunde den Rest später, ist es die zweite und ein eigener Auftrag.</summary>
+    [NichtProtokolliert]
+    public int Angebotsbestellung { get; set; } = 1;
+
     public Bestellart Bestellart { get; set; }
 
     [AuchBeimAnlegen]
@@ -192,6 +196,11 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";
+
+    /// <summary>Eigene Suchspalte, weil den Besteller nicht jeder sehen darf.</summary>
+    [NichtProtokolliert]
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string Bestellersuche { get; private set; } = "";
 
     public DateTimeOffset ErstelltAm { get; set; }
 
@@ -345,6 +354,10 @@ internal sealed class PositionEintrag : IMandantEigen
     public string? Haltgrund { get; set; }
 
     public string? Stornogrund { get; set; }
+
+    /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
+    [NichtProtokolliert]
+    public string Suche { get; private set; } = "";
 
     public void Rechnen() => Wert = Preis is { } p ? Kernel.Mengen.Geldrundung.Positionswert(p, Menge, Preiseinheit) : null;
 }

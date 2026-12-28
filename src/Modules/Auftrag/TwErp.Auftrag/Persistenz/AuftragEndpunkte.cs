@@ -57,12 +57,20 @@ internal static class AuftragEndpunkte
         await dienst.LadeAsync(nummer, true, ct) is { } a ? Results.Ok(await pruefung.AusgabeAsync(a, ct)) : Antworten.NichtGefunden(Was, nummer);
 
     /// <summary>Lässt sich aus diesem Angebot ein Auftrag anlegen, oder gibt es ihn schon?</summary>
-    private static async Task<IResult> Angebot(string nummer, AuftragDbContext db, IServiceProvider dienste, CancellationToken ct) =>
-        dienste.GetService<IAngebotAuskunft>() is { } angebote && await angebote.LesenAsync(nummer, ct) is { } q
-            ? Results.Ok(new Angebotsstandort(q.Nummer, q.Version, q.Id, q.Angenommen, q.Stand, q.Kunde, await AuftragZuAsync(db, q.Nummer, ct))) : Antworten.NichtGefunden("Angebot", nummer);
+    private static async Task<IResult> Angebot(string nummer, AuftragDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        if (dienste.GetService<IAngebotAuskunft>() is not { } angebote || await angebote.LesenAsync(nummer, null, ct) is not { } q)
+        {
+            return Antworten.NichtGefunden("Angebot", nummer);
+        }
+        var auftraege = await AuftraegeZuAsync(db, q.Nummer, ct);
+        List<Bestellstandort> bestellungen = [.. q.Bestellungen.Select(b => new Bestellstandort(b.Nummer, b.Bestellnummer, b.Bestelldatum, auftraege.GetValueOrDefault(b.Nummer)))];
+        return Results.Ok(new Angebotsstandort(q.Nummer, q.Version, q.Id, q.Angenommen, q.Stand, q.Kunde, bestellungen is [.., var letzte] && bestellungen.TrueForAll(b => b.Auftrag is not null) ? letzte.Auftrag : null, bestellungen));
+    }
 
-    private static Task<string?> AuftragZuAsync(AuftragDbContext db, string angebot, CancellationToken ct) =>
-        db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot && a.Status != Auftragsstatus.Storniert).Select(a => a.Nummer).FirstOrDefaultAsync(ct);
+    /// <summary>Aufträge zum Angebot je Bestellung.</summary>
+    private static Task<Dictionary<int, string>> AuftraegeZuAsync(AuftragDbContext db, string angebot, CancellationToken ct) =>
+        db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot && a.Status != Auftragsstatus.Storniert).ToDictionaryAsync(a => a.Angebotsbestellung, a => a.Nummer, ct);
 
     /// <summary>Aufträge des Kunden mit derselben Bestellnummer; Leer- und Trennzeichen zählen nicht.</summary>
     private static async Task<IResult> Bestellnummer(string partner, string nummer, string? auftrag, Auftragsdienst dienst, CancellationToken ct) =>
@@ -81,13 +89,19 @@ internal static class AuftragEndpunkte
         Angebotsauskunft? q = null;
         if (Auftragsregeln.Leer(e.Angebot) is { } nummer)
         {
-            if (dienste.GetService<IAngebotAuskunft>() is not { } angebote || (q = await angebote.LesenAsync(nummer, ct)) is null)
+            if (dienste.GetService<IAngebotAuskunft>() is not { } angebote || (q = await angebote.LesenAsync(nummer, e.Angebotsbestellung, ct)) is null)
             {
-                return (null, null, Antworten.Ungueltig(Was, "angebot", $"Das Angebot {nummer} gibt es nicht, oder Sie dürfen es nicht sehen."));
+                return (null, null, Antworten.Ungueltig(Was, "angebot", $"Das Angebot {nummer} {(e.Angebotsbestellung is { } nr ? $"oder seine {nr}. Bestellung " : "")}gibt es nicht, oder Sie dürfen es nicht sehen."));
             }
-            if (await AuftragZuAsync(db, q.Nummer, ct) is { } vorhanden)
+            var auftraege = await AuftraegeZuAsync(db, q.Nummer, ct);
+            var ohne = e.Angebotsbestellung ?? q.Bestellungen.FirstOrDefault(b => !auftraege.ContainsKey(b.Nummer))?.Nummer ?? q.Bestellungen.Count;
+            if (auftraege.GetValueOrDefault(ohne) is { } vorhanden)
             {
                 return (null, null, SchonDa(q.Nummer, vorhanden));
+            }
+            if (ohne > 0 && ohne != q.Bestellung && (q = await angebote.LesenAsync(nummer, ohne, ct)) is null)
+            {
+                return (null, null, Antworten.Konflikt(Was, null));
             }
             if (!q.Angenommen)
             {
@@ -139,7 +153,7 @@ internal static class AuftragEndpunkte
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         // Zwei Klicks oder zwei Bearbeiter: Der zweite wartet und sieht den ersten.
         await SperreAsync(db, "neu", a!.Partner, ct);
-        if (a.Angebot is { } angebot && await AuftragZuAsync(db, angebot, ct) is { } vorhanden)
+        if (a.Angebot is { } angebot && (await AuftraegeZuAsync(db, angebot, ct)).GetValueOrDefault(a.Angebotsbestellung) is { } vorhanden)
         {
             return SchonDa(angebot, vorhanden);
         }
