@@ -28,7 +28,7 @@ public static class Preisrechnung
     /// <summary>
     /// Preis je Preiseinheit, mit dem die Position den Mindestpreis der Preisliste erreicht, auf Cent aufgerundet: 50 € bei 7 Stk → 7,15 €. So bleibt die Zeile nachrechenbar.
     /// </summary>
-    public static decimal FuerMindestpreis(decimal mindestpreis, decimal menge, int preiseinheit) => Math.Ceiling(mindestpreis * preiseinheit / menge * 100m) / 100m;
+    public static decimal FuerMindestpreis(decimal mindestpreis, decimal menge, int preiseinheit) => Geldrundung.FuerMindestpreis(mindestpreis, menge, preiseinheit);
 
     /// <summary>
     /// Eine Preiseinheit für alle Mengen einer Position, damit sich ihre Preise vergleichen lassen: die kleinste, bei der die Rundung in jeder Zeile unter

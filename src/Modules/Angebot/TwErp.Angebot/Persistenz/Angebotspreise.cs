@@ -92,15 +92,25 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
         foreach (var b in bestellt)
         {
             var p = a.Positionen.First(x => x.Id == b.Id);
-            if (p.Art != Angebotspositionsart.Einmalkosten && a.Zeilen(p).Where(z => z.Preis is not null).OrderBy(z => z.Menge).ToList() is { Count: > 0 } zeilen)
+            if (p.Art != Angebotspositionsart.Einmalkosten && Bestellware(a, p, b.Menge, b.Wert) is { } w)
             {
-                var z = zeilen.LastOrDefault(x => x.Menge <= b.Menge) ?? zeilen[0];
-                var angeboten = Belegposition(p, z);
-                var teil = b.Menge / z.Menge;
-                ware.Add(angeboten with { Positionswert = b.Wert, GewichtKg = angeboten.GewichtKg * teil, Zuschnitte = angeboten.Zuschnitte * teil, Groessere = [] });
+                ware.Add(w);
             }
         }
         return ware.Count == 0 || Auskunft is not { } auskunft ? null : await auskunft.BelegregelnAsync(new(a.Angebotsdatum, ware, a.Partner, a.Waehrung), ct);
+    }
+
+    /// <summary>Angebotene Ware, umgerechnet auf die bestellte Menge; null ohne Preis.</summary>
+    internal static Belegposition? Bestellware(AngebotEintrag a, PositionEintrag p, decimal menge, decimal wert)
+    {
+        if (a.Zeilen(p).Where(z => z.Preis is not null).OrderBy(z => z.Menge).ToList() is not { Count: > 0 } zeilen)
+        {
+            return null;
+        }
+        var z = zeilen.LastOrDefault(x => x.Menge <= menge) ?? zeilen[0];
+        var angeboten = Belegposition(p, z);
+        var teil = menge / z.Menge;
+        return angeboten with { Positionswert = wert, GewichtKg = angeboten.GewichtKg * teil, Zuschnitte = angeboten.Zuschnitte * teil, Groessere = [] };
     }
 
     /// <summary>Bei abweichender Dickentoleranz die infrage kommenden Platten mit ihrem Preis; null = nichts zu entscheiden.</summary>

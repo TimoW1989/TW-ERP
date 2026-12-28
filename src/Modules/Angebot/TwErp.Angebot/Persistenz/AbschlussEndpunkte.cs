@@ -157,7 +157,7 @@ internal static class AbschlussEndpunkte
     }
 
     /// <summary>Irrtum bei Annahme oder Absage: wieder offen, mit Grund im Protokoll.</summary>
-    private static async Task<IResult> Oeffnen(Guid id, Versionseingabe e, AngebotDbContext db, Angebotsdienst dienst, Abschlussdienst abschluss, CancellationToken ct)
+    private static async Task<IResult> Oeffnen(Guid id, Versionseingabe e, AngebotDbContext db, Angebotsdienst dienst, Abschlussdienst abschluss, IServiceProvider dienste, CancellationToken ct)
     {
         if (await AngebotEndpunkte.LadeAsync(db, id, ct) is not { } a)
         {
@@ -170,6 +170,13 @@ internal static class AbschlussEndpunkte
         if (a.Version != e.Version)
         {
             return Antworten.Konflikt(Was, a.Version);
+        }
+        foreach (var bindung in dienste.GetServices<IAngebotsbindung>())
+        {
+            if (await bindung.BelegAsync(a.Nummer, ct) is { } beleg)
+            {
+                return Antworten.InVerwendung(Was, $"Aus der Bestellung ist schon {beleg} entstanden.", "lässt sich nicht wieder öffnen");
+            }
         }
         var grund = Angebotsregeln.Leer(e.Grund);
         if (grund is null || grund.Length > Angebotsregeln.GrundMaxLaenge)

@@ -362,7 +362,7 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
         return fehler;
     }
 
-    private static List<AngenommenePosition> Angenommen(AngebotEintrag a) =>
+    internal static List<AngenommenePosition> Angenommen(AngebotEintrag a) =>
         [.. a.Geordnet.Where(p => p.Antwort == Positionsantwort.Bestellt).Select(p => (P: p, Z: a.Zeilen(p).First(z => z.Menge == p.BestellteStufe || z.LiesTeilmenge()?.Menge == p.BestellteStufe)))
             .Select(x => (x.P, x.Z, Preis: x.Z.Bestellpreis(x.P.BestellteStufe)))
             .Select(x => new AngenommenePosition(x.P.Nummer, x.P.Bezeichnung, x.P.Artikel, x.P.ArtikelIndex, x.P.BestellteMenge!.Value, x.Z.Einheit, x.Preis!.Value, x.Z.Preiseinheit,

@@ -1,0 +1,50 @@
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using TwErp.Material.Contracts;
+using TwErp.Preise.Contracts;
+
+namespace TwErp.Auftrag.Persistenz;
+
+/// <summary>Gespeicherte Abbilder in <c>jsonb</c>.</summary>
+internal static class Auftragsjson
+{
+    private static readonly JsonSerializerOptions Format = new(JsonSerializerDefaults.Web) { Converters = { new JsonStringEnumConverter() } };
+
+    public static string Schreibe<T>(T wert) => JsonSerializer.Serialize(wert, Format);
+
+    public static T? Lies<T>(string? json) where T : class => json is null ? null : JsonSerializer.Deserialize<T>(json, Format);
+}
+
+/// <summary>Zuschnitt nach Maß; bei einer ganzen Platte nur die Dickentoleranz. Die Werte heißen wie in der Preisanfrage.</summary>
+internal sealed record Zuschnittdaten(string? Werkstoff = null, string? Sorte = null, string? Farbe = null, string? Rezyklat = null, string? Oberflaeche = null, decimal? LaengeMm = null, decimal? BreiteMm = null,
+    decimal? StaerkeMm = null, decimal? AusgangsdickeMm = null, decimal? DickentoleranzMm = null, decimal? DickentoleranzMinusMm = null, decimal? MasstoleranzMm = null, string? Kante = null)
+{
+    public Dickentoleranz? Toleranz() => Dickentoleranz.Aus(DickentoleranzMm, DickentoleranzMinusMm);
+
+    public Zuschnittanfrage Anfrage() => new(LaengeMm ?? 0m, BreiteMm ?? 0m, StaerkeMm, AusgangsdickeMm, 1, Werkstoff, Sorte, Farbe, Oberflaeche, DickentoleranzMm, Kante, DickentoleranzMinusMm, Rezyklat);
+}
+
+/// <summary>Woher der Preis kommt, als Stand von damals (B7). Bleibt stehen, bis sich die Frage ändert.</summary>
+/// <param name="Frage">Alles, wonach sich der Preis richtet; ändert es sich, wird neu gefragt.</param>
+/// <param name="Herkunft">Klartext; nur intern.</param>
+/// <param name="Ware">Gewicht, Material und Zuschnitte für die Belegregeln.</param>
+/// <param name="Hinweise">Nennen Preise; nur mit dem Recht, sie zu sehen.</param>
+/// <param name="Sperre">So lässt sich die Ware nicht liefern, z. B. ein Zuschnitt größer als die Platte.</param>
+/// <param name="Rezyklat">Warnung zur Rezyklatvorgabe des Kunden.</param>
+/// <param name="Angebot">Angebot, dessen Preis gilt oder das dazu passt, „2000123/2“.</param>
+/// <param name="AngebotOffen">Es wartet noch auf eine Antwort; die Bestellung gehört dann dorthin.</param>
+internal sealed record Preisstand(string Frage, DateOnly Stichtag, string? Herkunft, string? KeinPreis, Belegposition? Ware, IReadOnlyList<string> Hinweise, string? Sperre = null, string? Rezyklat = null, string? Angebot = null,
+    bool AngebotOffen = false)
+{
+    public string AlsJson() => Auftragsjson.Schreibe(this);
+
+    public static Preisstand? Aus(string? json) => Auftragsjson.Lies<Preisstand>(json);
+}
+
+/// <summary>Angaben im Beleg, wie sie bestätigt wurden. Lieferschein und Rechnung übernehmen sie, statt den Artikel noch einmal zu fragen.</summary>
+internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOnlyList<Artikelangabe> Angaben, string? Katalogstand, string? Titel)
+{
+    public string AlsJson() => Auftragsjson.Schreibe(this);
+
+    public static GespeicherteAngaben? Aus(string? json) => Auftragsjson.Lies<GespeicherteAngaben>(json);
+}

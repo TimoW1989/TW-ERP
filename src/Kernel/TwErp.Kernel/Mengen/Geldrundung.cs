@@ -40,4 +40,13 @@ public static class Geldrundung
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(preismenge);
         return Cent(Rechnen.Bruch(gerundeterPreis, [menge], [preismenge]));
     }
+
+    /// <summary>
+    /// Preis je Preismenge, mit dem die Position einen Mindestpreis erreicht, auf Cent aufgerundet: 50 € bei 7 Stk → 7,15 €. So bleibt die Zeile nachrechenbar.
+    /// </summary>
+    public static decimal FuerMindestpreis(decimal mindestpreis, decimal menge, decimal preismenge)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(menge);
+        return Math.Ceiling(mindestpreis * preismenge / menge * 100m) / 100m;
+    }
 }

@@ -154,7 +154,7 @@ internal sealed class DmsDbContext(DbContextOptions<DmsDbContext> options, Daten
             d.Property(x => x.Modul).HasMaxLength(40).IsRequired();
             d.Property(x => x.Objektart).HasMaxLength(40).IsRequired();
             d.Property(x => x.Schluessel).HasMaxLength(100).IsRequired();
-            d.Property(x => x.Art).HasConversion<string>().HasMaxLength(12);
+            d.Property(x => x.Art).HasConversion<string>().HasMaxLength(24);
             d.Property(x => x.Dateiname).HasMaxLength(Dateiname.MaxLaenge).IsRequired();
             d.Property(x => x.Namensschluessel).HasMaxLength(2 * Dateiname.MaxLaenge).IsRequired();
             d.Property(x => x.EntferntVon).HasMaxLength(100);

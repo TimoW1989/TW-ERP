@@ -56,6 +56,7 @@ public sealed class AngebotModule : IModule
         services.AddScoped<Freigabedienst>();
         services.AddScoped<Abschlussdienst>();
         services.AddScoped<IAngebotAnnahme>(sp => sp.GetRequiredService<Abschlussdienst>());
+        services.AddScoped<IAngebotAuskunft, Angebotsauskunftsdienst>();
         services.AddScoped<IAufgabenquelle, Freigabeaufgabe>();
         services.AddScoped<IAufgabenquelle, Freigabeerteilung>();
         services.AddScoped<IAufgabenquelle, Freigaberueckmeldung>();

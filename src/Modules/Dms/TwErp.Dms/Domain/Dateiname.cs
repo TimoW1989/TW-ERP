@@ -61,7 +61,7 @@ internal static class Dateiname
             ".step" or ".stp" => Dokumentart.Step,
             ".eml" or ".msg" => Dokumentart.EMail,
             ".dxf" or ".dwg" => Dokumentart.Zeichnung,
-            ".pdf" or ".tif" or ".tiff" => Zeugniswoerter.Any(name.Contains) ? Dokumentart.Zeugnis : Belegwoerter.Any(name.Contains) ? Dokumentart.Sonstiges : Dokumentart.Zeichnung,
+            ".pdf" or ".tif" or ".tiff" => Zeugniswoerter.Any(name.Contains) ? Dokumentart.Zeugnis : name.Contains("bestellung", StringComparison.Ordinal) ? Dokumentart.Bestellung : Belegwoerter.Any(name.Contains) ? Dokumentart.Sonstiges : Dokumentart.Zeichnung,
             ".png" or ".jpg" or ".jpeg" when Zeugniswoerter.Any(name.Contains) => Dokumentart.Zeugnis,
             _ => Dokumentart.Sonstiges,
         };

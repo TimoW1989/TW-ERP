@@ -1,0 +1,253 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Design;
+using TwErp.Auftrag.Domain;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Tenancy;
+
+namespace TwErp.Auftrag.Persistenz;
+
+/// <summary>Aufträge im Schema <c>auftrag</c>, je Mandant gefiltert.</summary>
+internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
+    : ModulDbContext(options, datenbank, mandant, AuftragModule.Kennung)
+{
+    /// <summary>Teilindex: höchstens ein nicht stornierter Auftrag je Angebot.</summary>
+    public const string EinAuftragJeAngebot = "ix_auftrag_angebot";
+
+    public DbSet<AuftragEintrag> Auftraege => Set<AuftragEintrag>();
+
+    public DbSet<PositionEintrag> Positionen => Set<PositionEintrag>();
+
+    public DbSet<EinteilungEintrag> Einteilungen => Set<EinteilungEintrag>();
+
+    public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
+
+    protected override void KonfiguriereModell(ModelBuilder modelBuilder)
+    {
+        modelBuilder.Entity<AuftragEintrag>(a =>
+        {
+            a.ToTable("auftrag");
+            a.HasKey(x => x.Id);
+            a.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
+            a.HasIndex(x => new { x.MandantNummer, x.Partner, x.Bestellschluessel });
+            a.HasIndex(x => new { x.MandantNummer, x.BetreuerId }).HasFilter("status NOT IN ('Abgeschlossen', 'Storniert')").HasDatabaseName("ix_auftrag_offen");
+            // Zwei gleichzeitige „Auftrag anlegen“ ergeben nicht zwei Aufträge.
+            a.HasIndex(x => new { x.MandantNummer, x.Angebot }).IsUnique().HasFilter("angebot IS NOT NULL AND status <> 'Storniert'").HasDatabaseName(EinAuftragJeAngebot);
+            a.HasIndex(x => new { x.MandantNummer, x.Rahmen }).HasFilter("rahmen IS NOT NULL");
+            a.Ignore(x => x.Englisch);
+            a.Ignore(x => x.Geordnet);
+            a.Ignore(x => x.Zuschlagsliste);
+            a.Ignore(x => x.Preisfaelle);
+            a.Ignore(x => x.Freigabegruende);
+            a.Ignore(x => x.Freigegeben);
+            a.Property(x => x.Nummer).HasMaxLength(Auftragsregeln.NummerMaxLaenge).IsRequired();
+            a.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.Rahmen).HasMaxLength(Auftragsregeln.NummerMaxLaenge);
+            a.Property(x => x.Partner).HasMaxLength(Auftragsregeln.NummerMaxLaenge).IsRequired();
+            a.Property(x => x.Kunde).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+            a.Property(x => x.Angebot).HasMaxLength(Auftragsregeln.NummerMaxLaenge);
+            a.Property(x => x.Bestellart).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.Bestellnummer).HasMaxLength(Auftragsregeln.ReferenzMaxLaenge);
+            a.Property(x => x.Bestellschluessel).HasMaxLength(Auftragsregeln.ReferenzMaxLaenge);
+            a.Property(x => x.Doppelgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            a.Property(x => x.Besteller).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            a.Property(x => x.Betreuer).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            a.Property(x => x.BetreuerTelefon).HasMaxLength(Auftragsregeln.TelefonMaxLaenge);
+            a.Property(x => x.BetreuerEMail).HasMaxLength(256);
+            a.Property(x => x.Sprache).HasMaxLength(2).IsRequired();
+            a.Property(x => x.Waehrung).HasMaxLength(3).IsRequired();
+            a.Property(x => x.Rechnungsanschrift).HasMaxLength(Auftragsregeln.AnschriftMaxLaenge).IsRequired();
+            a.Property(x => x.Lieferanschrift).HasMaxLength(Auftragsregeln.AnschriftMaxLaenge);
+            a.Property(x => x.Ansprechpartner).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            a.Property(x => x.AnsprechpartnerEMail).HasMaxLength(Auftragsregeln.EmpfaengerMaxLaenge);
+            a.Property(x => x.Zahlungsbedingung).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
+            a.Property(x => x.Zahlungsvorgabe).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
+            a.Property(x => x.Lieferbedingung).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
+            a.Property(x => x.Steuerfall).HasMaxLength(20);
+            a.Property(x => x.Kopftext).HasMaxLength(Auftragsregeln.BelegtextMaxLaenge);
+            a.Property(x => x.Fusstext).HasMaxLength(Auftragsregeln.BelegtextMaxLaenge);
+            a.Property(x => x.Haltgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            a.Property(x => x.Steuersatz).HasPrecision(5, 2);
+            a.Property(x => x.Warenwert).HasPrecision(18, 2);
+            a.Property(x => x.Netto).HasPrecision(18, 2);
+            a.Property(x => x.Steuer).HasPrecision(18, 2);
+            a.Property(x => x.Endbetrag).HasPrecision(18, 2);
+            a.Property(x => x.Zuschlaege).HasColumnType("jsonb");
+            a.Property(x => x.FreigabeVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            a.Property(x => x.Freigabestand).HasMaxLength(64);
+            a.Property(x => x.ErstelltVon).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+            a.Property(x => x.Version).IsConcurrencyToken();
+            a.HatSuchspalte(x => x.Suche, "nummer", "kunde", "partner", "bestellnummer", "angebot");
+            a.HasMany(x => x.Positionen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Einteilungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Bestaetigungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Terminhistorie).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<PositionEintrag>(p =>
+        {
+            p.ToTable("position");
+            p.HasKey(x => x.Id);
+            p.Property(x => x.Id).ValueGeneratedNever();
+            p.HasIndex(x => new { x.AuftragId, x.Nummer }).IsUnique();
+            p.HasIndex(x => new { x.MandantNummer, x.Artikel, x.ArtikelIndex }).HasFilter("artikel IS NOT NULL");
+            p.HasIndex(x => new { x.MandantNummer, x.Status }).HasFilter("status NOT IN ('Berechnet', 'Storniert')");
+            p.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.Artikel).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.ArtikelIndex).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.Zeichnungsnummer).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.KundenSachnummer).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.Bestellposition).HasMaxLength(Auftragsregeln.BestellpositionMaxLaenge);
+            p.Property(x => x.Bezeichnung).HasMaxLength(Auftragsregeln.BezeichnungMaxLaenge).IsRequired();
+            p.Property(x => x.BezeichnungEn).HasMaxLength(Auftragsregeln.BezeichnungMaxLaenge);
+            p.Property(x => x.Text).HasMaxLength(Auftragsregeln.PositionstextMaxLaenge);
+            p.Property(x => x.Menge).HasPrecision(18, 6);
+            p.Property(x => x.Einheit).HasMaxLength(8).IsRequired();
+            p.Property(x => x.Preis).HasPrecision(18, 2);
+            p.Property(x => x.Wert).HasPrecision(18, 2);
+            p.Property(x => x.Fundpreis).HasPrecision(18, 2);
+            p.Property(x => x.Preisquelle).HasConversion<string>().HasMaxLength(20);
+            p.Property(x => x.Preisgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            p.Property(x => x.Preisstand).HasColumnType("jsonb");
+            p.Property(x => x.Zuschnitt).HasColumnType("jsonb");
+            p.Property(x => x.Werkstoff).HasMaxLength(Auftragsregeln.AngabeMaxLaenge);
+            p.Property(x => x.Oberflaeche).HasMaxLength(Auftragsregeln.AngabeMaxLaenge);
+            p.Property(x => x.GewichtKg).HasPrecision(14, 6);
+            p.Property(x => x.Zeugnis).HasMaxLength(Auftragsregeln.AngabeMaxLaenge);
+            p.Property(x => x.Angaben).HasColumnType("jsonb");
+            p.Property(x => x.Haltgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            p.Property(x => x.Stornogrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+        });
+
+        modelBuilder.Entity<EinteilungEintrag>(e =>
+        {
+            e.ToTable("einteilung");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasIndex(x => new { x.PositionId, x.Nummer }).IsUnique();
+            e.HasIndex(x => new { x.MandantNummer, x.BestaetigterTermin }).HasFilter("NOT erledigt");
+            e.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
+            e.Ignore(x => x.Kurztext);
+            e.Property(x => x.Menge).HasPrecision(18, 6);
+            e.Property(x => x.Geliefert).HasPrecision(18, 6);
+            e.Property(x => x.Berechnet).HasPrecision(18, 6);
+            e.Property(x => x.ZugesagtVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<TerminhistorieEintrag>(t =>
+        {
+            t.ToTable("terminhistorie");
+            t.HasKey(x => x.Id);
+            t.Property(x => x.Id).ValueGeneratedNever();
+            t.HasIndex(x => x.EinteilungId);
+            t.HasOne<EinteilungEintrag>().WithMany().HasForeignKey(x => x.EinteilungId).OnDelete(DeleteBehavior.Cascade);
+            t.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            t.Property(x => x.Grund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            t.Property(x => x.Quelle).HasMaxLength(20).IsRequired();
+            t.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+        });
+
+        modelBuilder.Entity<BestaetigungEintrag>(b =>
+        {
+            b.ToTable("bestaetigung");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.AuftragId, x.Nummer }).IsUnique();
+            b.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.Abbild).HasColumnType("jsonb");
+            b.Property(x => x.Abweichungen).HasColumnType("jsonb");
+            b.Property(x => x.Aenderungen).HasColumnType("jsonb");
+            b.Property(x => x.Pruefsumme).HasMaxLength(64);
+            b.Property(x => x.AusgegebenVon).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+            b.Property(x => x.FreigabeVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            b.Property(x => x.Versandweg).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.Versandempfaenger).HasMaxLength(Auftragsregeln.EmpfaengerMaxLaenge);
+            b.Property(x => x.VersendetVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+        });
+
+        modelBuilder.Entity<AbweichungEintrag>(b =>
+        {
+            b.ToTable("abweichung");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => x.AuftragId);
+            b.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            b.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
+            b.Property(x => x.Merkmal).HasMaxLength(30).IsRequired();
+            b.Property(x => x.LautBestellung).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
+            b.Property(x => x.UnserWert).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
+            b.Property(x => x.Entscheidung).HasMaxLength(20).IsRequired();
+            b.Property(x => x.Grund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            b.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+        });
+
+        modelBuilder.Entity<KlaerungspunktEintrag>(k =>
+        {
+            k.ToTable("klaerungspunkt");
+            k.HasKey(x => x.Id);
+            k.HasIndex(x => x.AuftragId);
+            k.HasIndex(x => new { x.PositionId, x.Art }).IsUnique();
+            k.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            k.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
+            k.Property(x => x.Art).HasMaxLength(30).IsRequired();
+            k.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            k.Property(x => x.Wert).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
+            k.Property(x => x.Vermerk).HasMaxLength(Auftragsregeln.PositionstextMaxLaenge);
+            k.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+            k.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<AenderungsantragEintrag>(k =>
+        {
+            k.ToTable("aenderungsantrag");
+            k.HasKey(x => x.Id);
+            k.HasIndex(x => new { x.AuftragId, x.Nummer }).IsUnique();
+            k.HasIndex(x => x.AuftragId).IsUnique().HasFilter("status = 'Offen'").HasDatabaseName("ix_aenderungsantrag_offen");
+            k.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            k.Property(x => x.Ausloeser).HasMaxLength(20).IsRequired();
+            k.Property(x => x.Grund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            k.Property(x => x.Werte).HasColumnType("jsonb");
+            k.Property(x => x.Fertigungsstand).HasMaxLength(Auftragsregeln.PositionstextMaxLaenge);
+            k.Property(x => x.Status).HasMaxLength(20).IsRequired();
+            k.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+            k.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<LiefermeldungEintrag>(l =>
+        {
+            l.ToTable("liefermeldung");
+            l.HasKey(x => x.Id);
+            l.HasIndex(x => x.AuftragId);
+            l.HasIndex(x => x.EinteilungId);
+            l.HasIndex(x => new { x.Quelle, x.Beleg, x.EinteilungId }).IsUnique();
+            l.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            l.HasOne<EinteilungEintrag>().WithMany().HasForeignKey(x => x.EinteilungId).OnDelete(DeleteBehavior.Cascade);
+            l.Property(x => x.Menge).HasPrecision(18, 6);
+            l.Property(x => x.Quelle).HasMaxLength(20).IsRequired();
+            l.Property(x => x.Beleg).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge).IsRequired();
+            l.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+        });
+
+        modelBuilder.Entity<EinstellungEintrag>(e =>
+        {
+            e.ToTable("einstellung");
+            e.HasKey(x => x.Id);
+            e.HasIndex(x => x.MandantNummer).IsUnique();
+            e.Property(x => x.Steuersatz).HasPrecision(5, 2);
+            e.Property(x => x.Version).IsConcurrencyToken();
+        });
+    }
+}
+
+/// <summary>Für <c>dotnet ef</c>: Modell ohne Datenbankverbindung.</summary>
+internal sealed class AuftragDesignTimeFactory : IDesignTimeDbContextFactory<AuftragDbContext>
+{
+    public AuftragDbContext CreateDbContext(string[] args) => new(
+        new DbContextOptionsBuilder<AuftragDbContext>().UseNpgsql(DesignZeit.Verbindung).Options,
+        new DatenbankOptionen(DesignZeit.Verbindung),
+        new MandantKontext());
+}

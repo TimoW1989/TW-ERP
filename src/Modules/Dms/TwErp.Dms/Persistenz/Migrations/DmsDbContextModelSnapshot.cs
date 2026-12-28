@@ -93,8 +93,8 @@ namespace TwErp.Dms.Persistenz.Migrations
 
                     b.Property<string>("Art")
                         .IsRequired()
-                        .HasMaxLength(12)
-                        .HasColumnType("character varying(12)")
+                        .HasMaxLength(24)
+                        .HasColumnType("character varying(24)")
                         .HasColumnName("art");
 
                     b.Property<string>("Dateiname")

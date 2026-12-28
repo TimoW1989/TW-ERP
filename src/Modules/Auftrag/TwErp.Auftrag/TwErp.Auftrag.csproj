@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!-- Fachmodul Auftrag (Kundenauftrag mit Preisen, Terminen und Auftragsbestätigung). Darf nur den Kern und Contracts referenzieren. -->
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\Kernel\TwErp.Kernel\TwErp.Kernel.csproj" />
+    <ProjectReference Include="..\..\..\Kernel\TwErp.Kernel.Data\TwErp.Kernel.Data.csproj" />
+    <!-- Eigener Vertrag: Ereignisse. -->
+    <ProjectReference Include="..\TwErp.Auftrag.Contracts\TwErp.Auftrag.Contracts.csproj" />
+    <!-- Angenommene Angebote und ihre Preise. -->
+    <ProjectReference Include="..\..\Angebot\TwErp.Angebot.Contracts\TwErp.Angebot.Contracts.csproj" />
+    <!-- Anschriften, Ansprechpartner, Bedingungen und Sperren des Kunden. -->
+    <ProjectReference Include="..\..\Partner\TwErp.Partner.Contracts\TwErp.Partner.Contracts.csproj" />
+    <!-- Artikel, Index und Angaben im Beleg; Löschschutz. -->
+    <ProjectReference Include="..\..\Material\TwErp.Material.Contracts\TwErp.Material.Contracts.csproj" />
+    <!-- Preise, Zuschläge und Mindestauftragswert. -->
+    <ProjectReference Include="..\..\Preise\TwErp.Preise.Contracts\TwErp.Preise.Contracts.csproj" />
+    <!-- PDF erzeugen, Textbausteine; Ablage der Auftragsbestätigung und der Bestellung. -->
+    <ProjectReference Include="..\..\Druck\TwErp.Druck.Contracts\TwErp.Druck.Contracts.csproj" />
+    <ProjectReference Include="..\..\Dms\TwErp.Dms.Contracts\TwErp.Dms.Contracts.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Design">
+      <PrivateAssets>all</PrivateAssets>
+      <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
+    </PackageReference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <InternalsVisibleTo Include="TwErp.Auftrag.Tests" />
+  </ItemGroup>
+
+</Project>

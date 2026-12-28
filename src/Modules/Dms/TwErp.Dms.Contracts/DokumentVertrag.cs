@@ -4,8 +4,8 @@ using TwErp.Kernel.Objekte;
 namespace TwErp.Dms.Contracts;
 
 /// <summary>
-/// Art eines Dokuments. Zeichnung und STEP beschreiben das Teil und sind an einem freigegebenen Objekt festgeschrieben. Ein Angebot ist ein
-/// ausgegebener Beleg: Ihn legt nur ein Modul ab (<see cref="IDokumentablage"/>), nie ein Benutzer, und danach ändert, ersetzt oder entfernt ihn niemand.
+/// Art eines Dokuments. Zeichnung und STEP beschreiben das Teil und sind an einem freigegebenen Objekt festgeschrieben. Angebot und Auftragsbestätigung sind
+/// ausgegebene Belege: Sie legt nur ein Modul ab (<see cref="IDokumentablage"/>), nie ein Benutzer, und danach ändert, ersetzt oder entfernt ihn niemand.
 /// </summary>
 public enum Dokumentart
 {
@@ -15,6 +15,10 @@ public enum Dokumentart
     EMail,
     Sonstiges,
     Angebot,
+
+    /// <summary>Bestellung des Kunden.</summary>
+    Bestellung,
+    Auftragsbestaetigung,
 }
 
 /// <summary>Verweis auf eine bestimmte Version; nur das speichern andere Module (Leitplanke F2: keine Dateikopien).</summary>

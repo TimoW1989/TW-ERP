@@ -1,0 +1,101 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Auftrag.Contracts;
+using TwErp.Auftrag.Domain;
+using TwErp.Auftrag.Persistenz;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Modules;
+using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
+
+namespace TwErp.Auftrag;
+
+/// <summary>
+/// Kundenaufträge: aus dem angenommenen Angebot, aus einer Bestellung ohne Angebot oder am Telefon, mit Preis zum Bestelleingang, zugesagtem Termin und Auftragsbestätigung.
+/// Preise kommen aus Angebot und Preisauskunft; Kosten kennt das Modul nicht.
+/// </summary>
+public sealed class AuftragModule : IModule
+{
+    /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
+    public const string Kennung = "auftrag";
+
+    public ModuleManifest Manifest { get; } = new(Kennung, "Auftrag", "0.1.0", [], AuftragBerechtigungen.Alle, AuftragBerechtigungen.Rollen)
+    {
+        Schicht = Schicht.Abwicklung,
+        Nutzt = ["angebot", "dms", "druck", "material", "partner", "preise"],
+        Veroeffentlicht = [typeof(AuftragAngelegt), typeof(AuftragFreigegeben)],
+        Nummernkreise = [new(Auftragsregeln.Nummernkreis, "Aufträge", Auftragsregeln.Nummernformat, Auftragsregeln.NummerVon, Auftragsregeln.NummerBis)],
+        Transaktionscodes =
+        [
+            new("VA01", "Auftrag anlegen", AuftragBerechtigungen.Anlegen),
+            new("VA02", "Auftrag ändern", AuftragBerechtigungen.Sehen),
+            new("VA03", "Auftrag anzeigen", AuftragBerechtigungen.Sehen),
+            new("VA05", "Offene Aufträge", AuftragBerechtigungen.Sehen),
+            new("OVA1", "Aufträge einstellen", AuftragBerechtigungen.Sehen),
+        ],
+    };
+
+    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddModulDbContext<AuftragDbContext>();
+        services.AddScoped<INummernkreisBestand, Auftragsnummernbestand>();
+    }
+
+    public void MapEndpoints(IEndpointRouteBuilder endpoints)
+    {
+    }
+}
+
+/// <summary>Berechtigungen des Moduls und ihre Verteilung auf die mitgelieferten Rollen (Konzept Auftrag, Abschnitt 10).</summary>
+public static class AuftragBerechtigungen
+{
+    /// <summary>Ohne Preise; die Arbeitsvorbereitung und Nur-Lesen haben nur dieses Recht.</summary>
+    public const string Sehen = "auftrag.auftrag.sehen";
+    public const string PreisSehen = "auftrag.preis.sehen";
+    public const string Anlegen = "auftrag.auftrag.anlegen";
+    public const string Aendern = "auftrag.auftrag.aendern";
+    public const string PreisAendern = "auftrag.preis.aendern";
+    public const string TerminZusagen = "auftrag.termin.zusagen";
+    public const string Bestaetigen = "auftrag.auftrag.bestaetigen";
+
+    /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk nur der Administrator, wie beim Angebot.</summary>
+    public const string Freigeben = "auftrag.auftrag.freigeben";
+    public const string EinstellungAendern = "auftrag.einstellung.aendern";
+
+    private const string Gruppe = "Aufträge";
+
+    public static IReadOnlyList<Berechtigung> Alle { get; } =
+    [
+        new(Sehen, "Aufträge mit Positionen, Terminen und Status sehen, ohne Preise", Gruppe),
+        new(PreisSehen, "Preise, Summen und Zahlungsbedingung im Auftrag sehen, auch die PDF", Gruppe, Voraussetzt: [Sehen], IstFeld: true, Felder: Preisfelder.Alle),
+        new(Anlegen, "Auftrag anlegen, aus einem Angebot oder ohne", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
+        new(Aendern, "Auftrag ändern, solange er nicht bestätigt ist", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
+        new(PreisAendern, "Preis von Hand eintragen", Gruppe, Voraussetzt: [Sehen, PreisSehen, Aendern]),
+        new(TerminZusagen, "Termine zusagen und ändern", Gruppe, Voraussetzt: [Sehen]),
+        new(Bestaetigen, "Auftragsbestätigung ausgeben (PDF erzeugen) und als versendet melden", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
+        new(Freigeben, "Preise über den Grenzen freigeben", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
+        new(EinstellungAendern, "Lieferzeiten, Zusage durch den Vertrieb und Endbetrag einstellen", Gruppe, Voraussetzt: [Sehen]),
+    ];
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
+    {
+        [Systemrollen.Kalkulator] = [Sehen, PreisSehen],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, TerminZusagen],
+        [Systemrollen.Vertrieb] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen],
+        [Systemrollen.NurLesen] = [Sehen],
+    };
+}
+
+/// <summary>Namen in den Antworten, die ohne <see cref="AuftragBerechtigungen.PreisSehen"/> fehlen.</summary>
+public static class Preisfelder
+{
+    public static IReadOnlyList<string> Alle { get; } =
+    [
+        "preis", "preiseinheit", "wert", "fundpreis", "abweichungProzent", "preisquelle", "preisgrund", "herkunft", "keinPreis", "preishinweise", "zuschlaege", "warenwert", "netto", "steuer", "endbetrag",
+        "zahlungsbedingung", "zahlungsvorgabe", "freigabegruende", "beleg",
+    ];
+}

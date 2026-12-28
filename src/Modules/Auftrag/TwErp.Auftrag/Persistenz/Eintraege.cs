@@ -1,0 +1,654 @@
+using TwErp.Auftrag.Domain;
+using TwErp.Kernel.Data;
+using TwErp.Partner.Contracts;
+
+namespace TwErp.Auftrag.Persistenz;
+
+/// <summary>Optimistic Concurrency: steigt mit jeder Änderung um 1.</summary>
+internal interface IVersioniert
+{
+    int Version { get; set; }
+}
+
+/// <summary>
+/// Tabelle <c>auftrag.auftrag</c>. Der Auftrag lebt fort; Folgebelege verweisen auf Nummer und Position. Anschriften, Bedingungen, Texte und Preise sind ein Abbild und folgen dem Stamm nicht.
+/// </summary>
+[Protokolliert(Objektart, Schluessel = nameof(Nummer))]
+internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
+{
+    /// <summary>Objektart im Änderungsprotokoll und bei den Dokumenten.</summary>
+    public const string Objektart = "Auftrag";
+
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    [NichtProtokolliert]
+    public string Nummer { get; set; } = "";
+
+    [NichtProtokolliert]
+    public Auftragsart Art { get; set; }
+
+    /// <summary>Nur beim Abruf: Rahmenauftrag und seine Position.</summary>
+    public string? Rahmen { get; set; }
+
+    public int? Rahmenposition { get; set; }
+
+    /// <summary>Folgt aus den Positionen (<see cref="Statusregel"/>).</summary>
+    public Auftragsstatus Status { get; set; }
+
+    [AuchBeimAnlegen]
+    public string Partner { get; set; } = "";
+
+    public string Kunde { get; set; } = "";
+
+    /// <summary>Angenommenes Angebot, aus dem der Auftrag entstanden ist.</summary>
+    [AuchBeimAnlegen]
+    public string? Angebot { get; set; }
+
+    [AuchBeimAnlegen]
+    public int? Angebotsversion { get; set; }
+
+    [NichtProtokolliert]
+    public Guid? AngebotId { get; set; }
+
+    public Bestellart Bestellart { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Bestellnummer { get; set; }
+
+    /// <summary>Normalisierte Bestellnummer für die Prüfung auf Doppel.</summary>
+    [NichtProtokolliert]
+    public string? Bestellschluessel { get; set; }
+
+    /// <summary>Warum es die Bestellnummer noch einmal gibt (Nachbestellung, Abruf, Korrektur).</summary>
+    [AuchBeimAnlegen]
+    public string? Doppelgrund { get; set; }
+
+    public DateOnly Bestelldatum { get; set; }
+
+    /// <summary>Tag, an dem die Bestellung bei uns war: Stichtag für Preise und Zuschläge.</summary>
+    [AuchBeimAnlegen]
+    public DateOnly Eingang { get; set; }
+
+    /// <summary>Stichtag der Zuschläge: beim Auftrag aus einem Angebot dessen Datum, wie es der Kunde angenommen hat, sonst der Eingang.</summary>
+    [NichtProtokolliert]
+    public DateOnly Zuschlagstag { get; set; }
+
+    /// <summary>Wer bestellt hat; Pflicht bei einer Bestellung am Telefon.</summary>
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Besteller { get; set; }
+
+    /// <summary>Bestellung, die schon am Angebot liegt; nur der Verweis (F2). Am Auftrag abgelegte stehen im Modul Dokumente.</summary>
+    [NichtProtokolliert]
+    public Guid? Bestelldokument { get; set; }
+
+    [NichtProtokolliert]
+    public int? Bestelldokumentversion { get; set; }
+
+    [NichtProtokolliert]
+    public Guid? BetreuerId { get; set; }
+
+    public string? Betreuer { get; set; }
+
+    [NichtProtokolliert]
+    public string? BetreuerTelefon { get; set; }
+
+    [NichtProtokolliert]
+    public string? BetreuerEMail { get; set; }
+
+    public string Sprache { get; set; } = "de";
+
+    public bool Englisch => Sprache != "de";
+
+    public string Waehrung { get; set; } = "EUR";
+
+    /// <summary>Empfänger der Auftragsbestätigung und der Rechnung, eine Angabe je Zeile.</summary>
+    public string Rechnungsanschrift { get; set; } = "";
+
+    /// <summary>null = wie die Rechnungsanschrift.</summary>
+    public string? Lieferanschrift { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Ansprechpartner { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? AnsprechpartnerEMail { get; set; }
+
+    [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public string? Zahlungsbedingung { get; set; }
+
+    /// <summary>Aus Angebot oder Kundenstamm; eine andere braucht eine Freigabe.</summary>
+    [NichtProtokolliert]
+    public string? Zahlungsvorgabe { get; set; }
+
+    public string? Lieferbedingung { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.KonditionenSehen)]
+    public string? Steuerfall { get; set; }
+
+    [OhneWert]
+    public string? Kopftext { get; set; }
+
+    /// <summary>Von Hand geändert; sonst folgt der Text dem Textbaustein, solange es keine Auftragsbestätigung gibt.</summary>
+    [NichtProtokolliert]
+    public bool KopftextEigen { get; set; }
+
+    [OhneWert]
+    public string? Fusstext { get; set; }
+
+    [NichtProtokolliert]
+    public bool FusstextEigen { get; set; }
+
+    /// <summary>Nur beim Rahmen.</summary>
+    public DateOnly? LaufzeitVon { get; set; }
+
+    public DateOnly? LaufzeitBis { get; set; }
+
+    public bool Halt { get; set; }
+
+    public string? Haltgrund { get; set; }
+
+    [NichtProtokolliert]
+    public decimal? Steuersatz { get; set; }
+
+    /// <summary>Summe der Positionen ohne Zuschläge; null, solange ein Preis fehlt.</summary>
+    [NichtProtokolliert]
+    public decimal? Warenwert { get; set; }
+
+    [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public decimal? Netto { get; set; }
+
+    [NichtProtokolliert]
+    public decimal? Steuer { get; set; }
+
+    [NichtProtokolliert]
+    public decimal? Endbetrag { get; set; }
+
+    /// <summary>Liste von <see cref="Auftragszuschlag"/>; null = keine.</summary>
+    [NichtProtokolliert]
+    public string? Zuschlaege { get; set; }
+
+    /// <summary>Überschreitet die Grenzen (<see cref="Freigaberegel"/>).</summary>
+    [NichtProtokolliert]
+    public bool Freigabepflichtig { get; set; }
+
+    /// <summary>Anmeldenamen aller, die einen Preis oder die Zahlungsbedingung von Hand geändert haben; keiner von ihnen gibt frei.</summary>
+    [NichtProtokolliert]
+    public string[] Preisbearbeiter { get; set; } = [];
+
+    public string? FreigabeVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? FreigabeAm { get; set; }
+
+    /// <summary>Prüfsumme der freigegebenen Preise.</summary>
+    [NichtProtokolliert]
+    public string? Freigabestand { get; set; }
+
+    [NichtProtokolliert]
+    public string ErstelltVon { get; set; } = "";
+
+    /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
+    [NichtProtokolliert]
+    public string Suche { get; private set; } = "";
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    public ICollection<PositionEintrag> Positionen { get; init; } = [];
+
+    /// <summary>Alle Einteilungen; sie hängen für das Änderungsprotokoll am Kopf und nennen ihre Position.</summary>
+    public ICollection<EinteilungEintrag> Einteilungen { get; init; } = [];
+
+    public ICollection<BestaetigungEintrag> Bestaetigungen { get; init; } = [];
+
+    public ICollection<TerminhistorieEintrag> Terminhistorie { get; init; } = [];
+
+    public IEnumerable<PositionEintrag> Geordnet => Positionen.OrderBy(p => p.Nummer);
+
+    public IReadOnlyList<EinteilungEintrag> Zu(PositionEintrag p) => [.. Einteilungen.Where(e => e.PositionId == p.Id).OrderBy(e => e.Nummer)];
+
+    public IReadOnlyList<Auftragszuschlag> Zuschlagsliste => Auftragsjson.Lies<List<Auftragszuschlag>>(Zuschlaege) ?? [];
+
+    public IReadOnlyList<Preisfall> Preisfaelle => [.. Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text }).Select(p => new Preisfall(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis))];
+
+    public IReadOnlyList<string> Freigabegruende => Freigaberegel.Gruende(Preisfaelle, Zahlungsbedingung != Zahlungsvorgabe);
+
+    /// <summary>Freigabe erteilt und seither nichts am Preis geändert.</summary>
+    public bool Freigegeben => FreigabeVon is not null && Freigabestand == Freigaberegel.Stand(Preisfaelle, Zahlungsbedingung);
+
+    /// <summary>Summen, Freigabepflicht und Status aus den Positionen; immer nach einer Änderung.</summary>
+    public void Summieren()
+    {
+        var s = Auftragssumme.Berechne(Positionen.Where(p => p.Art != Auftragspositionsart.Text && p.Status != Positionsstatus.Storniert).Select(p => p.Wert), Zuschlagsliste.Sum(z => z.Betrag), Steuersatz);
+        (Warenwert, Netto, Steuer, Endbetrag) = (s?.Warenwert, s?.Netto, s?.Steuer, s?.Endbetrag);
+        if (!Freigegeben)
+        {
+            (FreigabeVon, FreigabeAm, Freigabestand) = (null, null, null);
+        }
+        Freigabepflichtig = Freigabegruende.Count > 0 && FreigabeVon is null;
+        Status = Statusregel.Kopf([.. Positionen.Select(p => p.Status)]);
+    }
+}
+
+/// <summary>Tabelle <c>auftrag.position</c>. Die Nummer ändert sich nie, denn Fertigung, Versand und Rechnung verweisen darauf (F13).</summary>
+[ProtokollTeil("Position", Bezeichner = nameof(Nummer))]
+internal sealed class PositionEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid AuftragId { get; set; }
+
+    [NichtProtokolliert]
+    public int Nummer { get; set; }
+
+    public Auftragspositionsart Art { get; set; }
+
+    public Positionsstatus Status { get; set; }
+
+    /// <summary>Position im Angebot; Menge und Artikel stehen dann fest.</summary>
+    [NichtProtokolliert]
+    public int? Angebotsposition { get; set; }
+
+    /// <summary>Beim Zuschnitt die Platte; null, wenn sie nicht im Stamm steht.</summary>
+    public string? Artikel { get; set; }
+
+    /// <summary>Bestellter Index, immer zusammen mit dem Artikel (F5).</summary>
+    public string? ArtikelIndex { get; set; }
+
+    public string? Zeichnungsnummer { get; set; }
+
+    public string? KundenSachnummer { get; set; }
+
+    /// <summary>Position in der Bestellung des Kunden.</summary>
+    public string? Bestellposition { get; set; }
+
+    public string Bezeichnung { get; set; } = "";
+
+    public string? BezeichnungEn { get; set; }
+
+    public string? Text { get; set; }
+
+    public decimal Menge { get; set; }
+
+    public string Einheit { get; set; } = "STK";
+
+    /// <summary>Je Preiseinheit auf Cent; null = noch keiner.</summary>
+    [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public decimal? Preis { get; set; }
+
+    public int Preiseinheit { get; set; } = 1;
+
+    [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public decimal? Wert { get; set; }
+
+    [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public Auftragspreisquelle Preisquelle { get; set; }
+
+    /// <summary>Gefundener Preis aus Angebot oder Preisliste; daran misst sich ein Preis von Hand.</summary>
+    [NichtProtokolliert]
+    public decimal? Fundpreis { get; set; }
+
+    /// <summary>Warum der Preis von Hand ein anderer ist.</summary>
+    [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public string? Preisgrund { get; set; }
+
+    /// <summary>Herkunft als Stand von damals (<see cref="Persistenz.Preisstand"/>).</summary>
+    [NichtProtokolliert]
+    public string? Preisstand { get; set; }
+
+    public int? Kalkulation { get; set; }
+
+    public int? Kalkulationsversion { get; set; }
+
+    /// <summary>Zuschnitt nach Maß oder Dickentoleranz einer Platte (<see cref="Zuschnittdaten"/>).</summary>
+    [OhneWert]
+    public string? Zuschnitt { get; set; }
+
+    /// <summary>Text laut Angebot; geht dem Artikel vor.</summary>
+    public string? Werkstoff { get; set; }
+
+    public string? Oberflaeche { get; set; }
+
+    public decimal? GewichtKg { get; set; }
+
+    /// <summary>Arbeitstage.</summary>
+    public int? LieferzeitAt { get; set; }
+
+    public bool Beistellung { get; set; }
+
+    /// <summary>Beigestelltes Material ist da; ab hier zählt die Lieferzeit.</summary>
+    public DateOnly? Materialeingang { get; set; }
+
+    /// <summary>Verlangtes Zeugnis im Klartext, z. B. „3.1“.</summary>
+    public string? Zeugnis { get; set; }
+
+    /// <summary>Einmalkosten: Position, für die sie anfallen.</summary>
+    [NichtProtokolliert]
+    public Guid? BezugId { get; set; }
+
+    /// <summary>Einmalkosten: Das Bezahlte gehört dem Kunden.</summary>
+    public bool? EigentumKunde { get; set; }
+
+    /// <summary>Angaben zum Artikel, wie sie bestätigt wurden (<see cref="GespeicherteAngaben"/>); null bis zur Auftragsbestätigung.</summary>
+    [NichtProtokolliert]
+    public string? Angaben { get; set; }
+
+    public bool Halt { get; set; }
+
+    public string? Haltgrund { get; set; }
+
+    public string? Stornogrund { get; set; }
+
+    public void Rechnen() => Wert = Preis is { } p ? Kernel.Mengen.Geldrundung.Positionswert(p, Menge, Preiseinheit) : null;
+}
+
+/// <summary>Tabelle <c>auftrag.einteilung</c>: Teillieferung mit Terminen und eigenem Stand, damit die Arbeitsvorbereitung zusagt, ohne den Vertrieb am Kopf zu stören. Vorerst genau eine je Position.</summary>
+[ProtokollTeil("Termin", Bezeichner = nameof(Kurztext))]
+internal sealed class EinteilungEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid AuftragId { get; set; }
+
+    [NichtProtokolliert]
+    public Guid PositionId { get; set; }
+
+    [NichtProtokolliert]
+    public int Positionsnummer { get; set; }
+
+    [NichtProtokolliert]
+    public int Nummer { get; set; } = 1;
+
+    public string Kurztext => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Positionsnummer}/{Nummer}");
+
+    [NichtProtokolliert]
+    public decimal Menge { get; set; }
+
+    [AuchBeimAnlegen]
+    public DateOnly? Wunschtermin { get; set; }
+
+    /// <summary>Zugesagter Versandtag ab Werk; steht in der Auftragsbestätigung.</summary>
+    public DateOnly? BestaetigterTermin { get; set; }
+
+    /// <summary>Kommt später aus der Planung.</summary>
+    public DateOnly? GeplanterTermin { get; set; }
+
+    public string? ZugesagtVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? ZugesagtAm { get; set; }
+
+    /// <summary>Lesemodelle aus Liefermeldung und Rechnung.</summary>
+    public decimal Geliefert { get; set; }
+
+    public decimal Berechnet { get; set; }
+
+    [NichtProtokolliert]
+    public bool Erledigt { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+public enum Terminart
+{
+    Wunsch,
+    Bestaetigt,
+    Geplant,
+}
+
+/// <summary>Tabelle <c>auftrag.terminhistorie</c>: jede Zusage und jede Änderung daran.</summary>
+internal sealed class TerminhistorieEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid AuftragId { get; set; }
+
+    public Guid EinteilungId { get; set; }
+
+    public Terminart Art { get; set; }
+
+    public DateOnly? Alt { get; set; }
+
+    public DateOnly? Neu { get; set; }
+
+    public string? Grund { get; set; }
+
+    /// <summary>„Mensch“ oder die Kennung des Moduls, das den Termin meldet.</summary>
+    public string Quelle { get; set; } = "Mensch";
+
+    public string Von { get; set; } = "";
+
+    public DateTimeOffset Am { get; set; }
+}
+
+public enum Bestaetigungsart
+{
+    Bestaetigung,
+    Aenderung,
+    Storno,
+}
+
+/// <summary>Tabelle <c>auftrag.bestaetigung</c>: ausgegebene Auftragsbestätigung als eingefrorenes Abbild mit eigenem PDF.</summary>
+[ProtokollTeil("Bestätigung", Bezeichner = nameof(Nummer))]
+internal sealed class BestaetigungEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid AuftragId { get; set; }
+
+    /// <summary>Version der Auftragsbestätigung, gedruckt „3000123/2“.</summary>
+    [NichtProtokolliert]
+    public int Nummer { get; set; }
+
+    public Bestaetigungsart Art { get; set; }
+
+    [NichtProtokolliert]
+    public DateOnly Datum { get; set; }
+
+    /// <summary>Der gedruckte Beleg (<c>Beleg</c> des Moduls Druck).</summary>
+    [NichtProtokolliert]
+    public string Abbild { get; set; } = "{}";
+
+    /// <summary>Abweichungen von der Bestellung und Änderungen gegenüber der vorigen Version.</summary>
+    [NichtProtokolliert]
+    public string? Abweichungen { get; set; }
+
+    [NichtProtokolliert]
+    public string? Aenderungen { get; set; }
+
+    [NichtProtokolliert]
+    public Guid? Dokument { get; set; }
+
+    [NichtProtokolliert]
+    public int? Dokumentversion { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Pruefsumme { get; set; }
+
+    [NichtProtokolliert]
+    public bool Demobeleg { get; set; }
+
+    [NichtProtokolliert]
+    public string AusgegebenVon { get; set; } = "";
+
+    [NichtProtokolliert]
+    public DateTimeOffset AusgegebenAm { get; set; }
+
+    [NichtProtokolliert]
+    public string? FreigabeVon { get; set; }
+
+    public Versandweg? Versandweg { get; set; }
+
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Versandempfaenger { get; set; }
+
+    [NichtProtokolliert]
+    public string? VersendetVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? VersendetAm { get; set; }
+}
+
+// ---- Tabellen, die spätere Pakete füllen (Konzept Auftrag, 13) ----
+
+/// <summary>Tabelle <c>auftrag.abweichung</c>: laut Bestellung anders als bei uns, mit Entscheidung.</summary>
+internal sealed class AbweichungEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid AuftragId { get; set; }
+
+    /// <summary>null = am Kopf.</summary>
+    public Guid? PositionId { get; set; }
+
+    public string Merkmal { get; set; } = "";
+
+    public string? LautBestellung { get; set; }
+
+    public string? UnserWert { get; set; }
+
+    public string Entscheidung { get; set; } = "";
+
+    public string? Grund { get; set; }
+
+    public string Von { get; set; } = "";
+
+    public DateTimeOffset Am { get; set; }
+}
+
+/// <summary>Tabelle <c>auftrag.klaerungspunkt</c>: von einem Menschen bestätigte Punkte; berechnete werden nie gespeichert.</summary>
+internal sealed class KlaerungspunktEintrag : IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public Guid AuftragId { get; set; }
+
+    public Guid PositionId { get; set; }
+
+    public string Art { get; set; } = "";
+
+    public string Status { get; set; } = "";
+
+    /// <summary>Tage, Datum oder Menge.</summary>
+    public string? Wert { get; set; }
+
+    public string? Vermerk { get; set; }
+
+    public string Von { get; set; } = "";
+
+    public DateTimeOffset Am { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>Tabelle <c>auftrag.aenderungsantrag</c>: neue Werte getrennt vom Auftrag, bis sie bestätigt sind.</summary>
+internal sealed class AenderungsantragEintrag : IVersioniert
+{
+    public const string Offen = "Offen";
+
+    public Guid Id { get; set; }
+
+    public Guid AuftragId { get; set; }
+
+    public int Nummer { get; set; }
+
+    public string Ausloeser { get; set; } = "";
+
+    public string? Grund { get; set; }
+
+    public string Werte { get; set; } = "{}";
+
+    public string? Fertigungsstand { get; set; }
+
+    public string Status { get; set; } = Offen;
+
+    public string Von { get; set; } = "";
+
+    public DateTimeOffset Am { get; set; }
+
+    public int Version { get; set; } = 1;
+}
+
+/// <summary>Tabelle <c>auftrag.liefermeldung</c>.</summary>
+internal sealed class LiefermeldungEintrag
+{
+    public Guid Id { get; set; }
+
+    public Guid AuftragId { get; set; }
+
+    public Guid EinteilungId { get; set; }
+
+    public decimal Menge { get; set; }
+
+    public DateOnly Datum { get; set; }
+
+    /// <summary>„Hand“ oder die Kennung des meldenden Moduls.</summary>
+    public string Quelle { get; set; } = "Hand";
+
+    /// <summary>Schlüssel des Lieferscheins; mit Quelle und Einteilung eindeutig, damit eine Meldung nur einmal zählt.</summary>
+    public string Beleg { get; set; } = "";
+
+    public string Von { get; set; } = "";
+
+    public DateTimeOffset Am { get; set; }
+}
+
+/// <summary>Tabelle <c>auftrag.einstellung</c>: höchstens ein Satz je Mandant; ohne ihn gelten die Vorgaben ab Werk.</summary>
+[Protokolliert("Auftragseinstellung", Schluessel = nameof(MandantNummer))]
+internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Arbeitstage, wenn die Position keine eigene Lieferzeit hat; null = keine Vorgabe.</summary>
+    [AuchBeimAnlegen]
+    public int? LieferzeitZuschnitt { get; set; } = 5;
+
+    [AuchBeimAnlegen]
+    public int? LieferzeitArtikel { get; set; } = 5;
+
+    [AuchBeimAnlegen]
+    public int? LieferzeitFertigteil { get; set; }
+
+    /// <summary>Der Vertrieb sagt den Termin innerhalb der Lieferzeit selbst zu.</summary>
+    [AuchBeimAnlegen]
+    public bool SelbstZuschnitt { get; set; } = true;
+
+    [AuchBeimAnlegen]
+    public bool SelbstArtikel { get; set; } = true;
+
+    [AuchBeimAnlegen]
+    public bool EndbetragAusweisen { get; set; }
+
+    [AuchBeimAnlegen]
+    public decimal Steuersatz { get; set; } = 19m;
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    public int? Lieferzeit(Auftragspositionsart art) => art switch
+    {
+        Auftragspositionsart.Zuschnitt => LieferzeitZuschnitt,
+        Auftragspositionsart.Artikel => LieferzeitArtikel,
+        Auftragspositionsart.Fertigteil => LieferzeitFertigteil,
+        _ => null,
+    };
+
+    public bool Selbst(Auftragspositionsart art) => art switch
+    {
+        Auftragspositionsart.Zuschnitt => SelbstZuschnitt,
+        Auftragspositionsart.Artikel => SelbstArtikel,
+        _ => false,
+    };
+}
