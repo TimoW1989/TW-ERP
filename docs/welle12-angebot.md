@@ -24,6 +24,7 @@ Zum Einarbeiten in `BACKLOG.md` und die Neuigkeiten; danach kann die Datei weg.
 - **Annahme am Tag des Holens** meldet einen inzwischen geänderten Listenpreis weiterhin nicht: Es gilt der angebotene Preis.
 - **Demo-Systemverwalter nur zum Ansehen.** Leitplanke S4 erlaubt bekannte Passwörter nur im Mandanten 900; ein echter Systemverwalter mit bekanntem Passwort erreichte auf einer Dev-Installation alle Mandanten. Für Tests, die
   Mandanten anlegen, bleibt der Systemverwalter aus der Ersteinrichtung. Als Nebenwirkung gilt das auch für Demobenutzer, denen jemand das Kennzeichen von Hand gegeben hat.
+  Er hat im Demomandanten die Rolle Administrator und ist dort damit ein zweiter Freigeber für Angebote.
 
 ## Offen
 
