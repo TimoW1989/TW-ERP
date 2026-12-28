@@ -68,7 +68,8 @@ internal static class AufgabenEndpunkte
     private const int VerlaufHoechstens = 200;
 
     private static readonly Listensortierung<AufgabeEintrag> Sortierung = new Listensortierung<AufgabeEintrag>("bedarf", a => a.Id)
-        .Mit("bedarf", a => a.Dringlich, gleichstand: q => q.ThenBy(a => a.Frist).ThenBy(a => a.Typ).ThenBy(a => a.Objektschluessel))
+        // Eine überschrittene Frist geht vor, auch wenn der Kunde die Ware erst später braucht.
+        .Mit("bedarf", a => a.Frist < DateTimeOffset.UtcNow && a.Frist < a.Dringlich ? a.Frist : a.Dringlich, gleichstand: q => q.ThenBy(a => a.Frist).ThenBy(a => a.Typ).ThenBy(a => a.Objektschluessel))
         .Mit("frist", a => a.Frist, gleichstand: q => q.ThenBy(a => a.Typ).ThenBy(a => a.Objektschluessel))
         .Mit("typ", a => a.Typ)
         .Mit("schluessel", a => a.Objektschluessel)

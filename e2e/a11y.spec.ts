@@ -195,7 +195,7 @@ const AUFGABEN: typeof VIEWS = [
   { name: 'Meine Aufgaben mit Zurückstellen und Fehler (SBWP)', db: true, open: async (p, t) => {
     await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
     await p.goto('/#/aufgaben')
-    await p.getByRole('button', { name: 'Einzelheiten zu Aufgabe BM-00007' }).click()
+    await p.getByRole('button', { name: 'Mehr zu Aufgabe BM-00007' }).click()
     await p.getByRole('button', { name: 'Zurückstellen' }).click()
     const form = p.getByRole('form', { name: 'Zurückstellen' })
     await form.getByRole('button', { name: 'Zurückstellen' }).click()

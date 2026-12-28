@@ -75,7 +75,7 @@ export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t
   { name: 'termine', titel: 'Auftrag wartet auf Termine (VA02)', open: async (p, t) => { await auftrag(p, t, '3000001'); await expect(p.getByRole('button', { name: 'Termine wie vorgeschlagen zusagen' })).toBeVisible() } },
   { name: 'fehler', titel: 'Preis von Hand und Fehler (VA02)', open: async (p, t) => {
     await auftrag(p, t, '3000001', (a) => ({ freigabepflichtig: true, wartetAuf: 'Freigabe', darfFreigeben: true, freigabegruende: ['Position 10: 6,45\u00A0% unter dem gefundenen Preis'], positionen: a.positionen.map((x, i) => (i ? x : { ...x, fundpreis: 26.51, abweichungProzent: 6.45 })) }))
-    await expect(p.getByRole('button', { name: 'Freigeben' })).toBeVisible()
+    await expect(p.getByRole('button', { name: 'Freigeben', exact: true })).toBeVisible()
     await p.getByLabel('Preis, Position 20', { exact: true }).fill('abc')
     await p.keyboard.press('Control+s')
     await expect(p.getByText('Nicht gesichert.')).toBeVisible()

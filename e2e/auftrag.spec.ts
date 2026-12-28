@@ -213,6 +213,7 @@ test('Fall 4: Der Preis der Bestellung weicht ab', async ({ page, browser, reque
 test('Unbekanntes Teil: Artikel aus der Position anlegen, zurück im Auftrag ist er zugeordnet; das Kopffeld findet ihn', async ({ page, browser, request }) => {
   const zeichnung = `Z-${kennung()}`
   const a = (await (await request.post(VO, { data: { partner: '100001', bestellnummer: kennung(), positionen: [{ art: 'Frei', bezeichnung: 'Klemmbock lang', zeichnungsnummer: zeichnung, index: 'B', werkstoff: 'EN AW-6082', menge: 3, einheit: 'STK', vonHand: true, preis: 40, preiseinheit: 1, preisgrund: 'Laut Bestellung' }] } })).json()) as { nummer: string }
+  await page.goto('/#/')
   await alsAv(browser, page, async (av) => {
     await av.goto(`/#/auftraege/${a.nummer}`)
     await av.getByRole('link', { name: /^Neuen Artikel anlegen/ }).click()
@@ -227,7 +228,6 @@ test('Unbekanntes Teil: Artikel aus der Position anlegen, zurück im Auftrag ist
   expect(x.positionen[0]?.artikel).toMatch(/^\d{8}$/)
   expect(x.positionen[0]?.index).toBe('B')
 
-  await page.goto('/#/')
   await tcodeFeld(page).fill(`VA05 ${zeichnung.replace('-', '')}`)
   await tcodeFeld(page).press('Enter')
   await expect(page).toHaveURL(/#\/auftraege\?suche=/)
@@ -296,7 +296,7 @@ test.describe('Rollen', () => {
     await page.goto('/#/auftraege/3000001')
     await expect(page.getByRole('heading', { level: 1, name: /^Auftrag 3000001/ })).toBeVisible()
     await expect(page.getByText('Preis EUR')).toHaveCount(0)
-    for (const name of [/^Bestätigen/, /^Sichern/, /Termine/, /Löschen/, 'Freigeben']) await expect(page.getByRole('button', { name })).toHaveCount(0)
+    for (const name of [/^Bestätigen/, /^Sichern/, /Termine/, /Löschen/, /^Freigeben$/]) await expect(page.getByRole('button', { name })).toHaveCount(0)
     await page.goto('/#/auftraege')
     await expect(page.getByRole('button', { name: 'Auftrag anlegen' })).toHaveCount(0)
   })

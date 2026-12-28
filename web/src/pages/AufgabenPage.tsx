@@ -140,7 +140,7 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     </td>
                     <td className="tw-end" onClick={(e) => e.stopPropagation()}>
                       <Bearbeiten aufgabe={a} abgeschlossen={abgeschlossen} onOpen={onOpen} />
-                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Einzelheiten zu Aufgabe ${a.schluessel}`} onClick={() => waehle(a.id)}>Mehr</button>
+                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Mehr zu Aufgabe ${a.schluessel}`} onClick={() => waehle(a.id)}>Mehr</button>
                     </td>
                   </tr>
                 ))}

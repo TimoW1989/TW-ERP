@@ -70,7 +70,7 @@ test.describe('als Arbeitsvorbereitung', () => {
       await aufgabeDa(request, m.nummer, true)
       await tcodeOeffnen(page, 'SBWP')
       await page.getByLabel('Suche').fill(m.nummer)
-      await zeile(page, m.nummer).getByRole('button', { name: /^Einzelheiten zu/ }).click()
+      await zeile(page, m.nummer).getByRole('button', { name: /^Mehr zu/ }).click()
       const karte = page.getByRole('region', { name: new RegExp(m.nummer) })
       await karte.getByRole('button', { name: 'Annehmen' }).click()
       await expect(page.getByText('Angenommen.')).toBeVisible()

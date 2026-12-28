@@ -1108,7 +1108,7 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
 - **„Bestellung entspricht“** gilt für den Stand, den der Bearbeiter gesehen hat (`Abgleichpruefsumme`); eine Änderung an Preis, Menge, Bedingungen oder Anschrift hebt es auf.
 - **Freigabe:** Neue Regeln gehören in `Freigaberegel.Gruende`, neue Angaben zu Teil, Preis oder Bedingung in `AuftragEintrag.Freigabepruefsumme`; sonst gilt eine alte Freigabe für ein anderes Geschäft.
 - **Werkstoffe** vergleicht nur `Artikelvergleich.GleicherWerkstoff`, und zwar genau. Kein `Contains`: PA6 steckt in PA66.
-- **Aufgaben** entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`. Ihr Text nennt nie einen Preis. `Aufgabensoll.Titel` nennt den Anlass („Termin zusagen“), `Bedarf` den frühesten Wunschtermin; nach ihm, sonst nach der Frist, ordnet SBWP.
+- **Aufgaben** entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`. Ihr Text nennt nie einen Preis. `Aufgabensoll.Titel` nennt den Anlass („Termin zusagen“), `Bedarf` den frühesten Wunschtermin; nach ihm, sonst nach der Frist, ordnet SBWP; eine überschrittene Frist geht vor.
 - **Bestätigt heißt fest:** Änderungen kommen erst mit dem Änderungsantrag (Paket 3). Die Tabellen dafür gibt es schon, gefüllt werden sie noch nicht.
 
 ### Lizenzhinweise

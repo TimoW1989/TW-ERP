@@ -59,7 +59,7 @@ const AUTOMATIK = { kennung: 'm.a.b', modul: 'Material', bezeichnung: 'Offene Fr
 
 const oeffne = async () => {
   render(mitRechten(AV, <AufgabenPage onOpen={() => undefined} />))
-  fireEvent.click(await screen.findByRole('button', { name: 'Einzelheiten zu Aufgabe 50000005' }))
+  fireEvent.click(await screen.findByRole('button', { name: 'Mehr zu Aufgabe 50000005' }))
   return await screen.findByRole('region', { name: 'Artikel freigeben: 50000005 Halteplatte' })
 }
 

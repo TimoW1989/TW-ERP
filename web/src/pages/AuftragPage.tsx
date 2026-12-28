@@ -355,7 +355,9 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
   const entscheidet = erfasst && a.darfFreigeben && !geaendert
   const pdf = a && preise ? pdfUrl(a) : undefined
   const getippt = Object.keys(zusagen).length > 0
-  const zusageBetont = zusagt && zusage.zusagen.length > 0 && !entscheidet
+  // Freigeben geht schon vorher, betont ist aber nur, was „bei:“ als Nächstes nennt.
+  const freigabeBetont = entscheidet && a.wartetAuf === 'Freigabe'
+  const zusageBetont = zusagt && zusage.zusagen.length > 0 && !freigabeBetont
   const titel = neu ? `Neuer Auftrag${a ? ` · ${a.kunde}` : ''}` : a ? `Auftrag ${a.nummer} · ${a.kunde}` : `Auftrag ${nummer}`
 
   return (
@@ -377,11 +379,11 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
             </p>
           ) : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
-            {entscheidet ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void gebeFrei()}>Freigeben</button> : null}
+            {entscheidet ? <button type="button" className={`tw-btn${freigabeBetont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => void gebeFrei()}>Freigeben</button> : null}
             {entscheidet ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void gebeZurueck()}>Zurückgeben …</button> : null}
             {erfasst && !nurLesen && a.rueckgabeVon && a.freigabepflichtig && !geaendert ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVor()}>Erneut vorlegen</button> : null}
             {zusagt && (zusage.zusagen.length > 0 || getippt) ? <button type="button" className={`tw-btn${zusageBetont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => void sageZu()}>{getippt ? 'Termine zusagen' : 'Termine wie vorgeschlagen zusagen'}{bestaetigbar ? null : <> <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></>}</button> : null}
-            {bestaetigbar ? <button type="button" className={`tw-btn${entscheidet || zusageBetont ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void bestaetigeNun()}>{neu ? 'Anlegen und bestätigen' : 'Bestätigen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
+            {bestaetigbar ? <button type="button" className={`tw-btn${freigabeBetont || zusageBetont ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void bestaetigeNun()}>{neu ? 'Anlegen und bestätigen' : 'Bestätigen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
             {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || (!geaendert && !neu)} onClick={() => void sichern()}>{neu ? 'Anlegen' : 'Sichern'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {erfasst && !neu && a.belegfaehig && preise ? (geaendert && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={zeigeVorschau}>Sichern und Vorschau</button> : <a className="tw-btn" href={vorschauUrl(a)} target="_blank" rel="noreferrer">Vorschau</a>) : null}
             {pdf ? <a className="tw-btn" href={pdf} target="_blank" rel="noreferrer">PDF öffnen</a> : null}
