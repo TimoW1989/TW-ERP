@@ -97,6 +97,9 @@ public interface IVorartikel
     /// <summary>Recht, das der Aufrufer vor dem Anlegen prüft.</summary>
     const string Recht = "material.vorartikel.anlegen";
 
+    /// <summary>Recht, mit dem jemand Vorartikel in der geführten Anlage (<c>MM05</c> mit Nummer) freigibt.</summary>
+    const string Freigaberecht = "material.artikel.freigeben";
+
     Task<Vorartikelergebnis> AnlegenOderFindenAsync(Vorartikelauftrag auftrag, CancellationToken ct = default);
 
     /// <summary>
@@ -122,7 +125,21 @@ public interface IVorartikel
     /// </summary>
     /// <returns>Meldung, warum es nicht geht, oder null.</returns>
     Task<string?> IndexNachreichenAsync(string artikel, string index, CancellationToken ct = default);
+
+    /// <summary>
+    /// Aus der Anfrage wird ein Auftrag: Der Vorartikel bekommt, was Angebot und Kalkulation schon wissen, damit es bei der Freigabe niemand noch einmal tippt. Ergänzt nur leere Angaben,
+    /// überschreibt nie etwas und gibt nichts frei. An einem freigegebenen oder gesperrten Artikel ändert sich nur, dass ein fehlender Index „in Arbeit“ dazukommt.
+    /// </summary>
+    /// <returns>true, wenn etwas dazugekommen ist.</returns>
+    Task<bool> FreigabeVorbereitenAsync(Freigabevorschlag vorschlag, CancellationToken ct = default);
 }
+
+/// <summary>Was zu einem bestellten Artikel schon bekannt ist; null = nichts dazu.</summary>
+/// <param name="NeuerIndex">Bestellter Index, der am Artikel noch fehlt und angelegt werden soll.</param>
+/// <param name="Werkstoff">Wie in Anfrage oder Angebot; zugeordnet wird nur, was genau einen Werkstoff des Stamms nennt.</param>
+/// <param name="GewichtKg">Stückgewicht, mit dem kalkuliert wurde.</param>
+/// <param name="Anlass">Steht als Änderungsgrund am neuen Index, z. B. „Bestellung“.</param>
+public sealed record Freigabevorschlag(string Artikel, string Anlass, string? NeuerIndex = null, string? Werkstoff = null, string? Oberflaeche = null, decimal? GewichtKg = null, string? KundenSachnummer = null);
 
 /// <param name="Schluessel">Vergleichsform der Zeichnungsnummer; gleiche Schlüssel sind dieselbe Zeichnung. Leer = nicht vergleichbar.</param>
 public sealed record Zeichnungstreffer(string Zeichnungsnummer, string Schluessel, ArtikelInfo? Artikel);

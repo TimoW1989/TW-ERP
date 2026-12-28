@@ -69,6 +69,20 @@ public sealed class VorartikelDatenbankTests(DatenbankFixture db) : IClassFixtur
         Assert.Equal(30, viele.Select(r => r.Artikel).Distinct().Count());
     }
 
+    /// <summary>Aus dem Auftrag kommt nur dazu, was am Vorartikel fehlt; Gepflegtes bleibt, und freigegeben wird nichts.</summary>
+    [DatenbankFact]
+    public async Task Freigabe_vorbereiten_ergaenzt_nur_Luecken()
+    {
+        await db.MandantAnlegenAsync("967", demo: true);
+        var nummer = (await Kommando("967", "Muster GmbH", "FV-1", "A")).Artikel!;
+        Task<bool> Vorbereiten(Freigabevorschlag v) => ImMandantAsync("967", sp => sp.GetRequiredService<IVorartikel>().FreigabeVorbereitenAsync(v));
+        Assert.True(await Vorbereiten(new(nummer, "Auftrag 1", "B", "C45", "brüniert", 0.15m, "77-1")));
+        Assert.False(await Vorbereiten(new(nummer, "Auftrag 2", "b", "S235", "verzinkt", 9m, "88-2")));
+        Assert.Equal(1, await db.ZaehleAsync($"select count(*) from \"{{p}}material\".artikel where mandant_nummer = '967' and nummer = '{nummer}' and status = 'Vorartikel' and oberflaeche_text = 'brüniert' and kunden_sachnummer = '77-1' and gewicht_zeichnung_kg = 0.15"));
+        Assert.Equal(1, await db.ZaehleAsync($"select count(*) from \"{{p}}material\".artikel_index i join \"{{p}}material\".artikel a on a.id = i.artikel_id where a.mandant_nummer = '967' and a.nummer = '{nummer}' and i.index = 'B' and i.status = 'InArbeit' and i.aenderungsgrund = 'Auftrag 1'"));
+        Assert.False(await Vorbereiten(new("99999999", "Auftrag 3", "B")));
+    }
+
     [DatenbankFact]
     public async Task Neuer_Index_andere_Kunden_und_Feldfehler()
     {

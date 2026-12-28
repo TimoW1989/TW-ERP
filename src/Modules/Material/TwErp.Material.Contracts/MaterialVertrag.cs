@@ -155,6 +155,21 @@ public interface IIndexverwendung
     Task<IReadOnlyList<Indexverwendung>> OffeneAsync(string artikel, CancellationToken ct = default);
 }
 
+/// <summary>Freigabe, die schon in der Aufgabe eines anderen Moduls steht.</summary>
+/// <param name="Index">Bestellter Index; null = keiner genannt.</param>
+public sealed record Uebernommenefreigabe(string Artikel, string? Index);
+
+/// <summary>
+/// Erweiterungspunkt „Wer verlangt die Freigabe schon?“: Wartet ein Auftrag auf einen Artikel, steht das in seiner Aufgabe an die Arbeitsvorbereitung. Material legt für dieselbe Sache dann keine
+/// zweite an.
+/// </summary>
+[Erweiterungspunkt]
+public interface IFreigabeuebernahme
+{
+    /// <summary>Leer, solange das Modul selbst keine Aufgaben anlegt (Automatik ausgeschaltet).</summary>
+    Task<IReadOnlyList<Uebernommenefreigabe>> UebernommenAsync(CancellationToken ct = default);
+}
+
 /// <summary>
 /// Zerspanungsgruppe mit denselben Kennungen wie die Schnittwerttabelle der Kalkulation (nur Kennung + Bezeichnung;
 /// kc und Faktoren bleiben in der Kalkulation). Ein Host-Test prüft die Gleichheit der Kennungsmengen.

@@ -178,6 +178,67 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         return null;
     }
 
+    public async Task<bool> FreigabeVorbereitenAsync(Freigabevorschlag vorschlag, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(vorschlag);
+        for (var versuch = 1; ; versuch++)
+        {
+            var a = await db.Artikel.Include(x => x.Einheiten).Include(x => x.Indizes).FirstOrDefaultAsync(x => x.Nummer == vorschlag.Artikel, ct);
+            if (a is null || !(IndexErgaenzen(a, vorschlag) | await LueckenFuellenAsync(a, vorschlag, ct)))
+            {
+                db.ChangeTracker.Clear();
+                return false;
+            }
+            Antworten.NaechsteVersion(db, a, a.Version);
+            a.GeaendertAm = DateTimeOffset.UtcNow;
+            try
+            {
+                await db.SaveChangesAsync(ct);
+                return true;
+            }
+            catch (DbUpdateException ex) when (versuch < 5 && (Antworten.DoppelterSchluessel(ex) is not null || ex is DbUpdateConcurrencyException))
+            {
+                db.ChangeTracker.Clear();
+            }
+        }
+    }
+
+    private static bool IndexErgaenzen(ArtikelEintrag a, Freigabevorschlag v)
+    {
+        if (!a.Zeichnungsteil || a.Status == nameof(Artikelstatus.Archiviert) || WerkstoffEndpunkte.Leer(v.NeuerIndex) is not { Length: <= Indexregeln.IndexMaxLaenge } index || Zeichnungsindex.IstOffen(index)
+            || a.Indizes.Any(i => Zeichnungsindex.IstOffen(i.Index) || string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase)))
+        {
+            return false;
+        }
+        a.Indizes.Add(new ArtikelIndexEintrag { Index = index, Status = Indexstatus.InArbeit, Aenderungsgrund = v.Anlass, ErstelltAm = DateTimeOffset.UtcNow });
+        return true;
+    }
+
+    /// <summary>Was die Prüfungen nicht zulassen (zu lang, Gewicht 0), bleibt weg: Es war nur ein Vorschlag.</summary>
+    private async Task<bool> LueckenFuellenAsync(ArtikelEintrag a, Freigabevorschlag v, CancellationToken ct)
+    {
+        if (a.Status != nameof(Artikelstatus.Vorartikel) || a.Gesperrt)
+        {
+            return false;
+        }
+        static string? Wenn(bool leer, string? neu, int max) => leer && WerkstoffEndpunkte.Leer(neu) is { } n && n.Length <= max ? n : null;
+        var werkstoff = Wenn(a.WerkstoffId is null && a.WerkstoffText is null, v.Werkstoff, Werkstofftext.MaxLaenge);
+        var oberflaeche = Wenn(a.OberflaecheText is null, v.Oberflaeche, Vorartikelregeln.OberflaecheMaxLaenge);
+        var sachnummer = Wenn(a.KundenSachnummer is null, v.KundenSachnummer, Vorartikelregeln.SachnummerMaxLaenge);
+        var gewicht = a.GewichtZeichnungKg is null && Vorartikelregeln.Gewichtsfehler(v.GewichtKg) is null ? v.GewichtKg : null;
+        if (werkstoff is null && oberflaeche is null && sachnummer is null && gewicht is null)
+        {
+            return false;
+        }
+        var angabe = await Werkstoffangabe.ErkennenAsync(db, werkstoff, ct);
+        a.WerkstoffId ??= angabe.Werkstoff?.Id;
+        a.WerkstoffText ??= angabe.Text;
+        a.OberflaecheText ??= oberflaeche;
+        a.KundenSachnummer ??= sachnummer;
+        a.GewichtZeichnungKg ??= gewicht;
+        return true;
+    }
+
     /// <summary>
     /// Kennzeichen „Index offen“ durch den Index ersetzen (nicht gesichert); gibt es ihn am Artikel schon, entfällt nur das Kennzeichen. Das Ereignis
     /// geht mit derselben Transaktion ins Ausgangsbuch.

@@ -13,13 +13,14 @@ namespace TwErp.Material.Persistenz;
 /// Automatik „Offene Freigaben melden“: Aufgabe für die Arbeitsvorbereitung, wenn an einem Artikel nur noch die Freigabe fehlt. Zwei
 /// Fälle: ein Vorartikel mit allen Angaben und ein freigegebener Artikel mit neuem Index in Arbeit. Vorartikel, denen noch Werkstoff
 /// oder Gewicht fehlt, meldet sie nicht: die meisten Anfragen werden kein Auftrag, und die Arbeitsliste (MM05) zeigt sie ohnehin.
+/// Verlangt schon die Aufgabe zu einem Auftrag die Freigabe (<see cref="IFreigabeuebernahme"/>), entsteht keine zweite.
 /// </summary>
-internal sealed class Freigabeaufgaben(MaterialDbContext db, TimeProvider zeit) : IAufgabenquelle
+internal sealed class Freigabeaufgaben(MaterialDbContext db, TimeProvider zeit, IEnumerable<IFreigabeuebernahme> uebernahmen) : IAufgabenquelle
 {
     public const string Objektart = "Artikel";
 
     public static AutomatikDefinition Definition { get; } = new("material.freigabe.melden", "Offene Freigaben melden",
-        "Legt der Arbeitsvorbereitung eine Aufgabe an, sobald einem Vorartikel nur noch die Freigabe fehlt oder ein freigegebener Artikel einen neuen Index in Arbeit hat. Mit der Freigabe erledigt sich die Aufgabe selbst.",
+        "Legt der Arbeitsvorbereitung eine Aufgabe an, sobald einem Vorartikel nur noch die Freigabe fehlt oder ein freigegebener Artikel einen neuen Index in Arbeit hat. Wartet schon ein Auftrag darauf, steht die Freigabe in dessen Aufgabe. Mit der Freigabe erledigt sich die Aufgabe selbst.",
         Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; am Artikel ändert die Automatik nie etwas.");
 
     public static Vorgangstyp Vorgangstyp { get; } = new("material.freigabe.offen", "Artikel freigeben", Objektart, MaterialBerechtigungen.ArtikelSehen, Systemrollen.Arbeitsvorbereitung)
@@ -67,7 +68,17 @@ internal sealed class Freigabeaufgaben(MaterialDbContext db, TimeProvider zeit) 
             .SelectMany(a => a.Indizes.Where(i => i.Status == Indexstatus.InArbeit && i.Index != Zeichnungsindex.Offen), (a, i) => new { a.Nummer, a.Zeichnungsindex, i.Index }).ToListAsync(ct);
         soll.AddRange(indizes.Select(i => new Aufgabensoll(i.Nummer, $"index:{i.Index}",
             $"Index {i.Index} ist in Arbeit.{(i.Zeichnungsindex is { } aktuell ? $" Bis zur Freigabe gilt Index {aktuell}." : "")}")));
-        return soll;
+        if (soll.Count == 0)
+        {
+            return soll;
+        }
+        List<Uebernommenefreigabe> uebernommen = [];
+        foreach (var u in uebernahmen)
+        {
+            uebernommen.AddRange(await u.UebernommenAsync(ct));
+        }
+        // Der Vorartikel wird als Ganzes freigegeben; bei einem neuen Index zählt nur der bestellte.
+        return [.. soll.Where(s => !uebernommen.Exists(u => u.Artikel == s.Schluessel && (s.Anlass == "freigabe" || string.Equals(s.Anlass, $"index:{u.Index}", StringComparison.OrdinalIgnoreCase))))];
     }
 }
 
