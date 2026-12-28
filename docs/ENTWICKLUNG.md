@@ -404,6 +404,8 @@ dotnet ef migrations add <Name> --project src/Modules/Druck/TwErp.Druck --startu
 dotnet ef migrations add <Name> --project src/Modules/Preise/TwErp.Preise --startup-project src/Modules/Preise/TwErp.Preise --context PreiseDbContext --output-dir Persistenz/Migrations
 # Angebot (Schema angebot)
 dotnet ef migrations add <Name> --project src/Modules/Angebot/TwErp.Angebot --startup-project src/Modules/Angebot/TwErp.Angebot --context AngebotDbContext --output-dir Persistenz/Migrations
+# Auftrag (Schema auftrag)
+dotnet ef migrations add <Name> --project src/Modules/Auftrag/TwErp.Auftrag --startup-project src/Modules/Auftrag/TwErp.Auftrag --context AuftragDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
@@ -1065,6 +1067,30 @@ hier darf nie aus `Herstellkosten` oder `Preisgrenze` kommen. Der Browser rechne
 - **Zählweise:** `zaehlweise` `Alternative` oder `Optional`, `zu` ist die Stelle der Hauptposition in der Eingabe. Beide zählen weder in Summe noch Zuschläge; Einmalkosten zählen wie ihre Position.
 - **Nur für den Vertrieb:** `mengen[].herkunft` und `mengen[].vorschlag` brauchen `preise.liste.sehen`, der Vorschlag auch das Änderungsrecht. Der Beleg entsteht ohne sie; ein Test liest das PDF.
 - **Abweichung vom Artikel** erscheint nur, wenn der Artikel selbst einen Wert hat; „Vom Artikel übernehmen“ leert den Wert der Position.
+
+### Aufträge (`auftrag`)
+
+Einstieg `Auftragsdienst` (anlegen, übernehmen), `Auftragspreise` (Preis je Position), `Termindienst`, `Auftragspruefung` („Offen vor der Bestätigung“). Der Browser rechnet nicht: `/rechnen` geht denselben Weg wie das
+Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln im [Konzept](konzepte/auftrag.md).
+
+| Methode | Pfad unter `/api/auftrag` | Antwort |
+|---|---|---|
+| GET | `/auftraege?suche=&status=&wartetAuf=&meine=&kunde=` | seitenweise; ohne `status` nur laufende |
+| POST | `/auftraege` | `{ angebot, doppelgrund? }` übernimmt ein angenommenes Angebot, 409 mit `auftrag`, wenn es schon einen gibt; sonst `{ partner, bestellart, bestellnummer, positionen, … }` (`auftrag.auftrag.anlegen`) |
+| POST | `/auftraege/rechnen` | wie Anlegen, speichert nichts; Bestellnummer und Besteller dürfen noch fehlen |
+| GET, PUT, DELETE | `/auftraege/{nummer}`, POST `/{nummer}/rechnen` | lesen, sichern, rechnen; Löschen nur vor der Bestätigung, ohne Dokumente und mit `?version=` (`auftrag.auftrag.aendern`; Preis von Hand `auftrag.preis.aendern`) |
+| POST | `/auftraege/{nummer}/termine` | `{ zusagen: [{ position, version, termin, materialeingang?, grund? }] }`; `version` ist die der Einteilung (`auftrag.termin.zusagen`) |
+| POST | `/auftraege/{nummer}/freigeben`, `/bestaetigen`, `/versendet` | zweite Person; PDF ablegen und festschreiben, 400 mit `fehlend`; Weg und Empfänger melden |
+| GET | `/auftraege/{nummer}/vorschau`, `/aenderungen` | PDF mit Aufdruck; Protokoll |
+| GET | `/angebote`, `/angebote/{nummer}`, `/bestellnummer?partner=&nummer=&auftrag=`, `/terminlast`, `/stamm` | angenommene Angebote ohne Auftrag; Stand eines Angebots; dieselbe Bestellnummer in anderen Aufträgen; Zusagen je Woche; Einheiten |
+| GET, PUT | `/einstellung` | Seite OVA1: übliche Lieferzeiten, wer zusagt, Endbetrag (`auftrag.einstellung.aendern`) |
+
+- **Eine Regel für Staffel und Mehrmenge:** Sie steht im Modul Angebot. Der Auftrag fragt `IAngebotAuskunft` und rechnet nichts nach.
+- **Stichtag** ist der Bestelleingang (`eingang`). Ein Preis bleibt stehen, bis sich Kunde, Ware, Menge oder Eingang ändert; verglichen wird `Preisstand.Frage`.
+- **Zwei Bearbeiter:** Zusagen ändern die Version der Einteilung, nicht die des Auftrags. Vertrieb und Arbeitsvorbereitung stören sich deshalb nicht.
+- **Zusage liest den Kalender vor der Transaktion**, weil der Betriebskalender eine eigene Verbindung öffnet.
+- **Ohne `auftrag.preis.sehen`** fehlen alle Felder aus `Preisfelder.Alle` und die Dokumente. Ein neues Feld, das einen Preis verrät, gehört in diese Liste.
+- **Bestätigt heißt fest:** Änderungen kommen erst mit dem Änderungsantrag (Paket 3). Die Tabellen dafür gibt es schon, gefüllt werden sie noch nicht.
 
 ### Lizenzhinweise
 

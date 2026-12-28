@@ -36,6 +36,7 @@ genutzte Module, veröffentlichte und abonnierte Ereignisse, Vorgangstypen, Numm
 | Modul Preise | `src/Modules/Preise/TwErp.Preise` | `preise`: `preisliste` (eine Zeile je Version), `preiszeile` (Staffel als jsonb), `vereinbarung`, `sammellauf`, `einlesezuordnung`, `regel` (Zuschläge), `einsatzpreis` und `einsatzuebernahme` (Einkauf, VK16), `einstellung`, `aenderung`, `ausgang`, `eingang` | Schicht über den Stammdaten; API `/api/preise` (Listen, Freigabe, Auskunft, Vereinbarungen, Sammeländerung, Einlesen, Einstellungen); Nummernkreis `preise.liste`; implementiert `IPreisAuskunft` und den Löschschutz für Partner und Artikel; Preisfindung, Zuschnitt und Belegregeln sind reine Domäne (`Preisfindung`, `Zuschnittregeln`, `Belegrechnung`), rundet mit `Geldrundung` des Kerns | Verträge Material und Partner |
 | Vertrag Preise | `src/Modules/Preise/TwErp.Preise.Contracts` | – | `IPreisAuskunft.PreisAsync` (Preis, Herkunft, Hinweise, Rechenweg; beim Zuschnitt die Ware für den Beleg; ohne Treffer der Grund, nie 0), `BelegregelnAsync` (Zuschläge, Mindermenge, interner Mengenhinweis); `IPreisvereinbarung` (Preis aus einem Beleg vorschlagen, anlegen, nachlesen); `IEinsatzpreisAuskunft` (Materialpreis für die Kalkulation, getrennt vom Verkauf), Erweiterungspunkt `IEinsatzpreisVorlaeufer` (bisherige Preise zur Übernahme); Ereignis `PreislisteGueltig` | `TwErp.Kernel` |
 | Modul Angebot | `src/Modules/Angebot/TwErp.Angebot`, `.Contracts` | `angebot`: `angebot` (eine Zeile je Version), `position`, `mengenzeile`, `nachfassung`, `einstellung`, `aenderung`, `ausgang`, `eingang` | Schicht Abwicklung; API `/api/angebot`; Nummernkreis `angebot.angebot`; legt aus der Anfragemappe an, rechnet nur Nachlass, Positionswert und Summe (`Preisrechnung`, `Summenregel`), schreibt beim Ausgeben PDF und Version fest; Löschschutz für Partner, Artikel und Zähleinheit; hält keine Kosten. Freigabe, Nachfassen, Annahme und Absage; Vertrag `IAngebotAnnahme` | Verträge Kalkulation, Partner, Material, Belegdruck und Dokumente, alle optional |
+| Modul Auftrag | `src/Modules/Auftrag/TwErp.Auftrag`, `.Contracts` | `auftrag`: `auftrag`, `position`, `einteilung`, `terminhistorie`, `bestaetigung`, `einstellung`, für spätere Pakete schon angelegt `abweichung`, `klaerungspunkt`, `aenderungsantrag`, `liefermeldung`; `aenderung`, `ausgang`, `eingang` | Schicht Abwicklung; API `/api/auftrag`; Nummernkreis `auftrag.auftrag`; Kundenauftrag aus dem angenommenen Angebot oder ohne, Preis zum Bestelleingang (`Preisfindung`), Freigabe bei Abweichung (`Freigaberegel`), Termin aus Lieferzeit und Betriebskalender mit Zusage (`Terminregel`), Auftragsbestätigung als PDF; danach unveränderlich. Veröffentlicht `auftrag.auftrag.angelegt` und `.freigegeben`, ohne Preise; Löschschutz für Partner, Artikel, Index und Zähleinheit; hält „Wieder öffnen“ des Angebots an | Verträge Angebot, Preise, Partner, Material, Belegdruck und Dokumente, alle optional |
 | Modul Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation` | `kalkulation`: `kalkulation` (eine Zeile je Version), `arbeitsgang`, `materialposition`, `einmalkosten`, `unterteil`, `materialrichtpreis`, `fremdleistungsart`, `fremdleistungspreis`, `fremdleistungsstaffel`, `arbeitsgangfolge`, `arbeitsgangfolgezeile`, `schema`, `schemazeile`, `schnittwert`, `richtwert`, `bausteinvorlage`, `aenderung`, `ausgang`, `eingang` | Schicht Vorgaben; API `/api/kalkulation` (Zuschlagskalkulation mit Schema als Daten je Mandant, gespeicherte Kalkulationen, Detailkalkulation, Schnittwerte); Nummernkreis `kalkulation.kalkulation`; Detailkalkulation mit einem Baustein je Technologie (Erweiterungspunkt `IDetailtechnologie`, vorerst im Modul; Drehen eingebaut) aus Kopffeldern, Elementen (`IBearbeitungselement`), Regeln und Richtwerttabellen; Baugruppen aus übernommenen Ständen anderer Kalkulationen; Kostenbausteine (Erweiterungspunkt `IKostenbaustein`: Pulverbeschichtung); implementiert `INummernkreisBestand` (Kern) und `IArbeitsplatzverwendung` (Ressourcen); veröffentlicht `kalkulation.kalkulation.freigegeben`, implementiert `IKalkulationAuskunft`, `IArtikelverwendung`, `IIndexverwendung` (Material), `IAufgabenquelle`, `IDokumentobjekt` | Kern, eigener Vertrag, Verträge Ressourcen, Material, Vorgang und Dokumente (Manifest `Nutzt`, optional per `GetService`) |
 | Vertrag Kalkulation | `src/Modules/Kalkulation/TwErp.Kalkulation.Contracts` | – | `IKalkulationAuskunft` (`KalkulationInfo`, `KalkulierteStaffel`, `KalkulierteEinmalkosten`; nur freigegebene und abgelöste Versionen); Ereignis `KalkulationFreigegeben` | `TwErp.Kernel` |
 | Host | `src/Host/TwErp.Host` | – | Webhost: Pipeline (Weiterleitung, Fehler, statische Oberfläche, Rate-Limit, Anmeldung, CSRF, Autorisierung, Feldfilter), `/api/system`, `/health`, Demodaten zurücksetzen; Ereigniszusteller als Hintergrunddienst; Befehle `--version`, `migrieren [--marke-setzen] --konfig`; Windows-Dienst bzw. systemd | Kern, Kernpersistenz, alle Fachmodule |
@@ -64,7 +65,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Kern (Nummernkreise) | `INummernkreisBestand` (Erweiterungspunkt) | Material, Kalkulation | Startwert eines Kreises aus vorhandenen Nummern |
 | Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
-| Kern (Befehlsfeld) | `INummernsuche` (Erweiterungspunkt) | Kalkulation, Material, Partner, Angebot | Belege zu einer Nummer, je Anbieter mit eigenem Leserecht |
+| Kern (Befehlsfeld) | `INummernsuche` (Erweiterungspunkt) | Kalkulation, Material, Partner, Angebot, Auftrag | Belege zu einer Nummer, je Anbieter mit eigenem Leserecht |
 | Kern (Testdaten ergänzen) | `IDemozusatz` (Erweiterungspunkt) | Material, Ressourcen | Zusatzpakete (Lagerplatten, Säge und Hobel, Pressen) für den Demo-Mandanten auf Knopfdruck, nie in Prod |
 | Vorgang (Leitungsübersicht) | `IFristenuebersicht` (Erweiterungspunkt) | Vorgang, Kalkulation, Angebot | überfällig, heute, diese Woche und bei wem |
 | Material, Ressourcen | `IAufgabenanstoss` | Vorgang | nach dem Sichern den Abgleich ihrer Automatik anstoßen |
@@ -76,14 +77,18 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Angebot | `IAnfragemappe`, `IKalkulationAuskunft` | Kalkulation | Anfrage mit Stand je Position; freigegebene Staffelpreise (auch ungerundet) und separate Einmalkosten, nur mit dem Recht des Benutzers |
 | Angebot | `IAnfrageabschluss` | Kalkulation | Anfrage folgt dem Angebot: „Angeboten“ nach dem Versand, „Verloren“ nach der Absage |
 | Angebot | `IPreisvereinbarung` | Preise | bestellte Preise nach Bestätigung als Vereinbarung anlegen |
-| – (später Auftrag) | `IAngebotAnnahme`, Ereignisse `angebot.angebot.*` | Angebot | Bestellung zu einem Angebot annehmen: Positionen, Menge, Preis der Staffel, Warnungen |
+| Auftrag | `IAngebotAuskunft` | Angebot | angenommenes Angebot als Vorlage des Auftrags; Preis eines gültigen Angebots zu Kunde, Artikel, Index, Menge und Eingang, mit derselben Regel für Staffel und Mehrmenge wie die Annahme |
+| Angebot („Wieder öffnen“) | `IAngebotsbindung` (Erweiterungspunkt) | Auftrag | Zu diesem Angebot gibt es einen Auftrag → 409 |
+| Auftrag | `IKundenAuskunft`, `IPositionsangaben`, `IArtikelAuskunft`, `IBelegdruck`, `IBelegtexte`, `IDokumentablage` | Partner, Material, Belegdruck, Dokumente | wie beim Angebot, dazu Auftrags-, Liefer- und Stammsatzsperre und Freigabe von Artikel und Index |
+| – (noch kein Abonnent; später Fertigung) | Ereignisse `auftrag.auftrag.angelegt`, `.freigegeben` | Auftrag | Auftrag ist angelegt, mit der ersten Auftragsbestätigung für die Fertigung frei |
+| – (noch kein Nutzer) | `IAngebotAnnahme`, Ereignisse `angebot.angebot.*` | Angebot | Bestellung zu einem Angebot annehmen: Positionen, Menge, Preis der Staffel, Warnungen |
 | Angebot | `IBelegdruck`, `IBelegtexte`, `IDokumentablage` | Belegdruck, Dokumente | PDF aus dem Belegmodell, Kopf- und Fußtext, unveränderliche Ablage |
 | Angebot | `IPositionsangaben`, `IArtikelAuskunft`, `IWerkstoffAuskunft`, `IZaehleinheiten` | Material | Zeilen und Fehlendes je Position, gesperrter Artikel, neuerer Index, Werkstoff und Oberfläche als Stand von damals, Einheiten freier Positionen |
-| Partner, Material, Kern (Löschen) | `IPartnerbezug`, `IArtikelverwendung`, `IEinheitenverwendung` (Erweiterungspunkte) | Angebot | Kunde, Artikel oder Einheit steht in einem Angebot → 409 |
-| – (noch kein weiterer Nutzer; Auftrag, Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
+| Partner, Material, Kern (Löschen) | `IPartnerbezug`, `IArtikelverwendung`, `IEinheitenverwendung` (Erweiterungspunkte) | Angebot, Auftrag | Kunde, Artikel oder Einheit steht in einem Angebot oder Auftrag → 409 |
+| – (noch kein weiterer Nutzer; Versand, Einkauf) | `IKundenAuskunft`, `ILieferantenAuskunft`, `IKundenRezyklatpruefung` | Partner | Beleg vorbelegen, Sperren und Vorgaben beachten |
 | Partner, Material (Löschen) | `IPartnerbezug`, `IArtikelverwendung`, `IWerkstoffverwendung` (Erweiterungspunkte) | Preise | Kunde, Artikel oder Werkstoff (Preisgruppe) steht in einer Preisliste → 409 |
 | Preise | `IKundenAuskunft` | Partner | Kunde eines Preisblatts, Mindestauftragswert, Nachfolger ersetzter Sätze und deren frühere Nummern |
-| Angebot (später Auftrag) | `IPreisAuskunft` | Preise | Preis zu Kunde, Artikel oder Zuschnitt, Menge und Stichtag; Zuschläge, Mindestauftragswert und Mengenvorteile des ganzen Belegs |
+| Angebot, Auftrag | `IPreisAuskunft` | Preise | Preis zu Kunde, Artikel oder Zuschnitt, Menge und Stichtag; Zuschläge, Mindestauftragswert und Mengenvorteile des ganzen Belegs |
 | Kalkulation (Anfragemappe) | `IAufgaben` | Vorgang | Aufgabe zu einem Objekt idempotent anlegen, erledigen, kommentieren (Antwort auf eine Rückfrage), offene lesen |
 | – (noch kein Nutzer) | `IVorschlaege` | Kern | Vorschlag speichern, annehmen, ändern, ablehnen |
 | Kalkulation (Pressformate); später Plantafel, Instandhaltung | `IBetriebsmittelAuskunft` | Ressourcen | Betriebsmittel je Nummer, Art oder Arbeitsplatz mit Eigentum, Frist und Einsetzbarkeit |
@@ -120,6 +125,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Partner | `BP01` anlegen, `BP02` ändern, `BP03` anzeigen, `OBB8` Zahlungs- und Lieferbedingungen, Standard des Mindestauftragswerts |
 | Preise | `VK11` Preisliste anlegen, `VK12` ändern, `VK13` anzeigen, `VK16` Materialpreise (Einkauf), `VK33` Preisauskunft, `OVK1` Preisregeln und Zuschläge |
 | Angebot | `VA21` Angebot anlegen (Anfrage wählen), `VA22` ändern, `VA23` anzeigen, `VA25` nachfassen, `OVA2` einstellen |
+| Auftrag | `VA01` Auftrag anlegen (aus dem Angebot oder für einen Kunden), `VA02` ändern, Termine zusagen, bestätigen, `VA03` anzeigen, `VA05` offene Aufträge, `OVA1` einstellen |
 | Ressourcen | `CR01`/`CR02` Arbeitsplätze, `OP4A` Gruppen und Schichtmodelle, `SCAL` Betriebskalender, `CM01` Kapazitätsübersicht, `CF01`/`CF02`/`CF03` Betriebsmittel anlegen/ändern/anzeigen, `OP4E` Energiepreise, `OP4P` Presszeiten |
 | Kalkulation | `KA01` anlegen, `KA02` ändern, `KA03` anzeigen (beide über die Kalkulationsliste), `KA21` Anfrage anlegen, `KA22` bearbeiten, `KA23` anzeigen, `KA11` Schnittwerte, `KA12` Preise Fremdleistungen, `KA13` Richtpreise Material (Altwerte), `KA14` Arbeitsgangfolgen |
 
@@ -167,6 +173,8 @@ flowchart LR
     PRE["Preise"]
     PREC(["Preise.Contracts"])
     ANG["Angebot"]
+    ANGC(["Angebot.Contracts"])
+    AUF["Auftrag"]
     DMS["Dokumente"]
     DMSC(["Dms.Contracts"])
     DRU["Belegdruck"]
@@ -184,10 +192,11 @@ flowchart LR
     S9[("druck")]
     S10[("preise")]
     S11[("angebot")]
+    S12[("auftrag")]
   end
 
   BT -. startet / migriert .-> Host
-  Host --> K & KD & VOR & DMS & DRU & MAT & RES & PAR & PRE & KAL & ANG
+  Host --> K & KD & VOR & DMS & DRU & MAT & RES & PAR & PRE & KAL & ANG & AUF
   VOR --> K & KD & VORC
   MAT --> VORC
   RES --> VORC & MATC
@@ -200,7 +209,8 @@ flowchart LR
   KAL --> KALC & MATC & VORC & DMSC
   PAR --> K & KD & PARC & MATC & DMSC
   PRE --> K & KD & PREC & MATC & PARC
-  ANG --> K & KD & KALC & PARC & MATC & DRUC & DMSC
+  ANG --> K & KD & ANGC & KALC & PARC & MATC & DRUC & DMSC
+  AUF --> K & KD & ANGC & PREC & PARC & MATC & DRUC & DMSC
   DMS --> K & KD & DMSC
   DRU --> K & KD & DRUC
   MAT --> DMSC
@@ -215,6 +225,7 @@ flowchart LR
   DRU --- S9
   PRE --- S10
   ANG --- S11
+  AUF --- S12
 ```
 
 ## Geplant
@@ -226,7 +237,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **partner** (Pakete 1 bis 3 gebaut) – Kundenblatt, Lieferantenbewertung ([Konzept](konzepte/partner.md)).
 - **preise** (Pakete 1 bis 4 gebaut) – offen: Freigabe vereinbarter Preise (VK19), kundenbezogene Preise für Einsatzmaterial, Einlesen aus CSV für VK16 ([Konzept](konzepte/preise.md)).
 - **angebot** (Paket 1 bis 3 gebaut) – offen ist Paket 4 ([Konzept](konzepte/angebot.md)).
-- **auftrag** – Kundenauftrag bis Lieferschein, speichert Artikel + Index.
+- **auftrag** (Paket 1 gebaut) – offen sind Abgleich mit der Bestellung, Änderung und Storno, Teillieferung, Rahmen ([Konzept](konzepte/auftrag.md)). Der Lieferschein gehört zu `versand`.
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).
 - **plantafel** – Belegung der Arbeitsplätze nach Bereichen; übernimmt dann den Kapazitätsabgleich `CM01` aus `ressourcen`.
 - **Chargen, Zeugnisse, Regeneratprüfung** – Ausbau des Moduls Material ([Konzept](konzepte/kern-datenmodell.md), Paket B).
@@ -318,8 +329,8 @@ sie stehen nicht in der Spalte „Nutzt“.
 | `maschinendaten` | Eingang der Maschinenereignisse, Verdichtung zu Zustand, Stückzahl, Störung; Anbindungsstamm | Anbindung, Zustandsfenster, Zählerstand | K `IMaschinenereignisEingang`; A `IMaschinenzustand` | `ressourcen` | `MaschinenzustandGewechselt`, `StueckzahlGemeldet`, `StoerungGemeldet` |
 | `lager` | Bestand je Artikel, Index, Charge, Platz und Eigentümer; Buchung, Reservierung, Inventur, Reststücke | Bestand, Buchung, Reservierung, Platz | A `IBestandAuskunft`; K `ILagerbuchung`; implementiert `IIndexverwendung` | `material` | `BestandGeaendert`, `ReservierungFehlgeschlagen`, `MindestbestandUnterschritten` |
 | `einkauf` | Bedarf, Anfrage, Bestellung, Wareneingang, Fremdbearbeitung, Einkaufskonditionen | Bestellung, Position, Fremdauftrag, Kondition | A `IBestellAuskunft`; K `IBedarfMelden` | `material`, `partner`, `lager` | `BestellungAusgeloest`, `WareneingangGebucht`, `LieferterminVerschoben`, `FremdbearbeitungZurueck` |
-| `angebot` | Angebot mit Positionen und Versionen, Ausgabe, Nachfassen. Die Anfrage ist die Anfragemappe von `kalkulation`; eine zweite gibt es nicht, das Angebot verweist auf ihre Nummer | Angebot, Position, Version | K `IAngebotAnnahme` (gebaut); A `IAngebotAuskunft` (mit `auftrag`) | `partner`, `material`, `preise`, `kalkulation` | `AngebotVersendet`, `AngebotAngenommen`, `AngebotAbgesagt`, `AngebotGeoeffnet` |
-| `auftrag` | Kundenauftrag mit Artikel und Index je Position, Bestätigung, Termin, Änderung, Abschluss | Auftrag, Position, Terminhistorie | A `IAuftragAuskunft`; K `ILiefertermin` | `angebot`, `partner`, `material`, `preise`, `lager`, `technik` | `AuftragFreigegeben`, `AuftragGeaendert`, `AuftragStorniert`, `AuftragAbgeschlossen` |
+| `angebot` | Angebot mit Positionen und Versionen, Ausgabe, Nachfassen. Die Anfrage ist die Anfragemappe von `kalkulation`; eine zweite gibt es nicht, das Angebot verweist auf ihre Nummer | Angebot, Position, Version | K `IAngebotAnnahme`; A `IAngebotAuskunft` (beide gebaut) | `partner`, `material`, `preise`, `kalkulation` | `AngebotVersendet`, `AngebotAngenommen`, `AngebotAbgesagt`, `AngebotGeoeffnet` |
+| `auftrag` | Kundenauftrag mit Artikel und Index je Position, Bestätigung, Termin, Änderung, Abschluss | Auftrag, Position, Terminhistorie | A `IAuftragAuskunft`; K `ILiefertermin` | `angebot`, `partner`, `material`, `preise` | `AuftragAngelegt`, `AuftragFreigegeben`, `AuftragGeaendert`, `AuftragStorniert`, `AuftragAbgeschlossen` |
 | `fertigung` | Fertigungsauftrag, Auftragsarbeitsplan, Materialeinsatz, Rückmeldung, Laufkarte mit Code | Fertigungsauftrag, Arbeitsgang, Rückmeldung | A `IFertigungsauftragAuskunft`; K `IRueckmeldung`; E `IRueckmeldemaske`, `ILosergaenzung` | `auftrag`, `technik`, `ressourcen`, `material`, `lager`, `maschinendaten` | `FertigungsauftragFreigegeben`, `ArbeitsgangGemeldet`, `AusschussGemeldet`, `FertigungsauftragFertig` |
 | `instandhaltung` | Wartungspläne, Prüffristen, Kalibrierung, Störungsbehebung, Ersatzteile | Plan, Auftrag, Fristobjekt | A `ISperrfenster` | `ressourcen`, `maschinendaten`, `lager` | `SperrfensterGeaendert`, `PruefungFaellig` |
 | `plantafel` | Terminierung und Belegung von Arbeitsplatz und Betriebsmittel, Reihenfolge, Planungsbereiche | Belegung, Planstand | A `ITerminAuskunft`; E `IPlanungsregel` | `fertigung`, `ressourcen`, `instandhaltung`, `auftrag` | `TerminGeaendert`, `TerminGefaehrdet` |

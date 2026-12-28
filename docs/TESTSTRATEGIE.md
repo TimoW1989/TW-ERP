@@ -414,6 +414,7 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | --- | --- |
 | Matrix aus Abschnitt 3 des Konzepts, Regeln für jede Vorlage und Belegart, höchstens drei Zeilen, Vergleichstexte, Gewicht und Fläche von Hand | `BelegangabenTests` |
 | Übersteuern, Zurücksetzen, Mandanten, Konflikt, Protokoll; feste Grenzen und Recht; Auskunft liest die Artikelfelder | `BelegangabenDatenbankTests` |
+| „Aus Platte …“ und eigene Artikelnummer sind getrennt; in OMB1 gespeicherte Einstellungen gelten für beide weiter | `BelegangabenTests`, `BelegangabenDatenbankTests` |
 | Fehlendes hält das Ausgeben an (Vorschau geht); Ausgegebenes bleibt nach Änderung des Artikels; englische Bezeichnung; Bezug der Einmalkosten nach neuer Nummer und in neuer Version | `AngebotDatenbankTests` „Angaben_kommen…“, „Englisches_Angebot…“ |
 | Alter Einmalkostentext wird im Entwurf zum Verweis, Ausgegebenes bleibt Wort für Wort | `AngebotDatenbankTests` „Migration_macht…“ |
 | Pflegeseite OMB1 mit Muster, Rolle ohne Recht; Fehlliste, Nachtragen, Ausgeben | `belegangaben.test.ts`, `e2e/belegangaben.spec.ts` |
@@ -716,6 +717,20 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Offener Wert nach Teilabsage von Hand, in Angebot und Listen; einzelne Absage zurücknehmen mit Recht und Konflikt; Termin nach „Wieder öffnen“ | `FreigabeTests` „Offener_Wert…“, `AngebotDatenbankTests` „Teilabsage_trennt…“, „Wieder_geoeffnet…“, `Vertriebslisten.test.tsx` |
 | Vereinbarter Preis mit Index in Arbeit: Klartext mit Zuständigkeit, nach der Freigabe holt „Preise neu holen“ Index und Preis | `VereinbarungTests`, `BelegangabenTests`, `AngebotDatenbankTests` „Vereinbarter_Preis_mit…“ |
 | Weg Anfrage bis PDF, Tastatur, Konflikt, Rolle; axe und Bilder hell/dunkel, auch 1280 px | `angebot.test.ts`, `Angebotspositionen.test.tsx`, `e2e/angebot.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/angebot.visual.ts` (Ansichten in `e2e/angebot-ansichten.ts`) |
+
+## Aufträge (`auftrag`, Paket 1)
+
+| Kriterium | Test |
+|---|---|
+| Rechenbeispiele 1 bis 4, 6, 7, 9, 10 des Konzepts mit Rechenweg; höherer Rang gewinnt immer; frühester Termin monoton und ein Arbeitstag; Kopfstatus folgt aus den Positionen | `PreisfindungTests`, `TerminUndStatusTests` (FsCheck). Beispiel 5 rechnet `preise`; dass der Eingang der Stichtag ist: `AuftragDatenbankTests` „Wiederholteil…“ |
+| Ein Klick am Angebot, gleichzeitige Klicks ein Auftrag; Preis, Mengen und Einmalkosten von Hand; PDF gelesen und gegen den Auftrag geprüft; danach unveränderlich, auch nach Änderung des Artikels | `AuftragDatenbankTests` „Auftrag_aus_dem_Angebot…“ |
+| Zuschnitte am Telefon mit Mindestauftragswert; genaues Material, Oberfläche, Maß und Toleranz im PDF; englischer Beleg ohne deutschen Festtext | `AuftragDatenbankTests` „Zuschnitte_am_Telefon…“, „Auftragsbestaetigung_auf_Englisch“ |
+| Genau 5 % und genau 500 € sind frei; Freigabe nur durch eine zweite Person und nur für den gesehenen Stand | `PreisfindungTests`, `AuftragDatenbankTests` „Preis_von_Hand…“ |
+| Zusage und Änderung zugleich; früher als möglich nur mit Grund; Beistellung ab Materialeingang | `AuftragDatenbankTests` „Zusage_und_Aenderung…“, `TerminUndStatusTests` |
+| Sperrmatrix; Mandanten; Nur-Lesen und Arbeitsvorbereitung ohne Preis in Antwort, Ereignis und Protokoll | `AuftragDatenbankTests`, `AuftragHostTests` (je Rolle und Endpunkt), `EndpunktschutzTests` |
+| Ohne Angebot, Preise, Belegdruck und Kalender benutzbar | `AuftragDatenbankTests` „Ohne_Nachbarmodule…“ |
+| Neue Dokumentarten lassen abgelegte Dokumente unverändert; Demodaten | `AuftragDatenbankTests` „Migration_der_Belegarten…“, „Demoauftraege…“ |
+| Fall 1 bis 3 mit gezählten Eingaben und Klicks, Konflikt, Tastatur, Rolle; axe und Bilder hell/dunkel, auch 1280 px und ohne Preise | `e2e/auftrag.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/auftrag.visual.ts` (Ansichten in `e2e/auftrag-ansichten.ts`), `auftrag.test.ts`, `AuftragPage.test.tsx` |
 
 ## Datenbankverbindungen und unerwartete Fehler
 

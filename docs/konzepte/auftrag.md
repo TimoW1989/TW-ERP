@@ -1,6 +1,6 @@
 # Konzept Kundenauftrag und Auftragsbestätigung (`auftrag`)
 
-Stand 23.12.2026. Entwurf zur Entscheidung; Fragen in Abschnitt 16. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `auftrag`, Schicht 4), Leitplanken B1, B7, B9,
+Stand 28.12.2026. Paket 1 ist gebaut; die Fragen in Abschnitt 16 sind entschieden, alle nach Empfehlung. Wo der gebaute Stand vom Konzept abweicht, steht es in Abschnitt 17. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `auftrag`, Schicht 4), Leitplanken B1, B7, B9,
 B12, B14, F1–F5, F13–F16, T2–T5, T11–T13, Q5, Konzepte [Angebot](angebot.md) (Abschnitte 7, 9), [Preise](preise.md) (Abschnitte 4, 7, Frage 3), [Partner](partner.md) (Abschnitte 3, 4),
 [Belegangaben](belegangaben.md), [Anfragebearbeitung](anfragebearbeitung.md) (3.3, 3.4), [Vorgangskommunikation](vorgangskommunikation.md), [Automatisierung](automatisierung.md)
 (Zeilen 3, 8, 11, 12, 20). Geprüft gegen den Code: `Vorhaben.Auftrag` und `Sperrregel` in `partner`, `Belegart.Auftragsbestaetigung` in `druck`, `Dokumentart` in `dms`,
@@ -435,6 +435,9 @@ Je Paket ein Agent in einer Welle; nie zwei Pakete desselben Moduls in einer Wel
 
 ## 16 Fragen an den Inhaber
 
+**Entschieden am 28.12.2026, alle nach Empfehlung.** Termin = Versandtag ab Werk als Datum; Zeichnungsteile sagt die Arbeitsvorbereitung zu, Zuschnitte und Lagerartikel der Vertrieb;
+telefonische Aufträge ja, mit Name des Bestellers; bis 5 % Preisabweichung im Vertrieb, darüber Freigabe mit Vier-Augen; Mindestauftragswert nicht je Abruf, stattdessen Mindestabrufmenge.
+
 1. **Was sagt der bestätigte Termin aus: Tag des Versands ab Werk oder Eintreffen beim Kunden, als Datum oder als Kalenderwoche?** *Empfehlung: Versandtag ab Werk als Datum; je Kunde
    wählbar der Druck als Kalenderwoche.* Den Versandtag hat der Betrieb in der Hand, und daran lässt sich Termintreue ehrlich messen. Beim Eintrefftermin kommt die Laufzeit des
    Spediteurs dazu, die ohne `versand` niemand kennt; die Kalenderwoche gibt Luft, macht aber Rückstand erst am Wochenende sichtbar.
@@ -451,3 +454,22 @@ Je Paket ein Agent in einer Welle; nie zwei Pakete desselben Moduls in einer Wel
 5. **Wer entscheidet über Änderung und Storno nach der Bestätigung, und werden angefallene Kosten berechnet?** *Empfehlung: Der Vertrieb stellt den Antrag, die AV nennt den Stand
    (Material bestellt, Teile gefertigt), Termin- und Mengenänderungen bestätigt der Vertrieb, den Storno von Positionen oder Aufträgen der Administrator; das System schlägt eine Position „Stornokosten“ vor,
    über die der Freigeber entscheidet.* So ist bei jeder Kulanz bekannt, was sie kostet. Ob und in welcher Höhe Kosten verlangt werden können, ist fachkundig zu prüfen.
+
+## 17 Gebauter Stand (Paket 1) und Abweichungen
+
+Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
+
+1. **Menge zwischen, unter und über den Staffeln:** Die Regel steht einmal, im Modul `angebot` (`IAngebotAuskunft`). Seit der Abnahme des Angebots gilt: Mehrmenge gegenüber dem Angebot zum
+   Listenpreis der neuen Menge, nie teurer als angeboten. Bestelldatum, Teilabsage, Teilbestellung und Einmalkosten kommen aus der Annahme.
+2. **Auftrag aus dem Angebot:** Der Knopf am Angebot fragt `auftrag`, ob es schon einen Auftrag gibt; `angebot` hört nicht auf `angelegt`. So brauchte `angebot` keine Migration. „Wieder öffnen“ ist
+   gesperrt, solange es den Auftrag gibt. `VA01` übernimmt nur ein angenommenes Angebot; ein offenes wird zuerst am Angebot angenommen.
+3. **Positionen aus dem Angebot:** Artikel und Menge stehen fest. Bestellposition, Wunschtermin, Lieferzeit, Text, Zeugnis und Preis von Hand sind änderbar, weitere Positionen möglich.
+4. **„Bestellung entspricht“** (Fall 1 in Abschnitt 11) gehört zum Abgleich in Paket 2. Bis dahin ist eine fehlende Bestellung als PDF ein Hinweis vor dem Bestätigen, kein Hindernis.
+5. **Zusage durch den Vertrieb:** „Bestätigen“ sagt für Zuschnitte und Lagerartikel den Wunschtag zu, frühestens den frühesten Termin. Ein eigener Schritt entfällt.
+6. **Beistellung ohne Materialeingang** darf mit Lieferzeit statt Datum bestätigt werden; die Frist beginnt mit dem Eingang des Materials.
+7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind fest. Einstellbar werden sie mit den Abweichungszeilen in Paket 2. Freigeben darf niemand, der einen Preis des Auftrags eingetragen hat.
+8. **Belege und Bestellung als Dokument** sieht nur, wer Preise sehen darf; die Arbeitsvorbereitung sieht den Auftrag, nicht das PDF.
+9. **Löschen** geht nur vor der Bestätigung und ohne Dokumente; die Nummer wird nicht wieder vergeben.
+10. **Liste `VA05`:** Netto ist nicht sortierbar, eine Kundensperre steht erst im Auftrag. „Menge des letzten Auftrags“ kommt mit Paket 4.
+11. **Teil nach Zeichnung ohne Artikel**, ob aus dem Angebot oder frei erfasst: Der Artikel lässt sich an der Position zuordnen, solange der Auftrag nicht bestätigt ist; Preis und Menge bleiben.
+12. **Ohne `druck` oder `dms`** lässt sich bestätigen; die Bestätigung steht dann ohne PDF da.
