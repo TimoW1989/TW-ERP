@@ -167,17 +167,24 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
         Assert.Equal(seiten, e.Seiten);
     }
 
-    /// <summary>Großzügige Grenze: hält nur einen groben Rückschritt auf; die gemessenen Werte stehen in docs/ENTWICKLUNG.md „Belegdruck“.</summary>
+    /// <summary>Großzügige Grenze, gemessen an einem Zehntel des Belegs statt in Sekunden: hält nur einen groben Rückschritt auf; die gemessenen Werte stehen in docs/ENTWICKLUNG.md „Belegdruck“.</summary>
     [Fact]
     public async Task Zweihundert_Positionen_auch_zehnmal_zugleich()
     {
         var kopf = Belege.Absender with { Logo = DruckDemodaten.Demologo() };
         Belege.Pdf(Belege.Viele(5), kopf);
-        var vorher = GC.GetAllocatedBytesForCurrentThread();
         var uhr = Stopwatch.StartNew();
+        var klein = Enumerable.Range(0, 3).Min(_ =>
+        {
+            uhr.Restart();
+            Belege.Pdf(Belege.Viele(20), kopf);
+            return uhr.Elapsed;
+        });
+        var vorher = GC.GetAllocatedBytesForCurrentThread();
+        uhr.Restart();
         var pdf = Belege.Pdf(Belege.Viele(200), kopf);
-        ausgabe.WriteLine($"200 Positionen: {uhr.ElapsedMilliseconds} ms, {pdf.Length / 1024} KB, {Seiten(pdf).Count} Seiten, {(GC.GetAllocatedBytesForCurrentThread() - vorher) / 1048576} MB angefordert (mit Zurücklesen)");
-        Assert.True(uhr.ElapsedMilliseconds < 5000);
+        ausgabe.WriteLine($"200 Positionen: {uhr.ElapsedMilliseconds} ms (20 Positionen {klein.TotalMilliseconds:0} ms), {pdf.Length / 1024} KB, {Seiten(pdf).Count} Seiten, {(GC.GetAllocatedBytesForCurrentThread() - vorher) / 1048576} MB angefordert (mit Zurücklesen)");
+        Assert.True(uhr.Elapsed < (100 * klein) + TimeSpan.FromSeconds(1), $"{uhr.Elapsed}, ein Zehntel davon {klein}");
 
         GC.Collect();
         var belegt = GC.GetTotalMemory(true);
@@ -196,7 +203,7 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
         ausgabe.WriteLine($"10 zugleich: {uhr.ElapsedMilliseconds} ms, Spitze {(spitze - belegt) / 1048576} MB über Ruhe");
         await ende.CancelAsync();
         await wache;
-        Assert.True(uhr.ElapsedMilliseconds < 20_000);
+        Assert.True(uhr.Elapsed < (1000 * klein) + TimeSpan.FromSeconds(1), $"{uhr.Elapsed}, ein Hundertstel davon {klein}");
         Assert.All(alle, p => Assert.Equal(pdf, p));
     }
 }

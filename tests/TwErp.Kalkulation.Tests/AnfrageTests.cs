@@ -229,10 +229,9 @@ public class TabelleneinlesenTests
     [Fact]
     public void Fuenfhundert_Zeilen_sind_die_Grenze_und_schnell_gelesen()
     {
-        var text = string.Join('\n', Enumerable.Range(1, 501).Select(i => $"Z-{i:0000}\tA\tWelle {i}\tC45"));
-        var uhr = Stopwatch.StartNew();
-        var t = Tabelleneinlesen.Lesen(text);
-        Assert.True(uhr.ElapsedMilliseconds < 2000, $"{uhr.ElapsedMilliseconds} ms");
+        static string Text(int zeilen) => string.Join('\n', Enumerable.Range(1, zeilen).Select(i => $"Z-{i:0000}\tA\tWelle {i}\tC45"));
+        WaechstMitDerMenge(500, n => Tabelleneinlesen.Lesen(Text(n)));
+        var t = Tabelleneinlesen.Lesen(Text(501));
         Assert.Equal(500, t.Zeilen.Count);
         Assert.Contains("501 Zeilen", Assert.Single(t.Hinweise), StringComparison.Ordinal);
     }
@@ -280,7 +279,7 @@ public class TabelleneinlesenTests
         {
             ganz = Min(ganz, Dauer(menge));
         }
-        Assert.True(ganz <= Grenze(klein), $"{menge} Zeichen: {ganz.TotalMilliseconds:0} ms, ein Vierundsechzigstel davon: {klein.TotalMilliseconds:0} ms");
+        Assert.True(ganz <= Grenze(klein), $"Menge {menge}: {ganz.TotalMilliseconds:0} ms, ein Vierundsechzigstel davon: {klein.TotalMilliseconds:0} ms");
 
         static TimeSpan Grenze(TimeSpan klein) => (512 * klein) + TimeSpan.FromSeconds(1);
         static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
