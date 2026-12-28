@@ -138,7 +138,7 @@ test('Fall 1 und 2: aus dem Angebot und dasselbe Teil noch einmal ohne Angebot',
   }
 })
 
-test('Fall 3: drei Zuschnitte am Telefon bestätigt der Vertrieb allein, zwei Klicks', async ({ page }) => {
+test('Fall 3: drei Zuschnitte am Telefon bestätigt der Vertrieb allein', async ({ page }) => {
   await page.goto('/#/auftrag-anlegen/100001')
   const { z, fuelle, nimm, klick } = zaehler(page)
   z.felder++ // Kunde, auf der Seite davor gewählt
@@ -147,6 +147,7 @@ test('Fall 3: drei Zuschnitte am Telefon bestätigt der Vertrieb allein, zwei Kl
   // Die leere Artikelzeile stört nicht: Sie zählt nicht als Position.
   for (const [i, laenge, menge] of [[2, '1000', '2'], [3, '500', '1'], [4, '500', '4']] as const) {
     await page.getByRole('button', { name: 'Zuschnitt', exact: true }).click()
+    z.klicks++
     const name = `neue Position ${i}`
     if (i === 2) {
       await nimm(`Werkstoff, ${name}`, 'PE1000')
@@ -165,34 +166,35 @@ test('Fall 3: drei Zuschnitte am Telefon bestätigt der Vertrieb allein, zwei Kl
   await expect(page.getByText(`Auftrag ${nummer} angelegt und bestätigt.`)).toBeVisible()
   await klick(/^Versendet$/)
   await expect(page.getByText(`Auftragsbestätigung ${nummer} als versendet gemeldet.`)).toBeVisible()
-  expect(z).toEqual({ felder: 16, klicks: 2 })
+  // Drei Klicks legen die Zeilen an, zwei bestätigen und melden den Versand.
+  expect(z).toEqual({ felder: 16, klicks: 5 })
 })
 
 test.describe('Konflikt', () => {
-test.use({ expectedConsoleErrors: [/409/] })
-test('VA02: Vertrieb und Arbeitsvorbereitung zugleich; ein überholter Stand heißt „Neu laden“', async ({ page, request }) => {
-  const a = (await (await request.post(VO, { data: { partner: '100001', bestellnummer: kennung(), positionen: [{ art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', oberflaeche: 'Gehobelt', laengeMm: 1000, breiteMm: 625, staerkeMm: 20, menge: 4, einheit: 'STK' }] } })).json()) as { nummer: string; version: number }
-  await page.goto(`/#/auftraege/${a.nummer}`)
-  await page.getByLabel('Menge, Position 10').fill('5')
-  const stand = (await (await request.get(`${VO}/${a.nummer}`)).json()) as Record<string, unknown>
-  expect((await request.put(`${VO}/${a.nummer}`, { data: { ...stand, lieferbedingung: 'Ab Werk' } })).ok()).toBe(true)
-  await page.keyboard.press('Control+s')
-  await page.getByRole('button', { name: 'Neu laden' }).click()
-  await expect(page.getByLabel('Menge, Position 10')).toHaveValue('4')
-  await expect(page.getByLabel('Lieferbedingung')).toHaveValue('Ab Werk')
+  test.use({ expectedConsoleErrors: [/409/] })
+  test('VA02: Vertrieb und Arbeitsvorbereitung zugleich; ein überholter Stand heißt „Neu laden“', async ({ page, request }) => {
+    const a = (await (await request.post(VO, { data: { partner: '100001', bestellnummer: kennung(), positionen: [{ art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', oberflaeche: 'Gehobelt', laengeMm: 1000, breiteMm: 625, staerkeMm: 20, menge: 4, einheit: 'STK' }] } })).json()) as { nummer: string; version: number }
+    await page.goto(`/#/auftraege/${a.nummer}`)
+    await page.getByLabel('Menge, Position 10').fill('5')
+    const stand = (await (await request.get(`${VO}/${a.nummer}`)).json()) as Record<string, unknown>
+    expect((await request.put(`${VO}/${a.nummer}`, { data: { ...stand, lieferbedingung: 'Ab Werk' } })).ok()).toBe(true)
+    await page.keyboard.press('Control+s')
+    await page.getByRole('button', { name: 'Neu laden' }).click()
+    await expect(page.getByLabel('Menge, Position 10')).toHaveValue('4')
+    await expect(page.getByLabel('Lieferbedingung')).toHaveValue('Ab Werk')
 
-  // Tastatur: Einfg legt eine Zeile an, F2 klappt auf, Esc fragt vor dem Verwerfen, F3 führt zur Liste.
-  await page.getByLabel('Menge, Position 10').press('Insert')
-  await expect(page.getByLabel('Artikel, neue Position 2')).toBeFocused()
-  await page.getByLabel('Menge, Position 10').press('F2')
-  await expect(page.getByLabel('Position in der Bestellung, Position 10')).toBeVisible()
-  await page.getByLabel('Menge, Position 10').press('Escape')
-  await bestaetige(page, 'Änderungen zurücknehmen?', 'Zurücknehmen')
-  await expect(page.getByLabel('Artikel, neue Position 2')).toHaveCount(0)
-  await page.getByRole('button', { name: 'Löschen …' }).click()
-  await bestaetige(page, `Auftrag ${a.nummer} löschen?`)
-  await expect(page.getByText(`Auftrag ${a.nummer} gelöscht.`)).toBeVisible()
-})
+    // Tastatur: Einfg legt eine Zeile an, F2 klappt auf, Esc fragt vor dem Verwerfen, F3 führt zur Liste.
+    await page.getByLabel('Menge, Position 10').press('Insert')
+    await expect(page.getByLabel('Artikel, neue Position 2')).toBeFocused()
+    await page.getByLabel('Menge, Position 10').press('F2')
+    await expect(page.getByLabel('Position in der Bestellung, Position 10')).toBeVisible()
+    await page.getByLabel('Menge, Position 10').press('Escape')
+    await bestaetige(page, 'Änderungen zurücknehmen?', 'Zurücknehmen')
+    await expect(page.getByLabel('Artikel, neue Position 2')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Löschen …' }).click()
+    await bestaetige(page, `Auftrag ${a.nummer} löschen?`)
+    await expect(page.getByText(`Auftrag ${a.nummer} gelöscht.`)).toBeVisible()
+  })
 })
 
 test.describe('Rollen', () => {

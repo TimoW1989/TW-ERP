@@ -56,6 +56,8 @@ export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, 
     await expect(p.getByRole('dialog').getByLabel(/Warum bestellt der Kunde nicht/)).toBeVisible()
   } },
   { name: 'bestellt', titel: 'Teilweise bestellt (VA22)', open: async (p, t) => {
+    // Bestellt ist das Angebot nur im Bild, der Server kennt es als Entwurf.
+    await p.route('**/api/auftrag/angebote/*', (r) => r.fulfill({ json: { nummer: '2000001', version: 1, id: '00000000-0000-0000-0000-000000000001', angenommen: true, stand: 'Teilweise angenommen', kunde: 'Demokunde 10001', auftrag: null } }))
     await angebotAls(p, t, (a) => ({
       ...beimKunden, status: 'TeilweiseAngenommen', nachfassenAm: null,
       abschluss: { bestellart: 'Schriftlich', bestellnummer: '4500-123', bestelldatum: '2027-01-20', besteller: null, bestellung: null, wert: 916, absagegrund: null, absagetext: null, entscheidung: 'Kulanz, Material liegt da', von: 'demo.vertrieb', am: '2027-01-20T09:00:00Z', interessent: false },
