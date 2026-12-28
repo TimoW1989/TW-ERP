@@ -37,3 +37,28 @@ Technisch:
 - Grenzen 5 % und 500 € sind fest; einstellbar mit Paket 2.
 - Gebaut werden später: Abgleich mit der Bestellung und Aufgaben (Paket 2), Änderung, Storno und Teillieferung (3), Kundenblatt und Wiederholteil (4), Rahmen (5).
 - BACKLOG „Nummer unserer Platte auf dem Beleg“ (Welle 8) ist erledigt.
+
+## Abnahme Teil A (28.12.)
+
+Behoben, die Serverfehler je mit einem Test, der vorher rot war:
+
+- Angebot in anderer Währung: Der Betrag galt ungerechnet als Preis des Auftrags. Jetzt gibt es keinen Preis, der Grund steht dabei.
+- Wer nur die Preiseinheit änderte (je 10 statt je 100), galt nicht als Preisbearbeiter und konnte selbst freigeben.
+- Mehrere Bestätigungen zugleich gaben einen Serverfehler, jetzt eine Konfliktmeldung. Ein Termin, den der Vertrieb noch nicht gesehen hat, geht nicht hinaus.
+- Der vorgeschlagene Versandtag konnte ein Samstag sein und ließ sich dann nicht zusagen. Ein verstrichener Termin wird durch den neuen Vorschlag ersetzt.
+- Die Lieferzeit des Angebots gilt vor der des letzten Auftrags.
+- „Galt nur bis“ nennt den letzten Gültigkeitstag; vorher stand er als Ablauftag da.
+- Kam die Zusage oder Freigabe, während die Seite des Vertriebs offen stand, meldete „Bestätigen“ weiter offene Punkte. Jetzt wird nachgeladen.
+- Zuschnitt ohne Oberfläche zeigte vier offene Punkte, jetzt zwei (Preis und Oberfläche).
+- Ein Preis von Hand rechnet sofort; der Grund wird erst beim Sichern verlangt.
+- Die Arbeitsvorbereitung sagt mit Strg+Enter zu.
+
+Offen aus der Abnahme:
+
+- **Modul Angebot, vor der ersten echten Fremdwährung:** Kalkulierte Preise stehen in Euro und kommen ungerechnet in ein Angebot in anderer Währung (35,22 € werden 35,22 DKK). Listenpreise meldet das Angebot richtig. Der Auftrag übernimmt den angenommenen Preis.
+- Die Grenze von 500 € für Preise ohne Vergleich gilt als Zahl auch in Fremdwährung.
+- „Artikel anlegen und hier zuordnen“ steht bei der Arbeitsvorbereitung, die am Auftrag nichts zuordnen darf.
+- Die Arbeitsvorbereitung findet wartende Aufträge nur über `VA05` (Aufgaben kommen mit Paket 2).
+- Einmalkosten lassen sich im Auftrag nur aus einem Angebot übernehmen.
+- Zwei gleiche telefonische Bestellungen ohne Nummer erkennt das Programm nicht als doppelt.
+- Angehängte Dateien allein gelten beim Verlassen der Seite nicht als ungesichert.

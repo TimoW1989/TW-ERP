@@ -37,7 +37,8 @@ const sageZu = async (av: Page, nummer: string) => {
   await av.goto('/#/auftraege')
   await expect(av.getByRole('combobox', { name: 'Wartet auf' })).toContainText('Arbeitsvorbereitung')
   await av.goto(`/#/auftraege/${nummer}`)
-  await av.getByRole('button', { name: 'Termine wie vorgeschlagen zusagen' }).click()
+  await expect(av.getByRole('button', { name: 'Termine wie vorgeschlagen zusagen' })).toBeVisible()
+  await av.keyboard.press('Control+Enter')
   await expect(av.getByText(/Termine? zugesagt\.$/)).toBeVisible()
 }
 /** Angebot des Vertriebs beim Kunden, zwei Teile zu je 50 Stück mit 15 Arbeitstagen Lieferzeit; die Artikel sind freigegeben. */
