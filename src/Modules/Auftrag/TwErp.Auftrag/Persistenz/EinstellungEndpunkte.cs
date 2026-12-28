@@ -18,9 +18,9 @@ internal static class EinstellungEndpunkte
         api.MapPut("/einstellung", Aendern).Berechtigung(AuftragBerechtigungen.EinstellungAendern);
     }
 
-    private static EinstellungAusgabe Ausgabe(EinstellungEintrag e) => new(e.LieferzeitZuschnitt, e.LieferzeitArtikel, e.LieferzeitFertigteil, e.SelbstZuschnitt, e.SelbstArtikel, e.EndbetragAusweisen, e.Steuersatz, e.Version);
+    private static EinstellungAusgabe Ausgabe(EinstellungEintrag e) => new(e.LieferzeitZuschnitt, e.LieferzeitArtikel, e.LieferzeitFertigteil, e.SelbstZuschnitt, e.SelbstArtikel, e.EndbetragAusweisen, e.Steuersatz, e.FreigabeProzent, e.FreigabeFreiEuro, e.Version);
 
-    /// <summary>Lieferzeiten gelten sofort für offene Vorschläge, der Endbetrag ab dem nächsten Sichern; bestätigte Aufträge ändern sich nicht.</summary>
+    /// <summary>Lieferzeiten gelten sofort für offene Vorschläge, die Freigabegrenzen für jeden noch nicht bestätigten Auftrag, der Endbetrag ab dem nächsten Sichern; bestätigte Aufträge ändern sich nicht.</summary>
     private static async Task<IResult> Aendern(EinstellungEingabe e, AuftragDbContext db, CancellationToken ct)
     {
         var satz = await db.Einstellungen.FirstOrDefaultAsync(ct);
@@ -47,6 +47,14 @@ internal static class EinstellungEndpunkte
         {
             fehler["steuersatz"] = "Zwischen 0 und 100 %, höchstens zwei Nachkommastellen.";
         }
+        if (e.FreigabeProzent is < 0m or > 100m || (e.FreigabeProzent is { } prozent && decimal.Round(prozent, 2) != prozent))
+        {
+            fehler["freigabeProzent"] = "Zwischen 0 und 100 %, höchstens zwei Nachkommastellen.";
+        }
+        if (e.FreigabeFreiEuro is < 0m or > Auftragsregeln.PreisMax || (e.FreigabeFreiEuro is { } euro && decimal.Round(euro, 2) != euro))
+        {
+            fehler["freigabeFreiEuro"] = "Ein Betrag ab 0 €, höchstens zwei Nachkommastellen.";
+        }
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig(Was, fehler);
@@ -63,6 +71,7 @@ internal static class EinstellungEndpunkte
         (satz.LieferzeitZuschnitt, satz.LieferzeitArtikel, satz.LieferzeitFertigteil) = (e.LieferzeitZuschnitt, e.LieferzeitArtikel, e.LieferzeitFertigteil);
         (satz.SelbstZuschnitt, satz.SelbstArtikel, satz.EndbetragAusweisen) = (e.SelbstZuschnitt!.Value, e.SelbstArtikel!.Value, e.EndbetragAusweisen!.Value);
         (satz.Steuersatz, satz.GeaendertAm) = (e.Steuersatz!.Value, DateTimeOffset.UtcNow);
+        (satz.FreigabeProzent, satz.FreigabeFreiEuro) = (e.FreigabeProzent ?? satz.FreigabeProzent, e.FreigabeFreiEuro ?? satz.FreigabeFreiEuro);
         try
         {
             return await Antworten.SichernAsync(db, Was, ct) ?? Results.Ok(Ausgabe(satz));

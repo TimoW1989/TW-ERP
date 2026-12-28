@@ -13,8 +13,9 @@ internal static class Auftragsbeleg
     private const string Einsprachig = "Beleg in einer Sprache";
 
     /// <param name="termine">Zugesagter Versandtag je Position; im Entwurf der Vorschlag.</param>
+    /// <param name="abweichungen">Gegenüber der Bestellung; der Beleg nennt, wo unser Wert gilt.</param>
     /// <param name="deutsch">Bedingungen, die es nur deutsch gibt.</param>
-    public static Beleg Erzeugen(AuftragEintrag a, DateOnly datum, Belegzustand zustand, IReadOnlyDictionary<Guid, Positionsstand> angaben, IReadOnlyDictionary<Guid, DateOnly> termine, IReadOnlyList<string> deutsch) =>
+    public static Beleg Erzeugen(AuftragEintrag a, DateOnly datum, Belegzustand zustand, IReadOnlyDictionary<Guid, Positionsstand> angaben, IReadOnlyDictionary<Guid, DateOnly> termine, IReadOnlyList<Abweichungszeile> abweichungen, IReadOnlyList<string> deutsch) =>
         new(Belegart.Auftragsbestaetigung, a.Nummer, datum)
         {
             Version = 1,
@@ -26,6 +27,7 @@ internal static class Auftragsbeleg
             Kontakt = a.Betreuer is { } betreuer ? new(betreuer, a.BetreuerTelefon, a.BetreuerEMail) : null,
             Bezug = [.. Bezug(a)],
             Kopftext = a.Kopftext,
+            Abweichungen = Abweichungsliste.FuerBeleg(a, abweichungen),
             Positionen = [.. a.Geordnet.Where(p => p.Status != Positionsstatus.Storniert).Select(p => Position(a, p, angaben[p.Id], termine.TryGetValue(p.Id, out var tag) ? tag : null))],
             Summe = [.. Summe(a)],
             Konditionen = new() { Zahlung = a.Zahlungsbedingung, Lieferung = a.Lieferbedingung, Nettopreise = a.Endbetrag is null },
@@ -53,9 +55,12 @@ internal static class Auftragsbeleg
         }
         if (a.Lieferanschrift is { } lieferung)
         {
-            yield return new(T("Lieferanschrift", "Delivery address"), string.Join(", ", lieferung.Split('\n')));
+            yield return new(T("Lieferanschrift", "Delivery address"), string.Join(", ", lieferung.Split('\n').Select(z => z.Any(char.IsAsciiDigit) ? z.Replace(' ', '\u00a0') : z)));
         }
     }
+
+    /// <summary>„ab Werk“ steht nur dabei, wenn auch die Lieferbedingung es sagt; neben „frei Haus“ klänge es nach Abholung.</summary>
+    private static bool AbWerk(string? lieferbedingung) => lieferbedingung is { } l && (l.Contains("ab Werk", StringComparison.OrdinalIgnoreCase) || l.Contains("ex works", StringComparison.OrdinalIgnoreCase) || l.Contains("EXW", StringComparison.OrdinalIgnoreCase));
 
     private static Belegposition Position(AuftragEintrag a, PositionEintrag p, Positionsstand stand, DateOnly? termin)
     {
@@ -78,7 +83,7 @@ internal static class Auftragsbeleg
         var liefert = Auftragsregeln.Liefert(p.Art);
         if (liefert && termin is { } tag)
         {
-            zeilen.Add($"{T("Bestätigter Versandtermin ab Werk", "Confirmed dispatch date ex works")}: {Auftragsregeln.Tag(tag, a.Englisch)}");
+            zeilen.Add($"{T("Versand am", "Dispatch date")} {Auftragsregeln.Tag(tag, a.Englisch)}{(AbWerk(a.Lieferbedingung) ? T(" ab Werk", " ex works") : "")}");
         }
         if (p.Art != Auftragspositionsart.Text && p.Preis is null)
         {

@@ -26,7 +26,6 @@ namespace TwErp.Auftrag.Persistenz.Migrations
             modelBuilder.Entity("TwErp.Auftrag.Persistenz.AbweichungEintrag", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
@@ -54,6 +53,15 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("laut_bestellung");
 
+                    b.Property<int>("LautJe")
+                        .HasColumnType("integer")
+                        .HasColumnName("laut_je");
+
+                    b.Property<decimal?>("LautZahl")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("laut_zahl");
+
                     b.Property<string>("Merkmal")
                         .IsRequired()
                         .HasMaxLength(30)
@@ -64,10 +72,23 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("position_id");
 
+                    b.Property<int?>("Positionsnummer")
+                        .HasColumnType("integer")
+                        .HasColumnName("positionsnummer");
+
+                    b.Property<int>("UnserJe")
+                        .HasColumnType("integer")
+                        .HasColumnName("unser_je");
+
                     b.Property<string>("UnserWert")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("unser_wert");
+
+                    b.Property<decimal?>("UnserZahl")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("unser_zahl");
 
                     b.Property<string>("Von")
                         .IsRequired()
@@ -78,11 +99,14 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                     b.HasKey("Id")
                         .HasName("pk_abweichung");
 
-                    b.HasIndex("AuftragId")
-                        .HasDatabaseName("ix_abweichung_auftrag_id");
-
                     b.HasIndex("PositionId")
                         .HasDatabaseName("ix_abweichung_position_id");
+
+                    b.HasIndex("AuftragId", "PositionId", "Merkmal")
+                        .IsUnique()
+                        .HasDatabaseName("ix_abweichung_auftrag_id_position_id_merkmal");
+
+                    NpgsqlIndexBuilderExtensions.AreNullsDistinct(b.HasIndex("AuftragId", "PositionId", "Merkmal"), false);
 
                     b.ToTable("abweichung", "auftrag");
                 });
@@ -165,6 +189,20 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
+
+                    b.Property<DateTimeOffset?>("AbgleichAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("abgleich_am");
+
+                    b.Property<string>("AbgleichVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("abgleich_von");
+
+                    b.Property<string>("Abgleichstand")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("abgleichstand");
 
                     b.Property<string>("Angebot")
                         .HasMaxLength(20)
@@ -387,6 +425,25 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("character varying(807)")
                         .HasColumnName("rechnungsanschrift");
 
+                    b.Property<DateTimeOffset?>("RueckgabeAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("rueckgabe_am");
+
+                    b.Property<string>("RueckgabeVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("rueckgabe_von");
+
+                    b.Property<string>("Rueckgabegrund")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("rueckgabegrund");
+
+                    b.Property<string>("Rueckgabestand")
+                        .HasMaxLength(64)
+                        .HasColumnType("character varying(64)")
+                        .HasColumnName("rueckgabestand");
+
                     b.Property<string>("Sprache")
                         .IsRequired()
                         .HasMaxLength(2)
@@ -599,6 +656,16 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("endbetrag_ausweisen");
 
+                    b.Property<decimal>("FreigabeFreiEuro")
+                        .HasPrecision(18, 2)
+                        .HasColumnType("numeric(18,2)")
+                        .HasColumnName("freigabe_frei_euro");
+
+                    b.Property<decimal>("FreigabeProzent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("freigabe_prozent");
+
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("geaendert_am");
@@ -681,6 +748,15 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("date")
                         .HasColumnName("geplanter_termin");
 
+                    b.Property<DateOnly?>("HinfaelligerTermin")
+                        .HasColumnType("date")
+                        .HasColumnName("hinfaelliger_termin");
+
+                    b.Property<string>("Hinweis")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("hinweis");
+
                     b.Property<string>("MandantNummer")
                         .IsRequired()
                         .HasMaxLength(10)
@@ -745,13 +821,26 @@ namespace TwErp.Auftrag.Persistenz.Migrations
             modelBuilder.Entity("TwErp.Auftrag.Persistenz.KlaerungspunktEintrag", b =>
                 {
                     b.Property<Guid>("Id")
-                        .ValueGeneratedOnAdd()
                         .HasColumnType("uuid")
                         .HasColumnName("id");
 
                     b.Property<DateTimeOffset>("Am")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("am");
+
+                    b.Property<string>("Antwort")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("antwort");
+
+                    b.Property<DateTimeOffset?>("AntwortAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("antwort_am");
+
+                    b.Property<string>("AntwortVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("antwort_von");
 
                     b.Property<string>("Art")
                         .IsRequired()
@@ -763,19 +852,34 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("auftrag_id");
 
+                    b.Property<bool>("Erledigt")
+                        .HasColumnType("boolean")
+                        .HasColumnName("erledigt");
+
+                    b.Property<decimal?>("Menge")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("menge");
+
                     b.Property<Guid>("PositionId")
                         .HasColumnType("uuid")
                         .HasColumnName("position_id");
 
-                    b.Property<string>("Status")
-                        .IsRequired()
-                        .HasMaxLength(20)
-                        .HasColumnType("character varying(20)")
-                        .HasColumnName("status");
+                    b.Property<int>("Positionsnummer")
+                        .HasColumnType("integer")
+                        .HasColumnName("positionsnummer");
+
+                    b.Property<DateOnly?>("Tag")
+                        .HasColumnType("date")
+                        .HasColumnName("tag");
+
+                    b.Property<int?>("Tage")
+                        .HasColumnType("integer")
+                        .HasColumnName("tage");
 
                     b.Property<string>("Vermerk")
-                        .HasMaxLength(1000)
-                        .HasColumnType("character varying(1000)")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
                         .HasColumnName("vermerk");
 
                     b.Property<int>("Version")
@@ -788,11 +892,6 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("von");
-
-                    b.Property<string>("Wert")
-                        .HasMaxLength(60)
-                        .HasColumnType("character varying(60)")
-                        .HasColumnName("wert");
 
                     b.HasKey("Id")
                         .HasName("pk_klaerungspunkt");
@@ -899,6 +998,11 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("character varying(60)")
                         .HasColumnName("artikel_index");
 
+                    b.Property<string>("Artikelgrund")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("artikelgrund");
+
                     b.Property<Guid>("AuftragId")
                         .HasColumnType("uuid")
                         .HasColumnName("auftrag_id");
@@ -936,6 +1040,10 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasMaxLength(8)
                         .HasColumnType("character varying(8)")
                         .HasColumnName("einheit");
+
+                    b.Property<bool>("Erstmuster")
+                        .HasColumnType("boolean")
+                        .HasColumnName("erstmuster");
 
                     b.Property<decimal?>("Fundpreis")
                         .HasPrecision(18, 2)
@@ -1309,7 +1417,7 @@ namespace TwErp.Auftrag.Persistenz.Migrations
             modelBuilder.Entity("TwErp.Auftrag.Persistenz.AbweichungEintrag", b =>
                 {
                     b.HasOne("TwErp.Auftrag.Persistenz.AuftragEintrag", null)
-                        .WithMany()
+                        .WithMany("Abweichungen")
                         .HasForeignKey("AuftragId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
@@ -1362,7 +1470,7 @@ namespace TwErp.Auftrag.Persistenz.Migrations
             modelBuilder.Entity("TwErp.Auftrag.Persistenz.KlaerungspunktEintrag", b =>
                 {
                     b.HasOne("TwErp.Auftrag.Persistenz.AuftragEintrag", null)
-                        .WithMany()
+                        .WithMany("Klaerungspunkte")
                         .HasForeignKey("AuftragId")
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
@@ -1422,9 +1530,13 @@ namespace TwErp.Auftrag.Persistenz.Migrations
 
             modelBuilder.Entity("TwErp.Auftrag.Persistenz.AuftragEintrag", b =>
                 {
+                    b.Navigation("Abweichungen");
+
                     b.Navigation("Bestaetigungen");
 
                     b.Navigation("Einteilungen");
+
+                    b.Navigation("Klaerungspunkte");
 
                     b.Navigation("Positionen");
 

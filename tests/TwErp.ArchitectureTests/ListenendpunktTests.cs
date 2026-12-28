@@ -86,6 +86,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/auftrag/angebote/{nummer}"] = EinObjekt,
         ["/api/auftrag/bestellnummer"] = "höchstens fünf Treffer, die neuesten zuerst",
         ["/api/auftrag/auftraege/{nummer}"] = "ein Objekt mit höchstens 600 Positionen",
+        ["/api/auftrag/auftraege/{nummer}/artikelvorschlaege"] = "höchstens acht Artikel, der passendste zuerst",
         ["/api/auftrag/auftraege/{nummer}/vorschau"] = "ein PDF",
         ["/api/auftrag/auftraege/{nummer}/aenderungen"] = Protokoll,
         ["/api/auftrag/einstellung"] = EinObjekt,

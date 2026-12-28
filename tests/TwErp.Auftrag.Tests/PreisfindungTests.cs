@@ -73,8 +73,8 @@ public sealed class PreisfindungTests
     {
         // (15,50 − 15,00) ÷ 15,50 = 3,2258 % ≤ 5 %; (15,50 − 14,50) ÷ 15,50 = 6,4516 % > 5 %; 300 × 0,50 = 150,00 €
         Assert.Equal(3.23m, Math.Round(Freigaberegel.Abweichung(15.50m, 15.00m)!.Value, 2));
-        Assert.Empty(Freigaberegel.Gruende([new(10, 15.00m, 1, 4500m, 15.50m)], false));
-        Assert.Equal("Position 10: 6,45\u00a0% unter dem gefundenen Preis", Assert.Single(Freigaberegel.Gruende([new(10, 14.50m, 1, 4350m, 15.50m)], false)));
+        Assert.Empty(Freigaberegel.Gruende([new(10, 15.00m, 1, 4500m, 15.50m)], Freigabegrenzen.AbWerk, false));
+        Assert.Equal("Position 10: 6,45\u00a0% unter dem gefundenen Preis", Assert.Single(Freigaberegel.Gruende([new(10, 14.50m, 1, 4350m, 15.50m)], Freigabegrenzen.AbWerk, false)));
         Assert.Equal(-150.00m, Geldrundung.Positionswert(15.00m, 300m, 1) - Geldrundung.Positionswert(15.50m, 300m, 1));
     }
 
@@ -82,19 +82,19 @@ public sealed class PreisfindungTests
     [InlineData(95.00, 0)] // 5 ÷ 100 = genau 5 %
     [InlineData(94.99, 1)]
     [InlineData(120.00, 0)]
-    public void Genau_die_Grenze_ist_noch_frei(decimal preis, int gruende) => Assert.Equal(gruende, Freigaberegel.Gruende([new(10, preis, 1, preis, 100m)], false).Count);
+    public void Genau_die_Grenze_ist_noch_frei(decimal preis, int gruende) => Assert.Equal(gruende, Freigaberegel.Gruende([new(10, preis, 1, preis, 100m)], Freigabegrenzen.AbWerk, false).Count);
 
     [Theory]
     [InlineData(500.00, 0)]
     [InlineData(500.01, 1)]
-    public void Preis_ohne_Vergleich_ab_ueber_500_Euro(decimal wert, int gruende) => Assert.Equal(gruende, Freigaberegel.Gruende([new(10, wert, 1, wert, null)], false).Count);
+    public void Preis_ohne_Vergleich_ab_ueber_500_Euro(decimal wert, int gruende) => Assert.Equal(gruende, Freigaberegel.Gruende([new(10, wert, 1, wert, null)], Freigabegrenzen.AbWerk, false).Count);
 
     /// <summary>500 Euro lassen sich mit einem Betrag in Kronen nicht vergleichen. Mit Vergleichspreis in derselben Währung zählt weiter die Abweichung.</summary>
     [Fact]
     public void In_anderer_Waehrung_braucht_jeder_Preis_ohne_Vergleich_die_zweite_Person()
     {
-        Assert.Equal("Position 10: Preis von Hand in DKK ohne Vergleich", Assert.Single(Freigaberegel.Gruende([new(10, 1m, 1, 1m, null), new(20, 100m, 1, 9000m, 100m)], false, "DKK")));
-        Assert.Empty(Freigaberegel.Gruende([new(10, 1m, 1, 1m, null)], false, "EUR"));
+        Assert.Equal("Position 10: Preis von Hand in DKK ohne Vergleich", Assert.Single(Freigaberegel.Gruende([new(10, 1m, 1, 1m, null), new(20, 100m, 1, 9000m, 100m)], Freigabegrenzen.AbWerk, false, "DKK")));
+        Assert.Empty(Freigaberegel.Gruende([new(10, 1m, 1, 1m, null)], Freigabegrenzen.AbWerk, false, "EUR"));
     }
 
     [Fact]
@@ -105,7 +105,7 @@ public sealed class PreisfindungTests
         Assert.Equal(stand, Freigaberegel.Stand([p[0] with { }], "30 Tage netto"));
         Assert.NotEqual(stand, Freigaberegel.Stand([p[0] with { Preis = 14.49m }], "30 Tage netto"));
         Assert.NotEqual(stand, Freigaberegel.Stand(p, "60 Tage netto"));
-        Assert.Equal("Andere Zahlungsbedingung als vereinbart", Assert.Single(Freigaberegel.Gruende([], true)));
+        Assert.Equal("Andere Zahlungsbedingung als vereinbart", Assert.Single(Freigaberegel.Gruende([], Freigabegrenzen.AbWerk, true)));
     }
 
     [Fact]

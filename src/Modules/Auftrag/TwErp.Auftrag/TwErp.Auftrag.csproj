@@ -17,6 +17,8 @@
     <!-- PDF erzeugen, Textbausteine; Ablage der Auftragsbestätigung und der Bestellung. -->
     <ProjectReference Include="..\..\Druck\TwErp.Druck.Contracts\TwErp.Druck.Contracts.csproj" />
     <ProjectReference Include="..\..\Dms\TwErp.Dms.Contracts\TwErp.Dms.Contracts.csproj" />
+    <!-- Aufgaben „Auftrag klären“ und „Auftrag bestätigen“. -->
+    <ProjectReference Include="..\..\Vorgang\TwErp.Vorgang.Contracts\TwErp.Vorgang.Contracts.csproj" />
   </ItemGroup>
 
   <ItemGroup>

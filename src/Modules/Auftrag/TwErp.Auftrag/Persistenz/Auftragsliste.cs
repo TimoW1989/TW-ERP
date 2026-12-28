@@ -1,4 +1,3 @@
-using System.Linq.Expressions;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
@@ -32,23 +31,29 @@ internal static class Auftragsliste
     /// <param name="status">Ohne Angabe alle, die noch laufen.</param>
     /// <param name="wartetAuf">Bei wem der Auftrag liegt.</param>
     /// <param name="meine">Nur Aufträge, die der Benutzer betreut.</param>
-    public static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, Auftragsstatus? status, Wartestelle? wartetAuf, bool? meine, string? kunde, AuftragDbContext db, Auftragspreise preise, Termindienst termine,
-        IAktuellerBenutzer benutzer, CancellationToken ct)
+    public static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, Auftragsstatus? status, Wartestelle? wartetAuf, bool? meine, string? kunde, AuftragDbContext db, Auftragspreise preise,
+        IAktuellerBenutzer benutzer, Auftragsdienst dienst, Klaerungsdienst klaerung, CancellationToken ct)
     {
         var alle = db.Auftraege.AsNoTracking();
         var nummern = anfrage.NurNummern;
         var abfrage = nummern.Count > 0 ? alle.Where(a => nummern.Contains(a.Nummer))
             : status is { } s ? alle.Where(a => a.Status == s) : alle.Where(a => a.Status != Auftragsstatus.Abgeschlossen && a.Status != Auftragsstatus.Storniert);
-        var brauchtTermin = BrauchtTermin(await termine.EinstellungAsync(ct), Auftragsdienst.Heute());
-        var erfasst = abfrage.Where(a => a.Status == Auftragsstatus.Erfasst);
-        abfrage = wartetAuf switch
+        // Wo ein erfasster Auftrag liegt, sagen nur seine Klärungspunkte. Erfasste gibt es wenige; der Filter liest sie alle.
+        Dictionary<string, Wartestelle> lage = [];
+        async Task LesenAsync(IReadOnlyCollection<string>? welche)
         {
-            Wartestelle.Arbeitsvorbereitung => erfasst.Where(brauchtTermin),
-            Wartestelle.Freigabe => erfasst.Where(Nicht(brauchtTermin)).Where(a => a.Freigabepflichtig),
-            Wartestelle.Vertrieb => abfrage.Where(Nicht(brauchtTermin)).Where(a => (a.Status == Auftragsstatus.Erfasst && !a.Freigabepflichtig)
-                || (a.Status == Auftragsstatus.Bestaetigt && !a.Bestaetigungen.Any(b => b.VersendetAm != null))),
-            _ => abfrage,
-        };
+            var auftraege = await dienst.ErfassteAsync(welche, ct);
+            var lagen = await klaerung.LagenAsync(auftraege, ct);
+            lage = auftraege.ToDictionary(a => a.Nummer, a => lagen[a.Id].Wartet(a.WartetAufFreigabe));
+        }
+        if (wartetAuf is { } stelle)
+        {
+            await LesenAsync(null);
+            var dort = lage.Where(x => x.Value == stelle).Select(x => x.Key).ToList();
+            abfrage = stelle == Wartestelle.Vertrieb
+                ? abfrage.Where(a => dort.Contains(a.Nummer) || (a.Status == Auftragsstatus.Bestaetigt && !a.Bestaetigungen.Any(b => b.VersendetAm != null)))
+                : abfrage.Where(a => dort.Contains(a.Nummer));
+        }
         if (meine == true)
         {
             var ich = benutzer.Id;
@@ -64,24 +69,16 @@ internal static class Auftragsliste
             abfrage = abfrage.Where(Suchfilter.InSpalte<AuftragEintrag>(wort, a => a.Suche));
         }
         var seite = await abfrage.SeiteAsync(alle, anfrage, Sortierung, q => q.Select(a => new AuftragZeile(a.Nummer, a.Kunde, a.Partner, a.Bestellnummer, a.Eingang, a.Status,
-            a.Status == Auftragsstatus.Erfasst ? a.Freigabepflichtig ? Wartestelle.Freigabe : Wartestelle.Vertrieb
-                : a.Status == Auftragsstatus.Bestaetigt && !a.Bestaetigungen.Any(b => b.VersendetAm != null) ? Wartestelle.Vertrieb : null,
+            a.Status == Auftragsstatus.Erfasst || (a.Status == Auftragsstatus.Bestaetigt && !a.Bestaetigungen.Any(b => b.VersendetAm != null)) ? Wartestelle.Vertrieb : null,
             a.Einteilungen.Min(t => t.BestaetigterTermin), a.Einteilungen.Min(t => t.Wunschtermin), a.Positionen.Count, a.Einteilungen.Count(t => t.BestaetigterTermin == null), a.Netto, a.Waehrung, a.Betreuer, a.Angebot,
             a.GeaendertAm)), ct);
         var gezeigt = seite.Zeilen.Where(z => z.Status == Auftragsstatus.Erfasst).Select(z => z.Nummer).ToList();
-        var beiAv = gezeigt.Count == 0 ? [] : await db.Auftraege.AsNoTracking().Where(a => gezeigt.Contains(a.Nummer)).Where(brauchtTermin).Select(a => a.Nummer).ToListAsync(ct);
-        return Results.Ok(beiAv.Count == 0 ? seite : seite.Mit<AuftragZeile>([.. seite.Zeilen.Select(z => beiAv.Contains(z.Nummer) ? z with { WartetAuf = Wartestelle.Arbeitsvorbereitung } : z)]));
+        if (wartetAuf is null && gezeigt.Count > 0)
+        {
+            await LesenAsync(gezeigt);
+        }
+        return Results.Ok(gezeigt.Count == 0 ? seite : seite.Mit<AuftragZeile>([.. seite.Zeilen.Select(z => z.Status == Auftragsstatus.Erfasst && lage.TryGetValue(z.Nummer, out var bei) ? z with { WartetAuf = bei } : z)]));
     }
-
-    /// <summary>Eine Lieferung hat keinen gültigen Termin, und der Vertrieb kann ihn mit der Bestätigung nicht selbst zusagen. Dieselbe Regel wie in <see cref="Auftragspruefung"/>.</summary>
-    private static Expression<Func<AuftragEintrag, bool>> BrauchtTermin(EinstellungEintrag e, DateOnly heute)
-    {
-        Auftragspositionsart[] arten = Enum.GetValues<Auftragspositionsart>(), selbst = [.. arten.Where(e.Selbst)], vorgabe = [.. arten.Where(x => e.Lieferzeit(x) is not null)];
-        return a => a.Einteilungen.Any(t => t.BestaetigterTermin < heute || (t.BestaetigterTermin == null && a.Positionen.Any(p => p.Id == t.PositionId
-            && !(p.Beistellung && p.Materialeingang == null ? p.LieferzeitAt != null : selbst.Contains(p.Art) && (p.LieferzeitAt != null || vorgabe.Contains(p.Art))))));
-    }
-
-    private static Expression<Func<T, bool>> Nicht<T>(Expression<Func<T, bool>> x) => Expression.Lambda<Func<T, bool>>(Expression.Not(x.Body), x.Parameters);
 
     /// <summary>Angenommene Angebote, zu denen es noch keinen Auftrag gibt.</summary>
     public static async Task<IResult> OhneAuftrag(AuftragDbContext db, IServiceProvider dienste, CancellationToken ct)

@@ -9,12 +9,13 @@ namespace TwErp.Auftrag.Persistenz;
 /// <summary>Position in der Eingabe. Aus dem Angebot übernommene halten Artikel und Menge fest.</summary>
 /// <param name="Id">null = neu.</param>
 /// <param name="VonHand">true: <paramref name="Preis"/> gilt; sonst der gefundene.</param>
+/// <param name="Artikelgrund">Pflicht, wenn der zugeordnete Artikel eine andere Zeichnung oder einen anderen Werkstoff nennt.</param>
 /// <param name="Preiseinheit">Zählt nur ohne gefundenen Preis; sonst gilt dessen Einheit.</param>
 internal sealed record PositionEingabe(Guid? Id = null, Auftragspositionsart? Art = null, string? Artikel = null, string? Index = null, string? Bezeichnung = null, string? BezeichnungEn = null, string? Zeichnungsnummer = null,
     string? KundenSachnummer = null, string? Bestellposition = null, string? Text = null, decimal? Menge = null, string? Einheit = null, bool VonHand = false, decimal? Preis = null, int? Preiseinheit = null, string? Preisgrund = null,
     string? Werkstoff = null, string? Oberflaeche = null, decimal? GewichtKg = null, string? Sorte = null, string? Farbe = null, string? Rezyklat = null, decimal? LaengeMm = null, decimal? BreiteMm = null, decimal? StaerkeMm = null,
     decimal? AusgangsdickeMm = null, decimal? DickentoleranzMm = null, decimal? DickentoleranzMinusMm = null, decimal? MasstoleranzMm = null, string? Kante = null, int? LieferzeitAt = null, bool Beistellung = false,
-    string? Zeugnis = null, DateOnly? Wunschtermin = null);
+    string? Zeugnis = null, DateOnly? Wunschtermin = null, string? Artikelgrund = null);
 
 /// <param name="Angebot">Nur beim Anlegen: Nummer des angenommenen Angebots; dann genügt sie.</param>
 /// <param name="Eingang">Stichtag der Preise; ohne Angabe heute.</param>
@@ -28,7 +29,24 @@ internal sealed record AuftragEingabe(int Version = 0, string? Angebot = null, s
 internal sealed record Versionseingabe(int Version);
 
 /// <param name="Termine">Stand der Einteilungen, die auf dem Bildschirm standen; die Zusage eines anderen ändert die Version des Auftrags nicht. null = nicht prüfen.</param>
-internal sealed record BestaetigungEingabe(int Version, IReadOnlyList<Terminstand>? Termine = null);
+/// <param name="Entspricht">Die Bestellung ist mit dem Auftrag verglichen und entspricht ihm, bis auf die festgehaltenen Abweichungen. Bei einer schriftlichen Bestellung nötig, außer es ist schon festgehalten.</param>
+internal sealed record BestaetigungEingabe(int Version, IReadOnlyList<Terminstand>? Termine = null, bool Entspricht = false);
+
+/// <param name="Position">null = am ganzen Auftrag.</param>
+/// <param name="Laut">Text laut Bestellung; ohne Angabe bleibt der gespeicherte. Preis und Menge stehen in <paramref name="Zahl"/>.</param>
+/// <param name="Je">Nur beim Preis: Preiseinheit laut Bestellung; ohne Angabe die eigene.</param>
+internal sealed record AbweichungEingabe(int Version, int? Position = null, Abweichungsmerkmal? Merkmal = null, string? Laut = null, decimal? Zahl = null, int? Je = null, Abweichungsentscheidung? Entscheidung = null, string? Grund = null);
+
+/// <param name="Version">Stand des Punkts, nicht des Auftrags; 0 = es gibt ihn noch nicht.</param>
+/// <param name="Tag">Beistellung: erwarteter Eingang.</param>
+/// <param name="Tage">Fremdleistung: Arbeitstage zusätzlich zur Lieferzeit; 0 nimmt sie zurück.</param>
+/// <param name="Antwort">Antwort des Vertriebs auf eine Rückfrage; sie schließt sie.</param>
+internal sealed record KlaerungEingabe(int Position, int Version = 0, Klaerungsart? Art = null, bool Erledigt = false, DateOnly? Tag = null, decimal? Menge = null, int? Tage = null, string? Vermerk = null, string? Antwort = null);
+
+/// <param name="Grund">Pflicht, wenn Zeichnung oder Werkstoff des Artikels andere sind.</param>
+internal sealed record ArtikelEingabe(int Version, int Position, string? Artikel = null, string? Grund = null);
+
+internal sealed record RueckgabeEingabe(int Version, string? Grund = null);
 
 /// <param name="Version">Stand der Einteilung.</param>
 internal sealed record Terminstand(int Position, int Version);
@@ -51,16 +69,28 @@ internal sealed record AuftragZeile(string Nummer, string Kunde, string Partner,
 /// <param name="Vorschlag">Was die Zusage vorbelegt: der Wunschtermin, aber nie früher als möglich.</param>
 /// <param name="Hinweis">Wunschtermin und Möglichkeit passen nicht zusammen, oder warum es keinen Vorschlag gibt.</param>
 /// <param name="Selbst">Sagt der Vertrieb mit der Bestätigung zu.</param>
-internal sealed record EinteilungAusgabe(int Nummer, decimal Menge, DateOnly? Wunschtermin, DateOnly? BestaetigterTermin, DateOnly? Fruehester, DateOnly? Vorschlag, string? Hinweis, bool Selbst, string? ZugesagtVon, DateTimeOffset? ZugesagtAm, int Version);
+/// <param name="Vermerk">Hinweis der Arbeitsvorbereitung zum Termin; steht nicht im Beleg.</param>
+/// <param name="Hinfaellig">Frühere Zusage, die nicht mehr gilt.</param>
+internal sealed record EinteilungAusgabe(int Nummer, decimal Menge, DateOnly? Wunschtermin, DateOnly? BestaetigterTermin, DateOnly? Fruehester, DateOnly? Vorschlag, string? Hinweis, bool Selbst, string? Vermerk, DateOnly? Hinfaellig, string? ZugesagtVon, DateTimeOffset? ZugesagtAm, int Version);
 
 /// <param name="AbweichungProzent">Unter dem gefundenen Preis; negativ darüber.</param>
 /// <param name="Angaben">Zeilen, wie sie im Beleg stehen.</param>
+/// <param name="Artikelunterschiede">Zeichnung oder Werkstoff, in denen der zugeordnete Artikel vom angebotenen Teil abweicht.</param>
+/// <param name="Nachfolger">Der Artikel ist durch diesen ersetzt; die Position lässt sich umstellen.</param>
 /// <param name="OhneArtikel">Teil nach Zeichnung, dem sich hier ein Artikel zuordnen lässt.</param>
 internal sealed record PositionAusgabe(Guid Id, int Nummer, Auftragspositionsart Art, Positionsstatus Status, int? Angebotsposition, string? Artikel, string? Index, string? Zeichnungsnummer, string? KundenSachnummer, string? Bestellposition,
     string Bezeichnung, string? BezeichnungEn, string? Text, decimal Menge, string Einheit, string EinheitText, decimal? Preis, int Preiseinheit, decimal? Wert, decimal? Fundpreis, decimal? AbweichungProzent, Auftragspreisquelle Preisquelle, bool VonHand,
     string? Preisgrund, string? Herkunft, string? KeinPreis, IReadOnlyList<string> Preishinweise, int? Kalkulation, int? Kalkulationsversion, string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? Sorte, string? Farbe,
     string? Rezyklat, decimal? LaengeMm, decimal? BreiteMm, decimal? StaerkeMm, decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? DickentoleranzMinusMm, decimal? MasstoleranzMm, string? Kante, int? LieferzeitAt,
-    int? LieferzeitVorgabe, bool Beistellung, DateOnly? Materialeingang, string? Zeugnis, int? ZuPosition, bool? EigentumKunde, IReadOnlyList<string> Angaben, EinteilungAusgabe? Einteilung, bool OhneArtikel);
+    int? LieferzeitVorgabe, bool Beistellung, DateOnly? Materialeingang, string? Zeugnis, int? ZuPosition, bool? EigentumKunde, IReadOnlyList<string> Angaben, EinteilungAusgabe? Einteilung, bool OhneArtikel, string? Artikelgrund, IReadOnlyList<Artikelunterschied> Artikelunterschiede,
+    string? Nachfolger, IReadOnlyList<KlaerungAusgabe> Klaerung);
+
+/// <param name="Bei">Wer den Punkt erledigt.</param>
+/// <param name="Version">0 = noch nicht bearbeitet.</param>
+internal sealed record KlaerungAusgabe(Klaerungsart Art, Wartestelle Bei, bool Erledigt, DateOnly? Tag, decimal? Menge, int? Tage, string? Vermerk, string? Antwort, string? Von, DateTimeOffset? Am, string? AntwortVon, DateTimeOffset? AntwortAm, int Version);
+
+/// <param name="Unterschiede">Zeichnung oder Werkstoff, die nicht passen; leer = passt.</param>
+internal sealed record Artikelvorschlag(string Nummer, string Bezeichnung, string? Zeichnungsnummer, string? Index, string? Werkstoff, string Status, IReadOnlyList<Artikelunterschied> Unterschiede);
 
 internal sealed record Zuschlagausgabe(string Text, decimal Betrag, int? Position);
 
@@ -83,7 +113,7 @@ internal sealed record AuftragAusgabe(string Nummer, Auftragsstatus Status, Wart
     string? Lieferanschrift, [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Ansprechpartner, [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? AnsprechpartnerEMail, string? Zahlungsbedingung,
     string? Zahlungsvorgabe, string? Lieferbedingung, string? Kopftext, bool KopftextEigen, string? Fusstext, bool FusstextEigen, IReadOnlyList<PositionAusgabe> Positionen, IReadOnlyList<Zuschlagausgabe> Zuschlaege,
     bool ZuschlaegeVerdeckt, decimal? Warenwert, decimal? Netto, decimal? Steuersatz, decimal? Steuer, decimal? Endbetrag, bool Freigabepflichtig, IReadOnlyList<string> Freigabegruende, bool DarfFreigeben, string? FreigabeVon,
-    DateTimeOffset? FreigabeAm, IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise, IReadOnlyList<BestaetigungAusgabe> Bestaetigungen, bool Belegfaehig, string ErstelltVon, DateTimeOffset GeaendertAm, int Version);
+    DateTimeOffset? FreigabeAm, string? RueckgabeVon, DateTimeOffset? RueckgabeAm, string? Rueckgabegrund, IReadOnlyList<Abweichungszeile> Abweichungen, string? AbgleichVon, DateTimeOffset? AbgleichAm, IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise, IReadOnlyList<BestaetigungAusgabe> Bestaetigungen, bool Belegfaehig, string ErstelltVon, DateTimeOffset GeaendertAm, int Version);
 
 /// <summary>Angebot vor dem Anlegen: angenommen, schon ein Auftrag, oder zuerst die Bestellung erfassen.</summary>
 internal sealed record Angebotsstandort(string Nummer, int Version, Guid Id, bool Angenommen, string Stand, string Kunde, string? Auftrag);
@@ -94,7 +124,8 @@ internal sealed record Bestellnummertreffer(string Auftrag, DateOnly Bestelldatu
 /// <param name="Termine">Zugesagte, noch nicht erledigte Lieferungen.</param>
 internal sealed record Wochenlast(int Woche, DateOnly Montag, int Termine);
 
-internal sealed record EinstellungAusgabe(int? LieferzeitZuschnitt, int? LieferzeitArtikel, int? LieferzeitFertigteil, bool SelbstZuschnitt, bool SelbstArtikel, bool EndbetragAusweisen, decimal Steuersatz, int Version);
+internal sealed record EinstellungAusgabe(int? LieferzeitZuschnitt, int? LieferzeitArtikel, int? LieferzeitFertigteil, bool SelbstZuschnitt, bool SelbstArtikel, bool EndbetragAusweisen, decimal Steuersatz, decimal FreigabeProzent, decimal FreigabeFreiEuro, int Version);
 
+/// <param name="FreigabeProzent">Ohne Angabe bleibt die Grenze; wer keine Preise sieht, sieht auch die Grenzen nicht.</param>
 internal sealed record EinstellungEingabe(int Version = 0, int? LieferzeitZuschnitt = null, int? LieferzeitArtikel = null, int? LieferzeitFertigteil = null, bool? SelbstZuschnitt = null, bool? SelbstArtikel = null,
-    bool? EndbetragAusweisen = null, decimal? Steuersatz = null);
+    bool? EndbetragAusweisen = null, decimal? Steuersatz = null, decimal? FreigabeProzent = null, decimal? FreigabeFreiEuro = null);

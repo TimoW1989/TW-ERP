@@ -102,12 +102,12 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     public async Task<IReadOnlyList<string>> NummernAsync(string partner, CancellationToken ct) => _nummern.TryGetValue(partner, out var bekannt) ? bekannt
         : _nummern[partner] = dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.LesenAsync(partner, ct) is { } k ? [.. k.FruehereNummern.Append(k.Nummer).Append(partner).Distinct()] : [partner];
 
-    /// <summary>Was derselbe Kunde zuletzt für den Artikel bezahlt hat; nur zum Vergleich.</summary>
+    /// <summary>Was derselbe Kunde zuletzt für den Artikel bezahlt hat; nur zum Vergleich. Ein Preis, der zu einem anderen Teil gehört, zählt nicht.</summary>
     private async Task<string?> LetzterAsync(AuftragEintrag a, string artikel, CancellationToken ct)
     {
         var nummern = await NummernAsync(a.Partner, ct);
         return await db.Auftraege.AsNoTracking().Where(x => nummern.Contains(x.Partner) && x.Id != a.Id && x.Status != Auftragsstatus.Storniert)
-            .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Preis != null), (x, p) => new { x.Nummer, x.Waehrung, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
+            .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Artikelgrund == null && p.Preis != null), (x, p) => new { x.Nummer, x.Waehrung, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
             .OrderByDescending(x => x.Eingang).ThenByDescending(x => x.Nummer).FirstOrDefaultAsync(ct) is { } l
             ? $"Zuletzt {Auftragsregeln.Betrag(l.Preis!.Value)} {l.Waehrung} je {(l.Preiseinheit == 1 ? "" : $"{l.Preiseinheit} ")}{Einheiten.Anzeige(l.Einheit)} bei {Auftragsregeln.Zahl(l.Menge)} (Auftrag {l.Nummer} vom {Auftragsregeln.Tag(l.Eingang)})." : null;
     }

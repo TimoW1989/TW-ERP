@@ -18,7 +18,7 @@ namespace TwErp.Datenbank.Tests;
 /// Auftrag (Paket 1) gegen PostgreSQL: die drei Wege zum Auftrag, Preis zum Bestelleingang, Termine, Freigabe, Auftragsbestätigung mit abgelegtem PDF, Rechte, Sperren und Löschschutz.
 /// Beträge von Hand mit den Demopreisen: PE 1000 REIN 20 mm 6,80 €/kg, Kunde 100001 6,50; dessen Mindestauftragswert 250,00 €.
 /// </summary>
-public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
 {
     private const string A = "/api/auftrag/auftraege";
     private const string K = "/api/kalkulation";
@@ -162,7 +162,7 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
             }),
         }, erwartet);
 
-    private static Task<JsonNode> Bestaetigen(HttpClient c, JsonNode a, HttpStatusCode erwartet = HttpStatusCode.OK) => Post(c, Pfad(a) + "/bestaetigen", new { version = I(a, "version") }, erwartet);
+    private static Task<JsonNode> Bestaetigen(HttpClient c, JsonNode a, HttpStatusCode erwartet = HttpStatusCode.OK) => Post(c, Pfad(a) + "/bestaetigen", new { version = I(a, "version"), entspricht = true }, erwartet);
 
     private static async Task<string> Pdftext(HttpClient c, string pfad)
     {
@@ -235,7 +235,7 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.True(ab["beleg"]!["demobeleg"]!.GetValue<bool>());
         var pdf = $"/api/dms/dokumente/{T(ab["beleg"], "dokument")}/versionen/1/inhalt";
         var text = await Pdftext(vertrieb, pdf);
-        Assert.All([T(a, "nummer")!, "Auftragsbestätigung", "4500-0815", angebot, "Ihre Bestellposition 00010", "Distanzbuchse", "AU-1", "35,22", "352,20", "132,00", "484,20", termin.ToString("dd.MM.yyyy", null), "Bestätigter Versandtermin ab Werk"],
+        Assert.All([T(a, "nummer")!, "Auftragsbestätigung", "4500-0815", angebot, "Ihre Bestellposition 00010", "Distanzbuchse", "AU-1", "35,22", "352,20", "132,00", "484,20", termin.ToString("dd.MM.yyyy", null), "Versand am"],
             x => Assert.Contains(x, text, StringComparison.Ordinal));
         Assert.All(["Kalkulation", "Gemeinkosten", "zwischen zwei"], x => Assert.DoesNotContain(x, text, StringComparison.OrdinalIgnoreCase));
         using (var geheim = await av.GetAsync(U(pdf)))
@@ -387,7 +387,7 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal("en", T(a, "sprache"));
         Assert.Contains(Offen(a), x => x.Contains("noch Interessent", StringComparison.Ordinal));
         var text = await Pdftext(vertrieb, Pfad(a) + "/vorschau");
-        Assert.All(["Order confirmation", T(a, "nummer")!, "PO 7788", "1000 × 625", "virgin grade", "planed on both sides", "20 mm ± 0.2", "Confirmed dispatch date ex works", "395.25", Heute.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)], x => Assert.Contains(x, text, StringComparison.OrdinalIgnoreCase));
+        Assert.All(["Order confirmation", T(a, "nummer")!, "PO 7788", "1000 × 625", "virgin grade", "planed on both sides", "20 mm ± 0.2", "Dispatch date", "395.25", Heute.ToString("d MMM yyyy", System.Globalization.CultureInfo.InvariantCulture)], x => Assert.Contains(x, text, StringComparison.OrdinalIgnoreCase));
         Assert.All(["Auftragsbestätigung", "Versandtermin", "Zahlbar", "gehobelt", "Bestellung"], x => Assert.DoesNotContain(x, text, StringComparison.OrdinalIgnoreCase));
     }
 
@@ -708,11 +708,11 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.True(Position(a)["ohneArtikel"]!.GetValue<bool>());
         var offen = Assert.Single(Offen(a), x => x.StartsWith("Position 10", StringComparison.Ordinal) && !x.Contains("Termin", StringComparison.Ordinal));
         Assert.Contains("noch keinen Artikel. Bitte anlegen lassen und hier zuordnen.", offen, StringComparison.Ordinal);
-        // Die Arbeitsvorbereitung legt an, ordnet am Auftrag aber nichts zu: kein Sprung auf ein Feld, das es bei ihr nicht gibt.
+        // Die Arbeitsvorbereitung legt an und ordnet selbst zu.
         using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
         var beiAv = Assert.Single(Liste(await Get(av, Pfad(a)), "offen"), x => T(x, "text")!.Contains("noch keinen Artikel", StringComparison.Ordinal));
-        Assert.EndsWith("Bitte anlegen; der Vertrieb ordnet ihn hier zu.", T(beiAv, "text"), StringComparison.Ordinal);
-        Assert.Null(T(beiAv, "feld"));
+        Assert.EndsWith("Bitte anlegen und hier zuordnen.", T(beiAv, "text"), StringComparison.Ordinal);
+        Assert.Equal("artikel", T(beiAv, "feld"));
         var e = a.DeepClone();
         Position(e)["artikel"] = "70000001";
         await Put(vertrieb, Pfad(a), e, HttpStatusCode.BadRequest);

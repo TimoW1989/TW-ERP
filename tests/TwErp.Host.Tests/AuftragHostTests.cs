@@ -29,6 +29,14 @@ public sealed class AuftragHostTests(OhneDatenbankFactory factory) : IClassFixtu
     [InlineData("POST", $"{Eins}/termine", "x - x - - -")]
     [InlineData("POST", $"{Eins}/freigeben", "x - - - - -")]
     [InlineData("POST", $"{Eins}/bestaetigen", "x - - x - -")]
+    [InlineData("POST", $"{Eins}/abgleich", "x - - x - -")]
+    [InlineData("POST", $"{Eins}/abweichungen", "x - - x - -")]
+    [InlineData("DELETE", $"{Eins}/abweichungen/00000000-0000-0000-0000-000000000001?version=1", "x - - x - -")]
+    [InlineData("GET", $"{Eins}/artikelvorschlaege?position=10", "x x x x - x")]
+    [InlineData("POST", $"{Eins}/klaerung", "x x x x - x")] // je Punkt ein anderes Recht, siehe AuftragDatenbankTests
+    [InlineData("POST", $"{Eins}/artikel", "x x x x - x")] // wie eben
+    [InlineData("POST", $"{Eins}/freigabe/zurueck", "x - - - - -")]
+    [InlineData("POST", $"{Eins}/freigabe/vorlegen", "x - - x - -")]
     [InlineData("POST", $"{Eins}/versendet", "x - - x - -")]
     [InlineData("GET", "/api/auftrag/einstellung", "x x x x - x")]
     [InlineData("PUT", "/api/auftrag/einstellung", "x - - - - -")]

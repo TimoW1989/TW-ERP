@@ -6,6 +6,7 @@ using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Auftrag.Persistenz;
 
@@ -22,7 +23,57 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
 
     public DbSet<EinteilungEintrag> Einteilungen => Set<EinteilungEintrag>();
 
+    public DbSet<KlaerungspunktEintrag> Klaerungspunkte => Set<KlaerungspunktEintrag>();
+
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
+
+    /// <summary>
+    /// Geänderte Aufträge melden, damit ihre Aufgaben gleich folgen; gerechnet wird im Hintergrund. Auch das Modul Material sieht nach: Was ein Auftrag schon verlangt, meldet es nicht noch einmal.
+    /// </summary>
+    public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
+    {
+        ChangeTracker.DetectChanges();
+        // Nummern vor dem Sichern lesen: danach gelten die Einträge als unverändert.
+        var geaendert = ChangeTracker.Entries().Where(e => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted).Select(e => e.Entity switch
+        {
+            AuftragEintrag a => a.Id,
+            PositionEintrag p => p.AuftragId,
+            EinteilungEintrag t => t.AuftragId,
+            KlaerungspunktEintrag k => k.AuftragId,
+            _ => Guid.Empty,
+        }).Where(id => id != Guid.Empty).ToHashSet();
+        var auftraege = ChangeTracker.Entries<AuftragEintrag>().Select(e => e.Entity).Where(a => geaendert.Contains(a.Id)).ToList();
+        var artikel = auftraege.SelectMany(a => a.Positionen).Select(p => p.Artikel).OfType<string>().ToHashSet(StringComparer.Ordinal);
+        var einstellung = ChangeTracker.Entries<EinstellungEintrag>().Any(e => e.State is EntityState.Added or EntityState.Modified);
+        var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
+        if (einstellung)
+        {
+            // Andere Grenzen oder Lieferzeiten betreffen alle Aufträge.
+            Aufgabenmelden(MandantNummer, null, []);
+        }
+        else if (auftraege.Count > 0)
+        {
+            foreach (var mandant in auftraege.GroupBy(a => a.MandantNummer.Length > 0 ? a.MandantNummer : MandantNummer))
+            {
+                Aufgabenmelden(mandant.Key, [.. mandant.Select(a => a.Nummer)], artikel);
+            }
+        }
+        return zeilen;
+    }
+
+    private void Aufgabenmelden(string? mandant, IReadOnlyCollection<string>? nummern, IReadOnlyCollection<string> artikel)
+    {
+        if (mandant is not null && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        {
+            aufgaben.Anstossen(mandant, Klaerungsaufgabe.Definition.Kennung, nummern);
+            aufgaben.Anstossen(mandant, Bestaetigungsaufgabe.Definition.Kennung, nummern);
+            aufgaben.Anstossen(mandant, Preisfreigabeaufgabe.Definition.Kennung, nummern);
+            aufgaben.Anstossen(mandant, Freigabemeldung, artikel);
+        }
+    }
+
+    /// <summary>Automatik des Moduls Material; ohne das Modul bleibt der Anstoß ohne Wirkung.</summary>
+    private const string Freigabemeldung = "material.freigabe.melden";
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -42,6 +93,17 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.Ignore(x => x.Preisfaelle);
             a.Ignore(x => x.Freigabegruende);
             a.Ignore(x => x.Freigegeben);
+            a.Ignore(x => x.Freigabepruefsumme);
+            a.Ignore(x => x.Abgleichpruefsumme);
+            a.Ignore(x => x.Abgeglichen);
+            a.Ignore(x => x.Zurueckgegeben);
+            a.Ignore(x => x.WartetAufFreigabe);
+            a.Property(x => x.RueckgabeVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            a.Property(x => x.Rueckgabegrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            a.Property(x => x.Rueckgabestand).HasMaxLength(64);
+            a.Ignore(x => x.Grenzen);
+            a.Property(x => x.AbgleichVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            a.Property(x => x.Abgleichstand).HasMaxLength(64);
             a.Property(x => x.Nummer).HasMaxLength(Auftragsregeln.NummerMaxLaenge).IsRequired();
             a.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
             a.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
@@ -85,6 +147,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.HasMany(x => x.Einteilungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Bestaetigungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Terminhistorie).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Abweichungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Klaerungspunkte).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PositionEintrag>(p =>
@@ -99,6 +163,7 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             p.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             p.Property(x => x.Artikel).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
             p.Property(x => x.ArtikelIndex).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
+            p.Property(x => x.Artikelgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             p.Property(x => x.Zeichnungsnummer).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
             p.Property(x => x.KundenSachnummer).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
             p.Property(x => x.Bestellposition).HasMaxLength(Auftragsregeln.BestellpositionMaxLaenge);
@@ -136,6 +201,7 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             e.Property(x => x.Geliefert).HasPrecision(18, 6);
             e.Property(x => x.Berechnet).HasPrecision(18, 6);
             e.Property(x => x.ZugesagtVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            e.Property(x => x.Hinweis).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             e.Property(x => x.Version).IsConcurrencyToken();
         });
 
@@ -174,13 +240,16 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
         {
             b.ToTable("abweichung");
             b.HasKey(x => x.Id);
-            b.HasIndex(x => x.AuftragId);
-            b.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.AuftragId, x.PositionId, x.Merkmal }).IsUnique().AreNullsDistinct(false);
+            b.Ignore(x => x.Kurztext);
             b.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
-            b.Property(x => x.Merkmal).HasMaxLength(30).IsRequired();
+            b.Property(x => x.Merkmal).HasConversion<string>().HasMaxLength(30);
+            b.Property(x => x.LautZahl).HasPrecision(18, 6);
+            b.Property(x => x.UnserZahl).HasPrecision(18, 6);
             b.Property(x => x.LautBestellung).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
             b.Property(x => x.UnserWert).HasMaxLength(Auftragsregeln.BedingungMaxLaenge);
-            b.Property(x => x.Entscheidung).HasMaxLength(20).IsRequired();
+            b.Property(x => x.Entscheidung).HasConversion<string>().HasMaxLength(20);
             b.Property(x => x.Grund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             b.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
         });
@@ -189,15 +258,17 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
         {
             k.ToTable("klaerungspunkt");
             k.HasKey(x => x.Id);
+            k.Property(x => x.Id).ValueGeneratedNever();
             k.HasIndex(x => x.AuftragId);
             k.HasIndex(x => new { x.PositionId, x.Art }).IsUnique();
-            k.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            k.Ignore(x => x.Kurztext);
             k.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
-            k.Property(x => x.Art).HasMaxLength(30).IsRequired();
-            k.Property(x => x.Status).HasMaxLength(20).IsRequired();
-            k.Property(x => x.Wert).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge);
-            k.Property(x => x.Vermerk).HasMaxLength(Auftragsregeln.PositionstextMaxLaenge);
+            k.Property(x => x.Art).HasConversion<string>().HasMaxLength(30);
+            k.Property(x => x.Menge).HasPrecision(18, 6);
+            k.Property(x => x.Vermerk).HasMaxLength(Klaerungsregel.VermerkMaxLaenge);
+            k.Property(x => x.Antwort).HasMaxLength(Klaerungsregel.VermerkMaxLaenge);
             k.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+            k.Property(x => x.AntwortVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
             k.Property(x => x.Version).IsConcurrencyToken();
         });
 
@@ -238,6 +309,9 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             e.HasKey(x => x.Id);
             e.HasIndex(x => x.MandantNummer).IsUnique();
             e.Property(x => x.Steuersatz).HasPrecision(5, 2);
+            e.Property(x => x.FreigabeProzent).HasPrecision(5, 2);
+            e.Property(x => x.FreigabeFreiEuro).HasPrecision(18, 2);
+            e.Ignore(x => x.Grenzen);
             e.Property(x => x.Version).IsConcurrencyToken();
         });
     }

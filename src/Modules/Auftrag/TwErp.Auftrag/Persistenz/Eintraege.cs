@@ -186,6 +186,29 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public string? Freigabestand { get; set; }
 
+    /// <summary>Freigabe zurückgegeben: Der Vertrieb ist wieder dran. Hinfällig, sobald sich ein Preis ändert oder er den Auftrag erneut vorlegt.</summary>
+    public string? RueckgabeVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? RueckgabeAm { get; set; }
+
+    [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public string? Rueckgabegrund { get; set; }
+
+    /// <summary>Prüfsumme der Preise, die zurückkamen.</summary>
+    [NichtProtokolliert]
+    public string? Rueckgabestand { get; set; }
+
+    /// <summary>Wer die Bestellung mit dem Auftrag verglichen und „entspricht“ bestätigt hat.</summary>
+    public string? AbgleichVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? AbgleichAm { get; set; }
+
+    /// <summary>Prüfsumme dessen, was verglichen wurde.</summary>
+    [NichtProtokolliert]
+    public string? Abgleichstand { get; set; }
+
     [NichtProtokolliert]
     public string ErstelltVon { get; set; } = "";
 
@@ -208,6 +231,15 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     public ICollection<TerminhistorieEintrag> Terminhistorie { get; init; } = [];
 
+    public ICollection<AbweichungEintrag> Abweichungen { get; init; } = [];
+
+    public ICollection<KlaerungspunktEintrag> Klaerungspunkte { get; init; } = [];
+
+    public KlaerungspunktEintrag? Klaerung(PositionEintrag p, Klaerungsart art) => Klaerungspunkte.FirstOrDefault(k => k.PositionId == p.Id && k.Art == art);
+
+    /// <summary>Freigabegrenzen des Mandanten; nicht gespeichert, <see cref="Auftragsdienst.LadeAsync"/> setzt sie.</summary>
+    public Freigabegrenzen Grenzen { get; set; } = Freigabegrenzen.AbWerk;
+
     public IEnumerable<PositionEintrag> Geordnet => Positionen.OrderBy(p => p.Nummer);
 
     public IReadOnlyList<EinteilungEintrag> Zu(PositionEintrag p) => [.. Einteilungen.Where(e => e.PositionId == p.Id).OrderBy(e => e.Nummer)];
@@ -216,10 +248,32 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     public IReadOnlyList<Preisfall> Preisfaelle => [.. Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text }).Select(p => new Preisfall(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis))];
 
-    public IReadOnlyList<string> Freigabegruende => Freigaberegel.Gruende(Preisfaelle, Zahlungsbedingung != Zahlungsvorgabe, Waehrung);
+    /// <summary>Übernommene Lieferbedingung der Bestellung; null = die eigene gilt.</summary>
+    private string? FremdeLieferbedingung => Abweichungen.Any(x => x is { Merkmal: Abweichungsmerkmal.Lieferbedingung, Entscheidung: Abweichungsentscheidung.Uebernommen }) ? Lieferbedingung ?? "" : null;
+
+    public IReadOnlyList<string> Freigabegruende => Freigaberegel.Gruende(Preisfaelle, Grenzen, Zahlungsbedingung != Zahlungsvorgabe, Waehrung, FremdeLieferbedingung is not null);
+
+    /// <summary>Prüfsumme dessen, was jemand freigibt.</summary>
+    public string Freigabepruefsumme => Freigaberegel.Stand(Preisfaelle, Zahlungsbedingung, FremdeLieferbedingung);
 
     /// <summary>Freigabe erteilt und seither nichts am Preis geändert.</summary>
-    public bool Freigegeben => FreigabeVon is not null && Freigabestand == Freigaberegel.Stand(Preisfaelle, Zahlungsbedingung);
+    public bool Freigegeben => FreigabeVon is not null && Freigabestand == Freigabepruefsumme;
+
+    /// <summary>Die Freigabe kam mit einem Grund zurück, und seither ist nichts am Preis geändert.</summary>
+    public bool Zurueckgegeben => RueckgabeVon is not null && Rueckgabestand == Freigabepruefsumme;
+
+    /// <summary>Eine zweite Person ist dran.</summary>
+    public bool WartetAufFreigabe => Freigabepflichtig && !Zurueckgegeben;
+
+    /// <summary>Alles, was sich mit der Bestellung vergleichen lässt: Ware, Menge, Preis, Wunschtermin, Bedingungen und Anschriften.</summary>
+    public string Abgleichpruefsumme => Abgleichregel.Stand([Zahlungsbedingung ?? "", Lieferbedingung ?? "", Rechnungsanschrift, Lieferanschrift ?? "", .. Geordnet.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture,
+        $"{p.Nummer}|{p.Artikel}|{p.ArtikelIndex}|{p.Bezeichnung}|{p.Menge:0.######}|{p.Einheit}|{p.Preis:0.00}|{p.Preiseinheit}|{p.Zuschnitt}|{(Zu(p) is [var t, ..] ? t.Wunschtermin : null):yyyy-MM-dd}"))]);
+
+    /// <summary>Jemand hat bestätigt, dass die Bestellung entspricht, und seither ist nichts anders.</summary>
+    public bool Abgeglichen => AbgleichVon is not null && Abgleichstand == Abgleichpruefsumme;
+
+    /// <summary>„Bestellung entspricht“, mit Namen und Zeit.</summary>
+    public void Abgleichen(string von) => (AbgleichVon, AbgleichAm, Abgleichstand) = (von, DateTimeOffset.UtcNow, Abgleichpruefsumme);
 
     /// <summary>Summen, Freigabepflicht und Status aus den Positionen; immer nach einer Änderung.</summary>
     public void Summieren()
@@ -229,6 +283,14 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
         if (!Freigegeben)
         {
             (FreigabeVon, FreigabeAm, Freigabestand) = (null, null, null);
+        }
+        if (!Zurueckgegeben)
+        {
+            (RueckgabeVon, RueckgabeAm, Rueckgabegrund, Rueckgabestand) = (null, null, null, null);
+        }
+        if (Status == Auftragsstatus.Erfasst && !Abgeglichen)
+        {
+            (AbgleichVon, AbgleichAm, Abgleichstand) = (null, null, null);
         }
         Freigabepflichtig = Freigabegruende.Count > 0 && FreigabeVon is null;
         Status = Statusregel.Kopf([.. Positionen.Select(p => p.Status)]);
@@ -258,6 +320,9 @@ internal sealed class PositionEintrag : IMandantEigen
 
     /// <summary>Beim Zuschnitt die Platte; null, wenn sie nicht im Stamm steht.</summary>
     public string? Artikel { get; set; }
+
+    /// <summary>Warum der Artikel zugeordnet ist, obwohl er eine andere Zeichnung oder einen anderen Werkstoff nennt als das angebotene Teil.</summary>
+    public string? Artikelgrund { get; set; }
 
     /// <summary>Bestellter Index, immer zusammen mit dem Artikel (F5).</summary>
     public string? ArtikelIndex { get; set; }
@@ -315,6 +380,9 @@ internal sealed class PositionEintrag : IMandantEigen
     public string? Werkstoff { get; set; }
 
     public string? Oberflaeche { get; set; }
+
+    /// <summary>Der Kunde verlangt Erstmuster, und Artikel mit Index ist hier noch nie bestätigt worden. Festgestellt beim Sichern.</summary>
+    public bool Erstmuster { get; set; }
 
     public decimal? GewichtKg { get; set; }
 
@@ -378,6 +446,12 @@ internal sealed class EinteilungEintrag : IMandantEigen, IVersioniert
 
     /// <summary>Zugesagter Versandtag ab Werk; steht in der Auftragsbestätigung.</summary>
     public DateOnly? BestaetigterTermin { get; set; }
+
+    /// <summary>Frühere Zusage, die nicht mehr gilt, weil sich die Bestellung geändert hat; null, sobald neu zugesagt ist.</summary>
+    public DateOnly? HinfaelligerTermin { get; set; }
+
+    /// <summary>Hinweis der Arbeitsvorbereitung an den Vertrieb, z. B. warum es später wird; nur intern.</summary>
+    public string? Hinweis { get; set; }
 
     /// <summary>Kommt später aus der Planung.</summary>
     public DateOnly? GeplanterTermin { get; set; }
@@ -498,9 +572,8 @@ internal sealed class BestaetigungEintrag
     public DateTimeOffset? VersendetAm { get; set; }
 }
 
-// ---- Tabellen, die spätere Pakete füllen (Konzept Auftrag, 13) ----
-
-/// <summary>Tabelle <c>auftrag.abweichung</c>: laut Bestellung anders als bei uns, mit Entscheidung.</summary>
+/// <summary>Tabelle <c>auftrag.abweichung</c>: laut Bestellung anders als bei uns, mit Entscheidung; höchstens eine Zeile je Position und Merkmal.</summary>
+[ProtokollTeil("Abweichung", Bezeichner = nameof(Kurztext))]
 internal sealed class AbweichungEintrag
 {
     public Guid Id { get; set; }
@@ -508,47 +581,109 @@ internal sealed class AbweichungEintrag
     public Guid AuftragId { get; set; }
 
     /// <summary>null = am Kopf.</summary>
+    [NichtProtokolliert]
     public Guid? PositionId { get; set; }
 
-    public string Merkmal { get; set; } = "";
+    [NichtProtokolliert]
+    public int? Positionsnummer { get; set; }
 
+    [NichtProtokolliert]
+    public Abweichungsmerkmal Merkmal { get; set; }
+
+    public string Kurztext => Positionsnummer is { } nr ? string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{nr}/{Merkmal}") : Merkmal.ToString();
+
+    /// <summary>Text der Bestellung; bei Preis und Menge steht der Wert in <see cref="LautZahl"/>.</summary>
+    [AuchBeimAnlegen, Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
     public string? LautBestellung { get; set; }
 
+    /// <summary>Unser Wert; ist die Bestellung übernommen, der davor.</summary>
+    [NichtProtokolliert]
     public string? UnserWert { get; set; }
 
-    public string Entscheidung { get; set; } = "";
+    [AuchBeimAnlegen, Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public decimal? LautZahl { get; set; }
 
+    [NichtProtokolliert]
+    public decimal? UnserZahl { get; set; }
+
+    /// <summary>Nur beim Preis: Preiseinheit, zu der <see cref="LautZahl"/> gilt.</summary>
+    [NichtProtokolliert]
+    public int LautJe { get; set; } = 1;
+
+    [NichtProtokolliert]
+    public int UnserJe { get; set; } = 1;
+
+    [AuchBeimAnlegen]
+    public Abweichungsentscheidung Entscheidung { get; set; }
+
+    /// <summary>Freiwillig; nur intern.</summary>
+    [AuchBeimAnlegen, Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
     public string? Grund { get; set; }
 
+    [NichtProtokolliert]
     public string Von { get; set; } = "";
 
+    [NichtProtokolliert]
     public DateTimeOffset Am { get; set; }
 }
 
 /// <summary>Tabelle <c>auftrag.klaerungspunkt</c>: von einem Menschen bestätigte Punkte; berechnete werden nie gespeichert.</summary>
+[ProtokollTeil("Klärung", Bezeichner = nameof(Kurztext))]
 internal sealed class KlaerungspunktEintrag : IVersioniert
 {
     public Guid Id { get; set; }
 
     public Guid AuftragId { get; set; }
 
+    [NichtProtokolliert]
     public Guid PositionId { get; set; }
 
-    public string Art { get; set; } = "";
+    [NichtProtokolliert]
+    public int Positionsnummer { get; set; }
 
-    public string Status { get; set; } = "";
+    [NichtProtokolliert]
+    public Klaerungsart Art { get; set; }
 
-    /// <summary>Tage, Datum oder Menge.</summary>
-    public string? Wert { get; set; }
+    public string Kurztext => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Positionsnummer}/{Art}");
 
+    [AuchBeimAnlegen]
+    public bool Erledigt { get; set; }
+
+    /// <summary>Beistellung: erwarteter Eingang.</summary>
+    [AuchBeimAnlegen]
+    public DateOnly? Tag { get; set; }
+
+    /// <summary>Beistellung: Menge in der Einheit der Position.</summary>
+    [AuchBeimAnlegen]
+    public decimal? Menge { get; set; }
+
+    /// <summary>Fremdleistung: Arbeitstage zusätzlich zur Lieferzeit.</summary>
+    [AuchBeimAnlegen]
+    public int? Tage { get; set; }
+
+    /// <summary>Vermerk oder die Frage der Arbeitsvorbereitung.</summary>
+    [AuchBeimAnlegen]
     public string? Vermerk { get; set; }
 
+    /// <summary>Antwort des Vertriebs auf eine Rückfrage.</summary>
+    public string? Antwort { get; set; }
+
+    [NichtProtokolliert]
     public string Von { get; set; } = "";
 
+    [NichtProtokolliert]
     public DateTimeOffset Am { get; set; }
+
+    [NichtProtokolliert]
+    public string? AntwortVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? AntwortAm { get; set; }
 
     public int Version { get; set; } = 1;
 }
+
+// ---- Tabellen, die spätere Pakete füllen (Konzept Auftrag, 13) ----
 
 /// <summary>Tabelle <c>auftrag.aenderungsantrag</c>: neue Werte getrennt vom Auftrag, bis sie bestätigt sind.</summary>
 internal sealed class AenderungsantragEintrag : IVersioniert
@@ -632,6 +767,16 @@ internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
 
     [AuchBeimAnlegen]
     public decimal Steuersatz { get; set; } = 19m;
+
+    /// <summary>So weit darf der Vertrieb unter dem gefundenen Preis bleiben, in %.</summary>
+    [AuchBeimAnlegen]
+    public decimal FreigabeProzent { get; set; } = Freigabegrenzen.AbWerk.Prozent;
+
+    /// <summary>Preis von Hand ohne Vergleich: bis zu diesem Positionswert in Euro ohne Freigabe.</summary>
+    [AuchBeimAnlegen]
+    public decimal FreigabeFreiEuro { get; set; } = Freigabegrenzen.AbWerk.FreiEuro;
+
+    public Freigabegrenzen Grenzen => new(FreigabeProzent, FreigabeFreiEuro);
 
     public DateTimeOffset GeaendertAm { get; set; }
 

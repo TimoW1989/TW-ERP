@@ -1,0 +1,208 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Auftrag.Domain;
+using TwErp.Kernel.Automatik;
+using TwErp.Kernel.Data.Ereignisse;
+using TwErp.Kernel.Ereignisse;
+using TwErp.Kernel.Kalender;
+using TwErp.Kernel.Modules;
+using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
+using TwErp.Vorgang.Contracts;
+
+namespace TwErp.Auftrag.Persistenz;
+
+/// <summary>Gemeinsames der Aufgaben zum Auftrag. Kein Text nennt einen Preis: Lesen kann ihn jeder, der den Auftrag sieht.</summary>
+internal static class Auftragsaufgaben
+{
+    public const int TextMax = 500;
+
+    public static string Kurz(string text) => text.Length <= TextMax ? text : text[..(TextMax - 2)] + " …";
+}
+
+/// <summary>Automatik „Aufträge zur Klärung melden“: genau eine Aufgabe je Auftrag an die Arbeitsvorbereitung, mit allem, was dort offen ist (Konzept Auftrag, 7).</summary>
+internal sealed class Klaerungsaufgabe(Auftragsdienst dienst, Klaerungsdienst klaerung) : IAufgabenquelle
+{
+    public static AutomatikDefinition Definition { get; } = new("auftrag.klaerung.melden", "Aufträge zur Klärung melden",
+        "Legt der Arbeitsvorbereitung je Auftrag eine Aufgabe an, solange dort etwas offen ist: Termin, Artikelfreigabe, Zeichnungsindex, Pflichtangaben oder Erstmuster. Ist alles geklärt, erledigt sie sich selbst.",
+        Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; in VA05 zeigt der Filter „wartet auf Arbeitsvorbereitung“ die Aufträge weiter.");
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("auftrag.klaerung.offen", "Auftrag klären", AuftragEintrag.Objektart, AuftragBerechtigungen.Sehen, Systemrollen.Arbeitsvorbereitung)
+    {
+        FristStunden = 8,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "bei der Arbeitsvorbereitung nichts mehr offen ist",
+    };
+
+    public string Automatik => Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
+    {
+        var auftraege = await dienst.ErfassteAsync(schluessel, ct);
+        var lagen = await klaerung.LagenAsync(auftraege, ct);
+        return [.. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}")))];
+    }
+}
+
+/// <summary>Automatik „An unbestätigte Aufträge erinnern“: Der Betreuer erfährt, dass die Arbeitsvorbereitung fertig ist, etwas fragt oder ein Auftrag liegen bleibt.</summary>
+internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdienst klaerung, IServiceProvider dienste) : IAufgabenquelle
+{
+    public static AutomatikDefinition Definition { get; } = new("auftrag.bestaetigung.erinnern", "An unbestätigte Aufträge erinnern",
+        "Legt dem Betreuer eine Aufgabe an, wenn die Arbeitsvorbereitung mit einem Auftrag fertig ist, etwas fragt, eine Freigabe zurückkommt oder ein Auftrag nach einem Arbeitstag noch nicht bestätigt ist. Bestätigt wird immer von einem Menschen.",
+        Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; die Aufträge stehen weiter in VA05.");
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("auftrag.bestaetigung.offen", "Auftrag bestätigen", AuftragEintrag.Objektart, AuftragBerechtigungen.Bestaetigen, Systemrollen.Vertrieb)
+    {
+        FristStunden = 8,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "der Auftrag bestätigt ist oder woanders liegt",
+    };
+
+    public string Automatik => Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
+    {
+        var auftraege = await dienst.ErfassteAsync(schluessel, ct);
+        var lagen = await klaerung.LagenAsync(auftraege, ct);
+        List<Aufgabensoll> soll = [];
+        foreach (var a in auftraege)
+        {
+            var lage = lagen[a.Id];
+            // Eine Rückfrage wartet auf den Vertrieb, auch wenn an anderen Positionen noch die Arbeitsvorbereitung dran ist.
+            var (anlass, text) = lage.Fragen.Count > 0 ? ("rueckfrage", $"Die Arbeitsvorbereitung hat eine Rückfrage zu Position {string.Join(", ", lage.Fragen.Order())}. Sie steht am Auftrag.")
+                : lage.Wartet(a.WartetAufFreigabe) != Wartestelle.Vertrieb ? (null, "")
+                : a.Zurueckgegeben ? ("rueckgabe", $"{a.RueckgabeVon} hat die Freigabe zurückgegeben. Der Grund steht am Auftrag.")
+                : AvWarDran(a) ? ("bestaetigen", "Die Arbeitsvorbereitung ist fertig. Der Auftrag lässt sich prüfen und bestätigen.")
+                : await LiegtAsync(a, ct) ? ("bestaetigen", $"Erfasst am {Auftragsregeln.Tag(Tag(a.ErstelltAm))} und noch nicht bestätigt.") : (null, "");
+            if (anlass is not null)
+            {
+                soll.Add(new(a.Nummer, anlass, Auftragsaufgaben.Kurz($"{a.Kunde}. {text}"), Person: a.BetreuerId));
+            }
+        }
+        return soll;
+    }
+
+    private static bool AvWarDran(AuftragEintrag a) => a.Einteilungen.Any(t => t.ZugesagtVon is not null) || a.Klaerungspunkte.Any(k => k is { Erledigt: true, Art: Klaerungsart.Erstmuster or Klaerungsart.Fremdleistung });
+
+    private static DateOnly Tag(DateTimeOffset zeit) => DateOnly.FromDateTime(zeit.LocalDateTime);
+
+    private async Task<bool> LiegtAsync(AuftragEintrag a, CancellationToken ct)
+    {
+        var faellig = dienste.GetService<IBetriebskalender>() is { } k ? await k.ArbeitstagAsync(Tag(a.ErstelltAm), 1, ct) : Terminregel.MontagBisFreitag(Tag(a.ErstelltAm), 1);
+        return faellig <= Auftragsdienst.Heute();
+    }
+}
+
+/// <summary>Automatik „Aufträge zur Freigabe vorlegen“: Preise über den Grenzen gehen an die, die freigeben dürfen und nicht selbst daran gearbeitet haben. Freigegeben wird nie selbsttätig.</summary>
+internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvider dienste) : IAufgabenquelle
+{
+    public static AutomatikDefinition Definition { get; } = new("auftrag.freigabe.melden", "Aufträge zur Freigabe vorlegen",
+        "Legt den Freigebern eine Aufgabe an, wenn die Preise oder Bedingungen eines Auftrags eine zweite Person brauchen. Entschieden wird immer von einem Menschen.",
+        Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; in VA05 zeigt der Filter „wartet auf Freigabe“ die Aufträge weiter.");
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("auftrag.freigabe.offen", "Auftrag freigeben", AuftragEintrag.Objektart, AuftragBerechtigungen.Freigeben, Systemrollen.Administrator)
+    {
+        FristStunden = 8,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "jemand entschieden hat oder keine Freigabe mehr nötig ist",
+    };
+
+    public string Automatik => Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
+    {
+        var offene = (await dienst.ErfassteAsync(schluessel, ct)).Where(a => a.WartetAufFreigabe).ToList();
+        if (offene.Count == 0)
+        {
+            return [];
+        }
+        IReadOnlyList<Personeninfo> freigeber = [];
+        if (dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis)
+        {
+            var rollen = (await verzeichnis.RollenAsync(ct)).Where(r => r.Schluessel.Contains(AuftragBerechtigungen.Freigeben)).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+            freigeber = [.. (await verzeichnis.PersonenAsync(ct)).Where(p => p.Rollen.Any(rollen.Contains))];
+        }
+        List<Aufgabensoll> soll = [];
+        foreach (var a in offene)
+        {
+            // Ein geänderter Preis ist ein neuer Fall, auch wenn jemand die Aufgabe zum alten von Hand erledigt hat.
+            var s = new Aufgabensoll(a.Nummer, $"freigabe:{a.Freigabepruefsumme[..12]}", Auftragsaufgaben.Kurz($"Der Auftrag für {a.Kunde} braucht eine zweite Person. Die Gründe stehen am Auftrag."));
+            var frei = freigeber.Where(p => !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase)).ToList();
+            soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
+        }
+        return soll;
+    }
+}
+
+/// <summary>
+/// Artikel, deren Freigabe schon in einer Aufgabe „Auftrag klären“ steht: Dafür meldet das Modul Material keine eigene. Wartet die Position auf eine Antwort des Vertriebs, nennt die Auftragsaufgabe sie nicht; dann bleibt die von Material.
+/// </summary>
+internal sealed class Freigabeuebernahme(AuftragDbContext db, IServiceProvider dienste) : IFreigabeuebernahme
+{
+    public async Task<IReadOnlyList<Uebernommenefreigabe>> UebernommenAsync(CancellationToken ct = default)
+    {
+        if (dienste.GetService<IAufgaben>() is null || dienste.GetService<IAutomatiken>() is not { } automatiken || !await automatiken.IstAktivAsync(Klaerungsaufgabe.Definition.Kennung, ct))
+        {
+            return [];
+        }
+        return [.. (await db.Auftraege.AsNoTracking().Where(a => a.Status == Auftragsstatus.Erfasst)
+            .SelectMany(a => a.Positionen.Where(p => p.Artikel != null && p.Art == Auftragspositionsart.Fertigteil && !a.Klaerungspunkte.Any(k => k.PositionId == p.Id && k.Art == Klaerungsart.Rueckfrage && !k.Erledigt)), (a, p) => new { p.Artikel, p.ArtikelIndex })
+            .Distinct().ToListAsync(ct)).Select(p => new Uebernommenefreigabe(p.Artikel!, p.ArtikelIndex))];
+    }
+}
+
+/// <summary>Ein Artikel ist freigegeben: Die Aufgaben der wartenden Aufträge rechnen sich neu, die Position ist damit frei. Gespeichert ist der Punkt nie, deshalb wirkt eine zweite Zustellung nicht.</summary>
+internal sealed class ArtikelFreigegebenBehandler(AuftragDbContext db, IServiceProvider dienste) : Ereignisbehandler<ArtikelFreigegeben, AuftragDbContext>(db)
+{
+    protected override Task VerarbeitenAsync(ArtikelFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct) => Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+}
+
+/// <summary>Ein Zeichnungsindex ist freigegeben; wie beim Artikel.</summary>
+internal sealed class IndexFreigegebenBehandler(AuftragDbContext db, IServiceProvider dienste) : Ereignisbehandler<ArtikelindexFreigegeben, AuftragDbContext>(db)
+{
+    protected override Task VerarbeitenAsync(ArtikelindexFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct) => Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+}
+
+/// <summary>Der offene Index kam nach: Unbestätigte Aufträge nennen ihn jetzt auch.</summary>
+internal sealed class IndexNachgereichtBehandler(AuftragDbContext db) : Ereignisbehandler<ArtikelindexNachgereicht, AuftragDbContext>(db)
+{
+    protected override async Task VerarbeitenAsync(ArtikelindexNachgereicht ereignis, Ereigniskontext kontext, CancellationToken ct)
+    {
+        foreach (var a in await Db.Auftraege.Include(a => a.Positionen).Where(a => a.Status == Auftragsstatus.Erfasst && a.Positionen.Any(p => p.Artikel == ereignis.Artikel)).ToListAsync(ct))
+        {
+            var offen = a.Positionen.Where(p => p.Artikel == ereignis.Artikel && Zeichnungsindex.IstOffen(p.ArtikelIndex)).ToList();
+            foreach (var p in offen)
+            {
+                p.ArtikelIndex = ereignis.Index;
+            }
+            if (offen.Count > 0)
+            {
+                Antworten.NaechsteVersion(Db, a, a.Version);
+            }
+        }
+    }
+}
+
+internal static class Wartende
+{
+    public static async Task MeldenAsync(AuftragDbContext db, IServiceProvider dienste, string artikel, string mandant, CancellationToken ct)
+    {
+        if (dienste.GetService<IAufgabenanstoss>() is not { } anstoss)
+        {
+            return;
+        }
+        var nummern = await db.Auftraege.AsNoTracking().Where(a => a.Status == Auftragsstatus.Erfasst && a.Positionen.Any(p => p.Artikel == artikel)).Select(a => a.Nummer).ToListAsync(ct);
+        if (nummern.Count > 0)
+        {
+            anstoss.Anstossen(mandant, Klaerungsaufgabe.Definition.Kennung, nummern);
+            anstoss.Anstossen(mandant, Bestaetigungsaufgabe.Definition.Kennung, nummern);
+        }
+    }
+}

@@ -14,7 +14,7 @@ namespace TwErp.Auftrag.Persistenz;
 /// <summary>
 /// Füllt einen Auftrag aus Angebot und Kundenstamm, übernimmt Eingaben und rechnet. Fremde Verträge löst er optional auf (T4): ohne Angebot bleiben Bestellungen ohne Angebot, ohne Preise der Preis von Hand.
 /// </summary>
-internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragspreise preise, Termindienst termine)
+internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragspreise preise, Termindienst termine)
 {
     public const string ZuschnittDe = "Zuschnitt aus Platte";
     public const string ZuschnittEn = "Cut-to-size sheet";
@@ -25,10 +25,38 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
 
     private IKundenAuskunft? Kunden => dienste.GetService<IKundenAuskunft>();
 
-    public Task<AuftragEintrag?> LadeAsync(string nummer, bool lesend, CancellationToken ct)
+    public async Task<AuftragEintrag?> LadeAsync(string nummer, bool lesend, CancellationToken ct)
     {
-        IQueryable<AuftragEintrag> abfrage = db.Auftraege.Include(a => a.Positionen).Include(a => a.Einteilungen).Include(a => a.Bestaetigungen).AsSplitQuery();
-        return (lesend ? abfrage.AsNoTracking() : abfrage).FirstOrDefaultAsync(a => a.Nummer == nummer, ct);
+        IQueryable<AuftragEintrag> abfrage = db.Auftraege.Include(a => a.Positionen).Include(a => a.Einteilungen).Include(a => a.Bestaetigungen).Include(a => a.Abweichungen).Include(a => a.Klaerungspunkte).AsSplitQuery();
+        if (await (lesend ? abfrage.AsNoTracking() : abfrage).FirstOrDefaultAsync(a => a.Nummer == nummer, ct) is not { } a)
+        {
+            return null;
+        }
+        await BegrenzenAsync([a], ct);
+        return a;
+    }
+
+    /// <summary>Erfasste Aufträge mit allem, was ihre Klärungspunkte bestimmt; nur lesend.</summary>
+    public async Task<IReadOnlyList<AuftragEintrag>> ErfassteAsync(IReadOnlyCollection<string>? nummern, CancellationToken ct)
+    {
+        var abfrage = db.Auftraege.AsNoTracking().Include(a => a.Positionen).Include(a => a.Einteilungen).Include(a => a.Abweichungen).Include(a => a.Klaerungspunkte).AsSplitQuery().Where(a => a.Status == Auftragsstatus.Erfasst);
+        var l = await (nummern is null ? abfrage : abfrage.Where(a => nummern.Contains(a.Nummer))).OrderBy(a => a.Nummer).ToListAsync(ct);
+        await BegrenzenAsync(l, ct);
+        return l;
+    }
+
+    /// <summary>Die Freigabegrenzen von heute gelten auch für Aufträge, die vorher erfasst sind; was erteilt ist, bleibt erteilt.</summary>
+    private async Task BegrenzenAsync(IEnumerable<AuftragEintrag> auftraege, CancellationToken ct)
+    {
+        var grenzen = (await termine.EinstellungAsync(ct)).Grenzen;
+        foreach (var a in auftraege)
+        {
+            a.Grenzen = grenzen;
+            if (a.Status == Auftragsstatus.Erfasst)
+            {
+                a.Freigabepflichtig = a.Freigabegruende.Count > 0 && a.FreigabeVon is null;
+            }
+        }
     }
 
     public Task<KundeInfo?> KundeAsync(string partner, CancellationToken ct) => Kunden is { } kunden ? kunden.LesenAsync(partner, ct) : Task.FromResult<KundeInfo?>(null);
@@ -51,6 +79,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             ErstelltAm = jetzt,
             GeaendertAm = jetzt,
             Version = 1,
+            Grenzen = (await termine.EinstellungAsync(ct)).Grenzen,
         };
         await KontaktAsync(a, ct);
         return a;
@@ -157,12 +186,8 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
                 Menge = x.Menge,
                 Einheit = x.Einheit,
                 Preis = x.Preis,
-                Fundpreis = x.Preis,
-                Preiseinheit = x.Preiseinheit,
                 Wert = x.Wert,
                 Preisquelle = Auftragspreisquelle.Angebot,
-                Kalkulation = x.Kalkulation,
-                Kalkulationsversion = x.Kalkulationsversion,
                 Werkstoff = q0.Werkstoff,
                 Oberflaeche = q0.Oberflaeche,
                 GewichtKg = q0.GewichtKg,
@@ -171,9 +196,8 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
                 EigentumKunde = q0.EigentumKunde,
                 Zuschnitt = q0.Zuschnitt is { } z ? Auftragsjson.Schreibe(new Zuschnittdaten(z.Werkstoff, z.Sorte, z.Farbe, z.Rezyklat, z.Oberflaeche, z.LaengeMm, z.BreiteMm, z.StaerkeMm, z.AusgangsdickeMm, z.DickentoleranzMm,
                     z.DickentoleranzMinusMm, z.MasstoleranzMm, z.Kante)) : null,
-                Preisstand = new Preisstand(Auftragspreise.AusAnnahme, q.Angebotsdatum, $"Angebot {q.Nummer}/{q.Version}, Position {x.Position}", null, Ware(q0), x.Hinweis is { } h ? [h] : [], Angebot: $"{q.Nummer}/{q.Version}",
-                    OhneArtikel: (q0.Art == Angebotsteilart.Fertigteil || (q0.Art is not (Angebotsteilart.Artikel or Angebotsteilart.Zuschnitt or Angebotsteilart.Einmalkosten) && q0.Zeichnungsnummer is not null)) && x.Artikel is null).AlsJson(),
             };
+            Annahmepreis(p, q, q0);
             neu[x.Position] = p.Id;
             p.BezugId = q0.ZuPosition is { } zu && neu.TryGetValue(zu, out var bezug) ? bezug : null;
             a.Positionen.Add(p);
@@ -182,6 +206,15 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         await LieferzeitAusLetztemAsync(a.Positionen, ct);
         await ZeugnisVorgabeAsync(a, a.Positionen, ct);
         await FertigrechnenAsync(a, ct);
+    }
+
+    /// <summary>Der angenommene Preis samt Herkunft als gefundener Preis der Position.</summary>
+    private static void Annahmepreis(PositionEintrag p, Angebotsauskunft q, Angebotsposition q0)
+    {
+        var x = q0.Annahme;
+        (p.Fundpreis, p.Preiseinheit, p.Kalkulation, p.Kalkulationsversion) = (x.Preis, x.Preiseinheit, x.Kalkulation, x.Kalkulationsversion);
+        p.Preisstand = new Preisstand(Auftragspreise.AusAnnahme, q.Angebotsdatum, $"Angebot {q.Nummer}/{q.Version}, Position {x.Position}", null, Ware(q0), x.Hinweis is { } h ? [h] : [], Angebot: $"{q.Nummer}/{q.Version}",
+            OhneArtikel: (q0.Art == Angebotsteilart.Fertigteil || (q0.Art is not (Angebotsteilart.Artikel or Angebotsteilart.Zuschnitt or Angebotsteilart.Einmalkosten) && q0.Zeichnungsnummer is not null)) && x.Artikel is null).AlsJson();
     }
 
     private static Preise.Contracts.Belegposition? Ware(Angebotsposition p) => p.Ware is not { } w ? null
@@ -229,10 +262,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         {
             await FertigrechnenAsync(a, ct);
         }
-        if (preisgeaendert && !a.Preisbearbeiter.Contains(Benutzername))
-        {
-            a.Preisbearbeiter = [.. a.Preisbearbeiter, Benutzername];
-        }
+        Preisbearbeitung(a, preisgeaendert);
         return (fehler, preisgeaendert && !await rechte.HatAsync(AuftragBerechtigungen.PreisAendern, ct));
     }
 
@@ -355,11 +385,11 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             }
             if (p.Angebotsposition is not null)
             {
-                Zuordnen(p, e, feld, artikel, fehler);
+                Zuordnen(a, p, e, nurRechnen, feld, artikel, fehler);
             }
             else
             {
-                Ware(p, e, feld, artikel, einheiten, fehler);
+                Ware(a, p, e, nurRechnen, feld, artikel, einheiten, fehler);
                 await ToleranzAsync(p, artikel, feld, fehler, ct);
             }
             Angaben(p, e, neue.Contains(p), feld, fehler);
@@ -387,6 +417,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         {
             geaendert |= await PreisAsync(a, p, e, nurRechnen, feld, fehler, ct);
             Einteilen(a, p, e.Wunschtermin);
+            Klaerungverwerfen(a, p);
             if (e.Wunschtermin is { } wunsch && wunsch < a.Bestelldatum)
             {
                 fehler[$"{feld}.wunschtermin"] = "Der Wunschtermin liegt vor der Bestellung.";
@@ -397,8 +428,8 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         return geaendert;
     }
 
-    /// <summary>Ein Teil nach Zeichnung kann ohne Artikel angeboten oder frei erfasst sein; vor der Bestätigung braucht es einen. Preis und Menge bleiben.</summary>
-    private static void Zuordnen(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, ArtikelInfo> artikel, Dictionary<string, string> fehler)
+    /// <summary>Artikel aus der Eingabe zuordnen (<see cref="Zuordnen(AuftragEintrag, PositionEintrag, ArtikelInfo, string?, bool)"/>).</summary>
+    private void Zuordnen(AuftragEintrag a, PositionEintrag p, PositionEingabe e, bool nurRechnen, string feld, Dictionary<string, ArtikelInfo> artikel, Dictionary<string, string> fehler)
     {
         if (!Auftragspreise.TeilOhneArtikel(p) || Auftragsregeln.Leer(e.Artikel) is not { } nummer)
         {
@@ -409,12 +440,19 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             fehler[$"{feld}.artikel"] = $"{nummer} ist kein Artikel mit Zeichnung.";
             return;
         }
-        (p.Artikel, p.Art) = (info.Nummer, Auftragspositionsart.Fertigteil);
-        p.ArtikelIndex ??= info.AktuellerIndex;
+        var grund = Text(fehler, $"{feld}.artikelgrund", e.Artikelgrund, Auftragsregeln.GrundMaxLaenge) ?? (p.Artikel == info.Nummer ? p.Artikelgrund : null);
+        if (p.Artikel == info.Nummer && grund == p.Artikelgrund)
+        {
+            return;
+        }
+        if (Zuordnen(a, p, info, grund, nurRechnen) is { } falsch)
+        {
+            fehler[$"{feld}.{falsch.Feld}"] = falsch.Text;
+        }
     }
 
     /// <summary>Was bestellt ist: Artikel mit Index, Maße, Menge. Steht bei Positionen aus dem Angebot fest.</summary>
-    private static void Ware(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, ArtikelInfo> artikel, Dictionary<string, string> einheiten, Dictionary<string, string> fehler)
+    private void Ware(AuftragEintrag a, PositionEintrag p, PositionEingabe e, bool nurRechnen, string feld, Dictionary<string, ArtikelInfo> artikel, Dictionary<string, string> einheiten, Dictionary<string, string> fehler)
     {
         if (p.Art == Auftragspositionsart.Text)
         {
@@ -464,7 +502,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             einheit = p.Art == Auftragspositionsart.Einmalkosten ? "STK" : einheit;
             p.Zeichnungsnummer = Text(fehler, $"{feld}.zeichnungsnummer", e.Zeichnungsnummer, Auftragsregeln.SchluesselMaxLaenge);
             p.ArtikelIndex = Text(fehler, $"{feld}.index", e.Index, Auftragsregeln.SchluesselMaxLaenge);
-            Zuordnen(p, e, feld, artikel, fehler);
+            Zuordnen(a, p, e, nurRechnen, feld, artikel, fehler);
         }
         var menge = p.Art == Auftragspositionsart.Einmalkosten ? 1m : e.Menge;
         if (!einheiten.ContainsKey(einheit))
@@ -594,19 +632,11 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             return false;
         }
         var (vorher, vorherJe, vonHand) = (p.Preis, p.Preiseinheit, p.Preisquelle == Auftragspreisquelle.Hand);
-        if (p.Angebotsposition is not null)
-        {
-            p.Preisquelle = Auftragspreisquelle.Angebot;
-        }
-        else if (Auftragspreise.HatFundpreis(p))
+        if (p.Angebotsposition is null && Auftragspreise.HatFundpreis(p))
         {
             await preise.HolenAsync(a, p, ct);
-            p.Preisquelle = p.Fundpreis is null ? Auftragspreisquelle.Keine : Preisstand.Aus(p.Preisstand)?.Herkunft?.StartsWith("Angebot ", StringComparison.Ordinal) == true ? Auftragspreisquelle.Angebot : Auftragspreisquelle.Preisliste;
         }
-        else
-        {
-            p.Preisquelle = Auftragspreisquelle.Keine;
-        }
+        p.Preisquelle = Fundquelle(p);
         p.Preisgrund = Text(fehler, $"{feld}.preisgrund", e.Preisgrund, Auftragsregeln.GrundMaxLaenge);
         if (!e.VonHand || e.Preis is null || e.Preis == p.Fundpreis)
         {
@@ -642,7 +672,8 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         db.Entry(p) is { State: not EntityState.Detached } satz && felder.Any(f => !Equals(satz.Property(f).OriginalValue, satz.Property(f).CurrentValue));
 
     /// <summary>Genau eine Einteilung über die ganze Menge. Ändert sich, worauf eine Zusage beruht, gilt sie nicht mehr.</summary>
-    private void Einteilen(AuftragEintrag a, PositionEintrag p, DateOnly? wunsch)
+    /// <param name="gleichesTeil">Der Artikel hat nur eine neue Nummer; für den Termin ändert sich nichts.</param>
+    private void Einteilen(AuftragEintrag a, PositionEintrag p, DateOnly? wunsch, bool gleichesTeil = false)
     {
         var vorhanden = a.Einteilungen.FirstOrDefault(t => t.PositionId == p.Id);
         if (!Auftragsregeln.Liefert(p.Art))
@@ -658,7 +689,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             a.Einteilungen.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, PositionId = p.Id, Positionsnummer = p.Nummer, Menge = p.Menge, Wunschtermin = wunsch });
             return;
         }
-        var hinfaellig = vorhanden.BestaetigterTermin is not null && (vorhanden.Menge < p.Menge || Geaendert(p, nameof(p.Artikel), nameof(p.ArtikelIndex), nameof(p.Beistellung)));
+        var hinfaellig = vorhanden.BestaetigterTermin is not null && (vorhanden.Menge < p.Menge || (!gleichesTeil && AnderesTeil(p)) || Geaendert(p, nameof(p.Beistellung)));
         if (vorhanden.Menge == p.Menge && vorhanden.Wunschtermin == wunsch && !hinfaellig)
         {
             return;
@@ -667,6 +698,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         vorhanden.Version++;
         if (hinfaellig)
         {
+            vorhanden.HinfaelligerTermin = vorhanden.BestaetigterTermin;
             Termindienst.Setzen(a, vorhanden, null, "Bestellung geändert", Benutzername);
         }
     }
@@ -677,6 +709,8 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         await TexteAsync(a, ct);
         var einstellung = await termine.EinstellungAsync(ct);
         a.Steuersatz = einstellung.EndbetragAusweisen && a.Steuerfall == "Inland" ? einstellung.Steuersatz : null;
+        await ErstmusterAsync(a, ct);
+        await AuffrischenAsync(a, ct);
         await preise.ZuschlaegeAsync(a, ct);
         a.Summieren();
     }
@@ -688,7 +722,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             return;
         }
         async Task<string?> Vorgabe(Textplatz platz) => (await texte.PassendeAsync(Belegart.Auftragsbestaetigung, platz, a.Englisch ? Belegsprache.En : Belegsprache.De, a.Partner, new(a.Betreuer, a.Bestellnummer, null), ct)).FirstOrDefault(t => t.Vorgabe)?.Text;
-        a.Kopftext = a.KopftextEigen ? a.Kopftext : await Vorgabe(Textplatz.Kopf);
+        a.Kopftext = a.KopftextEigen ? a.Kopftext : await Vorgabe(Textplatz.Kopf) ?? (a.Englisch ? "Thank you for your order. We confirm it as follows." : "Vielen Dank für Ihre Bestellung. Wir bestätigen sie wie folgt.");
         a.Fusstext = a.FusstextEigen ? a.Fusstext : await Vorgabe(Textplatz.Fuss);
     }
 

@@ -156,6 +156,7 @@ internal static class AuftragEndpunkte
             return konflikt;
         }
         await transaktion.CommitAsync(ct);
+        await dienst.FreigabeVorbereitenAsync(a, ct);
         return Results.Created($"/api/auftrag/auftraege/{a.Nummer}", await pruefung.AusgabeAsync(a, ct));
     }
 
@@ -166,7 +167,7 @@ internal static class AuftragEndpunkte
         return problem ?? Results.Ok(await pruefung.AusgabeAsync(a!, ct));
     }
 
-    private static Task<int> SperreAsync(AuftragDbContext db, string was, string schluessel, CancellationToken ct) =>
+    public static Task<int> SperreAsync(AuftragDbContext db, string was, string schluessel, CancellationToken ct) =>
         db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({string.Join('|', db.Schema, db.MandantFuerFilter, was, schluessel)}, 0))", ct);
 
     private static async Task<IResult?> DoppelteBestellnummerAsync(AuftragEintrag a, Auftragsdienst dienst, CancellationToken ct) =>
@@ -185,13 +186,13 @@ internal static class AuftragEndpunkte
     // ---- Ändern ----
 
     /// <summary>404, 409 (bestätigt) oder 409 (Version veraltet); null = darf geändert werden.</summary>
-    private static IResult? Unveraenderlich(AuftragEintrag? a, string nummer, int? version) =>
+    public static IResult? Unveraenderlich(AuftragEintrag? a, string nummer, int? version) =>
         a is null ? Antworten.NichtGefunden(Was, nummer)
         : a.Status != Auftragsstatus.Erfasst ? Antworten.InVerwendung(Was, $"Auftrag {a.Nummer} ist {Auftragsregeln.Text(a.Status)}. Was bestätigt ist, bleibt unverändert.", "lässt sich nicht mehr ändern")
         : version is { } v && a.Version != v ? Antworten.Konflikt(Was, a.Version)
         : null;
 
-    private static IResult? Eingabefehler((Dictionary<string, string> Fehler, bool PreisOhneRecht) ergebnis, IServiceProvider dienste) =>
+    public static IResult? Eingabefehler((Dictionary<string, string> Fehler, bool PreisOhneRecht) ergebnis, IServiceProvider dienste) =>
         ergebnis.Fehler.Count > 0 ? Antworten.Ungueltig(Was, ergebnis.Fehler)
         : ergebnis.PreisOhneRecht ? Endpunktschutz.KeineBerechtigung(dienste, AuftragBerechtigungen.PreisAendern, $"Nicht gesichert: Preis oder Zahlungsbedingung geändert. Dafür fehlt das Recht „Preis von Hand eintragen“ ({AuftragBerechtigungen.PreisAendern}).")
         : null;
@@ -209,7 +210,7 @@ internal static class AuftragEndpunkte
         return Unveraenderlich(a, nummer, e.Version) ?? Eingabefehler(await dienst.UebernehmenAsync(a!, e, neu: false, nurRechnen: true, ct), dienste) ?? Results.Ok(await pruefung.AusgabeAsync(a!, ct));
     }
 
-    private static async Task<IResult> FertigAsync(AuftragDbContext db, AuftragEintrag a, int gelesen, Auftragspruefung pruefung, CancellationToken ct)
+    public static async Task<IResult> FertigAsync(AuftragDbContext db, AuftragEintrag a, int gelesen, Auftragspruefung pruefung, CancellationToken ct)
     {
         a.GeaendertAm = DateTimeOffset.UtcNow;
         Antworten.NaechsteVersion(db, a, gelesen);
@@ -280,7 +281,7 @@ internal static class AuftragEndpunkte
             }
             if (z.Termin is { } termin)
             {
-                var fruehester = await termine.FruehesterAsync(p, heute, ct);
+                var fruehester = await termine.FruehesterAsync(a, p, heute, ct);
                 if (Terminregel.Fehler(termin, heute, fruehester, await termine.ArbeitstagAsync(termin, ct), grund) is { } meldung)
                 {
                     fehler[termin < fruehester && grund is null && termin >= heute ? $"{feld}.grund" : $"{feld}.termin"] = meldung;
@@ -290,6 +291,7 @@ internal static class AuftragEndpunkte
                 {
                     Termindienst.Setzen(a, t, termin, grund, dienst.Benutzername);
                 }
+                t.Hinweis = grund;
             }
             else if (z.Materialeingang is null)
             {
@@ -327,15 +329,15 @@ internal static class AuftragEndpunkte
         {
             return problem;
         }
-        if (!a!.Freigabepflichtig)
+        if (!a!.WartetAufFreigabe)
         {
-            return Antworten.InVerwendung(Was, "Der Auftrag braucht keine Freigabe.", "ist nicht freizugeben");
+            return Antworten.InVerwendung(Was, a.Zurueckgegeben ? "Die Freigabe ist zurückgegeben; der Vertrieb legt den Auftrag erneut vor." : "Der Auftrag braucht keine Freigabe.", "ist nicht freizugeben");
         }
         if (a.Preisbearbeiter.Contains(dienst.Benutzername) || a.Preisbearbeiter.Contains(benutzer.Name))
         {
             return Results.Problem(title: "Freigabe durch eine zweite Person", detail: "Sie haben an den Preisen dieses Auftrags selbst gearbeitet. Freigeben muss jemand anderes.", statusCode: StatusCodes.Status403Forbidden);
         }
-        (a.FreigabeVon, a.FreigabeAm, a.Freigabestand) = (dienst.Benutzername, DateTimeOffset.UtcNow, Freigaberegel.Stand(a.Preisfaelle, a.Zahlungsbedingung));
+        (a.FreigabeVon, a.FreigabeAm, a.Freigabestand) = (dienst.Benutzername, DateTimeOffset.UtcNow, a.Freigabepruefsumme);
         a.Summieren();
         return await FertigAsync(db, a, e.Version, pruefung, ct);
     }
@@ -385,6 +387,10 @@ internal static class AuftragEndpunkte
         {
             return TerminGeaendert();
         }
+        if (a is { Bestellart: Bestellart.Schriftlich, Abgeglichen: false } && !e.Entspricht)
+        {
+            return Antworten.Ungueltig(Was, "entspricht", "Bitte die Bestellung des Kunden mit dem Auftrag vergleichen: Entspricht sie, oder was weicht ab?");
+        }
         await dienst.KontaktAsync(a!, ct);
         var stand = await pruefung.PruefeAsync(a!, Belegzustand.Endgueltig, true, ct);
         if (stand.Offen.Count > 0)
@@ -416,7 +422,20 @@ internal static class AuftragEndpunkte
         {
             return TerminGeaendert();
         }
+        var geklaert = await db.Klaerungspunkte.AsNoTracking().Where(k => k.AuftragId == id).Select(k => new { k.Id, k.Version }).ToDictionaryAsync(k => k.Id, k => k.Version, ct);
+        if (geklaert.Count != a.Klaerungspunkte.Count || a.Klaerungspunkte.Any(k => geklaert.GetValueOrDefault(k.Id) != k.Version))
+        {
+            return Antworten.Konflikt(Was, null);
+        }
         var jetzt = DateTimeOffset.UtcNow;
+        if (e.Entspricht && !a.Abgeglichen)
+        {
+            a.Abgleichen(dienst.Benutzername);
+        }
+        foreach (var p in a.Positionen.Where(p => p.Zeugnis is not null && Auftragsregeln.Liefert(p.Art) && a.Klaerung(p, Klaerungsart.Zeugnis) is null))
+        {
+            a.Klaerungspunkte.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, PositionId = p.Id, Positionsnummer = p.Nummer, Art = Klaerungsart.Zeugnis, Erledigt = true, Vermerk = p.Zeugnis, Von = dienst.Benutzername, Am = jetzt });
+        }
         foreach (var t in a.Einteilungen.Where(t => stand.Selbst.ContainsKey(t.Id)).ToList())
         {
             Termindienst.Setzen(a, t, stand.Selbst[t.Id], null, dienst.Benutzername);
@@ -436,6 +455,7 @@ internal static class AuftragEndpunkte
             Art = Bestaetigungsart.Bestaetigung,
             Datum = stand.Beleg.Datum,
             Abbild = Auftragsjson.Schreibe(stand.Beleg),
+            Abweichungen = stand.Abweichungen.Count > 0 ? Auftragsjson.Schreibe(stand.Abweichungen) : null,
             Pruefsumme = druck?.Pruefsumme,
             Demobeleg = druck?.Demobeleg ?? false,
             AusgegebenVon = dienst.Benutzername,

@@ -10,12 +10,14 @@ using TwErp.Auftrag.Persistenz;
 using TwErp.Dms.Contracts;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Ereignisse;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Auftrag;
 
@@ -31,8 +33,11 @@ public sealed class AuftragModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Auftrag", "0.1.0", [], AuftragBerechtigungen.Alle, AuftragBerechtigungen.Rollen)
     {
         Schicht = Schicht.Abwicklung,
-        Nutzt = ["angebot", "dms", "druck", "material", "partner", "preise"],
+        Nutzt = ["angebot", "dms", "druck", "material", "partner", "preise", "vorgang"],
         Veroeffentlicht = [typeof(AuftragAngelegt), typeof(AuftragFreigegeben)],
+        Abonniert = [typeof(ArtikelFreigegeben), typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht)],
+        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp],
+        Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition],
         Nummernkreise = [new(Auftragsregeln.Nummernkreis, "Aufträge", Auftragsregeln.Nummernformat, Auftragsregeln.NummerVon, Auftragsregeln.NummerBis)],
         Transaktionscodes =
         [
@@ -52,6 +57,14 @@ public sealed class AuftragModule : IModule
         services.AddScoped<Auftragsangaben>();
         services.AddScoped<Auftragspruefung>();
         services.AddScoped<Termindienst>();
+        services.AddScoped<Klaerungsdienst>();
+        services.AddScoped<IAufgabenquelle, Klaerungsaufgabe>();
+        services.AddScoped<IAufgabenquelle, Bestaetigungsaufgabe>();
+        services.AddScoped<IAufgabenquelle, Preisfreigabeaufgabe>();
+        services.AddScoped<IFreigabeuebernahme, Freigabeuebernahme>();
+        services.AddScoped<IEreignisbehandler<ArtikelFreigegeben>, ArtikelFreigegebenBehandler>();
+        services.AddScoped<IEreignisbehandler<ArtikelindexFreigegeben>, IndexFreigegebenBehandler>();
+        services.AddScoped<IEreignisbehandler<ArtikelindexNachgereicht>, IndexNachgereichtBehandler>();
         services.AddScoped<IAngebotsbindung, Angebotsbindung>();
         services.AddScoped<IObjektbezugAufloeser, Auftragsaufloeser>();
         services.AddScoped<INummernkreisBestand, Auftragsnummernbestand>();
@@ -68,6 +81,7 @@ public sealed class AuftragModule : IModule
     {
         var gespeichert = endpoints.MapGroup("/api/auftrag").WithTags("Auftrag").MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapAuftraege();
+        gespeichert.MapAbgleich();
         gespeichert.MapEinstellung();
     }
 }
@@ -82,6 +96,9 @@ public static class AuftragBerechtigungen
     public const string Aendern = "auftrag.auftrag.aendern";
     public const string PreisAendern = "auftrag.preis.aendern";
     public const string TerminZusagen = "auftrag.termin.zusagen";
+
+    /// <summary>Klärungspunkte der Arbeitsvorbereitung: Rückfrage, Fremdleistung, Erstmuster, Artikel zuordnen.</summary>
+    public const string KlaerungBearbeiten = "auftrag.klaerung.bearbeiten";
     public const string Bestaetigen = "auftrag.auftrag.bestaetigen";
 
     /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk nur der Administrator, wie beim Angebot.</summary>
@@ -98,15 +115,16 @@ public static class AuftragBerechtigungen
         new(Aendern, "Auftrag ändern, solange er nicht bestätigt ist", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
         new(PreisAendern, "Preis von Hand eintragen", Gruppe, Voraussetzt: [Sehen, PreisSehen, Aendern]),
         new(TerminZusagen, "Termine zusagen und ändern", Gruppe, Voraussetzt: [Sehen]),
+        new(KlaerungBearbeiten, "Offene Punkte je Position klären: Rückfrage stellen, Fremdleistung, Erstmuster, Artikel zuordnen", Gruppe, Voraussetzt: [Sehen]),
         new(Bestaetigen, "Auftragsbestätigung ausgeben (PDF erzeugen) und als versendet melden", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
-        new(Freigeben, "Preise über den Grenzen freigeben", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
-        new(EinstellungAendern, "Lieferzeiten, Zusage durch den Vertrieb und Endbetrag einstellen", Gruppe, Voraussetzt: [Sehen]),
+        new(Freigeben, "Preise über den Grenzen freigeben oder zurückgeben", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
+        new(EinstellungAendern, "Lieferzeiten, Zusage durch den Vertrieb, Freigabegrenzen und Endbetrag einstellen", Gruppe, Voraussetzt: [Sehen]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Kalkulator] = [Sehen, PreisSehen],
-        [Systemrollen.Arbeitsvorbereitung] = [Sehen, TerminZusagen],
+        [Systemrollen.Kalkulator] = [Sehen, PreisSehen, KlaerungBearbeiten],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, TerminZusagen, KlaerungBearbeiten],
         [Systemrollen.Vertrieb] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen],
         [Systemrollen.NurLesen] = [Sehen],
     };
@@ -119,5 +137,6 @@ public static class Preisfelder
     [
         "preis", "preiseinheit", "wert", "fundpreis", "abweichungProzent", "preisquelle", "vonHand", "preisgrund", "herkunft", "keinPreis", "preishinweise", "zuschlaege", "warenwert", "netto", "steuer", "endbetrag",
         "zahlungsbedingung", "zahlungsvorgabe", "freigabegruende", "beleg",
+        "betragsdifferenz", "prozentDifferenz", "abweichungsgrund", "rueckgabegrund", "freigabeProzent", "freigabeFreiEuro",
     ];
 }

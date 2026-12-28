@@ -20,23 +20,30 @@ internal sealed class Auftragsangaben(IServiceProvider dienste)
     private const string Neuware = "Neuware";
 
     /// <summary>Je Position der heutige Stand; nach der Auftragsbestätigung der gespeicherte.</summary>
-    public async Task<IReadOnlyDictionary<Guid, Positionsstand>> LesenAsync(AuftragEintrag a, CancellationToken ct)
+    public Task<IReadOnlyDictionary<Guid, Positionsstand>> LesenAsync(AuftragEintrag a, CancellationToken ct) => LesenAsync([a], false, ct);
+
+    /// <summary>Alle Positionen mehrerer Aufträge auf einmal.</summary>
+    /// <param name="nurFehlendAmArtikel">Für Listen und Aufgaben: ohne die Prüfungen am Zuschnitt, die nur den Vertrieb betreffen.</param>
+    public async Task<IReadOnlyDictionary<Guid, Positionsstand>> LesenAsync(IReadOnlyList<AuftragEintrag> auftraege, bool nurFehlendAmArtikel, CancellationToken ct)
     {
-        var stand = a.Positionen.ToDictionary(p => p.Id, p => GespeicherteAngaben.Aus(p.Angaben) is { } damals ? new(damals, [], [])
-            : new Positionsstand(new(p.Art == Auftragspositionsart.Einmalkosten ? [] : OhneStamm(a, p), [], null, null), [], []));
-        if (a.Status != Auftragsstatus.Erfasst || dienste.GetService<IPositionsangaben>() is not { } material)
+        var stand = auftraege.SelectMany(a => a.Positionen, (a, p) => (a, p)).ToDictionary(x => x.p.Id, x => Vorhanden(x.a, x.p));
+        if (dienste.GetService<IPositionsangaben>() is not { } material)
         {
             return stand;
         }
-        var teile = a.Geordnet.Where(p => Auftragspreise.HatFundpreis(p) || (p.Art == Auftragspositionsart.Frei && p.Zeichnungsnummer is not null)).ToList();
-        var ergebnis = teile.Count == 0 ? [] : await material.AngabenAsync([.. teile.Select(p => Anfrage(a, p))], ct);
+        var teile = auftraege.Where(a => a.Status == Auftragsstatus.Erfasst).SelectMany(a => a.Geordnet, (a, p) => (Auftrag: a, Position: p))
+            .Where(x => Auftragspreise.HatFundpreis(x.Position) || (x.Position.Art == Auftragspositionsart.Frei && x.Position.Zeichnungsnummer is not null)).ToList();
+        var ergebnis = teile.Count == 0 ? [] : await material.AngabenAsync([.. teile.Select(x => Anfrage(x.Auftrag, x.Position))], ct);
         for (var i = 0; i < teile.Count; i++)
         {
-            var (p, e) = (teile[i], ergebnis[i]);
-            stand[p.Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand, e.Titel), [.. e.Fehlend, .. await ZuschnittOffenAsync(p, e, ct)], e.Unuebersetzt);
+            var (p, e) = (teile[i].Position, ergebnis[i]);
+            stand[p.Id] = new(new(e.Zeilen, e.Angaben, e.Katalogstand, e.Titel), nurFehlendAmArtikel ? [.. e.Fehlend] : [.. e.Fehlend, .. await ZuschnittOffenAsync(p, e, ct)], e.Unuebersetzt);
         }
         return stand;
     }
+
+    private static Positionsstand Vorhanden(AuftragEintrag a, PositionEintrag p) => GespeicherteAngaben.Aus(p.Angaben) is { } damals ? new(damals, [], [])
+        : new(new(p.Art == Auftragspositionsart.Einmalkosten ? [] : OhneStamm(a, p), [], null, null), [], []);
 
     private static Positionsanfrage Anfrage(AuftragEintrag a, PositionEintrag p)
     {
@@ -50,7 +57,7 @@ internal sealed class Auftragsangaben(IServiceProvider dienste)
             Einheit = p.Einheit,
             Preiseinheit = p.Einheit,
             KundenSachnummer = p.KundenSachnummer,
-            Zeugnis = p.Zeugnis,
+            Zeugnis = Zeugnis(a, p),
         };
         return p.Art == Auftragspositionsart.Zuschnitt && z is not null
             ? anfrage with
@@ -99,6 +106,9 @@ internal sealed class Auftragsangaben(IServiceProvider dienste)
         return l;
     }
 
+    /// <summary>„3.1“ allein sagt niemandem etwas; ein ausgeschriebener Text bleibt, wie er ist.</summary>
+    private static string? Zeugnis(AuftragEintrag a, PositionEintrag p) => p.Zeugnis is { } z && !z.Any(char.IsLetter) ? $"{(a.Englisch ? "Certificate" : "Zeugnis")} {z}" : p.Zeugnis;
+
     public static string Titel(AuftragEintrag a, PositionEintrag p) => a.Englisch ? p.BezeichnungEn ?? p.Bezeichnung : p.Bezeichnung;
 
     /// <summary>Leistungen ohne Zeichnung und der Betrieb ohne das Modul Material: was an der Position steht.</summary>
@@ -112,7 +122,7 @@ internal sealed class Auftragsangaben(IServiceProvider dienste)
             Verbinde(z is null ? p.Werkstoff : Verbinde(z.Werkstoff, z.Sorte, z.Farbe), z is null ? p.Oberflaeche : z.Oberflaeche),
             z is { LaengeMm: { } l, BreiteMm: { } b } ? $"{Mass(l)} × {Mass(b)}{((z.StaerkeMm ?? z.AusgangsdickeMm) is { } d ? $" × {Mass(d)}" : "")}\u00a0mm" : null,
             Verbinde(p.Zeichnungsnummer is { } nr ? $"{(en ? "Drawing" : "Zeichnung")} {nr}{(p.ArtikelIndex is { } i ? $", {(en ? "revision" : "Index")} {i}" : "")}" : null, p.KundenSachnummer is { } s ? $"{(en ? "Your part no." : "Ihre Sachnummer")} {s}" : null),
-            p.Zeugnis is { } zeugnis ? $"{(en ? "Certificate" : "Zeugnis")}: {zeugnis}" : null,
+            Zeugnis(a, p),
         }.OfType<string>()];
     }
 

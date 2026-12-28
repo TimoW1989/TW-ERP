@@ -16,10 +16,14 @@ internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste
 
     public async Task<bool> ArbeitstagAsync(DateOnly tag, CancellationToken ct) => Kalender is { } k ? await k.IstArbeitstagAsync(tag, ct) : Terminregel.MontagBisFreitag(tag, 0) == tag;
 
+    /// <summary>Lieferzeit in Arbeitstagen: eigene oder Vorgabe, dazu die Tage einer Fremdleistung; null = keine bekannt.</summary>
+    private async Task<int?> LieferzeitAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct) =>
+        (p.LieferzeitAt ?? (await EinstellungAsync(ct)).Lieferzeit(p.Art)) + (a.Klaerung(p, Klaerungsart.Fremdleistung)?.Tage ?? 0);
+
     /// <summary>Frühester Versandtag, wenn der Auftrag an diesem Tag bestätigt wird; null, solange Lieferzeit oder beigestelltes Material fehlt.</summary>
-    public async Task<DateOnly?> FruehesterAsync(PositionEintrag p, DateOnly bestaetigung, CancellationToken ct)
+    public async Task<DateOnly?> FruehesterAsync(AuftragEintrag a, PositionEintrag p, DateOnly bestaetigung, CancellationToken ct)
     {
-        if ((p.LieferzeitAt ?? (await EinstellungAsync(ct)).Lieferzeit(p.Art)) is not { } tage || Terminregel.Starttag(bestaetigung, p.Beistellung, p.Materialeingang) is not { } ab)
+        if (await LieferzeitAsync(a, p, ct) is not { } tage || Terminregel.Starttag(bestaetigung, p.Beistellung, p.Materialeingang ?? a.Klaerung(p, Klaerungsart.Beistellung)?.Tag) is not { } ab)
         {
             return null;
         }
@@ -30,9 +34,9 @@ internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste
     public static bool NachMaterialeingang(PositionEintrag p) => p is { Beistellung: true, Materialeingang: null, LieferzeitAt: not null };
 
     /// <summary>Tag, an dem der Vertrieb mit der Bestätigung selbst zusagt; null, wenn die Arbeitsvorbereitung zusagen muss.</summary>
-    public async Task<DateOnly?> SelbstzusageAsync(PositionEintrag p, EinteilungEintrag t, DateOnly heute, CancellationToken ct)
+    public async Task<DateOnly?> SelbstzusageAsync(AuftragEintrag a, PositionEintrag p, EinteilungEintrag t, DateOnly heute, CancellationToken ct)
     {
-        if (!(await EinstellungAsync(ct)).Selbst(p.Art) || await FruehesterAsync(p, heute, ct) is not { } fruehester)
+        if (!(await EinstellungAsync(ct)).Selbst(p.Art) || await FruehesterAsync(a, p, heute, ct) is not { } fruehester)
         {
             return null;
         }
@@ -51,6 +55,7 @@ internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste
     {
         var jetzt = DateTimeOffset.UtcNow;
         a.Terminhistorie.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, EinteilungId = t.Id, Art = Terminart.Bestaetigt, Alt = t.BestaetigterTermin, Neu = termin, Grund = grund, Von = von, Am = jetzt });
+        t.HinfaelligerTermin = termin is null ? t.HinfaelligerTermin : null;
         (t.BestaetigterTermin, t.ZugesagtVon, t.ZugesagtAm) = (termin, termin is null ? null : von, termin is null ? null : jetzt);
     }
 
