@@ -2,12 +2,14 @@
 
 Notizen zum Bau; die Regeln stehen in [preise.md 12a](konzepte/preise.md).
 
-## Stand
+## Stand (angehalten am 28.12.2026)
 
-- **Fertig:** Vergleich und Regeln (Domain), Modell und Migration, Dienst und Endpunkte, Aufgaben, Listenregel, Verträge zu `angebot` und `auftrag`, Rolle und Demobenutzer, Domain- und Architekturtests.
-- **Fertig, Datenbankläufe stehen aus:** Oberfläche (VK19, OVK1, Preisliste, Angebot) mit Webtests, Host-Tests, Datenbanktests geschrieben.
-- **Offen:** Datenbanktests laufen lassen, E2E, a11y und Bilder (geschrieben, nicht gelaufen), Durchspielen in drei Rollen, Welle 15 einmischen (Storno-Recht für die Rolle).
-- **Nächster Schritt:** Datenbanktests, sobald die Sperre frei ist.
+- **Fertig:** Vergleich und Regeln, Modell und Migration, Dienst, Endpunkte, Aufgaben, Listenregel, Verträge zu `angebot` und `auftrag`, Rolle und Demobenutzer, Oberfläche (VK19, OVK1, Preisliste, Angebot), Konzepte.
+- **Gelaufen:** Domain-, Architektur- und Host-Tests; Webtests im vollen Lauf bis auf zwei Fälle grün, diese danach gezielt; Datenbanktests zu Preisen, Aufträgen, Angeboten, Benutzern, Listen: 190 von 192.
+- **Offen:** Die zwei roten Datenbanktests sind berichtigt, der Lauf danach wurde angehalten: `AngebotDatenbankTests` „Freigabe_sperrt…“ und „Eine_spaeter_freigegebene_Liste…“ noch einmal laufen lassen.
+- **Noch nie gelaufen:** E2E `preise.spec.ts` (neuer Fall „VK19: Weit unter dem Standardpreis…“, geänderter Fall VK19), a11y und Bilder der Ansicht „freigabe“ (Bildvorlagen fehlen); der volle Datenbank- und E2E-Lauf.
+- **Danach:** Durchspielen als Vertrieb, Vertriebsleitung und Administrator bei 1280 px und Dunkel; Welle 15 auf Nachricht einmischen und der Rolle `auftrag.auftrag.stornieren` geben.
+- **Nächster Schritt:** die zwei Datenbanktests, dann `preise.spec.ts` und a11y „Preise:“ (Port 5083, Schema `w16p_`).
 
 ## Entscheidungen
 
