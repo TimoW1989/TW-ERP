@@ -270,6 +270,8 @@ Aufwand als grobe Schätzung in Wellen (eine Welle = ein zusammenhängender Arbe
 
 ## 11 Fragen an den Inhaber
 
+**Entschieden am 28.12.2026: alle sechs nach Empfehlung; Leitplanke F1 ist um Etiketten an Betriebs- und Prüfmitteln ergänzt.**
+
 1. **Eigenes Modul `pruefmittel` statt Ausbau der Betriebsmittel?** Empfehlung: ja (Abschnitt 8). Nur so fallen Prüfmittel auf, und `fertigung` kann sie beim Scan prüfen; der Umzug ist jetzt noch billig.
 2. **Was wird im Haus kalibriert?** Empfehlung: Normale (Endmaßsatz, Einstellringe, Prüfgewichte, Referenzthermometer) extern und akkreditiert; Handmessmittel und Waagen im Haus dagegen; Koordinatenmessgerät, Lehren, Härte, Rauheit, Drehmoment extern. Das spart Kosten und Ausfallzeit und hält die Rückführung sauber.
 3. **Fälligkeit taggenau oder zum Monatsende?** Empfehlung: Monatsende. Das Etikett „MM/JJ“ stimmt dann genau, und Sendungen lassen sich monatsweise bündeln.
