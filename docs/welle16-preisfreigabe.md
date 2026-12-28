@@ -6,7 +6,7 @@ Notizen zum Bau; die Regeln stehen in [preise.md 12a](konzepte/preise.md).
 
 - **Fertig:** Vergleich und Regeln (Domain), Modell und Migration, Dienst und Endpunkte, Aufgaben, Listenregel, Verträge zu `angebot` und `auftrag`, Rolle und Demobenutzer, Domain- und Architekturtests.
 - **Fertig, Datenbankläufe stehen aus:** Oberfläche (VK19, OVK1, Preisliste, Angebot) mit Webtests, Host-Tests, Datenbanktests geschrieben.
-- **Offen:** Datenbanktests laufen lassen, E2E, a11y und Bilder, Konzepte nachziehen, Durchspielen in drei Rollen, Welle 15 einmischen (Storno-Recht für die Rolle).
+- **Offen:** Datenbanktests laufen lassen, E2E, a11y und Bilder (geschrieben, nicht gelaufen), Durchspielen in drei Rollen, Welle 15 einmischen (Storno-Recht für die Rolle).
 - **Nächster Schritt:** Datenbanktests, sobald die Sperre frei ist.
 
 ## Entscheidungen

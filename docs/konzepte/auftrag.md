@@ -240,25 +240,25 @@ Alle fremden Verträge werden optional aufgelöst (T4): ohne `angebot` Wege B un
 
 ## 10 Rechte, Protokoll, gleichzeitiges Bearbeiten
 
-| Berechtigung | Inhalt | A | K | AV | V | W | L |
-|---|---|---|---|---|---|---|---|
-| `auftrag.auftrag.sehen` | Aufträge, Positionen, Termine, Status, Klärung – **ohne Preise** | x | x | x | x | – | x |
-| `auftrag.preis.sehen` (Feldbündel) | Preise, Werte, Summen, Herkunft, Zahlungsbedingung, Abgleichszeilen zum Preis | x | x | – | x | – | – |
-| `auftrag.auftrag.anlegen` / `.aendern` | erfassen, Abgleich, Änderungsantrag stellen | x | – | – | x | – | – |
-| `auftrag.preis.aendern` | Preis von Hand, Bestellpreis übernehmen, Systemzeile entfernen | x | – | – | x | – | – |
-| `auftrag.klaerung.bearbeiten` | technische Klärungspunkte, Stand der Fertigung am Antrag | x | x | x | – | – | – |
-| `auftrag.termin.zusagen` | Termin je Einteilung zusagen und ändern | x | – | x | – | – | – |
-| `auftrag.auftrag.bestaetigen` | AB ausgeben, „Versendet“, Änderung bestätigen | x | – | – | x | – | – |
-| `auftrag.auftrag.freigeben` | Freigabe bei Grenzüberschreitung (Vier-Augen) | x | – | – | – | – | – |
-| `auftrag.auftrag.stornieren` | Storno bestätigen | x | – | – | – | – | – |
-| `auftrag.lieferung.melden` | Liefermeldung von Hand (bis `versand`) | x | – | x | – | – | – |
-| `auftrag.auswertung.sehen` | `VA06` Rückstand und Auftragsbestand (Werte nur mit Preisrecht) | x | – | x | x | – | – |
-| `auftrag.einstellung.aendern` | `OVA1` | x | – | – | – | – | – |
+| Berechtigung | Inhalt | A | K | AV | V | VL | W | L |
+|---|---|---|---|---|---|---|---|---|
+| `auftrag.auftrag.sehen` | Aufträge, Positionen, Termine, Status, Klärung – **ohne Preise** | x | x | x | x | x | – | x |
+| `auftrag.preis.sehen` (Feldbündel) | Preise, Werte, Summen, Herkunft, Zahlungsbedingung, Abgleichszeilen zum Preis | x | x | – | x | x | – | – |
+| `auftrag.auftrag.anlegen` / `.aendern` | erfassen, Abgleich, Änderungsantrag stellen | x | – | – | x | x | – | – |
+| `auftrag.preis.aendern` | Preis von Hand, Bestellpreis übernehmen, Systemzeile entfernen | x | – | – | x | x | – | – |
+| `auftrag.klaerung.bearbeiten` | technische Klärungspunkte, Stand der Fertigung am Antrag | x | x | x | – | – | – | – |
+| `auftrag.termin.zusagen` | Termin je Einteilung zusagen und ändern | x | – | x | – | – | – | – |
+| `auftrag.auftrag.bestaetigen` | AB ausgeben, „Versendet“, Änderung bestätigen | x | – | – | x | x | – | – |
+| `auftrag.auftrag.freigeben` | Freigabe bei Grenzüberschreitung (Vier-Augen) | x | – | – | – | x | – | – |
+| `auftrag.auftrag.stornieren` | Storno bestätigen | x | – | – | – | – | – | – |
+| `auftrag.lieferung.melden` | Liefermeldung von Hand (bis `versand`) | x | – | x | – | – | – | – |
+| `auftrag.auswertung.sehen` | `VA06` Rückstand und Auftragsbestand (Werte nur mit Preisrecht) | x | – | x | x | x | – | – |
+| `auftrag.einstellung.aendern` | `OVA1` | x | – | – | – | – | – | – |
 
 - **Kosten nur mit Kostenrecht:** `auftrag` speichert keine Kosten. Deckungsbeitrag und Soll-Ist zeigt später die Nachkalkulation unter dem Kostenrecht von `kalkulation`; bis dahin
   führt vom Auftrag nur ein Sprung zur Kalkulation, der deren Rechte prüft. Ein eigenes Kostenrecht in `auftrag` wird nicht angelegt (T11: kein unbenutzter Schlüssel).
 - **AV ohne Preise** weicht bewusst vom Angebot ab (dort sieht die AV Preise); der Feldfilter entfernt die Felder aus jeder Antwort, die AB als PDF ist nur mit `auftrag.preis.sehen`
-  abrufbar. Freigeben und Stornieren liegen beim Administrator, bis es eine Rolle Vertriebsleitung gibt.
+  abrufbar. Freigeben darf neben dem Administrator die Vertriebsleitung (VL).
 - **Protokoll (T13):** alle Entitäten `[Protokolliert]`, `…/{nummer}/aenderungen`. Eigens festgehalten mit Benutzer, Zeit und Grund: Abgleichsentscheidung, Fortfahren trotz doppelter
   Bestellnummer, Preis von Hand, Freigabe, Terminzusage und -änderung, Halt, Änderungsantrag, Storno, Liefermeldung, „Versendet“.
 - **Gleichzeitig (B9):** Kopf mit Positionen und Einteilungen ist eine Einheit mit einem Versionsstand; Sichern auf altem Stand → 409 mit „Neu laden“. Klärungspunkte, Terminzusage,
@@ -511,7 +511,8 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
     Währung gibt es keinen Betrag zum Vergleichen: Dort braucht jeder Nachlass die zweite Person.
 29. **Nachlass auf Nachlass:** Liegt der Preis unter dem angebotenen und zusammen mit dessen Nachlass über der Prozentgrenze, braucht er die Freigabe. Der unveränderte Angebotspreis ist nie ein neuer Fall.
 30. **Selbst angelegte Preisvereinbarung:** Hat sie jemand angelegt, der den Auftrag erfasst oder seine Preise bearbeitet hat, und liegt sie über der Grenze unter dem Standardpreis, zählt der Standardpreis als Vergleich. Ohne Standardpreis zählt
-    sie als freier Preis, außer sie stammt aus einem angenommenen Angebot (Teile nach Zeichnung haben keinen Standardpreis). Vorstufe zur Freigabe in `VK19` ([Preise, 12a](preise.md)).
+    sie als freier Preis, außer sie stammt aus einem angenommenen Angebot (Teile nach Zeichnung haben keinen Standardpreis).
+    Seit Welle 16 prüft `preise` jede Vereinbarung mit Standardpreis selbst: Eine wartende liefert keinen Preis, eine geltende ist ein gefundener Preis. Diese Regel greift deshalb nur noch ohne Standardpreis ([Preise, 12a](preise.md)).
 31. **Entfernte Einmalkosten** des Angebots sind ein Nachlass in voller Höhe und brauchen immer die zweite Person.
 32. **Früherer Eingang:** Gilt ein abgelaufenes Angebot nur, weil der Eingang vor dem Erfassungstag liegt, ist ein Grund Pflicht. Er steht bei den Hinweisen vor dem Bestätigen.
 33. **Geänderte Grenzen:** Wer freigeben darf, sieht am Auftrag, wer die Grenzen in `OVA1` zuletzt geändert hat und wann.

@@ -1,4 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
+import { authDatei } from './anmeldung-zustand'
 import { BEISPIELDATEI, zuschnitt } from './preise-ansichten'
 import { bestaetige, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, waehle } from './fixtures'
 
@@ -280,7 +281,7 @@ test.describe('als Vertrieb', () => {
       await d.getByLabel('Artikel').fill('30000001')
       await page.keyboard.press('Tab')
       await waehle(d.getByLabel('Einheit'), 'KG')
-      await d.getByLabel('Preis Stufe 1').fill('6,10')
+      await d.getByLabel('Preis Stufe 1').fill('6,50')
       await d.getByLabel('Nummer').fill('4711')
       // Beginn in der Vergangenheit wird vor dem Anlegen genannt.
       await d.getByLabel('Gültig ab').fill(inTagen(-3))
@@ -292,7 +293,7 @@ test.describe('als Vertrieb', () => {
       await page.goto('/#/preisauskunft')
       await waehleKunde(page, k.nummer)
       await frage(page, '30000001', '10')
-      await expect(preis(page)).toHaveText(/^6,10\s€$/)
+      await expect(preis(page)).toHaveText(/^6,50\s€$/)
       await expect(page.getByText('Vereinbarter Preis', { exact: true }).first()).toBeVisible()
       await page.getByRole('link', { name: /^Vereinbarung V-\d{6} aus Bestellung 4711/ }).click()
       await expect(page.getByRole('heading', { name: /^Vereinbarter Preis V-/ })).toBeVisible()
@@ -309,6 +310,65 @@ test.describe('als Vertrieb', () => {
       await page.getByRole('dialog').getByRole('button', { name: 'Beenden' }).click()
       await expect(page.getByText(/^V-\d{6} endet am /)).toBeVisible()
     } finally {
+      await raeumeWeg(request, k.nummer)
+    }
+  })
+
+  test('VK19: Weit unter dem Standardpreis wartet der Preis, die Vertriebsleitung gibt zurück und dann frei', async ({ page, browser, request, baseURL }) => {
+    const k = await kunde(request)
+    const kontext = await browser.newContext({ storageState: authDatei('vertriebsleitung'), locale: 'de-DE', baseURL })
+    try {
+      await page.goto('/#/vereinbarungen')
+      await page.getByRole('button', { name: 'Vereinbarung anlegen' }).click()
+      const d = page.getByRole('dialog')
+      await d.getByLabel('Kunde').fill(k.nummer)
+      await page.getByRole('option', { name: new RegExp(k.nummer) }).click()
+      await d.getByLabel('Artikel').fill('30000001')
+      await page.keyboard.press('Tab')
+      await waehle(d.getByLabel('Einheit'), 'KG')
+      // Standard 6,80 €/kg: 6,46 wäre frei, 6,45 nicht.
+      await d.getByLabel('Preis Stufe 1').fill('6,45')
+      await d.getByLabel('Nummer').fill('4712')
+      await d.getByRole('button', { name: 'Anlegen' }).click()
+      await expect(page.getByRole('alertdialog')).toContainText('zweite Person')
+      await bestaetige(page, 'Zur Freigabe vorlegen?', 'Vorlegen')
+      const nummer = /V-\d{6}/.exec((await page.getByText(/^Vereinbarung V-\d{6} angelegt\.$/).textContent()) ?? '')?.[0] ?? ''
+      const auskunft = async (erwartet: RegExp) => {
+        await page.goto('/#/')
+        await page.goto('/#/preisauskunft')
+        await waehleKunde(page, k.nummer)
+        await frage(page, '30000001', '10')
+        await expect(preis(page)).toHaveText(erwartet)
+      }
+      await auskunft(/^6,80\s€$/)
+      await expect(page.getByText(`${nummer} wartet auf die Freigabe`, { exact: false }).first()).toBeVisible()
+      await page.goto(`/#/vereinbarungen/${nummer}`)
+      await expect(page.getByRole('heading', { name: 'Zur Entscheidung' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Freigeben' })).toHaveCount(0)
+
+      const leitung = await kontext.newPage()
+      await leitung.goto(`/#/vereinbarungen/${nummer}`)
+      await expect(leitung.getByRole('table', { name: /^Vergleich mit dem Standardpreis/ })).toContainText(/6,80\s€.*6,45\s€.*5,2\s% darunter/)
+      await leitung.getByRole('button', { name: 'Zurückgeben …' }).click()
+      await leitung.getByLabel('Was muss sich ändern?').fill('Bitte 6,40 mit Jahresmenge')
+      await leitung.getByRole('button', { name: 'Zurückgeben', exact: true }).click()
+      await expect(leitung.getByText(`${nummer} zurückgegeben.`)).toBeVisible()
+
+      await page.reload()
+      await expect(page.getByText('Bitte 6,40 mit Jahresmenge')).toBeVisible()
+      await page.getByRole('button', { name: 'Ändern …' }).click()
+      await page.getByRole('dialog').getByLabel('Preis Stufe 1').fill('6,40')
+      await page.getByRole('dialog').getByRole('button', { name: 'Sichern' }).click()
+      await bestaetige(page, 'Zur Freigabe vorlegen?', 'Vorlegen')
+      await expect(page.getByText(`${nummer} geändert.`)).toBeVisible()
+
+      await leitung.reload()
+      await leitung.getByRole('button', { name: 'Freigeben' }).click()
+      await expect(leitung.getByText(`${nummer} freigegeben.`)).toBeVisible()
+      await expect(leitung.getByRole('button', { name: 'Freigeben' })).toHaveCount(0)
+      await auskunft(/^6,40\s€$/)
+    } finally {
+      await kontext.close()
       await raeumeWeg(request, k.nummer)
     }
   })

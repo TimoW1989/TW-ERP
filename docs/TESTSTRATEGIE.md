@@ -673,6 +673,8 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 
 | Kriterium | Test |
 |---|---|
+| 6,80 → 6,46 frei, 6,45 wartet; je Stufe, je 100, fremde Währung, kleine Schritte, früher Beginn; niemand entscheidet über Eigenes; gleichzeitig freigeben und ändern: genau eines gewinnt; Liste, Sammeländerung, Bestand | `PreisfreigabeTests`, `VereinbarungsfreigabeDatenbankTests`, `VereinbarungPage.test.tsx` |
+| Freigegebene Vereinbarung ist im Auftrag ein gefundener Preis, eine wartende nicht; freigegebenes Angebot reicht | `AuftragFreigabeDatenbankTests`, `AngebotAbschlussDatenbankTests` |
 | Rang Vereinbarung → Kundenblatt → Standard, auch wenn sie teurer ist; Grenztage einschließlich; Überschneidung; anderer Index, andere Menge; keine zweite Rundung | `VereinbarungTests` (von Hand und FsCheck), `PreisePflegeDatenbankTests` „Vereinbarung_gilt_vor…“ |
 | Sammeländerung: Rundung von Hand, nichts rückwirkend, alles oder nichts, zurücknehmbar bis zur Freigabe | `SammelaenderungTests`, `PreisePflegeDatenbankTests` „Sammelaenderung…“, „Entwurf_einer…“, `e2e/preise.spec.ts` „VK15 …“ |
 | CSV: „1.250“ hält an, Fehler je Zeile, Spalten gemerkt, Original im dms | `PreisdateiTests` (von Hand und FsCheck), `PreisePflegeDatenbankTests` „Einlesen…“, `e2e/preise.spec.ts` „CSV einlesen …“ |

@@ -223,7 +223,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Erstinstallation:** Gibt es keinen aktiven Systemverwalter, schreibt der Start einen Einrichtungscode
   ins Log und in `einrichtung.txt` neben der exe (`Anmeldung:Einrichtungsdatei`); die Anmeldeseite bietet
   dann „Ersteinrichtung“.
-- **Demobenutzer** je Rolle im Mandanten 900 (`demo.system`, `demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`,
+- **Demobenutzer** je Rolle im Mandanten 900 (`demo.system`, `demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`, `demo.vertriebsleitung`,
   `demo.werker`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
   Zurücksetzen des Demomandanten stellt sie wieder her (Ids bleiben, Sitzungen auch). `demo.system` trägt das Kennzeichen
   Systemverwalter nur zum Ansehen (SCC4, SPAM): Neue Funktionen für die ganze Installation prüfen `Systemverwalter && !Demo`.
@@ -1013,6 +1013,7 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
 | POST | `/listen/{id}/freigeben`, `…/zurueckziehen` | `{ version, grund? }` (`preise.liste.freigeben`) |
 | POST | `/auskunft` | `{ artikel, index?, kunde?, menge, einheit, stichtag?, preismenge?, zuschnitt? }` → Preis mit Rechenweg; `zuschnitt` = `{ laengeMm, breiteMm, staerkeMm?, ausgangsdickeMm?, teileJeZuschnitt?, werkstoff?, sorte?, farbe?, oberflaeche?, dickentoleranzMm?, kante?, rezyklat? }` statt oder zu `artikel`; `ware` beschreibt den Zuschnitt für den Beleg; `beleg` zeigt Zuschläge und Mindermenge, als wäre es ein eigener Auftrag. Gibt es zu einer verlangten Angabe keine Platte, kommt kein Preis, sondern der Grund und in `vorschlag` die passende Platte |
 | GET, POST | `/vereinbarungen?suche=&kunde=`, `/vereinbarungen/pruefen`, `/{id}/beenden`, `/{id}/aenderungen` | VK19; `pruefen` schreibt nichts (Anlegen, Beenden: `preise.vereinbarung.aendern`) |
+| PUT, GET, POST | `/vereinbarungen/{id}`, `/{id}/freigabe`, `/{id}/freigeben`, `/{id}/zurueckgeben` | wartende ändern (`preise.vereinbarung.aendern`); Vergleich je Stufe für die Entscheidung; `{ version, grund? }` (`preise.liste.freigeben`, nie durch Beteiligte: 409) |
 | GET, POST | `/sammelaenderung/auswahl`, `/vorschau[/{nummer}]`, ``, `/laeufe`, `/{id}/zuruecknehmen`, `/{id}/freigeben` | VK15, alles nur mit `preise.liste.freigeben` |
 | POST | `/listen/einlesen/vorschau`, `/listen/einlesen` | CSV prüfen (Fehler je Zeile) und als Entwurf anlegen, das Original liegt im `dms` (`preise.liste.aendern`) |
 | GET | `/kunden/{nummer}` | Preisabschnitt am Kunden: Blätter, Vereinbarungen (`preise.liste.sehen`) |
@@ -1023,6 +1024,7 @@ Andere Module fragen über `IPreisAuskunft.PreisAsync`; das Ergebnis trägt Prei
 
 - **Rang:** Vereinbarung (Kunde, Artikel, Index) → Kundenblatt → Standard. Eine Vereinbarung geht auch vor, wenn sie höher ist, und wird nicht mehr gerundet; unter ihrer kleinsten Menge gilt sie nicht.
   Bei Überschneidung gilt der spätere Beginn, dann die höhere Nummer. Verglichen wird der Tag des Bestelleingangs, Anfang und Ende einschließlich.
+- **Freigabe:** Weit unter dem Standardpreis wartet eine Vereinbarung auf eine zweite Person; `IPreisAuskunft` übergeht sie solange und nennt sie als Hinweis. Die Regel steht nur in `Domain/Preisfreigabe.cs`; neue Wege zu einer Vereinbarung gehen über `Vereinbarungsdienst`.
 - **Preis aus einem Beleg festhalten:** `IPreisvereinbarung.VorschlagenAsync` zeigt je Position das Ergebnis, `AnlegenAsync` legt alle oder keine an (eigene Transaktion, idempotent je Belegart, Nummer, Version
   und Position). Es gilt das Recht `preise.vereinbarung.aendern` des angemeldeten Benutzers; `ZuAsync` prüft kein Recht, das tut der Aufrufer.
 - **Einsatzmaterial (VK16):** Einkaufspreise für die Kalkulation, eigene Tabelle `einsatzpreis`, eigener Vertrag `IEinsatzpreisAuskunft`. `IPreisAuskunft` liefert sie nie, auch nicht mit `Preisart.Einsatzmaterial`.

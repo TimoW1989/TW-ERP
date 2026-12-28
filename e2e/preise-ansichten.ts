@@ -48,6 +48,22 @@ export async function altwerte(p: Page) {
   await p.route('**/api/preise/einsatz/uebernahme/*/zuruecknehmen', async (r) => { lauf = null; await r.fulfill({ json: stand() }) })
 }
 
+/** V-000001 wartet auf Freigabe, nur im Browser gespielt: In der Datenbank änderte es den Preis des Demokunden für alle Tests. */
+async function wartend(p: Page) {
+  const stand = { stand: 'WartetAufFreigabe', freigabe: 'Wartet', freigabeVon: null, freigabeAm: null, bemerkung: 'Jahresmenge 5 t zugesagt' }
+  await p.route('**/api/preise/vereinbarungen?*', async (r) => {
+    const antwort = await r.fetch()
+    const seite = (await antwort.json()) as { zeilen: object[] }
+    await r.fulfill({ response: antwort, json: { ...seite, zeilen: seite.zeilen.map((z) => ({ ...z, ...stand })) } })
+  })
+  await p.route('**/api/preise/vereinbarungen/*/freigabe', async (r) => {
+    const antwort = await r.fetch()
+    const ansicht = (await antwort.json()) as { vereinbarung: object }
+    const stufe = (abMenge: number, preis: number, standard: number, abweichungProzent: number, bisher: number) => ({ abMenge, preis, standard, standardAm: '2027-01-01', standardAus: 'Liste 500000/1', abweichungProzent, ueberGrenze: abweichungProzent > 5, unklar: false, bisher, bisherWaehrung: 'EUR', bisherAus: 'Kundenblatt 500001/1' })
+    await r.fulfill({ response: antwort, json: { ...ansicht, vereinbarung: { ...ansicht.vereinbarung, ...stand }, stufen: [stufe(0, 6.46, 6.8, 5, 6.5), stufe(100, 5.88, 6.2, 5.1613, 6)], hinweis: 'Der Preis ab 100 kg liegt 5,2 % unter dem Standardpreis.', entscheiden: true, warumNicht: null, grenze: 5 } })
+  })
+}
+
 /** Eine Staffel mit mehrdeutigem „1.250“, eine gute Zeile, eine mit unbekanntem Werkstoff. */
 export const BEISPIELDATEI = 'Werkstoff;Sorte;Dicke von;Dicke bis;Ab Menge;Preis;Einheit\nPE1000;REIN;20;30;0;6,80;kg\nPE1000;REIN;20;30;1.250;6,20;kg\nPE1000;REIN;40;50;0;7,10;kg\nXX99;;10;20;0;5;kg\n'
 
@@ -120,6 +136,12 @@ export const PREISANSICHTEN: { name: string; titel: string; open: (p: Page, t: T
   } },
   { name: 'vereinbarungen', titel: 'Vereinbarte Preise (VK19)', open: async (p, t) => { await oeffne(p, t, 'vereinbarungen?suche=d-1'); await expect(p.getByRole('link', { name: 'V-000001' })).toBeVisible() } },
   { name: 'vereinbarung', titel: 'Eine Vereinbarung (VK19)', open: async (p, t) => { await oeffne(p, t, 'vereinbarungen/V-000001'); await expect(p.getByText('Rahmenvertrag D-1')).toBeVisible() } },
+  { name: 'freigabe', titel: 'Eine Vereinbarung wartet auf Freigabe (VK19)', open: async (p, t) => {
+    await wartend(p)
+    await oeffne(p, t, 'vereinbarungen/V-000001')
+    await expect(p.getByRole('button', { name: 'Freigeben' })).toBeVisible()
+    await expect(p.getByRole('table', { name: /^Vergleich mit dem Standardpreis/ })).toBeVisible()
+  } },
   { name: 'vereinbaren', titel: 'Preis vereinbaren mit Fehlern (VK19)', open: async (p, t) => {
     await oeffne(p, t, 'vereinbarungen')
     await p.getByRole('button', { name: 'Vereinbarung anlegen' }).click()

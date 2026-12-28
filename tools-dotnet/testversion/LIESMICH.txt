@@ -43,6 +43,7 @@ Demomandanten 900 je Rolle einen Demobenutzer:
   demo.kalkulator   Kalkulator            Demo-Kalkulator-900!
   demo.av           Arbeitsvorbereitung   Demo-AV-900-Plan!
   demo.vertrieb     Vertrieb              Demo-Vertrieb-900!
+  demo.vertriebsleitung  Vertriebsleitung  Demo-Vertriebsleitung-900!
   demo.werker       Werker                Demo-Werker-900!
   demo.lesen        Nur lesen             Demo-Lesen-900-ok!
 
