@@ -1,0 +1,200 @@
+// Aufteilung und Zählung der Prüfung auf GitHub (.github/workflows/pruefung.yml). Die Teile laufen auf verschiedenen Rechnern; damit dabei kein Test
+// herausfällt, legt jeder Teil neben sein Ergebnis die Liste aller Tests, und „zaehlen“ vergleicht beides.
+//   node tools/pruefung.mjs dotnet <teil> <teile> <ordner>      alle Testprojekte ohne Datenbank, nacheinander
+//   node tools/pruefung.mjs datenbank <teil> <teile> <ordner>   Datenbanktests, nach Klassen geteilt
+//   node tools/pruefung.mjs e2e <teil> <teile> <ordner>         Playwright samt axe
+//   node tools/pruefung.mjs zaehlen <ordner>                    alle Ergebnisse zusammen: fehlende, doppelte, rote, übersprungene Tests
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { projekte } from '../tools-dotnet/testen.mjs'
+
+const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const DATENBANK = 'TwErp.Datenbank.Tests'
+
+/** Sekunden, soweit sie auffallen; alles andere zählt 10. Nur für gleich lange Teile – ein neues Projekt läuft auch ohne Eintrag mit. */
+const PROJEKTDAUER = { 'TwErp.Material.Tests': 120, 'TwErp.Kalkulation.Tests': 80, 'TwErp.Host.Tests': 60 }
+
+/** Diese Klassen prüfen Windows oder den Leseprozess, dessen Schutz auf dem Läufer fehlen kann. Dort dürfen sie sich überspringen; sie laufen am Arbeitsplatz. */
+export const NUR_LOKAL = ['TwErp.Betrieb.Tests.RechteTests', 'TwErp.Dms.Tests.LeseprozessTests']
+
+/** Verteilt Einträge [name, gewicht] auf gleich schwere Teile; bei gleicher Eingabe überall gleich. */
+export function verteile(eintraege, teile) {
+  const koerbe = Array.from({ length: teile }, () => ({ summe: 0, namen: [] }))
+  for (const [name, gewicht] of [...eintraege].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))) {
+    const korb = koerbe.reduce((k, x) => (x.summe < k.summe ? x : k))
+    korb.summe += gewicht
+    korb.namen.push(name)
+  }
+  return koerbe.map((k) => k.namen)
+}
+
+/** „Namensraum.Klasse.Methode“ ohne die Angaben eines Falls. Angaben können vom Tag oder Lauf abhängen, deshalb zählt je Methode die Anzahl. */
+export const methode = (test) => test.split('(')[0].trim()
+export const klasse = (test) => methode(test).split('.').slice(0, -1).join('.')
+
+/** Ausgabe von `dotnet test --list-tests`: nur die eingerückten Zeilen sind Tests (die Überschrift hängt an der Sprache). */
+export const ausListe = (text) => text.split(/\r?\n/).filter((z) => /^ {4}\S/.test(z)).map((z) => z.trim())
+
+const zeichen = { lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' }
+/** Name und Ergebnis aus einer TRX-Datei. */
+export function ausTrx(xml) {
+  return [...xml.matchAll(/<UnitTestResult\b[^>]*>/g)].map(([kopf]) => ({
+    name: /\btestName="([^"]*)"/.exec(kopf)[1].replace(/&(lt|gt|quot|apos|amp);/g, (_, z) => zeichen[z]),
+    ergebnis: /\boutcome="([^"]*)"/.exec(kopf)?.[1] ?? 'unbekannt',
+  }))
+}
+
+/** Tests aus dem JSON-Bericht von Playwright, auch aus `--list`. */
+export function ausPlaywright(bericht) {
+  const tests = []
+  const suite = (s, titel) => {
+    for (const kind of s.suites ?? []) suite(kind, kind.title === kind.file ? titel : [...titel, kind.title])
+    for (const spec of s.specs ?? []) for (const t of spec.tests) tests.push({ id: `${t.projectName}/${spec.id}`, datei: spec.file, zeile: [`[${t.projectName}]`, spec.file, ...titel, spec.title].join(' › '), ergebnis: t.status })
+  }
+  suite(bericht, [])
+  return tests
+}
+
+/** Dateien bleiben ganz (ihre Tests können aufeinander aufbauen); nur axe, die Hälfte der Zeit, wird je Ansicht geteilt. */
+export function teileE2e(tests, teile) {
+  const einheit = (t) => (t.datei === 'a11y.spec.ts' ? t.id : t.datei)
+  const gewichte = new Map()
+  for (const t of tests) gewichte.set(einheit(t), (gewichte.get(einheit(t)) ?? 0) + 1)
+  return verteile(gewichte, teile).map((namen) => { const n = new Set(namen); return tests.filter((t) => n.has(einheit(t))) })
+}
+
+const zaehle = (namen) => { const m = new Map(); for (const n of namen) m.set(n, (m.get(n) ?? 0) + 1); return m }
+
+/** Vergleicht die Liste eines Testprojekts mit seinen Ergebnissen; liefert Fehler und Zahlen. */
+export function vergleicheDotnet(projekt, liste, ergebnisse) {
+  const fehler = []
+  const soll = zaehle(liste.map(methode))
+  const ist = zaehle(ergebnisse.map((e) => methode(e.name)))
+  if (!liste.length) fehler.push(`${projekt}: leere Testliste`)
+  for (const [m, n] of soll) {
+    const i = ist.get(m) ?? 0
+    // Fälle, die sich nicht aufzählen lassen, stehen in der Liste als eine Zeile ohne Angaben.
+    const offen = n === 1 && liste.includes(m)
+    if (i === 0) fehler.push(`${m}: nicht gelaufen`)
+    else if (offen ? i < n : i !== n) fehler.push(`${m}: ${i} Ergebnisse statt ${n}`)
+  }
+  for (const m of ist.keys()) if (!soll.has(m)) fehler.push(`${m}: gelaufen, steht aber nicht in der Liste`)
+  let gruen = 0, lokal = 0
+  for (const e of ergebnisse) {
+    if (e.ergebnis === 'Passed') gruen++
+    else if (e.ergebnis === 'NotExecuted' && NUR_LOKAL.includes(klasse(e.name))) lokal++
+    else fehler.push(`${e.name}: ${e.ergebnis === 'NotExecuted' ? 'übersprungen' : e.ergebnis}`)
+  }
+  return { fehler, gruen, lokal }
+}
+
+/** Jeder Browsertest genau einmal und grün; im zweiten Versuch grün zählt und wird genannt. */
+export function vergleicheE2e(liste, ergebnisse) {
+  const fehler = []
+  const ist = zaehle(ergebnisse.map((t) => t.id))
+  const soll = new Set(liste.map((t) => t.id))
+  if (!liste.length) fehler.push('E2E: leere Testliste')
+  for (const t of liste) if (ist.get(t.id) !== 1) fehler.push(`${t.zeile}: ${ist.has(t.id) ? `${ist.get(t.id)}-mal gelaufen` : 'nicht gelaufen'}`)
+  for (const t of ergebnisse) {
+    if (!soll.has(t.id)) fehler.push(`${t.zeile}: gelaufen, steht aber nicht in der Liste`)
+    if (t.ergebnis !== 'expected' && t.ergebnis !== 'flaky') fehler.push(`${t.zeile}: ${t.ergebnis === 'skipped' ? 'übersprungen' : 'rot'}`)
+  }
+  return { fehler, gruen: ergebnisse.filter((t) => t.ergebnis === 'expected').length, wackler: ergebnisse.filter((t) => t.ergebnis === 'flaky').map((t) => t.zeile) }
+}
+
+const dateien = (ordner) => fs.readdirSync(ordner, { recursive: true }).map(String).map((d) => path.join(ordner, d)).filter((d) => fs.statSync(d).isFile())
+const lies = (d) => fs.readFileSync(d, 'utf8').replace(/^\uFEFF/, '')
+
+/** Zählt alle Teile zusammen. `namen`: alle Testprojekte des Repositorys. */
+export function zaehlen(ordner, namen) {
+  const alle = dateien(ordner)
+  const fehler = [], zeilen = [], hinweise = []
+  /** Jeder Teil hat die Liste selbst erstellt; weichen sie ab, haben die Teile Verschiedenes geteilt. */
+  const liste = (muster, was) => {
+    const d = alle.filter((x) => path.basename(x) === muster).map(lies)
+    if (!d.length) { fehler.push(`${was}: keine Testliste, kein Teil ist gelaufen`); return null }
+    return d
+  }
+  for (const projekt of namen) {
+    const listen = liste(`liste-${projekt}.txt`, projekt)
+    if (!listen) continue
+    const jeMethode = listen.map((l) => JSON.stringify([...zaehle(ausListe(l).map(methode))].sort()))
+    if (new Set(jeMethode).size > 1) fehler.push(`${projekt}: Die Teile haben verschiedene Testlisten`)
+    const ergebnisse = alle.filter((d) => path.basename(d).startsWith(`${projekt}-`) && d.endsWith('.trx')).flatMap((d) => ausTrx(lies(d)))
+    const v = vergleicheDotnet(projekt, ausListe(listen[0]), ergebnisse)
+    fehler.push(...v.fehler)
+    zeilen.push(`${projekt}: ${v.gruen} grün${v.lokal ? `, ${v.lokal} nur am Arbeitsplatz` : ''}`)
+  }
+  const listen = liste('liste-e2e.json', 'E2E')
+  if (listen) {
+    const tests = listen.map((l) => ausPlaywright(JSON.parse(l)))
+    if (new Set(tests.map((t) => JSON.stringify(t.map((x) => x.id).sort()))).size > 1) fehler.push('E2E: Die Teile haben verschiedene Testlisten')
+    const v = vergleicheE2e(tests[0], alle.filter((d) => /^e2e-\d+\.json$/.test(path.basename(d))).flatMap((d) => ausPlaywright(JSON.parse(lies(d)))))
+    fehler.push(...v.fehler)
+    zeilen.push(`E2E samt axe: ${v.gruen + v.wackler.length} grün${v.wackler.length ? `, davon ${v.wackler.length} erst im zweiten Versuch` : ''}`)
+    hinweise.push(...v.wackler)
+  }
+  return { fehler, zeilen, hinweise }
+}
+
+function starte(befehl, args, env = {}) {
+  const r = spawnSync(befehl, args, { cwd: wurzel, stdio: 'inherit', env: { ...process.env, ...env } })
+  if (r.error) throw r.error
+  return r.status ?? 1
+}
+const hole = (befehl, args) => {
+  const r = spawnSync(befehl, args, { cwd: wurzel, encoding: 'utf8', maxBuffer: 1e8 })
+  if (r.status !== 0) throw new Error(`${befehl} ${args.join(' ')}: ${r.error ?? `${r.stdout}\n${r.stderr}`}`)
+  return r.stdout
+}
+const playwright = ['node_modules/@playwright/test/cli.js', 'test']
+
+/** Testet ein gebautes Projekt (Release) und legt Liste und Ergebnis ab. */
+function testeProjekt(name, datei, ordner, teil, auswahl) {
+  const text = hole('dotnet', ['test', datei, '-c', 'Release', '--no-build', '--nologo', '--list-tests'])
+  fs.writeFileSync(path.join(ordner, `liste-${name}.txt`), text)
+  const filter = auswahl?.(ausListe(text)) ?? []
+  return starte('dotnet', ['test', datei, '-c', 'Release', '--no-build', '--nologo', ...filter, '--logger', `trx;LogFileName=${path.join(ordner, `${name}-${teil}.trx`)}`])
+}
+
+/** Klassen gleich schwerer Teile: Jede startet einen eigenen Host, das wiegt so viel wie einige Tests. */
+export const klassenteile = (tests, teile) => verteile([...zaehle(tests.map(klasse))].map(([k, n]) => [k, n + 5]), teile)
+
+function lauf(art, teil, teile, ordner) {
+  if (!Number.isInteger(teil) || !Number.isInteger(teile) || teil < 1 || teil > teile || !ordner) throw new Error('Aufruf: node tools/pruefung.mjs dotnet|datenbank|e2e <teil> <teile> <ordner>')
+  fs.mkdirSync(ordner, { recursive: true })
+  if (art === 'dotnet') {
+    const alle = projekte()
+    const meine = verteile([...alle.keys()].filter((n) => n !== DATENBANK).map((n) => [n, PROJEKTDAUER[n] ?? 10]), teile)[teil - 1]
+    // Alle bauen, dann nacheinander testen: Laufzeitvergleiche vertragen keine Nachbarn, und ein rotes Projekt verdeckt die übrigen nicht.
+    for (const n of meine) if (starte('dotnet', ['build', alle.get(n), '-c', 'Release', '--nologo', '-v', 'q']) !== 0) return 1
+    return Math.max(0, ...meine.map((n) => testeProjekt(n, alle.get(n), ordner, teil)))
+  }
+  if (art === 'datenbank') {
+    return testeProjekt(DATENBANK, projekte().get(DATENBANK), ordner, teil, (tests) => ['--filter', klassenteile(tests, teile)[teil - 1].map((k) => `FullyQualifiedName~${k}.`).join('|')])
+  }
+  if (art !== 'e2e') throw new Error(`Unbekannter Teil „${art}“.`)
+  const text = hole(process.execPath, [...playwright, '--list', '--reporter=json'])
+  fs.writeFileSync(path.join(ordner, 'liste-e2e.json'), text)
+  const meine = path.join(ordner, `auswahl-${teil}.txt`)
+  fs.writeFileSync(meine, teileE2e(ausPlaywright(JSON.parse(text)), teile)[teil - 1].map((t) => `${t.zeile}\n`).join(''))
+  return starte(process.execPath, [...playwright, '--test-list', meine, '--reporter=list,json'], { PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(ordner, `e2e-${teil}.json`) })
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const [art, ...rest] = process.argv.slice(2)
+  try {
+    if (art === 'zaehlen') {
+      const { fehler, zeilen, hinweise } = zaehlen(path.resolve(rest[0] ?? ''), [...projekte().keys()])
+      const text = [...zeilen, ...hinweise.map((h) => `Erst im zweiten Versuch grün: ${h}`), ...fehler.map((f) => `FEHLER ${f}`), fehler.length ? `${fehler.length} Abweichungen.` : 'Jeder Test ist genau einmal gelaufen.']
+      console.log(text.join('\n'))
+      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text.map((z) => `- ${z}`).join('\n')}\n`)
+      process.exitCode = fehler.length ? 1 : 0
+    } else process.exitCode = lauf(art, Number(rest[0]), Number(rest[1]), rest[2] && path.resolve(rest[2]))
+  } catch (e) {
+    console.error(e.message)
+    process.exitCode = 2
+  }
+}

@@ -1,0 +1,241 @@
+name: Prüfung
+
+# Vollständige Prüfung auf Läufern von GitHub, in Teilen nebeneinander: von Hand oder bei Push auf pruefung/**.
+# Aufteilung und Zählung: tools/pruefung.mjs. Nicht enthalten sind Bildvergleich (Schriften wie unter Windows), Paket und Rauchtest für
+# Windows sowie die Tests, die Windows brauchen; siehe docs/TESTSTRATEGIE.md „Prüfung in Teilen“.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "pruefung/**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pruefung-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  bau:
+    name: .NET (Format, Build, Schwachstellen)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - run: dotnet restore TwErp.slnx
+      - run: dotnet format TwErp.slnx --verify-no-changes --no-restore
+      - run: dotnet build TwErp.slnx -c Release --no-restore
+
+      - name: Schwachstellencheck (NuGet, transitiv)
+        shell: pwsh
+        run: ./tools-dotnet/check-vulnerable.ps1
+
+  web:
+    name: Web (Typen, Lint, Kontrast, Unit-Tests)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run contrast
+      - run: npm test
+
+  dotnet:
+    name: .NET-Tests ${{ matrix.teil }}/2
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: node tools/pruefung.mjs dotnet ${{ matrix.teil }} 2 pruefung
+
+      - name: Ergebnis ablegen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: teil-dotnet-${{ matrix.teil }}
+          path: pruefung/
+          retention-days: 3
+
+  datenbank:
+    name: Datenbanktests ${{ matrix.teil }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3, 4]
+    # Wegwerf-Dienst; das Passwort gilt nur für diesen kurzlebigen Container.
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_PASSWORD: ci-wegwerf
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      TWERP_TEST_DB: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Wie im Betrieb: eine Rolle ohne besondere Rechte, der die Datenbank gehört.
+      - name: Rolle und Datenbank anlegen
+        env:
+          POSTGRES_ID: ${{ job.services.postgres.id }}
+        run: |
+          docker exec "$POSTGRES_ID" psql -U postgres -v ON_ERROR_STOP=1 \
+            -c "CREATE ROLE twerp LOGIN PASSWORD 'ci-wegwerf'" -c "CREATE DATABASE twerp OWNER twerp"
+
+      # Das pg_dump des Läufers ist älter als der Server und lehnt ihn ab; das aus dem Container passt immer.
+      - name: pg_dump des Servers bereitstellen
+        env:
+          POSTGRES_ID: ${{ job.services.postgres.id }}
+        run: |
+          printf '#!/bin/sh\nexec docker exec -e PGPASSWORD %s pg_dump "$@"\n' "$POSTGRES_ID" > "$RUNNER_TEMP/pg_dump"
+          chmod +x "$RUNNER_TEMP/pg_dump"
+          "$RUNNER_TEMP/pg_dump" --version
+          echo "TWERP_TEST_PGDUMP=$RUNNER_TEMP/pg_dump" >> "$GITHUB_ENV"
+
+      - run: dotnet build tests/TwErp.Datenbank.Tests -c Release
+      - run: node tools/pruefung.mjs datenbank ${{ matrix.teil }} 4 pruefung
+
+      - name: Ergebnis ablegen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: teil-datenbank-${{ matrix.teil }}
+          path: pruefung/
+          retention-days: 3
+
+  e2e:
+    name: E2E und axe ${{ matrix.teil }}/4
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3, 4]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: twerp
+          POSTGRES_PASSWORD: ci-wegwerf
+          POSTGRES_DB: twerp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twerp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run build
+      # Vorab bauen: Der Start des Hosts hat eine Frist.
+      - run: dotnet build src/Host/TwErp.Host
+      - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 4 pruefung
+
+      - name: Ergebnis ablegen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: teil-e2e-${{ matrix.teil }}
+          path: pruefung/
+          retention-days: 3
+
+      - name: Spuren roter Tests hochladen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: spuren-e2e-${{ matrix.teil }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Nur dieses Ergebnis zählt: Es ist grün, wenn alle Teile grün sind und jeder Test genau einmal gelaufen ist.
+  vollstaendig:
+    name: Prüfung vollständig
+    needs: [bau, web, dotnet, datenbank, e2e]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: teil-*
+          path: teile
+
+      - name: Alle Tests zusammenzählen
+        run: node tools/pruefung.mjs zaehlen teile
+
+      - name: Alle Teile grün
+        if: always()
+        env:
+          ERGEBNISSE: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "$ERGEBNISSE"
+          for e in $ERGEBNISSE; do [ "$e" = success ] || exit 1; done
