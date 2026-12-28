@@ -57,12 +57,19 @@ export function Trefferzahl({ sichtbar, gesamt, mehrzahl, einzahl, zusatz }: { s
   )
 }
 
+/** Die Suche trifft auch, was der Stand gerade verbirgt: Anzahl mit einem Klick zeigen, danach zurück zur Auswahl. */
+export function AndereStaende({ anzahl: n, alle, onAlle }: { anzahl: number; alle: boolean; onAlle: (an: boolean) => void }) {
+  if (!alle && n === 0) return null
+  return <p className="tw-filterbar-count">{alle ? 'Alle Stände. ' : ''}<button type="button" className="tw-link" onClick={() => onAlle(!alle)}>{alle ? 'Nur die Auswahl zeigen' : `${anzahl(n)} Treffer in anderen Ständen anzeigen`}</button></p>
+}
+
 /** Tabellenzeile ohne Treffer: noch nichts angelegt oder Filter zu eng, dann mit „Filter zurücksetzen“. */
-export function KeineTreffer({ spalten, leer, leerText, text, onZuruecksetzen }: { spalten: number; leer: boolean; leerText: ReactNode; text: string; onZuruecksetzen: () => void }) {
+/** `onSucheLeeren`: „Filter zurücksetzen“ behält dann die Suche; ist nichts gefiltert (`gefiltert` false), hilft nur, sie zu leeren. */
+export function KeineTreffer({ spalten, leer, leerText, text, onZuruecksetzen, gefiltert = true, onSucheLeeren }: { spalten: number; leer: boolean; leerText: ReactNode; text: string; onZuruecksetzen: () => void; gefiltert?: boolean; onSucheLeeren?: () => void }) {
   return (
     <tr>
       <td colSpan={spalten} className="tw-muted">
-        {leer ? leerText : <>{text} <button type="button" className="tw-link" onClick={onZuruecksetzen}>Filter zurücksetzen</button></>}
+        {leer ? leerText : <>{text}{gefiltert || !onSucheLeeren ? <> <button type="button" className="tw-link" onClick={onZuruecksetzen}>Filter zurücksetzen</button></> : null}{onSucheLeeren ? <> <button type="button" className="tw-link" onClick={onSucheLeeren}>Suche leeren</button></> : null}</>}
       </td>
     </tr>
   )

@@ -3,11 +3,13 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { isoDate } from '../lib/datum'
+import { Auftragsknopf } from '../components/auftrag/Auftragsknopf'
 import * as seitenmeldung from '../lib/seitenmeldung'
 import { mitRechten } from '../testdaten/ich'
 import { AnfragePage } from './AnfragePage'
 import { AngebotAnlegenPage } from './AngebotAnlegenPage'
 import { AngebotePage } from './AngebotePage'
+import { AuftraegePage } from './AuftraegePage'
 import { MaterialpreisePage } from './MaterialpreisePage'
 import { NachfassenPage } from './NachfassenPage'
 import { PreiseAendernPage } from './PreiseAendernPage'
@@ -36,6 +38,76 @@ describe('Angebotswert in VA22 und VA25', () => {
     expect(await reihe('2000002')).toContain('bis 916,00 €')
     expect(await reihe('2000003')).toContain('1.436,40 €')
     expect(await reihe('2000003')).toContain('noch offen 718,20 €')
+  })
+})
+
+describe('Suche über alle Stände', () => {
+  const zeile = { id: 'x', nummer: '2000007', versionsnummer: 1, partner: null, kunde: 'Demokunde', anfrage: null, kundenreferenz: null, status: 'Angenommen', angebotsdatum: '2027-01-10', gueltigBis: '2027-02-10', netto: 100, angebotswert: 100, waehrung: 'EUR', betreuer: null,
+    geaendertAm: '2027-01-10T08:00:00Z', versendetAm: null, nachfassenAm: null, abgelaufen: false, faellig: false, freigabe: 'Keine', letzteNotiz: null, letzteNotizAm: null, offenerWert: null, restOffen: false }
+  it.each([['VA22', '/angebote', <AngebotePage key="a" onOpen={nichts} />], ['VA25', '/angebote-nachfassen', <NachfassenPage key="n" onOpen={nichts} />]])('%s nennt Treffer in anderen Ständen und zeigt sie auf Klick', async (_, pfad, kind) => {
+    window.location.hash = `#${pfad}?suche=Spannpratze`
+    server((url) => (url.includes('alleStaende=true') ? { ...seite([zeile], 9), andereStaende: 0 } : { ...seite([], 9), andereStaende: 1 }))
+    zeige(kind)
+    fireEvent.click(await screen.findByRole('button', { name: '1 Treffer in anderen Ständen anzeigen' }))
+    expect(await screen.findByText('2000007/1')).toBeTruthy()
+    expect(text()).toContain('bestellt')
+    expect(window.location.hash).toContain('Spannpratze')
+    fireEvent.click(screen.getByRole('button', { name: 'Nur die Auswahl zeigen' }))
+    expect(await screen.findByRole('button', { name: '1 Treffer in anderen Ständen anzeigen' })).toBeTruthy()
+  })
+  it('„Filter zurücksetzen“ behält die Suche; ist nichts gefiltert, lässt sie sich leeren', async () => {
+    window.location.hash = '#/angebote?suche=nichtda&status=Entwurf'
+    server((url) => (url.includes('suche=') ? { ...seite([], 9), andereStaende: 0 } : { ...seite([zeile], 9), andereStaende: 0 }))
+    zeige(<AngebotePage onOpen={nichts} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter zurücksetzen' }))
+    expect(window.location.hash).toBe('#/angebote?suche=nichtda')
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Filter zurücksetzen' })).toBeNull())
+    fireEvent.click(screen.getByRole('button', { name: 'Suche leeren' }))
+    expect(await screen.findByText('2000007/1')).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>('Suche').value).toBe('')
+  })
+})
+
+describe('Termine in VA05', () => {
+  const zeile = (mehr: object) => ({ nummer: '3000001', kunde: 'Demokunde', partner: '100001', bestellnummer: 'B-1', eingang: '2027-01-10', status: 'Bestaetigt', wartetAuf: null, termin: '2999-02-01', wunschtermin: null, positionen: 3, offen: 0, waehrung: 'EUR', betreuer: null, angebot: null,
+    geaendertAm: '2027-01-10T08:00:00Z', terminBis: '2999-02-01', termine: 1, wunschterminBis: null, wunschtermine: 0, einzeltermine: [], ...mehr })
+  it('zeigt die Spanne und die Termine je Position mit einem Klick, ohne den Auftrag zu öffnen', async () => {
+    const oeffne = vi.fn()
+    server(() => seite([zeile({ termin: '2999-02-01', terminBis: '2999-02-15', termine: 2, offen: 1, einzeltermine: [{ position: 10, bezeichnung: 'Buchse', termin: '2999-02-01', wunschtermin: null }, { position: 20, bezeichnung: 'Ring', termin: '2999-02-15', wunschtermin: null }, { position: 30, bezeichnung: 'Bolzen', termin: null, wunschtermin: '2999-02-20' }] })]))
+    zeige(<AuftraegePage onOpen={oeffne} />)
+    const knopf = await screen.findByRole('button', { name: 'Termine je Position, Auftrag 3000001' })
+    expect(text(knopf.closest('tr'))).toContain('01.02. – 15.02.2999 (2 Termine)')
+    expect(text(knopf.closest('tr'))).toContain('1 offen')
+    expect(screen.queryByText(/Bolzen/)).toBeNull()
+    fireEvent.click(knopf)
+    expect(knopf.getAttribute('aria-expanded')).toBe('true')
+    const liste = await screen.findByRole('list', { name: 'Termine je Position, Auftrag 3000001' })
+    expect([...liste.querySelectorAll('li')].map((x) => text(x))).toEqual(['10 Buchse: 01.02.2999', '20 Ring: 15.02.2999', '30 Bolzen: noch kein Termin, Wunsch 20.02.2999'])
+    expect(oeffne).not.toHaveBeenCalled()
+  })
+  it('nennt einen einzigen Termin ohne Spanne und über das Jahr hinweg beide Jahre', async () => {
+    server(() => seite([zeile({}), zeile({ nummer: '3000002', termin: '2998-12-20', terminBis: '2999-01-08', termine: 3 })]))
+    zeige(<AuftraegePage onOpen={nichts} />)
+    expect(text((await screen.findByText('3000001')).closest('tr'))).toContain('01.02.2999')
+    expect(text(screen.getByText('3000001').closest('tr'))).not.toContain('Termine')
+    expect(text(screen.getByText('3000002').closest('tr'))).toContain('20.12.2998 – 08.01.2999 (3 Termine)')
+  })
+})
+
+describe('Auftrag je Bestellung', () => {
+  it('führt zum vorhandenen Auftrag und legt den zur zweiten Bestellung an', async () => {
+    const gesendet: unknown[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'POST') gesendet.push(JSON.parse(String(init.body)))
+      const antwort = url.includes('/angebote/') ? { nummer: '2000001', version: 1, angenommen: true, stand: 'bestellt', kunde: 'Demokunde', auftrag: null, bestellungen: [{ nummer: 1, bestellnummer: 'RO-1', bestelldatum: '2027-01-20', auftrag: '3000001' }, { nummer: 2, bestellnummer: 'RO-2', bestelldatum: '2027-02-03', auftrag: null }] } : { nummer: '3000002' }
+      return Promise.resolve(new Response(JSON.stringify(antwort), { headers: { 'Content-Type': 'application/json' } }))
+    }))
+    const oeffne = vi.fn()
+    zeige(<Auftragsknopf angebot="2000001" stand={1} onOpen={oeffne} onFehler={nichts} />, ['auftrag.auftrag.sehen', 'auftrag.auftrag.anlegen'])
+    expect((await screen.findByRole('link', { name: 'Auftrag 3000001' })).getAttribute('href')).toContain('3000001')
+    fireEvent.click(screen.getByRole('button', { name: 'Auftrag anlegen zu RO-2' }))
+    await waitFor(() => expect(oeffne).toHaveBeenCalledWith({ page: 'auftrag', nummer: '3000002' }))
+    expect(gesendet[0]).toMatchObject({ angebot: '2000001', angebotsbestellung: 2 })
   })
 })
 

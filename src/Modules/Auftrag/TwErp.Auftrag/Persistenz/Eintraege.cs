@@ -419,12 +419,14 @@ public enum Terminart
 }
 
 /// <summary>Tabelle <c>auftrag.terminhistorie</c>: jede Zusage und jede Änderung daran.</summary>
+[ProtokollTeil("Terminzusage")]
 internal sealed class TerminhistorieEintrag
 {
     public Guid Id { get; set; }
 
     public Guid AuftragId { get; set; }
 
+    [NichtProtokolliert]
     public Guid EinteilungId { get; set; }
 
     public Terminart Art { get; set; }
@@ -438,8 +440,10 @@ internal sealed class TerminhistorieEintrag
     /// <summary>„Mensch“ oder die Kennung des Moduls, das den Termin meldet.</summary>
     public string Quelle { get; set; } = "Mensch";
 
+    [NichtProtokolliert]
     public string Von { get; set; } = "";
 
+    [NichtProtokolliert]
     public DateTimeOffset Am { get; set; }
 }
 

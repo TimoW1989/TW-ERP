@@ -227,7 +227,10 @@ das Vier-Augen-Prinzip abschalten.
   Text), je Angebot oder je Position; optional Text. Die Auswertung (Quote je Kunde, Grund, Technologie) folgt in Paket 4.
 - **Teilabsage:** Die Angebotssumme bleibt, wie sie im Beleg steht. Daneben steht in `VA22`, der Liste und `VA25` der noch offene Wert: die größten Mengen der nicht abgesagten Positionen, ohne
   Zuschläge. Einmalkosten gehen mit ihrem Teil; ist die Hauptposition abgesagt, zählt die teuerste noch offene Alternative. Eine einzelne Absage lässt sich zurücknehmen, solange das Angebot offen ist.
-- **Wieder öffnen** setzt den Nachfasstermin neu, ab heute mit der Frist nach dem Versand. Liegt ein Termin nach dem Ablauf, steht das als Hinweis da; verboten ist es nicht.
+- **Teilbestellung (Welle 14):** Der Rest ist „noch offen“ (ohne Grund) oder „abgesagt“ (mit Grund). Offen bleibt er im Nachfassen und lässt sich zu den Bedingungen des Angebots bestellen, solange es gilt; danach nur
+  noch mit einem Bestelldatum innerhalb der Gültigkeit. Jede Bestellung steht für sich und bekommt einen eigenen Auftrag. Was bestellt ist, steht samt seinen Alternativen nicht noch einmal zur Wahl.
+- **Günstigere Menge:** Kostet eine größere angebotene Menge insgesamt weniger, steht das bei der Annahme und am Auftrag als interner Hinweis, nie im Beleg; geändert wird nichts.
+- **Wieder öffnen** nimmt die letzte Bestellung oder die Absage zurück. Es setzt den Nachfasstermin neu, ab heute mit der Frist nach dem Versand. Liegt ein Termin nach dem Ablauf, steht das als Hinweis da; verboten ist es nicht.
 - **Annahme und Übergabe:** „Angenommen“ verlangt je Position die bestellte Mengenzeile (oder „nicht bestellt“), Bestellnummer und -datum; die Bestellung wird als
   Dokument abgelegt. Daraus folgen als Vorschläge: Preisvereinbarung in `preise`, Interessent → Kunde. Mit `auftrag` wird daraus „Auftrag anlegen“: `auftrag` liest
   über `IAngebotAuskunft` Positionen, Preise mit Herkunft und Kalkulationsversion und prüft Abweichungen der Bestellung; eine Menge zwischen zwei Staffeln bekommt den
@@ -238,7 +241,7 @@ das Vier-Augen-Prinzip abschalten.
 | T-Code | Seite |
 |---|---|
 | `VA21` / `VA22` / `VA23` | Angebot anlegen / ändern / anzeigen: Kopf als schmale Karte (Kunde über `Partnerwahl`, Marken für Sperre und Vorgaben), darunter die Positionstabelle mit aufklappbaren Mengenzeilen, rechts Summe, Freigabegründe und Status; Reiter Texte, Dokumente (`Dokumentekarte`), Verlauf (`Aenderungen`), Versionen mit Vergleich |
-| `VA25` | Angebotsliste und Nachfassen: Filter Status, Betreuer, Kunde, fällig |
+| `VA25` | Angebotsliste und Nachfassen: Filter Status, Betreuer, Kunde, fällig. Eine Suche nennt auch die Treffer in anderen Ständen |
 | `OVA2` | Einstellungen: Gültigkeit, Fristen, Freigaberegeln, Absagegründe |
 | `OVT1` (Modul `druck`) | Briefkopf, Textbausteine |
 

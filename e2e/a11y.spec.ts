@@ -163,6 +163,20 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   ...PREISANSICHTEN.map((a) => ({ name: `Preise: ${a.titel}`, db: true, open: a.open })),
   ...ANGEBOTSANSICHTEN.map((a) => ({ name: `Angebote: ${a.titel}`, db: true, open: a.open })),
   ...ABSCHLUSSANSICHTEN.map((a) => ({ name: `Angebote: ${a.titel}`, db: true, open: a.open })),
+  { name: 'Aufträge: mehrere Termine je Position (VA05)', db: true, open: async (p, t) => {
+    await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
+    await p.route((u) => u.pathname === '/api/auftrag/auftraege', async (r) => {
+      const antwort = await r.fetch()
+      const l = (await antwort.json()) as { zeilen: Record<string, unknown>[] }
+      const termine = { termin: '2027-02-01', terminBis: '2027-02-15', termine: 2, offen: 1, einzeltermine: [
+        { position: 10, bezeichnung: 'Distanzbuchse', termin: '2027-02-01', wunschtermin: null }, { position: 20, bezeichnung: 'Gleitleiste mit langer Bezeichnung für die Zuführung links', termin: '2027-02-15', wunschtermin: null },
+        { position: 30, bezeichnung: 'Ring', termin: null, wunschtermin: '2027-02-20' }] }
+      await r.fulfill({ response: antwort, json: { ...l, zeilen: l.zeilen.map((z, i) => (i === 0 ? { ...z, ...termine } : z)) } })
+    })
+    await p.goto('/#/auftraege')
+    await p.getByRole('button', { name: /^Termine je Position/ }).click()
+    await expect(p.getByText('30 Ring: noch kein Termin, Wunsch 20.02.2027')).toBeVisible()
+  } },
   ...AUFTRAGSANSICHTEN.map((a) => ({ name: `Aufträge: ${a.titel}`, db: true, open: a.open })),
   ...UEBERFUEHRUNGSANSICHTEN.map((a) => ({ name: `Überführung: ${a.titel}`, db: true, open: a.open })),
   ...FIRMENDATENANSICHTEN.map((a) => ({ name: `Firmendaten: ${a.titel}`, db: true, open: a.open })),

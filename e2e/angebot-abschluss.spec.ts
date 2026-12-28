@@ -114,6 +114,46 @@ test('VA22 → VA25: versenden, nachfassen, bestellen mit Staffel, Preis vereinb
   })
 })
 
+test('Teilbestellung: Rest bleibt offen, zweite Bestellung, je Bestellung ein Auftrag', async ({ page }) => {
+  test.setTimeout(120_000)
+  await mitAngebot(page, 2, [50], async (nummer) => {
+    await gibAus(page, `${nummer}/1`)
+    const dialog = page.getByRole('dialog')
+    await page.getByRole('button', { name: 'Bestellung …' }).click()
+    await page.keyboard.type(`${nummer}-A`)
+    const zweite = dialog.getByRole('checkbox').nth(2)
+    await zweite.uncheck()
+    await expect(dialog.getByRole('radio', { name: 'Rest noch offen' })).toBeChecked()
+    await dialog.getByRole('button', { name: 'Bestellt', exact: true }).click()
+    await expect(page.getByText(/Der Rest bleibt offen; nachfassen am/)).toBeVisible()
+    await page.getByRole('button', { name: 'Auftrag anlegen', exact: true }).click()
+    await page.waitForURL(/auftraege\/\d{7}/)
+    const erster = /auftraege\/(\d{7})/.exec(page.url())?.[1] ?? ''
+
+    // Der Rest steht weiter im Nachfassen.
+    await page.goto(`/#/angebote-nachfassen?suche=${nummer}`)
+    await expect(page.getByRole('row', { name: new RegExp(`${nummer}/1.*Rest offen`) })).toBeVisible()
+    await page.getByRole('link', { name: `${nummer}/1` }).click()
+    await expect(page.getByRole('link', { name: `Auftrag ${erster}` })).toBeVisible()
+    await page.getByRole('button', { name: 'Rest bestellt …' }).click()
+    await page.keyboard.type(`${nummer}-B`)
+    // Bestelltes steht nicht noch einmal zur Wahl: „Am Telefon bestellt“ und die eine offene Position.
+    await expect(dialog.getByRole('checkbox')).toHaveCount(2)
+    await dialog.getByRole('button', { name: 'Bestellt', exact: true }).click()
+    await expect(page.getByText(`Bestellung 2: ${nummer}-B`)).toBeVisible()
+    await page.getByRole('button', { name: `Auftrag anlegen zu ${nummer}-B` }).click()
+    await page.waitForURL((u) => /auftraege\/\d{7}/.test(u.href) && !u.href.includes(erster))
+
+    // Beide Aufträge über die Bestellnummer ohne Bindestrich; das ganz bestellte Angebot fehlt im Nachfassen und taucht erst auf Klick auf.
+    await page.goto(`/#/auftraege?suche=${nummer}B`)
+    await expect(page.getByRole('row', { name: new RegExp(`${nummer}-B`) })).toBeVisible()
+    await expect(page.getByRole('row', { name: new RegExp(`${nummer}-A`) })).toHaveCount(0)
+    await page.goto(`/#/angebote-nachfassen?suche=${nummer}`)
+    await page.getByRole('button', { name: '1 Treffer in anderen Ständen anzeigen' }).click()
+    await expect(page.getByRole('link', { name: `${nummer}/1` })).toBeVisible()
+  })
+})
+
 test('VA22: eine Position absagen, dann alles; die Anfrage ist verloren; wieder öffnen', async ({ page }) => {
   await mitAngebot(page, 2, [50], async (nummer, anfrage) => {
     await gibAus(page, `${nummer}/1`)

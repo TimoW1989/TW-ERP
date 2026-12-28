@@ -43,9 +43,9 @@ export function beiAbmeldung(hoerer: () => void): () => void {
   abmeldeHoerer.add(hoerer)
   return () => { abmeldeHoerer.delete(hoerer) }
 }
-const schreibHoerer = new Set<() => void>()
+const schreibHoerer = new Set<(url: string) => void>()
 /** Wird nach jeder erfolgreichen schreibenden Anfrage gerufen (z. B. für Zähler, die davon abhängen können). */
-export function beiSchreiben(hoerer: () => void): () => void {
+export function beiSchreiben(hoerer: (url: string) => void): () => void {
   schreibHoerer.add(hoerer)
   return () => { schreibHoerer.delete(hoerer) }
 }
@@ -261,7 +261,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
     throw new ApiError(res.status, message, fields, aktuelleVersion, fehlend, warnungen)
   }
   if (method === 'POST' && url === ANMELDUNG) anmeldestand++
-  if (method !== 'GET') for (const h of [...schreibHoerer]) h()
+  if (method !== 'GET') for (const h of [...schreibHoerer]) h(url)
   let inhalt: string
   try {
     inhalt = await res.text()

@@ -1,11 +1,15 @@
-import { fehlertext } from '../lib/api'
+import { beiSchreiben, fehlertext } from '../lib/api'
 import { useEffect, useState } from 'react'
 import type { Aenderung } from '../lib/api'
-import { protokollzeilen, wer, zeitpunkt, type Protokollnamen, type Protokollzeile } from '../lib/protokoll'
+import { namenZu, protokollzeilen, wer, zeitpunkt, type Protokollnamen, type Protokollzeile } from '../lib/protokoll'
 import { Card } from './Card'
 
 /** So viele Einträge stehen sofort da; bei einer Anfrage mit vielen Positionen sind es sonst Hunderte. */
 const ZUERST = 50
+/** So lange nach dem Sichern wird nachgelesen: Meist folgt gleich die neue Version der Seite, dann genügt einmal. */
+const NACHZIEHEN_MS = 150
+/** Fragt nur, sichert nichts. */
+const NUR_GERECHNET = /\/(?:rechnen|pruefen|vorschau)$/
 
 /**
  * Abschnitt „Änderungen“ am Einzelsatz (KA02, CR02): wer hat wann was geändert, alt → neu.
@@ -16,7 +20,14 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
   const [zeilen, setZeilen] = useState<Aenderung[] | null>(null)
   const [fehler, setFehler] = useState<string | null>(null)
   const [alle, setAlle] = useState(false)
+  const [gesichert, setGesichert] = useState(0)
 
+  // Nicht jede Änderung hebt die Version des Kopfes (Terminzusage).
+  useEffect(() => {
+    let uhr = 0
+    const ab = beiSchreiben((url) => { if (!NUR_GERECHNET.test(url.split('?')[0] ?? '')) { window.clearTimeout(uhr); uhr = window.setTimeout(() => setGesichert((n) => n + 1), NACHZIEHEN_MS) } })
+    return () => { window.clearTimeout(uhr); ab() }
+  }, [])
   useEffect(() => {
     const ctrl = new AbortController()
     laden(ctrl.signal).then(
@@ -25,7 +36,7 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
     )
     return () => ctrl.abort()
     // stand (z. B. Version) lädt nach dem Sichern neu.
-  }, [laden, stand])
+  }, [laden, stand, gesichert])
 
   const verborgen = zeilen?.reduce((s, z) => s + z.verborgen, 0) ?? 0
   return (
@@ -47,7 +58,7 @@ export function Aenderungen({ laden, stand, namen }: { laden: (signal: AbortSign
           </thead>
           <tbody>
             {(alle ? zeilen : zeilen.slice(0, ZUERST)).flatMap((z) => {
-              const felder: (Protokollzeile | null)[] = z.felder.flatMap((f) => protokollzeilen(f, namen))
+              const felder: (Protokollzeile | null)[] = z.felder.flatMap((f) => protokollzeilen(f, namenZu(z.objektart, namen)))
               return (felder.length > 0 ? felder : [null]).map((f, i) => (
                 <tr key={`${z.id}-${i}`}>
                   <td>{i === 0 ? zeitpunkt(z.zeit) : ''}</td>

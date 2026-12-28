@@ -227,7 +227,9 @@ internal static class AbschlussEndpunkte
         {
             return Results.Ok(new VereinbarungsvorschlagAusgabe(null, null, []));
         }
-        return Results.Ok(new VereinbarungsvorschlagAusgabe(a.Bestelldatum, bis, Zeilen(wuensche, await vereinbarung.VorschlagenAsync([.. wuensche.Select(w => w.Wunsch)], ct))));
+        // Aus mehreren Bestellungen gilt jeder Preis ab seiner eigenen.
+        var ab = wuensche.Select(w => w.Wunsch.GueltigAb).Distinct().ToList();
+        return Results.Ok(new VereinbarungsvorschlagAusgabe(ab.Count > 1 ? null : a.Bestelldatum, bis, Zeilen(wuensche, await vereinbarung.VorschlagenAsync([.. wuensche.Select(w => w.Wunsch)], ct))));
     }
 
     private static List<VereinbarungszeileAusgabe> Zeilen(List<(PositionEintrag P, Vereinbarungswunsch Wunsch)> wuensche, IReadOnlyList<Vereinbarungsergebnis> ergebnisse) =>

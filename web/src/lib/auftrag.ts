@@ -37,6 +37,13 @@ export interface AuftragZeile {
   /** Frühester zugesagter Versandtag. */
   termin: string | null
   wunschtermin: string | null
+  /** Spätester; `termine` zählt die verschiedenen. */
+  terminBis: string | null
+  termine: number
+  wunschterminBis: string | null
+  wunschtermine: number
+  /** Je Position, wenn sie sich unterscheiden. */
+  einzeltermine: Einzeltermin[]
   positionen: number
   /** Positionen ohne zugesagten Termin. */
   offen: number
@@ -46,6 +53,7 @@ export interface AuftragZeile {
   angebot: string | null
   geaendertAm: string
 }
+export interface Einzeltermin { position: number; bezeichnung: string; termin: string | null; wunschtermin: string | null }
 export interface Einteilung {
   nummer: number
   menge: number
@@ -182,9 +190,9 @@ export interface Auftrag {
   version: number
 }
 export interface Einheit { kennung: string; text: string; nachkommastellen: number }
-/** Angenommenes Angebot ohne Auftrag. */
-export interface Angebotsannahme { nummer: string; version: number; partner: string | null; kunde: string; bestellnummer: string | null; bestelldatum: string | null }
-export interface Angebotsstandort { nummer: string; version: number; angenommen: boolean; stand: string; kunde: string; auftrag: string | null }
+/** Bestellung zu einem Angebot, noch ohne Auftrag. */
+export interface Angebotsannahme { nummer: string; /** Nummer der Bestellung zum Angebot, 1 = die erste. */ bestellung: number; version: number; partner: string | null; kunde: string; bestellnummer: string | null; bestelldatum: string | null }
+export interface Angebotsstandort { nummer: string; version: number; angenommen: boolean; stand: string; kunde: string; auftrag: string | null; bestellungen?: { nummer: number; bestellnummer: string | null; bestelldatum: string; auftrag: string | null }[] }
 export interface Bestellnummertreffer { auftrag: string; bestelldatum: string; status: Auftragsstatus }
 export interface Wochenlast { woche: number; montag: string; termine: number }
 export interface Auftragseinstellung {
@@ -247,6 +255,12 @@ export interface Terminzusage { position: number; version: number; termin: strin
 export interface Auftragsfilter { suche?: string; status?: string; wartetAuf?: string; meine?: string; kunde?: string; sortierung?: string; seite?: number; groesse?: number }
 export const auftraegeUrl = (f: Auftragsfilter): string => listenUrl(A, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getAuftraege = (f: Auftragsfilter, signal?: AbortSignal) => get<Listenseite<AuftragZeile>>(auftraegeUrl(f), signal)
+/** „01.02. – 15.02.2027 (2 Termine)“; ein einziger Termin steht allein da. */
+export function terminspanne(von: string | null, bis: string | null, termine: number): string {
+  if (!von) return '–'
+  if (!bis || bis === von) return formatDate(von)
+  return `${von.slice(0, 4) === bis.slice(0, 4) ? formatDate(von).slice(0, 6) : formatDate(von)} – ${formatDate(bis)} (${termine} Termine)`
+}
 /** Die Arbeitsvorbereitung: Für sie zählt, was auf einen Termin wartet. */
 export const sagtNurZu = (darf: (recht: string) => boolean): boolean => darf('auftrag.termin.zusagen') && !darf('auftrag.auftrag.aendern')
 export const getAuftrag = (nummer: string, signal?: AbortSignal) => get<Auftrag>(`${A}/${encodeURIComponent(nummer)}`, signal)
@@ -256,7 +270,7 @@ export const getAngebotsstandort = (angebot: string, signal?: AbortSignal) => ge
 export const getBestellnummer = (partner: string, nummer: string, auftrag: string | null, signal?: AbortSignal) =>
   get<Bestellnummertreffer[]>(`/api/auftrag/bestellnummer?${new URLSearchParams({ partner, nummer, ...(auftrag ? { auftrag } : {}) }).toString()}`, signal)
 export const getTerminlast = (signal?: AbortSignal) => get<Wochenlast[]>('/api/auftrag/terminlast', signal)
-export const createAusAngebot = (angebot: string, doppelgrund: string | null) => anfrage<Auftrag>('POST', A, { angebot, doppelgrund })
+export const createAusAngebot = (angebot: string, doppelgrund: string | null, angebotsbestellung?: number) => anfrage<Auftrag>('POST', A, { angebot, doppelgrund, angebotsbestellung })
 export const createAuftrag = (e: AuftragEingabe) => anfrage<Auftrag>('POST', A, e)
 /** Neuer Auftrag, wie er wäre: Kundendaten, Preise, früheste Termine. */
 export const rechneNeu = (e: Partial<AuftragEingabe>, signal?: AbortSignal) => anfrage<Auftrag>('POST', `${A}/rechnen`, e, signal)

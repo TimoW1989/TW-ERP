@@ -463,6 +463,7 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
    Listenpreis der neuen Menge, nie teurer als angeboten. Bestelldatum, Teilabsage, Teilbestellung und Einmalkosten kommen aus der Annahme.
 2. **Auftrag aus dem Angebot:** Der Knopf am Angebot fragt `auftrag`, ob es schon einen Auftrag gibt; `angebot` hört nicht auf `angelegt`. So brauchte `angebot` keine Migration. „Wieder öffnen“ ist
    gesperrt, solange es den Auftrag gibt. `VA01` übernimmt nur ein angenommenes Angebot; ein offenes wird zuerst am Angebot angenommen.
+   Je Bestellung zum Angebot entsteht ein Auftrag (Welle 14).
 3. **Positionen aus dem Angebot:** Artikel und Menge stehen fest. Bestellposition, Wunschtermin, Lieferzeit, Text, Zeugnis und Preis von Hand sind änderbar, weitere Positionen möglich.
 4. **„Bestellung entspricht“** (Fall 1 in Abschnitt 11) gehört zum Abgleich in Paket 2. Bis dahin ist eine fehlende Bestellung als PDF ein Hinweis vor dem Bestätigen, kein Hindernis.
 5. **Zusage durch den Vertrieb:** „Bestätigen“ sagt für Zuschnitte und Lagerartikel den Wunschtag zu, frühestens den frühesten Termin. Ein eigener Schritt entfällt.
@@ -470,7 +471,7 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind fest. Einstellbar werden sie mit den Abweichungszeilen in Paket 2. Freigeben darf niemand, der einen Preis des Auftrags eingetragen hat.
 8. **Belege und Bestellung als Dokument** sieht nur, wer Preise sehen darf; die Arbeitsvorbereitung sieht den Auftrag, nicht das PDF.
 9. **Löschen** geht nur vor der Bestätigung und ohne Dokumente; die Nummer wird nicht wieder vergeben.
-10. **Liste `VA05`:** Netto ist nicht sortierbar, eine Kundensperre steht erst im Auftrag. „Menge des letzten Auftrags“ kommt mit Paket 4.
+10. **Liste `VA05`:** Mehrere Termine stehen als Spanne mit Anzahl, je Position mit einem Klick; sortiert wird nach dem frühesten. Die Suche findet auch Zeichnung, Bezeichnung, Sachnummer und Besteller. Netto ist nicht sortierbar, eine Kundensperre steht erst im Auftrag. „Menge des letzten Auftrags“ kommt mit Paket 4.
 11. **Teil nach Zeichnung ohne Artikel**, ob aus dem Angebot oder frei erfasst: Der Artikel lässt sich an der Position zuordnen, solange der Auftrag nicht bestätigt ist; Preis und Menge bleiben.
 12. **Ohne `druck` oder `dms`** lässt sich bestätigen; die Bestätigung steht dann ohne PDF da.
 13. **Fremde Währung:** Umgerechnet wird nicht. Ein Preis in anderer Währung gilt nicht als gefunden; ein Preis von Hand ohne Vergleich braucht dann immer eine zweite Person, auch unter 500.
