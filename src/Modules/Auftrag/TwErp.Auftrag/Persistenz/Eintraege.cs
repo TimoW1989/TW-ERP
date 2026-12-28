@@ -244,6 +244,18 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     public ICollection<KlaerungspunktEintrag> Klaerungspunkte { get; init; } = [];
 
+    public ICollection<AenderungsantragEintrag> Antraege { get; init; } = [];
+
+    public ICollection<LiefermeldungEintrag> Lieferungen { get; init; } = [];
+
+    public ICollection<PruefzeileEintrag> Pruefzeilen { get; init; } = [];
+
+    /// <summary>Der offene Änderungsantrag; höchstens einer.</summary>
+    public AenderungsantragEintrag? Antrag => Antraege.FirstOrDefault(x => x.Status == AenderungsantragEintrag.Offen);
+
+    /// <summary>Bestätigt und noch nicht abgeschlossen oder storniert: Hier führt der Weg über den Änderungsantrag.</summary>
+    public bool Aenderbar => Status is Auftragsstatus.Bestaetigt or Auftragsstatus.Teilgeliefert;
+
     public KlaerungspunktEintrag? Klaerung(PositionEintrag p, Klaerungsart art) => Klaerungspunkte.FirstOrDefault(k => k.PositionId == p.Id && k.Art == art);
 
     /// <summary>Freigabegrenzen des Mandanten; nicht gespeichert, <see cref="Auftragsdienst.LadeAsync"/> setzt sie.</summary>
@@ -255,7 +267,7 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     public IReadOnlyList<Auftragszuschlag> Zuschlagsliste => Auftragsjson.Lies<List<Auftragszuschlag>>(Zuschlaege) ?? [];
 
-    public IReadOnlyList<Preisfall> Preisfaelle => [.. Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text }).Select(p => new Preisfall(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis))];
+    public IReadOnlyList<Preisfall> Preisfaelle => [.. Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text, Status: not Positionsstatus.Storniert }).Select(p => new Preisfall(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis))];
 
     /// <summary>Übernommene Lieferbedingung der Bestellung; null = die eigene gilt.</summary>
     private string? FremdeLieferbedingung => Abweichungen.Any(x => x is { Merkmal: Abweichungsmerkmal.Lieferbedingung, Entscheidung: Abweichungsentscheidung.Uebernommen }) ? Lieferbedingung ?? "" : null;
@@ -276,7 +288,10 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     /// <summary>Alles, was sich mit der Bestellung vergleichen lässt: Ware, Menge, Preis, Wunschtermin, Bedingungen und Anschriften.</summary>
     public string Abgleichpruefsumme => Abgleichregel.Stand([Zahlungsbedingung ?? "", Lieferbedingung ?? "", Rechnungsanschrift, Lieferanschrift ?? "", .. Geordnet.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-        $"{p.Nummer}|{p.Artikel}|{p.ArtikelIndex}|{p.Bezeichnung}|{p.Menge:0.######}|{p.Einheit}|{p.Preis:0.00}|{p.Preiseinheit}|{p.Zuschnitt}|{(Zu(p) is [var t, ..] ? t.Wunschtermin : null):yyyy-MM-dd}"))]);
+        $"{p.Nummer}|{p.Artikel}|{p.ArtikelIndex}|{p.Bezeichnung}|{p.Menge:0.######}|{p.Einheit}|{p.Preis:0.00}|{p.Preiseinheit}|{p.Zuschnitt}|{(Zu(p) is [var t, ..] ? t.Wunschtermin : null):yyyy-MM-dd}{Teile(p)}"))]);
+
+    /// <summary>Nur bei mehreren Teillieferungen; sonst bliebe kein früherer Abgleich gültig.</summary>
+    private string Teile(PositionEintrag p) => Zu(p) is { Count: > 1 } l ? string.Concat(l.Select(t => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"|{t.Menge:0.######}@{t.Wunschtermin:yyyy-MM-dd}"))) : "";
 
     /// <summary>Jemand hat bestätigt, dass die Bestellung entspricht, und seither ist nichts anders.</summary>
     public bool Abgeglichen => AbgleichVon is not null && Abgleichstand == Abgleichpruefsumme;
@@ -287,8 +302,7 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     /// <summary>Summen, Freigabepflicht und Status aus den Positionen; immer nach einer Änderung.</summary>
     public void Summieren()
     {
-        var s = Auftragssumme.Berechne(Positionen.Where(p => p.Art != Auftragspositionsart.Text && p.Status != Positionsstatus.Storniert).Select(p => p.Wert), Zuschlagsliste.Sum(z => z.Betrag), Steuersatz);
-        (Warenwert, Netto, Steuer, Endbetrag) = (s?.Warenwert, s?.Netto, s?.Steuer, s?.Endbetrag);
+        Rechnen();
         if (!Freigegeben)
         {
             (FreigabeVon, FreigabeAm, Freigabestand) = (null, null, null);
@@ -302,6 +316,31 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
             (AbgleichVon, AbgleichAm, Abgleichstand) = (null, null, null);
         }
         Freigabepflichtig = Freigabegruende.Count > 0 && FreigabeVon is null;
+        Status = Statusregel.Kopf([.. Positionen.Select(p => p.Status)]);
+    }
+
+    /// <summary>Nur die Beträge; Freigabe und Abgleich der ersten Bestätigung bleiben, wie sie waren.</summary>
+    public void Rechnen()
+    {
+        var s = Auftragssumme.Berechne(Positionen.Where(p => p.Art != Auftragspositionsart.Text && p.Status != Positionsstatus.Storniert).Select(p => p.Wert), Zuschlagsliste.Sum(z => z.Betrag), Steuersatz);
+        (Warenwert, Netto, Steuer, Endbetrag) = (s?.Warenwert, s?.Netto, s?.Steuer, s?.Endbetrag);
+    }
+
+    /// <summary>
+    /// Status der bestätigten Positionen und des Kopfs aus den Lieferungen. Einmalkosten und Texte liefern nichts und folgen den übrigen: Ist alles geliefert oder storniert, halten sie den Auftrag nicht auf.
+    /// </summary>
+    public void Lieferstand()
+    {
+        foreach (var p in Positionen.Where(p => p.Status is Positionsstatus.Bestaetigt or Positionsstatus.Teilgeliefert or Positionsstatus.Geliefert && Auftragsregeln.Liefert(p.Art)))
+        {
+            p.Status = Lieferregel.Position([.. Zu(p).Select(t => (t.Geliefert, t.Erledigt))]);
+        }
+        var ware = Positionen.Where(p => Auftragsregeln.Liefert(p.Art)).ToList();
+        var (fertig, storniert) = (ware.Count > 0 && ware.TrueForAll(p => p.Status is Positionsstatus.Geliefert or Positionsstatus.Berechnet or Positionsstatus.Storniert), Positionen.Where(p => p.Art != Auftragspositionsart.Text).All(p => p.Status == Positionsstatus.Storniert));
+        foreach (var p in Positionen.Where(p => !Auftragsregeln.Liefert(p.Art) && p.Status is not (Positionsstatus.Offen or Positionsstatus.Berechnet or Positionsstatus.Storniert)))
+        {
+            p.Status = storniert ? Positionsstatus.Storniert : fertig ? Positionsstatus.Geliefert : Positionsstatus.Bestaetigt;
+        }
         Status = Statusregel.Kopf([.. Positionen.Select(p => p.Status)]);
     }
 }
@@ -423,6 +462,13 @@ internal sealed class PositionEintrag : IMandantEigen
 
     public string? Stornogrund { get; set; }
 
+    /// <summary>Preis der ersten Bestätigung mit seiner Preiseinheit. Er ändert sich nie; daran misst sich die Freigabe jeder späteren Preisänderung.</summary>
+    [NichtProtokolliert]
+    public decimal? Vereinbart { get; set; }
+
+    [NichtProtokolliert]
+    public int VereinbartJe { get; set; } = 1;
+
     /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";
@@ -430,7 +476,7 @@ internal sealed class PositionEintrag : IMandantEigen
     public void Rechnen() => Wert = Preis is { } p ? Kernel.Mengen.Geldrundung.Positionswert(p, Menge, Preiseinheit) : null;
 }
 
-/// <summary>Tabelle <c>auftrag.einteilung</c>: Teillieferung mit Terminen und eigenem Stand, damit die Arbeitsvorbereitung zusagt, ohne den Vertrieb am Kopf zu stören. Vorerst genau eine je Position.</summary>
+/// <summary>Tabelle <c>auftrag.einteilung</c>: Teillieferung mit Terminen und eigenem Stand, damit die Arbeitsvorbereitung zusagt, ohne den Vertrieb am Kopf zu stören. Im Regelfall genau eine je Position; die Summe ist deren Menge.</summary>
 [ProtokollTeil("Termin", Bezeichner = nameof(Kurztext))]
 internal sealed class EinteilungEintrag : IMandantEigen, IVersioniert
 {
@@ -701,58 +747,200 @@ internal sealed class KlaerungspunktEintrag : IVersioniert
     public int Version { get; set; } = 1;
 }
 
-// ---- Tabellen, die spätere Pakete füllen (Konzept Auftrag, 13) ----
+// ---- Nach der Bestätigung (Konzept Auftrag, 8) ----
 
-/// <summary>Tabelle <c>auftrag.aenderungsantrag</c>: neue Werte getrennt vom Auftrag, bis sie bestätigt sind.</summary>
+/// <summary>Tabelle <c>auftrag.aenderungsantrag</c>: neue Werte getrennt vom Auftrag, bis sie bestätigt sind. Bis dahin gilt der bisherige Stand.</summary>
+[ProtokollTeil("Änderungsantrag", Bezeichner = nameof(Nummer))]
 internal sealed class AenderungsantragEintrag : IVersioniert
 {
     public const string Offen = "Offen";
+    public const string Bestaetigt = "Bestaetigt";
+    public const string Verworfen = "Verworfen";
 
     public Guid Id { get; set; }
 
     public Guid AuftragId { get; set; }
 
+    [NichtProtokolliert]
     public int Nummer { get; set; }
 
-    public string Ausloeser { get; set; } = "";
+    [AuchBeimAnlegen]
+    public Aenderungsausloeser Ausloeser { get; set; }
 
+    [AuchBeimAnlegen, Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
     public string? Grund { get; set; }
 
+    /// <summary><see cref="Antragswerte"/>; ins Protokoll kommen die Werte mit der Bestätigung.</summary>
+    [NichtProtokolliert]
     public string Werte { get; set; } = "{}";
 
+    /// <summary>Eine Position oder der ganze Auftrag wird storniert: Das bestätigt nur, wer stornieren darf.</summary>
+    [AuchBeimAnlegen]
+    public bool Storno { get; set; }
+
+    /// <summary>Die Arbeitsvorbereitung muss sagen, was schon gefertigt oder beschafft ist.</summary>
+    [NichtProtokolliert]
+    public bool BrauchtStand { get; set; }
+
+    /// <summary>Antwort der Arbeitsvorbereitung; nennt sie Kosten, dann nur als Vermerk.</summary>
     public string? Fertigungsstand { get; set; }
+
+    [NichtProtokolliert]
+    public string? StandVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? StandAm { get; set; }
+
+    /// <summary>Prüfsumme der Ware, zu der die Arbeitsvorbereitung gefragt ist; ein geänderter Preis fragt sie nicht noch einmal.</summary>
+    [NichtProtokolliert]
+    public string Warenstand { get; set; } = "";
+
+    [NichtProtokolliert]
+    public bool Freigabepflichtig { get; set; }
+
+    /// <summary>Anmeldenamen aller, die Werte des Antrags eingetragen haben; keiner von ihnen gibt ihn frei.</summary>
+    [NichtProtokolliert]
+    public string[] Bearbeiter { get; set; } = [];
+
+    public string? FreigabeVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? FreigabeAm { get; set; }
+
+    [NichtProtokolliert]
+    public string? Freigabestand { get; set; }
 
     public string Status { get; set; } = Offen;
 
+    /// <summary>Warum der Antrag verworfen ist; freiwillig.</summary>
+    [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public string? Verwerfgrund { get; set; }
+
+    [NichtProtokolliert]
     public string Von { get; set; } = "";
 
+    [NichtProtokolliert]
     public DateTimeOffset Am { get; set; }
 
+    [NichtProtokolliert]
+    public string? ErledigtVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? ErledigtAm { get; set; }
+
     public int Version { get; set; } = 1;
+
+    /// <summary>Bei wem der Antrag liegt; dieselbe Regel wie in der Liste (<see cref="Auftragsliste"/>).</summary>
+    public Wartestelle WartetAuf => BrauchtStand && StandVon is null ? Wartestelle.Arbeitsvorbereitung : Storno || (Freigabepflichtig && FreigabeVon is null) ? Wartestelle.Freigabe : Wartestelle.Vertrieb;
 }
 
-/// <summary>Tabelle <c>auftrag.liefermeldung</c>.</summary>
+/// <summary>Tabelle <c>auftrag.liefermeldung</c>. Eine zurückgenommene Meldung bleibt stehen und zählt nicht mehr.</summary>
+[ProtokollTeil("Lieferung", Bezeichner = nameof(Kurztext))]
 internal sealed class LiefermeldungEintrag
+{
+    public const string Hand = "Hand";
+
+    public Guid Id { get; set; }
+
+    public Guid AuftragId { get; set; }
+
+    [NichtProtokolliert]
+    public Guid EinteilungId { get; set; }
+
+    [NichtProtokolliert]
+    public int Positionsnummer { get; set; }
+
+    [NichtProtokolliert]
+    public int Einteilungsnummer { get; set; }
+
+    public string Kurztext => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Positionsnummer}/{Einteilungsnummer}");
+
+    [AuchBeimAnlegen]
+    public decimal Menge { get; set; }
+
+    [AuchBeimAnlegen]
+    public DateOnly Datum { get; set; }
+
+    /// <summary>„Hand“ oder die Kennung des meldenden Moduls.</summary>
+    [NichtProtokolliert]
+    public string Quelle { get; set; } = Hand;
+
+    /// <summary>Schlüssel des Lieferscheins; mit Quelle und Einteilung eindeutig, damit eine Meldung nur einmal zählt.</summary>
+    [AuchBeimAnlegen]
+    public string Beleg { get; set; } = "";
+
+    /// <summary>Warum trotz der Kundenvorgabe „keine Teillieferung“ ein Teil hinausgeht.</summary>
+    [AuchBeimAnlegen]
+    public string? Vermerk { get; set; }
+
+    [NichtProtokolliert]
+    public string Von { get; set; } = "";
+
+    [NichtProtokolliert]
+    public DateTimeOffset Am { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? RuecknahmeAm { get; set; }
+
+    [NichtProtokolliert]
+    public string? RuecknahmeVon { get; set; }
+
+    public string? Ruecknahmegrund { get; set; }
+}
+
+/// <summary>Warum eine offene, bestätigte Position noch einmal anzusehen ist.</summary>
+public enum Pruefanlass
+{
+    /// <summary>Index oder Artikel ist nach der Bestätigung gesperrt worden.</summary>
+    Artikelsperre,
+    Kundensperre,
+    Vorgabe,
+}
+
+public enum Pruefentscheidung
+{
+    /// <summary>Läuft weiter wie bestätigt.</summary>
+    Weiter,
+    Halt,
+}
+
+/// <summary>Tabelle <c>auftrag.pruefzeile</c>: eine offene Position, die eine Sperre oder geänderte Vorgabe trifft, mit der Entscheidung eines Menschen. Sperren am Artikel stehen erst mit der Entscheidung hier; davor rechnet die Liste sie aus.</summary>
+[ProtokollTeil("Prüfung", Bezeichner = nameof(Kurztext))]
+internal sealed class PruefzeileEintrag
 {
     public Guid Id { get; set; }
 
     public Guid AuftragId { get; set; }
 
-    public Guid EinteilungId { get; set; }
+    [NichtProtokolliert]
+    public Guid PositionId { get; set; }
 
-    public decimal Menge { get; set; }
+    [NichtProtokolliert]
+    public int Positionsnummer { get; set; }
 
-    public DateOnly Datum { get; set; }
+    public string Kurztext => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Positionsnummer}/{Anlass}");
 
-    /// <summary>„Hand“ oder die Kennung des meldenden Moduls.</summary>
-    public string Quelle { get; set; } = "Hand";
+    [NichtProtokolliert]
+    public Pruefanlass Anlass { get; set; }
 
-    /// <summary>Schlüssel des Lieferscheins; mit Quelle und Einteilung eindeutig, damit eine Meldung nur einmal zählt.</summary>
-    public string Beleg { get; set; } = "";
+    /// <summary>Kennung der Sperre, der Vorgabe oder des Index.</summary>
+    [NichtProtokolliert]
+    public string Merkmal { get; set; } = "";
 
-    public string Von { get; set; } = "";
+    [NichtProtokolliert]
+    public DateTimeOffset Seit { get; set; }
 
-    public DateTimeOffset Am { get; set; }
+    [AuchBeimAnlegen]
+    public Pruefentscheidung? Entscheidung { get; set; }
+
+    [AuchBeimAnlegen]
+    public string? Vermerk { get; set; }
+
+    [NichtProtokolliert]
+    public string? Von { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? Am { get; set; }
 }
 
 /// <summary>Tabelle <c>auftrag.einstellung</c>: höchstens ein Satz je Mandant; ohne ihn gelten die Vorgaben ab Werk.</summary>

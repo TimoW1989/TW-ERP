@@ -114,7 +114,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     {
         var nummern = await NummernAsync(a.Partner, ct);
         return await db.Auftraege.AsNoTracking().Where(x => nummern.Contains(x.Partner) && x.Id != a.Id && x.Status != Auftragsstatus.Storniert)
-            .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Artikelgrund == null && p.Preis != null), (x, p) => new { x.Nummer, x.Waehrung, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
+            .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Artikelgrund == null && p.Preis != null && p.Status != Positionsstatus.Storniert), (x, p) => new { x.Nummer, x.Waehrung, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
             .OrderByDescending(x => x.Eingang).ThenByDescending(x => x.Nummer).FirstOrDefaultAsync(ct) is { } l
             ? $"Zuletzt {Auftragsregeln.Betrag(l.Preis!.Value)} {l.Waehrung} je {(l.Preiseinheit == 1 ? "" : $"{l.Preiseinheit} ")}{Einheiten.Anzeige(l.Einheit)} bei {Auftragsregeln.Zahl(l.Menge)} (Auftrag {l.Nummer} vom {Auftragsregeln.Tag(l.Eingang)})." : null;
     }

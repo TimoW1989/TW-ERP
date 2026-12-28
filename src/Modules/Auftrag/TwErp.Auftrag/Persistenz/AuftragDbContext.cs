@@ -14,7 +14,7 @@ namespace TwErp.Auftrag.Persistenz;
 internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> options, DatenbankOptionen datenbank, IMandantKontext mandant)
     : ModulDbContext(options, datenbank, mandant, AuftragModule.Kennung)
 {
-    /// <summary>Teilindex: höchstens ein nicht stornierter Auftrag je Angebot.</summary>
+    /// <summary>Teilindex: höchstens ein Auftrag je Bestellung zum Angebot, auch wenn er storniert ist; sonst ließe sich dieselbe Menge noch einmal bestellen.</summary>
     public const string EinAuftragJeAngebot = "ix_auftrag_angebot";
 
     public DbSet<AuftragEintrag> Auftraege => Set<AuftragEintrag>();
@@ -24,6 +24,10 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
     public DbSet<EinteilungEintrag> Einteilungen => Set<EinteilungEintrag>();
 
     public DbSet<KlaerungspunktEintrag> Klaerungspunkte => Set<KlaerungspunktEintrag>();
+
+    public DbSet<AenderungsantragEintrag> Antraege => Set<AenderungsantragEintrag>();
+
+    public DbSet<PruefzeileEintrag> Pruefzeilen => Set<PruefzeileEintrag>();
 
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
@@ -40,6 +44,7 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             PositionEintrag p => p.AuftragId,
             EinteilungEintrag t => t.AuftragId,
             KlaerungspunktEintrag k => k.AuftragId,
+            AenderungsantragEintrag x => x.AuftragId,
             _ => Guid.Empty,
         }).Where(id => id != Guid.Empty).ToHashSet();
         var auftraege = ChangeTracker.Entries<AuftragEintrag>().Select(e => e.Entity).Where(a => geaendert.Contains(a.Id)).ToList();
@@ -86,10 +91,12 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.HasIndex(x => new { x.MandantNummer, x.BetreuerId }).HasFilter("status NOT IN ('Abgeschlossen', 'Storniert')").HasDatabaseName("ix_auftrag_offen");
             // Zwei gleichzeitige „Auftrag anlegen“ ergeben nicht zwei Aufträge.
             a.Property(x => x.Angebotsbestellung).HasDefaultValue(1).HasSentinel(1);
-            a.HasIndex(x => new { x.MandantNummer, x.Angebot, x.Angebotsbestellung }).IsUnique().HasFilter("angebot IS NOT NULL AND status <> 'Storniert'").HasDatabaseName(EinAuftragJeAngebot);
+            a.HasIndex(x => new { x.MandantNummer, x.Angebot, x.Angebotsbestellung }).IsUnique().HasFilter("angebot IS NOT NULL").HasDatabaseName(EinAuftragJeAngebot);
             a.HasIndex(x => new { x.MandantNummer, x.Rahmen }).HasFilter("rahmen IS NOT NULL");
             a.Ignore(x => x.Englisch);
             a.Ignore(x => x.Geordnet);
+            a.Ignore(x => x.Antrag);
+            a.Ignore(x => x.Aenderbar);
             a.Ignore(x => x.Zuschlagsliste);
             a.Ignore(x => x.Preisfaelle);
             a.Ignore(x => x.Freigabegruende);
@@ -151,6 +158,9 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.HasMany(x => x.Terminhistorie).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Abweichungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Klaerungspunkte).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Antraege).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Lieferungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Pruefzeilen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<PositionEintrag>(p =>
@@ -188,6 +198,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             p.Property(x => x.Angaben).HasColumnType("jsonb");
             p.Property(x => x.Haltgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             p.Property(x => x.Stornogrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            p.Property(x => x.Vereinbart).HasPrecision(18, 2);
+            p.Property(x => x.VereinbartJe).HasDefaultValue(1);
             p.HatSuchspalte(x => x.Suche, "artikel", "zeichnungsnummer", "bezeichnung", "bezeichnung_en", "kunden_sachnummer", Suchspalte.OhneTrennzeichen("zeichnungsnummer"), Suchspalte.OhneTrennzeichen("kunden_sachnummer"));
         });
 
@@ -279,13 +291,20 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
         {
             k.ToTable("aenderungsantrag");
             k.HasKey(x => x.Id);
+            k.Property(x => x.Id).ValueGeneratedNever();
+            k.Ignore(x => x.WartetAuf);
             k.HasIndex(x => new { x.AuftragId, x.Nummer }).IsUnique();
             k.HasIndex(x => x.AuftragId).IsUnique().HasFilter("status = 'Offen'").HasDatabaseName("ix_aenderungsantrag_offen");
-            k.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
-            k.Property(x => x.Ausloeser).HasMaxLength(20).IsRequired();
+            k.Property(x => x.Ausloeser).HasConversion<string>().HasMaxLength(20);
             k.Property(x => x.Grund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             k.Property(x => x.Werte).HasColumnType("jsonb");
             k.Property(x => x.Fertigungsstand).HasMaxLength(Auftragsregeln.PositionstextMaxLaenge);
+            k.Property(x => x.StandVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            k.Property(x => x.Warenstand).HasMaxLength(64).IsRequired();
+            k.Property(x => x.FreigabeVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            k.Property(x => x.Freigabestand).HasMaxLength(64);
+            k.Property(x => x.Verwerfgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            k.Property(x => x.ErledigtVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
             k.Property(x => x.Status).HasMaxLength(20).IsRequired();
             k.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
             k.Property(x => x.Version).IsConcurrencyToken();
@@ -295,15 +314,35 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
         {
             l.ToTable("liefermeldung");
             l.HasKey(x => x.Id);
+            l.Property(x => x.Id).ValueGeneratedNever();
+            l.Ignore(x => x.Kurztext);
             l.HasIndex(x => x.AuftragId);
             l.HasIndex(x => x.EinteilungId);
-            l.HasIndex(x => new { x.Quelle, x.Beleg, x.EinteilungId }).IsUnique();
-            l.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            l.HasIndex(x => new { x.Quelle, x.Beleg, x.EinteilungId }).IsUnique().HasFilter("ruecknahme_am IS NULL");
             l.HasOne<EinteilungEintrag>().WithMany().HasForeignKey(x => x.EinteilungId).OnDelete(DeleteBehavior.Cascade);
             l.Property(x => x.Menge).HasPrecision(18, 6);
             l.Property(x => x.Quelle).HasMaxLength(20).IsRequired();
             l.Property(x => x.Beleg).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge).IsRequired();
             l.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+            l.Property(x => x.Vermerk).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            l.Property(x => x.RuecknahmeVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            l.Property(x => x.Ruecknahmegrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+        });
+
+        modelBuilder.Entity<PruefzeileEintrag>(z =>
+        {
+            z.ToTable("pruefzeile");
+            z.HasKey(x => x.Id);
+            z.Property(x => x.Id).ValueGeneratedNever();
+            z.Ignore(x => x.Kurztext);
+            z.HasIndex(x => x.AuftragId);
+            z.HasIndex(x => new { x.PositionId, x.Anlass, x.Merkmal }).IsUnique();
+            z.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
+            z.Property(x => x.Anlass).HasConversion<string>().HasMaxLength(20);
+            z.Property(x => x.Merkmal).HasMaxLength(Auftragsregeln.SchluesselMaxLaenge).IsRequired();
+            z.Property(x => x.Entscheidung).HasConversion<string>().HasMaxLength(20);
+            z.Property(x => x.Vermerk).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            z.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge);
         });
 
         modelBuilder.Entity<EinstellungEintrag>(e =>

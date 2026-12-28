@@ -16,7 +16,7 @@ internal sealed record Klaerungslage(IReadOnlyList<OffenerPunkt> Av, IReadOnlySe
 
 /// <summary>Zugesagte und selbst zugesagte Termine samt dem, was daran fehlt.</summary>
 /// <param name="Selbst">Tage, die der Vertrieb mit der Bestätigung zusagt, je Einteilung.</param>
-/// <param name="Gedruckt">Versandtag je Position, wie er im Beleg steht.</param>
+/// <param name="Gedruckt">Versandtag je Einteilung, wie er im Beleg steht.</param>
 internal sealed record Terminlage(IReadOnlyList<OffenerPunkt> Offen, IReadOnlyDictionary<Guid, DateOnly> Selbst, IReadOnlyDictionary<Guid, DateOnly> Gedruckt);
 
 /// <summary>
@@ -124,7 +124,7 @@ internal sealed class Klaerungsdienst(IBerechtigungen rechte, Auftragsdienst die
             {
                 if ((t.BestaetigterTermin ?? await termine.SelbstzusageAsync(a, p, t, heute, ct)) is { } tag)
                 {
-                    gedruckt[p.Id] = tag;
+                    gedruckt[t.Id] = tag;
                     if (t.BestaetigterTermin is null)
                     {
                         selbst[t.Id] = tag;

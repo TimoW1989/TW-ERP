@@ -68,9 +68,9 @@ internal static class AuftragEndpunkte
         return Results.Ok(new Angebotsstandort(q.Nummer, q.Version, q.Id, q.Angenommen, q.Stand, q.Kunde, bestellungen is [.., var letzte] && bestellungen.TrueForAll(b => b.Auftrag is not null) ? letzte.Auftrag : null, bestellungen));
     }
 
-    /// <summary>Aufträge zum Angebot je Bestellung.</summary>
+    /// <summary>Aufträge zum Angebot je Bestellung, auch stornierte: Sonst ließe sich dieselbe Bestellung ein zweites Mal übernehmen.</summary>
     private static Task<Dictionary<int, string>> AuftraegeZuAsync(AuftragDbContext db, string angebot, CancellationToken ct) =>
-        db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot && a.Status != Auftragsstatus.Storniert).ToDictionaryAsync(a => a.Angebotsbestellung, a => a.Nummer, ct);
+        db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot).ToDictionaryAsync(a => a.Angebotsbestellung, a => a.Nummer, ct);
 
     /// <summary>Aufträge des Kunden mit derselben Bestellnummer; Leer- und Trennzeichen zählen nicht.</summary>
     private static async Task<IResult> Bestellnummer(string partner, string nummer, string? auftrag, Auftragsdienst dienst, CancellationToken ct) =>
@@ -189,7 +189,7 @@ internal static class AuftragEndpunkte
             ? Antworten.Ungueltig(Was, "doppelgrund", $"Die Bestellnummer {a.Bestellnummer} gibt es schon im Auftrag {treffer.Auftrag} vom {Auftragsregeln.Tag(treffer.Bestelldatum)}. Bitte den Grund angeben, z. B. Nachbestellung.") : null;
 
     /// <summary>Wer trotz Liefersperre weitermacht, hat die Warnung gesehen; das steht im Protokoll.</summary>
-    private static void Sperrvermerk(AuftragDbContext db, AuftragEintrag a, Vorhabenbefund? befund, string anlass)
+    public static void Sperrvermerk(AuftragDbContext db, AuftragEintrag a, Vorhabenbefund? befund, string anlass)
     {
         if (befund is { Zulaessigkeit: Zulaessigkeit.Warnung, Meldung: { } meldung })
         {
@@ -228,7 +228,7 @@ internal static class AuftragEndpunkte
     {
         a.GeaendertAm = DateTimeOffset.UtcNow;
         Antworten.NaechsteVersion(db, a, gelesen);
-        return await Antworten.SichernAsync(db, Was, ct) ?? Results.Ok(await pruefung.AusgabeAsync(a, ct));
+        return await Antworten.SichernOderKonfliktAsync(db, Was, ct) ?? Results.Ok(await pruefung.AusgabeAsync(a, ct));
     }
 
     /// <summary>Nur ein nie bestätigter Auftrag ohne Dokumente; seine Nummer wird nicht noch einmal vergeben.</summary>
@@ -263,14 +263,14 @@ internal static class AuftragEndpunkte
         var heute = Auftragsdienst.Heute();
         var fehler = new Dictionary<string, string>();
         var zusagen = e.Zusagen ?? [];
-        if (zusagen.Count == 0 || zusagen.DistinctBy(z => z.Position).Count() != zusagen.Count)
+        if (zusagen.Count == 0 || zusagen.DistinctBy(z => (z.Position, z.Einteilung)).Count() != zusagen.Count)
         {
-            return Antworten.Ungueltig("Zusage", "zusagen", "Bitte je Position genau einen Termin angeben.");
+            return Antworten.Ungueltig("Zusage", "zusagen", "Bitte je Position und Teillieferung genau einen Termin angeben.");
         }
         for (var i = 0; i < zusagen.Count; i++)
         {
             var (z, feld) = (zusagen[i], $"zusagen[{i}]");
-            if (a!.Positionen.FirstOrDefault(x => x.Nummer == z.Position) is not { } p || a.Zu(p) is not [var t, ..])
+            if (a!.Positionen.FirstOrDefault(x => x.Nummer == z.Position) is not { } p || Einteilung(a, p, z.Einteilung) is not { } t)
             {
                 fehler[$"{feld}.position"] = $"Position {z.Position} braucht keinen Termin.";
                 continue;
@@ -333,6 +333,9 @@ internal static class AuftragEndpunkte
         return Results.Ok(await pruefung.AusgabeAsync(a, ct));
     }
 
+    /// <param name="nummer">0 = die erste.</param>
+    public static EinteilungEintrag? Einteilung(AuftragEintrag a, PositionEintrag p, int nummer) => nummer == 0 ? a.Zu(p) is [var erste, ..] ? erste : null : a.Zu(p).FirstOrDefault(t => t.Nummer == nummer);
+
     // ---- Freigeben und Bestätigen ----
 
     /// <summary>Vier-Augen: Wer einen Preis oder die Zahlungsbedingung geändert hat, gibt den Auftrag nicht selbst frei.</summary>
@@ -376,10 +379,10 @@ internal static class AuftragEndpunkte
         return ergebnis.Pdf is { } pdf ? new Belegantwort(pdf, ergebnis.Dateiname) : KeinBeleg(ergebnis);
     }
 
-    private static IResult KeinBeleg(Belegausgabe ergebnis) => Results.Problem(title: "PDF nicht möglich", detail: string.Join(" ", ergebnis.Fehlend.Select(f => f.Text)),
+    public static IResult KeinBeleg(Belegausgabe ergebnis) => Results.Problem(title: "PDF nicht möglich", detail: string.Join(" ", ergebnis.Fehlend.Select(f => f.Text)),
         statusCode: StatusCodes.Status400BadRequest, extensions: new Dictionary<string, object?> { ["fehlend"] = ergebnis.Fehlend });
 
-    private static IResult TerminGeaendert() => Results.Problem(title: "Termin geändert", detail: "Die Arbeitsvorbereitung hat inzwischen einen Termin zugesagt oder geändert. Bitte neu laden und den Termin prüfen.",
+    public static IResult TerminGeaendert() => Results.Problem(title: "Termin geändert", detail: "Die Arbeitsvorbereitung hat inzwischen einen Termin zugesagt oder geändert. Bitte neu laden und den Termin prüfen.",
         statusCode: StatusCodes.Status409Conflict);
 
     /// <summary>
@@ -397,7 +400,7 @@ internal static class AuftragEndpunkte
         {
             return Antworten.InVerwendung(Was, befund.Meldung ?? "Der Kunde ist gesperrt.", "lässt sich nicht bestätigen");
         }
-        if (e.Termine is { } gesehen && a!.Geordnet.Any(p => a.Zu(p) is [var t, ..] && gesehen.FirstOrDefault(g => g.Position == p.Nummer) is { } g && g.Version != t.Version))
+        if (e.Termine is { } gesehen && a!.Geordnet.Any(p => gesehen.Any(g => g.Position == p.Nummer && Einteilung(a, p, g.Einteilung) is { } t && g.Version != t.Version)))
         {
             return TerminGeaendert();
         }
@@ -459,6 +462,7 @@ internal static class AuftragEndpunkte
         {
             // Der Stand von damals: Was sich am Artikel oder an den Regeln später ändert, ändert diesen Auftrag nicht mehr.
             (p.Angaben, p.Status) = (stand.Angaben[p.Id].Angaben.AlsJson(), Positionsstatus.Bestaetigt);
+            (p.Vereinbart, p.VereinbartJe) = (p.Preis, p.Preiseinheit);
         }
         a.Status = Statusregel.Kopf([.. a.Positionen.Select(p => p.Status)]);
         var ab = new BestaetigungEintrag
@@ -480,26 +484,38 @@ internal static class AuftragEndpunkte
         a.GeaendertAm = jetzt;
         Antworten.NaechsteVersion(db, a, e.Version);
         Sperrvermerk(db, a, befund, "Bestätigt");
-        db.Veroeffentlichen(new AuftragFreigegeben(a.Nummer, a.Partner, [.. a.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art)).Select(p => new Auftragsteil(p.Nummer, p.Artikel, p.ArtikelIndex, p.Menge, p.Einheit, p.Beistellung,
-            p.Kalkulation, p.Kalkulationsversion, [.. a.Zu(p).Select(t => new Auftragseinteilung(t.Nummer, t.Menge, t.BestaetigterTermin))]))]));
+        db.Veroeffentlichen(new AuftragFreigegeben(a.Nummer, a.Partner, [.. a.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art)).Select(p => Teil(a, p))]));
         if (await Antworten.SichernAsync(db, Was, ct) is { } konflikt)
         {
             return konflikt;
         }
-        if (druck is { Pdf: { } pdf })
+        if (await AblegenAsync(db, a, ab, druck, dienste, "Auftrag nicht bestätigt", "Das PDF ließ sich nicht ablegen, der Auftrag bleibt unbestätigt.", ct) is { } gescheitert)
         {
-            await using var inhalt = new MemoryStream(pdf, writable: false);
-            var ablage = await dienste.GetRequiredService<IDokumentablage>().AblegenAsync(new(Bezug(a.Nummer), druck.Dateiname, Dokumentart.Auftragsbestaetigung), inhalt, ct);
-            if (ablage is not { Befund: Ablagebefund.Angelegt or Ablagebefund.Vorhanden, Dokument: { } dokument } || dokument.Versionen.FirstOrDefault(v => v.Sha256 == druck.Pruefsumme) is not { } abgelegt)
-            {
-                return Results.Problem(title: "Auftrag nicht bestätigt", detail: $"Das PDF ließ sich nicht ablegen, der Auftrag bleibt unbestätigt. {ablage.Meldung}".TrimEnd(),
-                    statusCode: ablage.Befund == Ablagebefund.KeinRecht ? StatusCodes.Status403Forbidden : StatusCodes.Status409Conflict);
-            }
-            (ab.Dokument, ab.Dokumentversion) = (dokument.Id, abgelegt.Nummer);
-            await db.SaveChangesAsync(ct);
+            return gescheitert;
         }
         await transaktion.CommitAsync(ct);
         return Results.Ok(await pruefung.AusgabeAsync(a, ct));
+    }
+
+    public static Auftragsteil Teil(AuftragEintrag a, PositionEintrag p) => new(p.Nummer, p.Artikel, p.ArtikelIndex, p.Menge, p.Einheit, p.Beistellung, p.Kalkulation, p.Kalkulationsversion,
+        [.. a.Zu(p).Select(t => new Auftragseinteilung(t.Nummer, t.Menge, t.BestaetigterTermin))]);
+
+    /// <summary>Legt das PDF bei den Dokumenten ab und merkt sich, welches es ist; null = gelungen oder kein PDF.</summary>
+    public static async Task<IResult?> AblegenAsync(AuftragDbContext db, AuftragEintrag a, BestaetigungEintrag ab, Belegausgabe? druck, IServiceProvider dienste, string titel, string folge, CancellationToken ct)
+    {
+        if (druck is not { Pdf: { } pdf })
+        {
+            return null;
+        }
+        await using var inhalt = new MemoryStream(pdf, writable: false);
+        var ablage = await dienste.GetRequiredService<IDokumentablage>().AblegenAsync(new(Bezug(a.Nummer), druck.Dateiname, Dokumentart.Auftragsbestaetigung), inhalt, ct);
+        if (ablage is not { Befund: Ablagebefund.Angelegt or Ablagebefund.Vorhanden, Dokument: { } dokument } || dokument.Versionen.FirstOrDefault(v => v.Sha256 == druck.Pruefsumme) is not { } abgelegt)
+        {
+            return Results.Problem(title: titel, detail: $"{folge} {ablage.Meldung}".TrimEnd(), statusCode: ablage.Befund == Ablagebefund.KeinRecht ? StatusCodes.Status403Forbidden : StatusCodes.Status409Conflict);
+        }
+        (ab.Dokument, ab.Dokumentversion) = (dokument.Id, abgelegt.Nummer);
+        await db.SaveChangesAsync(ct);
+        return null;
     }
 
     /// <summary>„Versendet“ bestätigt ein Mensch mit Weg und Empfänger.</summary>

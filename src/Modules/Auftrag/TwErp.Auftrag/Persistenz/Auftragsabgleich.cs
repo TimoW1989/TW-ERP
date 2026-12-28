@@ -276,6 +276,14 @@ internal sealed partial class Auftragsdienst
     /// </summary>
     private async Task NeuBewertenAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct)
     {
+        await NeuBepreisenAsync(a, p, ct);
+        Einteilen(a, p, a.Zu(p) is [var t, ..] ? t.Wunschtermin : null);
+        Klaerungverwerfen(a, p);
+    }
+
+    /// <summary>Gefundener Preis zu Menge und Index von jetzt; ein Preis von Hand bleibt.</summary>
+    private async Task NeuBepreisenAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct)
+    {
         var vonHand = p.Preisquelle == Auftragspreisquelle.Hand && (p.Fundpreis is null || a.Abweichungen.Any(x => x.PositionId == p.Id && x is { Merkmal: Abweichungsmerkmal.Preis, Entscheidung: Abweichungsentscheidung.Uebernommen }));
         if (p.Angebotsposition is { } nr && await AnnahmeAsync(a, nr, ct) is var (q, angenommen) && angenommen.Annahme.Menge == p.Menge && Abgleichregel.Gleich(angenommen.Annahme.Index, p.ArtikelIndex))
         {
@@ -297,8 +305,6 @@ internal sealed partial class Auftragsdienst
         }
         p.Preisquelle = vonHand && p.Preis is not null ? Auftragspreisquelle.Hand : Fundquelle(p);
         p.Rechnen();
-        Einteilen(a, p, a.Zu(p) is [var t, ..] ? t.Wunschtermin : null);
-        Klaerungverwerfen(a, p);
     }
 
     private static Auftragspreisquelle Fundquelle(PositionEintrag p) => p.Fundpreis is null ? Auftragspreisquelle.Keine

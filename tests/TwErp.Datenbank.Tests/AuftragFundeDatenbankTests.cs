@@ -269,7 +269,9 @@ public sealed partial class AuftragDatenbankTests
                 await wanderer.MigrateAsync();
             }
         }
-        Assert.Equal(vorher, (await Staende(), (await Get(c, pfad)).ToJsonString(), (await Get(c, Pfad(auftrag))).ToJsonString()));
+        Assert.Equal(vorher.Item1, await Staende());
+        Assert.Equal(vorher.Item2, (await Get(c, pfad)).ToJsonString());
+        Assert.Equal(vorher.Item3, (await Get(c, Pfad(auftrag))).ToJsonString());
         Assert.Equal((1L, 0L, 0L), (await Zahl("select count(*) from \"{q}angebot\".angebot where status = 'TeilweiseAngenommen' and not rest_offen"), await Zahl("select count(*) from \"{q}angebot\".bestellung"),
             await Zahl("select count(*) from \"{q}auftrag\".auftrag where angebotsbestellung <> 1")));
         Assert.Equal(4, await Zahl("select count(*) from pg_indexes where schemaname in ('{q}auftrag', '{q}angebot') and (tablename, indexname) in (('auftrag', 'ix_auftrag_suche'), ('auftrag', 'ix_auftrag_bestellersuche'), ('position', 'ix_position_suche')) and indexdef like '%USING gin (%gin_trgm_ops)'"));

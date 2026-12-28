@@ -15,7 +15,7 @@ namespace TwErp.Auftrag.Persistenz;
 internal sealed record Pruefstand(IReadOnlyDictionary<Guid, Positionsstand> Angaben, IReadOnlyDictionary<Guid, DateOnly> Selbst, IReadOnlyList<Abweichungszeile> Abweichungen, IReadOnlySet<int> Regenerat, Beleg Beleg, IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise);
 
 /// <summary>Prüft auf dem Server, was der Auftragsbestätigung im Weg steht (Konzept Auftrag, 5), und stellt die Antwort für die Oberfläche zusammen.</summary>
-internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragsdienst dienst, Auftragsangaben angaben, Termindienst termine, Klaerungsdienst klaerung)
+internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragsdienst dienst, Auftragsangaben angaben, Termindienst termine, Klaerungsdienst klaerung, Aenderungspruefung aenderungen, Pruefliste pruefliste)
 {
     /// <summary>Beim Rechnen vor dem Anlegen gibt es noch keine Nummer; das ist keine Lücke, die jemand schließen könnte.</summary>
     private const string NochOhneNummer = "neu";
@@ -195,7 +195,8 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
     private static Wartestelle? Wartet(AuftragEintrag a, IReadOnlyList<OffenerPunkt> offen) => a.Status switch
     {
         Auftragsstatus.Erfasst => Klaerungsdienst.Lage(a, offen).Wartet(a.WartetAufFreigabe),
-        Auftragsstatus.Bestaetigt when a.Bestaetigungen.MaxBy(b => b.Nummer) is { VersendetAm: null } => Wartestelle.Vertrieb,
+        _ when a.Antrag is { } antrag => antrag.WartetAuf,
+        _ when a.Bestaetigungen.MaxBy(b => b.Nummer) is { VersendetAm: null } => Wartestelle.Vertrieb,
         _ => null,
     };
 
@@ -203,23 +204,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
     {
         var schluessel = await rechte.SchluesselAsync(ct);
         var stand = await PruefeAsync(a, Belegzustand.Entwurf, schluessel.Contains(AuftragBerechtigungen.PreisSehen), ct);
-        var einheiten = (await dienst.EinheitenAsync(ct)).ToDictionary(e => e.Kennung, e => e.Text, StringComparer.Ordinal);
-        var einstellung = await termine.EinstellungAsync(ct);
-        var stamm = await dienst.ArtikelAsync(a.Positionen.Where(p => p.Art == Auftragspositionsart.Fertigteil).Select(p => p.Artikel), ct);
-        List<PositionAusgabe> positionen = [];
-        foreach (var p in a.Geordnet)
-        {
-            var z = Auftragsjson.Lies<Zuschnittdaten>(p.Zuschnitt);
-            var preis = Preisstand.Aus(p.Preisstand);
-            var abweichung = p.Preis is { } x ? Freigaberegel.Abweichung(p.Fundpreis, x) : null;
-            positionen.Add(new(p.Id, p.Nummer, p.Art, p.Status, p.Angebotsposition, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bestellposition, p.Bezeichnung, p.BezeichnungEn, p.Text, p.Menge, p.Einheit,
-                einheiten.GetValueOrDefault(p.Einheit, p.Einheit), p.Preis, p.Preiseinheit, p.Wert, p.Fundpreis, abweichung is null or 0 ? null : Math.Round(abweichung.Value, 2, MidpointRounding.AwayFromZero), p.Preisquelle, p.Preisquelle == Auftragspreisquelle.Hand, p.Preisgrund,
-                preis?.Herkunft, p.Preis is null ? preis?.KeinPreis : null, Auftragspreise.Hinweise(p, preis), p.Kalkulation, p.Kalkulationsversion, z?.Werkstoff ?? p.Werkstoff, z?.Oberflaeche ?? p.Oberflaeche, p.GewichtKg, z?.Sorte, z?.Farbe, z?.Rezyklat,
-                z?.LaengeMm, z?.BreiteMm, z?.StaerkeMm, z?.AusgangsdickeMm, z?.DickentoleranzMm, z?.DickentoleranzMinusMm, z?.MasstoleranzMm, z?.Kante, p.LieferzeitAt, einstellung.Lieferzeit(p.Art), p.Beistellung, p.Materialeingang, p.Zeugnis,
-                a.Positionen.FirstOrDefault(y => y.Id == p.BezugId)?.Nummer, p.EigentumKunde, stand.Angaben[p.Id].Angaben.Zeilen, await EinteilungAsync(a, p, stand, ct), a.Status == Auftragsstatus.Erfasst && Auftragspreise.TeilOhneArtikel(p),
-                p.Artikelgrund, p.Artikel is { } nr && stamm.GetValueOrDefault(nr) is { } info && Auftragspreise.TeilOhneArtikel(p) ? dienst.Unterschiede(a, p, info) : [],
-                a.Status == Auftragsstatus.Erfasst && p.Artikel is { } alt ? stamm.GetValueOrDefault(alt)?.ErsetztDurch : null, [.. Klaerung(a, p, stand.Regenerat.Contains(p.Nummer))]));
-        }
+        var positionen = await PositionenAsync(a, stand.Angaben, stand.Selbst, stand.Regenerat, ct);
         // Den Mindestauftragswert schützt das Modul Partner; die Zeile würde ihn verraten.
         var mindestwert = schluessel.Contains(PartnerFeldrechte.KonditionenSehen);
         var zuschlaege = a.Zuschlagsliste;
@@ -230,7 +215,56 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             a.Warenwert, a.Netto, a.Steuersatz, a.Steuer, a.Endbetrag, a.Freigabepflichtig, a.Freigabegruende, a.WartetAufFreigabe && schluessel.Contains(AuftragBerechtigungen.Freigeben) && !a.Preisbearbeiter.Contains(benutzer.Name),
             a.FreigabeVon, a.FreigabeAm, a.RueckgabeVon, a.RueckgabeAm, a.Rueckgabegrund, [.. stand.Abweichungen.Where(x => schluessel.Contains(AuftragBerechtigungen.PreisSehen) || !Abgleichregel.Vertraulich(x.Merkmal))], a.AbgleichVon, a.AbgleichAm, stand.Offen, [.. stand.Hinweise.Distinct()],
             [.. a.Bestaetigungen.OrderByDescending(b => b.Nummer).Select(b => new BestaetigungAusgabe(b.Nummer, b.Art, b.Datum, b.AusgegebenVon, b.AusgegebenAm, b.FreigabeVon, b.Versandweg, b.Versandempfaenger, b.VersendetVon, b.VersendetAm,
-                b.Dokument is { } d ? new(d, b.Dokumentversion ?? 1, b.Demobeleg) : null))], Belegfaehig, a.ErstelltVon, a.GeaendertAm, a.Version);
+                b.Dokument is { } d ? new(d, b.Dokumentversion ?? 1, b.Demobeleg) : null,
+                Aenderungspruefung.Sichtbar(Auftragsjson.Lies<IReadOnlyList<Aenderungszeile>>(b.Aenderungen) ?? [], schluessel)))], Belegfaehig, a.ErstelltVon, a.GeaendertAm, a.Version)
+        {
+            Halt = a.Halt,
+            Haltgrund = a.Haltgrund,
+            Aenderung = a.Antrag is { } antrag ? await aenderungen.GespeichertAsync(a, antrag, schluessel, this, ct) : null,
+            Lieferungen = Lieferungen(a),
+            Terminhistorie = Terminwechsel(a),
+            Pruefung = a.Aenderbar ? await pruefliste.LesenAsync(a.Id, ct) : [],
+            KeineTeillieferung = a.Status is Auftragsstatus.Bestaetigt or Auftragsstatus.Teilgeliefert && schluessel.Contains(AuftragBerechtigungen.LieferungMelden) && (await dienst.LiefervorgabeAsync(a, null, ct)).KeineTeillieferung,
+        };
+    }
+
+    private static IReadOnlyList<LieferungAusgabe> Lieferungen(AuftragEintrag a) => [.. a.Lieferungen.OrderByDescending(l => l.Datum).ThenByDescending(l => l.Am).ThenBy(l => l.Positionsnummer).Select(l => new LieferungAusgabe(l.Id, l.Positionsnummer, l.Einteilungsnummer, l.Menge, l.Datum, l.Beleg, l.Vermerk, l.Von, l.Am,
+        l.RuecknahmeAm is not null, l.Ruecknahmegrund, l.RuecknahmeAm is null && l.Quelle == LiefermeldungEintrag.Hand && a.Positionen.FirstOrDefault(p => p.Nummer == l.Positionsnummer) is { Status: not Positionsstatus.Berechnet }))];
+
+    /// <summary>Die erste Zusage ist keine Verschiebung; sie steht an der Position.</summary>
+    private static IReadOnlyList<TerminwechselAusgabe> Terminwechsel(AuftragEintrag a)
+    {
+        var wo = a.Einteilungen.ToDictionary(t => t.Id);
+        return [.. a.Terminhistorie.Where(h => h.Alt is not null && wo.ContainsKey(h.EinteilungId)).OrderByDescending(h => h.Am).ThenBy(h => wo[h.EinteilungId].Positionsnummer)
+            .Select(h => new TerminwechselAusgabe(wo[h.EinteilungId].Positionsnummer, wo[h.EinteilungId].Nummer, h.Art, h.Alt, h.Neu, h.Grund, h.Von, h.Am))];
+    }
+
+    /// <summary>Positionen für die Oberfläche; auch die geänderten eines Antrags.</summary>
+    public async Task<List<PositionAusgabe>> PositionenAsync(AuftragEintrag a, IReadOnlyDictionary<Guid, Positionsstand> angabenJe, IReadOnlyDictionary<Guid, DateOnly> selbst, IReadOnlySet<int> regenerat, CancellationToken ct)
+    {
+        var einheiten = (await dienst.EinheitenAsync(ct)).ToDictionary(e => e.Kennung, e => e.Text, StringComparer.Ordinal);
+        var einstellung = await termine.EinstellungAsync(ct);
+        var stamm = await dienst.ArtikelAsync(a.Positionen.Where(p => p.Art == Auftragspositionsart.Fertigteil).Select(p => p.Artikel), ct);
+        List<PositionAusgabe> positionen = [];
+        foreach (var p in a.Geordnet)
+        {
+            var z = Auftragsjson.Lies<Zuschnittdaten>(p.Zuschnitt);
+            var preis = Preisstand.Aus(p.Preisstand);
+            var abweichung = p.Preis is { } x ? Freigaberegel.Abweichung(p.Fundpreis, x) : null;
+            List<EinteilungAusgabe> teile = [];
+            foreach (var t in a.Zu(p))
+            {
+                teile.Add(await EinteilungAsync(a, p, t, selbst, ct));
+            }
+            positionen.Add(new(p.Id, p.Nummer, p.Art, p.Status, p.Angebotsposition, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bestellposition, p.Bezeichnung, p.BezeichnungEn, p.Text, p.Menge, p.Einheit,
+                einheiten.GetValueOrDefault(p.Einheit, p.Einheit), p.Preis, p.Preiseinheit, p.Wert, p.Fundpreis, abweichung is null or 0 ? null : Math.Round(abweichung.Value, 2, MidpointRounding.AwayFromZero), p.Preisquelle, p.Preisquelle == Auftragspreisquelle.Hand, p.Preisgrund,
+                preis?.Herkunft, p.Preis is null ? preis?.KeinPreis : null, Auftragspreise.Hinweise(p, preis), p.Kalkulation, p.Kalkulationsversion, z?.Werkstoff ?? p.Werkstoff, z?.Oberflaeche ?? p.Oberflaeche, p.GewichtKg, z?.Sorte, z?.Farbe, z?.Rezyklat,
+                z?.LaengeMm, z?.BreiteMm, z?.StaerkeMm, z?.AusgangsdickeMm, z?.DickentoleranzMm, z?.DickentoleranzMinusMm, z?.MasstoleranzMm, z?.Kante, p.LieferzeitAt, einstellung.Lieferzeit(p.Art), p.Beistellung, p.Materialeingang, p.Zeugnis,
+                a.Positionen.FirstOrDefault(y => y.Id == p.BezugId)?.Nummer, p.EigentumKunde, angabenJe.TryGetValue(p.Id, out var dazu) ? dazu.Angaben.Zeilen : [], teile.FirstOrDefault(), teile, a.Status == Auftragsstatus.Erfasst && Auftragspreise.TeilOhneArtikel(p),
+                p.Artikelgrund, p.Artikel is { } nr && stamm.GetValueOrDefault(nr) is { } info && Auftragspreise.TeilOhneArtikel(p) ? dienst.Unterschiede(a, p, info) : [],
+                a.Status == Auftragsstatus.Erfasst && p.Artikel is { } alt ? stamm.GetValueOrDefault(alt)?.ErsetztDurch : null, [.. Klaerung(a, p, regenerat.Contains(p.Nummer))], p.Halt, p.Haltgrund, p.Stornogrund));
+        }
+        return positionen;
     }
 
     /// <summary>Was an der Position zu klären ist, und was jemand geklärt hat.</summary>
@@ -244,21 +278,17 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         }
     }
 
-    private async Task<EinteilungAusgabe?> EinteilungAsync(AuftragEintrag a, PositionEintrag p, Pruefstand stand, CancellationToken ct)
+    private async Task<EinteilungAusgabe> EinteilungAsync(AuftragEintrag a, PositionEintrag p, EinteilungEintrag t, IReadOnlyDictionary<Guid, DateOnly> selbst, CancellationToken ct)
     {
-        if (a.Zu(p) is not [var t, ..])
-        {
-            return null;
-        }
         var offen = a.Status == Auftragsstatus.Erfasst;
         var fruehester = offen ? await termine.FruehesterAsync(a, p, Auftragsdienst.Heute(), ct) : null;
-        DateOnly? vorschlag = stand.Selbst.TryGetValue(t.Id, out var tag) ? tag : fruehester is { } f ? await termine.VorschlagAsync(f, t.Wunschtermin, ct) : t.Wunschtermin;
+        DateOnly? vorschlag = selbst.TryGetValue(t.Id, out var tag) ? tag : fruehester is { } f ? await termine.VorschlagAsync(f, t.Wunschtermin, ct) : t.Wunschtermin;
         var hinweis = !offen ? null
             : p is { Beistellung: true, Materialeingang: null } ? p.LieferzeitAt is null ? "Die Lieferzeit ab Materialeingang fehlt." : "Zählt ab Eingang des beigestellten Materials."
             : fruehester is null ? "Ohne Lieferzeit gibt es keinen Vorschlag."
             : t.Wunschtermin < (t.BestaetigterTermin ?? fruehester) ? $"Wunsch {Auftragsregeln.Tag(t.Wunschtermin!.Value)} ist früher als {(t.BestaetigterTermin is null ? "möglich" : "zugesagt")}."
             : t.BestaetigterTermin is null && t.Wunschtermin is { } w && vorschlag > w ? $"Wunsch {Auftragsregeln.Tag(w)} ist kein Arbeitstag."
             : null;
-        return new(t.Nummer, t.Menge, t.Wunschtermin, t.BestaetigterTermin, fruehester, vorschlag, hinweis, stand.Selbst.ContainsKey(t.Id), t.Hinweis, t.HinfaelligerTermin, t.ZugesagtVon, t.ZugesagtAm, t.Version);
+        return new(t.Nummer, t.Menge, t.Wunschtermin, t.BestaetigterTermin, fruehester, vorschlag, hinweis, selbst.ContainsKey(t.Id), t.Hinweis, t.HinfaelligerTermin, t.ZugesagtVon, t.ZugesagtAm, t.Version, t.Geliefert, t.Erledigt);
     }
 }

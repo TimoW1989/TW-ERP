@@ -43,7 +43,9 @@ internal sealed class Klaerungsaufgabe(Auftragsdienst dienst, Klaerungsdienst kl
     {
         var auftraege = await dienst.ErfassteAsync(schluessel, ct);
         var lagen = await klaerung.LagenAsync(auftraege, ct);
-        return [.. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}")))];
+        var geaendert = (await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag!.WartetAuf == Wartestelle.Arbeitsvorbereitung)
+            .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}:{a.Antrag.Warenstand[..12]}", Auftragsaufgaben.Kurz($"{a.Kunde} {(a.Antrag.Storno ? "storniert" : "ändert")} einen bestätigten Auftrag. Bitte den Stand der Fertigung nennen; die Änderung steht am Auftrag.")));
+        return [.. geaendert, .. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}")))];
     }
 }
 
@@ -84,6 +86,9 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
                 soll.Add(new(a.Nummer, anlass, Auftragsaufgaben.Kurz($"{a.Kunde}. {text}"), Person: a.BetreuerId));
             }
         }
+        // Was der Vertrieb gerade erst eingetragen hat, muss ihm niemand melden; erst eine Antwort bringt den Antrag zurück.
+        soll.AddRange((await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag is { WartetAuf: Wartestelle.Vertrieb } x && (x.StandVon ?? x.FreigabeVon) is not null)
+            .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}", Auftragsaufgaben.Kurz($"{a.Kunde}. Die Rückmeldung zur Änderung ist da. Sie lässt sich prüfen und bestätigen."), Person: a.BetreuerId)));
         return soll;
     }
 
@@ -119,7 +124,8 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvid
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
         var offene = (await dienst.ErfassteAsync(schluessel, ct)).Where(a => a.WartetAufFreigabe).ToList();
-        if (offene.Count == 0)
+        var antraege = (await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag!.WartetAuf == Wartestelle.Freigabe).ToList();
+        if (offene.Count + antraege.Count == 0)
         {
             return [];
         }
@@ -130,6 +136,14 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, IServiceProvid
             freigeber = [.. (await verzeichnis.PersonenAsync(ct)).Where(p => p.Rollen.Any(rollen.Contains))];
         }
         List<Aufgabensoll> soll = [];
+        foreach (var a in antraege)
+        {
+            var x = a.Antrag!;
+            var preise = x is { Freigabepflichtig: true, FreigabeVon: null };
+            var s = new Aufgabensoll(a.Nummer, $"aenderung:{x.Nummer}:{x.Warenstand[..12]}:{(preise ? "preis" : "storno")}", Auftragsaufgaben.Kurz($"{a.Kunde}. {(preise ? "Die Änderung eines bestätigten Auftrags braucht eine zweite Person." : "Ein Storno wartet auf die Bestätigung.")} Einzelheiten stehen am Auftrag."));
+            var frei = freigeber.Where(p => !preise || (!x.Bearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase) && !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase))).ToList();
+            soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
+        }
         foreach (var a in offene)
         {
             // Ein geänderter Preis ist ein neuer Fall, auch wenn jemand die Aufgabe zum alten von Hand erledigt hat.
@@ -161,13 +175,21 @@ internal sealed class Freigabeuebernahme(AuftragDbContext db, IServiceProvider d
 /// <summary>Ein Artikel ist freigegeben: Die Aufgaben der wartenden Aufträge rechnen sich neu, die Position ist damit frei. Gespeichert ist der Punkt nie, deshalb wirkt eine zweite Zustellung nicht.</summary>
 internal sealed class ArtikelFreigegebenBehandler(AuftragDbContext db, IServiceProvider dienste) : Ereignisbehandler<ArtikelFreigegeben, AuftragDbContext>(db)
 {
-    protected override Task VerarbeitenAsync(ArtikelFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct) => Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+    protected override async Task VerarbeitenAsync(ArtikelFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct)
+    {
+        await Pruefliste.EntsperrtAsync(Db, ereignis.Artikel, ct);
+        await Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+    }
 }
 
 /// <summary>Ein Zeichnungsindex ist freigegeben; wie beim Artikel.</summary>
 internal sealed class IndexFreigegebenBehandler(AuftragDbContext db, IServiceProvider dienste) : Ereignisbehandler<ArtikelindexFreigegeben, AuftragDbContext>(db)
 {
-    protected override Task VerarbeitenAsync(ArtikelindexFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct) => Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+    protected override async Task VerarbeitenAsync(ArtikelindexFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct)
+    {
+        await Pruefliste.EntsperrtAsync(Db, ereignis.Artikel, ct);
+        await Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+    }
 }
 
 /// <summary>Der offene Index kam nach: Unbestätigte Aufträge nennen ihn jetzt auch.</summary>
