@@ -370,6 +370,8 @@ test.describe('als Kalkulator', () => {
       await page.getByRole('button', { name: 'Freigeben' }).click()
       await expect(page.getByRole('alertdialog')).toContainText('Zeit geschätzt')
       await page.keyboard.press('Escape')
+      // Die Zeichnungen der Position laden noch; nach dem Aufräumen gäbe es sie nicht mehr (404).
+      await page.waitForLoadState('networkidle')
     } finally {
       await anfrageLoeschen(request, m.nummer)
     }

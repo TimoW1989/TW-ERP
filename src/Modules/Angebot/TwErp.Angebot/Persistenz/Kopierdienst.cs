@@ -70,6 +70,10 @@ internal sealed class Kopierdienst(IServiceProvider dienste, IBerechtigungen rec
         {
             var texte = meldungen[p.Id] = [];
             var neu = neue[p.Id] = Angebotsdienst.Anfuegen(a, Position(p, kunde.Gleicher));
+            if (p.Text == Angebotsregeln.Absage(vorlage.Englisch))
+            {
+                neu.Text = Angebotsregeln.Absage(a.Englisch);
+            }
             await MengenAsync(a, neu, vorlage, p, vorschlag[p.Id].Restmenge, kunde, e.Handpreise, texte, ct);
             Lieferzeit(p, neu, texte);
         }
@@ -218,7 +222,7 @@ internal sealed class Kopierdienst(IServiceProvider dienste, IBerechtigungen rec
         }
         else if (p.Kalkulation is not null)
         {
-            await KalkulationspreiseAsync(neu, p, zeilen, kunde, texte, ct);
+            await KalkulationspreiseAsync(a, neu, p, zeilen, kunde, texte, ct);
         }
         var ohne = 0;
         foreach (var (alt, zeile) in zeilen)
@@ -261,7 +265,7 @@ internal sealed class Kopierdienst(IServiceProvider dienste, IBerechtigungen rec
     }
 
     /// <summary>Preise aus der geltenden freigegebenen Fassung; ohne sie bleibt die Position ohne Preis und sagt, warum.</summary>
-    private async Task KalkulationspreiseAsync(PositionEintrag neu, PositionEintrag p, List<(MengenzeileEintrag Alt, MengenzeileEintrag Neu)> zeilen, Kopierkunde kunde, List<string> texte, CancellationToken ct)
+    private async Task KalkulationspreiseAsync(AngebotEintrag a, PositionEintrag neu, PositionEintrag p, List<(MengenzeileEintrag Alt, MengenzeileEintrag Neu)> zeilen, Kopierkunde kunde, List<string> texte, CancellationToken ct)
     {
         var nummer = p.Kalkulation!.Value;
         (neu.Kalkulation, neu.Kalkulationsversion) = (nummer, p.Kalkulationsversion);
@@ -285,11 +289,14 @@ internal sealed class Kopierdienst(IServiceProvider dienste, IBerechtigungen rec
         if (p.Art == Angebotspositionsart.Einmalkosten)
         {
             var bisher = p.Kalkulationsversion is { } v && v != k.Version ? await dienst.KalkulationAsync(nummer, v, ct) : k;
+            var fehlt = false;
             foreach (var (alt, zeile) in zeilen)
             {
-                zeile.Grundpreis = Einmalkosten(k, bisher, p.Bezeichnung, alt.Grundpreis)?.Angebotswert;
+                var betrag = Einmalkosten(k, bisher, p.Bezeichnung, alt.Grundpreis)?.Angebotswert;
+                zeile.Grundpreis = Angebotsdienst.InEuro(a) ? betrag : null;
+                fehlt |= betrag is null;
             }
-            if (zeilen.Exists(z => z.Neu.Grundpreis is null))
+            if (fehlt)
             {
                 texte.Add($"„{p.Bezeichnung}“ gibt es in Fassung {k.Version} nicht mehr; ohne Preis.");
             }
@@ -298,7 +305,7 @@ internal sealed class Kopierdienst(IServiceProvider dienste, IBerechtigungen rec
         neu.LieferzeitAt = k.LieferzeitAt;
         foreach (var (_, zeile) in zeilen)
         {
-            zeile.Grundpreis = Angebotsdienst.JeEinheit(k, zeile.Menge);
+            zeile.Grundpreis = Angebotsdienst.JeEinheit(a, k, zeile.Menge);
         }
         if (p.Kalkulationsversion is { } alteVersion && alteVersion != k.Version && await dienst.KalkulationAsync(nummer, alteVersion, ct) is { } alte
             && k.Einmalkosten.Select(e => e.Bezeichnung).Except(alte.Einmalkosten.Select(e => e.Bezeichnung)).ToList() is { Count: > 0 } dazu)
@@ -352,11 +359,11 @@ internal sealed class Kopierdienst(IServiceProvider dienste, IBerechtigungen rec
         return new(p.Nummer, p.Art, p.Bezeichnung, neu.Artikel, neu.ArtikelIndex, neu.Zeichnungsnummer, gewaehlt, grund,
             p.Art == Angebotspositionsart.Einmalkosten ? vorlage.Positionen.FirstOrDefault(x => x.Id == p.BezugId && x.Art != Angebotspositionsart.Einmalkosten)?.Nummer : null, texte,
             [.. zeilen.Select((z, i) => new Kopiemenge(z.Menge, Einheiten.Anzeige(z.Einheit), z.Altpreis, z.Altpreiseinheit ?? z.Preiseinheit, z.Preis, z.Preiseinheit,
-                a.Waehrung == vorlage.Waehrung ? Kopierregeln.Aenderung(z.Altpreis, z.Altpreiseinheit ?? 1, z.Preis, z.Preiseinheit) : null, Handpreis(alte[i]), z.Preis is null ? KeinPreis(p, z) : null))]);
+                a.Waehrung == vorlage.Waehrung ? Kopierregeln.Aenderung(z.Altpreis, z.Altpreiseinheit ?? 1, z.Preis, z.Preiseinheit) : null, Handpreis(alte[i]), z.Preis is null ? KeinPreis(a, p, z) : null))]);
     }
 
-    private static string KeinPreis(PositionEintrag p, MengenzeileEintrag z) =>
-        Preisstand.Aus(z.Preisstand)?.KeinPreis ?? (p.Kalkulation is null ? "Preis neu angeben." : p.Art == Angebotspositionsart.Einmalkosten ? "Kein Preis." : $"{Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} sind nicht kalkuliert.");
+    private static string KeinPreis(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z) =>
+        Preisstand.Aus(z.Preisstand)?.KeinPreis ?? (p.Kalkulation is null ? "Preis neu angeben." : !Angebotsdienst.InEuro(a) ? Angebotsdienst.NichtInEuro(a) : p.Art == Angebotspositionsart.Einmalkosten ? "Kein Preis." : $"{Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} sind nicht kalkuliert.");
 
     private static void Nummerieren(AngebotEintrag a)
     {

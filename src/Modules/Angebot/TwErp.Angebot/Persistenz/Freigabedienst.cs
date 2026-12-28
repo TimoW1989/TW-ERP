@@ -47,8 +47,10 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
                     continue;
                 }
                 // Wie der Preis selbst auf Cent zur Preiseinheit des Angebots; sonst schlüge schon die Rundung an.
-                var grenze = k?.Staffel.FirstOrDefault(s => s.Menge == z.Menge)?.Preisgrenze is { } g ? Preisrechnung.Ausgang(g / k.Preiseinheit, z.Preiseinheit) : (decimal?)null;
-                zeilen.Add(new(p.Id, p.Nummer, z.Menge, z.Einheit, z.Preiseinheit, preis, z.Wert ?? 0m, z.Ausgangspreis, grenze, p.Art == Angebotspositionsart.Kalkulation && z.Ausgangspreis is not null && grenze is null));
+                // In fremder Währung lässt sich weder die Grenze noch der kalkulierte Preis vergleichen; dann entscheidet immer eine zweite Person. Entwürfe aus v2026.12.30 tragen dort noch die Euro-Zahl als Ausgangspreis.
+                var ausgang = p.Kalkulation is null || Angebotsdienst.InEuro(a) ? z.Ausgangspreis : null;
+                var grenze = Angebotsdienst.InEuro(a) && k?.Staffel.FirstOrDefault(s => s.Menge == z.Menge)?.Preisgrenze is { } g ? Preisrechnung.Ausgang(g / k.Preiseinheit, z.Preiseinheit) : (decimal?)null;
+                zeilen.Add(new(p.Id, p.Nummer, z.Menge, z.Einheit, z.Preiseinheit, preis, z.Wert ?? 0m, ausgang, grenze, p.Art == Angebotspositionsart.Kalkulation && grenze is null && (ausgang is not null || !Angebotsdienst.InEuro(a))));
             }
         }
         var kunde = a.Partner is { } partner && dienste.GetService<IKundenAuskunft>() is { } kunden ? await kunden.LesenAsync(partner, ct) : null;
@@ -85,7 +87,8 @@ internal sealed class Freigabedienst(IServiceProvider dienste, IBerechtigungen r
     {
         var ort = $"Position {z.Nummer}, {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)}";
         var je = z.Preiseinheit == 1 ? "" : string.Create(CultureInfo.InvariantCulture, $" je {z.Preiseinheit}");
-        return z.Preisgrenze is { } g ? $"{ort}: {Angebotstext.Betrag(z.Preis)}\u00a0€{je} unter der Preisgrenze {Angebotstext.Betrag(g)}\u00a0€" : $"{ort}: Die Preisgrenze ist nicht lesbar, der Preis liegt unter dem kalkulierten";
+        return z.Preisgrenze is { } g ? $"{ort}: {Angebotstext.Betrag(z.Preis)}\u00a0€{je} unter der Preisgrenze {Angebotstext.Betrag(g)}\u00a0€"
+            : z.Ausgangspreis is null ? $"{ort}: Kalkuliert ist in EUR; die Preisgrenze lässt sich mit einem Preis in anderer Währung nicht vergleichen" : $"{ort}: Die Preisgrenze ist nicht lesbar, der Preis liegt unter dem kalkulierten";
     }
 
     /// <summary>Gründe, was seit der Freigabe schlechter geworden ist, und ob das Ausgeben gesperrt ist.</summary>

@@ -141,7 +141,7 @@ public static class Freigaberegel
             {
                 l.Add($"{ort}: niedrigerer Preis");
             }
-            else if ((z.UeberNachlass(grenzen.NachlassProzent) && z.Nachlass > (alt.Nachlass ?? 0m)) || (z.UnterPreisgrenze && !(alt.UnterPreisgrenze && z.Preisgrenze * alt.Preiseinheit <= alt.Preisgrenze * z.Preiseinheit)) || (Frei(z, grenzen) && alt.Ausgangspreis is not null))
+            else if ((z.UeberNachlass(grenzen.NachlassProzent) && z.Nachlass > (alt.Nachlass ?? 0m)) || (z.UnterPreisgrenze && !(alt.UnterPreisgrenze && GrenzeNichtHoeher(z, alt))) || (Frei(z, grenzen) && alt.Ausgangspreis is not null))
             {
                 l.Add($"{ort}: neuer Vergleichspreis");
             }
@@ -156,6 +156,10 @@ public static class Freigaberegel
         }
         return [.. l.Distinct()];
     }
+
+    /// <summary>War die Grenze schon beim Freigeben unbekannt, ist sie es zum selben Preis noch: Sonst gälte keine Freigabe je.</summary>
+    private static bool GrenzeNichtHoeher(Freigabezeile jetzt, Freigabezeile frei) =>
+        jetzt.Preisgrenze is { } g ? g * frei.Preiseinheit <= frei.Preisgrenze * jetzt.Preiseinheit : frei.Preisgrenze is null;
 
     /// <summary>Beteiligt ist, wer das Angebot bearbeitet oder die Freigabe angefordert hat; bei Vier Augen gibt er nicht frei.</summary>
     public static bool Mitgearbeitet(string name, IEnumerable<string> bearbeiter, string? angefordertVon) => angefordertVon == name || bearbeiter.Contains(name);

@@ -103,7 +103,7 @@ public sealed class LeitungDatenbankTests(DatenbankFixture db) : IClassFixture<D
         using var admin = host.Als(Systemrollen.Administrator, "952");
         async Task<int> Neu(string frist, string? kalkulator, string status = "Offen")
         {
-            var antwort = await admin.PostAsJsonAsync(new Uri(N, UriKind.Relative), new { kopf = new { kunde = "Leitung GmbH", angebotsfrist = "2027-06-30" }, zeilen = new[] { new { zeichnungsnummer = "LT-1", index = "A", bezeichnung = "Buchse", werkstoff = "C45" } } });
+            var antwort = await admin.PostAsJsonAsync(new Uri(N, UriKind.Relative), new { kopf = new { kunde = "Leitung GmbH", eingang = "2026-12-01", angebotsfrist = "2027-06-30" }, zeilen = new[] { new { zeichnungsnummer = "LT-1", index = "A", bezeichnung = "Buchse", werkstoff = "C45" } } });
             var nummer = (await Lies(antwort, HttpStatusCode.Created))["anfrage"]!["nummer"]!.GetValue<int>();
             var bei = kalkulator is null ? "null" : $"'{kalkulator}'";
             await db.AusfuehrenAsync($"update {{p}}kalkulation.anfrage set angebotsfrist = '{frist}', kalkulator = {bei}, vertrieb = 'Vera Vertrieb', status = '{status}' where mandant_nummer = '952' and nummer = {nummer}");

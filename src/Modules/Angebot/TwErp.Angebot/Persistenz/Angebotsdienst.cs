@@ -217,7 +217,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var preiseinheit = Preisrechnung.Preiseinheit(zeilen);
         foreach (var (je, menge) in zeilen)
         {
-            Anfuegen(a, position, menge, "STK", preiseinheit, je);
+            Anfuegen(a, position, menge, "STK", preiseinheit, InEuro(a) ? je : null);
         }
         foreach (var e in k.Einmalkosten)
         {
@@ -253,7 +253,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             Kalkulation = k.Nummer,
             Kalkulationsversion = k.Version,
         });
-        Anfuegen(a, position, 1m, "STK", 1, e.Angebotswert);
+        Anfuegen(a, position, 1m, "STK", 1, InEuro(a) ? e.Angebotswert : null);
     }
 
     internal static PositionEintrag Anfuegen(AngebotEintrag a, PositionEintrag p)
@@ -272,6 +272,23 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
 
     /// <summary>Ungerundeter Preis je Stück zu genau dieser Menge; eine nicht kalkulierte Menge bekommt keinen Preis, auch keinen geschätzten.</summary>
     internal static decimal? JeEinheit(KalkulationInfo k, decimal menge) => k.Staffel.FirstOrDefault(s => s.Menge == menge) is { } s ? s.VerkaufspreisUngerundet / s.Menge : null;
+
+    /// <summary>Kalkulationen rechnen in Euro. Umgerechnet wird nirgends: In einer anderen Währung hat ihre Position keinen Ausgangspreis, sonst würden aus 7,34 € stillschweigend 7,34 CHF.</summary>
+    internal static bool InEuro(AngebotEintrag a) => a.Waehrung == "EUR";
+
+    internal static string NichtInEuro(AngebotEintrag a) => $"Kalkulation in EUR, Angebot in {a.Waehrung}; umgerechnet wird nicht. Preis in {a.Waehrung} eingeben.";
+
+    /// <summary>
+    /// Bis v2026.12.30 kam die Euro-Zahl einer Kalkulation ungerechnet in ein Angebot anderer Währung. Seitdem hat eine solche Zeile keinen Grundpreis; hat sie einen, ist ihr Preis diese Zahl oder mit Nachlass
+    /// aus ihr gerechnet. Ein Preis von Hand ist in der Währung des Angebots gemeint.
+    /// </summary>
+    internal static bool EuroUngerechnet(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z) =>
+        !InEuro(a) && p.Kalkulation is not null && z.Grundpreis is not null && z is not { Abweichend: true, Nachlass: null };
+
+    private static List<string> EuroUngerechnet(AngebotEintrag a) => [.. a.Geordnet.Where(p => a.Zeilen(p).Any(z => EuroUngerechnet(a, p, z)))
+        .Select(p => $"Position {p.Nummer}: Kalkulation in EUR, Angebot in {a.Waehrung}. Der Preis ist die nicht umgerechnete Euro-Zahl. Preis in {a.Waehrung} eingeben; „Preise neu holen“ entfernt die alte Zahl.")];
+
+    internal static decimal? JeEinheit(AngebotEintrag a, KalkulationInfo k, decimal menge) => InEuro(a) ? JeEinheit(k, menge) : null;
 
     // ---- Neuere Kalkulation ----
 
@@ -299,7 +316,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             foreach (var z in a.Zeilen(p))
             {
                 var vonHand = z is { Abweichend: true, Nachlass: null } ? z.Preis : null;
-                z.Grundpreis = Neupreis(p, z, k);
+                z.Grundpreis = Neupreis(a, p, z, k);
                 z.Rechnen(vonHand);
             }
             (p.Kalkulationsversion, p.ArtikelIndex) = (k.Version, k.Index);
@@ -308,6 +325,11 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             {
                 var neu = Teil(quelle, p.Art);
                 (p.Werkstoff, p.Oberflaeche, p.GewichtKg) = (neu.Werkstoff, neu.Oberflaeche, neu.GewichtKg);
+            }
+            else if (indexwechsel && p is { Art: Angebotspositionsart.Kalkulation, Anfrageposition: null })
+            {
+                // Ohne Anfrage, etwa in einer Kopie, kennt nur der Artikel die neue Zeichnung.
+                (p.Werkstoff, p.Oberflaeche, p.GewichtKg) = (null, null, null);
             }
         }
         return true;
@@ -336,7 +358,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         }
     }
 
-    private static decimal? Neupreis(PositionEintrag p, MengenzeileEintrag z, KalkulationInfo k) => p.Art == Angebotspositionsart.Einmalkosten
+    private static decimal? Neupreis(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, KalkulationInfo k) => !InEuro(a) ? null : p.Art == Angebotspositionsart.Einmalkosten
         ? k.Einmalkosten.FirstOrDefault(e => e.Bezeichnung == p.Bezeichnung)?.Angebotswert
         : JeEinheit(k, z.Menge);
 
@@ -350,12 +372,36 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         a.Summieren();
     }
 
+    /// <summary>Der Kunde rechnet in einer anderen Währung als bisher: Kein Betrag gilt mehr. Kalkulierte und Listenpreise entstehen neu, soweit es sie in ihr gibt; Preise von Hand sind neu anzugeben.</summary>
+    public async Task WaehrungGewechseltAsync(AngebotEintrag a, CancellationToken ct)
+    {
+        foreach (var p in a.Positionen)
+        {
+            var k = p.Kalkulation is { } nummer && InEuro(a) ? await KalkulationAsync(nummer, p.Kalkulationsversion, ct) : null;
+            foreach (var z in a.Zeilen(p))
+            {
+                (z.Grundpreis, z.Nachlass) = (k is null ? null : Neupreis(a, p, z, k), null);
+                z.Rechnen(null);
+            }
+        }
+        await PreiseNeuAsync(a, ct);
+    }
+
     /// <summary>Listenpreise zum Angebotsdatum neu holen, Zuschläge dazu.</summary>
     public async Task PreiseNeuAsync(AngebotEintrag a, CancellationToken ct)
     {
         foreach (var (p, index) in await NeuFreigegebenAsync(a, ct))
         {
             p.ArtikelIndex = index;
+        }
+        foreach (var p in a.Positionen.Where(p => !InEuro(a) && p.Kalkulation is not null))
+        {
+            foreach (var z in a.Zeilen(p).Where(z => z.Grundpreis is not null))
+            {
+                var vonHand = EuroUngerechnet(a, p, z) ? null : z.Preis;
+                (z.Grundpreis, z.Nachlass) = (null, null);
+                z.Rechnen(vonHand);
+            }
         }
         await preise.AlleHolenAsync(a, ct);
         await RechnenAsync(a, ct);
@@ -801,10 +847,15 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             if (neu || z.Menge != menge)
             {
                 (z.Altpreis, z.Altpreiseinheit) = (null, null);
-                z.Grundpreis = kalkulation is null ? null : JeEinheit(kalkulation, menge);
+                z.Grundpreis = kalkulation is null ? null : JeEinheit(a, kalkulation, menge);
             }
             (z.Positionsnummer, z.Menge, z.Einheit) = (p.Nummer, menge, einheit);
             z.Preiseinheit = preiseinheit;
+            // Die alte Euro-Zahl weicht erst einem eigenen Preis; unverändert gesichert bleibt sie beanstandet, statt als Preis von Hand zu gelten.
+            if (!InEuro(a) && p.Kalkulation is not null && z.Grundpreis is { } euro && e is { Preis: { } eigen, Nachlass: null or 0m } && Preisrechnung.Preiseinheiten.Contains(preiseinheit) && eigen != Preisrechnung.Ausgang(euro, preiseinheit))
+            {
+                z.Grundpreis = null;
+            }
             geaendert |= PreisUebernehmen(p, z, e, feld, zf, vorher, fehler);
         }
         return geaendert;
@@ -947,7 +998,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         foreach (var p in a.Geordnet)
         {
             var zeilen = a.Zeilen(p);
-            var neuer = laufend ? await NeuerAsync(p, zeilen, ct) : null;
+            var neuer = laufend ? await NeuerAsync(a, p, zeilen, ct) : null;
             positionen.Add(new(p.Id, p.Nummer, p.Art, p.Anfrageposition, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bezeichnung, p.Text, p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, p.Preisgrund,
                 [.. zeilen.Select(z => Zeile(a, z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id), gruende?.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
                 p.BezeichnungEn, p.Beistellung, p.Eigentum, p.BezugId, stand[p.Id].Angaben.Zeilen, stand[p.Id].Abweichungen,
@@ -1039,22 +1090,22 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var abweichung = z.Preis is { } preis ? Preisrechnung.Abweichung(z.Ausgangspreis, preis) : null;
         return new(z.Id, z.Menge, z.Einheit, einheiten.GetValueOrDefault(z.Einheit, z.Einheit), z.Preiseinheit, z.Ausgangspreis, z.Nachlass, z.Preis, z.Preis / z.Preiseinheit, z.Wert,
             abweichung is null or 0 ? null : Math.Round(abweichung.Value, 2, MidpointRounding.AwayFromZero),
-            z.Preis is not null ? null : grund ?? liste?.KeinPreis ?? (p.Kalkulation is null ? "Der Preis fehlt." : $"{Angebotstext.Zahl(z.Menge)} {einheit} sind nicht kalkuliert."),
+            z.Preis is not null ? null : grund ?? liste?.KeinPreis ?? (p.Kalkulation is null ? "Der Preis fehlt." : !InEuro(a) ? NichtInEuro(a) : $"{Angebotstext.Zahl(z.Menge)} {einheit} sind nicht kalkuliert."),
             darfPreise ? liste?.Herkunft : null,
             vorteil is null ? null : new(vorteil.Menge, $"{Angebotstext.Zahl(vorteil.Menge)} statt {Angebotstext.Zahl(z.Menge)} {einheit} kosten insgesamt {Angebotstext.Betrag(vorteil.Ersparnis)} {vorteil.Waehrung} weniger."),
             z.Altpreis is not { } alt ? null : new(alt, z.Altpreiseinheit ?? 1, a.Altwaehrung ?? a.Waehrung, (a.Altwaehrung ?? a.Waehrung) == a.Waehrung ? Kopierregeln.Aenderung(alt, z.Altpreiseinheit ?? 1, z.Preis, z.Preiseinheit) : null));
     }
 
-    public async Task<NeuereKalkulation?> NeuerAsync(PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen, CancellationToken ct)
+    public async Task<NeuereKalkulation?> NeuerAsync(AngebotEintrag a, PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen, CancellationToken ct)
     {
         if (p.Kalkulation is not { } nummer || await KalkulationAsync(nummer, null, ct) is not { } k || k.Version <= p.Kalkulationsversion)
         {
             return null;
         }
-        var preise = zeilen.Select(z => (Alt: z.Ausgangspreis, Neu: Neupreis(p, z, k) is { } g ? Preisrechnung.Ausgang(g, z.Preiseinheit) : (decimal?)null)).Where(x => x.Alt != x.Neu).ToList();
+        var preise = zeilen.Select(z => (Alt: z.Ausgangspreis, Neu: Neupreis(a, p, z, k) is { } g ? Preisrechnung.Ausgang(g, z.Preiseinheit) : (decimal?)null)).Where(x => x.Alt != x.Neu).ToList();
         static string Preis(decimal? wert) => wert is { } w ? Angebotstext.Betrag(w) : "keiner";
         return new(k.Version, $"neuere Version {k.Version} verfügbar, "
-            + (preise.Count == 0 ? "Preise unverändert" : $"Preis {Preis(preise[0].Alt)} → {Preis(preise[0].Neu)}{(preise.Count > 1 ? $" und {preise.Count - 1} weitere" : "")}"), preise.Count == 0);
+            + (!InEuro(a) ? $"Preis in {a.Waehrung} prüfen" : preise.Count == 0 ? "Preise unverändert" : $"Preis {Preis(preise[0].Alt)} → {Preis(preise[0].Neu)}{(preise.Count > 1 ? $" und {preise.Count - 1} weitere" : "")}"), InEuro(a) && preise.Count == 0);
     }
 
     /// <summary>Jüngerer Zeichnungsindex als der angebotene; null = keiner. Die Indizes kommen mit dem zuletzt angelegten zuerst.</summary>
@@ -1106,7 +1157,8 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     private async Task<IReadOnlyList<Hinweis>> HinweiseAsync(AngebotEintrag a, Beleg beleg, IReadOnlyDictionary<Guid, Positionsstand> stand, Belegstand regeln, IReadOnlyDictionary<Guid, string> gruende, Mappeninfo? mappe, CancellationToken ct)
     {
         var pruefung = Belegfaehig && a.Mengenzeilen.Count > 0 && a.Anschrift.Length > 0 ? await dienste.GetRequiredService<IBelegdruck>().PruefeAsync(beleg, ct) : null;
-        List<Hinweis> l = [.. (await FehlendesAsync(a, Heute(), ct, gruende)).Select(t => new Hinweis(Hinweisart.Fehlt, t)),
+        var euro = EuroUngerechnet(a);
+        List<Hinweis> l = [.. (await FehlendesAsync(a, Heute(), ct, gruende)).Select(t => new Hinweis(Hinweisart.Fehlt, t, PreiseNeu: euro.Contains(t))),
             .. pruefung is null ? [] : Belegausgabe.Aus(pruefung).Fehlend.Select(f => new Hinweis(Hinweisart.Fehlt, f.Text, Sprungziel: f.Sprungziel))];
         if (a.Partner is null)
         {
@@ -1262,8 +1314,9 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             l.Add("Das Angebot hat keine Position mit Preis.");
         }
-        var offen = a.Geordnet.Select(p => (p.Nummer, Zeilen: a.Zeilen(p).Where(z => z.Preis is null).ToList())).Where(x => x.Zeilen.Count > 0)
-            .Select(x => (x.Nummer, Grund: x.Zeilen.Select(z => gruende?.GetValueOrDefault(z.Id)).FirstOrDefault(g => g is not null))).ToList();
+        l.AddRange(EuroUngerechnet(a));
+        var offen = a.Geordnet.Select(p => (P: p, Zeilen: a.Zeilen(p).Where(z => z.Preis is null).ToList())).Where(x => x.Zeilen.Count > 0)
+            .Select(x => (x.P.Nummer, Grund: x.Zeilen.Select(z => gruende?.GetValueOrDefault(z.Id)).FirstOrDefault(g => g is not null) ?? (x.P.Kalkulation is not null && !InEuro(a) ? NichtInEuro(a) : null))).ToList();
         l.AddRange(a.Geordnet.Where(Angebotspreise.HatListenpreis).Select(p => (p.Nummer, Grund: a.Zeilen(p).Select(z => Preisstand.Aus(z.Preisstand)?.Unlieferbar).FirstOrDefault(g => g is not null))).Where(x => x.Grund is not null)
             .Select(x => $"Position {x.Nummer}: {x.Grund} Maße prüfen oder eine größere Platte vorgeben. Ein eigens gepresstes Format bewusst als freie Position anbieten."));
         // Die Preisauskunft sagt, was fehlt; nachkalkulieren hilft bei einem Zuschnitt nicht.

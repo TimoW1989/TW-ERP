@@ -236,6 +236,201 @@ public sealed partial class AngebotDatenbankTests
         Assert.All(Liste(Liste(neu, "positionen")[0], "mengen"), z => Assert.Null(z["preis"]));
     }
 
+    /// <summary>
+    /// Kalkulationen rechnen in Euro: 10 Stk 66,77 € je 10 werden für einen Kunden mit CHF nicht 66,77 CHF. Ohne Umrechnung fehlt der Preis, der Vertrieb trägt 70,00 CHF ein, und weil sich die Preisgrenze
+    /// nicht vergleichen lässt, entscheidet eine zweite Person; ihre Freigabe gilt dann auch.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Kalkulierte_Euro_werden_in_anderer_Waehrung_nicht_eins_zu_eins_uebernommen()
+    {
+        var (a, _, k) = await Fertig("KW");
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var kunde = T(await Post(admin, P, new { name = $"Beispiel Alpen {Guid.NewGuid():N}", strasse = "Weg 1", ort = "00001 Musterlingen", trotzdem = true }, HttpStatusCode.Created), "nummer")!;
+        await db.AusfuehrenAsync($"update {{p}}partner.partner set waehrung = 'CHF' where nummer = '{kunde}'");
+
+        var v = await Kopievorschau(vertrieb, a, new { partner = kunde });
+        Assert.Equal(("CHF", "EUR"), (T(v, "waehrung"), T(v, "altwaehrung")));
+        Assert.Equal("10: 66.77 -> - (-)|50: 35.22 -> - (-)|200: 29.31 -> - (-)", Mengentext(Liste(v, "positionen")[0]));
+        Assert.All(Liste(v, "positionen").SelectMany(p => Liste(p, "mengen")), z => Assert.Contains("umgerechnet wird nicht", T(z, "hinweis"), StringComparison.Ordinal));
+        var neu = await Kopieren(vertrieb, a, v, partner: kunde);
+        Assert.All(Liste(neu, "positionen").SelectMany(p => Liste(p, "mengen")), z => Assert.Null(z["preis"]));
+
+        // Dasselbe auf dem Weg über die Kalkulation, beim Ändern der Menge und beim Zuordnen des Kunden.
+        var frei = await Post(vertrieb, V, new { kalkulation = I(k, "nummer"), kunde = "Beispiel Freitext Alpen", trotzdem = true }, HttpStatusCode.Created);
+        Assert.Equal(66.77m, D(Zeile(frei), "preis"));
+        frei = await Post(vertrieb, Pfad(frei) + "/kundendaten", new { version = I(frei, "version"), partner = kunde });
+        Assert.Equal(("CHF", null, null), (T(frei, "waehrung"), Zeile(frei)["preis"], Zeile(frei, 1)["preis"]));
+        frei = await Post(vertrieb, V, new { kalkulation = I(k, "nummer"), partner = kunde, trotzdem = true }, HttpStatusCode.Created);
+        Assert.Null(Zeile(frei)["preis"]);
+
+        var e = Eingabe(frei);
+        var position = Liste(e, "positionen")[0];
+        position["preisgrund"] = "Zum Tageskurs";
+        position["mengen"] = new JsonArray(new JsonObject { ["menge"] = 10, ["preiseinheit"] = 10, ["preis"] = 70m });
+        var werkzeug = Liste(e, "positionen")[1];
+        werkzeug["preisgrund"] = "Zum Tageskurs";
+        Liste(werkzeug, "mengen")[0]["preis"] = 140m;
+        frei = await Put(vertrieb, Pfad(frei), e);
+        Assert.Equal((70m, true, "Preisabweichung"), (D(Zeile(frei), "wert"), frei["freigabe"]!["sperrt"]!.GetValue<bool>(), string.Join('|', Gruende(frei))));
+        frei = await Entscheiden(admin, await Anfordern(vertrieb, frei), true);
+        Assert.False(frei["freigabe"]!["sperrt"]!.GetValue<bool>());
+        await Ausgeben(vertrieb, frei);
+    }
+
+    private async Task<string> Daene(HttpClient admin)
+    {
+        var nr = T(await Post(admin, P, new { name = $"Beispiel Nord {Guid.NewGuid():N}", strasse = "Weg 1", ort = "00001 Musterlingen", trotzdem = true }, HttpStatusCode.Created), "nummer")!;
+        await db.AusfuehrenAsync($"update {{p}}partner.partner set waehrung = 'DKK' where nummer = '{nr}'");
+        return nr;
+    }
+
+    /// <summary>Kalkuliert ist in Euro: Auf keinem Weg steht die Zahl in einem Angebot anderer Währung; statt des Preises stehen Grund und nächster Schritt da.</summary>
+    [DatenbankTheory]
+    [InlineData("Anfrage")]
+    [InlineData("Freie Kalkulation")]
+    [InlineData("Position angehängt")]
+    [InlineData("Kopie")]
+    [InlineData("Kunde zugeordnet")]
+    [InlineData("Neue Menge")]
+    [InlineData("Neue Fassung")]
+    [InlineData("Preise neu")]
+    public async Task Kein_Weg_bringt_die_Euro_Zahl_in_ein_Angebot_anderer_Waehrung(string weg)
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var daene = await Daene(admin);
+        var (a, _, k) = await Fertig("DK" + weg.Length + weg[0], weg == "Anfrage" ? daene : "100001");
+        Task<JsonNode> Frei(string? partner) => Post(vertrieb, V, new { kalkulation = I(k, "nummer"), partner, kunde = partner is null ? "Beispiel Freitext Nord" : null, trotzdem = true }, HttpStatusCode.Created);
+        switch (weg)
+        {
+            case "Freie Kalkulation":
+                a = await Frei(daene);
+                break;
+            case "Position angehängt":
+                a = await Post(vertrieb, V, new { partner = daene, trotzdem = true }, HttpStatusCode.Created);
+                a = await Post(vertrieb, Pfad(a) + "/kalkulation", new { version = I(a, "version"), kalkulation = I(k, "nummer"), trotzdem = true });
+                break;
+            case "Kopie":
+                a = await Kopieren(vertrieb, a, await Kopievorschau(vertrieb, a, new { partner = daene }), partner: daene);
+                break;
+            case "Kunde zugeordnet":
+                a = await Frei(null);
+                Assert.Equal(66.77m, D(Zeile(a), "preis"));
+                a = await Post(vertrieb, Pfad(a) + "/kundendaten", new { version = I(a, "version"), partner = daene });
+                break;
+            case "Neue Menge":
+                a = await Frei(daene);
+                var e = Eingabe(a);
+                var mengen = Liste(e, "positionen")[0]["mengen"]!.AsArray();
+                mengen.RemoveAt(0);
+                mengen.Add(new JsonObject { ["menge"] = 10 });
+                a = await Put(vertrieb, Pfad(a), e);
+                break;
+            case "Neue Fassung":
+                a = await Frei(daene);
+                using (var kalkulator = await Kalkulator())
+                {
+                    await NeueFassung(kalkulator, k, 2m);
+                }
+                a = await Post(vertrieb, $"{Pfad(a)}/positionen/{T(Liste(a, "positionen")[0], "id")}/neue-kalkulation", new { version = I(a, "version") });
+                break;
+            case "Preise neu":
+                a = await Post(vertrieb, Pfad(a = await Frei(daene)) + "/preise", new { version = I(a, "version") });
+                break;
+        }
+        Assert.Equal("DKK", T(a, "waehrung"));
+        var zeilen = Liste(a, "positionen").SelectMany(p => Liste(p, "mengen")).ToList();
+        Assert.Equal(4, zeilen.Count);
+        Assert.All(zeilen, z => Assert.Equal((null, null, "Kalkulation in EUR, Angebot in DKK; umgerechnet wird nicht. Preis in DKK eingeben."), (z["preis"], z["ausgangspreis"], T(z, "hinweis"))));
+        Assert.Contains(Liste(a, "hinweise"), h => T(h, "art") == "Fehlt" && T(h, "text")!.Contains("Kalkulation in EUR, Angebot in DKK", StringComparison.Ordinal));
+        await Ausgeben(vertrieb, a, HttpStatusCode.BadRequest);
+    }
+
+    /// <summary>Entwurf aus v2026.12.30 mit der Euro-Zahl als DKK: sichtbar beanstandet und nicht auszugeben, auch nach dem Sichern und in einer neuen Version; ein eigener Preis oder „Preise neu holen“ löst es.</summary>
+    [DatenbankFact]
+    public async Task Entwurf_mit_nicht_umgerechneter_Euro_Zahl_geht_nicht_hinaus_ein_ausgegebenes_Angebot_bleibt()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var daene = await Daene(admin);
+        var (_, _, k) = await Fertig("DKALT");
+        async Task<JsonNode> Alt()
+        {
+            var x = await Post(vertrieb, V, new { kalkulation = I(k, "nummer"), partner = daene, trotzdem = true }, HttpStatusCode.Created);
+            await db.AusfuehrenAsync($"update {{p}}angebot.mengenzeile set grundpreis = 6.677, ausgangspreis = round(6.677 * preiseinheit, 2), preis = round(6.677 * preiseinheit, 2), wert = round(6.677 * menge, 2) where angebot_id = '{T(x, "id")}'");
+            return await Get(vertrieb, Pfad(x));
+        }
+        static List<string> Euro(JsonNode x) => [.. Liste(x, "hinweise").Where(h => T(h, "art") == "Fehlt" && h["preiseNeu"]!.GetValue<bool>()).Select(h => T(h, "text")!)];
+
+        var a = await Alt();
+        Assert.Equal(66.77m, D(Zeile(a), "preis"));
+        Assert.Equal(["Position 10", "Position 20"], Euro(a).Select(t => t[..11]));
+        Assert.Contains("Kalkulation in EUR, Angebot in DKK", Euro(a)[0], StringComparison.Ordinal);
+        Assert.True(a["freigabe"]!["sperrt"]!.GetValue<bool>());
+        await Ausgeben(vertrieb, a, HttpStatusCode.BadRequest);
+        await Post(vertrieb, Pfad(a) + "/freigabe/anfordern", new { version = I(a, "version") }, HttpStatusCode.BadRequest);
+
+        // Unverändert sichern macht aus der Zahl keinen Preis von Hand, auch wenn sie ausdrücklich mitkommt.
+        var e = Eingabe(a);
+        Liste(Liste(e, "positionen")[0], "mengen")[0]["preis"] = 66.77m;
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Equal(2, Euro(a).Count);
+
+        // Eigener Preis für jede Zeile: Der Hinweis geht, eine zweite Person entscheidet.
+        e = Eingabe(a);
+        foreach (var p in Liste(e, "positionen"))
+        {
+            p["preisgrund"] = "Zum Tageskurs";
+            foreach (var z in Liste(p, "mengen"))
+            {
+                z["preis"] = 500m;
+            }
+        }
+        a = await Put(vertrieb, Pfad(a), e);
+        Assert.Empty(Euro(a));
+        Assert.All(Liste(a, "positionen").SelectMany(p => Liste(p, "mengen")), z => Assert.Null(z["ausgangspreis"]));
+        Assert.True(a["freigabe"]!["sperrt"]!.GetValue<bool>());
+
+        a = await Alt();
+        a = await Post(vertrieb, Pfad(a) + "/preise", new { version = I(a, "version") });
+        Assert.All(Liste(a, "positionen").SelectMany(p => Liste(p, "mengen")), z => Assert.Null(z["preis"]));
+        Assert.DoesNotContain(Euro(a), t => t.Contains("nicht umgerechnete", StringComparison.Ordinal));
+
+        // Schon ausgegeben: Es bleibt, wie der Kunde es hat; erst die neue Version ist beanstandet.
+        a = await Alt();
+        await db.AusfuehrenAsync($"update {{p}}angebot.angebot set status = 'Versendet', versendet_am = now(), versendet_von = 'demo.vertrieb' where id = '{T(a, "id")}'");
+        a = await Get(vertrieb, Pfad(a));
+        Assert.Equal((66.77m, 0), (D(Zeile(a), "preis"), Euro(a).Count));
+        var neu = await Post(vertrieb, Pfad(a) + "/version", new { version = I(a, "version") }, HttpStatusCode.Created);
+        Assert.Equal(2, Euro(neu).Count);
+        await Ausgeben(vertrieb, neu, HttpStatusCode.BadRequest);
+        Assert.Equal(66.77m, D(Zeile(await Get(vertrieb, Pfad(a))), "preis"));
+    }
+
+    /// <summary>Der Satz „bieten wir nicht an“ folgt der Sprache des neuen Kunden; Werkstoff, Oberfläche und Gewicht gelten nur für ihre Zeichnung, auch wenn die Kopie keine Anfrage mehr hat.</summary>
+    [DatenbankFact]
+    public async Task Kopie_uebersetzt_die_Absage_und_behaelt_keine_Angaben_einer_alten_Zeichnung()
+    {
+        var (a, _, k) = await Fertig("KZ");
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var e = Eingabe(a);
+        e["positionen"]!.AsArray().Add(new JsonObject { ["art"] = "Text", ["bezeichnung"] = "Sonderteil", ["text"] = "Diese Position bieten wir nicht an." });
+        a = await Put(vertrieb, Pfad(a), e);
+        var neu = await Kopieren(vertrieb, a, await Kopievorschau(vertrieb, a, new { partner = "100007" }), partner: "100007");
+        Assert.Equal(("en", "We do not quote this item."), (T(neu, "sprache"), T(Liste(neu, "positionen")[^1], "text")));
+
+        neu = await Kopieren(vertrieb, a, await Kopievorschau(vertrieb, a));
+        var teil = Liste(neu, "positionen")[0];
+        Assert.Equal(("A", true), (T(teil, "index"), T(teil, "werkstoff")!.StartsWith("C45", StringComparison.Ordinal)));
+        await NeueFassung(kalkulator, k, 2m);
+        await db.AusfuehrenAsync($"update {{p}}kalkulation.kalkulation set zeichnungsindex = 'B' where nummer = {I(k, "nummer")} and versionsnummer = 2");
+        neu = await Post(vertrieb, $"{Pfad(neu)}/positionen/{T(teil, "id")}/neue-kalkulation", new { version = I(neu, "version") });
+        teil = Liste(neu, "positionen")[0];
+        Assert.Equal(("B", 2, null, null, null), (T(teil, "index"), I(teil, "kalkulationsversion"), T(teil, "werkstoff"), T(teil, "oberflaeche"), teil["gewichtKg"]));
+    }
+
     [DatenbankFact]
     public async Task Migration_Angebotskopie_laesst_den_Bestand_wie_er_ist()
     {

@@ -1,4 +1,5 @@
 import { demoKalkulation, expect, mitDatenbank, OHNE_DB, openKalkulationBearbeiten, openLaunchpad, test } from '../fixtures'
+import { stelleFristen } from '../leitung-ansichten'
 
 // Visuelle Regression des GUI-Rahmens in Hell und Dunkel: „Zuletzt bearbeitet“, offene Auswahlliste, Rückfrage mit Eingabe,
 // Module (SM01), dazu die Artikelliste und die offene Auswahlliste bei 1280 px. Demomandant vorher zurückgesetzt.
@@ -17,6 +18,8 @@ for (const theme of ['light', 'dark'] as const) {
   }
 
   test(`Startseite mit „Zuletzt bearbeitet“ ${theme}`, async ({ page }) => {
+    // Was „diese Woche“ fällig ist, hängt vom Wochentag ab.
+    await stelleFristen(page)
     await openLaunchpad(page, theme)
     for (const nr of ['30000001', '50000001']) {
       await page.goto(`/#/artikel/${nr}`)

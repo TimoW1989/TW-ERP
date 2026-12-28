@@ -42,11 +42,12 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
         var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
         if (listen.Count + alle.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
         {
-            foreach (var m in alle)
+            // Ein neuer Satz bekommt seinen Mandanten erst beim Sichern; es ist immer der des Kontexts.
+            foreach (var m in alle.Select(m => m.Length > 0 ? m : MandantNummer).Distinct())
             {
                 aufgaben.Anstossen(m, Preisblattaufgaben.Definition.Kennung, null);
             }
-            foreach (var m in listen.GroupBy(l => l.MandantNummer))
+            foreach (var m in listen.GroupBy(l => l.MandantNummer.Length > 0 ? l.MandantNummer : MandantNummer))
             {
                 aufgaben.Anstossen(m.Key, Preisblattaufgaben.Definition.Kennung, [.. m.Select(l => l.Nummer).Distinct()]);
             }

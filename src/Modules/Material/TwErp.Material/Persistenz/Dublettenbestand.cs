@@ -81,9 +81,24 @@ internal static class Dublettenbestand
     /// <summary>Rechnet die Paare geänderter Artikel neu, höchstens <paramref name="hoechstens"/> Artikel; liefert, wie viele noch offen sind.</summary>
     public static async Task<int> NachziehenAsync(MaterialDbContext db, int hoechstens, CancellationToken ct)
     {
+        var versuche = 0;
         for (var erledigt = 0; erledigt < hoechstens;)
         {
-            var anzahl = await BlockAsync(db, Math.Min(Block, hoechstens - erledigt), ct);
+            int anzahl;
+            try
+            {
+                anzahl = await BlockAsync(db, Math.Min(Block, hoechstens - erledigt), ct);
+            }
+            catch (DbUpdateException e) when (e.InnerException is PostgresException { SqlState: PostgresErrorCodes.ForeignKeyViolation })
+            {
+                // Ein Artikel eines Paares wurde gerade gelöscht: denselben Block ohne ihn. Bleibt es dabei, rechnet der nächste Aufruf weiter.
+                db.ChangeTracker.Clear();
+                if (++versuche == 3)
+                {
+                    break;
+                }
+                continue;
+            }
             if (anzahl == 0)
             {
                 break;
