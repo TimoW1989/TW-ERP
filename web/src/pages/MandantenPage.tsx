@@ -20,6 +20,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
   const [meldung, setMeldung] = useState<{ ok: boolean; text: string } | null>(null)
   const [bearbeitet, setBearbeitet] = useState<{ nummer: string; name: string } | null>(null)
 
+  const nurAnsehen = ich.benutzer.demo
   useUngesichert(neu.nummer.trim() !== '' || neu.name.trim() !== '' || (bearbeitet !== null && bearbeitet.name !== liste?.find((m) => m.nummer === bearbeitet.nummer)?.name))
 
   const laden = useCallback((signal?: AbortSignal) => {
@@ -78,6 +79,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
       <div className="tw-objbody">
         <div className="tw-col-main">
           {meldung ? <MessageStrip tone={meldung.ok ? 'positive' : 'negative'} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+          {nurAnsehen ? <MessageStrip tone="warning" title="Nur ansehen.">Demobenutzer haben bekannte Passwörter und ändern deshalb keine Mandanten. Dafür mit einem eigenen Systemverwalter anmelden.</MessageStrip> : null}
           <Card title="Mandanten" id="card-mandanten">
             <table className="tw-table" aria-labelledby="card-mandanten">
               <thead>
@@ -113,7 +115,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
                             <button type="button" className="tw-btn" onClick={() => void aendern(m, { name: bearbeitet.name.trim() })}>Übernehmen</button>
                             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setBearbeitet(null)}>Abbrechen</button>
                           </>
-                        ) : (
+                        ) : nurAnsehen ? null : (
                           <>
                             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setBearbeitet({ nummer: m.nummer, name: m.name })}>Umbenennen</button>
                             {aktiv ? null : (
@@ -134,7 +136,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
           </Card>
           {ich.mandant.istDemo && darf(ich, 'system.demo.zuruecksetzen') ? <Demozusatz key={ich.mandant.nummer} /> : null}
         </div>
-        <div className="tw-col-side">
+        {nurAnsehen ? null : <div className="tw-col-side">
           <Card title="Mandant anlegen" id="card-mandant-neu">
             <form className="tw-form" aria-label="Mandant anlegen" onSubmit={(e) => void anlegen(e)}>
               <Field id="md-nummer" label="Nummer" required hint="1 bis 10 Ziffern oder Buchstaben, z. B. 200" error={felder.nummer || null}>
@@ -150,7 +152,7 @@ export function MandantenPage({ ich, onGeaendert }: { ich: Ich; onGeaendert: (ic
               </div>
             </form>
           </Card>
-        </div>
+        </div>}
       </div>
     </div>
   )

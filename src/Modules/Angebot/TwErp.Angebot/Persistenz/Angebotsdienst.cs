@@ -91,7 +91,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     }
 
     /// <summary>Wechselt die Sprache des Entwurfs. Was wörtlich aus dem Kundenstamm kam, wechselt mit; eigene Texte bleiben.</summary>
-    private async Task SpracheAsync(AngebotEintrag a, string sprache, CancellationToken ct)
+    internal async Task SpracheAsync(AngebotEintrag a, string sprache, CancellationToken ct)
     {
         if (a.Sprache == sprache)
         {
@@ -177,9 +177,43 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             return false;
         }
-        var position = Anfuegen(a, Teil(p, Angebotspositionsart.Kalkulation));
-        (position.Kalkulation, position.Kalkulationsversion, position.LieferzeitAt) = (k.Nummer, k.Version, p.LieferzeitAt ?? k.LieferzeitAt);
-        var zeilen = p.Mengen.Take(Angebotsregeln.MengenzeilenMax).Select(menge => (JeEinheit: JeEinheit(k, menge), Menge: (decimal)menge)).ToList();
+        Kalkuliert(a, Teil(p, Angebotspositionsart.Kalkulation), k, p.Mengen, p.LieferzeitAt);
+        return true;
+    }
+
+    /// <summary>Freigegebene Kalkulation ohne Anfrage als Position: alle kalkulierten Mengen, Einmalkosten daneben.</summary>
+    public static void PositionAusKalkulation(AngebotEintrag a, KalkulationInfo k) => Kalkuliert(a, new()
+    {
+        Art = Angebotspositionsart.Kalkulation,
+        Artikel = Angebotsregeln.Leer(k.Artikel),
+        ArtikelIndex = Angebotsregeln.Leer(k.Index),
+        Zeichnungsnummer = Angebotsregeln.Leer(k.Zeichnungsnummer),
+        Bezeichnung = Kurz(k.Bezeichnung, Angebotsregeln.BezeichnungMaxLaenge)!,
+    }, k, [.. k.Staffel.Select(s => s.Menge).Order()], null);
+
+    /// <summary>Freigegebene Kalkulation zum Übernehmen, sonst der Grund und wie es weitergeht.</summary>
+    public async Task<(KalkulationInfo? Kalkulation, string? Grund)> FreigegebeneAsync(int nummer, CancellationToken ct)
+    {
+        if (await KalkulationAsync(nummer, null, ct) is { } k)
+        {
+            return (k, null);
+        }
+        return (null, await KalkulationsstandAsync(nummer, ct) switch
+        {
+            null => $"Die Kalkulation {nummer} gibt es nicht.",
+            { Verworfen: true } => $"Kalkulation {nummer} ist verworfen. In KA02 eine neue Version anlegen und freigeben, danach hier übernehmen.",
+            { OhneArtikel: true } => $"Kalkulation {nummer} ist noch nicht freigegeben und hat keinen Artikel. In KA02 einen Artikel oder Vorartikel eintragen und freigeben, danach hier übernehmen.",
+            _ => $"Kalkulation {nummer} ist noch nicht freigegeben. In KA02 freigeben, danach hier übernehmen.",
+        });
+    }
+
+    public async Task<Kalkulationsstand?> KalkulationsstandAsync(int nummer, CancellationToken ct) => dienste.GetService<IKalkulationAuskunft>() is { } auskunft ? await auskunft.StandAsync(nummer, ct) : null;
+
+    private static void Kalkuliert(AngebotEintrag a, PositionEintrag neu, KalkulationInfo k, IReadOnlyList<int> mengen, int? lieferzeit)
+    {
+        var position = Anfuegen(a, neu);
+        (position.Kalkulation, position.Kalkulationsversion, position.LieferzeitAt) = (k.Nummer, k.Version, lieferzeit ?? k.LieferzeitAt);
+        var zeilen = mengen.Take(Angebotsregeln.MengenzeilenMax).Select(menge => (JeEinheit: JeEinheit(k, menge), Menge: (decimal)menge)).ToList();
         var preiseinheit = Preisrechnung.Preiseinheit(zeilen);
         foreach (var (je, menge) in zeilen)
         {
@@ -189,7 +223,6 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             Einmalkosten(a, position, k, e);
         }
-        return true;
     }
 
     private static PositionEintrag Teil(Mappenposition p, Angebotspositionsart art) => new()
@@ -223,7 +256,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         Anfuegen(a, position, 1m, "STK", 1, e.Angebotswert);
     }
 
-    private static PositionEintrag Anfuegen(AngebotEintrag a, PositionEintrag p)
+    internal static PositionEintrag Anfuegen(AngebotEintrag a, PositionEintrag p)
     {
         (p.Id, p.AngebotId, p.Nummer) = (Guid.CreateVersion7(), a.Id, Angebotsregeln.NaechsteNummer(a.Positionen.Select(x => x.Nummer)));
         a.Positionen.Add(p);
@@ -257,6 +290,11 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             if (p.Art == Angebotspositionsart.Kalkulation && mappe?.Positionen.FirstOrDefault(m => m.Position == p.Anfrageposition) is { } gefragt)
             {
                 NeueMengen(a, p, gefragt.Mengen, bisher, k);
+            }
+            else if (p is { Art: Angebotspositionsart.Kalkulation, Anfrageposition: null } && bisher is not null && a.Zeilen(p).Select(z => z.Menge).Order().SequenceEqual(bisher.Staffel.Select(s => (decimal)s.Menge).Order()))
+            {
+                // Ohne Anfrage ist die Staffel der Kalkulation die gefragte; wer andere Mengen anbietet, behält sie.
+                NeueMengen(a, p, [.. k.Staffel.Select(s => s.Menge).Order()], bisher, k);
             }
             foreach (var z in a.Zeilen(p))
             {
@@ -489,7 +527,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             {
                 if (e.Art is not (Angebotspositionsart.Frei or Angebotspositionsart.Text or Angebotspositionsart.Zuschnitt or Angebotspositionsart.Artikel))
                 {
-                    fehler[$"{feld}.art"] = "Neue Positionen sind Zuschnitt, Artikel, frei oder Text; kalkulierte kommen aus der Anfrage.";
+                    fehler[$"{feld}.art"] = "Neue Positionen sind Zuschnitt, Artikel, frei oder Text; kalkulierte kommen aus der Anfrage oder über „Aus Kalkulation“.";
                     continue;
                 }
                 p = new PositionEintrag { Id = Guid.CreateVersion7(), AngebotId = a.Id, Art = e.Art.Value };
@@ -762,6 +800,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             }
             if (neu || z.Menge != menge)
             {
+                (z.Altpreis, z.Altpreiseinheit) = (null, null);
                 z.Grundpreis = kalkulation is null ? null : JeEinheit(kalkulation, menge);
             }
             (z.Positionsnummer, z.Menge, z.Einheit) = (p.Nummer, menge, einheit);
@@ -796,6 +835,10 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             if (neu || andereWare || z.Grundpreis is null || z.Menge != e.Menge || z.Einheit != einheit || (preiseinheit is { } je && je != z.Preiseinheit))
             {
                 fragen.Add(z);
+            }
+            if (andereWare || z.Menge != e.Menge || z.Einheit != einheit)
+            {
+                (z.Altpreis, z.Altpreiseinheit) = (null, null);
             }
             (z.Positionsnummer, z.Menge, z.Einheit) = (p.Nummer, e.Menge!.Value, einheit);
             gueltig.Add((z, e, zf));
@@ -906,7 +949,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             var zeilen = a.Zeilen(p);
             var neuer = laufend ? await NeuerAsync(p, zeilen, ct) : null;
             positionen.Add(new(p.Id, p.Nummer, p.Art, p.Anfrageposition, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bezeichnung, p.Text, p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, p.Preisgrund,
-                [.. zeilen.Select(z => Zeile(z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id), gruende?.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
+                [.. zeilen.Select(z => Zeile(a, z, p, einheiten, darfPreise, regeln?.Vorteile.GetValueOrDefault(z.Id), gruende?.GetValueOrDefault(z.Id)))], neuer, entwurf ? await PositionshinweiseAsync(a, p, artikel, ct) : [], p.Werkstoff, p.Oberflaeche, p.GewichtKg,
                 p.BezeichnungEn, p.Beistellung, p.Eigentum, p.BezugId, stand[p.Id].Angaben.Zeilen, stand[p.Id].Abweichungen,
                 p.Zaehlweise, a.Zaehlt(p).Weise == Zaehlweise.Normal, Nachkalkulation(p, neuer, mappe), p.Sorte, p.Farbe, p.Rezyklat, p.LaengeMm, p.BreiteMm, p.StaerkeMm, p.AusgangsdickeMm, p.DickentoleranzMm, p.MasstoleranzMm, p.Kante,
                 p.DickentoleranzMinusMm, entwurf ? await preise.DickenwahlAsync(a, p, stand[p.Id].Fehlend.Any(f => f.Kennung == Angebotsangaben.Ausgangsdicke), darfPreise, ct) : null, Antwort(p, zeilen), stand[p.Id].Dickenvorgabe,
@@ -929,8 +972,18 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             a.Anfragedatum, a.BetreuerTelefon, a.BetreuerEMail, a.Netto - a.Zuschlagsliste.Sum(z => z.Betrag ?? 0m),
             [.. zuschlaege.Select(z => new Zuschlagausgabe(z.Ort, z.Text, z.Betrag, z.Position))], a.Zuschlagsliste.Any(z => z is { Mindermenge: true, Betrag: not null }) && !mindestwert,
             Angebotsregeln.Offen(a.Status) && Angebotsregeln.Abgelaufen(a.GueltigBis, Heute()), a.Status == Angebotsstatus.Versendet ? a.NachfassenAm : null,
-            [.. await db.Nachfassungen.AsNoTracking().Where(n => n.AngebotId == a.Id).OrderByDescending(n => n.Zeit).Select(n => new NachfassungAusgabe(n.Zeit, n.Von, n.Text)).ToListAsync(ct)], await AbschlussAsync(a, positionen, ct), a.OffenerWert());
+            [.. await db.Nachfassungen.AsNoTracking().Where(n => n.AngebotId == a.Id).OrderByDescending(n => n.Zeit).Select(n => new NachfassungAusgabe(n.Zeit, n.Von, n.Text)).ToListAsync(ct)], await AbschlussAsync(a, positionen, ct), a.OffenerWert(),
+            a.Herkunft is { } herkunft ? new(herkunft, a.Herkunftsversion ?? 1, a.Kopierart ?? Kopierart.Alles, null, null) : null, vorschau ? [] : await KopienAsync(a.Nummer, ct), Kopierregeln.HatOffene(Kopierposten(a)));
     }
+
+    internal static List<Kopierposten> Kopierposten(AngebotEintrag a) =>
+        [.. a.Geordnet.Select(p => new Kopierposten(p.Id, p.Nummer, p.Art == Angebotspositionsart.Einmalkosten, p.Zaehlweise, p.BezugId, p.Antwort, p.BestellteMenge, [.. a.Zeilen(p).Select(z => z.Menge)]))];
+
+    /// <summary>Angebote, die aus einer Version dieser Nummer entstanden sind, je Nummer die neueste Version.</summary>
+    public async Task<IReadOnlyList<Angebotsverweis>> KopienAsync(string nummer, CancellationToken ct) =>
+        [.. (await db.Angebote.AsNoTracking().Where(x => x.Herkunft == nummer).Select(x => new { x.Nummer, x.Versionsnummer, x.Kopierart, x.Status, x.Kunde }).ToListAsync(ct))
+            .GroupBy(x => x.Nummer).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => g.OrderBy(x => x.Status == Angebotsstatus.Verworfen).ThenByDescending(x => x.Versionsnummer).First())
+            .Select(x => new Angebotsverweis(x.Nummer, x.Versionsnummer, x.Kopierart ?? Kopierart.Alles, x.Status, x.Kunde))];
 
     private static Positionsabschluss? Antwort(PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen)
     {
@@ -979,7 +1032,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
 
     public bool Belegfaehig => dienste.GetService<IBelegdruck>() is not null && dienste.GetService<Dms.Contracts.IDokumentablage>() is not null;
 
-    private static MengenzeileAusgabe Zeile(MengenzeileEintrag z, PositionEintrag p, Dictionary<string, string> einheiten, bool darfPreise, Mengenvorteil? vorteil, string? grund)
+    private static MengenzeileAusgabe Zeile(AngebotEintrag a, MengenzeileEintrag z, PositionEintrag p, Dictionary<string, string> einheiten, bool darfPreise, Mengenvorteil? vorteil, string? grund)
     {
         var einheit = einheiten.GetValueOrDefault(z.Einheit, z.Einheit);
         var liste = Preisstand.Aus(z.Preisstand);
@@ -988,7 +1041,8 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             abweichung is null or 0 ? null : Math.Round(abweichung.Value, 2, MidpointRounding.AwayFromZero),
             z.Preis is not null ? null : grund ?? liste?.KeinPreis ?? (p.Kalkulation is null ? "Der Preis fehlt." : $"{Angebotstext.Zahl(z.Menge)} {einheit} sind nicht kalkuliert."),
             darfPreise ? liste?.Herkunft : null,
-            vorteil is null ? null : new(vorteil.Menge, $"{Angebotstext.Zahl(vorteil.Menge)} statt {Angebotstext.Zahl(z.Menge)} {einheit} kosten insgesamt {Angebotstext.Betrag(vorteil.Ersparnis)} {vorteil.Waehrung} weniger."));
+            vorteil is null ? null : new(vorteil.Menge, $"{Angebotstext.Zahl(vorteil.Menge)} statt {Angebotstext.Zahl(z.Menge)} {einheit} kosten insgesamt {Angebotstext.Betrag(vorteil.Ersparnis)} {vorteil.Waehrung} weniger."),
+            z.Altpreis is not { } alt ? null : new(alt, z.Altpreiseinheit ?? 1, a.Altwaehrung ?? a.Waehrung, (a.Altwaehrung ?? a.Waehrung) == a.Waehrung ? Kopierregeln.Aenderung(alt, z.Altpreiseinheit ?? 1, z.Preis, z.Preiseinheit) : null));
     }
 
     public async Task<NeuereKalkulation?> NeuerAsync(PositionEintrag p, IReadOnlyList<MengenzeileEintrag> zeilen, CancellationToken ct)
@@ -1007,6 +1061,9 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
     internal static string? NeuererIndex(PositionEintrag p, ArtikelInfo stamm) =>
         p.ArtikelIndex is { } index ? stamm.Indizes?.TakeWhile(i => !string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase)).FirstOrDefault(i => i.Status != "Gesperrt")?.Index : null;
 
+    internal static bool IndexGesperrt(PositionEintrag p, ArtikelInfo stamm) =>
+        p.ArtikelIndex is { } index && stamm.Indizes?.FirstOrDefault(i => string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase))?.Status == "Gesperrt";
+
     private async Task<IReadOnlyList<string>> PositionshinweiseAsync(AngebotEintrag a, PositionEintrag p, Dictionary<string, ArtikelInfo> artikel, CancellationToken ct)
     {
         List<string> hinweise = [];
@@ -1015,6 +1072,10 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             if (stamm.Gesperrt)
             {
                 hinweise.Add($"Artikel {nr} ist gesperrt.");
+            }
+            if (IndexGesperrt(p, stamm))
+            {
+                hinweise.Add($"Index {p.ArtikelIndex} von Artikel {nr} ist gesperrt.");
             }
             if (NeuererIndex(p, stamm) is { } neuer)
             {
@@ -1100,7 +1161,8 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             l.Add(new(Hinweisart.Warnung, $"Steht vermutlich deutsch im englischen Beleg: {string.Join(", ", deutsch)}. An der Position englisch eintragen."));
         }
-        if (mappe is not null)
+        // Der Rest eines Angebots lässt Bestelltes mit Absicht weg.
+        if (mappe is not null && a.Kopierart != Kopierart.Offene)
         {
             var enthalten = a.Positionen.Select(p => p.Anfrageposition).OfType<int>().ToHashSet();
             foreach (var p in mappe.Positionen.Where(p => !enthalten.Contains(p.Position)))

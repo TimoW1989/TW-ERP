@@ -27,9 +27,12 @@ internal static class AngebotEndpunkte
 {
     public const string Was = AngebotEintrag.Art;
 
+    private const int ZieleMax = 10;
+
     public static void MapAngebote(this RouteGroupBuilder api)
     {
         api.MapGet("/stamm", async (Angebotsdienst dienst, CancellationToken ct) => Results.Ok(new { Einheiten = await dienst.AuswahlAsync(ct), Preisrechnung.Preiseinheiten })).Berechtigung(AngebotBerechtigungen.Sehen);
+        api.MapGet("/kalkulationen/{nummer:int}/ziele", Kalkulationsziele).Berechtigung(AngebotBerechtigungen.Sehen);
         var g = api.MapGroup("/angebote");
         g.MapGet("", Suchen).Seitenweise<AngebotZeile>(Sortierung).Berechtigung(AngebotBerechtigungen.Sehen);
         g.MapPost("", Anlegen).Berechtigung(AngebotBerechtigungen.Anlegen).PrueftSelbst(AngebotBerechtigungen.PreisAendern).ZweiVerbindungen();
@@ -40,6 +43,7 @@ internal static class AngebotEndpunkte
         g.MapPost("/{id:guid}/preise", PreiseNeu).Berechtigung(AngebotBerechtigungen.Aendern);
         g.MapPost("/{id:guid}/kundendaten", Kundendaten).Berechtigung(AngebotBerechtigungen.Aendern);
         g.MapPost("/{id:guid}/anfrageposition", Anfrageposition).Berechtigung(AngebotBerechtigungen.Aendern);
+        g.MapPost("/{id:guid}/kalkulation", AusKalkulation).Berechtigung(AngebotBerechtigungen.Aendern);
         g.MapPost("/{id:guid}/positionen/{position:guid}/neue-kalkulation", NeueKalkulation).Berechtigung(AngebotBerechtigungen.Aendern);
         g.MapPost("/{id:guid}/version", NeueVersion).Berechtigung(AngebotBerechtigungen.Aendern);
         g.MapPost("/{id:guid}/verwerfen", Verwerfen).Berechtigung(AngebotBerechtigungen.Aendern);
@@ -127,7 +131,20 @@ internal static class AngebotEndpunkte
     /// <summary>Angebot ohne Anfrage, etwa am Telefon oder aus der Preisauskunft: Kunde und, wenn schon bekannt, die ersten Positionen.</summary>
     private static async Task<IResult> OhneAnfrage(AnlegenEingabe e, AngebotDbContext db, INummernkreise nummern, IAktuellerBenutzer benutzer, Angebotsdienst dienst, IServiceProvider dienste, CancellationToken ct)
     {
+        KalkulationInfo? kalkulation = null;
+        if (e.Kalkulation is { } gesucht)
+        {
+            (kalkulation, var hindernis) = await KalkulationAsync(gesucht, dienst, dienste, ct);
+            if (hindernis is not null)
+            {
+                return hindernis;
+            }
+        }
         var (partner, name) = (Angebotsregeln.Leer(e.Partner), Angebotsregeln.Leer(e.Kunde));
+        if (partner is null && name is null)
+        {
+            (partner, name) = (kalkulation?.Partner, Angebotsregeln.Leer(kalkulation?.Kunde));
+        }
         Vorhabenbefund? befund = null;
         if (partner is null && name is null)
         {
@@ -156,7 +173,16 @@ internal static class AngebotEndpunkte
         {
             return fehler;
         }
+        if (kalkulation is not null)
+        {
+            Angebotsdienst.PositionAusKalkulation(a, kalkulation);
+            await dienst.RechnenAsync(a, ct);
+        }
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        if (kalkulation is not null && await SchonAngebotenAsync(db, a, kalkulation.Nummer, e.Trotzdem, dienst, ct) is { } schon)
+        {
+            return schon;
+        }
         a.Nummer = (await nummern.NaechsteAsync(Angebotsregeln.Nummernkreis, ct)).Text;
         db.Angebote.Add(a);
         Sperrvermerk(db, a, befund, "Angelegt");
@@ -168,7 +194,66 @@ internal static class AngebotEndpunkte
         return Results.Created($"/api/angebot/angebote/{a.Id}", await dienst.AusgabeAsync(a, ct));
     }
 
-    private static AngebotEintrag Entwurf(EinstellungEintrag einstellung, Angebotsdienst dienst)
+    /// <summary>Das Modul Kalkulation fehlt oder das Recht, Kalkulationen zu sehen; null = beides da.</summary>
+    private static async Task<IResult?> OhneKalkulationAsync(IServiceProvider dienste, CancellationToken ct) =>
+        dienste.GetService<IKalkulationAuskunft>() is null ? Antworten.InVerwendung(Was, "Das Modul Kalkulation ist nicht installiert.", "kann keine Kalkulation übernehmen")
+        : await dienste.GetRequiredService<IBerechtigungen>().HatAsync(KalkulationRechte.KalkulationSehen, ct) ? null
+        : Endpunktschutz.KeineBerechtigung(dienste, KalkulationRechte.KalkulationSehen, "Zum Übernehmen brauchen Sie das Recht, Kalkulationen zu sehen.");
+
+    /// <summary>Freigegebene Kalkulation zum Übernehmen oder die Antwort, warum es nicht geht.</summary>
+    private static async Task<(KalkulationInfo? Kalkulation, IResult? Hindernis)> KalkulationAsync(int nummer, Angebotsdienst dienst, IServiceProvider dienste, CancellationToken ct)
+    {
+        if (await OhneKalkulationAsync(dienste, ct) is { } ohne)
+        {
+            return (null, ohne);
+        }
+        var (k, grund) = await dienst.FreigegebeneAsync(nummer, ct);
+        return (k, grund is null ? null : Antworten.Ungueltig(Was, "kalkulation", grund));
+    }
+
+    /// <summary>Für „In Angebot übernehmen“ an der Kalkulation: ihr Kunde und seine Entwürfe.</summary>
+    private static async Task<IResult> Kalkulationsziele(int nummer, string? partner, AngebotDbContext db, Angebotsdienst dienst, IServiceProvider dienste, CancellationToken ct)
+    {
+        if (await OhneKalkulationAsync(dienste, ct) is { } hindernis)
+        {
+            return hindernis;
+        }
+        var (k, grund) = await dienst.FreigegebeneAsync(nummer, ct);
+        if (k is null)
+        {
+            return Results.Ok(new Kalkulationsziel(grund, null, null, []));
+        }
+        var kunde = Angebotsregeln.Leer(partner) ?? k.Partner;
+        IReadOnlyList<Entwurfsziel> entwuerfe = kunde is null ? [] : await db.Angebote.AsNoTracking()
+            .Where(a => a.Partner == kunde && a.Status == Angebotsstatus.Entwurf && !a.Positionen.Any(p => p.Kalkulation == nummer)).OrderByDescending(a => a.GeaendertAm).Take(ZieleMax)
+            .Select(a => new Entwurfsziel(a.Id, a.Nummer, a.Versionsnummer, a.Version, a.Positionen.Count, a.Kundenreferenz)).ToListAsync(ct);
+        return Results.Ok(new Kalkulationsziel(null, kunde, k.Kunde, entwuerfe));
+    }
+
+    /// <summary>Rückfrage, bevor dieselbe Kalkulation demselben Kunden ein zweites Mal oder an ihrer Anfrage vorbei angeboten wird. Der zweite von zwei Klicks wartet hier und sieht das erste Angebot.</summary>
+    private static async Task<IResult?> SchonAngebotenAsync(AngebotDbContext db, AngebotEintrag a, int kalkulation, bool trotzdem, Angebotsdienst dienst, CancellationToken ct)
+    {
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({string.Join('|', db.Schema, db.MandantFuerFilter, "kalkulation", kalkulation)}, 0))", ct);
+        if (trotzdem)
+        {
+            return null;
+        }
+        List<string> warnungen = [];
+        var (partner, kunde) = (a.Partner, a.Kunde);
+        if (await db.Angebote.AsNoTracking().Where(x => (partner == null ? x.Partner == null && x.Kunde == kunde : x.Partner == partner) && x.Positionen.Any(p => p.Kalkulation == kalkulation)
+                && (x.Status == Angebotsstatus.Entwurf || x.Status == Angebotsstatus.Freigegeben || x.Status == Angebotsstatus.Versendet))
+                .OrderByDescending(x => x.ErstelltAm).Select(x => new { x.Nummer, x.Versionsnummer, x.Status }).FirstOrDefaultAsync(ct) is { } da)
+        {
+            warnungen.Add($"Kalkulation {kalkulation} steht für „{kunde}“ schon in Angebot {Angebotsregeln.Kennung(da.Nummer, da.Versionsnummer)} ({Angebotsregeln.Text(da.Status)}).");
+        }
+        if ((await dienst.KalkulationsstandAsync(kalkulation, ct))?.OffeneAnfragen is [var anfrage, ..])
+        {
+            warnungen.Add($"Sie gehört zur offenen Anfrage {anfrage}. Dort nimmt „Angebot anlegen“ alle Positionen und die Anfragenummer des Kunden mit.");
+        }
+        return warnungen.Count == 0 ? null : Results.Problem(title: "Trotzdem anlegen?", detail: string.Join(' ', warnungen), statusCode: StatusCodes.Status409Conflict, extensions: new Dictionary<string, object?> { ["warnungen"] = warnungen });
+    }
+
+    internal static AngebotEintrag Entwurf(EinstellungEintrag einstellung, Angebotsdienst dienst)
     {
         var (jetzt, heute) = (DateTimeOffset.UtcNow, Angebotsdienst.Heute());
         return new()
@@ -251,7 +336,7 @@ internal static class AngebotEndpunkte
     }
 
     /// <summary>Wer trotz Sperre anbietet, hat die Warnung gesehen; das steht im Protokoll.</summary>
-    private static void Sperrvermerk(AngebotDbContext db, AngebotEintrag a, Vorhabenbefund? befund, string anlass)
+    internal static void Sperrvermerk(AngebotDbContext db, AngebotEintrag a, Vorhabenbefund? befund, string anlass)
     {
         if (befund is { Zulaessigkeit: Zulaessigkeit.Warnung, Meldung: { } meldung })
         {
@@ -353,6 +438,36 @@ internal static class AngebotEndpunkte
         return await FertigAsync(db, a, e.Version, dienst, ct);
     }
 
+    /// <summary>Freigegebene Kalkulation als neue Position; auch neben Positionen einer Anfrage.</summary>
+    private static async Task<IResult> AusKalkulation(Guid id, KalkulationEingabe e, AngebotDbContext db, Angebotsdienst dienst, IServiceProvider dienste, CancellationToken ct)
+    {
+        var a = await LadeAsync(db, id, ct);
+        if (Unveraenderlich(a, id, e.Version) is { } problem)
+        {
+            return problem;
+        }
+        if (e.Kalkulation is not { } nummer)
+        {
+            return Antworten.Ungueltig(Was, "kalkulation", "Bitte die Kalkulation wählen.");
+        }
+        var (k, hindernis) = await KalkulationAsync(nummer, dienst, dienste, ct);
+        if (hindernis is not null)
+        {
+            return hindernis;
+        }
+        if (a!.Geordnet.FirstOrDefault(p => p.Art == Angebotspositionsart.Kalkulation && p.Kalkulation == nummer) is { } da)
+        {
+            return Antworten.InVerwendung(Was, $"Kalkulation {nummer} steht schon in Position {da.Nummer}.", "enthält die Kalkulation schon");
+        }
+        if (a.Positionen.Count + 1 + k!.Einmalkosten.Count > Angebotsregeln.PositionenMax)
+        {
+            return Antworten.Ungueltig(Was, "kalkulation", $"Höchstens {Angebotsregeln.PositionenMax} Positionen.");
+        }
+        Angebotsdienst.PositionAusKalkulation(a, k);
+        await dienst.RechnenAsync(a, ct);
+        return await FertigAsync(db, a, e.Version, dienst, ct);
+    }
+
     private static async Task<IResult> NeueKalkulation(Guid id, Guid position, Versionseingabe e, AngebotDbContext db, Angebotsdienst dienst, CancellationToken ct)
     {
         var a = await LadeAsync(db, id, ct);
@@ -424,6 +539,9 @@ internal static class AngebotEndpunkte
             FusstextEigen = vorlage.FusstextEigen,
             Steuersatz = Angebotsdienst.Steuersatz(einstellung, vorlage.Steuerfall),
             Aenderungsgrund = Angebotsregeln.Leer(e.Grund),
+            Herkunft = vorlage.Herkunft,
+            Herkunftsversion = vorlage.Herkunftsversion,
+            Kopierart = vorlage.Kopierart,
             // Die Preise stammen von ihnen allen; eine Freigabe geht dagegen nicht mit.
             Bearbeiter = [.. vorlage.Bearbeiter.Append(dienst.Benutzername).Distinct()],
             ErstelltVon = dienst.Benutzername,

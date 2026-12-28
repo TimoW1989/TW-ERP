@@ -16,7 +16,7 @@ const KEINE: readonly string[] = []
  * erlaubt, ein Vorschlag gilt erst, wenn er gewählt ist. Ohne Recht auf Partner ist es ein gewöhnliches Eingabefeld. Mit `rolle`
  * dasselbe für Fremdbearbeiter und Lieferanten; `zelle` für Tabellen.
  */
-export function Kundenname({ id, value, onChange, maxLength, bekannt = KEINE, title, rolle = 'Kunde', zelle = false, ...aria }: {
+export function Kundenname({ id, value, onChange, maxLength, bekannt = KEINE, title, rolle = 'Kunde', zelle = false, onSperre, ...aria }: {
   id?: string
   value: string
   /** `partner`: Nummer zum Text, sobald er einem Vorschlag aus dem Stamm entspricht, sonst null. */
@@ -28,6 +28,8 @@ export function Kundenname({ id, value, onChange, maxLength, bekannt = KEINE, ti
   disabled?: boolean
   rolle?: Partnerrolle
   zelle?: boolean
+  /** Im Feld steht die Nummer eines gesperrten Partners: warum er nicht wählbar ist, sonst null. Muss stabil sein. */
+  onSperre?: (grund: string | null) => void
   'aria-label'?: string
   'data-spalte'?: string
   'aria-required'?: 'true'
@@ -41,15 +43,19 @@ export function Kundenname({ id, value, onChange, maxLength, bekannt = KEINE, ti
   /** Schnell getippt: Der Name steht schon da, wenn der Stamm antwortet. Dann kommt die Nummer nach, aber nur zu eigener Eingabe. */
   const getippt = useRef(false)
   const [antworten, setAntworten] = useState(0)
+  const gesperrte = useRef(new Map<string, string>())
+  const melde = useEffectEvent(() => onSperre?.(gesperrte.current.get(value.trim()) ?? null))
+  useEffect(() => { melde() }, [value, antworten])
   const reicheNach = useEffectEvent(() => { const n = getippt.current ? nummerZu(value) : null; if (n) { getippt.current = false; onChange({ target: { value } }, n) } })
   useEffect(() => { if (antworten > 0) reicheNach() }, [antworten])
   const [verlassen, setVerlassen] = useState<string | null>(null)
   useEffect(() => {
     if (verlassen === null || !stamm) return
     const ctrl = new AbortController()
-    getPartnerliste({ suche: verlassen, rolle, groesse: GENAU_HOECHSTENS }, ctrl.signal).then((l) => {
+    getPartnerliste({ suche: verlassen, rolle, gesperrte: true, groesse: GENAU_HOECHSTENS }, ctrl.signal).then((l) => {
       if (ctrl.signal.aborted) return
-      merke(nummern.current, l.zeilen)
+      merke(nummern.current, l.zeilen.filter((p) => !sperrText(p)))
+      merkeSperren(gesperrte.current, l.zeilen)
       setAntworten((x) => x + 1)
     }, () => undefined)
     return () => ctrl.abort()
@@ -60,6 +66,7 @@ export function Kundenname({ id, value, onChange, maxLength, bekannt = KEINE, ti
     const partner = stamm ? await getPartnerliste({ suche, rolle, gesperrte: true, groesse: HOECHSTENS }, signal).catch(() => null) : null
     const eintraege = new Map<string, Auswahleintrag>()
     merke(nummern.current, partner?.zeilen.filter((p) => !sperrText(p)) ?? [])
+    merkeSperren(gesperrte.current, partner?.zeilen ?? [])
     for (const p of partner?.zeilen ?? []) {
       const sperre = sperrText(p)
       if (sperre) {
@@ -83,6 +90,11 @@ export function Kundenname({ id, value, onChange, maxLength, bekannt = KEINE, ti
   return <span className="tw-auswahl" onBlurCapture={() => { if (getippt.current && value.trim()) setVerlassen(value.trim()) }}><Auswahlliste id={id} zelle={zelle} freitext nurVorschlag lade={lade} value={value} onChange={(e) => { const n = nummerZu(e.target.value); getippt.current = n === null; onChange(e, n) }}
     onUebernommen={(text) => { const n = nummerZu(text); if (n) onChange({ target: { value: text } }, n) }} maxLength={maxLength} spalten={SPALTEN[rolle]} keineTreffer="Nicht im Partnerstamm; der Name wird so gespeichert." {...aria} /></span>
 }
+
+function merkeSperren(gesperrte: Map<string, string>, partner: readonly Parameters<typeof sperrzeile>[0][]) {
+  for (const p of partner) { const grund = sperrzeile(p); if (grund) gesperrte.set(p.nummer, grund) }
+}
+const sperrzeile = (p: Parameters<typeof sperrText>[0] & { nummer: string; kurzname: string }) => { const sperre = sperrText(p); return sperre ? `${p.nummer} ${p.kurzname} ist ${sperre}.` : null }
 
 function merke(nummern: Map<string, Set<string>>, partner: readonly { kurzname: string; nummer: string }[]) {
   for (const p of partner) nummern.set(p.kurzname, (nummern.get(p.kurzname) ?? new Set()).add(p.nummer))

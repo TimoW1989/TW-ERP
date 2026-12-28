@@ -70,6 +70,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/druck/bankverbindungen/aenderungen"] = Protokoll,
 
         ["/api/angebot/stamm"] = Fest,
+        ["/api/angebot/kalkulationen/{nummer:int}/ziele"] = "höchstens 10 Entwürfe eines Kunden",
         ["/api/angebot/angebote/nummer/{nummer}"] = "ein Objekt mit höchstens 600 Positionen",
         ["/api/angebot/angebote/{id:guid}"] = "ein Objekt mit höchstens 600 Positionen",
         ["/api/angebot/angebote/{id:guid}/vorschau"] = "ein PDF",

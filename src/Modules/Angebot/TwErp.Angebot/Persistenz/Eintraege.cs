@@ -245,6 +245,26 @@ internal sealed class AngebotEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public DateTimeOffset? AbgeschlossenAm { get; set; }
 
+    // ---- Kopie ----
+
+    /// <summary>Nummer des Angebots, aus dem dieses kopiert ist; null = selbst angelegt.</summary>
+    [AuchBeimAnlegen]
+    public string? Herkunft { get; set; }
+
+    [NichtProtokolliert]
+    public int? Herkunftsversion { get; set; }
+
+    [NichtProtokolliert]
+    public Kopierart? Kopierart { get; set; }
+
+    /// <summary>Währung der alten Preise (<see cref="MengenzeileEintrag.Altpreis"/>).</summary>
+    [NichtProtokolliert]
+    public string? Altwaehrung { get; set; }
+
+    /// <summary>Kommt aus der Vorschau: Ein zweiter Klick findet damit das Angebot des ersten.</summary>
+    [NichtProtokolliert]
+    public Guid? Kopierschluessel { get; set; }
+
     [NichtProtokolliert]
     public string ErstelltVon { get; set; } = "";
 
@@ -485,6 +505,13 @@ internal sealed class MengenzeileEintrag
     public decimal? Preis { get; set; }
 
     public decimal? Wert { get; set; }
+
+    /// <summary>Preis im Angebot, aus dem diese Zeile kopiert ist, je <see cref="Altpreiseinheit"/>; nur zum Vergleich. Fällt weg, wenn sich Menge oder Ware ändert.</summary>
+    [NichtProtokolliert]
+    public decimal? Altpreis { get; set; }
+
+    [NichtProtokolliert]
+    public int? Altpreiseinheit { get; set; }
 
     /// <summary>Bestellt, obwohl die Menge kleiner ist als jede angebotene.</summary>
     public Teilmenge? LiesTeilmenge() => Persistenz.Preisstand.Aus(Preisstand)?.Teilmenge;

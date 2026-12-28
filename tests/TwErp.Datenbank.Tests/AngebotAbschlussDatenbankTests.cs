@@ -219,29 +219,37 @@ public sealed partial class AngebotDatenbankTests
         }
     }
 
-    /// <summary>demo.admin ist der einzige Freigeber im Demomandanten: Fragt er selbst, kann ihm niemand helfen, bis es einen zweiten gibt.</summary>
+    /// <summary>Ohne demo.system ist demo.admin der einzige Freigeber im Demomandanten: Fragt er selbst, kann ihm niemand helfen, bis es einen zweiten gibt.</summary>
     [DatenbankFact]
     public async Task Wer_die_Freigabe_anfordert_bekommt_nicht_selbst_die_Aufgabe()
     {
         var (a, _, _) = await Fertig("SF");
         using var demo = await Angemeldet("demo.admin", "Demo-Admin-900!");
         using var admin = db.Client();
-        a = await Anfordern(demo, await Preis(demo, a, 60m));
-        Assert.Contains("einem weiteren Benutzer das Recht", T(a["freigabe"], "hindernis"), StringComparison.Ordinal);
-        Assert.Empty(await Aufgaben(demo, a));
-
-        var rolle = Assert.Single((await Get(admin, "/api/system/rollen")).AsArray(), r => T(r, "name") == Systemrollen.Administrator);
-        var zweiter = await Post(admin, "/api/system/benutzer", new { anmeldename = "zweiter.freigeber", name = "Zweiter Freigeber", startpasswort = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)) + "a!", mandanten = new[] { new { nummer = "900", rollen = new[] { T(rolle, "id") } } } }, HttpStatusCode.Created);
+        await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = false where anmeldename = 'demo.system'");
         try
         {
+            a = await Anfordern(demo, await Preis(demo, a, 60m));
+            Assert.Contains("einem weiteren Benutzer das Recht", T(a["freigabe"], "hindernis"), StringComparison.Ordinal);
             Assert.Empty(await Aufgaben(demo, a));
-            var aufgabe = Assert.Single(Liste(await Get(admin, $"/api/vorgang/aufgaben?sicht=Alle&nummern={T(a, "nummer")}/{I(a, "versionsnummer")}"), "zeilen"));
-            Assert.Equal(("angebot.freigabe.offen", "Zweiter Freigeber"), (T(aufgabe, "typ"), T(aufgabe, "zustaendig")));
-            Assert.Contains("mitgearbeitet", T((await Get(demo, Pfad(a)))["freigabe"], "hindernis"), StringComparison.Ordinal);
+
+            var rolle = Assert.Single((await Get(admin, "/api/system/rollen")).AsArray(), r => T(r, "name") == Systemrollen.Administrator);
+            var zweiter = await Post(admin, "/api/system/benutzer", new { anmeldename = "zweiter.freigeber", name = "Zweiter Freigeber", startpasswort = Convert.ToHexString(RandomNumberGenerator.GetBytes(12)) + "a!", mandanten = new[] { new { nummer = "900", rollen = new[] { T(rolle, "id") } } } }, HttpStatusCode.Created);
+            try
+            {
+                Assert.Empty(await Aufgaben(demo, a));
+                var aufgabe = Assert.Single(Liste(await Get(admin, $"/api/vorgang/aufgaben?sicht=Alle&nummern={T(a, "nummer")}/{I(a, "versionsnummer")}"), "zeilen"));
+                Assert.Equal(("angebot.freigabe.offen", "Zweiter Freigeber"), (T(aufgabe, "typ"), T(aufgabe, "zustaendig")));
+                Assert.Contains("mitgearbeitet", T((await Get(demo, Pfad(a)))["freigabe"], "hindernis"), StringComparison.Ordinal);
+            }
+            finally
+            {
+                await Put(admin, $"/api/system/benutzer/{T(zweiter, "id")}", new { name = "Zweiter Freigeber", aktiv = false, mandanten = Array.Empty<object>(), version = I(zweiter, "version") });
+            }
         }
         finally
         {
-            await Put(admin, $"/api/system/benutzer/{T(zweiter, "id")}", new { name = "Zweiter Freigeber", aktiv = false, mandanten = Array.Empty<object>(), version = I(zweiter, "version") });
+            await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = true where anmeldename = 'demo.system'");
         }
     }
 

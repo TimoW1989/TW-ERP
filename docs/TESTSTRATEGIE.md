@@ -700,6 +700,11 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Mengenhinweis nie im PDF; ohne Preislistenrecht weder Herkunft noch neuer Listenpreis; Mindestauftragswert nur mit Konditionenrecht | `AngebotDatenbankTests` „Mengenhinweis…“, „Mindestauftragswert…“ |
 | Geholter Preis bleibt, bis ihn jemand neu holt; neue Mengen der Anfrage in neuer Version mit altem Nachlass | `AngebotDatenbankTests` „Preis_bleibt…“, „Neue_Mengen…“ |
 | Fristzahl der Leitungsübersicht = Treffer der gefilterten Liste | `AngebotDatenbankTests` „Fristen…“ |
+| Kopie und offene Positionen: Auswahl, alter und neuer Preis von Hand gerechnet, anderer Kunde, Preise von Hand nur auf Wunsch, Doppelklick, Bestand nach der Migration | `KopierregelnTests`, `AngebotDatenbankTests` (`AngebotKopieDatenbankTests.cs`), `Kopierdialog.test.tsx`, `e2e/angebot-kopie.spec.ts` |
+| Freie Kalkulation ins Angebot: Preise, Einmalkosten, neue Fassung und Staffel, Rückfrage, Doppelklick; keine Kosten in Suche und Angebot | `AngebotDatenbankTests` (`AngebotFreieKalkulationDatenbankTests.cs`), `Kalkulationswahl.test.tsx`, `e2e/angebot-kalkulation.spec.ts` |
+| Listenpreis ändert sich am Tag des Holens: Hinweis mit beiden Preisen | `AngebotDatenbankTests` „Eine_spaeter…“ |
+| Nummer eines gesperrten Kunden wird in KA21 kein freier Text | `AnfrageDatenbankTests` „Nummer_eines…“, `Kundenname.test.tsx`, `e2e/welle12-kleines.spec.ts` |
+| Demo-Systemverwalter sieht nur an und erreicht keinen anderen Mandanten; Ersteinrichtung bleibt offen | `PaketBDatenbankTests` „Demo_Systemverwalter…“, `e2e/welle12-kleines.spec.ts` |
 | Zuschnitt am Telefon mit gezählten Eingaben und Klicks; Zeichnungsteil, Zuschnitt und Alternative | `e2e/angebot-telefon.spec.ts` |
 | Verträge `IAnfragemappe`, `KalkulationInfo`, `KundeInfo` | `VertragTests`, `AngebotDatenbankTests` „Vertraege…“ |
 | Freigabegrenzen je einen Cent darunter, genau und darüber (10.000,00 €, 5 %, Preisgrenze, 500,00 €), von Hand gerechnet; Verschlechterung hebt die Freigabe auf, Verbesserung nicht | `FreigabeTests` |

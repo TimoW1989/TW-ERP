@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
+import { KalkulationAnbieten } from '../components/angebot/KalkulationAnbieten'
 import { CalcSchema } from '../components/CalcSchema'
 import { Card } from '../components/Card'
 import { DetailDialog } from '../components/DetailDialog'
@@ -882,6 +883,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, a
             {position && darfAendern && position.gesperrt === null ? <button type="button" className="tw-btn" disabled={sichert || laedt} onClick={() => void fertig()}>Fertig, nächste <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
             {gespeichert && status === 'InArbeit' && darfFreigeben && (!nurLesen || (position?.gesperrt ?? null) !== null) ? <button type="button" className="tw-btn" data-hauptaktion disabled={sichert || laedt} onClick={() => void gebeFrei()}>Freigeben</button> : null}
             {gespeichert && status !== 'InArbeit' && !inArbeit && darfAendern ? <button type="button" className={position?.vergleich?.offen ? 'tw-btn' : 'tw-btn tw-btn-emphasized'} disabled={sichert || laedt} onClick={() => void legeVersionAn()}>Neue Version</button> : null}
+            {gespeichert && !position && status === 'Freigegeben' ? <KalkulationAnbieten nummer={gespeichert.nummer} gesperrt={sichert || laedt} onOpen={onOpen} onFehler={(text) => setMeldung({ tone: 'negative', title: 'Kein Angebot erstellt.', text })} /> : null}
             {gespeichert && dokumente !== null ? (
               <button type="button" className="tw-btn" onClick={() => document.getElementById('card-dokumente')?.closest('section')?.scrollIntoView({ block: 'center' })}>{`Dokumente (${dokumente})`}</button>
             ) : null}

@@ -699,6 +699,8 @@ td.tw-ag-herkunft .tw-badge { padding-inline: var(--space-1); }
 .tw-mat-tabelle > * > tr > :first-child { padding-left: var(--space-4); }
 .tw-mat-nr { width: 140px; }
 .tw-mat-einheit { width: 104px; }
+/* Umgerechnete Preise haben sechs Nachkommastellen („12,600037“). */
+.tw-mat-preis { width: 96px; }
 .tw-nk-liste, .tw-nk-pruefen { margin: 0; padding-left: var(--space-4); }
 .tw-nk-pruefen { margin-top: var(--space-2); color: var(--warning); }
 .tw-wiederholteil-raster { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-top: var(--space-2); }
@@ -1294,6 +1296,14 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-aehnlich > li > div { min-width: 0; overflow-wrap: anywhere; }
 .tw-sammel-vorschau { max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .tw-frage-formular:has(.tw-sammel-vorschau) { width: 880px; }
+/* Angebot kopieren: Vorschau mit altem und neuem Preis; was nicht mitkommt, tritt zurück. */
+.tw-frage-formular:has(.tw-kopie) { width: 880px; }
+.tw-kopie { max-height: 44vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.tw-kopie td { vertical-align: top; height: auto; padding-block: var(--space-1); }
+.tw-kopie td:first-child { width: 48%; }
+.tw-kopie .tw-check { align-items: flex-start; }
+.tw-kopie-text { display: block; white-space: normal; }
+.tw-kopie-ohne td { color: var(--ink-muted); }
 
 /* ---------- Fremdleistungen (KA12), Arbeitsgangfolgen (KA14): Liste links, gewählter Satz rechts ---------- */
 .tw-fl { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-4); align-items: start; }
@@ -1532,10 +1542,13 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 @media (max-width: 1400px) {
   .tw-va-body { grid-template-columns: minmax(0, 1fr) 260px; }
   .tw-va-zeilen { min-width: 900px; }
+  .tw-va-zeilen thead :nth-child(1) { width: 32px; }
   .tw-va-zeilen thead :nth-child(3) { width: 64px; }
   .tw-va-zeilen thead :nth-child(5) { width: 64px; }
   .tw-va-zeilen thead :nth-child(6) { width: 68px; }
-  .tw-va-zeilen thead :nth-child(7) { width: 80px; }
+  .tw-va-zeilen thead :nth-child(7) { width: 92px; }
+  /* „100.000,00“ ganz zu lesen. */
+  .tw-va-zeilen td:nth-child(7) > .tw-input-cell { padding-left: var(--space-1); padding-right: var(--space-1); }
   .tw-va-zeilen thead :nth-child(8) { width: 68px; }
   /* „1.000“ ganz zu lesen, ohne der Bezeichnung Platz zu nehmen. */
   .tw-va-zeilen td:nth-child(8) > .tw-auswahl-zelle > .tw-auswahl-feld { padding-left: var(--space-1); padding-right: var(--space-4); }

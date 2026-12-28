@@ -436,7 +436,7 @@ public sealed class Benutzerverwaltung(
         {
             return new Akteur(id, true, new HashSet<string>());
         }
-        var sv = await db.Benutzer.AsNoTracking().Where(b => b.Id == id).Select(b => b.Systemverwalter).FirstOrDefaultAsync(ct);
+        var sv = await db.Benutzer.AsNoTracking().Where(b => b.Id == id).Select(b => b.Systemverwalter && !b.Demo).FirstOrDefaultAsync(ct);
         var verwaltet = await db.BenutzerRollen.AsNoTracking()
             .Where(r => r.BenutzerId == id && ((r.Rolle!.Mitgeliefert && r.Rolle.Name == Systemrollen.Administrator)
                 || r.Rolle.Berechtigungen.Any(b => b.Schluessel == Kernberechtigungen.BenutzerSehen)))
@@ -530,8 +530,8 @@ public sealed class Benutzerverwaltung(
         }
 
         var zaehlt = ziel.Aktiv && !(ziel.LockoutEnd > jetzt);
-        if (zaehlt && ziel.Systemverwalter && (loeschen || !aktivNeu || !svNeu)
-            && !await db.Benutzer.AnyAsync(b => b.Id != ziel.Id && b.Systemverwalter && b.Aktiv && !(b.LockoutEnd > jetzt), ct))
+        if (zaehlt && ziel is { Systemverwalter: true, Demo: false } && (loeschen || !aktivNeu || !svNeu)
+            && !await db.Benutzer.AnyAsync(b => b.Id != ziel.Id && b.Systemverwalter && !b.Demo && b.Aktiv && !(b.LockoutEnd > jetzt), ct))
         {
             return Schutz("Das ist der letzte aktive Systemverwalter; er kann weder gelöscht, deaktiviert noch herabgestuft werden.");
         }

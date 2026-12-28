@@ -3,9 +3,11 @@ import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '..
 import { MessageStrip } from '../components/MessageStrip'
 import { Card } from '../components/Card'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
-import { legeAngebotAn, legeOhneAnfrageAn } from '../lib/angebotAnlegen'
+import { Kalkulationswahl, type GewaehlteKalkulation } from '../components/angebot/Kalkulationswahl'
+import { legeAngebotAn, legeAusKalkulationAn, legeOhneAnfrageAn } from '../lib/angebotAnlegen'
 import { anfragenUrl, type Anfragezeile } from '../lib/anfragen'
 import { ApiError, fehlertext } from '../lib/api'
+import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
@@ -18,6 +20,9 @@ export function AngebotAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const [laeuft, setLaeuft] = useState(false)
   const zeilen = liste?.zeilen ?? []
   const [kunde, setKunde] = useState({ partner: '', name: '' })
+  const [kalkulation, setKalkulation] = useState<GewaehlteKalkulation | null>(null)
+  const mitKalkulation = useDarf()('kalkulation.kalkulation.sehen')
+  const bereit = Boolean(kunde.partner || kunde.name || kalkulation?.kunde)
   const legeAn = async (tu: () => Promise<Route | null>) => {
     if (laeuft) return
     setLaeuft(true)
@@ -29,13 +34,13 @@ export function AngebotAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
     setLaeuft(false)
   }
   const lege = (a: Anfragezeile) => legeAn(() => legeAngebotAn(a.nummer))
-  const ohneAnfrage = () => legeAn(() => legeOhneAnfrageAn({ partner: kunde.partner || null, kunde: kunde.partner ? null : kunde.name, positionen: [] }, 'Zuschnitt, Lagerartikel oder freie Position hinzufügen.'))
+  const ohneAnfrage = () => legeAn(() => kalkulation ? legeAusKalkulationAn(kalkulation.nummer, { partner: kunde.partner || null, name: kunde.name || null }) : legeOhneAnfrageAn({ partner: kunde.partner || null, kunde: kunde.partner ? null : kunde.name, positionen: [] }, 'Zuschnitt, Lagerartikel oder freie Position hinzufügen.'))
   return (
     <div className="tw-listpage">
       <header className="tw-objhead">
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Angebot anlegen</h1>
-          <p className="tw-objhead-sub">Aus einer Anfrage mit allen Positionen und Preisen, oder ohne Anfrage für den Kunden am Telefon</p>
+          <p className="tw-objhead-sub">Aus einer Anfrage mit allen Positionen und Preisen, oder ohne Anfrage für den Kunden am Telefon und aus einer Kalkulation</p>
         </div>
         <div className="tw-objhead-actions">
           <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'angebote' })}>Angebote</button>
@@ -45,9 +50,10 @@ export function AngebotAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         {fehler ? <MessageStrip tone="negative" title="Anfragen nicht geladen.">{fehler}</MessageStrip> : null}
         {meldung ? <MessageStrip tone="negative" title="Angebot nicht angelegt." onClose={() => setMeldung(null)}>{meldung}</MessageStrip> : null}
         <Card title="Ohne Anfrage" id="card-va-ohne">
-          <form className="tw-va-ohne" noValidate onSubmit={(e) => { e.preventDefault(); if (kunde.partner || kunde.name) void ohneAnfrage() }}>
-            <Partnerwahl id="va-ohne-kunde" label="Kunde" rolle="Kunde" value={kunde.partner} hint="Wählen oder nur den Namen eintippen" onChange={(partner) => setKunde((k) => ({ ...k, partner }))} onText={(name) => setKunde((k) => ({ ...k, name }))} />
-            <button type="submit" className="tw-btn" disabled={laeuft || !(kunde.partner || kunde.name)}>Ohne Anfrage anlegen</button>
+          <form className="tw-va-ohne" noValidate onSubmit={(e) => { e.preventDefault(); if (bereit) void ohneAnfrage() }}>
+            <Partnerwahl id="va-ohne-kunde" label="Kunde" rolle="Kunde" value={kunde.partner} hint={kalkulation?.kunde ? `Leer: „${kalkulation.kunde}“ aus der Kalkulation` : 'Wählen oder nur den Namen eintippen'} onChange={(partner) => setKunde((k) => ({ ...k, partner }))} onText={(name) => setKunde((k) => ({ ...k, name }))} />
+            {mitKalkulation ? <Kalkulationswahl id="va-ohne-kalkulation" label="Kalkulation (optional)" wert={kalkulation} onWahl={setKalkulation} hint="Freigegebene Kalkulation ohne Anfrage" /> : null}
+            <button type="submit" className="tw-btn" disabled={laeuft || !bereit}>Ohne Anfrage anlegen</button>
           </form>
         </Card>
         <div className="tw-filterbar" role="search">

@@ -85,6 +85,26 @@ nur setzbar, wenn `angebot` nicht installiert ist. Die Absagegründe sind dersel
 Ziel für die Testrunde: Anfrage mit sechs kalkulierten Teilen und drei Staffeln bis zum abgelegten PDF in **höchstens 5 Klicks und 0 Pflichtfeldern**; ein Angebot
 über drei Zuschnitte am Telefon in **unter zwei Minuten**.
 
+### Kopieren und offene Positionen (Welle 12)
+
+- **Kopieren** (VA22, VA23, VA25) nimmt alle oder ausgewählte Positionen, auch für einen anderen Kunden. **Offene Positionen in neues Angebot** nimmt nach Teilabsage oder Teilbestellung den Rest; bei einer
+  Teilmenge ist die nicht bestellte Menge nur ein Vorschlag. Beides zeigt erst, was mitkommt und was nicht, und legt dann einen Entwurf mit eigener Nummer an. Das alte Angebot bleibt unverändert, beide verweisen
+  aufeinander.
+- **Preise** gelten von heute, der alte steht mit Abweichung daneben. Nachlässe und Preise von Hand kommen nur auf Wunsch und mit `angebot.preis.aendern` mit und durchlaufen die Freigabegrenzen (Abschnitt 6); wer sie
+  im alten Angebot gesetzt hat, zählt für das Vier-Augen-Prinzip mit. Ein fester Preis gilt nur bei gleicher Menge und Währung. Kalkulierte Preise kommen aus der geltenden Fassung; gibt es keine, kommt die Position
+  ohne Preis und mit Meldung.
+- **Anderer Kunde:** dessen Bedingungen, Sprache, Währung, Texte und Steuerfall; Sachnummern und vereinbarte Preise des alten Kunden bleiben weg. Eigene Kopf- und Fußtexte kommen nie mit und werden genannt.
+- **Bezug:** Eine Kopie ist ein neues Geschäft ohne Anfrage und Kundenreferenz; das Rest-Angebot behält beides.
+- **Sperren** wie beim Anlegen: Stammsatzsperre hält an, Auftragssperre, gesperrter Artikel und Index warnen.
+
+### Freie Kalkulation (Welle 12)
+
+- Drei Wege: „Angebot erstellen“ an der freigegebenen Kalkulation (KA02, KA03), „Aus Kalkulation …“ in VA22, Feld „Kalkulation“ in VA21. Übernommen werden alle Staffelmengen und Preise, separate Einmalkosten als
+  eigene Position, Artikel, Index, Zeichnungsnummer, Bezeichnung und Lieferzeit.
+- Angeboten wird nur Freigegebenes. Sonst nennt die Meldung, was fehlt. Freigeben verlangt schon einen Artikel oder Vorartikel; einen zweiten Weg dorthin gibt es im Angebot nicht.
+- Steht dieselbe Kalkulation für den Kunden schon in einem laufenden Angebot oder gehört sie zu einer offenen Anfrage, fragt das Programm vor dem Anlegen zurück. In einem Angebot steht sie höchstens einmal.
+- Eine neue Fassung meldet sich wie bei Positionen aus der Anfrage. Beim Übernehmen kommt auch die neue Staffel, solange niemand die Mengen im Angebot geändert hat.
+
 ## 5 Positionen im Einzelnen
 
 - **Staffeln:** Jede Mengenzeile hat Menge, Preis je Preiseinheit, Stückpreis und Positionswert. Alle Mengen einer Position haben dieselbe Preiseinheit, damit
@@ -225,7 +245,7 @@ ohne Seitenscrollen außerhalb der Positionstabelle (B13).
 | Berechtigung | Inhalt | A | K | AV | V | W | L |
 |---|---|---|---|---|---|---|---|
 | `angebot.angebot.sehen` | Angebote mit Preisen | x | x | x | x | – | – |
-| `angebot.angebot.anlegen` / `.aendern` | Entwurf, neue Version | x | – | – | x | – | – |
+| `angebot.angebot.anlegen` / `.aendern` | Entwurf, neue Version, Kopie; Position aus Kalkulation zusätzlich mit `kalkulation.kalkulation.sehen` | x | – | – | x | – | – |
 | `angebot.preis.aendern` | Nachlass, Preis von Hand, freie Position | x | – | – | x | – | – |
 | `angebot.angebot.ausgeben` | PDF erzeugen, „Versendet“ | x | – | – | x | – | – |
 | `angebot.angebot.freigeben` | Freigabe bei Grenzüberschreitung | x | – | – | – | – | – |

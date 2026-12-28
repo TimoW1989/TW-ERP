@@ -1,9 +1,11 @@
-import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Fragment, useCallback, useEffect, useEffectEvent, useState } from 'react'
 import { Aenderungen } from '../components/Aenderungen'
 import { Absagedialog, Annahmedialog, Freigabedialog, Nachfassdialog, Vereinbarungsdialog } from '../components/angebot/Abschlussdialoge'
 import { Antwortkarte, Freigabehinweis, Nachfasskarte, OffenerWert } from '../components/angebot/Abschlusskarten'
 import { Angebotspositionen } from '../components/angebot/Angebotspositionen'
 import { Auftragsknopf } from '../components/auftrag/Auftragsknopf'
+import { Kalkulationswahl, type GewaehlteKalkulation } from '../components/angebot/Kalkulationswahl'
+import { Kopierdialog } from '../components/angebot/Kopierdialog'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Dialog } from '../components/Dialog'
@@ -15,8 +17,8 @@ import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { StatusBadge } from '../components/StatusBadge'
 import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
 import {
-  abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten, holePreise,
-  holeNeueKalkulation, meldeVersand, neueAngebotsversion, nimmAbsageZurueck, oeffneWieder, rechne, updateAngebot, vereinbar, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Belegsprache, type Feldfehler, type Versandweg,
+  abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKalkulation, holeKundendaten, holePreise,
+  holeNeueKalkulation, meldeVersand, neueAngebotsversion, nimmAbsageZurueck, oeffneWieder, rechne, updateAngebot, vereinbar, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Angebotsverweis, type Belegsprache, type Feldfehler, type Versandweg,
 } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
@@ -56,7 +58,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
   const [fehler, setFehler] = useState<Feldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [laeuft, setLaeuft] = useState(false)
-  const [dialog, setDialog] = useState<'versand' | 'freigabe' | 'nachfassen' | 'annahme' | 'absage' | 'vereinbarung' | null>(null)
+  const [dialog, setDialog] = useState<'versand' | 'freigabe' | 'nachfassen' | 'annahme' | 'absage' | 'vereinbarung' | 'kopie' | 'rest' | 'kalkulation' | null>(null)
   const [stand, setStand] = useState(0)
   /** Offener Verschnittplan zu den Zuschnitten; das Angebot bleibt darunter, wie es ist. */
   const [plan, setPlan] = useState<Planaufruf | null>(null)
@@ -196,6 +198,8 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
       setMeldung({ tone: 'positive', title: ja ? `Angebot ${angebotskennung(x)} freigegeben.` : `Angebot ${angebotskennung(x)} zurückgegeben.`, text: `${x.freigabe.angefordertVon ?? 'Die Bearbeitung'} bekommt eine Aufgabe.` })
     } catch (e) { melde(e, 'Nicht entschieden.') }
   })
+  /** Kopiert wird der gesicherte Stand; beim Entwurf also erst sichern. */
+  const oeffneKopie = () => einmal(async () => { if (nurLesen || (await sichere())) setDialog('kopie') })
   const oeffne = () => einmal(async () => {
     if (!a) return
     const grund = await frageText({ titel: `Angebot ${angebotskennung(a)} wieder öffnen`, text: 'Bestellung oder Absage wird zurückgenommen, das Angebot wartet wieder auf Antwort. Schon vereinbarte Preise bleiben und lassen sich in VK19 beenden.', aktion: 'Wieder öffnen', ton: 'normal', feld: 'Grund', maxLength: 200 })
@@ -257,6 +261,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
   const preise = darf('angebot.preis.aendern')
   const schreibt = aendern && !nurAnzeigen
   const abschliessen = darf('angebot.angebot.abschliessen') && !nurAnzeigen
+  const anlegen = darf('angebot.angebot.anlegen')
   const beimKunden = a?.status === 'Freigegeben' || a?.status === 'Versendet'
   const bestellt = a?.status === 'Angenommen' || a?.status === 'TeilweiseAngenommen'
   const entscheidet = Boolean(a?.freigabe.darfEntscheiden) && !geaendert && !nurAnzeigen
@@ -282,6 +287,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
               {a.versendetAm && a.versandweg ? ` · versendet ${formatTag(a.versendetAm)} (${VERSANDWEG[a.versandweg]}${a.versandempfaenger ? ` an ${a.versandempfaenger}` : ''})` : ''}
             </p>
           ) : null}
+          {a ? <Kopierverweise a={a} nurAnzeigen={nurAnzeigen} /> : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {entscheidet ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void entscheide(true)}>Freigeben</button> : null}
             {entscheidet ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void entscheide(false)}>Zurückgeben …</button> : null}
@@ -296,6 +302,8 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
             {(bestellt || a?.status === 'Abgesagt') && abschliessen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void oeffne()}>Wieder öffnen …</button> : null}
             {lebend && schreibt ? (entwurf ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: a.nummer, version: entwurf.versionsnummer })}>Zum Entwurf {entwurf.versionsnummer}</a> : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVersionAn()}>Neue Version</button>) : null}
             {nachkalkuliert && schreibt && !entwurf ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVersionAn(true)}>Neue Version mit neuer Kalkulation</button> : null}
+            {a?.restpositionen && anlegen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('rest')}>Offene Positionen in neues Angebot …</button> : null}
+            {a && anlegen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void oeffneKopie()}>Kopieren …</button> : null}
             {a && nurAnzeigen && aendern && a.status === 'Entwurf' ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: a.nummer, version: a.versionsnummer })}>Ändern</a> : null}
             {a && !nurLesen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void verwerfe()}>Verwerfen …</button> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen(liste)}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
@@ -335,7 +343,8 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
             ) : undefined}>
               <Angebotspositionen positionen={form.positionen} stand={zeige} gesendet={gerechnet?.gesendet ?? KEINE} stamm={stamm} fehler={fehler} waehrung={a.waehrung} nurLesen={nurLesen} englisch={form.sprache === 'en'} preise={preise} rechnet={rechnet}
                 onAendern={(f) => { setForm((alt) => ({ ...alt, positionen: f(alt.positionen) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }}
-                onNeueKalkulation={(p) => void fuehreAus('Nicht übernommen.', () => 'Neue Kalkulation übernommen; Nachlässe gelten weiter.', (x) => holeNeueKalkulation(x, p))} />
+                onNeueKalkulation={(p) => void fuehreAus('Nicht übernommen.', () => 'Neue Kalkulation übernommen; Nachlässe gelten weiter.', (x) => holeNeueKalkulation(x, p))}
+                onAusKalkulation={darf('kalkulation.kalkulation.sehen') ? () => setDialog('kalkulation') : undefined} />
             </Card>
             <Card title="Anschrift, Bedingungen und Texte" id="card-va-texte" actions={nurLesen || !(a.partner ?? a.anfrage) ? undefined : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void fuehreAus('Kundendaten nicht übernommen.', () => 'Anschrift, Ansprechpartner und Bedingungen aus dem Kundenstamm übernommen.', (x) => holeKundendaten(x))}>Kundendaten neu übernehmen</button>}>
               {nurLesen ? (
@@ -419,11 +428,48 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
       ) : null}
       {dialog === 'freigabe' && a ? <Freigabedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Freigabe für Angebot ${angebotskennung(x)} angefordert.`, (x) => x.freigabe.hindernis ?? 'Sobald jemand entschieden hat, steht eine Aufgabe auf der Startseite.')} /> : null}
       {dialog === 'nachfassen' && a ? <Nachfassdialog a={a} onAbbruch={zuAbbruch} onFertig={fertig(() => 'Notiz festgehalten.', (x) => (x.nachfassenAm ? `Nächster Termin: ${formatDate(x.nachfassenAm)}.` : ''))} /> : null}
+      {dialog === 'kalkulation' ? (
+        <Kalkulationsdialog kunde={a?.kunde ?? ''} onAbbruch={zuAbbruch} onWahl={(k) => { setDialog(null); void fuehreAus('Kalkulation nicht übernommen.', () => `Kalkulation ${k.nummer} übernommen: ${k.bezeichnung}.`, (x) => holeKalkulation(x, k.nummer)) }} />
+      ) : null}
+      {(dialog === 'kopie' || dialog === 'rest') && a ? <Kopierdialog a={a} art={dialog === 'rest' ? 'Offene' : 'Alles'} onAbbruch={zuAbbruch} onFertig={(ziel) => { setDialog(null); onOpen(ziel) }} /> : null}
       {dialog === 'annahme' && a ? <Annahmedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Bestellung zu Angebot ${angebotskennung(x)} erfasst.`, (x) => (vereinbar(x) && darf('preise.vereinbarung.aendern') ? '„Preise vereinbaren …“ schreibt die Preise für weitere Bestellungen fest.' : ''))} /> : null}
       {dialog === 'absage' && a ? <Absagedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => (x.status === 'Abgesagt' ? `Angebot ${angebotskennung(x)} ist abgesagt.` : 'Absage festgehalten; der Rest des Angebots bleibt offen.'))} /> : null}
       {dialog === 'vereinbarung' && a ? <Vereinbarungsdialog a={a} onAbbruch={zuAbbruch} onFertig={(nummern) => { setDialog(null); setMeldung({ tone: 'positive', title: nummern.length === 1 ? 'Preis vereinbart.' : `${nummern.length} Preise vereinbart.`, text: `${nummern.join(', ')} in VK19.` }) }} /> : null}
     </div>
     </Verschnittebene>
+  )
+}
+
+/** Position aus einer freigegebenen Kalkulation: Mengen, Preise und Einmalkosten kommen vom Server. */
+function Kalkulationsdialog({ kunde, onAbbruch, onWahl }: { kunde: string; onAbbruch: () => void; onWahl: (k: GewaehlteKalkulation) => void }) {
+  const [k, setK] = useState<GewaehlteKalkulation | null>(null)
+  return (
+    <Dialog id="va-kalkulation" formular titel="Position aus Kalkulation" text="Übernimmt Staffelmengen, Preise und separate Einmalkosten der freigegebenen Fassung." onAbbruch={onAbbruch}>
+      <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); if (k) onWahl(k) }}>
+        <Kalkulationswahl id="va-kalkulation-nr" label="Kalkulation" wert={k} onWahl={setK} hint={k?.kunde && k.kunde !== kunde ? `Kalkuliert ist für „${k.kunde}“, das Angebot geht an „${kunde}“.` : undefined} />
+        <div className="tw-frage-aktionen">
+          <button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button>
+          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={k === null}>Übernehmen</button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+const HOECHSTENS_KOPIEN = 5
+/** Verweise in beide Richtungen: woraus dieses Angebot kopiert ist und was aus ihm entstanden ist, das Neueste zuerst. */
+function Kopierverweise({ a, nurAnzeigen }: { a: Angebot; nurAnzeigen?: boolean }) {
+  const link = (x: Angebotsverweis) => <a className="tw-link" href={hrefFor({ page: 'angebot', nummer: x.nummer, version: x.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })}>Angebot {angebotskennung(x)}</a>
+  const kopien = [...(a.kopien ?? [])].reverse()
+  if (!a.herkunft && kopien.length === 0) return null
+  return (
+    <p className="tw-objhead-sub">
+      {a.herkunft ? <>{a.herkunft.art === 'Offene' ? 'Offene Positionen aus ' : 'Kopiert aus '}{link(a.herkunft)}</> : null}
+      {a.herkunft && kopien.length > 0 ? ' · ' : ''}
+      {kopien.length > 0 ? 'Daraus entstanden: ' : ''}
+      {kopien.slice(0, HOECHSTENS_KOPIEN).map((x, i) => <Fragment key={x.nummer}>{i > 0 ? ', ' : ''}{link(x)}{` (${[x.kunde === a.kunde ? null : x.kunde, x.status ? ANGEBOTSSTATUS[x.status].text : null].filter(Boolean).join(', ')})`}</Fragment>)}
+      {kopien.length > HOECHSTENS_KOPIEN ? ` und ${kopien.length - HOECHSTENS_KOPIEN} ältere` : ''}
+    </p>
   )
 }
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  abweichungText, alternativeZu, EIGENTUM, gemeinsamerNachlass, gerechnetePosition, gerechneteZeile, hauptpositionen, MENGENZEILEN_MAX, mitNachlass, mitPreiseinheit, mitZaehlweise, neuePosition, neuerZuschnitt, unfertig, weitereMenge, ZAEHLWEISE,
+  abweichungText, alternativeZu, altpreisText, EIGENTUM, gemeinsamerNachlass, gerechnetePosition, gerechneteZeile, hauptpositionen, MENGENZEILEN_MAX, mitNachlass, mitPreiseinheit, mitZaehlweise, neuePosition, neuerZuschnitt, unfertig, weitereMenge, ZAEHLWEISE,
   type Angebot, type Angebotsstamm, type Feldfehler, type NeueArt, type PositionFormular, type Werkzeugeigentum, type Zaehlweise, type ZeileFormular,
 } from '../../lib/angebot'
 import { einordnungText } from '../../lib/einordnung'
@@ -26,7 +26,7 @@ const ZAHLEN = new Intl.NumberFormat('de-DE')
  * Positionen des Angebots: je Position eine Zeile je Menge, darunter aufgeklappt Text, Lieferzeit und Herkunft (F2). Preise und Werte kommen aus
  * `stand` (Antwort des Servers); ein Preis im Feld ist nur dann eine Eingabe, wenn ihn jemand getippt hat.
  */
-export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler, waehrung, nurLesen, englisch = false, preise, rechnet, onAendern, onNeueKalkulation }: {
+export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler, waehrung, nurLesen, englisch = false, preise, rechnet, onAendern, onNeueKalkulation, onAusKalkulation }: {
   positionen: PositionFormular[]
   stand: Angebot
   /** Schlüssel der Positionen, aus denen `stand` gerechnet ist, in seiner Reihenfolge. */
@@ -42,6 +42,8 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
   rechnet: boolean
   onAendern: (f: (alt: PositionFormular[]) => PositionFormular[]) => void
   onNeueKalkulation: (position: string) => void
+  /** Öffnet die Suche nach einer freigegebenen Kalkulation; fehlt ohne Recht. */
+  onAusKalkulation?: () => void
 }) {
   const region = useRef<HTMLDivElement>(null)
   const [offen, setOffen] = useState<ReadonlySet<number>>(new Set())
@@ -124,6 +126,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
               const auswaerts = p.zaehlweise !== 'Normal' || gesichert?.zaehlt === false
               const nachlass = gemeinsamerNachlass(p)
               const preisherkunft = [...new Set(gerechnet.flatMap((g) => g?.herkunft ?? []))]
+              const alt = gerechnet.flatMap((g) => (g && altpreisText(g)) || [])
               const herkunft = [
                 p.zaehlweise === 'Alternative' ? `Alternative zu ${hauptname || '…'}` : p.zaehlweise === 'Optional' ? `auf Wunsch${hauptname ? ` zu ${hauptname}` : ''}` : null,
                 [p.zeichnungsnummer, p.index ? `Index ${p.index}` : null].filter(Boolean).join(' '),
@@ -202,6 +205,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                   ) : null}
                   {p.mengen.map((z) => (umgerechnet[z.key] ? <tr key={`umgerechnet-${z.key}`}><td /><td colSpan={9}><p className="tw-va-hinweis" role="status">{umgerechnet[z.key]}</p></td></tr> : null))}
                   {preisherkunft.length > 0 ? <tr><td /><td colSpan={9}><p className="tw-caption tw-va-belegzeilen">{`Preis: ${preisherkunft.join(' | ')}`}</p></td></tr> : null}
+                  {alt.length > 0 ? <tr><td /><td colSpan={9}><p className="tw-caption tw-va-belegzeilen">{`Im alten Angebot: ${alt.join(' | ')}`}</p></td></tr> : null}
                   {nurLesen ? null : p.mengen.map((z, j) => {
                     const v = gerechnet[j]?.vorschlag
                     if (!v) return null
@@ -274,6 +278,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
           {preise ? <button type="button" className="tw-btn" onClick={() => fuegeEin('Frei')}>Freie Position <span className="tw-btn-key" aria-hidden="true">Einfg</span></button> : null}
           <button type="button" className="tw-btn" onClick={() => fuegeEin('Zuschnitt')}>Zuschnitt</button>
           <button type="button" className="tw-btn" onClick={() => fuegeEin('Artikel')}>Lagerartikel</button>
+          {onAusKalkulation ? <button type="button" className="tw-btn" onClick={onAusKalkulation}>Aus Kalkulation …</button> : null}
           <button type="button" className="tw-btn" onClick={() => fuegeEin('Text')}>Textposition</button>
           <span className="tw-caption">F2: Text, Werkstoff, Lieferzeit, Alternative und weitere Mengen</span>
         </p>

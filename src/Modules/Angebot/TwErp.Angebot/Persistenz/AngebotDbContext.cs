@@ -54,6 +54,11 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             a.HasIndex(x => new { x.MandantNummer, x.Partner });
             a.HasIndex(x => new { x.MandantNummer, x.Anfrage });
             a.HasIndex(x => new { x.MandantNummer, x.Status, x.GueltigBis });
+            a.HasIndex(x => new { x.MandantNummer, x.Herkunft }).HasFilter("herkunft IS NOT NULL");
+            a.HasIndex(x => new { x.MandantNummer, x.Kopierschluessel }).IsUnique().HasFilter("kopierschluessel IS NOT NULL").HasDatabaseName("ix_angebot_kopierschluessel");
+            a.Property(x => x.Herkunft).HasMaxLength(Angebotsregeln.NummerMaxLaenge);
+            a.Property(x => x.Kopierart).HasConversion<string>().HasMaxLength(20);
+            a.Property(x => x.Altwaehrung).HasMaxLength(3);
             a.Ignore(x => x.Kennung);
             a.Ignore(x => x.Geordnet);
             a.Ignore(x => x.Englisch);
@@ -168,6 +173,7 @@ internal sealed class AngebotDbContext(DbContextOptions<AngebotDbContext> option
             m.Property(x => x.Grundpreis).HasColumnType("numeric");
             m.Property(x => x.Preisstand).HasColumnType("jsonb");
             m.Property(x => x.Ausgangspreis).HasPrecision(18, 2);
+            m.Property(x => x.Altpreis).HasPrecision(18, 2);
             m.Property(x => x.Nachlass).HasPrecision(7, 4);
             m.Property(x => x.Preis).HasPrecision(18, 2);
             m.Property(x => x.Wert).HasPrecision(18, 2);

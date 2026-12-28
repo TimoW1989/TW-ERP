@@ -179,7 +179,7 @@ export function Materialkarte({ zeilen, aendern, onMaterial, auswahl, bedarf, ro
               <col className="tw-ag-zeit" />
               <col className="tw-ag-zeit" />
               <col className="tw-ag-zeit" />
-              {details ? <><col className="tw-ag-zeit" /><col className="tw-mat-einheit" /><col className="tw-ag-kosten" /></> : null}
+              {details ? <><col className="tw-mat-preis" /><col className="tw-mat-einheit" /><col className="tw-ag-kosten" /></> : null}
               {nurLesen ? null : <col className="tw-ag-weg" />}
             </colgroup>
             <thead>

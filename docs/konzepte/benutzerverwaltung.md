@@ -131,12 +131,13 @@ Katalogs (auch künftiger Module), ausgenommen Schlüssel mit dem Merkmal `NurGe
   `appsettings.Local.json`. `GET /api/system` meldet `einrichtungNoetig`; die Oberfläche zeigt die Seite „Einrichtung“
   (Code, Anmeldename, Name, Passwort). `POST /api/system/einrichtung` legt den ersten Systemverwalter an (Administrator
   in allen vorhandenen Mandanten), löscht Code und Datei und meldet ihn an. Danach antwortet der Endpunkt 409.
-- **Demobenutzer** (nur mit `Datenbank:DemoBeimStart`, nur Mandant 900, Kennzeichen `demo`, kein Systemverwalter,
+- **Demobenutzer** (nur mit `Datenbank:DemoBeimStart`, nur Mandant 900, Kennzeichen `demo`,
   ohne Wechselzwang; beim Zurücksetzen des Demomandanten neu angelegt). Passwörter gelten nur für die Demo und
   stehen hier und in `LIESMICH.txt` der Testversion:
 
 | Anmeldename | Rolle | Passwort | Ausweis / PIN |
 |---|---|---|---|
+| `demo.system` | Administrator, Systemverwalter nur zum Ansehen | `Demo-System-900!` | – |
 | `demo.admin` | Administrator | `Demo-Admin-900!` | – |
 | `demo.kalkulator` | Kalkulator | `Demo-Kalkulator-900!` | – |
 | `demo.av` | Arbeitsvorbereitung | `Demo-AV-900-Plan!` | – |
@@ -144,7 +145,10 @@ Katalogs (auch künftiger Module), ausgenommen Schlüssel mit dem Merkmal `NurGe
 | `demo.werker` | Werker | `Demo-Werker-900!` | `900100` / `1234` |
 | `demo.lesen` | Nur lesen | `Demo-Lesen-900-ok!` | – |
 
-  In Development entfällt die Einrichtung nicht automatisch: Der Demo-Administrator ist kein Systemverwalter. Für die
+  `demo.system` (Welle 12) zeigt SCC4 und SPAM. Weil sein Passwort bekannt ist (Leitplanke S4), ändert er dort nichts, sieht nur den Demomandanten und
+  dessen Benutzer, vergibt keine Systemverwalterrechte und zählt weder für die Ersteinrichtung noch als letzter Systemverwalter.
+
+  In Development entfällt die Einrichtung nicht automatisch: Demobenutzer zählen nicht als Systemverwalter. Für die
   Entwicklung legt `Anmeldung:Entwickler` (nur Development, User Secret `Anmeldung:EntwicklerPasswort`) einen
   Systemverwalter `entwickler` an; fehlt das Secret, erscheint die Einrichtung.
 

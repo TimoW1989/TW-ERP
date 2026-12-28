@@ -68,6 +68,9 @@ public sealed record KalkulationInfo(
     /// <summary>Partnernummer zum <see cref="Kunde"/>; null, solange er nur als Name dasteht.</summary>
     public string? Partner { get; init; }
 
+    /// <summary>Zeichnungsnummer des Teils, wie sie in der Kalkulation steht.</summary>
+    public string? Zeichnungsnummer { get; init; }
+
     /// <summary>Lieferzeit in Arbeitstagen aus der jüngsten Anfrage mit dieser Kalkulation; null, wenn dort keine steht.</summary>
     public int? LieferzeitAt { get; init; }
 
@@ -87,6 +90,13 @@ public sealed record KalkulationInfo(
     public int? NeueFassung { get; init; }
 }
 
+/// <summary>Wo eine Kalkulation steht, ohne Preise und Inhalt.</summary>
+/// <param name="Version">Neueste Version.</param>
+/// <param name="Verworfen">Die neueste Version ist verworfen; ohne geltende geht es nur mit einer neuen weiter.</param>
+/// <param name="OhneArtikel">Noch keinem Artikel zugeordnet und deshalb nicht freizugeben.</param>
+/// <param name="OffeneAnfragen">Offene Anfragen mit dieser Kalkulation, neueste zuerst.</param>
+public sealed record Kalkulationsstand(int Nummer, int Version, bool Verworfen, bool OhneArtikel, IReadOnlyList<int> OffeneAnfragen);
+
 /// <summary>
 /// Freigegebene Kalkulationen des aktiven Mandanten, z. B. für das Angebot. Versionen in Arbeit und verworfene kommen nie heraus. Alle
 /// Werte stammen aus dem Stand der Freigabe; gerechnet wird nichts.
@@ -98,6 +108,9 @@ public interface IKalkulationAuskunft
 
     /// <summary>Eine bestimmte freigegebene Version, auch wenn sie inzwischen abgelöst ist (Beleg verweist auf Nummer und Version).</summary>
     Task<KalkulationInfo?> LesenAsync(int nummer, int version, CancellationToken ct = default);
+
+    /// <summary>Stand der neuesten Version, auch einer nicht freigegebenen: nur um zu sagen, was zum Anbieten fehlt. Null, wenn es die Nummer nicht gibt.</summary>
+    Task<Kalkulationsstand?> StandAsync(int nummer, CancellationToken ct = default);
 
     /// <summary>Geltende freigegebene Versionen zu einem Artikel, neueste Freigabe zuerst; mit <paramref name="index"/> nur für diesen Index.</summary>
     Task<IReadOnlyList<KalkulationInfo>> ZuArtikelAsync(string artikel, string? index = null, CancellationToken ct = default);
