@@ -51,7 +51,8 @@ internal sealed record Preisstand(string Frage, DateOnly Stichtag, string? Herku
 /// <param name="Von">Wer sie angelegt hat.</param>
 /// <param name="Standard">Standardpreis zur Preiseinheit der Position; null = keiner.</param>
 /// <param name="AusAngebot">Mit dem Preis eines angenommenen Angebots angelegt.</param>
-internal sealed record Vereinbarungsstand(string Nummer, string Von, decimal? Standard, bool AusAngebot = false);
+/// <param name="Geprueft">Am Standardpreis gemessen oder von einer zweiten Person freigegeben: Darüber entscheidet am Auftrag niemand noch einmal. Aufträge von früher kennen das Feld nicht und bleiben, wie sie waren.</param>
+internal sealed record Vereinbarungsstand(string Nummer, string Von, decimal? Standard, bool AusAngebot = false, bool Geprueft = false);
 
 /// <summary>Angaben im Beleg, wie sie bestätigt wurden. Lieferschein und Rechnung übernehmen sie, statt den Artikel noch einmal zu fragen.</summary>
 internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOnlyList<Artikelangabe> Angaben, string? Katalogstand, string? Titel)

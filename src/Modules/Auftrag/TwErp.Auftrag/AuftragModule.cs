@@ -101,7 +101,7 @@ public static class AuftragBerechtigungen
     public const string KlaerungBearbeiten = "auftrag.klaerung.bearbeiten";
     public const string Bestaetigen = "auftrag.auftrag.bestaetigen";
 
-    /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk nur der Administrator, wie beim Angebot.</summary>
+    /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk Administrator und Vertriebsleitung, wie beim Angebot.</summary>
     public const string Freigeben = "auftrag.auftrag.freigeben";
     public const string EinstellungAendern = "auftrag.einstellung.aendern";
 
@@ -126,6 +126,7 @@ public static class AuftragBerechtigungen
         [Systemrollen.Kalkulator] = [Sehen, PreisSehen, KlaerungBearbeiten],
         [Systemrollen.Arbeitsvorbereitung] = [Sehen, TerminZusagen, KlaerungBearbeiten],
         [Systemrollen.Vertrieb] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen],
+        [Systemrollen.Vertriebsleitung] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen, Freigeben],
         [Systemrollen.NurLesen] = [Sehen],
     };
 }

@@ -35,6 +35,7 @@ public static class Demobenutzer
         new("demo.kalkulator", "Demo Kalkulator", Systemrollen.Kalkulator, "Demo-Kalkulator-900!"),
         new("demo.av", "Demo Arbeitsvorbereitung", Systemrollen.Arbeitsvorbereitung, "Demo-AV-900-Plan!"),
         new("demo.vertrieb", "Demo Vertrieb", Systemrollen.Vertrieb, "Demo-Vertrieb-900!"),
+        new("demo.vertriebsleitung", "Demo Vertriebsleitung", Systemrollen.Vertriebsleitung, "Demo-Vertriebsleitung-900!"),
         new("demo.werker", "Demo Werker", Systemrollen.Werker, "Demo-Werker-900!"),
         new("demo.lesen", "Demo Nur lesen", Systemrollen.NurLesen, "Demo-Lesen-900-ok!"),
     ];
@@ -89,6 +90,12 @@ public sealed partial class BenutzerStart(
             {
                 rolle = new RolleEintrag { Id = Guid.NewGuid(), Name = name };
                 db.Rollen.Add(rolle);
+            }
+            else if (!rolle.Mitgeliefert && name != Systemrollen.Administrator)
+            {
+                // Eine eigene Rolle der Installation, die schon so heißt, behält ihre Rechte und Benutzer; die mitgelieferte gibt es dort dann nicht.
+                EigeneRolleBleibt(log, name);
+                continue;
             }
             rolle.Name = name;
             rolle.Mitgeliefert = true;
@@ -210,6 +217,9 @@ public sealed partial class BenutzerStart(
     [LoggerMessage(Level = LogLevel.Warning, Message = "Entwickler-Benutzer nicht angelegt: {Grund}")]
     private static partial void EntwicklerFehler(ILogger log, string grund);
 
+    [LoggerMessage(Level = LogLevel.Warning, Message = "Die Rolle {Name} gibt es schon als eigene Rolle; sie bleibt unverändert, die mitgelieferte entfällt.")]
+    private static partial void EigeneRolleBleibt(ILogger logger, string name);
+
     [LoggerMessage(Level = LogLevel.Information, Message = "{Anzahl} Rechte in Rollen auf umbenannte Module umgeschrieben.")]
     private static partial void RechteUmgeschrieben(ILogger log, int anzahl);
 }
@@ -258,7 +268,8 @@ internal sealed class BenutzerDemodaten(BenutzerDbContext db, UserManager<Benutz
     private async Task HerstellenAsync(bool zuruecksetzen, CancellationToken ct)
     {
         var rollen = await db.Rollen.Where(r => r.Mitgeliefert).ToDictionaryAsync(r => r.Name, r => r.Id, ct);
-        foreach (var d in Demobenutzer.Alle)
+        // Ohne die mitgelieferte Rolle (die Installation hat eine eigene desselben Namens) gibt es auch ihren Demobenutzer nicht.
+        foreach (var d in Demobenutzer.Alle.Where(d => rollen.ContainsKey(d.Rolle)))
         {
             var eintrag = await benutzer.FindByNameAsync(d.Anmeldename);
             if (eintrag is null)

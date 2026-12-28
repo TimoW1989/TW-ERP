@@ -36,11 +36,12 @@ public static class Systemrollen
     public const string Kalkulator = "Kalkulator";
     public const string Arbeitsvorbereitung = "Arbeitsvorbereitung";
     public const string Vertrieb = "Vertrieb";
+    public const string Vertriebsleitung = "Vertriebsleitung";
     public const string Werker = "Werker";
     public const string NurLesen = "Nur lesen";
 
     /// <summary>Alle mitgelieferten Rollen in Anzeigereihenfolge.</summary>
-    public static IReadOnlyList<string> Alle { get; } = [Administrator, Kalkulator, Arbeitsvorbereitung, Vertrieb, Werker, NurLesen];
+    public static IReadOnlyList<string> Alle { get; } = [Administrator, Kalkulator, Arbeitsvorbereitung, Vertrieb, Vertriebsleitung, Werker, NurLesen];
 
     public static string Beschreibung(string rolle) => rolle switch
     {
@@ -48,6 +49,7 @@ public static class Systemrollen
         Kalkulator => "Kalkulationen anlegen und ändern, Material und Einheiten pflegen, Vorartikel anlegen, Arbeitsplätze und Sätze lesen",
         Arbeitsvorbereitung => "Arbeitsplätze, Schichtmodelle, Betriebskalender, Material und Einheiten pflegen, Vorartikel freigeben, Kalkulationen anlegen und ändern ohne Zuschläge und Gewinn",
         Vertrieb => "Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn; Partner anlegen und pflegen; Material lesen, Vorartikel aus Anfragen anlegen",
+        Vertriebsleitung => "Alles, was der Vertrieb darf, dazu Angebote, Aufträge und vereinbarte Preise anderer freigeben; keine Sätze, Zuschläge und Gewinn",
         Werker => "Arbeitsplätze, Kalender und Material am Terminal sehen",
         NurLesen => "Alles lesen außer sensiblen Feldern und Systemverwaltung",
         _ => "",
@@ -118,6 +120,7 @@ public static class Kernberechtigungen
         [Systemrollen.Kalkulator] = [MengeneinheitSehen, MengeneinheitAendern],
         [Systemrollen.Arbeitsvorbereitung] = [MengeneinheitSehen, MengeneinheitAendern],
         [Systemrollen.Vertrieb] = [MengeneinheitSehen],
+        [Systemrollen.Vertriebsleitung] = [MengeneinheitSehen],
         [Systemrollen.NurLesen] = [MengeneinheitSehen],
     };
 }

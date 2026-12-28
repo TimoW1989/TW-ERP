@@ -38,6 +38,12 @@ public sealed record Vereinbarungswunsch(string Kunde, string Artikel, string? I
     public decimal? Materialbasispreis { get; init; }
 
     public string? Bemerkung { get; init; }
+
+    /// <summary>
+    /// Wer genau diese Preise im Beleg als zweite Person freigegeben hat, ohne selbst daran gearbeitet zu haben; null, wenn das niemand getan hat. Dann braucht die Vereinbarung keine eigene Freigabe.
+    /// Der Aufrufer nennt nur Preise, die seit dieser Freigabe unverändert sind.
+    /// </summary>
+    public string? ImBelegFreigegebenVon { get; init; }
 }
 
 public enum Vereinbarungsbefund
@@ -57,7 +63,11 @@ public enum Vereinbarungsbefund
 /// <param name="Beendet">Zurückgezogen: gilt für keinen Tag mehr.</param>
 /// <param name="Aus">Herkunft als Text, z. B. „Angebot 2000001/2 Pos. 10“.</param>
 public sealed record VereinbarungInfo(string Nummer, string Kunde, string Artikel, string? Index, string Waehrung, string Einheit, decimal Preismenge, IReadOnlyList<Vereinbarungsstufe> Stufen, DateOnly GueltigAb,
-    DateOnly? GueltigBis, string Aus, bool Beendet);
+    DateOnly? GueltigBis, string Aus, bool Beendet)
+{
+    /// <summary>Weiter unter dem Standardpreis, als die Grenze erlaubt: Sie gilt noch nicht, erst muss eine zweite Person sie freigeben.</summary>
+    public bool WartetAufFreigabe { get; init; }
+}
 
 /// <param name="Vereinbarung">Die angelegte, vorhandene oder vorgeschlagene (dann ohne Nummer); null bei Fehlern.</param>
 /// <param name="Fehler">Je Feld, z. B. <c>artikel</c>, <c>stufen</c>.</param>
@@ -66,6 +76,9 @@ public sealed record Vereinbarungsergebnis(Vereinbarungsbefund Befund, Vereinbar
 {
     /// <summary>Bestehende Vereinbarungen, vor denen die neue an gemeinsamen Tagen gilt. Vor dem Anlegen zeigen und bestätigen lassen.</summary>
     public IReadOnlyList<Verdraengung> Verdraengt { get; init; } = [];
+
+    /// <summary>Warum der Preis erst nach einer Freigabe gilt, oder dass es keinen Standardpreis zum Vergleichen gibt; null, wenn es nichts zu sagen gibt. Nennt Preise.</summary>
+    public string? Freigabehinweis { get; init; }
 }
 
 /// <summary>Bestehende Vereinbarung, vor der eine neue gilt, mit beiden Preisen je Menge.</summary>
@@ -94,7 +107,7 @@ public interface IPreisvereinbarung
     Task<IReadOnlyList<Vereinbarungsergebnis>> AnlegenAsync(IReadOnlyList<Vereinbarungswunsch> wuensche, CancellationToken ct = default);
 
     /// <summary>
-    /// Vereinbarungen zu Kunde und Artikel, auch abgelaufene, die mit dem spätesten Beginn zuerst; für „zuletzt vereinbarter Preis“ am Wiederholteil. Enthält Preise: Das Recht
+    /// Geltende und abgelaufene Vereinbarungen zu Kunde und Artikel, ohne wartende und zurückgegebene, die mit dem spätesten Beginn zuerst; für „zuletzt vereinbarter Preis“ am Wiederholteil. Enthält Preise: Das Recht
     /// <see cref="PreiseRechte.ListeSehen"/> prüft der Aufrufer.
     /// </summary>
     Task<IReadOnlyList<VereinbarungInfo>> ZuAsync(string kunde, string artikel, CancellationToken ct = default);

@@ -39,8 +39,9 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
         static bool Geaendert(Microsoft.EntityFrameworkCore.ChangeTracking.EntityEntry e) => e.State is EntityState.Added or EntityState.Modified or EntityState.Deleted;
         var listen = ChangeTracker.Entries<PreislisteEintrag>().Where(Geaendert).Select(e => (e.Entity.MandantNummer, e.Entity.Nummer)).ToList();
         var alle = ChangeTracker.Entries<EinstellungEintrag>().Where(Geaendert).Select(e => e.Entity.MandantNummer).ToList();
+        var vereinbarungen = ChangeTracker.Entries<VereinbarungEintrag>().Where(e => Geaendert(e) && (e.Entity.Offen || (e.State == EntityState.Modified && e.Property(v => v.Freigabe).IsModified))).Select(e => (e.Entity.MandantNummer, e.Entity.Nummer)).ToList();
         var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        if (listen.Count + alle.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        if (listen.Count + alle.Count + vereinbarungen.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
         {
             // Ein neuer Satz bekommt seinen Mandanten erst beim Sichern; es ist immer der des Kontexts.
             foreach (var m in alle.Select(m => m.Length > 0 ? m : MandantNummer).Distinct())
@@ -50,6 +51,10 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
             foreach (var m in listen.GroupBy(l => l.MandantNummer.Length > 0 ? l.MandantNummer : MandantNummer))
             {
                 aufgaben.Anstossen(m.Key, Preisblattaufgaben.Definition.Kennung, [.. m.Select(l => l.Nummer).Distinct()]);
+            }
+            foreach (var m in vereinbarungen.GroupBy(v => v.MandantNummer.Length > 0 ? v.MandantNummer : MandantNummer))
+            {
+                aufgaben.Anstossen(m.Key, Vereinbarungsfreigabeaufgabe.Definition.Kennung, [.. m.Select(v => v.Nummer).Distinct()]);
             }
         }
         return zeilen;
@@ -147,6 +152,7 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
             e.Property(x => x.Mindermenge).HasConversion<string>().HasMaxLength(20);
             e.Property(x => x.Mindermengenpauschale).HasPrecision(18, 2);
             e.Property(x => x.VorwarnzeitTage).HasDefaultValue(Preisblattfrist.VorwarnzeitAbWerk).ValueGeneratedNever();
+            e.Property(x => x.FreigabeProzent).HasPrecision(5, 2).HasDefaultValue(Preisfreigabe.ProzentAbWerk).ValueGeneratedNever();
             e.Property(x => x.Version).IsConcurrencyToken();
         });
 
@@ -160,6 +166,14 @@ internal sealed class PreiseDbContext(DbContextOptions<PreiseDbContext> options,
             // Ein Beleg legt je Position eine Vereinbarung an, auch wenn zwei gleichzeitig bestätigen.
             v.HasIndex(x => new { x.MandantNummer, x.Belegschluessel }).IsUnique().HasFilter("belegschluessel IS NOT NULL AND NOT zurueckgezogen").HasDatabaseName("ix_vereinbarung_beleg");
             v.Ignore(x => x.Stufen);
+            v.Ignore(x => x.Vergleichsstufen);
+            v.Ignore(x => x.Offen);
+            // Was es schon gibt, zählt als freigegeben.
+            v.Property(x => x.Freigabe).HasConversion<string>().HasMaxLength(20).HasDefaultValue(Vereinbarungsfreigabe.Bestand).ValueGeneratedNever();
+            v.Property(x => x.FreigabeVon).HasMaxLength(100);
+            v.Property(x => x.Rueckgabegrund).HasMaxLength(Listenregeln.GrundMaxLaenge);
+            v.Property(x => x.Bearbeiter).HasColumnType("text[]").HasDefaultValueSql("'{}'").ValueGeneratedNever();
+            v.Property(x => x.Vergleich).HasColumnType("jsonb");
             v.Property(x => x.Nummer).HasMaxLength(Listenregeln.NummerMaxLaenge).IsRequired();
             v.Property(x => x.Kunde).HasMaxLength(Listenregeln.NummerMaxLaenge).IsRequired();
             v.Property(x => x.Kundenname).HasMaxLength(100).IsRequired();

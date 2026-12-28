@@ -29,6 +29,9 @@ public sealed record Preisblatt(string Nummer, int Version, string? Kunde, strin
     /// <summary>Vereinbarung statt Liste: genau ein Artikel mit genau einem Index, die erste Stufe darf über 0 beginnen. Nennt den Beleg, z. B. „Angebot 2000001/2“; null bei Listen.</summary>
     public string? AusBeleg { get; init; }
 
+    /// <summary>Vereinbarung, die noch niemand freigegeben hat: Sie gilt nicht, die Preisfindung nennt sie nur.</summary>
+    public bool Wartet { get; init; }
+
     public bool IstVereinbarung => AusBeleg is not null;
 
     /// <summary>„Kundenblatt 500001/1“, „Preisliste 500000/3“ oder „Vereinbarung V-000001 aus Angebot 2000001/2“.</summary>

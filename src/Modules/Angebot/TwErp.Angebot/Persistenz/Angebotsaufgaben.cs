@@ -46,7 +46,7 @@ internal sealed class Freigabeaufgabe(AngebotDbContext db, IBenutzerverzeichnis 
     public string Typ => Vorgangstyp.Kennung;
 
     /// <summary>
-    /// Die Aufgabe liegt bei der Rolle. Darf jemand daraus wegen der Vier Augen nicht entscheiden, geht sie stattdessen einzeln an die übrigen Freigeber; gibt es keinen,
+    /// Die Aufgabe liegt bei der Rolle. Darf jemand daraus wegen der Vier Augen nicht entscheiden oder gibt es Freigeber in einer anderen Rolle, geht sie stattdessen einzeln an alle, die dürfen; gibt es keinen,
     /// entsteht keine, und das Angebot sagt, was zu tun ist (<see cref="Freigeber.Niemand"/>).
     /// </summary>
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
@@ -66,7 +66,7 @@ internal sealed class Freigabeaufgabe(AngebotDbContext db, IBenutzerverzeichnis 
             var anlass = string.Create(CultureInfo.InvariantCulture, $"freigabe:{a.FreigabeAngefordertAm?.ToUnixTimeMilliseconds()}");
             var s = new Aufgabensoll(Angebotsregeln.Kennung(a.Nummer, a.Versionsnummer), anlass, $"{a.FreigabeAngefordertVon} bittet um die Freigabe des Angebots für {a.Kunde}. Die Gründe stehen am Angebot.");
             var frei = freigeber.Where(p => !(vierAugen && Freigaberegel.Mitgearbeitet(p.Anmeldename, a.Bearbeiter, a.FreigabeAngefordertVon))).ToList();
-            soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{anlass}:{p.Id:N}", Person = p.Id }));
+            soll.AddRange(frei.Count == freigeber.Count && frei.TrueForAll(p => p.Rollen.Contains(Systemrollen.Administrator)) ? [s] : frei.Select(p => s with { Anlass = $"{anlass}:{p.Id:N}", Person = p.Id }));
         }
         return soll;
     }

@@ -194,6 +194,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/preise/listen/{id:guid}/aenderungen"] = Protokoll,
         ["/api/preise/kunden/{nummer}"] = "ein Kunde: seine wenigen Blätter und höchstens fünf Vereinbarungen",
         ["/api/preise/vereinbarungen/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/preise/vereinbarungen/{id:guid}/freigabe"] = "eine Vereinbarung und ihre höchstens zehn Staffelstufen",
         ["/api/preise/sammelaenderung/auswahl"] = "höchstens 500 Listen zum Ankreuzen, ohne Zeilen",
         ["/api/preise/sammelaenderung/laeufe"] = "die letzten 20 Läufe",
         ["/api/preise/einsatz/{id:guid}/aenderungen"] = Protokoll,

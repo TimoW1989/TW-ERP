@@ -1081,6 +1081,7 @@
     ],
     "Basisvorgabe": [],
     "FreigabeDurchAndere": [],
+    "FreigabeProzent": [],
     "Mindermenge": [
       "Auffuellen",
       "Pauschale"
@@ -1131,12 +1132,23 @@
     "Beleg": [],
     "Bemerkung": [],
     "Endegrund": [],
+    "Freigabe": [
+      "Bestand",
+      "Frei",
+      "OhneStandardpreis",
+      "ImBeleg",
+      "Wartet",
+      "Erteilt",
+      "Zurueckgegeben"
+    ],
+    "FreigabeVon": [],
     "GueltigAb": [],
     "GueltigBis": [],
     "Kunde": [],
     "Materialbasispreis": [],
     "MaterialgewichtKg": [],
     "Preismenge": [],
+    "Rueckgabegrund": [],
     "Staffel": [],
     "Waehrung": [],
     "Zurueckgezogen": []

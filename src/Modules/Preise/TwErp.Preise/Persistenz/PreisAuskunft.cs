@@ -128,19 +128,11 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         var artikel = basis.Artikel;
         // Blätter eines ersetzten Satzes gelten weiter, bis sie jemand unter dem neuen erneuert; gleich, nach welcher Nummer gefragt wird.
         var kunden = Nummern(kunde);
-        var koepfe = await db.Preislisten.AsNoTracking()
-            .Where(l => l.Preisart == anfrage.Preisart && l.Status == Listenstatus.Freigegeben && l.GueltigAb <= anfrage.Stichtag && (l.Kunde == null || kunden.Contains(l.Kunde)))
-            .ToListAsync(ct);
-        var ids = koepfe.ConvertAll(l => l.Id);
-        var (nummer, werkstoff, form) = (artikel.Nummer, artikel.Werkstoff, artikel.Form);
-        // Vorauswahl, damit große Listen nicht ganz geladen werden; ob eine Zeile passt, entscheidet die Preisfindung.
-        var dicke = artikel.DickeMm;
-        var zeilen = (await db.Zeilen.AsNoTracking().Where(z => ids.Contains(z.ListeId) && (z.Artikel == nummer
-                || (z.Werkstoff == werkstoff && z.Form == form && (z.DickeVon == null || z.DickeVon <= dicke) && (z.DickeBis == null || z.DickeBis >= dicke)))).ToListAsync(ct))
-            .ToLookup(z => z.ListeId);
+        var (koepfe, zeilen) = await BlaetterAsync(anfrage.Preisart, anfrage.Stichtag, artikel, kunden, ct);
+        var nummer = artikel.Nummer;
         // Nur die eigenen: Ohne Kunden ist die Liste leer, und niemand sieht die Vereinbarung eines anderen.
         var vereinbart = nummer.Length == 0 || kunden.Count == 0 || anfrage.Preisart != Preisart.Verkauf ? []
-            : await db.Vereinbarungen.AsNoTracking().Where(v => kunden.Contains(v.Kunde) && v.Artikel == nummer && !v.Zurueckgezogen && v.GueltigAb <= anfrage.Stichtag).ToListAsync(ct);
+            : await db.Vereinbarungen.AsNoTracking().Where(v => kunden.Contains(v.Kunde) && v.Artikel == nummer && !v.Zurueckgezogen && v.Freigabe != Vereinbarungsfreigabe.Zurueckgegeben && v.GueltigAb <= anfrage.Stichtag).ToListAsync(ct);
         var einstellung = await EinstellungAsync(ct);
         var teuerung = artikel.Material is { } material ? Zuschlagsregeln.Finde(await RegelnAsync(kunden, ct), Zuschlagsart.Materialteuerung, kunden, material, anfrage.Stichtag) : null;
         var ergebnis = Preisfindung.Finde(new(anfrage.Stichtag, basis.Menge, artikel, anfrage.Preismenge, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id])), .. vereinbart.Select(v => v.ZuDomain())],
@@ -148,7 +140,7 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         if (ergebnis.Preis is { Herkunft: { Quelle: Preisquelle.Vereinbarung } aus, Preismenge: var je } && vereinbart.Find(v => v.Nummer == aus.Liste) is { } gilt)
         {
             var standard = Preisfindung.Finde(new(anfrage.Stichtag, basis.Menge, artikel, je, kunde?.Waehrung, kunde?.Nummer), [.. koepfe.Where(l => l.Kunde is null).Select(l => l.ZuDomain(zeilen[l.Id]))], einstellung.AbgelaufenesKundenblatt, einstellung.Rundung, teuerung);
-            ergebnis = ergebnis with { Vereinbarung = new(gilt.Nummer, gilt.ErstelltVon, gilt.Objektmodul == "angebot", standard.Preis is { } s && s.Waehrung == ergebnis.Preis.Waehrung ? s : null) };
+            ergebnis = ergebnis with { Vereinbarung = new(gilt.Nummer, gilt.Bearbeiter.LastOrDefault() ?? gilt.ErstelltVon, gilt.Objektmodul == "angebot", standard.Preis is { } s && s.Waehrung == ergebnis.Preis.Waehrung ? s : null, gilt.Freigabe != Vereinbarungsfreigabe.OhneStandardpreis) };
         }
         var text = kunde?.ErsetztFuer is { } alt ? $"Kunde {alt} ist durch {kunde.Nummer} {kunde.Kurzname} ersetzt."
             : ergebnis.Preis is { Herkunft: var h } && koepfe.Find(l => l.Nummer == h.Liste && l.Versionsnummer == h.Version) is { Kunde: { } blattkunde } blatt && blattkunde != kunde?.Nummer
@@ -156,6 +148,65 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
                 : null;
         return text is null ? ergebnis : ergebnis with { Hinweise = [new(Preishinweisart.KundeErsetzt, text, false), .. ergebnis.Hinweise] };
     }
+
+    /// <summary>Freigegebene Listen des Kunden und des Standards, die bis zu diesem Tag begonnen haben, mit den Zeilen, die zum Artikel passen können.</summary>
+    private async Task<(List<PreislisteEintrag> Koepfe, ILookup<Guid, PreiszeileEintrag> Zeilen)> BlaetterAsync(Preisart art, DateOnly bis, Preisartikel artikel, List<string> kunden, CancellationToken ct)
+    {
+        var koepfe = await db.Preislisten.AsNoTracking()
+            .Where(l => l.Preisart == art && l.Status == Listenstatus.Freigegeben && l.GueltigAb <= bis && (l.Kunde == null || kunden.Contains(l.Kunde)))
+            .ToListAsync(ct);
+        var ids = koepfe.ConvertAll(l => l.Id);
+        var (nummer, werkstoff, form) = (artikel.Nummer, artikel.Werkstoff, artikel.Form);
+        // Vorauswahl, damit große Listen nicht ganz geladen werden; ob eine Zeile passt, entscheidet die Preisfindung.
+        var dicke = artikel.DickeMm;
+        return (koepfe, (await db.Zeilen.AsNoTracking().Where(z => ids.Contains(z.ListeId) && (z.Artikel == nummer
+                || (z.Werkstoff == werkstoff && z.Form == form && (z.DickeVon == null || z.DickeVon <= dicke) && (z.DickeBis == null || z.DickeBis >= dicke)))).ToListAsync(ct))
+            .ToLookup(z => z.ListeId));
+    }
+
+    /// <summary>
+    /// Jede Stufe einer Vereinbarung neben dem Standardpreis derselben Menge und dem Preis, der ohne sie gälte (Konzept Preise, 12a). Gibt es am ersten Geltungstag in der Zukunft noch keinen
+    /// Standardpreis, zählt der von heute.
+    /// </summary>
+    /// <param name="mitBisher">Auch, was der Kunde bis zur Freigabe zahlt; dafür darf <paramref name="v"/> selbst noch nicht gelten.</param>
+    internal async Task<IReadOnlyList<Preisvergleich>> VergleichAsync(VereinbarungEintrag v, bool mitBisher, CancellationToken ct)
+    {
+        var einstellung = await EinstellungAsync(ct);
+        if (dienste.GetService<IArtikelAuskunft>() is not { } stamm || await stamm.LesenAsync([v.Artikel], ct) is not [{ } info, ..] || Artikel(info, v.ArtikelIndex) is not { } artikel)
+        {
+            return [.. v.Stufen.Select(s => new Preisvergleich(s.AbMenge, s.Preis, Unklar: $"Der Standardpreis zu Artikel {v.Artikel} lässt sich nicht ermitteln; Maße und Dichte prüfen."))];
+        }
+        var heute = ListenEndpunkte.Heute();
+        var kunden = Nummern((await KundeAsync(v.Kunde, ct)).Kunde);
+        var (koepfe, zeilen) = await BlaetterAsync(Preisart.Verkauf, v.GueltigAb > heute ? v.GueltigAb : heute, artikel, [], ct);
+        List<Preisblatt> standard = [.. koepfe.Select(l => l.ZuDomain(zeilen[l.Id]))];
+        var regeln = artikel.Material is null ? [] : await RegelnAsync(kunden, ct);
+        (DateOnly, Standardpreis) Am(DateOnly tag, decimal menge) => (tag, Preisfindung.Standard(artikel, tag, new Menge(menge, v.Basis), v.Preismenge, standard, einstellung.Rundung,
+            artikel.Material is { } m ? Zuschlagsregeln.Finde(regeln, Zuschlagsart.Materialteuerung, kunden, m, tag) : null));
+        var ergebnis = new List<Preisvergleich>();
+        foreach (var s in v.Stufen)
+        {
+            var tage = Preisfreigabe.Vergleichstage(v.GueltigAb, heute).Select(t => Am(t, s.AbMenge)).ToList();
+            if (v.GueltigAb > heute && tage.TrueForAll(t => t.Item2 == Standardpreis.Keiner))
+            {
+                tage = [Am(heute, s.AbMenge)];
+            }
+            var zeile = Preisfreigabe.Vergleiche(s, v.Waehrung, tage, einstellung.FreigabeProzent);
+            if (mitBisher)
+            {
+                // Eine Menge 0 hat keinen Preis; die kleinste, nach der jemand fragt, ist eins.
+                var e = await PreisAsync(new(v.GueltigAb, new Menge(s.AbMenge > 0 ? s.AbMenge : 1m, v.Basis), v.Artikel, v.Kunde, v.ArtikelIndex, v.Preismenge), ct);
+                zeile = zeile with { Bisher = e.Preis?.Betrag, BisherWaehrung = e.Preis?.Waehrung, BisherAus = e.Preis?.Herkunft.Text ?? e.KeinPreis };
+            }
+            ergebnis.Add(zeile);
+        }
+        return ergebnis;
+    }
+
+    /// <summary>Artikel, wie die Preisfindung sie sieht; was es nicht gibt oder sich nicht rechnen lässt, fehlt.</summary>
+    internal async Task<IReadOnlyDictionary<string, Preisartikel>> ArtikelAsync(IReadOnlyList<string> nummern, CancellationToken ct) =>
+        nummern.Count == 0 || dienste.GetService<IArtikelAuskunft>() is not { } stamm ? new Dictionary<string, Preisartikel>()
+            : (await stamm.LesenAsync(nummern, ct)).Select(a => Artikel(a, null)).OfType<Preisartikel>().ToDictionary(a => a.Nummer, StringComparer.Ordinal);
 
     private static List<string> Nummern(KundeInfo? kunde) => kunde is null ? [] : [kunde.Nummer, .. kunde.FruehereNummern];
 

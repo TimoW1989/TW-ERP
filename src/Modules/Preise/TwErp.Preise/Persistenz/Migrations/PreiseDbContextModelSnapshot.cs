@@ -441,6 +441,12 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("freigabe_durch_andere");
 
+                    b.Property<decimal>("FreigabeProzent")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasDefaultValue(5m)
+                        .HasColumnName("freigabe_prozent");
+
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("geaendert_am");
@@ -973,6 +979,12 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasColumnType("character varying(8)")
                         .HasColumnName("basis");
 
+                    b.PrimitiveCollection<string[]>("Bearbeiter")
+                        .IsRequired()
+                        .HasColumnType("text[]")
+                        .HasColumnName("bearbeiter")
+                        .HasDefaultValueSql("'{}'");
+
                     b.Property<string>("Beleg")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -1003,6 +1015,22 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("erstellt_von");
+
+                    b.Property<string>("Freigabe")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasDefaultValue("Bestand")
+                        .HasColumnName("freigabe");
+
+                    b.Property<DateTimeOffset?>("FreigabeAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("freigabe_am");
+
+                    b.Property<string>("FreigabeVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("freigabe_von");
 
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
@@ -1070,6 +1098,11 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("preismenge");
 
+                    b.Property<string>("Rueckgabegrund")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("rueckgabegrund");
+
                     b.Property<string>("Staffel")
                         .IsRequired()
                         .HasColumnType("jsonb")
@@ -1081,6 +1114,10 @@ namespace TwErp.Preise.Persistenz.Migrations
                         .HasColumnType("text")
                         .HasColumnName("suche")
                         .HasComputedColumnSql("lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(kunde, '') || E'\\n' || coalesce(kundenname, '') || E'\\n' || coalesce(artikel, '') || E'\\n' || coalesce(beleg, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
+                    b.Property<string>("Vergleich")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("vergleich");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()

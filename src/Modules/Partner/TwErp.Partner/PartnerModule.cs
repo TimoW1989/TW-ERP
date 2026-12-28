@@ -144,6 +144,7 @@ public static class PartnerBerechtigungen
         [Systemrollen.Kalkulator] = [StammSehen, AnsprechpartnerSehen, KonditionenSehen],
         [Systemrollen.Arbeitsvorbereitung] = [StammSehen, AnsprechpartnerSehen],
         [Systemrollen.Vertrieb] = [StammSehen, StammAnlegen, StammAendern, AnsprechpartnerSehen, KonditionenSehen, VorgabeAendern],
+        [Systemrollen.Vertriebsleitung] = [StammSehen, StammAnlegen, StammAendern, AnsprechpartnerSehen, KonditionenSehen, VorgabeAendern],
         [Systemrollen.Werker] = [StammSehen],
         [Systemrollen.NurLesen] = [StammSehen],
     };

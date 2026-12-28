@@ -146,7 +146,8 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, Klaerungsdiens
             // Ein geänderter Preis ist ein neuer Fall, auch wenn jemand die Aufgabe zum alten von Hand erledigt hat.
             var s = new Aufgabensoll(a.Nummer, $"freigabe:{a.Freigabepruefsumme[..12]}", Auftragsaufgaben.Kurz($"Der Auftrag für {a.Kunde} braucht eine zweite Person. Die Gründe stehen am Auftrag."), Bedarf: Auftragsaufgaben.Bedarf(a));
             var frei = freigeber.Where(p => !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase)).ToList();
-            soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
+            // Bei der Rolle nur, wenn alle, die dürfen, Administratoren sind; sonst sähe sie die Vertriebsleitung nicht.
+            soll.AddRange(frei.Count == freigeber.Count && frei.TrueForAll(p => p.Rollen.Contains(Systemrollen.Administrator)) ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
         }
         return soll;
     }

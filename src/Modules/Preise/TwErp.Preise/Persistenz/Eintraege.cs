@@ -291,6 +291,10 @@ internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
     [AuchBeimAnlegen]
     public int VorwarnzeitTage { get; set; } = Preisblattfrist.VorwarnzeitAbWerk;
 
+    /// <summary>So weit darf ein vereinbarter Preis oder ein selbst freigegebenes Blatt unter dem Standardpreis liegen; darüber entscheidet eine zweite Person.</summary>
+    [AuchBeimAnlegen]
+    public decimal FreigabeProzent { get; set; } = Preisfreigabe.ProzentAbWerk;
+
     public DateTimeOffset GeaendertAm { get; set; }
 
     public int Version { get; set; }

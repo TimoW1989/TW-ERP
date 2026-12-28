@@ -11,7 +11,7 @@ using TwErp.Preise.Domain;
 namespace TwErp.Preise.Persistenz;
 
 /// <summary>Vertrag <see cref="IPreisvereinbarung"/>; VK19 legt über denselben Weg an.</summary>
-internal sealed class Vereinbarungsdienst(PreiseDbContext db, INummernkreise nummern, IBerechtigungen rechte, IAktuellerBenutzer benutzer, IServiceProvider dienste) : IPreisvereinbarung
+internal sealed class Vereinbarungsdienst(PreiseDbContext db, INummernkreise nummern, IBerechtigungen rechte, IAktuellerBenutzer benutzer, PreisAuskunft auskunft, IServiceProvider dienste) : IPreisvereinbarung
 {
     private static readonly Dictionary<string, string> Ohne = [];
 
@@ -59,13 +59,40 @@ internal sealed class Vereinbarungsdienst(PreiseDbContext db, INummernkreise num
     public async Task<IReadOnlyList<VereinbarungInfo>> ZuAsync(string kunde, string artikel, CancellationToken ct = default)
     {
         IReadOnlyList<string> kunden = dienste.GetService<IKundenAuskunft>() is { } stamm && await stamm.LesenAsync(kunde, ct) is { } k ? [k.Nummer, .. k.FruehereNummern] : [kunde];
-        return (await db.Vereinbarungen.AsNoTracking().Where(v => kunden.Contains(v.Kunde) && v.Artikel == artikel).OrderByDescending(v => v.GueltigAb).ThenByDescending(v => v.Nummer).ToListAsync(ct)).ConvertAll(Info);
+        return (await db.Vereinbarungen.AsNoTracking().Where(v => kunden.Contains(v.Kunde) && v.Artikel == artikel && v.Freigabe != Vereinbarungsfreigabe.Wartet && v.Freigabe != Vereinbarungsfreigabe.Zurueckgegeben).OrderByDescending(v => v.GueltigAb).ThenByDescending(v => v.Nummer).ToListAsync(ct)).ConvertAll(Info);
     }
+
+    /// <summary>
+    /// Ändert eine Vereinbarung, die noch nicht gilt, und prüft sie neu; was schon gilt, bleibt, wie es ist, und bekommt eine neue daneben. Der Beleg bleibt der, aus dem sie stammt. Das Ergebnis ist
+    /// <see cref="Vereinbarungsbefund.Angelegt"/> oder ungültig; gesichert wird im Aufrufer.
+    /// </summary>
+    internal async Task<Vereinbarungsergebnis> AendernAsync(VereinbarungEintrag v, Vereinbarungswunsch wunsch, CancellationToken ct)
+    {
+        var p = (await PruefeAsync([wunsch], ct))[0];
+        if (p.Eintrag is not { } neu)
+        {
+            return p.Ergebnis;
+        }
+        (v.Kunde, v.Kundenname, v.Artikel, v.ArtikelIndex) = (neu.Kunde, neu.Kundenname, neu.Artikel, neu.ArtikelIndex);
+        (v.Waehrung, v.Basis, v.Preismenge, v.Staffel) = (neu.Waehrung, neu.Basis, neu.Preismenge, neu.Staffel);
+        (v.GueltigAb, v.GueltigBis, v.Bemerkung) = (neu.GueltigAb, neu.GueltigBis, neu.Bemerkung);
+        if (v.Belegschluessel is null)
+        {
+            v.Beleg = neu.Beleg;
+        }
+        (v.Freigabe, v.Vergleich, v.FreigabeVon, v.FreigabeAm, v.Rueckgabegrund, v.GeaendertAm) = (neu.Freigabe, neu.Vergleich, null, null, null, neu.GeaendertAm);
+        v.Bearbeiter = MitBearbeiter(v, benutzer.Name);
+        return p.Ergebnis with { Befund = Vereinbarungsbefund.Angelegt, Vereinbarung = Info(v) };
+    }
+
+    /// <summary>Wer sie zuletzt bearbeitet hat, steht am Ende.</summary>
+    internal static string[] MitBearbeiter(VereinbarungEintrag v, string name) => [.. (v.Bearbeiter.Length > 0 ? v.Bearbeiter : [v.ErstelltVon]).Where(b => !string.Equals(b, name, StringComparison.OrdinalIgnoreCase)), name];
 
     private static List<Vereinbarungsergebnis> KeinRecht(IReadOnlyList<Vereinbarungswunsch> wuensche) => [.. wuensche.Select(_ => new Vereinbarungsergebnis(Vereinbarungsbefund.KeinRecht, null, Ohne, []))];
 
     private static VereinbarungInfo Info(VereinbarungEintrag v) => new(v.Nummer, v.Kunde, v.Artikel, v.ArtikelIndex, v.Waehrung, v.Basis, v.Preismenge, [.. v.Stufen.Select(s => new Vereinbarungsstufe(s.AbMenge, s.Preis))],
-        v.GueltigAb, v.GueltigBis, v.Beleg, v.Zurueckgezogen);
+        v.GueltigAb, v.GueltigBis, v.Beleg, v.Zurueckgezogen)
+    { WartetAufFreigabe = v.Offen };
 
     private async Task<List<Pruefung>> PruefeAsync(IReadOnlyList<Vereinbarungswunsch> wuensche, CancellationToken ct)
     {
@@ -80,14 +107,37 @@ internal sealed class Vereinbarungsdienst(PreiseDbContext db, INummernkreise num
         var schluessel = wuensche.Select(w => Belegschluessel(w.Herkunft)).OfType<string>().Distinct().ToList();
         var vorhanden = schluessel.Count == 0 ? [] : await db.Vereinbarungen.AsNoTracking().Where(v => !v.Zurueckgezogen && v.Belegschluessel != null && schluessel.Contains(v.Belegschluessel)).ToListAsync(ct);
         var nummernkreis = kunden.Values.OfType<KundeInfo>().SelectMany(k => k.FruehereNummern.Append(k.Nummer)).Distinct().ToList();
-        var bisher = await db.Vereinbarungen.AsNoTracking().Where(v => !v.Zurueckgezogen && nummernkreis.Contains(v.Kunde) && artikelnummern.Contains(v.Artikel)).ToListAsync(ct);
+        var bisher = await db.Vereinbarungen.AsNoTracking().Where(v => !v.Zurueckgezogen && v.Freigabe != Vereinbarungsfreigabe.Wartet && v.Freigabe != Vereinbarungsfreigabe.Zurueckgegeben && nummernkreis.Contains(v.Kunde) && artikelnummern.Contains(v.Artikel)).ToListAsync(ct);
         var ergebnis = new List<Pruefung>();
         var imAuftrag = new HashSet<string>(StringComparer.Ordinal);
         foreach (var w in wuensche)
         {
-            ergebnis.Add(Pruefe(w, artikel, kunden, vorhanden, bisher, imAuftrag));
+            ergebnis.Add(await MitFreigabeAsync(Pruefe(w, artikel, kunden, vorhanden, bisher, imAuftrag), w, ct));
         }
         return ergebnis;
+    }
+
+    /// <summary>Misst den Preis am Standardpreis und legt fest, ob er gleich gilt (Konzept Preise, 12a).</summary>
+    private async Task<Pruefung> MitFreigabeAsync(Pruefung p, Vereinbarungswunsch w, CancellationToken ct)
+    {
+        if (p.Eintrag is not { } v)
+        {
+            return p;
+        }
+        var stufen = await auskunft.VergleichAsync(v, mitBisher: false, ct);
+        v.Freigabe = Preisfreigabe.Stand(stufen);
+        if (v.Freigabe == Vereinbarungsfreigabe.Wartet && w.ImBelegFreigegebenVon is null)
+        {
+            // Der bisherige Preis kostet je Stufe eine eigene Auskunft; er zählt nur, wenn jemand entscheiden muss.
+            stufen = await auskunft.VergleichAsync(v, mitBisher: true, ct);
+        }
+        v.Vergleich = VereinbarungEintrag.AlsJson(stufen);
+        if (v.Freigabe != Vereinbarungsfreigabe.Frei && w.ImBelegFreigegebenVon is { } freigeber)
+        {
+            (v.Freigabe, v.FreigabeVon, v.FreigabeAm) = (Vereinbarungsfreigabe.ImBeleg, freigeber, DateTimeOffset.UtcNow);
+            return p;
+        }
+        return p with { Ergebnis = p.Ergebnis with { Vereinbarung = Info(v), Freigabehinweis = Preisfreigabe.Hinweis(stufen, v.Waehrung, v.Basis) } };
     }
 
     private Pruefung Pruefe(Vereinbarungswunsch w, Dictionary<string, ArtikelInfo> artikelstamm, Dictionary<string, KundeInfo?> kunden, List<VereinbarungEintrag> vorhanden, List<VereinbarungEintrag> bisher, HashSet<string> imAuftrag)
@@ -182,6 +232,7 @@ internal sealed class Vereinbarungsdienst(PreiseDbContext db, INummernkreise num
             MaterialgewichtKg = v.MaterialgewichtKg,
             Materialbasispreis = v.Materialbasispreis,
             Bemerkung = v.Bemerkung,
+            Bearbeiter = [benutzer.Name],
             ErstelltVon = benutzer.Name,
             ErstelltAm = jetzt,
             GeaendertAm = jetzt,

@@ -280,8 +280,8 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
         };
     }
 
-    /// <summary>Wer den Auftrag erfasst oder seine Preise bearbeitet hat, hat die Vereinbarung selbst angelegt. Steht sie mit dem Preis des angenommenen Angebots da und gibt es keinen Standardpreis (Teil nach Zeichnung), ist sie nicht frei erfunden.</summary>
-    private bool MeineVereinbarung(Vereinbarungsstand v) => !(v is { AusAngebot: true, Standard: null }) && Preisbearbeiter.Append(ErstelltVon).Contains(v.Von, StringComparer.OrdinalIgnoreCase);
+    /// <summary>Wer den Auftrag erfasst oder seine Preise bearbeitet hat, hat die Vereinbarung selbst angelegt, und sie ließ sich mit keinem Standardpreis vergleichen. Steht sie mit dem Preis des angenommenen Angebots da und gibt es keinen Standardpreis (Teil nach Zeichnung), ist sie nicht frei erfunden.</summary>
+    private bool MeineVereinbarung(Vereinbarungsstand v) => !v.Geprueft && !(v is { AusAngebot: true, Standard: null }) && Preisbearbeiter.Append(ErstelltVon).Contains(v.Von, StringComparer.OrdinalIgnoreCase);
 
     public IReadOnlyList<Entfalleneskosten> Entfalleneliste => Auftragsjson.Lies<List<Entfalleneskosten>>(Entfallen) ?? [];
 

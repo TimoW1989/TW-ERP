@@ -132,20 +132,41 @@ internal static class ListenEndpunkte
             .OrderBy(x => x.GueltigAb).ThenBy(x => x.Nummer).Take(10).ToListAsync(ct);
         var artikel = l.Zeilen.Select(z => z.Artikel).OfType<string>().Distinct().ToList();
         var namen = artikel.Count > 0 && dienste.GetService<IArtikelAuskunft>() is { } stamm ? (await stamm.LesenAsync(artikel, ct)).ToDictionary(a => a.Nummer, a => a.Bezeichnung) : [];
-        var selbst = l.Status == Listenstatus.Entwurf && await SelbstBearbeitetAsync(l, db, dienste, ct);
+        var grund = l.Status == Listenstatus.Entwurf ? await ZweitePersonAsync(l, db, dienste, ct) : null;
         return new(l.Id, l.Nummer, l.Versionsnummer, l.Bezeichnung, l.Kunde, l.Kundenname, l.Waehrung, l.GueltigAb, l.GueltigBis, Stand(l), l.Bemerkung, l.ErstelltVon, l.FreigegebenVon, l.FreigegebenAm, l.Rueckzugsgrund,
             [.. l.Zeilen.OrderBy(z => z.Nr).Select(z => new PreiszeileAusgabe(z.Id, z.Nr, z.Artikel, z.ArtikelIndex, z.Artikel is null ? null : namen.GetValueOrDefault(z.Artikel), z.Werkstoff, z.Sorte, z.Form, z.Farbe,
                 z.Oberflaeche, z.DickeVon, z.DickeBis, z.Basis, z.Preismenge, z.Stufen, z.Bemerkung, z.Mindestpreis))],
             [.. versionen.Select(v => new VersionKurz(v.Versionsnummer, Stand(v), v.GueltigAb, v.GueltigBis, v.FreigegebenVon, v.FreigegebenAm, v.Rueckzugsgrund))],
-            [.. andere.Select(x => $"{x.Kennung} {x.Bezeichnung} ab {Preistext.Tag(x.GueltigAb)}")], selbst, l.GeaendertAm, l.Version);
+            [.. andere.Select(x => $"{x.Kennung} {x.Bezeichnung} ab {Preistext.Tag(x.GueltigAb)}")], grund is not null, grund, l.GeaendertAm, l.Version);
     }
 
-    /// <summary>Die Einstellung verlangt eine zweite Person, und der angemeldete Benutzer ist die erste.</summary>
-    private static async Task<bool> SelbstBearbeitetAsync(PreislisteEintrag l, PreiseDbContext db, IServiceProvider dienste, CancellationToken ct)
+    /// <summary>
+    /// Warum der angemeldete Benutzer die Version nicht freigeben darf: Er hat sie bearbeitet, und die Einstellung verlangt immer eine zweite Person oder eine Zeile liegt zu weit unter dem Standardpreis.
+    /// Sonst ließe sich die Freigabe vereinbarter Preise mit einem eigenen Preisblatt umgehen. null = er darf.
+    /// </summary>
+    private static async Task<string?> ZweitePersonAsync(PreislisteEintrag l, PreiseDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         var ich = dienste.GetRequiredService<IAktuellerBenutzer>();
-        return (await EinstellungEndpunkte.LesenAsync(db, ct)).FreigabeDurchAndere
-            && (ich.Id is { } id ? l.ErstelltVonId == id || l.GeaendertVonId == id : l.ErstelltVon == ich.Name || l.GeaendertVon == ich.Name);
+        if (!(ich.Id is { } id ? l.ErstelltVonId == id || l.GeaendertVonId == id : l.ErstelltVon == ich.Name || l.GeaendertVon == ich.Name))
+        {
+            return null;
+        }
+        var einstellung = await EinstellungEndpunkte.LesenAsync(db, ct);
+        if (einstellung.FreigabeDurchAndere)
+        {
+            return ZweitePerson;
+        }
+        var bis = l.GueltigAb > Heute() ? l.GueltigAb : Heute();
+        var koepfe = await db.Preislisten.AsNoTracking().Where(x => x.Id != l.Id && x.Preisart == l.Preisart && x.Kunde == null && x.Status == Listenstatus.Freigegeben && x.GueltigAb <= bis).ToListAsync(ct);
+        if (koepfe.Count == 0)
+        {
+            return null;
+        }
+        var ids = koepfe.ConvertAll(k => k.Id);
+        var nummern = l.Zeilen.Select(z => z.Artikel).OfType<string>().Distinct().ToList();
+        var zeilen = (await db.Zeilen.AsNoTracking().Where(z => ids.Contains(z.ListeId) && (z.Artikel == null || nummern.Contains(z.Artikel))).ToListAsync(ct)).ToLookup(z => z.ListeId);
+        var artikel = await dienste.GetRequiredService<PreisAuskunft>().ArtikelAsync(nummern, ct);
+        return Preisfreigabe.Unterschreitung(l.ZuDomain(l.Zeilen), [.. koepfe.Select(k => k.ZuDomain(zeilen[k.Id]))], artikel, einstellung.FreigabeProzent, Heute()) is { } grund ? $"{grund} {ZweitePerson}" : null;
     }
 
     private static async Task<IResult> Anlegen(PreislisteEingabe e, PreiseDbContext db, INummernkreise nummern, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
@@ -328,9 +349,9 @@ internal static class ListenEndpunkte
         {
             return problem;
         }
-        if (await SelbstBearbeitetAsync(l!, db, dienste, ct))
+        if (await ZweitePersonAsync(l!, db, dienste, ct) is { } zweite)
         {
-            return Antworten.InVerwendung(Was, ZweitePerson, "wird von einer zweiten Person freigegeben");
+            return Antworten.InVerwendung(Was, zweite, "wird von einer zweiten Person freigegeben");
         }
         var fehler = await FreigabefehlerAsync(l!, dienste, ct);
         if (fehler.Count > 0)
@@ -346,9 +367,9 @@ internal static class ListenEndpunkte
     /// <summary>Gibt einen geladenen Entwurf frei, ohne zu sichern; der Rückgabewert sagt, warum es nicht geht.</summary>
     internal static async Task<string?> FreigabeAsync(PreislisteEintrag l, PreiseDbContext db, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
     {
-        if (await SelbstBearbeitetAsync(l, db, dienste, ct))
+        if (await ZweitePersonAsync(l, db, dienste, ct) is { } zweite)
         {
-            return ZweitePerson;
+            return zweite;
         }
         if (await FreigabefehlerAsync(l, dienste, ct) is { Count: > 0 } fehler)
         {
