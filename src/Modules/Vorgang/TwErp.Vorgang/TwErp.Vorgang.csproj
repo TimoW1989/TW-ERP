@@ -16,6 +16,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TwErp.Vorgang.Tests" />
+    <InternalsVisibleTo Include="TwErp.Datenbank.Tests" />
   </ItemGroup>
 
 </Project>

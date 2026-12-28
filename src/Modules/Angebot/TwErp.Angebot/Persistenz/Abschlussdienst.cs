@@ -208,7 +208,7 @@ internal sealed class Abschlussdienst(AngebotDbContext db, IServiceProvider dien
             if (p.Art == Angebotspositionsart.Kalkulation && p.Kalkulation is { } k && dienste.GetService<IKalkulationAuskunft>() is { } auskunft && await auskunft.FreigegebeneAsync(k, ct) is { } neu && neu.Version > p.Kalkulationsversion)
             {
                 // Ohne Recht auf Kalkulationen erfährt der Benutzer nur, dass es eine neuere gibt.
-                var text = await dienst.NeuerAsync(p, zeilen, ct);
+                var text = await dienst.NeuerAsync(a, p, zeilen, ct);
                 if (text is not { PreiseGleich: true })
                 {
                     l.Add(new(string.Create(CultureInfo.InvariantCulture, $"preis:{p.Nummer}:{neu.Version}"), $"Neuer Preisstand: {text?.Text ?? $"neuere Version {neu.Version} der Kalkulation verfügbar"}.", p.Nummer));

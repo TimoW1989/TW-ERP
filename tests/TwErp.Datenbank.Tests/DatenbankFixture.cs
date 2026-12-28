@@ -51,6 +51,18 @@ public sealed class DatenbankFactAttribute : FactAttribute
     }
 }
 
+/// <summary>Wie <see cref="DatenbankFactAttribute"/>, mit mehreren Fällen: Test, der eine Datenbank braucht; ohne Verbindung übersprungen (z. B. in der CI).</summary>
+public sealed class DatenbankTheoryAttribute : TheoryAttribute
+{
+    public DatenbankTheoryAttribute()
+    {
+        if (!TestDatenbank.Verfuegbar)
+        {
+            Skip = TestDatenbank.Hinweis;
+        }
+    }
+}
+
 /// <summary>
 /// Startet den Host gegen die lokale Datenbank, isoliert über ein Schemapräfix je Testlauf
 /// (<c>t_xxxxxxxx_kern</c>, <c>t_xxxxxxxx_kalkulation</c>). Anmeldung über das Test-Schema (<see cref="Client"/>)

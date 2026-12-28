@@ -329,8 +329,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Offenes steht unter „Aus der Nutzung“.
    17. ~~**Welle 10**~~ (umgesetzt 24.12., Release v2026.12.28, nur Korrekturen): Verschnittplan an der Säge, Funde der Testrunde im Vertrieb. Offenes steht unter „Aus der Nutzung“.
    18. ~~**Welle 11**~~ (umgesetzt 24.12., Release v2026.12.30, nur Korrekturen): Kostensicht, Sitzungen, Maße gegen Rohteil und Material, Suche, Preislisten aus CSV. Offenes steht unter „Aus der Nutzung“.
-   19. **Welle 12:** zuerst Angebot kopieren und die offenen Positionen eines Angebots in ein neues übernehmen; dann eine freie Kalkulation (ohne Anfrage) direkt ins Angebot. Danach `angebot` 4 (Komfort) mit `partner`
-       Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst früher als eigenes kleines Paket.
+   19. ~~**Welle 12**~~ (umgesetzt 28.12., Release v2026.12.31): Angebot kopieren, offene Positionen in ein neues Angebot, freie Kalkulation direkt ins Angebot. Offenes steht unter „Aus der Nutzung“.
+       Danach `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst
+       früher als eigenes kleines Paket.
    20. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -413,11 +414,13 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
-- Offen aus den Paketen der Welle 11 (24.12.):
-  - **Angebot kopieren, offene Positionen übernehmen** (nächster Schritt): Nach einer Teilabsage oder Teilbestellung muss der Vertrieb den Rest heute von Hand neu erfassen.
-  - **Freie Kalkulation direkt ins Angebot** (danach): Heute kommt ein kalkulierter Preis nur über eine Anfrage ins Angebot.
-  - Ändert sich am selben Tag ein schon vorhandener Listenpreis, weist das Angebot nicht darauf hin; „Preise neu holen“ nimmt ihn. Ab dem nächsten Tag steht der Hinweis da.
-  - KA21: Gesperrte Kunden stehen mit Grund in der Auswahl. Wer die Nummer trotzdem stehen lässt, legt die Anfrage mit freiem Text an („keinem Partner zugeordnet“); der Grund steht dann nicht mehr da.
+- Offen aus den Paketen der Welle 12 (28.12.):
+  - „Kopieren …“ steht in der Liste VA25, nicht in der Liste VA22; dort über das geöffnete Angebot.
+  - Der Kalkulator darf keine Angebote anlegen und sieht „Angebot erstellen“ deshalb nicht.
+  - Bei einem Kunden ohne Stammsatz bietet „Angebot erstellen“ dessen Entwürfe erst an, wenn ein Stammkunde gewählt ist.
+  - Das Angebot mit den offenen Positionen behält die Anfrage, seine Positionen sind aber nicht mehr mit deren Positionen verknüpft. Hinweise zur Nachkalkulation und neue Mengen aus der Anfrage kommen dort nicht an.
+  - **Fremde Währung:** Kalkulationen rechnen in Euro, ein Kurs fehlt. Den Preis in CHF trägt der Vertrieb ein, und eine zweite Person gibt ihn frei. Der Angebotswert in CHF wird mit der Freigabegrenze in Euro ohne
+    Kurs verglichen.
 - Offen aus den Paketen der Welle 10 (24.12.):
   - Verschnittpläne, die schon in einer Kalkulation stehen, bleiben unverändert. War ein Schnitt darin länger als die Säge kann, zeigt erst ein neuer Plan die richtige Schnittfolge; Rohmaß und Stückzahl gelten weiter.
 - Offen aus den Paketen der Welle 9 (24.12.):
@@ -425,7 +428,6 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
     ([Verschnittplan](konzepte/verschnittplan.md) Abschnitt 8) und brauchen `lager` und `fertigung`.
   - Ein Zuschnitt, der auf keine Lagerplatte passt, hat keinen Preis nach Liste: Er geht nur als freie Position hinaus. Eine Preisregel für eigens gepresste Formate fehlt.
   - Zwei Bildtests von KA31 meldeten einmal einen 404 in der Konsole. In der Abnahme trat er nicht wieder auf, die Ursache ist offen. Die Meldung nennt jetzt die Adresse.
-  - VA22: Preise ab 100.000,00 € sind bei 1280 px im Feld abgeschnitten; der Wert daneben steht ganz da.
 - Offen aus den Paketen der Welle 8 (24.12.):
   - **Freigabe vereinbarter Preise (VK19)** mehr als 5 % unter dem Standardpreis: entschieden, nicht gebaut ([Preise](konzepte/preise.md) 12a). Bis dahin gelten Vereinbarungen sofort.
   - **Pressen:** Pressauftrag, Chargen der Pressung und Planung; Zeitvorschlag im Arbeitsgang; Rahmenhöhe, mehrere Formen je Etage, Presskraft, Temperatur, Schwindung.
@@ -436,8 +438,6 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   - **Nummer unserer Platte auf dem Beleg:** Im Angebot steht „aus Platte …“ nicht mehr, in Auftragsbestätigung, Lieferschein und Rechnung ist sie noch vorgesehen. Dieselbe Angabe druckt beim Standardzuschnitt dessen
     eigene Nummer („Art.-Nr. …“), und die braucht der Kunde. Vor `auftrag` deshalb in zwei Angaben trennen: Nummer der Platte ab Werk aus, eigene Artikelnummer an. Im Angebot fehlt die eigene Nummer des
     Standardzuschnitts bis dahin auch; in OMB1 einschaltbar. In OMB1 schon gespeicherte Einstellungen gehen der neuen Vorgabe vor.
-  - Testdaten: Es fehlt ein Demobenutzer mit der Rolle Systemverwalter.
-  - KA01: Ein umgerechneter Materialpreis mit sechs Nachkommastellen („5,600037“) ist im Feld abgeschnitten; der volle Wert steht erst beim Hineingehen da.
   - KA31: Das zuletzt benutzte Aufmaß merkt sich der Browser, nicht der Benutzer; die Vorgabe des Mandanten steht in OMB2.
   - Materialpreise: Preise für Material eines bestimmten Kunden, Einlesen aus CSV, Aufgabe vor dem Ablauf. Wird derselbe Richtpreis im selben Augenblick in KA13 geändert und in VK16 übernommen, kann die Änderung nur
     in KA13 stehen.
@@ -564,6 +564,16 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Welle 12 (28.12.):
+  - **Der Demo-Systemverwalter (`demo.system`) darf mandantenübergreifend nur ansehen.** Leitplanke S4 erlaubt bekannte Passwörter nur im Mandanten 900; ein echter Systemverwalter mit bekanntem Passwort erreichte
+    alle Mandanten. Wer Mandanten anlegt oder Updates einspielt, braucht den Systemverwalter aus der Ersteinrichtung. Das gilt auch für andere Demobenutzer mit diesem Kennzeichen. Im Demomandanten ist er Administrator
+    und damit ein zweiter Freigeber für Angebote.
+  - Eine Kopie ist ein neues Geschäft, ohne Anfrage und Kundenreferenz; das Angebot mit den offenen Positionen behält beides. Eigene Kopf- und Fußtexte kommen nie mit, die Vorschau nennt sie.
+  - Preise von Hand kommen nur mit Schalter und Recht mit. Wer das alte Angebot bearbeitet hat, zählt beim Vier-Augen-Prinzip mit, sonst ließe es sich durch Kopieren umgehen.
+  - Ein altes offenes Angebot bleibt offen; die Vorschau sagt es, absagen muss es der Vertrieb.
+  - Dieselbe Kalkulation ein zweites Mal für denselben Kunden oder an ihrer offenen Anfrage vorbei: Rückfrage, kein Verbot. In einem Angebot steht sie höchstens einmal.
+  - Die neue Staffel einer Kalkulation ersetzt die Mengen im Angebot nur, wenn dort noch genau die alten stehen.
+  - Kalkulierte Euro werden in einem Angebot mit anderer Währung nie übernommen. Wechselt ein Entwurf die Währung, weil er einem Kunden zugeordnet wird, fallen Nachlässe und Preise von Hand weg.
 - Welle 11 (24.12.):
   - Suche: Kennungen werden getrennt, wo Buchstabe und Ziffer aneinanderstoßen oder schon ein Trennzeichen steht; höchstens neun Muster je Wort, alle über den Index. Reine Wörter und reine Zahlen ohne Trennzeichen bleiben, wie sie sind.
   - Belege: Fläche und Gewicht je Stück stehen mit zwei Stellen, wenn Angabe × Stückzahl die gedruckte Summe ergibt, sonst mit drei; je Meter bleiben es zwei. Ausgegebene Belege ändern sich nicht, ihr PDF liegt im Dokumentenspeicher.
@@ -939,6 +949,21 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-28 Welle 12: Release v2026.12.31. Für Anwender:
+  - **Bitte prüfen (Vertrieb):** Haben Sie Angebote in einer anderen Währung als Euro, etwa in CHF oder DKK, mit kalkulierten Preisen? Bisher standen die Euro-Beträge ohne Umrechnung darin: Aus 35,22 € wurden 35,22 DKK.
+    Prüfen Sie auch Angebote, die schon beim Kunden sind; ausgegebene Angebote ändert das Programm nicht. Entwürfe mit solchen Preisen zeigen jetzt einen Hinweis und lassen sich erst ausgeben, wenn Sie den Preis in der
+    Währung des Angebots eintragen. In neuen Angeboten bleibt er von Anfang an leer. Eine zweite Person gibt ihn frei.
+  - **Angebot kopieren:** „Kopieren …“ übernimmt ein Angebot ganz oder nur ausgewählte Positionen, auch für einen anderen Kunden. Vorher sehen Sie, was mitkommt, und den alten Preis neben dem von heute. Das alte
+    Angebot bleibt, wie es ist.
+  - **Den Rest neu anbieten:** Hat der Kunde nur einen Teil bestellt oder abgesagt, legt „Offene Positionen in neues Angebot …“ einen Entwurf mit dem Rest an. Beide Angebote verweisen aufeinander.
+  - **Kalkulation ohne Anfrage anbieten:** An der freigegebenen Kalkulation gibt es „Angebot erstellen“, im Angebot „Aus Kalkulation …“ und beim Anlegen das Feld „Kalkulation“. Mengen, Preise und Einmalkosten kommen mit.
+    Steht die Kalkulation für den Kunden schon in einem Angebot, fragt das Programm nach.
+  - **Listenpreis geändert:** Das Angebot weist jetzt auch darauf hin, wenn sich der Preis noch am selben Tag ändert.
+  - **Anfrage anlegen (KA21):** Bei der Nummer eines gesperrten Kunden steht der Grund da, und die Nummer wird nicht mehr zum Namen eines neuen Kunden.
+  - **Ablaufende Preislisten:** Die Aufgabe zu einer neuen Preisliste kommt jetzt sofort, nicht erst nach einigen Minuten.
+  - **Doppelte Artikel (MM07):** Die Liste meldet keinen Serverfehler mehr, wenn gerade jemand einen Artikel löscht.
+  - **Kleineres:** Große Preise im Angebot und lange Materialpreise in KA01 sind auch auf kleinen Bildschirmen ganz zu lesen. Zum Ausprobieren der Mandanten- und Updateseite gibt es im Demomandanten den Benutzer
+    `demo.system`; er kann dort nur ansehen.
 - 2026-12-24 Welle 11: Release v2026.12.30, nur Korrekturen (v2026.12.29 ist nicht als Paket erschienen: Ein Test hing noch vom Tempo des Baurechners ab). Für Anwender:
   - **Bitte prüfen (Administrator):** Haben Sie eigene Rollen angelegt, die Kalkulationen ansehen und frei rechnen, aber keine Kosten sehen? Zum freien Rechnen brauchen sie jetzt das Recht „Kalkulationsdetails sehen“
     (in PFCG: „Sätze, Zuschläge, Gewinn und Kosten sehen“). Die mitgelieferten Rollen sind nicht betroffen.

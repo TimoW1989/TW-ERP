@@ -95,6 +95,10 @@ Ziel für die Testrunde: Anfrage mit sechs kalkulierten Teilen und drei Staffeln
   ohne Preis und mit Meldung.
 - **Anderer Kunde:** dessen Bedingungen, Sprache, Währung, Texte und Steuerfall; Sachnummern und vereinbarte Preise des alten Kunden bleiben weg. Eigene Kopf- und Fußtexte kommen nie mit und werden genannt.
 - **Bezug:** Eine Kopie ist ein neues Geschäft ohne Anfrage und Kundenreferenz; das Rest-Angebot behält beides.
+- **Andere Währung:** Kalkulationen rechnen in Euro, umgerechnet wird nicht. Kalkulierte Preise und Einmalkosten bleiben deshalb leer, auf jedem Weg ins Angebot. Die Preisgrenze lässt sich dann nicht vergleichen, also
+  entscheidet immer eine zweite Person. Bekommt ein Entwurf durch einen anderen Kunden eine andere Währung, fallen Nachlässe und Preise von Hand weg.
+  Entwürfe, in denen aus der Zeit bis v2026.12.30 noch die Euro-Zahl steht, nennen die Position als fehlend und lassen sich nicht ausgeben, bis ein eigener Preis dasteht. „Preise neu holen“ entfernt die Zahl.
+  Ausgegebene Angebote bleiben, wie sie sind; ihre neue Version ist wieder beanstandet.
 - **Sperren** wie beim Anlegen: Stammsatzsperre hält an, Auftragssperre, gesperrter Artikel und Index warnen.
 
 ### Freie Kalkulation (Welle 12)

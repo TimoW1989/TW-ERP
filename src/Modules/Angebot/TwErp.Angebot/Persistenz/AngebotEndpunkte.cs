@@ -385,7 +385,7 @@ internal static class AngebotEndpunkte
         {
             return Antworten.InVerwendung(Was, a.Anfrage is null ? $"„{a.Kunde}“ ist noch keinem Kunden im Stamm zugeordnet. Bitte den Kunden wählen." : $"„{a.Kunde}“ ist in der Anfrage noch keinem Kunden im Stamm zugeordnet (BP09).", "hat keinen Kunden im Stamm");
         }
-        var erstmals = a.Partner is null;
+        var (erstmals, waehrung) = (a.Partner is null, a.Waehrung);
         if (erstmals && (dienste.GetService<IKundenAuskunft>() is not { } kunden || await kunden.LesenAsync(partner, ct) is null))
         {
             return Antworten.Ungueltig(Was, "partner", $"Den Kunden {partner} gibt es nicht.");
@@ -393,7 +393,11 @@ internal static class AngebotEndpunkte
         await dienst.KundendatenAsync(a, partner, a.Kunde, ct);
         await dienst.TexteAsync(a, ct);
         a.Steuersatz = Angebotsdienst.Steuersatz(await dienst.EinstellungAsync(ct), a.Steuerfall);
-        if (erstmals)
+        if (a.Waehrung != waehrung)
+        {
+            await dienst.WaehrungGewechseltAsync(a, ct);
+        }
+        else if (erstmals)
         {
             // Jetzt gelten die Preise dieses Kunden.
             await dienst.PreiseNeuAsync(a, ct);

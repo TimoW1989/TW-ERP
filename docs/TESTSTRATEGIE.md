@@ -19,6 +19,9 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
 
+**Datum:** Kein Test darf an einem bestimmten Tag ausfallen. Wer ein festes Datum braucht, stellt auch die Uhr fest (`TimeProvider`, `page.clock`) und gibt jedes Datum an, das der Server sonst von heute nähme, etwa den Eingang
+zu einer festen Frist. Sonst rechnet er von heute aus. Zuletzt mit verstellter Uhr geprüft: Jahreswechsel, Samstag, 29.02.
+
 ## Akzeptanzkriterien der ersten Oberfläche und ihre Tests
 
 | Kriterium | Test |
@@ -700,6 +703,9 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Geholter Preis bleibt, bis ihn jemand neu holt; neue Mengen der Anfrage in neuer Version mit altem Nachlass | `AngebotDatenbankTests` „Preis_bleibt…“, „Neue_Mengen…“ |
 | Fristzahl der Leitungsübersicht = Treffer der gefilterten Liste | `AngebotDatenbankTests` „Fristen…“ |
 | Kopie und offene Positionen: Auswahl, alter und neuer Preis von Hand gerechnet, anderer Kunde, Preise von Hand nur auf Wunsch, Doppelklick, Bestand nach der Migration | `KopierregelnTests`, `AngebotDatenbankTests` (`AngebotKopieDatenbankTests.cs`), `Kopierdialog.test.tsx`, `e2e/angebot-kopie.spec.ts` |
+| Kalkulierte Euro stehen nie als andere Währung im Angebot, eine zweite Person gibt frei und ihre Freigabe gilt; Absagetext in der Sprache des neuen Kunden, keine Angaben einer alten Zeichnung | `AngebotKopieDatenbankTests.cs` „Kein_Weg_bringt…“ (acht Wege), „Entwurf_mit_nicht_umgerechneter…“, „Kalkulierte_Euro…“, „Kopie_uebersetzt…“, `FreigabeTests` |
+| Neue Preisliste stößt ihre Aufgabe zum Ablauf sofort an, im eigenen Mandanten | `VorgangDatenbankTests` „Neue_Preisliste…“ |
+| MM07 rechnet Paare, während jemand einen der Artikel löscht: kein Serverfehler | `DublettenDatenbankTests` „Artikel_waehrend…“ |
 | Freie Kalkulation ins Angebot: Preise, Einmalkosten, neue Fassung und Staffel, Rückfrage, Doppelklick; keine Kosten in Suche und Angebot | `AngebotDatenbankTests` (`AngebotFreieKalkulationDatenbankTests.cs`), `Kalkulationswahl.test.tsx`, `e2e/angebot-kalkulation.spec.ts` |
 | Listenpreis ändert sich am Tag des Holens: Hinweis mit beiden Preisen | `AngebotDatenbankTests` „Eine_spaeter…“ |
 | Nummer eines gesperrten Kunden wird in KA21 kein freier Text | `AnfrageDatenbankTests` „Nummer_eines…“, `Kundenname.test.tsx`, `e2e/welle12-kleines.spec.ts` |

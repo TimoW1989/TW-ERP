@@ -10,16 +10,23 @@ test.beforeAll(async ({ request }) => {
 /** Fester Tag: die Uhr im Browser und die Tage, die der Server aus dem Tag des Zurücksetzens rechnet; „gültig bis“ steht auch in den Texten des Angebots. */
 async function festerTag(page: Page) {
   await page.clock.setFixedTime(new Date('2026-12-24T10:00:00'))
+  // Fester Tag → echter Tag: Der Server misst „gültig bis“ an heute, das feste Datum wäre für ihn ab dem 24.01.2027 abgelaufen.
+  const zurueck = new Map<string, string>()
   await page.route(/\/api\/angebot\/angebote\/(nummer\/\d+|[0-9a-f-]{36})/, async (r) => {
-    const antwort = await r.fetch()
-    let text = await antwort.text()
+    const inhalt = r.request().postData()
+    const antwort = await r.fetch(inhalt ? { postData: inhalt.replace(/\d{4}-\d\d-\d\d|\d\d\.\d\d\.\d{4}/g, (t) => zurueck.get(t) ?? t) } : {})
+    const text = await antwort.text()
     if (!antwort.headers()['content-type']?.includes('json')) return r.fulfill({ response: antwort })
     const a = JSON.parse(text) as { angebotsdatum?: string; gueltigBis?: string; anfragedatum?: string | null }
     // Auch der Tag der Anfrage: Er darf nicht nach dem festen Angebotsdatum liegen, sonst rechnet der Server nicht.
+    // In einem Zug, sonst träfe die nächste Ersetzung ein schon eingesetztes Datum (am 23.01.2027 ist „heute“ das feste „gültig bis“).
+    const tage = new Map<string, string>()
     for (const [ist, soll] of [[a.anfragedatum, '2026-12-21'], [a.gueltigBis, '2027-01-23'], [a.angebotsdatum, '2026-12-24']]) {
-      if (ist && soll) text = text.replaceAll(ist, soll).replaceAll(ist.split('-').reverse().join('.'), soll.split('-').reverse().join('.'))
+      if (ist && soll) tage.set(ist, soll).set(ist.split('-').reverse().join('.'), soll.split('-').reverse().join('.'))
     }
-    return r.fulfill({ response: antwort, body: text })
+    if (r.request().method() === 'GET') for (const [ist, soll] of tage) zurueck.set(soll, ist)
+    const fest = text.replace(/\d{4}-\d\d-\d\d|\d\d\.\d\d\.\d{4}/g, (t) => tage.get(t) ?? t)
+    return r.fulfill({ response: antwort, body: fest })
   })
 }
 

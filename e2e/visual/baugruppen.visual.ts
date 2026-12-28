@@ -14,6 +14,11 @@ for (const theme of ['light', 'dark'] as const)
         await page.setViewportSize({ width: breite, height: a.hoehe ?? 960 })
         await a.open(page, theme)
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), 'waagerechter Überlauf').toBe(0)
+        // „Gesichert <Tag>“ ist der Tag des Zurücksetzens.
+        await page.evaluate(() => {
+          const texte = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+          while (texte.nextNode()) if (texte.currentNode.nodeValue) texte.currentNode.nodeValue = texte.currentNode.nodeValue.replace(/\d\d\.\d\d\.\d{4}/g, 'TT.MM.JJJJ')
+        })
         await expect(page).toHaveScreenshot(`${a.datei}-${breite}-${theme}.png`, { mask: [page.locator('.tw-objhead-sub'), page.locator('[data-geaendert]')] })
       })
     }

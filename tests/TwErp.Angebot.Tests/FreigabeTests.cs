@@ -170,6 +170,20 @@ public class FreigabeTests
         Assert.Empty(Seit(frei with { Hoechstwert = 10_000m }));
     }
 
+    /// <summary>Ohne lesbare Grenze braucht jeder Preis unter dem kalkulierten oder ohne ihn die Freigabe. Ist sie erteilt, gilt sie, bis der Preis sinkt.</summary>
+    [Fact]
+    public void Freigabe_ohne_lesbare_Preisgrenze_gilt()
+    {
+        foreach (var ausgang in new decimal?[] { null, 100m })
+        {
+            var frei = Fall(Zeile(97m, ausgang, unbekannt: true));
+            Assert.Equal([Freigabeart.Preisgrenze], Arten(frei));
+            Assert.Empty(Freigaberegel.Verschlechtert(frei, frei, Freigabegrenzen.AbWerk));
+            Assert.Empty(Freigaberegel.Verschlechtert(frei, Fall(Zeile(98m, ausgang, unbekannt: true)), Freigabegrenzen.AbWerk));
+            Assert.Single(Freigaberegel.Verschlechtert(frei, Fall(Zeile(96.99m, ausgang, unbekannt: true)), Freigabegrenzen.AbWerk));
+        }
+    }
+
     [Fact]
     public void Andere_Preiseinheit_mit_gleichem_Preis_hebt_nichts_auf()
     {

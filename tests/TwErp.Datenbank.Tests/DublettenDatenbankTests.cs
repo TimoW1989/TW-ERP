@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
 using Microsoft.EntityFrameworkCore.Migrations;
 using Microsoft.Extensions.DependencyInjection;
+using Npgsql;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
 using TwErp.Material;
@@ -78,6 +79,36 @@ public sealed class DublettenDatenbankTests(DatenbankFixture db) : IClassFixture
     {
         await using var scope = Systemkontext.Beginnen(db.Factory.Services, mandant, "Test");
         return await arbeit(scope.ServiceProvider);
+    }
+
+    /// <summary>Wird ein Artikel gelöscht, während die Liste seine Paare rechnet, zeigt sie die übrigen, statt mit einem Serverfehler zu enden.</summary>
+    [DatenbankFact]
+    public async Task Artikel_waehrend_des_Rechnens_geloescht_laesst_die_Liste_nicht_scheitern()
+    {
+        using var client = db.Client();
+        var bleibt = T(await Anlegen(client, Platte(63m)), "nummer")!;
+        var geht = T(await Anlegen(client, Platte(63m, 1000m, 2000m)), "nummer")!;
+
+        await using var verbindung = new NpgsqlConnection(TestDatenbank.Verbindung);
+        await verbindung.OpenAsync();
+        await using var loeschen = await verbindung.BeginTransactionAsync();
+        await using (var befehl = new NpgsqlCommand($"delete from \"{db.Praefix}material\".artikel where nummer = '{geht}'", verbindung, loeschen))
+        {
+            Assert.Equal(1, await befehl.ExecuteNonQueryAsync());
+        }
+        // Die Liste sieht den Artikel noch und wartet beim Schreiben seines Paares auf das Löschen.
+        var liste = client.GetAsync(U($"{D}?suche={bleibt}"));
+        var wartet = 0L;
+        for (var i = 0; i < 300 && wartet == 0 && !liste.IsCompleted; i++)
+        {
+            await Task.Delay(100);
+            wartet = await db.ZaehleAsync("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and query like '%{p}material%dublettenpaar%'");
+        }
+        Assert.Equal(1, wartet);
+        await loeschen.CommitAsync();
+
+        Assert.Empty((await Senden(liste)).Zeilen());
+        Assert.Equal(0, await db.ZaehleAsync("select count(*) from \"{p}material\".artikel where dubletten_offen"));
     }
 
     [DatenbankFact]

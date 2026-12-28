@@ -56,6 +56,18 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
 
     private HttpClient Av(string mandant = "900") => db.Factory.Als(Systemrollen.Arbeitsvorbereitung, mandant);
 
+    /// <summary>Eine neue Preisliste kennt ihren Mandanten erst nach dem Sichern; ein Anstoß ohne ihn scheiterte im Fristenwächter, und die Aufgabe zum Ablauf käme erst mit dem nächsten vollen Abgleich.</summary>
+    [DatenbankFact]
+    public async Task Neue_Preisliste_stoesst_ihre_Aufgabe_im_eigenen_Mandanten_an()
+    {
+        await db.MandantAnlegenAsync("795");
+        using var admin = db.Client("795");
+        await Post(admin, "/api/preise/listen", new { bezeichnung = "Testliste", gueltigAb = DateOnly.FromDateTime(DateTime.Now), zeilen = Array.Empty<object>() }, HttpStatusCode.Created);
+        var offen = db.Factory.Services.GetRequiredService<Aufgabenanstoss>().Nehmen().Keys;
+        Assert.Contains(("795", "preise.ablauf.erinnern"), offen);
+        Assert.All(offen, k => Assert.True(MandantKontext.IstGueltig(k.Mandant), k.Automatik));
+    }
+
     private static Fristenwaechter Waechter(WebApplicationFactory<Program> host) => host.Services.GetRequiredService<Fristenwaechter>();
 
     private static async Task<List<JsonElement>> Aufgaben(HttpClient client, string abfrage = "") => [.. (await Get(client, $"{A}?groesse=200{abfrage}")).Zeilen()];
