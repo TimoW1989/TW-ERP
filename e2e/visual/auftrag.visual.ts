@@ -1,10 +1,15 @@
 import type { Page } from '@playwright/test'
+import { authDatei } from '../anmeldung-zustand'
 import { AUFTRAGSANSICHTEN } from '../auftrag-ansichten'
 import { expect, mitDatenbank, OHNE_DB, test } from '../fixtures'
 
 // Visuelle Regression Aufträge in Hell und Dunkel, die Seiten mit Tabelle auch bei 1280 px; vorher Demomandant zurücksetzen.
-test.beforeAll(async ({ request }) => {
-  if (await mitDatenbank(request)) expect((await request.post('/api/system/demo/zuruecksetzen')).status()).toBe(200)
+// Als Verwaltung: Nach einem Fehlschlag läuft das auch vor den Bildern der Arbeitsvorbereitung noch einmal.
+test.beforeAll(async ({ request, playwright, baseURL }) => {
+  if (!(await mitDatenbank(request))) return
+  const admin = await playwright.request.newContext({ baseURL, storageState: authDatei('admin'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
+  expect((await admin.post('/api/system/demo/zuruecksetzen')).status()).toBe(200)
+  await admin.dispose()
 })
 const bild = async (page: Page, datei: string) => {
   await page.waitForLoadState('networkidle')
