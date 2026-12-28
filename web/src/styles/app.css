@@ -1584,6 +1584,12 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-ungeklaert { color: var(--warning); }
 .tw-vo-entscheiden { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .tw-vo-gegenueber { width: auto; }
+.tw-vo-abgleich { min-width: 640px; table-layout: fixed; }
+.tw-vo-abgleich td { vertical-align: baseline; padding-top: var(--space-1); padding-bottom: var(--space-1); }
+.tw-vo-abgleich td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
+.tw-vo-abgleich th:nth-child(2) { width: 140px; }
+.tw-vo-abgleich th:last-child { width: 36%; }
+.tw-vo-unterschied { width: 116px; }
 .tw-vo-abweichung { margin-top: var(--space-3); }
 .tw-vo-knoepfe { display: flex; flex-wrap: wrap; gap: var(--space-2); }
 .tw-vo-offen > li > .tw-caption { display: block; }

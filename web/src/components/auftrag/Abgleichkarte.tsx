@@ -82,7 +82,7 @@ export function Abgleichkarte({ a, aendern, preise, sperre, vorwahl, onFesthalte
       {a.abweichungen.length === 0 ? <p>{a.abgleichVon ? `Verglichen von ${a.abgleichVon}${a.abgleichAm ? ` am ${formatTag(a.abgleichAm)}` : ''}: Die Bestellung entspricht dem Auftrag.` : 'Keine Abweichung eingetragen. Mit „Bestätigen“ halten Sie fest, dass die Bestellung dem Auftrag entspricht.'}</p> : (
         <div><div className="tw-tabelle-region">
           <table className="tw-table tw-vo-abgleich" aria-labelledby="card-vo-abgleich">
-            <thead><tr><th scope="col" className="tw-end">Pos.</th><th scope="col">Merkmal</th><th scope="col">Laut Bestellung</th><th scope="col">Bei uns</th>{preise ? <th scope="col" className="tw-end">Unterschied</th> : null}<th scope="col">Entscheidung</th></tr></thead>
+            <thead><tr><th scope="col" className="tw-end tw-vo-nr">Pos.</th><th scope="col">Merkmal</th><th scope="col">Laut Bestellung</th><th scope="col">Bei uns</th>{preise ? <th scope="col" className="tw-end tw-vo-unterschied">Unterschied</th> : null}<th scope="col">Entscheidung</th></tr></thead>
             <tbody>
               {a.abweichungen.map((x) => {
                 const name = `${MERKMAL[x.merkmal]}${x.position === null ? '' : `, Position ${x.position}`}`
