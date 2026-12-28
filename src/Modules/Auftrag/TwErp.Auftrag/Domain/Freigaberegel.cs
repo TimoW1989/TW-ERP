@@ -15,15 +15,18 @@ public static class Freigaberegel
 {
     public const decimal GrenzeProzent = 5m;
 
-    /// <summary>Preis von Hand, zu dem es keinen gefundenen gibt: ab mehr als diesem Positionswert.</summary>
+    private const string Euro = "EUR";
+
+    /// <summary>Preis von Hand, zu dem es keinen gefundenen gibt: ab mehr als diesem Positionswert. In anderer Währung gilt der Betrag nicht; dann immer.</summary>
     public const decimal GrenzeFreiEuro = 500m;
 
     /// <summary>Abweichung nach unten in % des gefundenen Preises, ungerundet; negativ, wenn der Preis darüber liegt.</summary>
     public static decimal? Abweichung(decimal? gefunden, decimal preis) => gefunden is { } g and > 0 ? (g - preis) / g * 100m : null;
 
     /// <summary>Gründe in Klartext; leer = keine Freigabe nötig.</summary>
+    /// <param name="waehrung">Währung des Auftrags; umgerechnet wird nicht.</param>
     /// <param name="bedingungGeaendert">Die Zahlungsbedingung ist eine andere als im Angebot oder Kundenstamm.</param>
-    public static IReadOnlyList<string> Gruende(IEnumerable<Preisfall> preise, bool bedingungGeaendert)
+    public static IReadOnlyList<string> Gruende(IEnumerable<Preisfall> preise, bool bedingungGeaendert, string waehrung = Euro)
     {
         ArgumentNullException.ThrowIfNull(preise);
         List<string> l = [];
@@ -35,6 +38,10 @@ public static class Freigaberegel
                 {
                     l.Add($"Position {p.Position}: {Math.Round(prozent, 2, MidpointRounding.AwayFromZero).ToString("0.##", Auftragsregeln.De)}\u00a0% unter dem gefundenen Preis");
                 }
+            }
+            else if (waehrung != Euro)
+            {
+                l.Add($"Position {p.Position}: Preis von Hand in {waehrung} ohne Vergleich");
             }
             else if (p.Wert > GrenzeFreiEuro)
             {

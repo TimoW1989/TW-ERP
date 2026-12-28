@@ -3,7 +3,7 @@ import { Auswahlliste } from '../components/Auswahlliste'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { AUFTRAGSSTATUS, auftraegeUrl, WARTESTELLE, type Auftragsstatus, type AuftragZeile, type Wartestelle } from '../lib/auftrag'
+import { AUFTRAGSSTATUS, auftraegeUrl, sagtNurZu, WARTESTELLE, type Auftragsstatus, type AuftragZeile, type Wartestelle } from '../lib/auftrag'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
@@ -16,7 +16,7 @@ const STELLEN = (Object.keys(WARTESTELLE) as Wartestelle[]).map((w) => ({ wert: 
 /** Offene Aufträge (VA05), auch der Einstieg für VA02 und VA03. Die Arbeitsvorbereitung beginnt mit dem, was auf sie wartet. */
 export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
   const darf = useDarf()
-  const nurTermine = darf('auftrag.termin.zusagen') && !darf('auftrag.auftrag.aendern') && !nurAnzeigen
+  const nurTermine = sagtNurZu(darf) && !nurAnzeigen
   const preise = darf('auftrag.preis.sehen')
   const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '', wartetAuf: nurTermine ? 'Arbeitsvorbereitung' : '', meine: '' }, '-nummer')
   const { liste, aktuell, fehler } = useListe<Listenseite<AuftragZeile>>(auftraegeUrl({ ...filter, sortierung, seite }), blaettere)

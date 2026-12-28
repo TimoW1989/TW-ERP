@@ -332,7 +332,11 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    19. ~~**Welle 12**~~ (umgesetzt 28.12., Release v2026.12.31): Angebot kopieren, offene Positionen in ein neues Angebot, freie Kalkulation direkt ins Angebot. Offenes steht unter „Aus der Nutzung“.
        Danach `angebot` 4 (Komfort) mit `partner` Paket 4 (Kundenblatt); Freigabe vereinbarter Preise (VK19, [Preise](konzepte/preise.md) 12a); Teile direkt in der Baugruppe anlegen, wenn `kalkulation` ohnehin offen ist, sonst
        früher als eigenes kleines Paket.
-   20. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` → `lager` → `einkauf` → `fertigung` →
+   20. ~~**Welle 13**~~ (umgesetzt 28.12., Release v2026.12.32): neues Modul `auftrag`, Paket 1: Kundenauftrag aus Angebot, Preisliste oder am Telefon, Terminzusage, Auftragsbestätigung als PDF. Offenes steht unter „Aus der
+       Nutzung“.
+   21. **Nächster Schritt: `auftrag` Paket 2** (Abgleich und Klärung, [Auftrag](konzepte/auftrag.md) Abschnitt 15): Abweichungen zwischen Bestellung und Angebot mit Entscheidung, Klärungspunkte, Aufgaben an
+       Arbeitsvorbereitung und Betreuer, einstellbare Freigabegrenzen.
+   22. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` (übrige Pakete) → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
@@ -414,6 +418,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Offen aus den Paketen der Welle 13 (28.12.):
+  - **Vor der ersten echten Auftragsbestätigung:** Alle Belegtexte fachkundig prüfen lassen; ab Werk sind es gekennzeichnete Beispiele.
+  - Die Grenzen 5 % und 500 € der Preisfreigabe sind fest; einstellbar mit Paket 2.
+  - Aufgaben an Arbeitsvorbereitung und Betreuer kommen mit Paket 2. Bis dahin zählt die Kachel „Aufträge“ der Arbeitsvorbereitung, was auf einen Termin wartet.
+  - Einmalkosten lassen sich im Auftrag nur aus einem Angebot übernehmen, sonst als freie Position.
+  - Später: Änderung, Storno und Teillieferung (Paket 3), Kundenblatt und Wiederholteil (4), Rahmen (5).
 - Offen aus den Paketen der Welle 12 (28.12.):
   - „Kopieren …“ steht in der Liste VA25, nicht in der Liste VA22; dort über das geöffnete Angebot.
   - Der Kalkulator darf keine Angebote anlegen und sieht „Angebot erstellen“ deshalb nicht.
@@ -433,11 +443,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   - **Pressen:** Pressauftrag, Chargen der Pressung und Planung; Zeitvorschlag im Arbeitsgang; Rahmenhöhe, mehrere Formen je Etage, Presskraft, Temperatur, Schwindung.
   - **Verschnittplan:** Sammelplan über mehrere Aufträge (V3), Lager und Reste aus dem Bestand (V4), Aufkleber (V5). Dazu mehrere Platten im Paket sägen, Zugabe für gefaste Kanten, eigener Verschnitt je
     Staffelmenge, Übernahme mehrerer Fertigteile, Metall.
-  - Angebot: Die Bestellung des Kunden als Datei nimmt der Vertrag an, der Dialog fragt noch nicht danach. `IAngebotAuskunft` kommt mit `auftrag`, Auswertungen mit Paket 4. Die Preisgrenze ist auf Cent je Preiseinheit
+  - Angebot: Die Bestellung des Kunden als Datei nimmt der Vertrag an, der Dialog fragt noch nicht danach. Auswertungen kommen mit Paket 4. Die Preisgrenze ist auf Cent je Preiseinheit
     gerundet; bei großen Preiseinheiten ist der Vergleich entsprechend grob.
-  - **Nummer unserer Platte auf dem Beleg:** Im Angebot steht „aus Platte …“ nicht mehr, in Auftragsbestätigung, Lieferschein und Rechnung ist sie noch vorgesehen. Dieselbe Angabe druckt beim Standardzuschnitt dessen
-    eigene Nummer („Art.-Nr. …“), und die braucht der Kunde. Vor `auftrag` deshalb in zwei Angaben trennen: Nummer der Platte ab Werk aus, eigene Artikelnummer an. Im Angebot fehlt die eigene Nummer des
-    Standardzuschnitts bis dahin auch; in OMB1 einschaltbar. In OMB1 schon gespeicherte Einstellungen gehen der neuen Vorgabe vor.
   - KA31: Das zuletzt benutzte Aufmaß merkt sich der Browser, nicht der Benutzer; die Vorgabe des Mandanten steht in OMB2.
   - Materialpreise: Preise für Material eines bestimmten Kunden, Einlesen aus CSV, Aufgabe vor dem Ablauf. Wird derselbe Richtpreis im selben Augenblick in KA13 geändert und in VK16 übernommen, kann die Änderung nur
     in KA13 stehen.
@@ -564,6 +571,13 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Welle 13 (28.12.):
+  - Das Bestelldatum bzw. der Eingang der Bestellung ist der Stichtag der Preise; der letzte Gültigkeitstag eines Angebots zählt mit.
+  - „Bestätigen“ fragt nur zurück, wenn es Hinweise gibt, zum Beispiel eine fehlende Bestellung als PDF. Für Zuschnitte und Lagerartikel sagt es den Wunschtag zu, frühestens den frühesten möglichen Termin.
+  - Wer einen Preis oder die Zahlungsbedingung eines Auftrags eingetragen hat, gibt ihn nicht frei, auch nicht als Administrator. In fremder Währung braucht jeder Preis von Hand ohne Vergleich eine zweite Person.
+  - Die Arbeitsvorbereitung sieht am Auftrag weder Preise noch das PDF; im Angebot sieht sie Preise weiterhin.
+  - Eine zweite telefonische Bestellung ohne Nummer mit denselben Positionen vom selben Tag ist ein Hinweis, kein Verbot.
+  - Regeneratvorgabe des Kunden und fehlende Bestellung halten nicht an, sie warnen.
 - Welle 12 (28.12.):
   - **Der Demo-Systemverwalter (`demo.system`) darf mandantenübergreifend nur ansehen.** Leitplanke S4 erlaubt bekannte Passwörter nur im Mandanten 900; ein echter Systemverwalter mit bekanntem Passwort erreichte
     alle Mandanten. Wer Mandanten anlegt oder Updates einspielt, braucht den Systemverwalter aus der Ersteinrichtung. Das gilt auch für andere Demobenutzer mit diesem Kennzeichen. Im Demomandanten ist er Administrator
@@ -949,6 +963,23 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-28 Welle 13: Release v2026.12.32. Für Anwender:
+  - **Was ist nach dem Update zu tun?** (Administrator)
+    - **Rechte:** Die mitgelieferten Rollen können gleich mit Aufträgen arbeiten. Haben Sie eigene Rollen angelegt, geben Sie ihnen in `PFCG` die Rechte des Bereichs „Auftrag“.
+    - **Aufträge einstellen (`OVA1`):** Prüfen Sie die üblichen Lieferzeiten, wer Termine zusagt und ob die Auftragsbestätigung die Umsatzsteuer zeigt.
+    - **Belegtexte (`OVT1`):** Lassen Sie die Texte der Auftragsbestätigung fachkundig prüfen, bevor die erste echte hinausgeht. Mitgeliefert sind nur Beispiele.
+  - **Auftrag aus dem Angebot:** Hat der Kunde bestellt, legt „Auftrag anlegen“ am Angebot den Auftrag an. Mengen, Preise und Bestellnummer kommen mit.
+  - **Auftrag ohne Angebot (`VA01`):** Kunde wählen, Bestellnummer, Artikel oder Zuschnitt und Menge eintragen. Das Programm sucht den Preis im gültigen Angebot oder in der Preisliste, nach dem Tag, an dem die Bestellung
+    eingegangen ist.
+  - **Bestellung am Telefon:** „Bestellt“ auf „am Telefon“ stellen und den Namen des Bestellers eintragen. Zuschnitte und Lagerartikel bestätigt der Vertrieb allein.
+  - **Termine:** Das Programm schlägt den Versandtag vor und rechnet dabei nur mit Arbeitstagen. Die Arbeitsvorbereitung sagt die Vorschläge mit einem Klick zu oder trägt andere Tage ein. Auf ihrer Startseite steht an
+    der Kachel „Aufträge“, wie viele auf einen Termin warten.
+  - **Auftragsbestätigung:** „Bestätigen“ erzeugt das PDF, auf Deutsch oder Englisch, und legt es am Auftrag ab. Danach stehen Preise und Termine fest.
+  - **Freigabe:** Liegt ein Preis mehr als 5 % unter dem Angebot oder der Preisliste, gibt eine zweite Person ihn frei. Das gilt auch für Preise von Hand über 500 €, zu denen es keinen Vergleich gibt.
+  - **Doppelte Bestellung:** Gibt es die Bestellnummer des Kunden schon, fragt das Programm nach dem Grund. Bei einer Bestellung am Telefon weist es auf einen gleichen Auftrag vom selben Tag hin.
+  - **Überblick (`VA05`):** Die Liste zeigt die laufenden Aufträge und bei wem sie gerade liegen.
+  - **Belegangaben (`OMB1`):** „aus Platte …“ und die eigene Artikelnummer sind jetzt zwei Angaben. „aus Platte …“ wird ab Werk nicht mehr gedruckt, die eigene Artikelnummer schon. Was Sie bisher eingestellt haben, gilt für
+    beide weiter.
 - 2026-12-28 Welle 12: Release v2026.12.31. Für Anwender:
   - **Bitte prüfen (Vertrieb):** Haben Sie Angebote in einer anderen Währung als Euro, etwa in CHF oder DKK, mit kalkulierten Preisen? Bisher standen die Euro-Beträge ohne Umrechnung darin: Aus 35,22 € wurden 35,22 DKK.
     Prüfen Sie auch Angebote, die schon beim Kunden sind; ausgegebene Angebote ändert das Programm nicht. Entwürfe mit solchen Preisen zeigen jetzt einen Hinweis und lassen sich erst ausgeben, wenn Sie den Preis in der

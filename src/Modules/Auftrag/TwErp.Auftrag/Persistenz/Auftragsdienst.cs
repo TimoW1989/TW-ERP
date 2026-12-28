@@ -713,6 +713,26 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             .OrderByDescending(a => a.Nummer).Take(5).Select(a => new Bestellnummertreffer(a.Nummer, a.Bestelldatum, a.Status)).ToListAsync(ct);
     }
 
+    /// <summary>Bestellung ohne Nummer: ein Auftrag desselben Kunden vom selben Tag mit denselben Positionen. Eine Nummer, an der die doppelte auffiele, gibt es nicht.</summary>
+    public async Task<string?> GleicheTelefonbestellungAsync(AuftragEintrag a, CancellationToken ct)
+    {
+        if (a is not { Bestellart: Bestellart.Telefonisch, Bestellschluessel: null } || Bestellt(a) is not { Count: > 0 } bestellt)
+        {
+            return null;
+        }
+        var nummern = await preise.NummernAsync(a.Partner, ct);
+        var andere = await db.Auftraege.AsNoTracking().Include(x => x.Positionen).Where(x => nummern.Contains(x.Partner) && x.Bestellart == Bestellart.Telefonisch && x.Bestellschluessel == null
+            && x.Bestelldatum == a.Bestelldatum && x.Status != Auftragsstatus.Storniert && x.Nummer != a.Nummer).OrderByDescending(x => x.Nummer).ToListAsync(ct);
+        return andere.Find(x => bestellt.SequenceEqual(Bestellt(x)))?.Nummer;
+    }
+
+    /// <summary>Was bestellt ist, ohne Reihenfolge und Preis.</summary>
+    private static List<string> Bestellt(AuftragEintrag a) => [.. a.Positionen.Where(p => p.Art is not (Auftragspositionsart.Text or Auftragspositionsart.Einmalkosten)).Select(p => string.Create(CultureInfo.InvariantCulture,
+        $"{p.Art}|{(p.Art == Auftragspositionsart.Zuschnitt ? null : p.Artikel ?? p.Zeichnungsnummer ?? p.Bezeichnung)}|{p.ArtikelIndex}|{Masse(p)}|{p.Menge:0.######}|{p.Einheit}")).Order(StringComparer.Ordinal)];
+
+    private static string? Masse(PositionEintrag p) => Auftragsjson.Lies<Zuschnittdaten>(p.Zuschnitt) is { } z ? string.Create(CultureInfo.InvariantCulture,
+        $"{z.Werkstoff}|{z.Sorte}|{z.Farbe}|{z.Oberflaeche}|{z.LaengeMm:0.###}|{z.BreiteMm:0.###}|{z.StaerkeMm:0.###}") : null;
+
     public async Task KontaktAsync(AuftragEintrag a, CancellationToken ct)
     {
         if (a.BetreuerId is { } id && dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis && (await verzeichnis.PersonenAsync(ct)).FirstOrDefault(p => p.Id == id) is { } person)

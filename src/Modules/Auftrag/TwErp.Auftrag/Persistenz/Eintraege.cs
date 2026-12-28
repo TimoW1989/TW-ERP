@@ -216,7 +216,7 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     public IReadOnlyList<Preisfall> Preisfaelle => [.. Geordnet.Where(p => p is { Preis: not null, Wert: not null, Art: not Auftragspositionsart.Text }).Select(p => new Preisfall(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis))];
 
-    public IReadOnlyList<string> Freigabegruende => Freigaberegel.Gruende(Preisfaelle, Zahlungsbedingung != Zahlungsvorgabe);
+    public IReadOnlyList<string> Freigabegruende => Freigaberegel.Gruende(Preisfaelle, Zahlungsbedingung != Zahlungsvorgabe, Waehrung);
 
     /// <summary>Freigabe erteilt und seither nichts am Preis geändert.</summary>
     public bool Freigegeben => FreigabeVon is not null && Freigabestand == Freigaberegel.Stand(Preisfaelle, Zahlungsbedingung);

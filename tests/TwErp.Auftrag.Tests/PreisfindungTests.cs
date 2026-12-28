@@ -89,6 +89,14 @@ public sealed class PreisfindungTests
     [InlineData(500.01, 1)]
     public void Preis_ohne_Vergleich_ab_ueber_500_Euro(decimal wert, int gruende) => Assert.Equal(gruende, Freigaberegel.Gruende([new(10, wert, 1, wert, null)], false).Count);
 
+    /// <summary>500 Euro lassen sich mit einem Betrag in Kronen nicht vergleichen. Mit Vergleichspreis in derselben Währung zählt weiter die Abweichung.</summary>
+    [Fact]
+    public void In_anderer_Waehrung_braucht_jeder_Preis_ohne_Vergleich_die_zweite_Person()
+    {
+        Assert.Equal("Position 10: Preis von Hand in DKK ohne Vergleich", Assert.Single(Freigaberegel.Gruende([new(10, 1m, 1, 1m, null), new(20, 100m, 1, 9000m, 100m)], false, "DKK")));
+        Assert.Empty(Freigaberegel.Gruende([new(10, 1m, 1, 1m, null)], false, "EUR"));
+    }
+
     [Fact]
     public void Freigabe_gilt_nur_fuer_den_gesehenen_Stand()
     {

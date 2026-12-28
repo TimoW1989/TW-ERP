@@ -55,6 +55,20 @@ describe('Launchpad nach Berechtigung', () => {
     expect(codes(system, false)).toEqual(expect.arrayContaining(['SU3', 'SM01']))
   })
 
+  it('Aufträge: Die Arbeitsvorbereitung sieht auf der Kachel, wie viele auf einen Termin warten; der Vertrieb nicht', async () => {
+    const rufe: string[] = []
+    vi.stubGlobal('fetch', vi.fn((url: string) => { rufe.push(url); return Promise.resolve(new Response(JSON.stringify({ zeilen: [], treffer: 3, gesamt: 9, seite: 1, groesse: 1 }), { status: 200, headers: { 'Content-Type': 'application/json' } })) }))
+    const { unmount } = render(<LaunchpadPage ich={testIch(['auftrag.auftrag.sehen', 'auftrag.termin.zusagen'])} onOpen={vi.fn()} />)
+    await screen.findByText('3 ohne Termin')
+    expect(rufe.filter((u) => u.startsWith('/api/auftrag'))).toEqual([expect.stringContaining('wartetAuf=Arbeitsvorbereitung')])
+    unmount()
+    rufe.length = 0
+    render(<LaunchpadPage ich={testIch(['auftrag.auftrag.sehen', 'auftrag.termin.zusagen', 'auftrag.auftrag.aendern'])} onOpen={vi.fn()} />)
+    expect(screen.getByRole('button', { name: /Aufträge/ })).toBeTruthy()
+    expect(rufe.filter((u) => u.startsWith('/api/auftrag'))).toEqual([])
+    vi.unstubAllGlobals()
+  })
+
   it('zeigt keine Kachel ohne Recht', () => {
     render(<LaunchpadPage ich={testIch(['ressourcen.arbeitsplatz.sehen'])} onOpen={vi.fn()} />)
     expect(screen.getByRole('button', { name: /Arbeitsplätze/ })).toBeTruthy()

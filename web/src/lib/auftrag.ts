@@ -247,6 +247,8 @@ export interface Terminzusage { position: number; version: number; termin: strin
 export interface Auftragsfilter { suche?: string; status?: string; wartetAuf?: string; meine?: string; kunde?: string; sortierung?: string; seite?: number; groesse?: number }
 export const auftraegeUrl = (f: Auftragsfilter): string => listenUrl(A, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getAuftraege = (f: Auftragsfilter, signal?: AbortSignal) => get<Listenseite<AuftragZeile>>(auftraegeUrl(f), signal)
+/** Die Arbeitsvorbereitung: Für sie zählt, was auf einen Termin wartet. */
+export const sagtNurZu = (darf: (recht: string) => boolean): boolean => darf('auftrag.termin.zusagen') && !darf('auftrag.auftrag.aendern')
 export const getAuftrag = (nummer: string, signal?: AbortSignal) => get<Auftrag>(`${A}/${encodeURIComponent(nummer)}`, signal)
 export const getAuftragsstamm = (signal?: AbortSignal) => get<{ einheiten: Einheit[] }>('/api/auftrag/stamm', signal)
 export const getAngebotsannahmen = (signal?: AbortSignal) => get<Angebotsannahme[]>('/api/auftrag/angebote', signal)

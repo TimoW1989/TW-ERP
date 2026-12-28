@@ -473,3 +473,5 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 10. **Liste `VA05`:** Netto ist nicht sortierbar, eine Kundensperre steht erst im Auftrag. „Menge des letzten Auftrags“ kommt mit Paket 4.
 11. **Teil nach Zeichnung ohne Artikel**, ob aus dem Angebot oder frei erfasst: Der Artikel lässt sich an der Position zuordnen, solange der Auftrag nicht bestätigt ist; Preis und Menge bleiben.
 12. **Ohne `druck` oder `dms`** lässt sich bestätigen; die Bestätigung steht dann ohne PDF da.
+13. **Fremde Währung:** Umgerechnet wird nicht. Ein Preis in anderer Währung gilt nicht als gefunden; ein Preis von Hand ohne Vergleich braucht dann immer eine zweite Person, auch unter 500.
+14. **Bestellung ohne Nummer:** Dieselben Positionen desselben Kunden vom selben Tag sind ein Hinweis vor dem Bestätigen.

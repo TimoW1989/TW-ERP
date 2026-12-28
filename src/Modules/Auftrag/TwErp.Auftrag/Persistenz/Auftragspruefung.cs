@@ -33,6 +33,10 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             await KundeAsync(a, offen, hinweise, ct);
             await ArtikelAsync(a, offen, hinweise, ct);
             Preise(a, offen, hinweise);
+            if (await dienst.GleicheTelefonbestellungAsync(a, ct) is { } gleich)
+            {
+                hinweise.Add($"Auftrag {gleich} vom selben Tag hat dieselben Positionen, auch am Telefon bestellt. Bitte prüfen, ob die Bestellung doppelt ist.");
+            }
             if (mitDruck && a is { Bestellart: Bestellart.Schriftlich, Bestelldokument: null, Nummer.Length: > 0 } && dienste.GetService<IDokumente>() is { } dokumente
                 && !(await dokumente.ZuAsync(new(AuftragModule.Kennung, AuftragEintrag.Objektart, a.Nummer), ct)).Any(d => d.Art == Dokumentart.Bestellung))
             {
@@ -137,9 +141,12 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             offen.Add(new(Wartestelle.Vertrieb, "Der Auftrag hat keine Position.", Feld: "positionen"));
         }
         var stamm = await dienst.ArtikelAsync(a.Positionen.Select(p => p.Artikel), ct);
+        var ordnetZu = await rechte.HatAsync(AuftragBerechtigungen.Aendern, ct);
         foreach (var p in a.Geordnet.Where(BrauchtArtikel))
         {
-            offen.Add(new(Wartestelle.Arbeitsvorbereitung, $"Position {p.Nummer}: Zu diesem Teil gibt es noch keinen Artikel. Bitte anlegen und hier zuordnen.", p.Nummer, "artikel"));
+            var text = $"Position {p.Nummer}: Zu diesem Teil gibt es noch keinen Artikel. ";
+            offen.Add(ordnetZu ? new(Wartestelle.Arbeitsvorbereitung, text + "Bitte anlegen lassen und hier zuordnen.", p.Nummer, "artikel")
+                : new(Wartestelle.Arbeitsvorbereitung, text + "Bitte anlegen; der Vertrieb ordnet ihn hier zu.", p.Nummer));
         }
         foreach (var p in a.Geordnet.Where(p => p.Artikel is not null && p.Art != Auftragspositionsart.Einmalkosten))
         {

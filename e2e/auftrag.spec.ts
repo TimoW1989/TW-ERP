@@ -140,13 +140,15 @@ test('Fall 1 und 2: aus dem Angebot und dasselbe Teil noch einmal ohne Angebot',
 })
 
 test('Fall 3: drei Zuschnitte am Telefon bestätigt der Vertrieb allein', async ({ page }) => {
+  // Bei jedem Lauf eine andere Menge: Dieselbe Bestellung noch einmal am selben Tag ergäbe zu Recht eine Rückfrage.
+  const letzte = 4 + Math.floor(Math.random() * 900)
   await page.goto('/#/auftrag-anlegen/100001')
   const { z, fuelle, nimm, klick } = zaehler(page)
   z.felder++ // Kunde, auf der Seite davor gewählt
   await nimm('Bestellt', 'Telefonisch')
   await fuelle(/^Besteller/, 'Erika Beispiel')
   // Die leere Artikelzeile stört nicht: Sie zählt nicht als Position.
-  for (const [i, laenge, menge] of [[2, '1000', '2'], [3, '500', '1'], [4, '500', '4']] as const) {
+  for (const [i, laenge, menge] of [[2, '1000', '2'], [3, '500', '1'], [4, '500', String(letzte)]] as const) {
     await page.getByRole('button', { name: 'Zuschnitt', exact: true }).click()
     z.klicks++
     const name = `neue Position ${i}`
@@ -160,8 +162,9 @@ test('Fall 3: drei Zuschnitte am Telefon bestätigt der Vertrieb allein', async 
     await fuelle(`Breite (mm), ${name}`, '625')
     await fuelle(`Menge, ${name}`, menge)
   }
-  // 1,0 × 0,625 × 0,02 m × 930 kg/m³ = 11,625 kg × 6,50 = 75,56; halb so lang 37,78. 2 × 75,56 + 37,78 + 4 × 37,78 = 340,02.
-  await expect(summe(page)).toHaveText(/^340,02\s€$/)
+  // 1,0 × 0,625 × 0,02 m × 930 kg/m³ = 11,625 kg × 6,50 = 75,56; halb so lang 37,78. Mit 4 Stück: 2 × 75,56 + 37,78 + 4 × 37,78 = 340,02.
+  const erwartet = (34_002 + (letzte - 4) * 3_778) / 100
+  await expect(summe(page)).toHaveText(`${erwartet.toLocaleString('de-DE', { minimumFractionDigits: 2 })}\u00a0€`)
   await klick(/^Anlegen und bestätigen/)
   const nummer = await nummerAus(page)
   await expect(page.getByText(`Auftrag ${nummer} angelegt und bestätigt.`)).toBeVisible()

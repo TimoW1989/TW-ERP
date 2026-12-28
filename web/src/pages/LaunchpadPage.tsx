@@ -3,12 +3,13 @@ import { Aufgabenvorrat } from '../components/Aufgabenvorrat'
 import { Leitungsuebersicht } from '../components/Leitungsuebersicht'
 import { getAnfragen } from '../lib/anfragen'
 import { getKalkulationen, type Ich } from '../lib/api'
+import { getAuftraege, sagtNurZu } from '../lib/auftrag'
 import { formatNumber } from '../lib/format'
 import { darf } from '../lib/benutzer'
 import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
 import { ladeZuletzt, type ZuletztEintrag } from '../lib/zuletzt'
 
-interface Kachel { title: string; sub: string; tcode: string; route: Route; /** Ohne dieses Recht zeigt die Seite nur an: Dann steht das auf der Kachel. */ anzeige?: { ohne: string; title?: string; sub?: string }; /** Zahl in der Fußzeile, z. B. „3 in Arbeit“; null = nichts zu zeigen. */ zaehler?: (signal: AbortSignal) => Promise<string | null> }
+interface Kachel { title: string; sub: string; tcode: string; route: Route; /** Ohne dieses Recht zeigt die Seite nur an: Dann steht das auf der Kachel. */ anzeige?: { ohne: string; title?: string; sub?: string }; /** Zahl in der Fußzeile, z. B. „3 in Arbeit“; null = nichts zu zeigen. */ zaehler?: (signal: AbortSignal, ich: Ich) => Promise<string | null> }
 interface Gruppe { id: string; title: string; kacheln: Kachel[] }
 
 const GRUPPEN: Gruppe[] = [
@@ -32,7 +33,7 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Preise ändern', sub: 'Viele Listen um Prozent oder Betrag, mit Vorschau', tcode: 'VK15', route: { page: 'preise-aendern' } },
       { title: 'Angebote', sub: 'Aus Anfragen anlegen, Staffel und Nachlass, PDF', tcode: 'VA22', route: { page: 'angebote' } },
       { title: 'Angebote nachfassen', sub: 'Offene Angebote, die eine Antwort brauchen', tcode: 'VA25', route: { page: 'angebote-nachfassen' } },
-      { title: 'Aufträge', sub: 'Bestellungen annehmen, Termine zusagen, bestätigen', tcode: 'VA05', route: { page: 'auftraege' } },
+      { title: 'Aufträge', sub: 'Bestellungen annehmen, Termine zusagen, bestätigen', tcode: 'VA05', route: { page: 'auftraege' }, zaehler: async (s, ich) => { if (!sagtNurZu((r) => darf(ich, r))) return null; const n = (await getAuftraege({ wartetAuf: 'Arbeitsvorbereitung', groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} ohne Termin` : null } },
     ],
   },
   {
@@ -135,13 +136,13 @@ function Zuletzt({ ich }: { ich: Ich }) {
 }
 
 /** Zähler einer Kachel; lädt mit der Startseite und bleibt bei einem Fehler leer. */
-function Kachelzaehler({ lade }: { lade: NonNullable<Kachel['zaehler']> }) {
+function Kachelzaehler({ lade, ich }: { lade: NonNullable<Kachel['zaehler']>; ich: Ich }) {
   const [text, setText] = useState<string | null>(null)
   useEffect(() => {
     const ctrl = new AbortController()
-    lade(ctrl.signal).then((t) => { if (!ctrl.signal.aborted) setText(t) }, () => undefined)
+    lade(ctrl.signal, ich).then((t) => { if (!ctrl.signal.aborted) setText(t) }, () => undefined)
     return () => ctrl.abort()
-  }, [lade])
+  }, [lade, ich])
   return text ? <span className="tw-tile-zaehler">{text}</span> : null
 }
 
@@ -162,7 +163,7 @@ export function LaunchpadPage({ ich, onOpen }: { ich: Ich | null; onOpen: (r: Ro
                   <span className="tw-tile-title">{k.title}</span>
                   <span className="tw-tile-sub">{k.sub}</span>
                   <span className="tw-tile-foot">
-                    {k.zaehler ? <Kachelzaehler lade={k.zaehler} /> : null}
+                    {k.zaehler && ich ? <Kachelzaehler lade={k.zaehler} ich={ich} /> : null}
                     <span className="tw-tile-tcode">{k.tcode}</span>
                   </span>
                 </button>

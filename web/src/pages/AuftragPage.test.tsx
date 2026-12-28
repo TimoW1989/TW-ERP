@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { auftrag, auftragsposition, einteilung } from '../testdaten/auftrag'
+import { hatUngesichertes } from '../lib/ungesichert'
 import { mitRechten } from '../testdaten/ich'
 import { AuftraegePage } from './AuftraegePage'
 import { AuftragAnlegenPage } from './AuftragAnlegenPage'
@@ -79,6 +80,18 @@ describe('Auftrag (VA02)', () => {
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ page: 'auftrag', nummer: '3000001' }))
     const inhalt = rufe.find((r) => r.methode === 'POST' && r.url.endsWith('/auftraege'))?.inhalt
     expect(inhalt).toMatchObject({ partner: '100001', bestellnummer: 'B-9', positionen: [{ artikel: '50000001', menge: 60 }] })
+  })
+
+  it('neuer Auftrag: Auch eine nur angehängte Bestellung gilt als ungesichert', async () => {
+    const leer = auftrag({ nummer: '', version: 0, bestellnummer: null, positionen: [], offen: [], netto: null })
+    server((r) => r.url.endsWith('/rechnen') ? leer : r.url.endsWith('/stamm') ? { einheiten: [], endungen: ['pdf'], arten: [] } : undefined)
+    zeige(<AuftragPage partner="100001" onOpen={nichts} />, VERTRIEB)
+    await screen.findByLabelText(/^Bestellnummer/)
+    expect(hatUngesichertes()).toBe(false)
+    await waitFor(() => { fireEvent.change(screen.getByTestId('vo-datei-dateien'), { target: { files: [new File(['x'], 'bestellung.pdf', { type: 'application/pdf' })] } }); expect(screen.getByText('bestellung.pdf')).toBeTruthy() })
+    expect(hatUngesichertes()).toBe(true)
+    fireEvent.click(screen.getAllByRole('button', { name: 'bestellung.pdf doch nicht ablegen' })[0]!)
+    await waitFor(() => expect(hatUngesichertes()).toBe(false))
   })
 })
 

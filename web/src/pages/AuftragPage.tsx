@@ -47,10 +47,10 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
   const preise = darf('auftrag.preis.sehen')
   const bestaetigen = darf('auftrag.auftrag.bestaetigen') && !nurAnzeigen
   const [zusagen, setZusagen] = useState<Zusagen>({})
-  const freigeben = useUngesichert((geaendert && !nurLesen) || Object.keys(zusagen).length > 0)
+  const [dateien, setDateien] = useState<File[]>([])
+  const freigeben = useUngesichert((geaendert && !nurLesen) || Object.keys(zusagen).length > 0 || dateien.length > 0)
   const [einheiten, setEinheiten] = useState<Einheit[]>([])
   const [dokumentstamm, setDokumentstamm] = useState<Dokumentstamm | null>(null)
-  const [dateien, setDateien] = useState<File[]>([])
   const [doppelt, setDoppelt] = useState<Bestellnummertreffer[]>([])
   const [vorschau, setVorschau] = useState<{ form: AuftragFormular; antwort: Auftrag | null; gesendet: number[]; fehler: string | null } | null>(null)
   const [fehler, setFehler] = useState<Feldfehler>({})
@@ -245,6 +245,8 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
   }
 
   const liste: Route = { page: 'auftraege', ...(nurAnzeigen ? { nurAnzeigen } : {}) }
+  const zusagt = darf('auftrag.termin.zusagen') && erfasst && !neu
+  const bestaetigbar = bestaetigen && erfasst
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (e.defaultPrevented) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void sichern() }
@@ -284,10 +286,8 @@ export function AuftragPage({ nummer, partner, nurAnzeigen, onOpen }: { nummer?:
   }
 
   const person = darf('partner.ansprechpartner.sehen')
-  const zusagt = darf('auftrag.termin.zusagen') && erfasst && !neu
   const entscheidet = erfasst && a.darfFreigeben && !geaendert
   const pdf = a && preise ? pdfUrl(a) : undefined
-  const bestaetigbar = bestaetigen && erfasst
   const getippt = Object.keys(zusagen).length > 0
   const zusageBetont = zusagt && zusage.zusagen.length > 0 && !entscheidet
   const titel = neu ? `Neuer Auftrag${a ? ` · ${a.kunde}` : ''}` : a ? `Auftrag ${a.nummer} · ${a.kunde}` : `Auftrag ${nummer}`

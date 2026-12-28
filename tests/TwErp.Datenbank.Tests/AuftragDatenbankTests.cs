@@ -481,6 +481,22 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         }
     }
 
+    /// <summary>Am Telefon gibt es keine Bestellnummer, an der die doppelte auffiele: Dieselben Positionen vom selben Tag sind ein Hinweis, auch in anderer Reihenfolge und schon vor dem Anlegen.</summary>
+    [DatenbankFact]
+    public async Task Gleiche_Telefonbestellung_am_selben_Tag_ist_ein_Hinweis()
+    {
+        using var vertrieb = await Vertrieb();
+        static bool Doppelt(JsonNode x, string nummer) => x["hinweise"]!.AsArray().Any(h => h!.ToString().StartsWith($"Auftrag {nummer} vom selben Tag hat dieselben Positionen", StringComparison.Ordinal));
+        object Bestellung(DateOnly tag, params object[] positionen) => new { partner = "100001", bestellart = "Telefonisch", besteller = "Erika Beispiel", bestelldatum = Tag(tag), positionen };
+        var erster = await Post(vertrieb, A, Bestellung(Heute, Zuschnitt(7, 321), Zuschnitt(3, 123)), HttpStatusCode.Created);
+        var nummer = T(erster, "nummer")!;
+        Assert.False(Doppelt(erster, nummer));
+        Assert.True(Doppelt(await Post(vertrieb, A + "/rechnen", Bestellung(Heute, Zuschnitt(3, 123), Zuschnitt(7, 321))), nummer));
+        Assert.False(Doppelt(await Post(vertrieb, A + "/rechnen", Bestellung(Heute, Zuschnitt(3, 123), Zuschnitt(8, 321))), nummer));
+        Assert.False(Doppelt(await Post(vertrieb, A + "/rechnen", Bestellung(Heute.AddDays(-1), Zuschnitt(3, 123), Zuschnitt(7, 321))), nummer));
+        Assert.True(Doppelt(await Post(vertrieb, A, Bestellung(Heute, Zuschnitt(7, 321), Zuschnitt(3, 123)), HttpStatusCode.Created), nummer));
+    }
+
     /// <summary>Beim Zuschnitt fehlt nur die Oberfläche: Dann steht nicht auch noch „Farbe“ und „Neuware“ da, die mit der Platte kommen.</summary>
     [DatenbankFact]
     public async Task Fehlende_Oberflaeche_ist_ein_Punkt_und_nicht_drei()
@@ -620,6 +636,18 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         using var fremd = db.Client("712");
         await Get(fremd, Pfad(a), HttpStatusCode.NotFound);
         Assert.Equal(0, I(await Get(fremd, A), "treffer"));
+        var stand = new { version = I(a, "version") };
+        await Get(fremd, Pfad(a) + "/aenderungen", HttpStatusCode.NotFound);
+        await Get(fremd, Pfad(a) + "/vorschau", HttpStatusCode.NotFound);
+        await Put(fremd, Pfad(a), a, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/rechnen", a, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/freigeben", stand, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/bestaetigen", stand, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/termine", new { zusagen = new[] { new { position = 10, version = 1, termin = Tag(Heute.AddDays(30)) } } }, HttpStatusCode.NotFound);
+        using (var weg = await fremd.DeleteAsync(new Uri($"{Pfad(a)}?version={I(a, "version")}", UriKind.Relative)))
+        {
+            Assert.Equal(HttpStatusCode.NotFound, weg.StatusCode);
+        }
 
         using var lesen = db.Factory.Als(Systemrollen.NurLesen);
         var ohne = (await Get(lesen, Pfad(a))).ToJsonString();
@@ -679,7 +707,12 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         }, HttpStatusCode.Created);
         Assert.True(Position(a)["ohneArtikel"]!.GetValue<bool>());
         var offen = Assert.Single(Offen(a), x => x.StartsWith("Position 10", StringComparison.Ordinal) && !x.Contains("Termin", StringComparison.Ordinal));
-        Assert.Contains("noch keinen Artikel", offen, StringComparison.Ordinal);
+        Assert.Contains("noch keinen Artikel. Bitte anlegen lassen und hier zuordnen.", offen, StringComparison.Ordinal);
+        // Die Arbeitsvorbereitung legt an, ordnet am Auftrag aber nichts zu: kein Sprung auf ein Feld, das es bei ihr nicht gibt.
+        using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
+        var beiAv = Assert.Single(Liste(await Get(av, Pfad(a)), "offen"), x => T(x, "text")!.Contains("noch keinen Artikel", StringComparison.Ordinal));
+        Assert.EndsWith("Bitte anlegen; der Vertrieb ordnet ihn hier zu.", T(beiAv, "text"), StringComparison.Ordinal);
+        Assert.Null(T(beiAv, "feld"));
         var e = a.DeepClone();
         Position(e)["artikel"] = "70000001";
         await Put(vertrieb, Pfad(a), e, HttpStatusCode.BadRequest);

@@ -737,6 +737,10 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Ein Klick am Angebot, gleichzeitige Klicks ein Auftrag; Preis, Mengen und Einmalkosten von Hand; PDF gelesen und gegen den Auftrag geprüft; danach unveränderlich, auch nach Änderung des Artikels | `AuftragDatenbankTests` „Auftrag_aus_dem_Angebot…“ |
 | Zuschnitte am Telefon mit Mindestauftragswert; genaues Material, Oberfläche, Maß und Toleranz im PDF; englischer Beleg ohne deutschen Festtext | `AuftragDatenbankTests` „Zuschnitte_am_Telefon…“, „Auftragsbestaetigung_auf_Englisch“ |
 | Genau 5 % und genau 500 € sind frei; Freigabe nur durch eine zweite Person und nur für den gesehenen Stand | `PreisfindungTests`, `AuftragDatenbankTests` „Preis_von_Hand…“ |
+| Fremde Währung: Angebot in anderer Währung nennt keinen Preis; jeder Preis von Hand ohne Vergleich braucht eine zweite Person | `AuftragDatenbankTests` „Angebot_in_anderer_Waehrung…“, `PreisfindungTests` „In_anderer_Waehrung…“ |
+| Andere Preiseinheit ist ein anderer Preis (Vier-Augen); gleiche Telefonbestellung am selben Tag ist ein Hinweis | `AuftragDatenbankTests` „Eine_andere_Preiseinheit…“, „Gleiche_Telefonbestellung…“ |
+| Zugleich bestätigen gibt eine Bestätigung und Konflikte, kein Beleg mit ungesehenem Termin; Vorschlag ist immer ein Arbeitstag | `AuftragDatenbankTests` „Bestaetigen_zugleich…“, „Vorschlag_ist_ein_Arbeitstag…“ |
+| Kachel der Arbeitsvorbereitung zählt Aufträge ohne Termin; angehängte Bestellung gilt als ungesichert | `Berechtigungen.test.tsx`, `AuftragPage.test.tsx` |
 | Zusage und Änderung zugleich; früher als möglich nur mit Grund; Beistellung ab Materialeingang | `AuftragDatenbankTests` „Zusage_und_Aenderung…“, `TerminUndStatusTests` |
 | Sperrmatrix; Mandanten; Nur-Lesen und Arbeitsvorbereitung ohne Preis in Antwort, Ereignis und Protokoll | `AuftragDatenbankTests`, `AuftragHostTests` (je Rolle und Endpunkt), `EndpunktschutzTests` |
 | Ohne Angebot, Preise, Belegdruck und Kalender benutzbar | `AuftragDatenbankTests` „Ohne_Nachbarmodule…“ |

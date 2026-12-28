@@ -175,6 +175,7 @@ flowchart LR
     ANG["Angebot"]
     ANGC(["Angebot.Contracts"])
     AUF["Auftrag"]
+    AUFC(["Auftrag.Contracts"])
     DMS["Dokumente"]
     DMSC(["Dms.Contracts"])
     DRU["Belegdruck"]
@@ -210,7 +211,7 @@ flowchart LR
   PAR --> K & KD & PARC & MATC & DMSC
   PRE --> K & KD & PREC & MATC & PARC
   ANG --> K & KD & ANGC & KALC & PARC & MATC & DRUC & DMSC
-  AUF --> K & KD & ANGC & PREC & PARC & MATC & DRUC & DMSC
+  AUF --> K & KD & AUFC & ANGC & PREC & PARC & MATC & DRUC & DMSC
   DMS --> K & KD & DMSC
   DRU --> K & KD & DRUC
   MAT --> DMSC
