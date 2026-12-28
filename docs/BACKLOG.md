@@ -334,8 +334,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        früher als eigenes kleines Paket.
    20. ~~**Welle 13**~~ (umgesetzt 28.12., Release v2026.12.32): neues Modul `auftrag`, Paket 1: Kundenauftrag aus Angebot, Preisliste oder am Telefon, Terminzusage, Auftragsbestätigung als PDF. Offenes steht unter „Aus der
        Nutzung“.
-   21. **Nächster Schritt: `auftrag` Paket 2** (Abgleich und Klärung, [Auftrag](konzepte/auftrag.md) Abschnitt 15): Abweichungen zwischen Bestellung und Angebot mit Entscheidung, Klärungspunkte, Aufgaben an
-       Arbeitsvorbereitung und Betreuer, einstellbare Freigabegrenzen.
+   21. ~~**Welle 14**~~ (umgesetzt 28.12., Release v2026.12.33): `auftrag` Paket 2 (Abgleich und Klärung, [Auftrag](konzepte/auftrag.md) Abschnitt 17), mehrere Bestellungen je Angebot, Suche und Termine in `VA05`, Funde der
+       Testrunde. Offenes steht unter „Aus der Nutzung“. **Nächster Schritt: `auftrag` Paket 3** (Änderung, Storno, Teillieferung).
    22. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` (übrige Pakete) → `lager` → `einkauf` → `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -418,10 +418,15 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Offen aus den Paketen der Welle 14 (28.12.):
+  - Die Bestellung wird nicht gelesen: Eine Abweichung, die niemand einträgt, bleibt unbemerkt.
+  - Aufgabe „neuen Index bewerten“ an die Kalkulation und Aufgabe „Bestellung trotz Auftragssperre“ fehlen noch.
+  - Begleittext und rechtliche Wirkung des Blocks „Abweichungen“ vor dem ersten echten Beleg **fachkundig prüfen**.
+  - Bestätigte Aufträge lassen sich nicht ändern oder stornieren (Paket 3); ein Hinweis am Auftrag erklärt den Weg bis dahin.
+  - Eine Lieferbedingung, die der Vertrieb ohne eingetragene Abweichung direkt in den Auftrag schreibt, löst keine Freigabe aus. Dafür müsste der Auftrag die Lieferbedingung des Kunden als Vorgabe führen wie bei der Zahlung.
+  - Wer die Einstellung in `OVA1` ändern darf, kann auch die Freigabegrenzen anheben, unter denen eigene Aufträge frei sind. Es steht im Änderungsprotokoll.
 - Offen aus den Paketen der Welle 13 (28.12.):
   - **Vor der ersten echten Auftragsbestätigung:** Alle Belegtexte fachkundig prüfen lassen; ab Werk sind es gekennzeichnete Beispiele.
-  - Die Grenzen 5 % und 500 € der Preisfreigabe sind fest; einstellbar mit Paket 2.
-  - Aufgaben an Arbeitsvorbereitung und Betreuer kommen mit Paket 2. Bis dahin zählt die Kachel „Aufträge“ der Arbeitsvorbereitung, was auf einen Termin wartet.
   - Einmalkosten lassen sich im Auftrag nur aus einem Angebot übernehmen, sonst als freie Position.
   - Später: Änderung, Storno und Teillieferung (Paket 3), Kundenblatt und Wiederholteil (4), Rahmen (5).
 - Offen aus den Paketen der Welle 12 (28.12.):
@@ -571,6 +576,17 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Annahmen
 
+- Welle 14 (28.12.):
+  - „Bestellung entspricht“ ist kein eigener Klick, es steckt im „Bestätigen“ eines schriftlich bestellten Auftrags.
+  - Bestätigt wird das zugeordnete Teil mit seiner Zeichnung und seinem Werkstoff. Ist es ein anderes als bestellt, steht das in der Auftragsbestätigung und lässt sich dort nicht entfernen, solange der Artikel zugeordnet ist.
+  - Zeichnung, Werkstoff und Oberfläche der Bestellung lassen sich nicht übernehmen; das wäre ein anderes Teil. „C45“ und „1.0503“ sind derselbe Werkstoff.
+  - Eine übernommene Zahlungs- oder Lieferbedingung braucht immer eine zweite Person, unabhängig vom Betrag. Beträge in fremder Währung messen sich nie an einer Grenze in Euro, auch im Angebot.
+  - „Sonstiges“ und interne Gründe stehen nie in der Auftragsbestätigung. Wer keine Preise sieht, erfährt auch im Änderungsprotokoll nicht, dass über einen gestritten wird.
+  - Teilbestellung gilt je Position: Bestellt der Kunde von einer Position weniger als angeboten, ist die Position bestellt. Nichts lässt sich zweimal bestellen; von zwei gleichzeitigen Bestellungen zum selben Rest gilt eine.
+  - Nach dem Ablauf nimmt das Angebot den Rest nur noch mit einem Bestelldatum innerhalb der Gültigkeit an. „Wieder öffnen“ nimmt nur die letzte Bestellung zurück.
+  - Teilbestellungen von vor dem Update behalten ihren abgesagten Rest. Eine einzelne Absage lässt sich zurücknehmen, solange das Angebot gilt.
+  - Der Mengenhinweis nennt die kleinste angebotene Menge, die insgesamt weniger kostet (180 × 18,32 = 3.297,60 €, 200 × 15,50 = 3.100,00 €, also 197,60 €). Er ist intern und nur für Benutzer mit Recht auf Preise.
+  - `tests/protokollfelder.json` nennt jedes protokollierte Feld aller Module; ein neues Feld ohne Klartext lässt `protokollfelder.test.ts` scheitern.
 - Welle 13 (28.12.):
   - Das Bestelldatum bzw. der Eingang der Bestellung ist der Stichtag der Preise; der letzte Gültigkeitstag eines Angebots zählt mit.
   - „Bestätigen“ fragt nur zurück, wenn es Hinweise gibt, zum Beispiel eine fehlende Bestellung als PDF. Für Zuschnitte und Lagerartikel sagt es den Wunschtag zu, frühestens den frühesten möglichen Termin.
@@ -963,6 +979,25 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-28 Welle 14: Release v2026.12.33. Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Freigabegrenzen (`OVA1`, Administrator):** Ab welcher Abweichung eine zweite Person einen Preis freigibt, stellen Sie jetzt selbst ein. Eingestellt sind wie bisher 5 % und 500 €.
+    - **Rechte (Administrator):** Haben Sie eine eigene Rolle für die Arbeitsvorbereitung angelegt, geben Sie ihr in `PFCG` das Recht, Aufträge zu klären.
+    - **Auftragsbestätigung (Vertrieb):** Lassen Sie den Text zum neuen Block „Abweichungen von Ihrer Bestellung“ fachkundig prüfen, bevor die erste echte hinausgeht.
+    - **Offene Aufträge mit nachträglich zugeordnetem Artikel (Vertrieb):** Prüfen Sie, ob der Artikel zum bestellten Teil passt. Bisher warnte das Programm nicht, wenn Zeichnung oder Werkstoff andere waren.
+  - **Bestellung weicht ab:** Mit „≠“ an der Position tragen Sie ein, was anders bestellt ist, etwa Preis, Menge oder Index. Dann entscheiden Sie: übernehmen, unser Wert bleibt oder beim Kunden nachfragen. Bleibt unser Wert,
+    steht die Abweichung gut sichtbar in der Auftragsbestätigung. Entspricht die Bestellung dem Angebot, ist nichts zusätzlich zu tun.
+  - **Artikel zuordnen:** Zu einem neuen Teil schlägt das Programm passende Artikel vor. Ist ein Artikel nach Zeichnung oder Werkstoff ein anderes Teil, sehen Sie beide nebeneinander und müssen einen Grund angeben.
+  - **Rückfragen und Aufgaben:** Die Arbeitsvorbereitung stellt dem Vertrieb Fragen direkt an der Position. Wer als Nächstes dran ist, bekommt eine Aufgabe.
+  - **Wunschtermin nicht zu halten:** Vor dem Bestätigen nennt das Programm jede Position, die später kommt als gewünscht. Die Arbeitsvorbereitung kann dem Vertrieb schreiben, warum.
+  - **Freigabe zurückgeben:** Wer einen Preis nicht freigibt, schickt den Auftrag mit einem Grund an den Vertrieb zurück.
+  - **Kunde bestellt erst einen Teil:** Bei der Bestellung zum Angebot wählen Sie „Rest noch offen“. Der Rest bleibt im Nachfassen und lässt sich bestellen, solange das Angebot gilt. Zu jeder Bestellung gibt es einen eigenen
+    Auftrag.
+  - **Günstigere Menge:** Kostet eine größere angebotene Menge insgesamt weniger, sagt es das Programm bei der Bestellung und am Auftrag. Der Kunde sieht den Hinweis nicht.
+  - **Suchen:** Aufträge und Angebote finden Sie jetzt auch nach Zeichnung, Bezeichnung und Sachnummer des Kunden. Gibt es Treffer unter erledigten Angeboten, sagt es die Liste.
+  - **Termine in `VA05`:** Hat ein Auftrag mehrere Termine, zeigt die Liste den ersten und den letzten und mit einem Klick jeden einzelnen.
+  - **Änderungsprotokoll:** Felder und Werte stehen dort in Klartext.
+  - **Zeichnungen auslesen:** Eine sehr große Datei bricht das Auslesen jetzt mit einer Meldung ab, bevor der Speicher knapp wird.
 - 2026-12-28 Welle 13: Release v2026.12.32. Für Anwender:
   - **Was ist nach dem Update zu tun?** (Administrator)
     - **Rechte:** Die mitgelieferten Rollen können gleich mit Aufträgen arbeiten. Haben Sie eigene Rollen angelegt, geben Sie ihnen in `PFCG` die Rechte des Bereichs „Auftrag“.

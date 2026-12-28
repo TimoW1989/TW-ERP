@@ -469,7 +469,8 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
    Am Telefon gibt es nichts zu vergleichen. Eine fehlende Bestellung als PDF ist ein Hinweis vor dem Bestätigen, kein Hindernis.
 5. **Zusage durch den Vertrieb:** „Bestätigen“ sagt für Zuschnitte und Lagerartikel den Wunschtag zu, frühestens den frühesten Termin. Ein eigener Schritt entfällt.
 6. **Beistellung ohne Materialeingang** darf mit Lieferzeit statt Datum bestätigt werden; die Frist beginnt mit dem Eingang des Materials.
-7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind die Vorgabe und in `OVA1` einstellbar, sichtbar nur mit dem Recht auf Preise. Eine übernommene Zahlungs- oder Lieferbedingung braucht immer eine Freigabe.
+7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind die Vorgabe und in `OVA1` einstellbar, sichtbar nur mit dem Recht auf Preise. Eine übernommene Zahlungs- oder Lieferbedingung braucht immer eine Freigabe,
+   auch wenn sie nach dem Eintragen der Abweichung im Kopf abgetippt wird.
    Der Freigeber bekommt eine Aufgabe und kann mit Grund zurückgeben; der Vertrieb ändert oder legt erneut vor. Freigeben darf niemand, der einen Preis des Auftrags eingetragen hat.
 8. **Belege und Bestellung als Dokument** sieht nur, wer Preise sehen darf; die Arbeitsvorbereitung sieht den Auftrag, nicht das PDF.
 9. **Löschen** geht nur vor der Bestätigung und ohne Dokumente; die Nummer wird nicht wieder vergeben.
@@ -489,6 +490,7 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
     Die Aufgabe „neuen Index bewerten“ an die Kalkulation gibt es noch nicht.
 19. **Artikel zuordnen:** Vorschläge nach Zeichnung, Index, Werkstoff, Kunde; der passende ist ein Klick, auch für die Arbeitsvorbereitung. Weicht Zeichnung oder Werkstoff ab, stehen beide nebeneinander, und es braucht einen
     Grund. Bestellte Zeichnung und Werkstoff bleiben am Auftrag; bestätigt wird das zugeordnete Teil, der Unterschied steht als Abweichung in der Auftragsbestätigung.
+    Diese Zeile lässt sich weder entfernen noch umschreiben, solange der Artikel zugeordnet ist.
 20. **Zusage bleibt**, wenn sich für den Termin nichts ändert (gleiches Teil, Menge und Lieferzeit). Sonst nennt die Zeile den früheren Tag, und die Arbeitsvorbereitung bekommt wieder eine Aufgabe.
 21. **Klärung:** Zeugnis wird nicht abgehakt, die Art steht an der Position. Fremdleistung trägt die Arbeitsvorbereitung selbst ein; zusätzliche Tage zählen zum frühesten Termin. Neu ist die Rückfrage der Arbeitsvorbereitung mit Antwort
     des Vertriebs. Regenerat gegen die Kundenvorgabe hält jetzt an, bis der Vertrieb einen Grund nennt.
