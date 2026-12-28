@@ -10,11 +10,23 @@ namespace TwErp.Angebot.Persistenz;
 // steht, kann auch mit falschen Rechten niemand sehen. Eingaben sind nullable, damit fehlende Felder eine Meldung am Feld bekommen.
 
 /// <summary>Aus einer Anfrage oder, etwa am Telefon, nur mit einem Kunden.</summary>
-/// <param name="Trotzdem">Auch wenn es zu dieser Anfrage schon ein laufendes Angebot gibt.</param>
+/// <param name="Trotzdem">Auch wenn es zu dieser Anfrage oder Kalkulation schon ein laufendes Angebot gibt.</param>
 /// <param name="Partner">Ohne Anfrage: Nummer des Kunden.</param>
 /// <param name="Kunde">Ohne Anfrage: Name, wenn der Kunde noch nicht im Stamm steht.</param>
 /// <param name="Positionen">Ohne Anfrage: erste Positionen, z. B. aus der Preisauskunft.</param>
-internal sealed record AnlegenEingabe(int? Anfrage = null, bool Trotzdem = false, string? Partner = null, string? Kunde = null, IReadOnlyList<PositionEingabe>? Positionen = null);
+/// <param name="Kalkulation">Ohne Anfrage: freigegebene Kalkulation als Position; ihr Kunde gilt, wenn keiner genannt ist.</param>
+internal sealed record AnlegenEingabe(int? Anfrage = null, bool Trotzdem = false, string? Partner = null, string? Kunde = null, IReadOnlyList<PositionEingabe>? Positionen = null, int? Kalkulation = null);
+
+/// <summary>Freigegebene Kalkulation als neue Position eines Entwurfs.</summary>
+internal sealed record KalkulationEingabe(int Version, int? Kalkulation = null);
+
+/// <summary>Wohin eine freigegebene Kalkulation übernommen werden kann.</summary>
+/// <param name="Grund">Warum sie sich nicht anbieten lässt und wie es weitergeht.</param>
+/// <param name="Partner">Gewählter Kunde, sonst der der Kalkulation.</param>
+/// <param name="Entwuerfe">Entwürfe dieses Kunden, in denen sie noch nicht steht, neueste zuerst.</param>
+internal sealed record Kalkulationsziel(string? Grund, string? Partner, string? Kunde, IReadOnlyList<Entwurfsziel> Entwuerfe);
+
+internal sealed record Entwurfsziel(Guid Id, string Nummer, int Versionsnummer, int Version, int Positionen, string? Kundenreferenz);
 
 /// <param name="Partner">Nur solange das Angebot keinem Kunden im Stamm zugeordnet ist.</param>
 internal sealed record KundendatenEingabe(int Version, string? Partner = null);

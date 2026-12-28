@@ -177,9 +177,43 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             return false;
         }
-        var position = Anfuegen(a, Teil(p, Angebotspositionsart.Kalkulation));
-        (position.Kalkulation, position.Kalkulationsversion, position.LieferzeitAt) = (k.Nummer, k.Version, p.LieferzeitAt ?? k.LieferzeitAt);
-        var zeilen = p.Mengen.Take(Angebotsregeln.MengenzeilenMax).Select(menge => (JeEinheit: JeEinheit(k, menge), Menge: (decimal)menge)).ToList();
+        Kalkuliert(a, Teil(p, Angebotspositionsart.Kalkulation), k, p.Mengen, p.LieferzeitAt);
+        return true;
+    }
+
+    /// <summary>Freigegebene Kalkulation ohne Anfrage als Position: alle kalkulierten Mengen, Einmalkosten daneben.</summary>
+    public static void PositionAusKalkulation(AngebotEintrag a, KalkulationInfo k) => Kalkuliert(a, new()
+    {
+        Art = Angebotspositionsart.Kalkulation,
+        Artikel = Angebotsregeln.Leer(k.Artikel),
+        ArtikelIndex = Angebotsregeln.Leer(k.Index),
+        Zeichnungsnummer = Angebotsregeln.Leer(k.Zeichnungsnummer),
+        Bezeichnung = Kurz(k.Bezeichnung, Angebotsregeln.BezeichnungMaxLaenge)!,
+    }, k, [.. k.Staffel.Select(s => s.Menge).Order()], null);
+
+    /// <summary>Freigegebene Kalkulation zum Übernehmen, sonst der Grund und wie es weitergeht.</summary>
+    public async Task<(KalkulationInfo? Kalkulation, string? Grund)> FreigegebeneAsync(int nummer, CancellationToken ct)
+    {
+        if (await KalkulationAsync(nummer, null, ct) is { } k)
+        {
+            return (k, null);
+        }
+        return (null, await KalkulationsstandAsync(nummer, ct) switch
+        {
+            null => $"Die Kalkulation {nummer} gibt es nicht.",
+            { Verworfen: true } => $"Kalkulation {nummer} ist verworfen. In KA02 eine neue Version anlegen und freigeben, danach hier übernehmen.",
+            { OhneArtikel: true } => $"Kalkulation {nummer} ist noch nicht freigegeben und hat keinen Artikel. In KA02 einen Artikel oder Vorartikel eintragen und freigeben, danach hier übernehmen.",
+            _ => $"Kalkulation {nummer} ist noch nicht freigegeben. In KA02 freigeben, danach hier übernehmen.",
+        });
+    }
+
+    public async Task<Kalkulationsstand?> KalkulationsstandAsync(int nummer, CancellationToken ct) => dienste.GetService<IKalkulationAuskunft>() is { } auskunft ? await auskunft.StandAsync(nummer, ct) : null;
+
+    private static void Kalkuliert(AngebotEintrag a, PositionEintrag neu, KalkulationInfo k, IReadOnlyList<int> mengen, int? lieferzeit)
+    {
+        var position = Anfuegen(a, neu);
+        (position.Kalkulation, position.Kalkulationsversion, position.LieferzeitAt) = (k.Nummer, k.Version, lieferzeit ?? k.LieferzeitAt);
+        var zeilen = mengen.Take(Angebotsregeln.MengenzeilenMax).Select(menge => (JeEinheit: JeEinheit(k, menge), Menge: (decimal)menge)).ToList();
         var preiseinheit = Preisrechnung.Preiseinheit(zeilen);
         foreach (var (je, menge) in zeilen)
         {
@@ -189,7 +223,6 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         {
             Einmalkosten(a, position, k, e);
         }
-        return true;
     }
 
     private static PositionEintrag Teil(Mappenposition p, Angebotspositionsart art) => new()
@@ -257,6 +290,11 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             if (p.Art == Angebotspositionsart.Kalkulation && mappe?.Positionen.FirstOrDefault(m => m.Position == p.Anfrageposition) is { } gefragt)
             {
                 NeueMengen(a, p, gefragt.Mengen, bisher, k);
+            }
+            else if (p is { Art: Angebotspositionsart.Kalkulation, Anfrageposition: null } && bisher is not null && a.Zeilen(p).Select(z => z.Menge).Order().SequenceEqual(bisher.Staffel.Select(s => (decimal)s.Menge).Order()))
+            {
+                // Ohne Anfrage ist die Staffel der Kalkulation die gefragte; wer andere Mengen anbietet, behält sie.
+                NeueMengen(a, p, [.. k.Staffel.Select(s => s.Menge).Order()], bisher, k);
             }
             foreach (var z in a.Zeilen(p))
             {
@@ -489,7 +527,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             {
                 if (e.Art is not (Angebotspositionsart.Frei or Angebotspositionsart.Text or Angebotspositionsart.Zuschnitt or Angebotspositionsart.Artikel))
                 {
-                    fehler[$"{feld}.art"] = "Neue Positionen sind Zuschnitt, Artikel, frei oder Text; kalkulierte kommen aus der Anfrage.";
+                    fehler[$"{feld}.art"] = "Neue Positionen sind Zuschnitt, Artikel, frei oder Text; kalkulierte kommen aus der Anfrage oder über „Aus Kalkulation“.";
                     continue;
                 }
                 p = new PositionEintrag { Id = Guid.CreateVersion7(), AngebotId = a.Id, Art = e.Art.Value };

@@ -3,6 +3,7 @@ import { Aenderungen } from '../components/Aenderungen'
 import { Absagedialog, Annahmedialog, Freigabedialog, Nachfassdialog, Vereinbarungsdialog } from '../components/angebot/Abschlussdialoge'
 import { Antwortkarte, Freigabehinweis, Nachfasskarte, OffenerWert } from '../components/angebot/Abschlusskarten'
 import { Angebotspositionen } from '../components/angebot/Angebotspositionen'
+import { Kalkulationswahl, type GewaehlteKalkulation } from '../components/angebot/Kalkulationswahl'
 import { Kopierdialog } from '../components/angebot/Kopierdialog'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
@@ -15,7 +16,7 @@ import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { StatusBadge } from '../components/StatusBadge'
 import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
 import {
-  abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKundendaten, holePreise,
+  abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKalkulation, holeKundendaten, holePreise,
   holeNeueKalkulation, meldeVersand, neueAngebotsversion, nimmAbsageZurueck, oeffneWieder, rechne, updateAngebot, vereinbar, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Angebotsverweis, type Belegsprache, type Feldfehler, type Versandweg,
 } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
@@ -56,7 +57,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
   const [fehler, setFehler] = useState<Feldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [laeuft, setLaeuft] = useState(false)
-  const [dialog, setDialog] = useState<'versand' | 'freigabe' | 'nachfassen' | 'annahme' | 'absage' | 'vereinbarung' | 'kopie' | 'rest' | null>(null)
+  const [dialog, setDialog] = useState<'versand' | 'freigabe' | 'nachfassen' | 'annahme' | 'absage' | 'vereinbarung' | 'kopie' | 'rest' | 'kalkulation' | null>(null)
   const [stand, setStand] = useState(0)
   /** Offener Verschnittplan zu den Zuschnitten; das Angebot bleibt darunter, wie es ist. */
   const [plan, setPlan] = useState<Planaufruf | null>(null)
@@ -340,7 +341,8 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
             ) : undefined}>
               <Angebotspositionen positionen={form.positionen} stand={zeige} gesendet={gerechnet?.gesendet ?? KEINE} stamm={stamm} fehler={fehler} waehrung={a.waehrung} nurLesen={nurLesen} englisch={form.sprache === 'en'} preise={preise} rechnet={rechnet}
                 onAendern={(f) => { setForm((alt) => ({ ...alt, positionen: f(alt.positionen) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }}
-                onNeueKalkulation={(p) => void fuehreAus('Nicht übernommen.', () => 'Neue Kalkulation übernommen; Nachlässe gelten weiter.', (x) => holeNeueKalkulation(x, p))} />
+                onNeueKalkulation={(p) => void fuehreAus('Nicht übernommen.', () => 'Neue Kalkulation übernommen; Nachlässe gelten weiter.', (x) => holeNeueKalkulation(x, p))}
+                onAusKalkulation={darf('kalkulation.kalkulation.sehen') ? () => setDialog('kalkulation') : undefined} />
             </Card>
             <Card title="Anschrift, Bedingungen und Texte" id="card-va-texte" actions={nurLesen || !(a.partner ?? a.anfrage) ? undefined : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void fuehreAus('Kundendaten nicht übernommen.', () => 'Anschrift, Ansprechpartner und Bedingungen aus dem Kundenstamm übernommen.', (x) => holeKundendaten(x))}>Kundendaten neu übernehmen</button>}>
               {nurLesen ? (
@@ -424,12 +426,31 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
       ) : null}
       {dialog === 'freigabe' && a ? <Freigabedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Freigabe für Angebot ${angebotskennung(x)} angefordert.`, (x) => x.freigabe.hindernis ?? 'Sobald jemand entschieden hat, steht eine Aufgabe auf der Startseite.')} /> : null}
       {dialog === 'nachfassen' && a ? <Nachfassdialog a={a} onAbbruch={zuAbbruch} onFertig={fertig(() => 'Notiz festgehalten.', (x) => (x.nachfassenAm ? `Nächster Termin: ${formatDate(x.nachfassenAm)}.` : ''))} /> : null}
+      {dialog === 'kalkulation' ? (
+        <Kalkulationsdialog kunde={a?.kunde ?? ''} onAbbruch={zuAbbruch} onWahl={(k) => { setDialog(null); void fuehreAus('Kalkulation nicht übernommen.', () => `Kalkulation ${k.nummer} übernommen: ${k.bezeichnung}.`, (x) => holeKalkulation(x, k.nummer)) }} />
+      ) : null}
       {(dialog === 'kopie' || dialog === 'rest') && a ? <Kopierdialog a={a} art={dialog === 'rest' ? 'Offene' : 'Alles'} onAbbruch={zuAbbruch} onFertig={(ziel) => { setDialog(null); onOpen(ziel) }} /> : null}
       {dialog === 'annahme' && a ? <Annahmedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => `Bestellung zu Angebot ${angebotskennung(x)} erfasst.`, (x) => (vereinbar(x) && darf('preise.vereinbarung.aendern') ? '„Preise vereinbaren …“ schreibt die Preise für weitere Bestellungen fest.' : ''))} /> : null}
       {dialog === 'absage' && a ? <Absagedialog a={a} onAbbruch={zuAbbruch} onFertig={fertig((x) => (x.status === 'Abgesagt' ? `Angebot ${angebotskennung(x)} ist abgesagt.` : 'Absage festgehalten; der Rest des Angebots bleibt offen.'))} /> : null}
       {dialog === 'vereinbarung' && a ? <Vereinbarungsdialog a={a} onAbbruch={zuAbbruch} onFertig={(nummern) => { setDialog(null); setMeldung({ tone: 'positive', title: nummern.length === 1 ? 'Preis vereinbart.' : `${nummern.length} Preise vereinbart.`, text: `${nummern.join(', ')} in VK19.` }) }} /> : null}
     </div>
     </Verschnittebene>
+  )
+}
+
+/** Position aus einer freigegebenen Kalkulation: Mengen, Preise und Einmalkosten kommen vom Server. */
+function Kalkulationsdialog({ kunde, onAbbruch, onWahl }: { kunde: string; onAbbruch: () => void; onWahl: (k: GewaehlteKalkulation) => void }) {
+  const [k, setK] = useState<GewaehlteKalkulation | null>(null)
+  return (
+    <Dialog id="va-kalkulation" formular titel="Position aus Kalkulation" text="Übernimmt Staffelmengen, Preise und separate Einmalkosten der freigegebenen Fassung." onAbbruch={onAbbruch}>
+      <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); if (k) onWahl(k) }}>
+        <Kalkulationswahl id="va-kalkulation-nr" label="Kalkulation" wert={k} onWahl={setK} hint={k?.kunde && k.kunde !== kunde ? `Kalkuliert ist für „${k.kunde}“, das Angebot geht an „${kunde}“.` : undefined} />
+        <div className="tw-frage-aktionen">
+          <button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button>
+          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={k === null}>Übernehmen</button>
+        </div>
+      </form>
+    </Dialog>
   )
 }
 

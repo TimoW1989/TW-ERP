@@ -76,6 +76,17 @@ internal sealed class KalkulationAuskunft(KalkulationDbContext db) : IKalkulatio
         await db.Kalkulationen.AsNoTracking().Include(k => k.Materialpositionen).FirstOrDefaultAsync(k => k.Nummer == nummer && k.Versionsnummer == version
             && (k.Status == Versionsstatus.Freigegeben || k.Status == Versionsstatus.Abgeloest), ct) is { } k ? (await InfosAsync([k], ct))[0] : null;
 
+    public async Task<Kalkulationsstand?> StandAsync(int nummer, CancellationToken ct = default)
+    {
+        if (await db.Kalkulationen.AsNoTracking().Where(k => k.Nummer == nummer).OrderByDescending(k => k.Versionsnummer).Select(k => new { k.Versionsnummer, k.Status, k.OhneArtikel }).FirstOrDefaultAsync(ct) is not { } k)
+        {
+            return null;
+        }
+        var anfragen = await db.Anfragepositionen.AsNoTracking().Where(p => p.Kalkulation == nummer && p.Stand != Positionsstand.NichtMachbar && db.Anfragen.Any(a => a.Id == p.AnfrageId && a.Status == Anfragestatus.Offen))
+            .Select(p => p.Anfrage).Distinct().OrderByDescending(n => n).ToListAsync(ct);
+        return new(nummer, k.Versionsnummer, k.Status == Versionsstatus.Verworfen, k.OhneArtikel, anfragen);
+    }
+
     public async Task<IReadOnlyList<KalkulationInfo>> ZuArtikelAsync(string artikel, string? index = null, CancellationToken ct = default) =>
         await InfosAsync(await Freigegebene.Include(k => k.Materialpositionen).Where(k => k.Artikel == artikel && (index == null || k.Zeichnungsindex == index))
             .OrderByDescending(k => k.FreigegebenAm).ThenByDescending(k => k.Nummer).ToListAsync(ct), ct);
@@ -116,6 +127,7 @@ internal sealed class KalkulationAuskunft(KalkulationDbContext db) : IKalkulatio
             [.. (s.Ergebnis?.EinmalkostenSeparat ?? []).Select(e => new KalkulierteEinmalkosten(e.Art.ToString(), e.Bezeichnung, e.Eigentum.ToString(), e.Angebotswert))],
             k.FreigegebenAm ?? k.GeaendertAm, k.FreigegebenVon ?? "")
         {
+            Zeichnungsnummer = k.Zeichnungsnummer,
             Preisstand = k.Materialpositionen.Min(m => m.Preisstand),
             MaterialgewichtKg = Einsatzgewicht(s),
         };

@@ -71,6 +71,11 @@ export const ANGEBOTSANSICHTEN: { name: string; titel: string; open: (p: Page, t
     await expect(p.locator('.tw-va-zeilen')).not.toHaveAttribute('aria-busy', 'true')
     await p.locator('.tw-dicke-wahl').evaluate((e) => e.scrollIntoView({ block: 'center' }))
   } },
+  { name: 'kalkulation', titel: 'Position aus Kalkulation suchen (VA22)', open: async (p, t) => {
+    await entwurf(p, t, '2000001')
+    await p.getByRole('button', { name: 'Aus Kalkulation …' }).click()
+    await expect(p.getByRole('dialog', { name: 'Position aus Kalkulation' }).getByRole('combobox', { name: 'Kalkulation' })).toBeFocused()
+  } },
   { name: 'anzeigen', titel: 'Angebot anzeigen (VA23)', open: async (p, t) => { await oeffne(p, t, 'angebote-anzeigen/2000002'); await expect(p.getByText(/Staffelangebot ohne Summe/)).toBeVisible() } },
   { name: 'anlegen', titel: 'Angebot anlegen (VA21)', open: async (p, t) => { await oeffne(p, t, 'angebot-anlegen'); await expect(p.getByRole('heading', { name: 'Angebot anlegen' })).toBeVisible(); await expect(p.locator('table[aria-busy="false"]')).toBeVisible() } },
 ]

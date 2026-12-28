@@ -306,7 +306,10 @@ export const getAngebotsstamm = (signal?: AbortSignal) => get<Angebotsstamm>('/a
 export const getAngebot = (nummer: string, version?: number, signal?: AbortSignal) => get<Angebot>(`${A}/nummer/${encodeURIComponent(nummer)}${version ? `?version=${version}` : ''}`, signal)
 export const createAngebot = (anfragenummer: number, trotzdem = false) => anfrage<Angebot>('POST', A, { anfrage: anfragenummer, trotzdem })
 /** Ohne Anfrage: Kunde aus dem Stamm oder nur sein Name, dazu die ersten Positionen. */
-export interface OhneAnfrage { partner: string | null; kunde: string | null; positionen: Partial<PositionEingabe>[] }
+export interface OhneAnfrage { partner: string | null; kunde: string | null; positionen: Partial<PositionEingabe>[]; /** Freigegebene Kalkulation als Position; ohne Kunden gilt ihrer. */ kalkulation?: number; trotzdem?: boolean }
+/** Wohin eine freigegebene Kalkulation kann; `grund` sagt, warum sie sich nicht anbieten lässt. */
+export interface Kalkulationsziel { grund: string | null; partner: string | null; kunde: string | null; entwuerfe: { id: string; nummer: string; versionsnummer: number; version: number; positionen: number; kundenreferenz: string | null }[] }
+export const getKalkulationsziele = (kalkulation: number, partner?: string, signal?: AbortSignal) => get<Kalkulationsziel>(`/api/angebot/kalkulationen/${kalkulation}/ziele${partner ? `?partner=${encodeURIComponent(partner)}` : ''}`, signal)
 export const createOhneAnfrage = (e: OhneAnfrage) => anfrage<Angebot>('POST', A, e)
 
 type Satz = Pick<Angebot, 'id' | 'version'>
@@ -343,6 +346,7 @@ export interface Kopievorschau {
 export const getKopievorschau = (id: string, w: Kopierwunsch, signal?: AbortSignal) => anfrage<Kopievorschau>('POST', `${A}/${id}/kopie/vorschau`, w, signal)
 export const kopiere = (id: string, w: Kopierwunsch, version: number, schluessel: string) => anfrage<Angebot>('POST', `${A}/${id}/kopie`, { ...w, version, schluessel })
 export const holeAnfrageposition = (a: Satz, position: number) => aktion(a, 'anfrageposition', { position })
+export const holeKalkulation = (a: Satz, kalkulation: number) => aktion(a, 'kalkulation', { kalkulation })
 export const holeNeueKalkulation = (a: Satz, position: string) => aktion(a, `positionen/${position}/neue-kalkulation`)
 export const neueAngebotsversion = (a: Satz, grund: string, neueKalkulation = false) => aktion(a, 'version', { grund, neueKalkulation })
 export const verwirfAngebot = (a: Satz, grund: string) => aktion(a, 'verwerfen', { grund })
