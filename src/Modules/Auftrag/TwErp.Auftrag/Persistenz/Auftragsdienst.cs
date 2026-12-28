@@ -1,0 +1,723 @@
+using System.Globalization;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Angebot.Contracts;
+using TwErp.Auftrag.Domain;
+using TwErp.Druck.Contracts;
+using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
+using TwErp.Partner.Contracts;
+
+namespace TwErp.Auftrag.Persistenz;
+
+/// <summary>
+/// Füllt einen Auftrag aus Angebot und Kundenstamm, übernimmt Eingaben und rechnet. Fremde Verträge löst er optional auf (T4): ohne Angebot bleiben Bestellungen ohne Angebot, ohne Preise der Preis von Hand.
+/// </summary>
+internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragspreise preise, Termindienst termine)
+{
+    public const string ZuschnittDe = "Zuschnitt aus Platte";
+    public const string ZuschnittEn = "Cut-to-size sheet";
+
+    public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+
+    public string Benutzername => Auftragsregeln.Kurz(benutzer.Name, Auftragsregeln.NameMaxLaenge)!;
+
+    private IKundenAuskunft? Kunden => dienste.GetService<IKundenAuskunft>();
+
+    public Task<AuftragEintrag?> LadeAsync(string nummer, bool lesend, CancellationToken ct)
+    {
+        IQueryable<AuftragEintrag> abfrage = db.Auftraege.Include(a => a.Positionen).Include(a => a.Einteilungen).Include(a => a.Bestaetigungen).AsSplitQuery();
+        return (lesend ? abfrage.AsNoTracking() : abfrage).FirstOrDefaultAsync(a => a.Nummer == nummer, ct);
+    }
+
+    public Task<KundeInfo?> KundeAsync(string partner, CancellationToken ct) => Kunden is { } kunden ? kunden.LesenAsync(partner, ct) : Task.FromResult<KundeInfo?>(null);
+
+    // ---- Anlegen ----
+
+    public async Task<AuftragEintrag> NeuAsync(DateOnly eingang, DateOnly bestelldatum, CancellationToken ct)
+    {
+        var jetzt = DateTimeOffset.UtcNow;
+        var a = new AuftragEintrag
+        {
+            Id = Guid.CreateVersion7(),
+            Status = Auftragsstatus.Erfasst,
+            Eingang = eingang,
+            Zuschlagstag = eingang,
+            Bestelldatum = bestelldatum,
+            BetreuerId = benutzer.Id,
+            Betreuer = await PersonennameAsync(ct),
+            ErstelltVon = Benutzername,
+            ErstelltAm = jetzt,
+            GeaendertAm = jetzt,
+            Version = 1,
+        };
+        await KontaktAsync(a, ct);
+        return a;
+    }
+
+    /// <summary>Abbild des Kunden: Anschriften, Ansprechpartner, Bedingungen und Steuerfall.</summary>
+    public static void Kundendaten(AuftragEintrag a, KundeInfo k)
+    {
+        // Der Kundenstamm kennt nur „Vorgabe für Angebot“; dieselbe Person bekommt die Auftragsbestätigung.
+        var person = k.Ansprechpartner.FirstOrDefault(p => p.VorgabeAngebot) ?? (k.Ansprechpartner is [var einziger] ? einziger : null);
+        (a.Partner, a.Kunde) = (k.Nummer, Auftragsregeln.Kurz(k.Kurzname, Auftragsregeln.NameMaxLaenge)!);
+        (a.Sprache, a.Waehrung, a.Steuerfall) = (k.Sprache == "de" ? "de" : "en", k.Waehrung, k.Steuerfall);
+        (a.Ansprechpartner, a.AnsprechpartnerEMail) = (Auftragsregeln.Kurz(person?.Name, Auftragsregeln.NameMaxLaenge), Auftragsregeln.Kurz(person?.EMail, Auftragsregeln.EmpfaengerMaxLaenge));
+        var (zahlung, lieferung) = Bedingungen(k);
+        a.Zahlungsbedingung = a.Zahlungsvorgabe = a.Englisch ? zahlung.En ?? zahlung.De : zahlung.De;
+        a.Lieferbedingung = a.Englisch ? lieferung.En ?? lieferung.De : lieferung.De;
+        a.Rechnungsanschrift = Anschrift(k, k.Rechnungsadresse);
+        a.Lieferanschrift = Lieferanschrift(k);
+    }
+
+    private static string? Lieferanschrift(KundeInfo k) => Anschrift(k, k.Lieferadresse) is { Length: > 0 } l && l != Anschrift(k, k.Rechnungsadresse) ? l : null;
+
+    private static ((string? De, string? En) Zahlung, (string? De, string? En) Lieferung) Bedingungen(KundeInfo k)
+    {
+        static string? T(string? text) => Auftragsregeln.Kurz(Auftragsregeln.Leer(text), Auftragsregeln.BedingungMaxLaenge);
+        return ((T(k.Zahlungsbedingung?.Belegtext ?? k.Zahlungsbedingung?.Bezeichnung), T(k.Zahlungsbedingung?.BelegtextEn)), (T(k.Lieferbedingung?.Belegtext ?? k.Lieferbedingung?.Bezeichnung), T(k.Lieferbedingung?.BelegtextEn)));
+    }
+
+    /// <summary>Bedingungen, die auf dem englischen Beleg wörtlich deutsch aus dem Kundenstamm stehen. Ein von Hand geschriebener Text gilt als übersetzt.</summary>
+    public async Task<IReadOnlyList<string>> DeutscheBedingungenAsync(AuftragEintrag a, CancellationToken ct)
+    {
+        if (!a.Englisch || await KundeAsync(a.Partner, ct) is not { } k)
+        {
+            return [];
+        }
+        var (zahlung, lieferung) = Bedingungen(k);
+        static bool Deutsch(string? text, (string? De, string? En) b) => text is not null && text == b.De && text != b.En;
+        return [.. new[] { Deutsch(a.Zahlungsbedingung, zahlung) ? "Zahlungsbedingung" : null, Deutsch(a.Lieferbedingung, lieferung) ? "Lieferbedingung" : null }.OfType<string>()];
+    }
+
+    /// <summary>Leer, solange Straße und Ort fehlen, damit kein halber Empfänger im Beleg steht.</summary>
+    private static string Anschrift(KundeInfo k, AdresseInfo? r)
+    {
+        if (r is null || string.IsNullOrWhiteSpace(r.Ort))
+        {
+            return "";
+        }
+        var name = Auftragsregeln.Leer(r.Empfaenger);
+        IEnumerable<string?> zeilen = [name ?? k.Name, name is null ? k.Name2 : null, r.Strasse, r.Zusatz, $"{r.Plz} {r.Ort}".Trim(), r.Land == "DE" ? null : Landname(r.Land)];
+        return string.Join('\n', zeilen.Select(z => Auftragsregeln.Kurz(Auftragsregeln.Leer(z), Auftragsregeln.AnschriftZeileMaxLaenge)).OfType<string>());
+    }
+
+    private static string Landname(string kennung)
+    {
+        try
+        {
+            return new RegionInfo(kennung).EnglishName.ToUpperInvariant();
+        }
+        catch (ArgumentException)
+        {
+            return kennung;
+        }
+    }
+
+    /// <summary>Kopf und Positionen aus dem angenommenen Angebot. Menge und Preis kommen fertig aus der Annahme und werden nicht noch einmal gerechnet.</summary>
+    public async Task AusAngebotAsync(AuftragEintrag a, Angebotsauskunft q, KundeInfo k, CancellationToken ct)
+    {
+        Kundendaten(a, k);
+        (a.Angebot, a.Angebotsversion, a.AngebotId, a.Zuschlagstag) = (q.Nummer, q.Version, q.Id, q.Angebotsdatum);
+        // Was der Kunde im Angebot gelesen und angenommen hat, geht dem heutigen Stamm vor.
+        (a.Sprache, a.Waehrung, a.Steuerfall) = (q.Sprache, q.Waehrung, q.Steuerfall ?? a.Steuerfall);
+        a.Rechnungsanschrift = q.Anschrift.Length > 0 ? q.Anschrift : a.Rechnungsanschrift;
+        (a.Ansprechpartner, a.AnsprechpartnerEMail) = (q.Ansprechpartner ?? a.Ansprechpartner, q.Ansprechpartner is null ? a.AnsprechpartnerEMail : q.AnsprechpartnerEMail);
+        a.Zahlungsbedingung = a.Zahlungsvorgabe = q.Zahlungsbedingung ?? a.Zahlungsbedingung;
+        a.Lieferbedingung = q.Lieferbedingung ?? a.Lieferbedingung;
+        (a.Bestellart, a.Bestellnummer, a.Bestellschluessel, a.Besteller) = (q.Telefonisch ? Bestellart.Telefonisch : Bestellart.Schriftlich, q.Bestellnummer, Auftragsregeln.Bestellschluessel(q.Bestellnummer), q.Besteller);
+        (a.Bestelldokument, a.Bestelldokumentversion) = (q.Dokument, q.Dokumentversion);
+        var artikel = await ArtikelAsync(q.Positionen.Select(p => p.Annahme.Artikel), ct);
+        Dictionary<int, Guid> neu = [];
+        foreach (var q0 in q.Positionen)
+        {
+            var x = q0.Annahme;
+            var p = new PositionEintrag
+            {
+                Id = Guid.CreateVersion7(),
+                AuftragId = a.Id,
+                Nummer = Auftragsregeln.NaechsteNummer(a.Positionen.Select(y => y.Nummer)),
+                Art = q0.Art switch
+                {
+                    Angebotsteilart.Fertigteil => Auftragspositionsart.Fertigteil,
+                    Angebotsteilart.Einmalkosten => Auftragspositionsart.Einmalkosten,
+                    Angebotsteilart.Zuschnitt => Auftragspositionsart.Zuschnitt,
+                    Angebotsteilart.Artikel => Artikelart(x.Artikel is { } nr ? artikel.GetValueOrDefault(nr) : null),
+                    _ => Auftragspositionsart.Frei,
+                },
+                Angebotsposition = x.Position,
+                Artikel = x.Artikel,
+                ArtikelIndex = x.Index,
+                Zeichnungsnummer = q0.Zeichnungsnummer,
+                KundenSachnummer = q0.KundenSachnummer,
+                Bezeichnung = x.Bezeichnung,
+                BezeichnungEn = q0.BezeichnungEn,
+                Text = q0.Text,
+                Menge = x.Menge,
+                Einheit = x.Einheit,
+                Preis = x.Preis,
+                Fundpreis = x.Preis,
+                Preiseinheit = x.Preiseinheit,
+                Wert = x.Wert,
+                Preisquelle = Auftragspreisquelle.Angebot,
+                Kalkulation = x.Kalkulation,
+                Kalkulationsversion = x.Kalkulationsversion,
+                Werkstoff = q0.Werkstoff,
+                Oberflaeche = q0.Oberflaeche,
+                GewichtKg = q0.GewichtKg,
+                LieferzeitAt = x.LieferzeitAt,
+                Beistellung = q0.Beistellung,
+                EigentumKunde = q0.EigentumKunde,
+                Zuschnitt = q0.Zuschnitt is { } z ? Auftragsjson.Schreibe(new Zuschnittdaten(z.Werkstoff, z.Sorte, z.Farbe, z.Rezyklat, z.Oberflaeche, z.LaengeMm, z.BreiteMm, z.StaerkeMm, z.AusgangsdickeMm, z.DickentoleranzMm,
+                    z.DickentoleranzMinusMm, z.MasstoleranzMm, z.Kante)) : null,
+                Preisstand = new Preisstand(Auftragspreise.AusAnnahme, q.Angebotsdatum, $"Angebot {q.Nummer}/{q.Version}, Position {x.Position}", null, Ware(q0), x.Hinweis is { } h ? [h] : [], Angebot: $"{q.Nummer}/{q.Version}",
+                    OhneArtikel: q0.Art == Angebotsteilart.Fertigteil && x.Artikel is null).AlsJson(),
+            };
+            neu[x.Position] = p.Id;
+            p.BezugId = q0.ZuPosition is { } zu && neu.TryGetValue(zu, out var bezug) ? bezug : null;
+            a.Positionen.Add(p);
+            Einteilen(a, p, null);
+        }
+        await LieferzeitAusLetztemAsync(a.Positionen, ct);
+        await ZeugnisVorgabeAsync(a, a.Positionen, ct);
+        await FertigrechnenAsync(a, ct);
+    }
+
+    private static Preise.Contracts.Belegposition? Ware(Angebotsposition p) => p.Ware is not { } w ? null
+        : new(p.Annahme.Position, p.Annahme.Wert, w.GewichtKg, w.Werkstoff is { } werkstoff ? new(werkstoff, w.Sorte, w.Form ?? "Platte", w.Farbe, w.Oberflaeche, w.DickeMm) : null, w.Zuschnitte, w.Gehobelt);
+
+    private static Auftragspositionsart Artikelart(ArtikelInfo? artikel) => artikel is { Zeichnungsteil: true } ? Auftragspositionsart.Fertigteil : Auftragspositionsart.Artikel;
+
+    public async Task<Dictionary<string, ArtikelInfo>> ArtikelAsync(IEnumerable<string?> nummern, CancellationToken ct) =>
+        nummern.OfType<string>().Distinct().ToList() is { Count: > 0 } l && dienste.GetService<IArtikelAuskunft>() is { } stamm ? (await stamm.LesenAsync(l, ct)).ToDictionary(x => x.Nummer, StringComparer.Ordinal) : [];
+
+    /// <summary>Ohne Angabe gilt die Lieferzeit des letzten Auftrags über denselben Artikel; sie steht dann sichtbar im Feld.</summary>
+    private async Task LieferzeitAusLetztemAsync(IEnumerable<PositionEintrag> neue, CancellationToken ct)
+    {
+        foreach (var p in neue.Where(p => p is { LieferzeitAt: null, Artikel: not null, Art: Auftragspositionsart.Fertigteil or Auftragspositionsart.Artikel }))
+        {
+            p.LieferzeitAt = await db.Auftraege.AsNoTracking().SelectMany(a => a.Positionen, (a, x) => new { a.Nummer, x.Artikel, x.LieferzeitAt }).Where(x => x.Artikel == p.Artikel && x.LieferzeitAt != null)
+                .OrderByDescending(x => x.Nummer).Select(x => x.LieferzeitAt).FirstOrDefaultAsync(ct);
+        }
+    }
+
+    /// <summary>Zeugnis laut Vorgabe des Kunden; an der Position lässt es sich ändern.</summary>
+    private async Task ZeugnisVorgabeAsync(AuftragEintrag a, IEnumerable<PositionEintrag> neue, CancellationToken ct)
+    {
+        if (Kunden is not { } kunden)
+        {
+            return;
+        }
+        foreach (var p in neue.Where(p => p.Zeugnis is null && Auftragsregeln.Liefert(p.Art)))
+        {
+            p.Zeugnis = Auftragsregeln.Kurz((await kunden.VorgabenAsync(new(a.Partner, Artikel: p.Artikel), ct)).FirstOrDefault(v => v.Art == Vorgabeart.Zeugnis)?.WertText, Auftragsregeln.AngabeMaxLaenge);
+        }
+    }
+
+    // ---- Eingaben ----
+
+    /// <summary>Übernimmt die Eingabe und rechnet. Bei Fehlern bleibt der Eintrag unbrauchbar und darf nicht gesichert werden.</summary>
+    /// <returns>Feldfehler und ob jemand ohne Preisrecht einen Preis geändert hat.</returns>
+    public async Task<(Dictionary<string, string> Fehler, bool PreisOhneRecht)> UebernehmenAsync(AuftragEintrag a, AuftragEingabe e, bool neu, CancellationToken ct)
+    {
+        var fehler = new Dictionary<string, string>();
+        Bestellung(a, e, fehler);
+        var preisgeaendert = await KopfAsync(a, e, neu, fehler, ct);
+        preisgeaendert |= await PositionenAsync(a, e.Positionen ?? [], fehler, ct);
+        if (fehler.Count == 0)
+        {
+            await FertigrechnenAsync(a, ct);
+        }
+        if (preisgeaendert && !a.Preisbearbeiter.Contains(Benutzername))
+        {
+            a.Preisbearbeiter = [.. a.Preisbearbeiter, Benutzername];
+        }
+        return (fehler, preisgeaendert && !await rechte.HatAsync(AuftragBerechtigungen.PreisAendern, ct));
+    }
+
+    private static string? Text(Dictionary<string, string> fehler, string feld, string? wert, int max)
+    {
+        var t = Auftragsregeln.Leer(wert?.ReplaceLineEndings("\n"));
+        if (t?.Length > max)
+        {
+            fehler[feld] = $"Höchstens {max} Zeichen.";
+        }
+        return t;
+    }
+
+    private static void Bestellung(AuftragEintrag a, AuftragEingabe e, Dictionary<string, string> fehler)
+    {
+        var heute = Heute();
+        var eingang = e.Eingang ?? (a.Eingang == default ? heute : a.Eingang);
+        var datum = e.Bestelldatum ?? eingang;
+        if (eingang > heute)
+        {
+            fehler["eingang"] = "Der Bestelleingang liegt in der Zukunft.";
+        }
+        if (datum > eingang)
+        {
+            fehler["bestelldatum"] = "Das Bestelldatum liegt nach dem Eingang.";
+        }
+        (a.Eingang, a.Bestelldatum) = (eingang, datum);
+        if (a.Angebot is null)
+        {
+            a.Zuschlagstag = eingang;
+        }
+        a.Bestellart = e.Bestellart;
+        a.Bestellnummer = Text(fehler, "bestellnummer", e.Bestellnummer, Auftragsregeln.ReferenzMaxLaenge);
+        a.Bestellschluessel = Auftragsregeln.Bestellschluessel(a.Bestellnummer);
+        a.Besteller = Text(fehler, "besteller", e.Besteller, Auftragsregeln.NameMaxLaenge) ?? (e.Besteller is null ? a.Besteller : null);
+        a.Doppelgrund = Text(fehler, "doppelgrund", e.Doppelgrund, Auftragsregeln.GrundMaxLaenge);
+        if (!Enum.IsDefined(e.Bestellart))
+        {
+            fehler["bestellart"] = "Bitte aus der Liste wählen.";
+        }
+        if (e.Bestellart == Bestellart.Telefonisch && a.Besteller is null)
+        {
+            fehler["besteller"] = "Bei einer Bestellung am Telefon bitte den Namen des Bestellers angeben.";
+        }
+        if (e.Bestellart == Bestellart.Schriftlich && a.Bestellschluessel is null)
+        {
+            fehler["bestellnummer"] = "Die Bestellnummer des Kunden fehlt. Ohne Nummer bitte „am Telefon“ wählen.";
+        }
+    }
+
+    /// <returns>true, wenn sich die Zahlungsbedingung geändert hat.</returns>
+    private async Task<bool> KopfAsync(AuftragEintrag a, AuftragEingabe e, bool neu, Dictionary<string, string> fehler, CancellationToken ct)
+    {
+        string? Anschrift(string feld, string wert)
+        {
+            var zeilen = wert.ReplaceLineEndings("\n").Split('\n').Select(z => z.Trim()).Where(z => z.Length > 0).ToList();
+            if (zeilen.Count > Auftragsregeln.AnschriftZeilenMax || zeilen.Exists(z => z.Length > Auftragsregeln.AnschriftZeileMaxLaenge))
+            {
+                fehler[feld] = $"Höchstens {Auftragsregeln.AnschriftZeilenMax} Zeilen mit je {Auftragsregeln.AnschriftZeileMaxLaenge} Zeichen.";
+            }
+            return Auftragsregeln.Leer(string.Join('\n', zeilen));
+        }
+        // Beim Anlegen heißt null „wie im Kundenstamm“, danach „leer“.
+        if (e.Rechnungsanschrift is not null || !neu)
+        {
+            a.Rechnungsanschrift = Anschrift("rechnungsanschrift", e.Rechnungsanschrift ?? "") ?? "";
+        }
+        if (e.Lieferanschrift is not null || !neu)
+        {
+            a.Lieferanschrift = Anschrift("lieferanschrift", e.Lieferanschrift ?? "") is { } l && l != a.Rechnungsanschrift ? l : null;
+        }
+        // Wer ein Feld nicht sieht, schickt es leer zurück; das ist keine Änderung.
+        if ((e.Ansprechpartner is not null || !neu) && await rechte.HatAsync(PartnerFeldrechte.AnsprechpartnerSehen, ct))
+        {
+            a.Ansprechpartner = Text(fehler, "ansprechpartner", e.Ansprechpartner, Auftragsregeln.NameMaxLaenge);
+            a.AnsprechpartnerEMail = Text(fehler, "ansprechpartnerEMail", e.AnsprechpartnerEMail, Auftragsregeln.EmpfaengerMaxLaenge);
+        }
+        if (e.Lieferbedingung is not null || !neu)
+        {
+            a.Lieferbedingung = Text(fehler, "lieferbedingung", e.Lieferbedingung, Auftragsregeln.BedingungMaxLaenge);
+        }
+        var zahlung = a.Zahlungsbedingung;
+        if (e.Zahlungsbedingung is not null || !neu)
+        {
+            a.Zahlungsbedingung = Text(fehler, "zahlungsbedingung", e.Zahlungsbedingung, Auftragsregeln.BedingungMaxLaenge);
+        }
+        (a.KopftextEigen, a.FusstextEigen) = (e.Kopftext is not null, e.Fusstext is not null);
+        a.Kopftext = a.KopftextEigen ? Text(fehler, "kopftext", e.Kopftext, Auftragsregeln.BelegtextMaxLaenge) : null;
+        a.Fusstext = a.FusstextEigen ? Text(fehler, "fusstext", e.Fusstext, Auftragsregeln.BelegtextMaxLaenge) : null;
+        return zahlung != a.Zahlungsbedingung;
+    }
+
+    private async Task<bool> PositionenAsync(AuftragEintrag a, IReadOnlyList<PositionEingabe> eingaben, Dictionary<string, string> fehler, CancellationToken ct)
+    {
+        if (eingaben.Count > Auftragsregeln.PositionenMax)
+        {
+            fehler["positionen"] = $"Höchstens {Auftragsregeln.PositionenMax} Positionen.";
+            return false;
+        }
+        var alt = a.Positionen.ToDictionary(p => p.Id);
+        var einheiten = (await EinheitenAsync(ct)).ToDictionary(e => e.Kennung, e => e.Text, StringComparer.Ordinal);
+        var artikel = await ArtikelAsync(eingaben.Select(e => Auftragsregeln.Leer(e.Artikel)), ct);
+        List<PositionEintrag> neue = [];
+        List<(PositionEintrag Position, PositionEingabe Eingabe, string Feld)> alle = [];
+        for (var i = 0; i < eingaben.Count; i++)
+        {
+            var (e, feld) = (eingaben[i], $"positionen[{i}]");
+            var p = e.Id is { } id && alt.Remove(id, out var satz) ? satz : null;
+            if (p is null)
+            {
+                if (e.Art is not { } art || !Enum.IsDefined(art))
+                {
+                    fehler[$"{feld}.art"] = "Bitte die Art der Position wählen.";
+                    continue;
+                }
+                p = new PositionEintrag { Id = Guid.CreateVersion7(), AuftragId = a.Id, Art = art, Nummer = Auftragsregeln.NaechsteNummer(a.Positionen.Select(x => x.Nummer)), LieferzeitAt = e.LieferzeitAt };
+                neue.Add(p);
+                a.Positionen.Add(p);
+            }
+            if (p.Angebotsposition is not null)
+            {
+                Zuordnen(p, e, feld, artikel, fehler);
+            }
+            else
+            {
+                Ware(p, e, feld, artikel, einheiten, fehler);
+                await ToleranzAsync(p, artikel, feld, fehler, ct);
+            }
+            Angaben(p, e, neue.Contains(p), feld, fehler);
+            alle.Add((p, e, feld));
+        }
+        foreach (var weg in alt.Values)
+        {
+            a.Positionen.Remove(weg);
+            foreach (var t in a.Einteilungen.Where(t => t.PositionId == weg.Id).ToList())
+            {
+                a.Einteilungen.Remove(t);
+            }
+            foreach (var p in a.Positionen.Where(p => p.BezugId == weg.Id))
+            {
+                p.BezugId = null;
+            }
+        }
+        if (fehler.Count > 0)
+        {
+            return false;
+        }
+        await LieferzeitAusLetztemAsync(neue, ct);
+        await ZeugnisVorgabeAsync(a, neue, ct);
+        var geaendert = false;
+        foreach (var (p, e, feld) in alle)
+        {
+            geaendert |= await PreisAsync(a, p, e, feld, fehler, ct);
+            Einteilen(a, p, e.Wunschtermin);
+            if (e.Wunschtermin is { } wunsch && wunsch < a.Bestelldatum)
+            {
+                fehler[$"{feld}.wunschtermin"] = "Der Wunschtermin liegt vor der Bestellung.";
+            }
+        }
+        return geaendert;
+    }
+
+    /// <summary>Ein kalkuliertes Teil kann noch ohne Artikel angeboten sein; vor der Bestätigung braucht es einen. Preis und Menge bleiben.</summary>
+    private static void Zuordnen(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, ArtikelInfo> artikel, Dictionary<string, string> fehler)
+    {
+        if (Preisstand.Aus(p.Preisstand)?.OhneArtikel != true || Auftragsregeln.Leer(e.Artikel) is not { } nummer)
+        {
+            return;
+        }
+        if (artikel.GetValueOrDefault(nummer) is not { Zeichnungsteil: true } info)
+        {
+            fehler[$"{feld}.artikel"] = $"{nummer} ist kein Artikel mit Zeichnung.";
+            return;
+        }
+        p.Artikel = info.Nummer;
+        p.ArtikelIndex ??= info.AktuellerIndex;
+    }
+
+    /// <summary>Was bestellt ist: Artikel mit Index, Maße, Menge. Steht bei Positionen aus dem Angebot fest.</summary>
+    private static void Ware(PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, ArtikelInfo> artikel, Dictionary<string, string> einheiten, Dictionary<string, string> fehler)
+    {
+        if (p.Art == Auftragspositionsart.Text)
+        {
+            return;
+        }
+        var nummer = Auftragsregeln.Leer(e.Artikel);
+        var info = nummer is null ? null : artikel.GetValueOrDefault(nummer);
+        var einheit = Auftragsregeln.Leer(e.Einheit)?.ToUpperInvariant() ?? "STK";
+        if (Auftragspreise.HatFundpreis(p))
+        {
+            if (nummer is not null && info is null)
+            {
+                fehler[$"{feld}.artikel"] = $"Den Artikel {nummer} gibt es nicht.";
+                return;
+            }
+            if (p.Art != Auftragspositionsart.Zuschnitt)
+            {
+                if (info is null)
+                {
+                    fehler[$"{feld}.artikel"] = "Bitte den Artikel wählen.";
+                    return;
+                }
+                if (p.Artikel != info.Nummer)
+                {
+                    // Ein anderer Artikel bringt Namen, Zeichnung und Index mit.
+                    (p.Bezeichnung, p.BezeichnungEn, p.Zeichnungsnummer, p.KundenSachnummer) = (Auftragsregeln.Kurz(info.Bezeichnung, Auftragsregeln.BezeichnungMaxLaenge)!, null, info.Zeichnungsnummer, null);
+                    p.ArtikelIndex = null;
+                }
+                (p.Artikel, p.Art) = (info.Nummer, Artikelart(info));
+                var index = Auftragsregeln.Leer(e.Index) ?? p.ArtikelIndex ?? info.AktuellerIndex;
+                p.ArtikelIndex = info.Indizes?.FirstOrDefault(i => string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase))?.Index ?? index;
+                if (p.ArtikelIndex?.Length > Auftragsregeln.SchluesselMaxLaenge)
+                {
+                    fehler[$"{feld}.index"] = $"Höchstens {Auftragsregeln.SchluesselMaxLaenge} Zeichen.";
+                }
+                p.Zuschnitt = (e.DickentoleranzMm ?? e.DickentoleranzMinusMm) is null ? null : Auftragsjson.Schreibe(new Zuschnittdaten(DickentoleranzMm: e.DickentoleranzMm, DickentoleranzMinusMm: e.DickentoleranzMinusMm));
+            }
+            else
+            {
+                einheit = "STK";
+                p.Artikel = nummer;
+                p.Zuschnitt = Auftragsjson.Schreibe(Zuschnitt(e, nummer, feld, fehler));
+            }
+        }
+        else
+        {
+            einheit = p.Art == Auftragspositionsart.Einmalkosten ? "STK" : einheit;
+            p.Zeichnungsnummer = Text(fehler, $"{feld}.zeichnungsnummer", e.Zeichnungsnummer, Auftragsregeln.SchluesselMaxLaenge);
+            p.ArtikelIndex = Text(fehler, $"{feld}.index", e.Index, Auftragsregeln.SchluesselMaxLaenge);
+        }
+        var menge = p.Art == Auftragspositionsart.Einmalkosten ? 1m : e.Menge;
+        if (!einheiten.ContainsKey(einheit))
+        {
+            fehler[$"{feld}.einheit"] = "Diese Einheit gibt es nicht.";
+        }
+        else if (Auftragsregeln.Mengenfehler(menge, einheit) is { } meldung)
+        {
+            fehler[$"{feld}.menge"] = meldung;
+        }
+        else
+        {
+            (p.Menge, p.Einheit) = (menge!.Value, einheit);
+        }
+    }
+
+    private static Zuschnittdaten Zuschnitt(PositionEingabe e, string? platte, string feld, Dictionary<string, string> fehler)
+    {
+        decimal? Mass(string name, decimal? wert, string? fehlt = null, bool nullErlaubt = false)
+        {
+            if (wert is null && fehlt is not null)
+            {
+                fehler[$"{feld}.{name}"] = fehlt;
+            }
+            else if (wert is < 0 or > Auftragsregeln.MassMax || (wert == 0 && !nullErlaubt) || (wert is { } w && decimal.Round(w, 3) != w))
+            {
+                fehler[$"{feld}.{name}"] = "Millimeter größer als 0, höchstens drei Nachkommastellen.";
+            }
+            return wert == 0 ? null : wert;
+        }
+        string? Schluessel(string name, string? wert, params string[] erlaubt)
+        {
+            var t = Auftragsregeln.Leer(wert);
+            if (t is not null && (erlaubt.Length > 0 ? !erlaubt.Contains(t) : t.Length > Auftragsregeln.SchluesselMaxLaenge))
+            {
+                fehler[$"{feld}.{name}"] = "Bitte aus der Liste wählen.";
+            }
+            return t;
+        }
+        var z = new Zuschnittdaten(Schluessel("werkstoff", e.Werkstoff), Schluessel("sorte", e.Sorte), Schluessel("farbe", e.Farbe), Schluessel("rezyklat", e.Rezyklat, "Neuware", "Rezyklat"), Schluessel("oberflaeche", e.Oberflaeche, "Gehobelt", "Pressblank"),
+            Mass("laengeMm", e.LaengeMm, "Die Länge fehlt."), Mass("breiteMm", e.BreiteMm, "Die Breite fehlt."), Mass("staerkeMm", e.StaerkeMm), Mass("ausgangsdickeMm", e.AusgangsdickeMm), e.DickentoleranzMm, e.DickentoleranzMinusMm,
+            Mass("masstoleranzMm", e.MasstoleranzMm, nullErlaubt: true), Schluessel("kante", e.Kante, "Saegerau", "Gefast", "Gehobelt"));
+        if (z.Werkstoff is null && platte is null)
+        {
+            fehler[$"{feld}.werkstoff"] = "Der Werkstoff fehlt.";
+        }
+        if (z is { Werkstoff: not null, StaerkeMm: null, AusgangsdickeMm: null })
+        {
+            fehler[$"{feld}.staerkeMm"] = "Die Dicke fehlt.";
+        }
+        return z;
+    }
+
+    /// <summary>Dickentoleranz am Zuschnitt oder an einer ganzen Platte: sinnvoll und herstellbar.</summary>
+    private async Task ToleranzAsync(PositionEintrag p, Dictionary<string, ArtikelInfo> artikel, string feld, Dictionary<string, string> fehler, CancellationToken ct)
+    {
+        if (Auftragsjson.Lies<Zuschnittdaten>(p.Zuschnitt) is not { } z || z.Toleranz() is not { } toleranz)
+        {
+            return;
+        }
+        var stamm = p.Artikel is { } nummer ? artikel.GetValueOrDefault(nummer) : null;
+        if (p.Art != Auftragspositionsart.Zuschnitt && stamm?.Form != "Platte")
+        {
+            fehler[$"{feld}.dickentoleranzMm"] = "Eine Dickentoleranz gibt es nur bei Platten.";
+            return;
+        }
+        var dicke = z.StaerkeMm ?? z.AusgangsdickeMm ?? stamm?.EndstaerkeMm ?? stamm?.NenndickeMm ?? Auftragsregeln.MassMax;
+        if (new[] { toleranz.PlusMm, toleranz.MinusMm }.Any(t => t < 0 || t >= dicke || decimal.Round(t, 3) != t) || toleranz.PlusMm + toleranz.MinusMm == 0)
+        {
+            fehler[$"{feld}.dickentoleranzMm"] = "Die Dickentoleranz muss größer als 0 mm und kleiner als die Dicke sein.";
+        }
+        else if (dienste.GetService<IToleranzvorgaben>() is { } vorgaben && await vorgaben.NichtLieferbarAsync(toleranz, z.Oberflaeche ?? stamm?.Oberflaeche, ct) is { } meldung)
+        {
+            fehler[$"{feld}.dickentoleranzMm"] = meldung;
+        }
+    }
+
+    private static void Angaben(PositionEintrag p, PositionEingabe e, bool neu, string feld, Dictionary<string, string> fehler)
+    {
+        string? T(string name, string? wert, int max) => Text(fehler, $"{feld}.{name}", wert, max);
+        p.Bestellposition = T("bestellposition", e.Bestellposition, Auftragsregeln.BestellpositionMaxLaenge);
+        p.Text = T("text", e.Text, Auftragsregeln.PositionstextMaxLaenge);
+        if (p.Text?.Split('\n').Length > Auftragsregeln.PositionstextMaxZeilen)
+        {
+            fehler[$"{feld}.text"] = $"Höchstens {Auftragsregeln.PositionstextMaxZeilen} Zeilen.";
+        }
+        // Ein Artikel und ein Zuschnitt bringen ihren Namen mit.
+        p.Bezeichnung = T("bezeichnung", e.Bezeichnung, Auftragsregeln.BezeichnungMaxLaenge) ?? (p.Art == Auftragspositionsart.Zuschnitt ? ZuschnittDe : Auftragspreise.HatFundpreis(p) ? p.Bezeichnung : "");
+        if (p.Bezeichnung.Length == 0)
+        {
+            fehler.TryAdd($"{feld}.bezeichnung", "Die Bezeichnung fehlt.");
+        }
+        p.BezeichnungEn = T("bezeichnungEn", e.BezeichnungEn, Auftragsregeln.BezeichnungMaxLaenge) ?? (p is { Art: Auftragspositionsart.Zuschnitt, Bezeichnung: ZuschnittDe } ? ZuschnittEn : null);
+        if (!Auftragsregeln.Liefert(p.Art))
+        {
+            return;
+        }
+        p.KundenSachnummer = T("kundenSachnummer", e.KundenSachnummer, Auftragsregeln.SchluesselMaxLaenge) ?? (neu ? p.KundenSachnummer : null);
+        p.Zeugnis = T("zeugnis", e.Zeugnis, Auftragsregeln.AngabeMaxLaenge);
+        if (p.Art is Auftragspositionsart.Fertigteil or Auftragspositionsart.Frei && p.Angebotsposition is null)
+        {
+            p.Werkstoff = T("werkstoff", e.Werkstoff, Auftragsregeln.AngabeMaxLaenge);
+            p.Oberflaeche = T("oberflaeche", e.Oberflaeche, Auftragsregeln.AngabeMaxLaenge);
+            if (e.GewichtKg is { } kg && (kg is <= 0 or > 100_000m || decimal.Round(kg, 6) != kg))
+            {
+                fehler[$"{feld}.gewichtKg"] = "Größer als 0, höchstens sechs Nachkommastellen.";
+            }
+            p.GewichtKg = e.GewichtKg;
+        }
+        p.Beistellung = e.Beistellung && p.Art is Auftragspositionsart.Fertigteil or Auftragspositionsart.Frei;
+        if (!p.Beistellung)
+        {
+            p.Materialeingang = null;
+        }
+        if (e.LieferzeitAt is < 0 or > Auftragsregeln.LieferzeitMaxAt)
+        {
+            fehler[$"{feld}.lieferzeitAt"] = $"Zwischen 0 und {Auftragsregeln.LieferzeitMaxAt} Arbeitstagen.";
+        }
+        p.LieferzeitAt = e.LieferzeitAt;
+    }
+
+    /// <returns>true, wenn ein Mensch den Preis geändert hat.</returns>
+    private async Task<bool> PreisAsync(AuftragEintrag a, PositionEintrag p, PositionEingabe e, string feld, Dictionary<string, string> fehler, CancellationToken ct)
+    {
+        if (p.Art == Auftragspositionsart.Text)
+        {
+            return false;
+        }
+        var (vorher, vonHand) = (p.Preis, p.Preisquelle == Auftragspreisquelle.Hand);
+        if (p.Angebotsposition is not null)
+        {
+            p.Preisquelle = Auftragspreisquelle.Angebot;
+        }
+        else if (Auftragspreise.HatFundpreis(p))
+        {
+            await preise.HolenAsync(a, p, ct);
+            p.Preisquelle = p.Fundpreis is null ? Auftragspreisquelle.Keine : Preisstand.Aus(p.Preisstand)?.Herkunft?.StartsWith("Angebot ", StringComparison.Ordinal) == true ? Auftragspreisquelle.Angebot : Auftragspreisquelle.Preisliste;
+        }
+        else
+        {
+            p.Preisquelle = Auftragspreisquelle.Keine;
+        }
+        p.Preisgrund = Text(fehler, $"{feld}.preisgrund", e.Preisgrund, Auftragsregeln.GrundMaxLaenge);
+        if (!e.VonHand || e.Preis is null || e.Preis == p.Fundpreis)
+        {
+            (p.Preis, p.Preisgrund) = (p.Fundpreis, null);
+            p.Rechnen();
+            return vonHand;
+        }
+        if (p.Fundpreis is null && e.Preiseinheit is { } je)
+        {
+            if (je is not (1 or 10 or 100 or 1000))
+            {
+                fehler[$"{feld}.preiseinheit"] = "Preise gelten je 1, 10, 100 oder 1.000.";
+                return false;
+            }
+            p.Preiseinheit = je;
+        }
+        if (e.Preis is not (> 0m and <= Auftragsregeln.PreisMax) || decimal.Round(e.Preis.Value, 2) != e.Preis)
+        {
+            fehler[$"{feld}.preis"] = "Größer als 0, höchstens zwei Nachkommastellen.";
+            return false;
+        }
+        if (p.Preisgrund is null && Auftragspreise.HatFundpreis(p))
+        {
+            fehler[$"{feld}.preisgrund"] = "Bitte angeben, warum der Preis von Hand gilt.";
+        }
+        (p.Preis, p.Preisquelle) = (e.Preis, Auftragspreisquelle.Hand);
+        p.Rechnen();
+        return !vonHand || vorher != p.Preis;
+    }
+
+    /// <summary>Genau eine Einteilung über die ganze Menge. Ändert sich, worauf eine Zusage beruht, gilt sie nicht mehr.</summary>
+    private void Einteilen(AuftragEintrag a, PositionEintrag p, DateOnly? wunsch)
+    {
+        var vorhanden = a.Einteilungen.FirstOrDefault(t => t.PositionId == p.Id);
+        if (!Auftragsregeln.Liefert(p.Art))
+        {
+            if (vorhanden is not null)
+            {
+                a.Einteilungen.Remove(vorhanden);
+            }
+            return;
+        }
+        if (vorhanden is null)
+        {
+            a.Einteilungen.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, PositionId = p.Id, Positionsnummer = p.Nummer, Menge = p.Menge, Wunschtermin = wunsch });
+            return;
+        }
+        var satz = db.Entry(p);
+        var hinfaellig = vorhanden.BestaetigterTermin is not null
+            && (vorhanden.Menge < p.Menge || (satz.State != EntityState.Detached && new[] { nameof(p.Artikel), nameof(p.ArtikelIndex), nameof(p.Beistellung) }.Any(f => !Equals(satz.Property(f).OriginalValue, satz.Property(f).CurrentValue))));
+        if (vorhanden.Menge == p.Menge && vorhanden.Wunschtermin == wunsch && !hinfaellig)
+        {
+            return;
+        }
+        (vorhanden.Menge, vorhanden.Wunschtermin) = (p.Menge, wunsch);
+        vorhanden.Version++;
+        if (hinfaellig)
+        {
+            Termindienst.Setzen(a, vorhanden, null, "Bestellung geändert", Benutzername);
+        }
+    }
+
+    /// <summary>Texte, Zuschläge, Summen und Status; der einzige Weg zur Summe.</summary>
+    public async Task FertigrechnenAsync(AuftragEintrag a, CancellationToken ct)
+    {
+        await TexteAsync(a, ct);
+        var einstellung = await termine.EinstellungAsync(ct);
+        a.Steuersatz = einstellung.EndbetragAusweisen && a.Steuerfall == "Inland" ? einstellung.Steuersatz : null;
+        await preise.ZuschlaegeAsync(a, ct);
+        a.Summieren();
+    }
+
+    private async Task TexteAsync(AuftragEintrag a, CancellationToken ct)
+    {
+        if (a is { KopftextEigen: true, FusstextEigen: true } || dienste.GetService<IBelegtexte>() is not { } texte)
+        {
+            return;
+        }
+        async Task<string?> Vorgabe(Textplatz platz) => (await texte.PassendeAsync(Belegart.Auftragsbestaetigung, platz, a.Englisch ? Belegsprache.En : Belegsprache.De, a.Partner, new(a.Betreuer, a.Bestellnummer, null), ct)).FirstOrDefault(t => t.Vorgabe)?.Text;
+        a.Kopftext = a.KopftextEigen ? a.Kopftext : await Vorgabe(Textplatz.Kopf);
+        a.Fusstext = a.FusstextEigen ? a.Fusstext : await Vorgabe(Textplatz.Fuss);
+    }
+
+    // ---- Auskünfte ----
+
+    public async Task<IReadOnlyList<(string Kennung, string Text, int Nachkommastellen)>> EinheitenAsync(CancellationToken ct)
+    {
+        string[] fest = ["STK", "KG", "T", "M", "M2", "M3", "L", "H", "MIN"];
+        var zaehl = dienste.GetService<IZaehleinheiten>() is { } z ? await z.AlleAsync(ct) : [];
+        return [.. fest.Select(k => Einheiten.Finde(k)!).Select(e => (e.Kennung, e.Anzeige, e.Nachkommastellen)), .. zaehl.Where(e => !fest.Contains(e.Kennung)).Select(e => (e.Kennung, e.Bezeichnung, 0))];
+    }
+
+    /// <summary>Andere, nicht stornierte Aufträge des Kunden mit derselben Bestellnummer.</summary>
+    public async Task<IReadOnlyList<Bestellnummertreffer>> DoppelteAsync(string partner, string? schluessel, string? ausser, CancellationToken ct)
+    {
+        if (schluessel is null)
+        {
+            return [];
+        }
+        var nummern = await preise.NummernAsync(partner, ct);
+        return await db.Auftraege.AsNoTracking().Where(a => nummern.Contains(a.Partner) && a.Bestellschluessel == schluessel && a.Status != Auftragsstatus.Storniert && a.Nummer != ausser)
+            .OrderByDescending(a => a.Nummer).Take(5).Select(a => new Bestellnummertreffer(a.Nummer, a.Bestelldatum, a.Status)).ToListAsync(ct);
+    }
+
+    public async Task KontaktAsync(AuftragEintrag a, CancellationToken ct)
+    {
+        if (a.BetreuerId is { } id && dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis && (await verzeichnis.PersonenAsync(ct)).FirstOrDefault(p => p.Id == id) is { } person)
+        {
+            (a.BetreuerTelefon, a.BetreuerEMail) = (Auftragsregeln.Leer(person.Telefon), Auftragsregeln.Leer(person.EMail));
+        }
+    }
+
+    /// <summary>Name der Person für den Beleg; das Protokoll nennt den Anmeldenamen.</summary>
+    public async Task<string> PersonennameAsync(CancellationToken ct) =>
+        dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis && benutzer.Id is { } id && (await verzeichnis.PersonenAsync(ct)).FirstOrDefault(p => p.Id == id) is { } person
+            ? Auftragsregeln.Kurz(person.Name, Auftragsregeln.NameMaxLaenge)! : Benutzername;
+}

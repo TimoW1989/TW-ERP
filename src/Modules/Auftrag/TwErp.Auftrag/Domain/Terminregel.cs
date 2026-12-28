@@ -26,35 +26,17 @@ public static class Terminregel
         return ab;
     }
 
-    /// <summary>Prüft eine Zusage; null = zulässig.</summary>
+    /// <summary>Prüft eine Zusage der Arbeitsvorbereitung; null = zulässig.</summary>
     /// <param name="fruehester">null = lässt sich nicht rechnen (Lieferzeit oder Material fehlt).</param>
-    /// <param name="darfZusagen">Recht der Arbeitsvorbereitung.</param>
-    /// <param name="selbst">Positionsart, deren Termin der Vertrieb innerhalb der Lieferzeit selbst zusagt.</param>
-    public static string? Fehler(DateOnly termin, DateOnly heute, DateOnly? fruehester, bool arbeitstag, bool darfZusagen, bool selbst, string? grund)
-    {
-        if (termin < heute)
-        {
-            return "Der Termin liegt in der Vergangenheit.";
-        }
-        if (termin > heute.AddDays(Auftragsregeln.TerminMaxTage))
-        {
-            return "Der Termin liegt mehr als drei Jahre voraus.";
-        }
-        if (!arbeitstag)
-        {
-            return $"Der {Auftragsregeln.Tag(termin)} ist kein Arbeitstag.";
-        }
-        if (!darfZusagen && !selbst)
-        {
-            return "Diesen Termin sagt die Arbeitsvorbereitung zu.";
-        }
-        if (fruehester is not { } f || termin >= f)
-        {
-            return !darfZusagen && fruehester is null ? "Ohne Lieferzeit sagt die Arbeitsvorbereitung den Termin zu." : null;
-        }
-        return !darfZusagen ? $"Früher als der {Auftragsregeln.Tag(f)} sagt nur die Arbeitsvorbereitung zu."
-            : Auftragsregeln.Leer(grund) is null ? $"Früher als der früheste Termin ({Auftragsregeln.Tag(f)}): bitte den Grund angeben." : null;
-    }
+    public static string? Fehler(DateOnly termin, DateOnly heute, DateOnly? fruehester, bool arbeitstag, string? grund) =>
+        termin < heute ? "Der Termin liegt in der Vergangenheit."
+        : termin > heute.AddDays(Auftragsregeln.TerminMaxTage) ? "Der Termin liegt mehr als drei Jahre voraus."
+        : !arbeitstag ? $"Der {Auftragsregeln.Tag(termin)} ist kein Arbeitstag."
+        : fruehester is { } f && termin < f && Auftragsregeln.Leer(grund) is null ? $"Früher als der früheste Termin ({Auftragsregeln.Tag(f)}): bitte den Grund angeben."
+        : null;
+
+    /// <summary>Was der Vertrieb mit der Bestätigung selbst zusagt: den Wunsch des Kunden, aber nie früher als möglich.</summary>
+    public static DateOnly Selbstzusage(DateOnly fruehester, DateOnly? wunsch) => wunsch is { } w && w > fruehester ? w : fruehester;
 }
 
 /// <summary>Der Status des Kopfs folgt immer aus den Positionen und wird nie für sich gesetzt.</summary>

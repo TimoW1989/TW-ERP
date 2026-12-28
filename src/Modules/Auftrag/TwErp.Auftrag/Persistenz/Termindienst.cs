@@ -1,0 +1,60 @@
+using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Auftrag.Domain;
+using TwErp.Kernel.Kalender;
+
+namespace TwErp.Auftrag.Persistenz;
+
+/// <summary>Vorschlag für den Versandtag und Zusagen (Konzept Auftrag, 6). Rechnet mit dem Betriebskalender, ohne ihn Montag bis Freitag.</summary>
+internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste)
+{
+    private EinstellungEintrag? _einstellung;
+
+    private IBetriebskalender? Kalender => dienste.GetService<IBetriebskalender>();
+
+    public async Task<EinstellungEintrag> EinstellungAsync(CancellationToken ct) => _einstellung ??= await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new();
+
+    public async Task<bool> ArbeitstagAsync(DateOnly tag, CancellationToken ct) => Kalender is { } k ? await k.IstArbeitstagAsync(tag, ct) : Terminregel.MontagBisFreitag(tag, 0) == tag;
+
+    /// <summary>Frühester Versandtag, wenn der Auftrag an diesem Tag bestätigt wird; null, solange Lieferzeit oder beigestelltes Material fehlt.</summary>
+    public async Task<DateOnly?> FruehesterAsync(PositionEintrag p, DateOnly bestaetigung, CancellationToken ct)
+    {
+        if ((p.LieferzeitAt ?? (await EinstellungAsync(ct)).Lieferzeit(p.Art)) is not { } tage || Terminregel.Starttag(bestaetigung, p.Beistellung, p.Materialeingang) is not { } ab)
+        {
+            return null;
+        }
+        return Kalender is { } k ? await k.ArbeitstagAsync(ab, tage, ct) : Terminregel.MontagBisFreitag(ab, tage);
+    }
+
+    /// <summary>Lieferzeit zählt ab Eingang des beigestellten Materials, das noch fehlt: Dann nennt der Beleg Arbeitstage statt eines Datums.</summary>
+    public static bool NachMaterialeingang(PositionEintrag p) => p is { Beistellung: true, Materialeingang: null, LieferzeitAt: not null };
+
+    /// <summary>Tag, an dem der Vertrieb mit der Bestätigung selbst zusagt; null, wenn die Arbeitsvorbereitung zusagen muss.</summary>
+    public async Task<DateOnly?> SelbstzusageAsync(PositionEintrag p, EinteilungEintrag t, DateOnly heute, CancellationToken ct)
+    {
+        if (!(await EinstellungAsync(ct)).Selbst(p.Art) || await FruehesterAsync(p, heute, ct) is not { } fruehester)
+        {
+            return null;
+        }
+        // Ein Wunsch am Samstag wird der nächste Arbeitstag.
+        var tag = Terminregel.Selbstzusage(fruehester, t.Wunschtermin);
+        return Kalender is { } k ? await k.ArbeitstagAsync(tag, 0, ct) : Terminregel.MontagBisFreitag(tag, 0);
+    }
+
+    /// <summary>Setzt oder löscht den zugesagten Termin und hält den Wechsel in der Terminhistorie fest.</summary>
+    public static void Setzen(AuftragEintrag a, EinteilungEintrag t, DateOnly? termin, string? grund, string von)
+    {
+        var jetzt = DateTimeOffset.UtcNow;
+        a.Terminhistorie.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, EinteilungId = t.Id, Art = Terminart.Bestaetigt, Alt = t.BestaetigterTermin, Neu = termin, Grund = grund, Von = von, Am = jetzt });
+        (t.BestaetigterTermin, t.ZugesagtVon, t.ZugesagtAm) = (termin, termin is null ? null : von, termin is null ? null : jetzt);
+    }
+
+    /// <summary>Zugesagte, noch nicht erledigte Lieferungen je Kalenderwoche: ein Anhaltspunkt, keine Auslastung.</summary>
+    public async Task<IReadOnlyList<Wochenlast>> LastAsync(DateOnly ab, int wochen, CancellationToken ct)
+    {
+        var montag = ab.AddDays(-(((int)ab.DayOfWeek + 6) % 7));
+        var bis = montag.AddDays(7 * wochen);
+        var tage = await db.Einteilungen.AsNoTracking().Where(t => !t.Erledigt && t.BestaetigterTermin >= montag && t.BestaetigterTermin < bis).GroupBy(t => t.BestaetigterTermin!.Value).Select(g => new { g.Key, Anzahl = g.Count() }).ToListAsync(ct);
+        return [.. Enumerable.Range(0, wochen).Select(i => montag.AddDays(7 * i)).Select(m => new Wochenlast(System.Globalization.ISOWeek.GetWeekOfYear(m.ToDateTime(TimeOnly.MinValue)), m, tage.Where(t => t.Key >= m && t.Key < m.AddDays(7)).Sum(t => t.Anzahl)))];
+    }
+}

@@ -29,21 +29,27 @@ public sealed class TerminUndStatusTests
     }
 
     [Theory]
-    [InlineData("2027-02-02", false, true, null, null)] // Vertrieb, Zuschnitt, genau der früheste Tag
-    [InlineData("2027-02-01", false, true, null, "Früher als der 02.02.2027 sagt nur die Arbeitsvorbereitung zu.")]
-    [InlineData("2027-02-02", false, false, null, "Diesen Termin sagt die Arbeitsvorbereitung zu.")]
-    [InlineData("2027-02-01", true, false, null, "Früher als der früheste Termin (02.02.2027): bitte den Grund angeben.")]
-    [InlineData("2027-02-01", true, false, "Material liegt schon da", null)]
-    [InlineData("2027-01-11", true, true, "x", "Der Termin liegt in der Vergangenheit.")]
-    public void Wer_was_zusagt(string termin, bool av, bool selbst, string? grund, string? fehler) =>
-        Assert.Equal(fehler, Terminregel.Fehler(DateOnly.Parse(termin, System.Globalization.CultureInfo.InvariantCulture), Dienstag, new(2027, 2, 2), true, av, selbst, grund));
+    [InlineData("2027-02-02", null, null)]
+    [InlineData("2027-02-01", null, "Früher als der früheste Termin (02.02.2027): bitte den Grund angeben.")]
+    [InlineData("2027-02-01", "Material liegt schon da", null)]
+    [InlineData("2027-01-11", "x", "Der Termin liegt in der Vergangenheit.")]
+    public void Zusage_frueher_als_moeglich_nur_mit_Grund(string termin, string? grund, string? fehler) =>
+        Assert.Equal(fehler, Terminregel.Fehler(DateOnly.Parse(termin, System.Globalization.CultureInfo.InvariantCulture), Dienstag, new(2027, 2, 2), true, grund));
 
     [Fact]
     public void Kein_Arbeitstag_und_zu_weit()
     {
-        Assert.Equal("Der 06.02.2027 ist kein Arbeitstag.", Terminregel.Fehler(new(2027, 2, 6), Dienstag, null, false, true, false, null));
-        Assert.NotNull(Terminregel.Fehler(Dienstag.AddDays(Auftragsregeln.TerminMaxTage + 1), Dienstag, null, true, true, false, null));
-        Assert.Equal("Ohne Lieferzeit sagt die Arbeitsvorbereitung den Termin zu.", Terminregel.Fehler(new(2027, 2, 2), Dienstag, null, true, false, true, null));
+        Assert.Equal("Der 06.02.2027 ist kein Arbeitstag.", Terminregel.Fehler(new(2027, 2, 6), Dienstag, null, false, null));
+        Assert.NotNull(Terminregel.Fehler(Dienstag.AddDays(Auftragsregeln.TerminMaxTage + 1), Dienstag, null, true, null));
+        Assert.Null(Terminregel.Fehler(new(2027, 2, 2), Dienstag, null, true, null));
+    }
+
+    [Fact]
+    public void Der_Vertrieb_sagt_nie_frueher_zu_als_moeglich()
+    {
+        Assert.Equal(new DateOnly(2027, 2, 2), Terminregel.Selbstzusage(new(2027, 2, 2), new(2027, 1, 20)));
+        Assert.Equal(new DateOnly(2027, 2, 9), Terminregel.Selbstzusage(new(2027, 2, 2), new(2027, 2, 9)));
+        Assert.Equal(new DateOnly(2027, 2, 2), Terminregel.Selbstzusage(new(2027, 2, 2), null));
     }
 
     [Property]

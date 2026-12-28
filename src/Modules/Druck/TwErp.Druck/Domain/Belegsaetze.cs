@@ -127,7 +127,8 @@ internal static class Konditionenregel
             : $"{l.Arbeitstage} {(l.Arbeitstage == 1 ? T("Arbeitstag", "working day") : T("Arbeitstage", "working days"))} {saetze.Text(l.Ab == Lieferbeginn.Materialeingang ? Textplatz.Materialeingang : Textplatz.Lieferbeginn)}";
         var einmal = liefernd.Count > 0 && liefernd.All(p => p.Lieferzeit is not null) && liefernd.Select(p => p.Lieferzeit).Distinct().Count() == 1;
         var lieferzeiten = einmal ? [] : liefernd.Where(p => p.Lieferzeit is not null).DistinctBy(p => p.Nummer).ToDictionary(p => p.Nummer, p => Dauer(p.Lieferzeit!));
-        if (b.Art is Belegart.Angebot or Belegart.Auftragsbestaetigung && liefernd.Where(p => p.Lieferzeit is null).Select(p => p.Nummer).ToList() is { Count: > 0 } ohne)
+        // Die Auftragsbestätigung nennt statt der Lieferzeit den zugesagten Termin; ihn prüft das Modul Auftrag.
+        if (b.Art == Belegart.Angebot && liefernd.Where(p => p.Lieferzeit is null).Select(p => p.Nummer).ToList() is { Count: > 0 } ohne)
         {
             hinweise.Add($"Nicht angegeben: Lieferzeit in Position {string.Join(", ", ohne.Take(10))}{(ohne.Count > 10 ? " …" : "")}.");
         }
