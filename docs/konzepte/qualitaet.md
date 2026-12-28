@@ -266,6 +266,8 @@ Regel (F15): Für jede Übernahme ist festgelegt, wer führt. Messwerte führt n
 
 ## 10 Fragen an den Inhaber
 
+**Entschieden am 28.12.2026: alle sechs nach Empfehlung.**
+
 1. **Soll „Befund und Reklamation“ (Stufe 1) direkt nach dem Ausbau von `vorgang` kommen, vor `lager`?** *Empfehlung: ja.* Sie setzt fast nichts voraus, und die erste Reklamation kommt mit den ersten Lieferungen. Später gebaut, entstehen bis dahin Nebenlisten (F15).
 2. **Welche Kundengruppen sind in den ersten zwei Jahren zu erwarten: allgemeiner Maschinenbau, Stahlbau mit EN 1090, Automobil, Lebensmittel?** *Empfehlung: für Maschinenbau planen (Stufen 1 bis 3), Stufe 4 beim ersten Stahlbauauftrag, Automobilumfang nicht vorbauen.* Auf Verdacht gebaute Nachweise verletzen F12; die Vorkehrungen aus 7.1 halten den Weg offen.
 3. **Ist eine ISO-9001-Zertifizierung geplant, und wann?** *Empfehlung: Entscheidung offenlassen, aber Stufe 1 bis 3 so führen, dass die Nachweise von Anfang an entstehen.* Dann ist die Zertifizierung später vor allem ein Audit und keine Aufräumaktion; Stufe 7 folgt erst mit dem Termin.
