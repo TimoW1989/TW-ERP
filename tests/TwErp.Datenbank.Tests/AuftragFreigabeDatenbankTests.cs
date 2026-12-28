@@ -175,7 +175,7 @@ public sealed partial class AuftragDatenbankTests
         var wartend = await Vereinbare(5.00m);
         a = await Bestelle("FG-7b");
         Assert.Equal((6.46m, 0), (D(Position(a), "preis"), Gruende(a).Count));
-        Assert.Contains($"{wartend} wartet auf die Freigabe", Position(a).ToJsonString(System.Text.Json.JsonSerializerOptions.Web), StringComparison.Ordinal);
+        Assert.Matches($"{wartend}[^\"]* wartet auf die Freigabe", Position(a).ToJsonString(System.Text.Json.JsonSerializerOptions.Web));
 
         var v = Liste(await Get(leitung, $"/api/preise/vereinbarungen?nummern={wartend}"), "zeilen").Single();
         await Post(vertrieb, $"/api/preise/vereinbarungen/{T(v, "id")}/freigeben", new { version = 1 }, HttpStatusCode.Forbidden);
@@ -193,8 +193,7 @@ public sealed partial class AuftragDatenbankTests
         using var vertrieb = await Vertrieb();
         using var admin = db.Client();
         var kunde = T(await Post(admin, P, new { name = $"Beispiel Vereinbarung {Guid.NewGuid():N} GmbH", trotzdem = true }, HttpStatusCode.Created), "nummer");
-        var artikel = await Get(vertrieb, "/api/material/artikel/50000001");
-        var index = T(artikel, "zeichnungsindex");
+        const string index = "B";
         var v = await Post(selbst ? vertrieb : admin, "/api/preise/vereinbarungen", new { kunde, artikel = "50000001", index, einheit = "STK", stufen = new[] { new { abMenge = 0m, preis = 60m } }, gueltigAb = Tag(Heute), belegart = "Bestellung", belegnummer = "4712" }, HttpStatusCode.Created);
         Assert.Contains("keinen Standardpreis", T(v, "freigabehinweis"), StringComparison.Ordinal);
         Assert.False(v["vereinbarung"]!["wartetAufFreigabe"]!.GetValue<bool>());

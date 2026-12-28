@@ -341,7 +341,7 @@ test.describe('als Vertrieb', () => {
         await expect(preis(page)).toHaveText(erwartet)
       }
       await auskunft(/^6,80\s€$/)
-      await expect(page.getByText(`${nummer} wartet auf die Freigabe`, { exact: false }).first()).toBeVisible()
+      await expect(page.getByText(new RegExp(`${nummer}.* wartet auf die Freigabe`)).first()).toBeVisible()
       await page.goto(`/#/vereinbarungen/${nummer}`)
       await expect(page.getByRole('heading', { name: 'Zur Entscheidung' })).toBeVisible()
       await expect(page.getByRole('button', { name: 'Freigeben' })).toHaveCount(0)

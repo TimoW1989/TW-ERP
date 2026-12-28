@@ -92,7 +92,9 @@ public sealed partial class AngebotDatenbankTests
         Assert.Equal(("Angefordert", "demo.vertrieb", "Eilt", false), (Freigabestand(a), T(a["freigabe"], "angefordertVon"), T(a["freigabe"], "bitte"), a["freigabe"]!["darfEntscheiden"]!.GetValue<bool>()));
         await Anfordern(vertrieb, a, HttpStatusCode.Conflict);
         await Entscheiden(vertrieb, a, true, erwartet: HttpStatusCode.Forbidden);
-        var aufgabe = Assert.Single(await Aufgaben(admin, a));
+        // Die Aufgabe geht an Personen, die freigeben dürfen; „test“ ist keine angelegte.
+        using var leitung = await Angemeldet("demo.vertriebsleitung", "Demo-Vertriebsleitung-900!");
+        var aufgabe = Assert.Single(await Aufgaben(leitung, a));
         Assert.Equal("angebot.freigabe.offen", T(aufgabe, "typ"));
         Assert.Equal(1, I(await Get(vertrieb, $"{V}?nachfassen=Freigabe&suche={T(a, "nummer")}"), "treffer"));
 

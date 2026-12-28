@@ -129,7 +129,8 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         Assert.All(["DEMOBELEG", "Preisliste", $"{T(l, "nummer")}", name, "Musterstadt", "Preisblatt Platten", "10 bis 60 mm dick", "6,50 €", "ab 100 kg", "5,95 €", "14,50 €", "mindestens 25,00 €", "zuzüglich Umsatzsteuer", Heute.AddDays(30).ToString("dd.MM.yyyy", null)],
             x => Assert.Contains(x, text, StringComparison.Ordinal));
         Assert.DoesNotContain("Marge", text, StringComparison.Ordinal);
-        l = await Post(admin, $"{L}/{l["id"]}/freigeben", new { version = V(l) });
+        using var zweite = db.Factory.AlsZweite(Systemrollen.Vertriebsleitung);
+        l = await Post(zweite, $"{L}/{l["id"]}/freigeben", new { version = V(l) });
         Assert.Contains("DEMOBELEG", await Pdf(l), StringComparison.Ordinal);
 
         // Eine Preisliste ist keine Rechnung: Ohne Anschrift genügt der Name.
