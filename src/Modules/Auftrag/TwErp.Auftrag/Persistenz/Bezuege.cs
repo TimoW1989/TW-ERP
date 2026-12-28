@@ -74,8 +74,8 @@ internal sealed class Einheitenverwendung(AuftragDbContext db) : IEinheitenverwe
 /// <summary>Solange es den Auftrag gibt, lässt sich die Annahme des Angebots nicht zurücknehmen.</summary>
 internal sealed class Angebotsbindung(AuftragDbContext db) : IAngebotsbindung
 {
-    public async Task<string?> BelegAsync(string angebot, CancellationToken ct = default) =>
-        await db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot && a.Status != Auftragsstatus.Storniert).Select(a => a.Nummer).FirstOrDefaultAsync(ct) is { } nummer ? $"Auftrag {nummer}" : null;
+    public async Task<string?> BelegAsync(string angebot, int bestellung, CancellationToken ct = default) =>
+        await db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot && a.Angebotsbestellung == bestellung && a.Status != Auftragsstatus.Storniert).Select(a => a.Nummer).FirstOrDefaultAsync(ct) is { } nummer ? $"Auftrag {nummer}" : null;
 }
 
 /// <summary>Anzeigename eines Auftrags in Aufgaben und Ereignissen.</summary>

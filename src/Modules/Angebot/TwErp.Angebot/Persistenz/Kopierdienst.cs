@@ -152,7 +152,7 @@ internal sealed class Kopierdienst(IServiceProvider dienste, IBerechtigungen rec
         {
             hinweise.Add($"{(vorlage is { KopftextEigen: true, FusstextEigen: true } ? "Eigener Kopf- und Fußtext kommen" : vorlage.KopftextEigen ? "Der eigene Kopftext kommt" : "Der eigene Fußtext kommt")} nicht mit; es gilt der Textbaustein.");
         }
-        if (Angebotsregeln.Offen(vorlage.Status))
+        if (Angebotsregeln.Offen(vorlage.Status) || vorlage.RestGilt(Angebotsdienst.Heute()))
         {
             hinweise.Add($"Angebot {vorlage.Kennung} bleibt offen. Ersetzt das neue es, dort absagen.");
         }

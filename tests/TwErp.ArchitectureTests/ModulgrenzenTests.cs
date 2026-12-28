@@ -286,6 +286,33 @@ public class ModulgrenzenTests
         Assert.False(db.Database.HasPendingModelChanges(), $"Modell von {kennung} hat Änderungen ohne Migration: dotnet ef migrations add <Name> (siehe docs/ENTWICKLUNG.md).");
     }
 
+    /// <summary>
+    /// <c>tests/protokollfelder.json</c> nennt jedes Feld des Änderungsprotokolls; <c>protokoll.test.ts</c> prüft daran, dass die Oberfläche für jedes einen Klartext hat.
+    /// Neues Feld: diesen Test einmal mit <c>TW_PROTOKOLLFELDER=schreiben</c> laufen lassen, dann <c>npm test</c>.
+    /// </summary>
+    [Fact]
+    public void Liste_der_Protokollfelder_ist_aktuell()
+    {
+        var felder = new SortedDictionary<string, SortedDictionary<string, IReadOnlyList<string>>>(StringComparer.Ordinal);
+        foreach (var typname in DbContexte().Select(z => (string)z[0]))
+        {
+            using var db = Erzeuge(typname);
+            foreach (var (objektart, feld, werte) in Aenderungsprotokoll.Felder(db))
+            {
+                (felder.TryGetValue(objektart, out var liste) ? liste : felder[objektart] = new(StringComparer.Ordinal))[feld] = werte;
+            }
+        }
+        var text = System.Text.Json.JsonSerializer.Serialize(felder, Lesbar).Replace("\r\n", "\n", StringComparison.Ordinal) + "\n";
+        var datei = Path.Combine(Modullandschaft.Wurzel, "tests", "protokollfelder.json");
+        if (Environment.GetEnvironmentVariable("TW_PROTOKOLLFELDER") == "schreiben")
+        {
+            File.WriteAllText(datei, text);
+        }
+        Assert.True(File.Exists(datei) && File.ReadAllText(datei).Replace("\r\n", "\n", StringComparison.Ordinal) == text, "tests/protokollfelder.json passt nicht zum Modell: diesen Test einmal mit TW_PROTOKOLLFELDER=schreiben laufen lassen, danach npm test (Klartext je Feld in web/src/lib/protokoll.ts).");
+    }
+
+    private static readonly System.Text.Json.JsonSerializerOptions Lesbar = new() { WriteIndented = true, Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     [Fact]
     public void Jedes_Modul_hat_eine_eindeutige_kleingeschriebene_Kennung()
     {

@@ -32,7 +32,7 @@ public sealed partial class AngebotDatenbankTests(DatenbankFixture db) : IClassF
     private static readonly string[] ImBeleg = ["C45", "brüniert", "AG-1", "34,16", "170,80", "132,00", "302,80", "79,20", "382,00"];
     private static readonly string[] NichtImBeleg = ["35,22", "120,00", "Vermerk", "Kalkulation", "Gemeinkosten"];
 
-    private static readonly string[] ImEnglischen = ["Spacer bushing", "one-off, for item 15", "Your enquiry", "revision A"];
+    private static readonly string[] ImEnglischen = ["Spacer bushing", "for item 15", "Your enquiry", "revision A"];
     private static readonly string[] NichtImEnglischen = ["Distanzbuchse", "Einmalkosten", "Zeichnung", "brüniert"];
 
     private static Uri U(string pfad) => new(pfad, UriKind.Relative);

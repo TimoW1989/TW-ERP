@@ -213,6 +213,12 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("angebot_id");
 
+                    b.Property<int>("Angebotsbestellung")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("integer")
+                        .HasDefaultValue(1)
+                        .HasColumnName("angebotsbestellung");
+
                     b.Property<int?>("Angebotsversion")
                         .HasColumnType("integer")
                         .HasColumnName("angebotsversion");
@@ -255,6 +261,13 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("besteller");
+
+                    b.Property<string>("Bestellersuche")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("bestellersuche")
+                        .HasComputedColumnSql("lower(translate(coalesce(besteller, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
 
                     b.Property<string>("Bestellnummer")
                         .HasMaxLength(100)
@@ -476,7 +489,7 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("text")
                         .HasColumnName("suche")
-                        .HasComputedColumnSql("lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(kunde, '') || E'\\n' || coalesce(partner, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(angebot, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+                        .HasComputedColumnSql("lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(kunde, '') || E'\\n' || coalesce(partner, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(angebot, '') || E'\\n' || coalesce(translate(bestellnummer, '-./_:+()#,', ''), ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -515,6 +528,12 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                     b.HasKey("Id")
                         .HasName("pk_auftrag");
 
+                    b.HasIndex("Bestellersuche")
+                        .HasDatabaseName("ix_auftrag_bestellersuche");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Bestellersuche"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Bestellersuche"), new[] { "gin_trgm_ops" });
+
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_auftrag_mandant_nummer");
 
@@ -523,11 +542,6 @@ namespace TwErp.Auftrag.Persistenz.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Suche"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Suche"), new[] { "gin_trgm_ops" });
-
-                    b.HasIndex("MandantNummer", "Angebot")
-                        .IsUnique()
-                        .HasDatabaseName("ix_auftrag_angebot")
-                        .HasFilter("angebot IS NOT NULL AND status <> 'Storniert'");
 
                     b.HasIndex("MandantNummer", "BetreuerId")
                         .HasDatabaseName("ix_auftrag_offen")
@@ -540,6 +554,11 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                     b.HasIndex("MandantNummer", "Rahmen")
                         .HasDatabaseName("ix_auftrag_mandant_nummer_rahmen")
                         .HasFilter("rahmen IS NOT NULL");
+
+                    b.HasIndex("MandantNummer", "Angebot", "Angebotsbestellung")
+                        .IsUnique()
+                        .HasDatabaseName("ix_auftrag_angebot")
+                        .HasFilter("angebot IS NOT NULL AND status <> 'Storniert'");
 
                     b.HasIndex("MandantNummer", "Partner", "Bestellschluessel")
                         .HasDatabaseName("ix_auftrag_mandant_nummer_partner_bestellschluessel");
@@ -1140,6 +1159,13 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("character varying(200)")
                         .HasColumnName("stornogrund");
 
+                    b.Property<string>("Suche")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("suche")
+                        .HasComputedColumnSql("lower(translate(coalesce(artikel, '') || E'\\n' || coalesce(zeichnungsnummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(bezeichnung_en, '') || E'\\n' || coalesce(kunden_sachnummer, '') || E'\\n' || coalesce(translate(zeichnungsnummer, '-./_:+()#,', ''), '') || E'\\n' || coalesce(translate(kunden_sachnummer, '-./_:+()#,', ''), ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
                     b.Property<string>("Text")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")
@@ -1174,6 +1200,12 @@ namespace TwErp.Auftrag.Persistenz.Migrations
 
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_position_mandant_nummer");
+
+                    b.HasIndex("Suche")
+                        .HasDatabaseName("ix_position_suche");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Suche"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Suche"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("AuftragId", "Nummer")
                         .IsUnique()

@@ -22,4 +22,27 @@ public static class Mengenhinweis
         }
         return neu;
     }
+
+    /// <summary>
+    /// Bestellmenge zwischen zwei Staffeln: 180 Stück zum Preis ab 50 kosten mehr als 200 zum Preis ab 200. Die kleinste angebotene Menge, die insgesamt weniger kostet; null = keine. Die Menge ändert nur ein Mensch.
+    /// </summary>
+    /// <param name="wert">Positionswert der bestellten Menge.</param>
+    public static Mengenvorteil? Naechste(IReadOnlyList<Annahmestufe> stufen, decimal menge, decimal wert, int preiseinheit, string waehrung)
+    {
+        ArgumentNullException.ThrowIfNull(stufen);
+        List<Mengenvorteil> groessere = [];
+        foreach (var s in stufen.Where(s => s.Menge > menge).OrderBy(s => s.Menge))
+        {
+            var gesamt = Preisrechnung.Positionswert(s.Preis, s.Menge, s.Preiseinheit);
+            groessere.Add(new(0, s.Menge, s.Einheit, gesamt, wert - gesamt, waehrung, null, 0m));
+        }
+        return groessere.Find(g => g.Ersparnis > 0m);
+    }
+
+    /// <summary>„200 Stk wären 197,60 € günstiger“.</summary>
+    public static string Text(Mengenvorteil vorteil)
+    {
+        ArgumentNullException.ThrowIfNull(vorteil);
+        return $"{Angebotstext.Zahl(vorteil.Menge)} {Kernel.Mengen.Einheiten.Anzeige(vorteil.Einheit)} wären {Angebotstext.Betrag(vorteil.Ersparnis)}\u00a0{(vorteil.Waehrung == "EUR" ? "€" : vorteil.Waehrung)} günstiger";
+    }
 }

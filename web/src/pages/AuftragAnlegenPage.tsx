@@ -29,7 +29,7 @@ export function AuftragAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
     setLaeuft(true)
     setMeldung(null)
     try {
-      const ziel = await legeAuftragAn(a.nummer)
+      const ziel = await legeAuftragAn(a.nummer, a.bestellung)
       if (ziel) { onOpen(ziel); return }
     } catch (e) { setMeldung({ titel: 'Auftrag nicht angelegt.', text: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) }) }
     setLaeuft(false)
@@ -66,12 +66,12 @@ export function AuftragAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
               <thead><tr><th scope="col" className="tw-col-key">Angebot</th><th scope="col">Kunde</th><th scope="col">Bestellnummer</th><th scope="col">Bestellt am</th><th scope="col"><span className="tw-visually-hidden">Aktion</span></th></tr></thead>
               <tbody>
                 {zeilen.map((a) => (
-                  <tr key={a.nummer}>
+                  <tr key={`${a.nummer}-${a.bestellung}`}>
                     <td className="tw-mono"><a className="tw-link" href={hrefFor({ page: 'angebot', nummer: a.nummer, version: a.version })}>{a.nummer}/{a.version}</a></td>
                     <td className="tw-cell-wrap">{a.kunde}</td>
                     <td className="tw-cell-wrap">{a.bestellnummer ?? 'am Telefon'}</td>
                     <td data-tag>{a.bestelldatum ? formatDate(a.bestelldatum) : '–'}</td>
-                    <td className="tw-end"><button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`Auftrag anlegen zu Angebot ${a.nummer}`} onClick={() => void lege(a)}>Auftrag anlegen</button></td>
+                    <td className="tw-end"><button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`Auftrag anlegen zu Angebot ${a.nummer}${a.bestellung > 1 ? `, Bestellung ${a.bestellung}` : ''}`} onClick={() => void lege(a)}>Auftrag anlegen</button></td>
                   </tr>
                 ))}
                 {annahmen && zeilen.length === 0 ? <tr><td colSpan={5} className="tw-muted">{annahmen.length === 0 ? 'Kein angenommenes Angebot ohne Auftrag. Die Bestellung zuerst am Angebot erfassen (VA22), oder oben den Kunden wählen.' : 'Kein Angebot passt zur Suche.'}</td></tr> : null}

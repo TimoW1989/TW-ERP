@@ -85,6 +85,21 @@ public static partial class Suchtext
         return [.. formen.Prepend(wort).Distinct(StringComparer.Ordinal)];
     }
 
+    /// <summary>Zeichen, die in Bestell-, Zeichnungs- und Sachnummern nur gliedern.</summary>
+    public const string Trennzeichen = "-./_:+()#,";
+
+    /// <summary>
+    /// Das Suchwort ohne <see cref="Trennzeichen"/>, zum Vergleich mit Nummern ohne Trennzeichen (<c>Suchspalte.OhneTrennzeichen</c>): „B-2027-002“ und „B2027002“ sind dieselbe Bestellung.
+    /// null, wenn zu wenig übrig bleibt: „2.5“ ist ein Maß und darf nicht jede Nummer mit 25 finden.
+    /// </summary>
+    /// <param name="wort">Aus <see cref="Woerter"/>.</param>
+    public static string? OhneTrennzeichen(string wort)
+    {
+        ArgumentNullException.ThrowIfNull(wort);
+        var frei = string.Concat(wort.Where(z => !Trennzeichen.Contains(z, StringComparison.Ordinal)));
+        return frei.Length >= (frei.All(char.IsAsciiDigit) ? 5 : 3) && !Massangabe().IsMatch(wort) ? frei : null;
+    }
+
     [GeneratedRegex(@"^[\p{L}\d]+(?:[-.][\p{L}\d]+)*$")]
     private static partial Regex Kennung();
 

@@ -19,20 +19,21 @@ internal sealed class Angebotsfristen(AngebotDbContext db, IBerechtigungen recht
         {
             return null;
         }
-        var zahlen = await Laufende(db.Angebote.AsNoTracking()).Where(a => a.GueltigBis <= grenzen.Wochenende).GroupBy(a => a.Betreuer)
+        var zahlen = await Laufende(db.Angebote.AsNoTracking(), grenzen.Heute).Where(a => a.GueltigBis <= grenzen.Wochenende).GroupBy(a => a.Betreuer)
             .Select(g => new Fristzahl(g.Key, g.Count(a => a.GueltigBis < grenzen.Heute), g.Count(a => a.GueltigBis == grenzen.Heute), g.Count(a => a.GueltigBis >= grenzen.Heute))).ToListAsync(ct);
         return new("Angebote", "VA22", zahlen);
     }
 
-    /// <summary>Beim Entwurf läuft noch keine Frist, Abgelöste und Verworfene haben keine mehr.</summary>
-    private static IQueryable<AngebotEintrag> Laufende(IQueryable<AngebotEintrag> abfrage) => abfrage.Where(a => a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet);
+    /// <summary>Beim Entwurf läuft noch keine Frist, Abgelöste und Verworfene haben keine mehr. Der offene Rest einer Bestellung zählt, solange er gilt.</summary>
+    private static IQueryable<AngebotEintrag> Laufende(IQueryable<AngebotEintrag> abfrage, DateOnly heute) =>
+        abfrage.Where(a => a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet || (a.RestOffen && a.GueltigBis >= heute));
 
     /// <summary>Ohne <paramref name="faellig"/> bleibt die Abfrage, wie sie ist.</summary>
     public static IQueryable<AngebotEintrag> ImZeitraum(IQueryable<AngebotEintrag> abfrage, Faelligkeit? faellig, Zeitgrenzen g) => faellig switch
     {
-        Faelligkeit.Ueberfaellig => Laufende(abfrage).Where(a => a.GueltigBis < g.Heute),
-        Faelligkeit.Heute => Laufende(abfrage).Where(a => a.GueltigBis == g.Heute),
-        Faelligkeit.Woche => Laufende(abfrage).Where(a => a.GueltigBis >= g.Heute && a.GueltigBis <= g.Wochenende),
+        Faelligkeit.Ueberfaellig => Laufende(abfrage, g.Heute).Where(a => a.GueltigBis < g.Heute),
+        Faelligkeit.Heute => Laufende(abfrage, g.Heute).Where(a => a.GueltigBis == g.Heute),
+        Faelligkeit.Woche => Laufende(abfrage, g.Heute).Where(a => a.GueltigBis >= g.Heute && a.GueltigBis <= g.Wochenende),
         _ => abfrage,
     };
 

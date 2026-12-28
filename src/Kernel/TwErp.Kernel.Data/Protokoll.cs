@@ -352,14 +352,39 @@ public static class Aenderungsprotokoll
             ? Text((neu ? eintrag.CurrentValues : eintrag.OriginalValues)[p])
             : Text(eintrag.Entity.GetType().GetProperty(name)?.GetValue(eintrag.Entity));
 
+    private static bool Gefuehrt(IProperty p, IForeignKey? bezug, ModulDbContext? db) =>
+        !p.IsKey() && bezug?.Properties.Contains(p) != true && !p.IsShadowProperty() && !p.IsConcurrencyToken && p.PropertyInfo is { } info
+        && !Verwaltungsfelder.Contains(info.Name) && info.GetCustomAttribute<NichtProtokolliertAttribute>() is null && db?.NichtProtokolliert(p) != true;
+
+    /// <summary>Jedes Feld, das das Protokoll dieses Schemas nennen kann: Objektart, Name wie in der Zeile (Teile mit „1“) und die Kennwörter einer Aufzählung. Damit prüft der Browser, dass für jedes ein Klartext da ist.</summary>
+    public static IEnumerable<(string Objektart, string Feld, IReadOnlyList<string> Werte)> Felder(ModulDbContext db)
+    {
+        ArgumentNullException.ThrowIfNull(db);
+        foreach (var kopf in db.Model.GetEntityTypes())
+        {
+            if (kopf.ClrType.GetCustomAttribute<ProtokolliertAttribute>() is not { } art)
+            {
+                continue;
+            }
+            var teile = kopf.GetNavigations().Where(n => !n.IsOnDependent).Select(n => (Typ: n.TargetEntityType, Bezug: (IForeignKey?)n.ForeignKey,
+                Vorn: (n.IsCollection ? $"{n.TargetEntityType.ClrType.GetCustomAttribute<ProtokollTeilAttribute>()?.Bezeichnung ?? n.Name} 1" : n.Name) + "."));
+            foreach (var (typ, bezug, vorn) in teile.Prepend((kopf, null, "")))
+            {
+                foreach (var p in typ.GetProperties().Where(p => Gefuehrt(p, bezug, db)))
+                {
+                    var klasse = Nullable.GetUnderlyingType(p.ClrType) ?? p.ClrType;
+                    yield return (art.Objektart, vorn + p.Name, klasse.IsEnum ? Enum.GetNames(klasse) : []);
+                }
+            }
+        }
+    }
+
     private static void Eigenschaften(EntityEntry eintrag, bool neu, string praefix, string? berechtigung, Dictionary<string, Feldwert> bild, IForeignKey? bezug)
     {
         var werte = neu ? eintrag.CurrentValues : eintrag.OriginalValues;
         foreach (var p in eintrag.Metadata.GetProperties())
         {
-            if (p.IsKey() || bezug?.Properties.Contains(p) == true || p.IsShadowProperty() || p.IsConcurrencyToken || p.PropertyInfo is not { } info
-                || Verwaltungsfelder.Contains(info.Name) || info.GetCustomAttribute<NichtProtokolliertAttribute>() is not null
-                || (eintrag.Context as ModulDbContext)?.NichtProtokolliert(p) == true)
+            if (!Gefuehrt(p, bezug, eintrag.Context as ModulDbContext) || p.PropertyInfo is not { } info)
             {
                 continue;
             }

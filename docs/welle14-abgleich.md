@@ -29,6 +29,14 @@ Notizen für Backlog und Freigabe. Regeln und Abweichungen vom Entwurf stehen im
 - „Sonstiges“ und interne Gründe stehen nie in der Auftragsbestätigung.
 - „C45“ und „1.0503“ sind derselbe Werkstoff; verglichen wird mit Nummer, Name und Kurzname des Stamms.
 
+## Zusammengeführt mit `welle14/funde`
+
+- **Teilbestellung:** Der Abgleich liest die Bestellung, aus der der Auftrag entstand (`Angebotsbestellung`), nicht die erste. Ohne die Angabe fände die Rücknahme einer Menge den angenommenen Preis der zweiten Bestellung nicht.
+- **„wartet auf“ in `VA05`:** Es gilt die Klärungslage (S2). Die SQL-Regel, die nur Termine kannte, ist entfallen; Suche und Terminspanne kommen aus `welle14/funde`.
+- **Mengenhinweis:** steht im Stand des angenommenen Preises und kommt beim Zurücknehmen wieder mit. Er ist ein Preis und damit nur für den Vertrieb sichtbar.
+- **Migrationen:** beide bleiben, erst `Abgleich`, dann `AuftragssucheUndTeilbestellung`; deren Modellabbild kennt jetzt beide Seiten.
+- **Demodaten:** Auftrag 3000001 erzeugt jetzt eine Aufgabe „Auftrag klären“ an die Arbeitsvorbereitung; der Test zum Zurücksetzen erwartet sie.
+
 ## Offen
 
 - Aufgabe „neuen Index bewerten“ an die Kalkulation und Aufgabe „Bestellung trotz Auftragssperre“.

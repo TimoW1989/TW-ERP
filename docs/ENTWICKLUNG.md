@@ -244,6 +244,8 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   je Objekt `GET /api/kalkulation/{id}/aenderungen`, `GET /api/ressourcen/arbeitsplaetze/{id}/aenderungen`
   (Recht „sehen“ des Objekts), zentral `GET /api/system/protokoll` und `GET /api/system/anmeldeprotokoll`
   (`system.protokoll.sehen`). Demodaten-Reset schreibt nur einen Hinweis (`Protokollschalter.Aus`).
+  Neues Feld: `TW_PROTOKOLLFELDER=schreiben` und der Architekturtest `Liste_der_Protokollfelder_ist_aktuell` schreiben `tests/protokollfelder.json` neu, der Klartext kommt in `web/src/lib/protokoll.ts`; ohne ihn
+  scheitert `protokollfelder.test.ts`. Die Anzeige (`Aenderungen.tsx`) liest nach jedem Schreibvorgang nach (`beiSchreiben` in `lib/api.ts`).
 - **Mandantenverwaltung (SCC4):** `GET/POST /api/system/mandantenverwaltung`, `PUT …/{nummer}` (Name, Sperre),
   nur Systemverwalter. Wer anlegt, wird Administrator im neuen Mandanten. Gesperrte Mandanten erlauben keine
   Anmeldung und keinen Wechsel. Ohne jeden Mandanten verlangt die Ersteinrichtung `mandantNummer`/`mandantName`
@@ -353,6 +355,8 @@ am Feld, Sortieren nach einem Feld ohne Feldrecht → 403 (schon die Reihenfolge
 2. **Suche:** `d.HatSuchspalte(x => x.Suche, "nummer", "bezeichnung", …)` am Modell (berechnete Spalte und `gin`-Index mit `gin_trgm_ops`), Bedingung je Wort
    `Suchfilter.InSpalte<DingEintrag>(wort, x => x.Suche)`; die Eigenschaft `Suche` mit `[NichtProtokolliert]`. Felder aus einer kleinen Nachbartabelle vorher in
    Schlüssel auflösen (`ArtikelEndpunkte.Passt`: Werkstoff), nicht mit verketten. Suchwörter unter drei Zeichen lesen die ganze Spalte (bei 50.000 Zeilen einige zehn ms).
+   Nummern mit Trennzeichen (Bestellnummer, Zeichnung) stehen zusätzlich ohne sie in der Spalte; gesucht wird dann mit `Suchfilter.MitNummern`. Ändert eine Migration die berechnete Spalte, muss sie den Index
+   selbst neu anlegen: PostgreSQL wirft ihn mit der alten Spalte weg, EF merkt es nicht.
 3. **Kennzahlen** (Preise, Summen) stehen als Spalten in der Tabelle, nicht als Nachladen je Zeile. Ist ein Schnappschuss (jsonb) die Quelle, sind sie
    `GENERATED ALWAYS AS (…) STORED`: die Migration füllt den Bestand, und sie können nicht abweichen (Kalkulationsliste).
 4. **Oberfläche:** `useListenzustand({ suche: '', status: '' }, '-nummer')` hält Suche, Filter, Sortierung und Seite in der Adresse (`#/dinge?suche=rund&seite=2`,
@@ -1052,8 +1056,8 @@ hier darf nie aus `Herstellkosten` oder `Preisgrenze` kommen. Der Browser rechne
 | GET, POST | `/angebote/{id}/vorschau`, `/ausgeben`, `/versendet` | PDF mit Aufdruck; PDF ablegen und Version festschreiben; Weg und Empfänger melden, löst frühere Versionen ab (`angebot.angebot.ausgeben`) |
 | POST | `/angebote/{id}/freigabe/anfordern`, `/freigabe/entscheiden` | `{ version, grund? }` und `{ version, freigeben, grund? }`; Zurückgeben braucht den Grund (`angebot.angebot.freigeben`) |
 | POST | `/angebote/{id}/nachfassen` | `{ version, text, wieder? }`: Notiz und nächster Termin (`angebot.angebot.abschliessen`, ebenso die nächsten drei Zeilen) |
-| GET, POST | `/angebote/{id}/annahme` | Warnungen lesen; Bestellung mit Positionen, Mengen, Bestellnummer und -datum. Ungesehene Warnungen → 400 am Feld `entscheidung`; Warnungen mit `nurBestaetigen` brauchen keinen Grund |
-| POST | `/angebote/{id}/annahme/pruefen` | `{ positionen: [{ position, menge }] }` → Preis und Wert je Position für genau diese Mengen, Bestellwert, Mindermenge, Warnungen; ändert nichts |
+| GET, POST | `/angebote/{id}/annahme` | Warnungen lesen; Bestellung mit Positionen, Mengen, Bestellnummer und -datum. Ungesehene Warnungen → 400 am Feld `entscheidung`; Warnungen mit `nurBestaetigen` brauchen keinen Grund. `restOffen: true` lässt den Rest ohne Grund offen; dann nimmt derselbe Weg die nächste Bestellung an |
+| POST | `/angebote/{id}/annahme/pruefen` | `{ positionen: [{ position, menge }] }` → Preis und Wert je Position für genau diese Mengen, Bestellwert, Mindermenge, Warnungen, `vorschlag` (größere Menge, die insgesamt weniger kostet); ändert nichts |
 | POST | `/angebote/{id}/absage`, `/oeffnen` | Grund aus `GET /absagegruende`, ohne `positionen` das ganze Angebot; Bestellung oder Absage zurücknehmen |
 | GET, POST | `/angebote/{id}/vereinbarung` | bestellte Preise als Preisvereinbarung vorschlagen und anlegen (zusätzlich `preise.vereinbarung.aendern`) |
 | GET, PUT | `/einstellung` | Seite OVA2: Gültigkeit, Endbetrag, Freigabegrenzen, Vier-Augen, Fristen zum Nachfassen (`angebot.einstellung.aendern`) |
@@ -1079,7 +1083,7 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
 | Methode | Pfad unter `/api/auftrag` | Antwort |
 |---|---|---|
 | GET | `/auftraege?suche=&status=&wartetAuf=&meine=&kunde=` | seitenweise; ohne `status` nur laufende |
-| POST | `/auftraege` | `{ angebot, doppelgrund? }` übernimmt ein angenommenes Angebot, 409 mit `auftrag`, wenn es schon einen gibt; sonst `{ partner, bestellart, bestellnummer, positionen, … }` (`auftrag.auftrag.anlegen`) |
+| POST | `/auftraege` | `{ angebot, doppelgrund?, angebotsbestellung? }` übernimmt eine Bestellung zum Angebot (ohne Nummer die erste ohne Auftrag), 409 mit `auftrag`, wenn es schon einen gibt; sonst `{ partner, bestellart, bestellnummer, positionen, … }` (`auftrag.auftrag.anlegen`) |
 | POST | `/auftraege/rechnen` | wie Anlegen, speichert nichts; Bestellnummer und Besteller dürfen noch fehlen |
 | GET, PUT, DELETE | `/auftraege/{nummer}`, POST `/{nummer}/rechnen` | lesen, sichern, rechnen; Löschen nur vor der Bestätigung, ohne Dokumente und mit `?version=` (`auftrag.auftrag.aendern`; Preis von Hand `auftrag.preis.aendern`) |
 | POST | `/auftraege/{nummer}/termine` | `{ zusagen: [{ position, version, termin, materialeingang?, grund? }] }`; `version` ist die der Einteilung (`auftrag.termin.zusagen`) |

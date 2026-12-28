@@ -18,7 +18,7 @@ const angebotAls = async (p: Page, t: Thema, aendere: (a: Json & { freigabe: Jso
     const a = (await antwort.json()) as Json & { freigabe: Json; positionen: Position[]; versionen: Json[] }
     await r.fulfill({ response: antwort, json: { ...a, ...FESTE_TAGE, versionen: a.versionen.map((v) => ({ ...v, angebotsdatum: '2027-01-12' })), ...aendere(a) } })
   })
-  await p.route((u) => u.pathname.endsWith('/annahme'), (r) => r.fulfill({ json: { warnungen: [{ schluessel: 'abgelaufen', text: 'Das Angebot galt nur bis 11.02.2027.', position: null }] } }))
+  await p.route((u) => u.pathname.endsWith('/annahme'), (r) => r.fulfill({ json: { warnungen: [{ schluessel: 'preis', text: 'Position 10: Die Kalkulation ist seit dem Angebot teurer geworden.', position: 10 }] } }))
   await oeffne(p, t, 'angebote/2000001')
   await expect(p.getByRole('heading', { level: 1, name: /^Angebot 2000001/ })).toBeVisible()
 }
@@ -58,11 +58,12 @@ export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, 
     await expect(p.getByText('Muster ist angekommen', { exact: false })).toBeVisible()
   } },
   { name: 'bestellung', titel: 'Bestellung mit Warnung und Rest (VA22)', open: async (p, t) => {
+    await p.clock.setFixedTime(new Date('2027-01-20T10:00:00')) // Das Angebot gilt noch, sonst stünde der Rest nicht zur Wahl.
     await angebotAls(p, t, () => beimKunden)
     await p.getByRole('button', { name: 'Bestellung …' }).click()
     await expect(p.getByText('Seit dem Angebot hat sich etwas geändert.')).toBeVisible()
     await p.getByRole('dialog').getByRole('checkbox', { name: /^20 / }).uncheck()
-    await expect(p.getByLabel(/Warum bestellt der Kunde den Rest nicht/)).toBeVisible()
+    await expect(p.getByRole('radio', { name: 'Rest noch offen' })).toBeChecked()
   } },
   { name: 'absage', titel: 'Absage (VA22)', open: async (p, t) => {
     await angebotAls(p, t, () => beimKunden)
@@ -70,6 +71,7 @@ export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, 
     await expect(p.getByRole('dialog').getByLabel(/Warum bestellt der Kunde nicht/)).toBeVisible()
   } },
   { name: 'bestellt', titel: 'Teilweise bestellt (VA22)', open: async (p, t) => {
+    await p.clock.setFixedTime(new Date('2027-01-20T10:00:00')) // Solange das Angebot gilt, lässt sich die Absage zurücknehmen.
     await ohneAuftrag(p)
     await angebotAls(p, t, (a) => ({
       ...beimKunden, status: 'TeilweiseAngenommen', nachfassenAm: null,

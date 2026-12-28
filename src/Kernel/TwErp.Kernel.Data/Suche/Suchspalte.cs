@@ -23,6 +23,9 @@ public static class Suchspalte
         return $"lower(translate({text}, {Literal(von)}, {Literal(nach)}))";
     }
 
+    /// <summary>Eine Nummer ohne ihre Trennzeichen, als weiteres Feld der Suchspalte; gefunden mit <see cref="Suchfilter.MitNummern{T}"/>.</summary>
+    public static string OhneTrennzeichen(string spalte) => $"translate({spalte}, '{Suchtext.Trennzeichen}', '')";
+
     /// <summary>Berechnete Spalte samt Index am Modell; die Erweiterung <c>pg_trgm</c> legt die Kern-Migration an.</summary>
     public static void HatSuchspalte<T>(this EntityTypeBuilder<T> entitaet, System.Linq.Expressions.Expression<Func<T, string>> spalte, params string[] spalten)
         where T : class

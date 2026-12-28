@@ -755,6 +755,17 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Arbeitsvorbereitung ohne Preise: Antworten, Abweichungen, Aufgaben, Ereignisse, Protokoll | `AuftragHostTests`, `AuftragAbgleichDatenbankTests.cs`, `e2e/auftrag.spec.ts` „Fall 4…“ |
 | Der Normalfall kostet keinen Klick mehr; eine Abweichung ein Feld und zwei Klicks | `e2e/auftrag.spec.ts` (gezählt), `AuftragAbgleich.test.tsx` |
 
+## Funde der Testrunde (Welle 14)
+
+| Kriterium | Test |
+|---|---|
+| Suche nach Zeichnung, Bezeichnung, Sachnummer, Besteller und Bestellnummer ohne Trennzeichen; sie nutzt den Index (Zahl der gelesenen Seiten, keine Sekunden) | `AuftragFundeDatenbankTests` „Suche_…“, `SuchtextTests` |
+| Mehrere Termine als Spanne, je Position mit einem Klick, ohne den Auftrag zu öffnen | `AuftragFundeDatenbankTests` „Mehrere_Termine…“, `Vertriebslisten.test.tsx` |
+| Rest offen bleibt im Nachfassen, zweite Bestellung bis zum Auftrag, nichts doppelt, auch gleichzeitig; Ablauf; Rest absagen; Bestand nach der Migration gleich | `AngebotTeilbestellungDatenbankTests`, `AuftragFundeDatenbankTests` „Zweite_Teilbestellung…“, „Migration_zu…“, `AbschlussTests`, `Abschlussdialoge.test.tsx`, `e2e/angebot-abschluss.spec.ts` |
+| Suche nennt Treffer in anderen Ständen; „Filter zurücksetzen“ behält die Suche | `AngebotTeilbestellungDatenbankTests` „Suche_kennt…“, `Vertriebslisten.test.tsx` |
+| Günstigere größere Menge als Hinweis, nie im Beleg, Menge bleibt | `AbschlussTests`, `AuftragFundeDatenbankTests` „Mengenhinweis…“, `Abschlussdialoge.test.tsx` |
+| Jedes protokollierte Feld aller Module hat einen Klartext; das Protokoll ist nach dem Sichern aktuell | `ModulgrenzenTests` „Liste_der_Protokollfelder…“, `protokollfelder.test.ts`, `Aenderungen.test.tsx` |
+
 ## Datenbankverbindungen und unerwartete Fehler
 
 | Kriterium | Test |

@@ -3,13 +3,16 @@ import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
 import { ANGEBOTSSTATUS, VERSANDWEG, ZAEHLWEISE } from './angebot'
 import { AUFTRAGSSTATUS, ENTSCHEIDUNG } from './auftrag'
+import { BELEGANGABENFELDER } from './belegangaben'
 import { formatDate } from './datum'
+import { DRUCKFELDER } from './druck'
 import { EINORDNUNG } from './einordnung'
 import { formatNumber, preiswert } from './format'
 import { BASIS_TEXT, ZEITBEZUG_TEXT } from './kalkulationFormular'
 import { VERSIONSSTATUS } from './kalkulationsteil'
 import { ARTIKELSTATUS, GLANZGRAD, KANTENAUSFUEHRUNG, OBERFLAECHE } from './material'
 import { ABLAUF_TEXT, BEZUG_TEXT as ZUSCHLAGSBEZUG_TEXT, MINDERMENGE_TEXT, RUNDUNG_TEXT, staffelAusJson } from './preise'
+import { VORGABENNAMEN } from './zuschnittvorgaben'
 import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' })
@@ -266,6 +269,93 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   FristStunden: f('Frist', 'Arbeitsstunden'),
   EskalationStunden: f('Eskalation nach', 'Arbeitsstunden'),
   NaechsteRolle: f('Nächste Rolle'),
+  // Auftrag, Bestellung
+  Bestellnummer: f('Bestellnummer'),
+  RestOffen: f('Rest noch offen'),
+  BestellteMenge: f('Bestellte Menge'),
+  Entscheidung: f('Trotz Warnung angenommen, weil'),
+  NachfassenAm: f('Nachfassen am'),
+  FreigabeBitte: f('Bitte zur Freigabe'),
+  FreigabeText: f('Text zur Freigabe'),
+  NachfassenNachVersand: f('Nachfassen nach dem Versand', 'Arbeitstage'),
+  NachfassenVorAblauf: f('Nachfassen vor dem Ablauf', 'Arbeitstage'),
+  BestaetigterTermin: f('Versandtermin'),
+  GeplanterTermin: f('Geplanter Termin'),
+  ZugesagtVon: f('Zugesagt von'),
+  EigentumKunde: f('Gehört dem Kunden'),
+  LaufzeitVon: f('Laufzeit von'),
+  LaufzeitBis: f('Laufzeit bis'),
+  LieferzeitZuschnitt: f('Lieferzeit Zuschnitt', 'Arbeitstage'),
+  LieferzeitArtikel: f('Lieferzeit Lagerartikel', 'Arbeitstage'),
+  LieferzeitFertigteil: f('Lieferzeit Teil nach Zeichnung', 'Arbeitstage'),
+  SelbstZuschnitt: f('Vertrieb sagt Termine für Zuschnitte selbst zu'),
+  SelbstArtikel: f('Vertrieb sagt Termine für Lagerartikel selbst zu'),
+  NachkalkulationBis: f('Nachkalkulation bis'),
+  NachkalkulationVersion: f('Version der Nachkalkulation'),
+  BezeichnungEn: f('Bezeichnung, englisch'),
+  BelegtextEn: f('Belegtext, englisch'),
+  // Partner und Preise
+  UnsereKundennummer: f('Unsere Kundennummer'),
+  AnonymisiertAm: f('Anonymisiert am'),
+  ErsteNummer: f('Erste Nummer'),
+  LetzteNummer: f('Letzte Nummer'),
+  SkontoProzent: f('Skonto', '%'),
+  SkontoTage: f('Skonto innerhalb', 'Tage'),
+  TageNetto: f('Zahlbar innerhalb', 'Tage'),
+  VierAugen: f('Freigabe durch zweite Person'),
+  FreigabeAbFreiemPreis: f('Freigabe ab Preis von Hand', '€'),
+  FreigabeAbTagen: f('Freigabe ab Gültigkeit', 'Tage'),
+  ErstelltVon: f('Erstellt von'),
+  FreigegebenAm: f('Freigegeben am'),
+  ZurueckgenommenAm: f('Zurückgenommen am'),
+  Schluessel: f('Schlüssel'),
+  Schluessel1: f('Schlüssel 1'),
+  Schluessel2: f('Schlüssel 2'),
+  Schluessel3: f('Schlüssel 3'),
+  Schluessel4: f('Schlüssel 4'),
+  // Charge, Dokument, Aufgabe
+  LieferantenCharge: f('Charge des Lieferanten'),
+  ChargeNummer: f('Charge'),
+  ElternNummer: f('Entstanden aus Charge'),
+  MasseKg: f('Masse', 'kg'),
+  MasseHerkunft: f('Masse aus'),
+  RezyklatAnteilProzent: f('Anteil Regenerat', '%'),
+  RezyklatEingabe: f('Neuware oder Regenerat, wie eingegeben'),
+  EntstandenAm: f('Entstanden am'),
+  HaltbarBis: f('Haltbar bis'),
+  EntferntAm: f('Entfernt am'),
+  EntferntVon: f('Entfernt von'),
+  Objektschluessel: f('Gehört zu'),
+  FaelligAm: f('Fällig am'),
+  Zaehler: f('Zähler'),
+  // Benutzer, Einstellungen
+  UserName: f('Anmeldename'),
+  PasswordHash: f('Passwort'),
+  PinHash: f('PIN'),
+  AusweisHash: f('Ausweis'),
+  PasswortWechselNoetig: f('Passwort beim nächsten Anmelden ändern'),
+  StandardMandant: f('Mandant beim Anmelden'),
+  IstDemo: f('Demomandant'),
+  TaeglichPruefen: f('Täglich nach Updates suchen'),
+  VorlaufMinuten: f('Vorwarnung', 'min'),
+  PauseMinuten: f('Pause', 'min'),
+  // Schnittwerte, Betriebsmittel
+  AnschaffungswertEuro: f('Anschaffungswert', '€'),
+  EnergiepreisEuro: f('Energiepreis', '€'),
+  ArbeitsplatzNummer: f('Arbeitsplatz'),
+  ArtikelNummer: f('Artikel'),
+  DickeMm: f('Dicke', 'mm'),
+  HobelSpanMm: f('Größter Span beim Hobeln', 'mm'),
+  StandmengeWert: f('Standmenge'),
+  StandmengeEinheit: f('Einheit der Standmenge'),
+  ApMm: f('Schnitttiefe ap', 'mm'),
+  FMmU: f('Vorschub f', 'mm/U'),
+  AeProzent: f('Schnittbreite', '%'),
+  FzMm: f('Vorschub je Zahn fz', 'mm'),
+  VcMMin: f('Schnittgeschwindigkeit vc', 'm/min'),
+  Zaehne: f('Zähne'),
+  Quelle: f('Quelle'),
+  Komplementaerin: f('Komplementärin'),
   // Arbeitsplatz
   GruppeId: f('Gruppe'),
   SchichtmodellId: f('Schichtmodell'),
@@ -314,6 +404,12 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   LeistungBereitschaft: f('Leistung Bereitschaft'),
 }
 
+/** Kennwörter, die in mehreren Modulen dasselbe heißen und kein eigenes Verzeichnis haben. */
+const WERTE: Readonly<Record<string, string>> = {
+  Auftragsbestaetigung: 'Auftragsbestätigung', Bestaetigung: 'Bestätigung', Aenderung: 'Änderung', Bestaetigt: 'bestätigt', Entfaellt: 'nein', EigentumKunde: 'Eigentum des Kunden', EigentumLieferant: 'Eigentum bei uns', Fuss: 'Fuß',
+  EMail: 'E-Mail', GmbHCoKG: 'GmbH & Co. KG', Geschaeftsfuehrung: 'Geschäftsführung', PersoenlichHaftend: 'persönlich haftend', De: 'Deutsch', En: 'Englisch', de: 'Deutsch', en: 'Englisch', Mensch: 'von Hand',
+}
+
 // Übrige Eigenschaften: Namen schreiben Umlaute aus; die häufigen Wörter zurück in Deutsch.
 const WOERTER: Readonly<Record<string, string>> = {
   Zuschlaege: 'Zuschläge', Saetze: 'Sätze', Ruestzeit: 'Rüstzeit', Stueckzeit: 'Stückzeit', Stueck: 'Stück', Losgroesse: 'Losgröße',
@@ -343,17 +439,29 @@ export const ANGEBOTSPROTOKOLL: Protokollnamen = {
 
 export const AUFTRAGSPROTOKOLL: Protokollnamen = {
   felder: {
-    BestaetigterTermin: 'Versandtermin', Eingang: 'Eingang bei uns', Doppelgrund: 'Grund für die zweite Bestellung', Betreuer: 'Bearbeitung', Angebotsversion: 'Version des Angebots', FreigabeVon: 'Freigegeben von',
+    Eingang: 'Eingang bei uns', Doppelgrund: 'Grund für die zweite Bestellung', Betreuer: 'Bearbeitung', Angebotsversion: 'Version des Angebots', FreigabeVon: 'Freigegeben von',
     AnsprechpartnerEMail: 'E-Mail des Ansprechpartners', Lieferanschrift: 'Lieferung an', Rechnungsanschrift: 'Rechnung an', ArtikelIndex: 'Index', Materialeingang: 'Material des Kunden da seit',
     HinfaelligerTermin: 'Frühere Zusage, nicht mehr gültig', Hinweis: 'Hinweis der Arbeitsvorbereitung', AbgleichVon: 'Bestellung verglichen von', RueckgabeVon: 'Freigabe zurückgegeben von', Rueckgabegrund: 'Grund der Rückgabe', Artikelgrund: 'Grund für den abweichenden Artikel',
     FreigabeProzent: 'Freigabe ab Abweichung', FreigabeFreiEuro: 'Freigabe ab Preis ohne Vergleich',
+    LautBestellung: 'Laut Bestellung', LautZahl: 'Laut Bestellung', Tage: 'Zusätzliche Arbeitstage',
   },
   werte: {
+    Quelle: { Mensch: 'von Hand' },
     Status: { Offen: 'offen', Berechnet: 'berechnet', ...Object.fromEntries(Object.entries(AUFTRAGSSTATUS).map(([k, v]) => [k, v.text])) },
     Bestellart: { Schriftlich: 'schriftlich', Telefonisch: 'am Telefon' },
     Entscheidung: ENTSCHEIDUNG,
     Art: { Fertigteil: 'Teil nach Zeichnung', Artikel: 'Lagerartikel', Zuschnitt: 'Zuschnitt', Frei: 'freie Position', Einmalkosten: 'Einmalkosten', Text: 'Text' },
   },
+}
+
+const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
+  Angebot: ANGEBOTSPROTOKOLL, Auftrag: AUFTRAGSPROTOKOLL, Auftragseinstellung: AUFTRAGSPROTOKOLL, Briefkopf: DRUCKFELDER, Firmendaten: DRUCKFELDER, Bankverbindung: DRUCKFELDER, Logo: DRUCKFELDER, Textbaustein: DRUCKFELDER, Belegangaben: BELEGANGABENFELDER, Zuschnittvorgaben: VORGABENNAMEN,
+}
+
+/** Wörter der Objektart, ergänzt um die der Seite. */
+export const namenZu = (objektart: string, seite: Protokollnamen = {}): Protokollnamen => {
+  const eigen = JE_OBJEKT[objektart] ?? {}
+  return { ...eigen, ...seite, felder: { ...eigen.felder, ...seite.felder }, werte: { ...eigen.werte, ...seite.werte } }
 }
 
 /** Zeilennamen aus einem Schema: „120“ → Gewinn, % (Festbetrag: €). */
@@ -369,6 +477,12 @@ function zerlege(feld: string): { teil: string | null; eigenschaft: string } {
 
 const worte = (name: string) => name.replace(/([a-zäöü0-9])([A-ZÄÖÜ])/g, '$1 $2').split(' ').map((w) => WOERTER[w] ?? w).join(' ')
 
+/** Für das Feld gibt es ein eigenes Wort; sonst steht sein Name aus dem Programm da. */
+export function hatText(feld: string, namen: Protokollnamen = {}): boolean {
+  const { eigenschaft } = zerlege(feld)
+  return [feld, eigenschaft].some((k) => namen.felder?.[k] !== undefined || FELDER[k] !== undefined)
+}
+
 /** „Arbeitsgang 0010.RuestzeitMin“ → „Arbeitsgang 0010 · Rüstzeit tr“, „Zeile 120.SatzProzent“ → „Zeile 120 Gewinn · Satz“. */
 export function feldname(feld: string, namen: Protokollnamen = {}): string {
   const eigen = namen.felder?.[feld]
@@ -376,12 +490,12 @@ export function feldname(feld: string, namen: Protokollnamen = {}): string {
   const ganz = FELDER[feld]
   if (ganz) return ganz.text
   const { teil, eigenschaft } = zerlege(feld)
-  const text = FELDER[eigenschaft]?.text ?? worte(eigenschaft)
+  const text = namen.felder?.[eigenschaft] ?? FELDER[eigenschaft]?.text ?? worte(eigenschaft)
   if (teil === null) return text
   const zeile = /^Zeile (\S+)$/.exec(teil)?.[1]
   const name = zeile ? namen.zeilen?.[zeile]?.text : undefined
   // Kindzeilen („Arbeitsgang 0010“, „Einmalkosten Fräser 3.5 mm“) stehen wörtlich da, eigene Typen („Zuschlaege“) sind Eigenschaftsnamen.
-  const vorn = name ? `${teil} ${name}` : teil.includes(' ') ? teil : teil.split('.').map(worte).join(' · ')
+  const vorn = name ? `${teil} ${name}` : teil.includes(' ') ? teil.replace(/^Terminhistorie /, 'Terminzusage ') : teil.split('.').map(worte).join(' · ')
   return `${vorn} · ${text}`
 }
 
@@ -406,7 +520,7 @@ export function protokollwert(a: AenderungFeld, seite: 'alt' | 'neu', namen: Pro
   if (ZAHL.test(wert) && info?.einheit === '€') return `${preiswert(Number(wert))}\u00A0€`
   if (ZAHL.test(wert)) return info?.einheit ? `${zahl(wert)}\u00A0${info.einheit}` : wert.replace('.', ',')
   // Eine interne ID sagt niemandem etwas: Eintrag gelöscht oder für diesen Benutzer nicht lesbar.
-  return namen.ids?.[wert] ?? (UUID.test(wert) ? 'ohne Namen' : wert)
+  return namen.ids?.[wert] ?? (UUID.test(wert) ? 'ohne Namen' : (WERTE[wert] ?? wert))
 }
 
 export interface Protokollzeile { feld: string; alt: string; neu: string }
@@ -419,6 +533,8 @@ export function protokollzeilen(a: AenderungFeld, namen: Protokollnamen = {}): P
   if (a.feld === 'Saetze') return satzzeilen(a, namen)
   const { teil, eigenschaft } = zerlege(a.feld)
   if (a.alt === null && a.neu === null && teil !== null && eigenschaft !== 'Detail') return []
+  // Verweis auf eine interne Id, für die es keinen Namen gibt („Einteilung Id“): sagt niemandem etwas. Wer und wann steht vorn in der Zeile.
+  if ((!hatText(a.feld, namen) && /Id$/.test(eigenschaft)) || (teil?.startsWith('Terminhistorie ') && ['Von', 'Am'].includes(eigenschaft))) return []
   return [{ feld: feldname(a.feld, namen), alt: protokollwert(a, 'alt', namen), neu: protokollwert(a, 'neu', namen) }]
 }
 

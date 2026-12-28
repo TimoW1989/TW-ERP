@@ -1022,10 +1022,14 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
             Belegfaehig, a.AusgegebenVon, a.AusgegebenAm, a.Versandweg, a.Versandempfaenger, a.VersendetVon, a.VersendetAm, a.Aenderungsgrund, a.Verwerfungsgrund, versionen, a.ErstelltVon, a.GeaendertAm, a.Version,
             a.Anfragedatum, a.BetreuerTelefon, a.BetreuerEMail, a.Netto - a.Zuschlagsliste.Sum(z => z.Betrag ?? 0m),
             [.. zuschlaege.Select(z => new Zuschlagausgabe(z.Ort, z.Text, z.Betrag, z.Position))], a.Zuschlagsliste.Any(z => z is { Mindermenge: true, Betrag: not null }) && !mindestwert,
-            Angebotsregeln.Offen(a.Status) && Angebotsregeln.Abgelaufen(a.GueltigBis, Heute()), a.Status == Angebotsstatus.Versendet ? a.NachfassenAm : null,
+            Angebotsregeln.Offen(a.Status) && Angebotsregeln.Abgelaufen(a.GueltigBis, Heute()), a.Status == Angebotsstatus.Versendet || a.RestGilt(Heute()) ? a.NachfassenAm : null,
             [.. await db.Nachfassungen.AsNoTracking().Where(n => n.AngebotId == a.Id).OrderByDescending(n => n.Zeit).Select(n => new NachfassungAusgabe(n.Zeit, n.Von, n.Text)).ToListAsync(ct)], await AbschlussAsync(a, positionen, ct), a.OffenerWert(),
-            a.Herkunft is { } herkunft ? new(herkunft, a.Herkunftsversion ?? 1, a.Kopierart ?? Kopierart.Alles, null, null) : null, vorschau ? [] : await KopienAsync(a.Nummer, ct), Kopierregeln.HatOffene(Kopierposten(a)));
+            a.Herkunft is { } herkunft ? new(herkunft, a.Herkunftsversion ?? 1, a.Kopierart ?? Kopierart.Alles, null, null) : null, vorschau ? [] : await KopienAsync(a.Nummer, ct), Kopierregeln.HatOffene(Kopierposten(a)), a.RestGilt(Heute()), a.RestOffen && !a.RestGilt(Heute()), Bestellungen(a));
     }
+
+    private static List<Bestellungsausgabe> Bestellungen(AngebotEintrag a) =>
+        [.. a.Bestellungen.Select(b => (B: b, Positionen: Abschlussdienst.Angenommen(a, b.Nummer))).Select(x => new Bestellungsausgabe(x.B.Nummer, x.B.Bestellart, x.B.Bestellnummer, x.B.Bestelldatum, x.B.Besteller,
+            x.B.Dokument is { } d ? new(d, x.B.Dokumentversion ?? 1, null, false) : null, [.. x.Positionen.Select(p => p.Position)], x.Positionen.Sum(p => p.Wert), x.B.Entscheidung, x.B.Von, x.B.Am))];
 
     internal static List<Kopierposten> Kopierposten(AngebotEintrag a) =>
         [.. a.Geordnet.Select(p => new Kopierposten(p.Id, p.Nummer, p.Art == Angebotspositionsart.Einmalkosten, p.Zaehlweise, p.BezugId, p.Antwort, p.BestellteMenge, [.. a.Zeilen(p).Select(z => z.Menge)]))];
@@ -1045,7 +1049,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
         var stufe = p.BestellteStufe is null ? null : zeilen.FirstOrDefault(z => z.Menge == p.BestellteStufe || z.LiesTeilmenge()?.Menge == p.BestellteStufe);
         var ja = stufe?.Bestellpreis(p.BestellteStufe);
         return new(antwort, p.BestellteMenge, ja, stufe?.Preiseinheit, ja is { } preis && p.BestellteMenge is { } menge ? Preisrechnung.Positionswert(preis, menge, stufe!.Preiseinheit) : null,
-            p.Absagegrund is { } g ? Abschlussregeln.Grundtext(g) : null, p.Absagetext);
+            p.Absagegrund is { } g ? Abschlussregeln.Grundtext(g) : null, p.Absagetext, antwort == Positionsantwort.Bestellt ? p.Bestellung ?? 1 : null);
     }
 
     /// <summary>Bestellung oder Absage; null, solange beides fehlt.</summary>

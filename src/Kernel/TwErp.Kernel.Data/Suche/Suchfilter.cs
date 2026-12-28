@@ -66,6 +66,10 @@ public static class Suchfilter
     public static Expression<Func<T, bool>> MitKennungen<T>(string wort, Expression<Func<T, string>> spalte) =>
         Suchtext.Kennungen(wort).Skip(1).Aggregate(InSpalte(wort, spalte), (bisher, form) => bisher.Oder(InSpalte(form, spalte)));
 
+    /// <summary>Wie <see cref="InSpalte{T}"/>, dazu Nummern in jeder Gliederung („B2027002“ findet „B-2027-002“), wenn die Spalte sie auch ohne Trennzeichen führt (<see cref="Suchspalte.OhneTrennzeichen"/>).</summary>
+    public static Expression<Func<T, bool>> MitNummern<T>(string wort, Expression<Func<T, string>> spalte) =>
+        Suchtext.OhneTrennzeichen(wort) is { } frei && frei != wort ? InSpalte(wort, spalte).Oder(InSpalte(frei, spalte)) : InSpalte(wort, spalte);
+
     /// <summary>Verknüpft zwei Bedingungen mit ODER (z. B. eigenes Feld oder Treffer in einer anderen Tabelle).</summary>
     public static Expression<Func<T, bool>> Oder<T>(this Expression<Func<T, bool>> links, Expression<Func<T, bool>> rechts)
     {

@@ -148,7 +148,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     public async Task AusAngebotAsync(AuftragEintrag a, Angebotsauskunft q, KundeInfo k, CancellationToken ct)
     {
         Kundendaten(a, k);
-        (a.Angebot, a.Angebotsversion, a.AngebotId, a.Zuschlagstag) = (q.Nummer, q.Version, q.Id, q.Angebotsdatum);
+        (a.Angebot, a.Angebotsversion, a.AngebotId, a.Angebotsbestellung, a.Zuschlagstag) = (q.Nummer, q.Version, q.Id, q.Bestellung, q.Angebotsdatum);
         // Was der Kunde im Angebot gelesen und angenommen hat, geht dem heutigen Stamm vor.
         (a.Sprache, a.Waehrung, a.Steuerfall) = (q.Sprache, q.Waehrung, q.Steuerfall ?? a.Steuerfall);
         a.Rechnungsanschrift = q.Anschrift.Length > 0 ? q.Anschrift : a.Rechnungsanschrift;
@@ -213,7 +213,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     {
         var x = q0.Annahme;
         (p.Fundpreis, p.Preiseinheit, p.Kalkulation, p.Kalkulationsversion) = (x.Preis, x.Preiseinheit, x.Kalkulation, x.Kalkulationsversion);
-        p.Preisstand = new Preisstand(Auftragspreise.AusAnnahme, q.Angebotsdatum, $"Angebot {q.Nummer}/{q.Version}, Position {x.Position}", null, Ware(q0), x.Hinweis is { } h ? [h] : [], Angebot: $"{q.Nummer}/{q.Version}",
+        p.Preisstand = new Preisstand(Auftragspreise.AusAnnahme, q.Angebotsdatum, $"Angebot {q.Nummer}/{q.Version}, Position {x.Position}", null, Ware(q0), x.Hinweis is { } h ? [h] : [], Angebot: $"{q.Nummer}/{q.Version}", Mengenhinweis: x.Mengenhinweis,
             OhneArtikel: (q0.Art == Angebotsteilart.Fertigteil || (q0.Art is not (Angebotsteilart.Artikel or Angebotsteilart.Zuschnitt or Angebotsteilart.Einmalkosten) && q0.Zeichnungsnummer is not null)) && x.Artikel is null).AlsJson();
     }
 

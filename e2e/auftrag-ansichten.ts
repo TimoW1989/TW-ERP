@@ -29,7 +29,7 @@ export async function festeTage(p: Page, aendere: (a: Antwort) => Json = () => (
     if (r.request().method() !== 'GET') return r.fallback()
     const antwort = await r.fetch()
     const l = (await antwort.json()) as { zeilen: Json[] }
-    return r.fulfill({ response: antwort, json: { ...l, zeilen: l.zeilen.map((z) => ({ ...z, eingang: TAG, wunschtermin: '2027-02-16', termin: z.termin && '2027-02-16', geaendertAm: `${TAG}T08:00:00Z` })) } })
+    return r.fulfill({ response: antwort, json: { ...l, zeilen: l.zeilen.map((z) => ({ ...z, eingang: TAG, wunschtermin: '2027-02-16', termin: z.termin && '2027-02-16', terminBis: z.termin && '2027-02-16', wunschterminBis: '2027-02-16', einzeltermine: [], geaendertAm: `${TAG}T08:00:00Z` })) } })
   })
   await p.route('**/api/auftrag/terminlast', (r) => r.fulfill({ json: Array.from({ length: 12 }, (_, i) => ({ woche: 2 + i, montag: new Date(Date.UTC(2027, 0, 11 + 7 * i)).toISOString().slice(0, 10), termine: [1, 4, 7, 3, 0, 5, 2, 0, 0, 1, 0, 0][i] })) }))
 }

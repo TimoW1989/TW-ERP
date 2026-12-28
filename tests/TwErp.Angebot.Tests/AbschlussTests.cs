@@ -66,6 +66,61 @@ public class AbschlussTests
         Assert.Equal([40], Abschlussregeln.Annahme([teil, werkzeug, andere], [new(40)]).Bestellt.Select(x => x.Nummer));
     }
 
+    [Theory]
+    [InlineData(180, "200 Stk wären 197,60 € günstiger")] // 180 × 18,32 = 3.297,60; 200 × 15,50 = 3.100,00
+    [InlineData(170, "200 Stk wären 14,40 € günstiger")] // 170 × 18,32 = 3.114,40
+    [InlineData(169, null)] // 169 × 18,32 = 3.096,08
+    [InlineData(200, null)]
+    [InlineData(450, "500 Stk wären 75,00 € günstiger")] // 450 × 15,50 = 6.975,00; 500 × 13,80 = 6.900,00
+    [InlineData(445, null)] // 445 × 15,50 = 6.897,50
+    [InlineData(700, null)]
+    public void Groessere_Menge_ist_guenstiger(int menge, string? text)
+    {
+        var b = Assert.Single(Abschlussregeln.Annahme([Posten(10, stufen: Staffel)], [new(10, menge)]).Bestellt);
+        var vorteil = Mengenhinweis.Naechste(Staffel, b.Menge, b.Wert, 1, "EUR");
+        Assert.Equal(text, vorteil is null ? null : Mengenhinweis.Text(vorteil).Replace('\u00a0', ' '));
+    }
+
+    [Fact]
+    public void Was_schon_bestellt_ist_geht_kein_zweites_Mal_auch_nicht_als_Alternative()
+    {
+        var haupt = Posten(10);
+        var alt = Posten(20, Zaehlweise.Alternative, haupt.Id) with { Bestellt = true };
+        var teil = Posten(30);
+        var werkzeug = Posten(40, bezug: teil.Id, einmal: true, stufen: new Annahmestufe(1, "STK", 450m, 1));
+        Angebotsposten[] angebot = [haupt, alt, teil, werkzeug];
+        Assert.Equal("Position 20 ist schon bestellt.", Abschlussregeln.Annahme(angebot, [new(20)]).Fehler[20]);
+        Assert.Equal("Position 20 ist schon bestellt; Position 10 ist dazu die Alternative.", Abschlussregeln.Annahme(angebot, [new(10)]).Fehler[10]);
+        var rest = Abschlussregeln.Annahme(angebot, [new(30)]);
+        Assert.Equal((true, 0), (rest.Vollstaendig, rest.NichtBestellt.Count));
+        Assert.Equal([30, 40], rest.Bestellt.Select(x => x.Nummer));
+    }
+
+    /// <summary>Beliebige Bestellungen nacheinander: Jede Position und je Gruppe eine kommt höchstens einmal, und am Ende ist entweder alles bestellt oder etwas offen.</summary>
+    [Property]
+    public Property Nacheinander_bestellt_ist_nichts_doppelt() => Prop.ForAll(
+        Gen.Choose(0, 5).ListOf().Select(x => x.ToArray()).ListOf().Select(x => x.ToArray()).ToArbitrary(), wuensche =>
+        {
+            var a = Posten(10);
+            var c = Posten(30);
+            List<Angebotsposten> angebot = [a, Posten(20, Zaehlweise.Alternative, a.Id), c, Posten(40, bezug: c.Id, einmal: true), Posten(50, Zaehlweise.Optional), Posten(60)];
+            List<int> bestellt = [];
+            var vollstaendig = false;
+            foreach (var w in wuensche)
+            {
+                var befund = Abschlussregeln.Annahme(angebot, [.. w.Select(i => new Bestellwunsch((i + 1) * 10))]);
+                if (befund.Fehler.Count > 0)
+                {
+                    continue;
+                }
+                bestellt.AddRange(befund.Bestellt.Select(b => b.Nummer));
+                vollstaendig = befund.Vollstaendig;
+                angebot = [.. angebot.Select(p => p with { Bestellt = p.Bestellt || befund.Bestellt.Any(b => b.Id == p.Id) })];
+            }
+            return bestellt.Distinct().Count() == bestellt.Count && !(bestellt.Contains(10) && bestellt.Contains(20)) && bestellt.Contains(30) == bestellt.Contains(40)
+                && vollstaendig == ((bestellt.Contains(10) || bestellt.Contains(20)) && bestellt.Contains(30) && bestellt.Contains(60));
+        });
+
     [Fact]
     public void Absage_braucht_einen_Grund_und_Sonstiges_einen_Text()
     {

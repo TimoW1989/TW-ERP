@@ -291,7 +291,7 @@ internal sealed partial class Auftragsdienst
         : Preisstand.Aus(p.Preisstand)?.Herkunft?.StartsWith("Angebot ", StringComparison.Ordinal) == true ? Auftragspreisquelle.Angebot : Auftragspreisquelle.Preisliste;
 
     private async Task<(Angebotsauskunft Angebot, Angebotsposition Position)?> AnnahmeAsync(AuftragEintrag a, int position, CancellationToken ct) =>
-        a.Angebot is { } nummer && dienste.GetService<IAngebotAuskunft>() is { } angebote && await angebote.LesenAsync(nummer, ct) is { Angenommen: true } q
+        a.Angebot is { } nummer && dienste.GetService<IAngebotAuskunft>() is { } angebote && await angebote.LesenAsync(nummer, a.Angebotsbestellung, ct) is { Angenommen: true } q
             && q.Positionen.FirstOrDefault(x => x.Annahme.Position == position) is { } gefunden ? (q, gefunden) : null;
 
     // ---- Nach jeder Änderung ----

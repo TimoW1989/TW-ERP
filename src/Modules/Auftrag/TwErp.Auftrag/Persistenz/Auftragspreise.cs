@@ -60,8 +60,15 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
         }
         var offen = angebote.FirstOrDefault(x => x.Offen && x.GueltigBis >= a.Eingang);
         p.Preisstand = new Preisstand(frage, a.Eingang, wahl.Herkunft, wahl.KeinPreis, preis?.Position, hinweise, preis?.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.Plattenformat)?.Text,
-            preis?.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.RezyklatVorgabe)?.Text, (gewaehlt ?? offen) is { } bezug ? Kennung(bezug) : null, offen is not null).AlsJson();
+            preis?.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.RezyklatVorgabe)?.Text, (gewaehlt ?? offen) is { } bezug ? Kennung(bezug) : null, offen is not null,
+            Mengenhinweis: gewaehlt is not null ? gewaehlt.Mengenhinweis : wahl.Quelle == Auftragspreisquelle.Preisliste && preis?.Position?.Groessere.OrderBy(g => g.Menge).FirstOrDefault(g => g.Ersparnis > 0) is { } g ? Mengentext(g) : null).AlsJson();
     }
+
+    private static string Mengentext(Mengenvorteil g) => $"{Auftragsregeln.Zahl(g.Menge)} {Einheiten.Anzeige(g.Einheit)} wären {Auftragsregeln.Betrag(g.Ersparnis)}\u00a0{(g.Waehrung == "EUR" ? "€" : g.Waehrung)} günstiger";
+
+    /// <summary>Hinweise zum Preis für den Vertrieb. Der zur günstigeren Menge gilt nur, solange der gefundene Preis gilt.</summary>
+    public static IReadOnlyList<string> Hinweise(PositionEintrag p, Preisstand? stand) =>
+        stand is null ? [] : stand.Mengenhinweis is { } menge && p.Preisquelle != Auftragspreisquelle.Hand ? [.. stand.Hinweise, menge] : stand.Hinweise;
 
     private async Task<(Auskunftsstand Stand, Preisergebnis? Preis)> AuskunftAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct)
     {

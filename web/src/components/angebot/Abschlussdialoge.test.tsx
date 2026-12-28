@@ -35,12 +35,13 @@ describe('Annahmedialog', () => {
   it('wählt die Alternative statt der Hauptposition und fragt nach dem Rest', async () => {
     const gesendet = server()
     const fertig = vi.fn()
-    render(<Annahmedialog a={offen()} onAbbruch={() => undefined} onFertig={fertig} />)
-    expect(screen.queryByLabelText(/Warum bestellt der Kunde den Rest nicht/)).toBeNull()
+    render(<Annahmedialog a={{ ...offen(), gueltigBis: '2999-12-31' }} onAbbruch={() => undefined} onFertig={fertig} />)
+    expect(screen.queryByRole('group', { name: 'Was ist mit dem Rest?' })).toBeNull()
     fireEvent.click(screen.getByLabelText(/^20 Bolzen/))
     expect(screen.getByLabelText<HTMLInputElement>(/^10 Buchse/).checked).toBe(false)
-    expect(screen.queryByLabelText(/Warum bestellt der Kunde den Rest nicht/)).toBeNull()
+    expect(screen.queryByRole('group', { name: 'Was ist mit dem Rest?' })).toBeNull()
     fireEvent.click(screen.getByLabelText(/^30 Ring/))
+    fireEvent.click(screen.getByRole('radio', { name: 'Rest abgesagt' }))
     expect(await screen.findByLabelText(/Warum bestellt der Kunde den Rest nicht/)).toBeTruthy()
     fireEvent.click(screen.getByLabelText(/^30 Ring/))
     fireEvent.change(screen.getByLabelText(/^Bestellnummer/), { target: { value: ' 4500-1 ' } })
@@ -58,6 +59,80 @@ describe('Annahmedialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
     await waitFor(() => expect(gesendet).toHaveLength(1))
     expect(gesendet[0]).toMatchObject({ entscheidung: 'Kulanz', geseheneWarnungen: ['abgelaufen'], positionen: [{ position: 10, menge: 200 }, { position: 30, menge: 10 }] })
+  })
+})
+
+describe('Rest der Bestellung', () => {
+  const inZukunft = (): Angebot => ({ ...offen(), gueltigBis: '2999-12-31' })
+  const bestellt = (bestellung: number) => ({ antwort: 'Bestellt' as const, menge: 50, preis: 12, preiseinheit: 1, wert: 600, grund: null, text: null, bestellung })
+  /** Position 20, die Alternative zu 10, ist bestellt; 30 ist offen. */
+  const teilbestellt = (): Angebot => {
+    const a = inZukunft()
+    return { ...a, status: 'TeilweiseAngenommen', restOffen: true, positionen: a.positionen.map((p) => (p.nummer === 20 ? { ...p, antwort: bestellt(1) } : p)),
+      bestellungen: [{ nummer: 1, bestellart: 'Schriftlich', bestellnummer: 'RO-1', bestelldatum: '2027-01-20', dokument: null, positionen: [20], wert: 600, entscheidung: null, von: 'demo.vertrieb', am: '2027-01-20T08:00:00Z' }] }
+  }
+  it('lässt den Rest offen, solange das Angebot gilt, und fragt dann nach keinem Grund', async () => {
+    const gesendet = server()
+    render(<Annahmedialog a={inZukunft()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(screen.queryByRole('radio')).toBeNull()
+    fireEvent.click(screen.getByLabelText(/^30 Ring/))
+    fireEvent.click(screen.getByRole('button', { name: /^50 zu 18,32/ }))
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Rest noch offen/ }).checked).toBe(true)
+    expect(document.body.textContent).toContain('31.12.2999')
+    expect(screen.queryByLabelText(/Warum bestellt der Kunde den Rest nicht/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
+    await waitFor(() => expect(gesendet).toHaveLength(1))
+    expect(gesendet[0]).toMatchObject({ restOffen: true, restgrund: null })
+    fireEvent.click(screen.getByRole('radio', { name: 'Rest abgesagt' }))
+    fireEvent.click(await screen.findByLabelText(/Warum bestellt der Kunde den Rest nicht/))
+    fireEvent.click(await screen.findByRole('option', { name: 'Preis' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Bestellt' }))
+    await waitFor(() => expect(gesendet).toHaveLength(2))
+    expect(gesendet[1]).toMatchObject({ restOffen: false, restgrund: 'Preis' })
+  })
+  it('bietet bei einem abgelaufenen Angebot nur die Absage des Rests an', () => {
+    server()
+    render(<Annahmedialog a={{ ...offen(), gueltigBis: '2020-01-31' }} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    fireEvent.click(screen.getByLabelText(/^30 Ring/))
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: /^Rest noch offen/ }).disabled).toBe(true)
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'Rest abgesagt' }).checked).toBe(true)
+  })
+  it('bietet bei der zweiten Bestellung nur an, was noch offen ist, auch nicht die Alternative zu Bestelltem', () => {
+    server()
+    render(<Annahmedialog a={teilbestellt()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(screen.getAllByRole('checkbox').map((x) => x.closest('label')?.textContent)).toEqual(['Am Telefon bestellt', '30 Ring'])
+    expect(screen.queryByRole('radio')).toBeNull()
+  })
+  it('sagt nur ab, was nicht bestellt ist', () => {
+    server()
+    render(<Absagedialog a={teilbestellt()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    expect(document.body.textContent).toContain('Rest von Angebot 2000001/1 absagen')
+    expect(document.body.textContent).not.toContain('Buchse')
+  })
+  it('zeigt jede Bestellung mit ihren Positionen und den offenen Rest', () => {
+    const a = teilbestellt()
+    const zwei = { ...a, restOffen: false, status: 'Angenommen' as const, positionen: a.positionen.map((p) => (p.nummer === 30 ? { ...p, antwort: { ...bestellt(2), menge: 10, preis: 4, wert: 40 } } : p)),
+      bestellungen: [...(a.bestellungen ?? []), { nummer: 2, bestellart: 'Telefonisch' as const, bestellnummer: null, besteller: 'Alex Beispiel', bestelldatum: '2027-02-03', dokument: null, positionen: [30], wert: 40, entscheidung: null, von: 'demo.vertrieb', am: '2027-02-03T08:00:00Z' }] }
+    const { rerender } = render(<Antwortkarte a={a} />)
+    const text = () => document.body.textContent?.replace(/\u00a0/g, ' ') ?? ''
+    expect(text()).toContain('Rest noch offen')
+    expect(text()).toContain('bis 31.12.2999 zu den Bedingungen des Angebots')
+    rerender(<Antwortkarte a={zwei} />)
+    expect(text()).not.toContain('Rest noch offen')
+    expect(text()).toContain('Bestellung 1: RO-1')
+    expect(text()).toContain('Bestellung 2: am Telefon')
+    expect(text()).toContain('Position 30: 10 Stk zu 4,00')
+  })
+  it('hält den Rest im Nachfassen', () => {
+    render(<Nachfasskarte a={{ ...teilbestellt(), nachfassenAm: '2027-01-29' }} />)
+    expect(document.body.textContent).toContain('Nächster Termin: 29.01.2027')
+  })
+  it('nennt die günstigere größere Menge nur als Hinweis und lässt die bestellte stehen', async () => {
+    server([], { positionen: [{ position: 10, menge: 180, einheitText: 'Stk', preis: 18.32, preiseinheit: 1, wert: 3297.6, hinweis: null, vorschlag: { menge: 200, text: '200 Stk wären 197,60 € günstiger' } }], wert: 3297.6, zuschlaege: [], mindermenge: null, warnungen: [] })
+    render(<Annahmedialog a={inZukunft()} onAbbruch={() => undefined} onFertig={() => undefined} />)
+    fireEvent.change(screen.getByLabelText(/^Menge, Position 10/), { target: { value: '180' } })
+    expect(await screen.findByText(/200 Stk wären 197,60 € günstiger/)).toBeTruthy()
+    expect(screen.getByLabelText<HTMLInputElement>(/^Menge, Position 10/).value).toBe('180')
   })
 })
 

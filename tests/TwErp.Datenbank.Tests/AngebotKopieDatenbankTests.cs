@@ -272,7 +272,9 @@ public sealed partial class AngebotDatenbankTests
         werkzeug["preisgrund"] = "Zum Tageskurs";
         Liste(werkzeug, "mengen")[0]["preis"] = 140m;
         frei = await Put(vertrieb, Pfad(frei), e);
-        Assert.Equal((70m, true, "Preisabweichung"), (D(Zeile(frei), "wert"), frei["freigabe"]!["sperrt"]!.GetValue<bool>(), string.Join('|', Gruende(frei))));
+        Assert.Equal((70m, true), (D(Zeile(frei), "wert"), frei["freigabe"]!["sperrt"]!.GetValue<bool>()));
+        // Auch der Angebotswert (70,00 + 140,00 = 210,00 CHF) lässt sich ohne Kurs nicht mit der Grenze in Euro vergleichen; der Grund an der Preisgrenze bleibt für den Vertrieb dann unerwähnt.
+        Assert.Equal(["Angebotswert 210,00 CHF: ohne Umrechnung nicht mit der Grenze in Euro vergleichbar"], Gruende(frei));
         frei = await Entscheiden(admin, await Anfordern(vertrieb, frei), true);
         Assert.False(frei["freigabe"]!["sperrt"]!.GetValue<bool>());
         await Ausgeben(vertrieb, frei);

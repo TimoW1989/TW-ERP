@@ -53,7 +53,11 @@ export interface AngebotZeile {
   letzteNotizAm: string | null
   /** Nach einer Teilabsage: was noch zu bestellen ist, ohne Zuschläge; sonst null. */
   offenerWert: number | null
+  /** Teilweise bestellt, der Rest lässt sich noch bestellen. */
+  restOffen?: boolean
 }
+/** `andereStaende`: Treffer der Suche, die der Status gerade verbirgt. */
+export type Angebotsseite = Listenseite<AngebotZeile> & { andereStaende?: number }
 export type Freigabestatus = 'Keine' | 'Angefordert' | 'Erteilt' | 'Abgelehnt'
 export interface Freigabestand {
   /** Ohne Recht auf die Preisgrenze steht dazu höchstens „Preisabweichung“ da, beim Rechnen nichts. */
@@ -79,10 +83,12 @@ export interface Absagegrund { schluessel: string; text: string; textPflicht: bo
 /** `schluessel` geht mit der Annahme zurück: So weiß der Server, was der Benutzer gesehen hat. */
 /** `nurBestaetigen`: ein anderer Preis, den der Kunde kennen muss; eine Begründung braucht er nicht. */
 export interface Annahmewarnung { schluessel: string; text: string; position: number | null; nurBestaetigen?: boolean }
-export interface Bestellzeile { position: number; menge: number; einheitText: string; preis: number; preiseinheit: number; wert: number; hinweis: string | null }
+export interface Bestellzeile { position: number; menge: number; einheitText: string; preis: number; preiseinheit: number; wert: number; hinweis: string | null; /** Eine größere angebotene Menge kostet insgesamt weniger; nur intern. */ vorschlag?: { menge: number; text: string } | null }
 /** Was die eingegebene Bestellung kostet; `mindermenge` ist der Satz zum Mindestauftragswert, wenn er greift. */
 export interface Annahmevorschau { positionen: Bestellzeile[]; wert: number; zuschlaege: { text: string; betrag: number | null }[]; mindermenge: string | null; warnungen: Annahmewarnung[]; /** Je Positionsnummer, 0 = zur ganzen Bestellung. */ fehler?: Readonly<Record<string, string>> }
-export interface Positionsabschluss { antwort: 'Bestellt' | 'Abgesagt'; menge: number | null; preis: number | null; preiseinheit: number | null; wert: number | null; grund: string | null; text: string | null }
+export interface Positionsabschluss { antwort: 'Bestellt' | 'Abgesagt'; menge: number | null; preis: number | null; preiseinheit: number | null; wert: number | null; grund: string | null; text: string | null; /** Nummer der Bestellung, 1 = die erste. */ bestellung?: number | null }
+/** Bestellung zum Angebot; bleibt der Rest offen, folgt eine weitere. */
+export interface Bestellung { nummer: number; bestellart: 'Schriftlich' | 'Telefonisch'; bestellnummer: string | null; bestelldatum: string; besteller?: string | null; dokument: { dokument: string; version: number } | null; positionen: number[]; wert: number; entscheidung: string | null; von: string | null; am: string | null }
 export interface Abschluss {
   bestellart: 'Schriftlich' | 'Telefonisch' | null
   bestellnummer: string | null
@@ -103,6 +109,8 @@ export interface Annahme {
   telefonisch: boolean
   besteller: string | null
   positionen: { position: number; menge: number | null }[]
+  /** Der Kunde bestellt den Rest vielleicht später; dann braucht es keinen Grund. */
+  restOffen: boolean
   restgrund: string | null
   resttext: string | null
   entscheidung: string | null
@@ -293,15 +301,20 @@ export interface Angebot {
   kopien?: Angebotsverweis[]
   /** Nach einer Teilabsage oder Teilbestellung ist noch etwas offen. */
   restpositionen?: boolean
+  /** Teilweise bestellt; der Rest lässt sich noch zu diesen Bedingungen bestellen. */
+  restOffen?: boolean
+  /** Der Rest war offen, das Angebot gilt nicht mehr. */
+  restAbgelaufen?: boolean
+  bestellungen?: Bestellung[]
   erstelltVon: string
   geaendertAm: string
   version: number
 }
 export interface Angebotsstamm { einheiten: { wert: string; text: string; nachkommastellen: number }[]; preiseinheiten: number[] }
 
-export interface Angebotsfilter { suche?: string; status?: string; anfrage?: number; faellig?: string; bei?: string; nachfassen?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
+export interface Angebotsfilter { suche?: string; /** Auch bestellte, abgesagte, abgelöste und verworfene. */ alleStaende?: boolean; status?: string; anfrage?: number; faellig?: string; bei?: string; nachfassen?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
 export const angeboteUrl = (f: Angebotsfilter): string => listenUrl(A, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
-export const getAngebote = (f: Angebotsfilter, signal?: AbortSignal) => get<Listenseite<AngebotZeile>>(angeboteUrl(f), signal)
+export const getAngebote = (f: Angebotsfilter, signal?: AbortSignal) => get<Angebotsseite>(angeboteUrl(f), signal)
 export const getAngebotsstamm = (signal?: AbortSignal) => get<Angebotsstamm>('/api/angebot/stamm', signal)
 export const getAngebot = (nummer: string, version?: number, signal?: AbortSignal) => get<Angebot>(`${A}/nummer/${encodeURIComponent(nummer)}${version ? `?version=${version}` : ''}`, signal)
 export const createAngebot = (anfragenummer: number, trotzdem = false) => anfrage<Angebot>('POST', A, { anfrage: anfragenummer, trotzdem })
@@ -374,9 +387,13 @@ export const getAngebotseinstellung = (signal?: AbortSignal) => get<Angebotseins
 export const updateAngebotseinstellung = (e: Angebotseinstellung) => anfrage<Angebotseinstellung>('PUT', '/api/angebot/einstellung', e)
 /** Einmalkosten eines Teils: Sie werden mit ihm bestellt oder abgesagt, nie allein. */
 export const folgtTeil = (a: Pick<Angebot, 'positionen'>, p: Angebotsposition): boolean => p.art === 'Einmalkosten' && p.bezug !== null && a.positionen.some((x) => x.id === p.bezug)
-/** Positionen, die der Kunde einzeln bestellen kann. */
-export const bestellbar = (a: Pick<Angebot, 'positionen'>): Angebotsposition[] =>
-  a.positionen.filter((p) => p.mengen.some((m) => m.preis !== null) && !folgtTeil(a, p))
+/** Hauptposition mit ihren Alternativen: davon geht nur eine. */
+const gruppe = (p: Angebotsposition) => (p.zaehlweise === 'Alternative' ? p.bezug : p.id)
+/** Positionen, die der Kunde einzeln bestellen kann; ohne die schon bestellten und ihre Alternativen. */
+export const bestellbar = (a: Pick<Angebot, 'positionen'>): Angebotsposition[] => {
+  const vergeben = new Set(a.positionen.filter((p) => p.antwort?.antwort === 'Bestellt').map(gruppe))
+  return a.positionen.filter((p) => p.mengen.some((m) => m.preis !== null) && !folgtTeil(a, p) && !vergeben.has(gruppe(p)))
+}
 /** „300 × 200 × 20 mm, PE1000 REIN schwarz“: Zuschnitte heißen alle gleich, erst die Maße sagen, welcher gemeint ist. */
 export const massUndMaterial = (p: Angebotsposition): string => [
   p.laengeMm && p.breiteMm ? `${[p.laengeMm, p.breiteMm, p.staerkeMm ?? p.ausgangsdickeMm].filter((x) => x != null).map((x) => feldwert(x)).join(' × ')} mm` : '',
@@ -402,7 +419,7 @@ export function altpreisText(z: Pick<Mengenzeile, 'menge' | 'einheitText' | 'pre
   const alt = z.altpreis
   if (!alt) return ''
   const aenderung = aenderungText(alt.aenderung)
-  return `${feldwert(z.menge)}${NBSP}${z.einheitText} ${geldText(alt.preis, alt.waehrung)}${alt.preiseinheit === z.preiseinheit ? '' : ` je ${feldwert(alt.preiseinheit)}`}${aenderung ? ` (${aenderung})` : ''}`
+  return `${feldwert(z.menge)}${NBSP}${z.einheitText} ${geldText(alt.preis, alt.waehrung)}${alt.preiseinheit === 1 && z.preiseinheit === 1 ? '' : ` je ${feldwert(alt.preiseinheit)}`}${aenderung ? ` (${aenderung})` : ''}`
 }
 export function abweichungen(a: Pick<Angebot, 'abweichung'>): string {
   const { nachlaesse, groesste, aufschlaege, ohneKalkulation } = a.abweichung

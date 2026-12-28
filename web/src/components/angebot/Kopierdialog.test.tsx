@@ -95,9 +95,10 @@ describe('Alter Preis', () => {
   it('nennt Menge, Preis und Änderung; Preiseinheit nur, wenn sie anders ist', () => {
     const glatt = (t: string) => t.replace(/\u00a0/g, ' ')
     const z = { menge: 50, einheitText: 'Stk', preiseinheit: 10, altpreis: { preis: 34.16, preiseinheit: 10, waehrung: 'EUR', aenderung: 41.6 } }
-    expect(glatt(altpreisText(z))).toBe('50 Stk 34,16 € (+41,6 %)')
+    expect(glatt(altpreisText(z))).toBe('50 Stk 34,16 € je 10 (+41,6 %)')
     expect(glatt(altpreisText({ ...z, preiseinheit: 1 }))).toBe('50 Stk 34,16 € je 10 (+41,6 %)')
-    expect(glatt(altpreisText({ ...z, altpreis: { ...z.altpreis, aenderung: null } }))).toBe('50 Stk 34,16 €')
+    expect(glatt(altpreisText({ ...z, altpreis: { ...z.altpreis, aenderung: null } }))).toBe('50 Stk 34,16 € je 10')
+    expect(glatt(altpreisText({ ...z, preiseinheit: 1, altpreis: { ...z.altpreis, preiseinheit: 1, aenderung: null } }))).toBe('50 Stk 34,16 €')
     expect(altpreisText({ ...z, altpreis: null })).toBe('')
     expect([aenderungText(0), glatt(aenderungText(-3.1)), aenderungText(null)]).toEqual(['gleich', '−3,1 %', ''])
   })

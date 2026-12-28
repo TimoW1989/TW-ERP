@@ -129,7 +129,7 @@ internal sealed class Freigaberueckmeldung(AngebotDbContext db) : IAufgabenquell
 internal sealed class Nachfassaufgabe(AngebotDbContext db, TimeProvider zeit) : IAufgabenquelle
 {
     public static AutomatikDefinition Definition { get; } = new("angebot.nachfassen.erinnern", "An offene Angebote erinnern",
-        "Legt dem Betreuer eine Aufgabe an, wenn ein versendetes Angebot einige Arbeitstage ohne Antwort ist, und noch eine kurz vor dem Ablauf. Die Fristen stehen in OVA2.",
+        "Legt dem Betreuer eine Aufgabe an, wenn ein versendetes Angebot oder der offene Rest einer Bestellung einige Arbeitstage ohne Antwort ist, und noch eine kurz vor dem Ablauf. Die Fristen stehen in OVA2.",
         Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; die Termine stehen weiter in VA25.");
 
     public static Vorgangstyp Vorgangstyp { get; } = new("angebot.nachfassen.faellig", "Angebot nachfassen", Angebotsaufgaben.Objektart, AngebotBerechtigungen.Abschliessen, Systemrollen.Vertrieb)
@@ -145,13 +145,13 @@ internal sealed class Nachfassaufgabe(AngebotDbContext db, TimeProvider zeit) : 
 
     /// <summary>Dieselbe Bedingung wie <see cref="Nachfassregel.Faellig"/>, für die Liste VA25 und die Aufgaben.</summary>
     public static IQueryable<AngebotEintrag> Faellige(IQueryable<AngebotEintrag> abfrage, DateOnly heute) =>
-        abfrage.Where(a => a.Status == Angebotsstatus.Versendet && (a.NachfassenAm <= heute || (a.ErinnernAb <= heute && !a.Nachfassungen.Any(n => n.Tag >= a.ErinnernAb))));
+        abfrage.Where(a => (a.Status == Angebotsstatus.Versendet || (a.RestOffen && a.GueltigBis >= heute)) && (a.NachfassenAm <= heute || (a.ErinnernAb <= heute && !a.Nachfassungen.Any(n => n.Tag >= a.ErinnernAb))));
 
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
         var heute = DateOnly.FromDateTime(zeit.GetLocalNow().DateTime);
         var angebote = await Faellige(db.Angebote.AsNoTracking().Nur(schluessel), heute)
-            .Select(a => new { a.Nummer, a.Versionsnummer, a.Kunde, a.BetreuerId, a.GueltigBis, a.NachfassenAm, a.ErinnernAb, Zuletzt = a.Nachfassungen.Max(n => (DateOnly?)n.Tag) }).ToListAsync(ct);
+            .Select(a => new { a.Nummer, a.Versionsnummer, a.Kunde, a.BetreuerId, a.GueltigBis, a.NachfassenAm, a.ErinnernAb, a.RestOffen, Zuletzt = a.Nachfassungen.Max(n => (DateOnly?)n.Tag) }).ToListAsync(ct);
         var soll = new List<Aufgabensoll>();
         foreach (var a in angebote)
         {
@@ -159,7 +159,8 @@ internal sealed class Nachfassaufgabe(AngebotDbContext db, TimeProvider zeit) : 
             if (Angebotsaufgaben.Gefragt(schluessel, kennung) && Nachfassregel.Faellig(heute, a.NachfassenAm, a.ErinnernAb, a.Zuletzt) is { } f)
             {
                 soll.Add(new(kennung, string.Create(CultureInfo.InvariantCulture, $"{f.Anlass}:{f.Tag:yyyy-MM-dd}"),
-                    f.Anlass == Nachfassregel.Ablauf ? $"Das Angebot für {a.Kunde} gilt nur bis {Angebotstext.Tag(a.GueltigBis)}. Beim Kunden nachfragen." : $"Beim Kunden {a.Kunde} nachfragen, ob das Angebot passt.", f.Tag, a.BetreuerId));
+                    a.RestOffen ? $"Beim Kunden {a.Kunde} nach dem offenen Rest des Angebots fragen; es gilt bis {Angebotstext.Tag(a.GueltigBis)}."
+                    : f.Anlass == Nachfassregel.Ablauf ? $"Das Angebot für {a.Kunde} gilt nur bis {Angebotstext.Tag(a.GueltigBis)}. Beim Kunden nachfragen." : $"Beim Kunden {a.Kunde} nachfragen, ob das Angebot passt.", f.Tag, a.BetreuerId));
             }
         }
         return soll;

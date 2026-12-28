@@ -85,7 +85,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.HasIndex(x => new { x.MandantNummer, x.Partner, x.Bestellschluessel });
             a.HasIndex(x => new { x.MandantNummer, x.BetreuerId }).HasFilter("status NOT IN ('Abgeschlossen', 'Storniert')").HasDatabaseName("ix_auftrag_offen");
             // Zwei gleichzeitige „Auftrag anlegen“ ergeben nicht zwei Aufträge.
-            a.HasIndex(x => new { x.MandantNummer, x.Angebot }).IsUnique().HasFilter("angebot IS NOT NULL AND status <> 'Storniert'").HasDatabaseName(EinAuftragJeAngebot);
+            a.Property(x => x.Angebotsbestellung).HasDefaultValue(1).HasSentinel(1);
+            a.HasIndex(x => new { x.MandantNummer, x.Angebot, x.Angebotsbestellung }).IsUnique().HasFilter("angebot IS NOT NULL AND status <> 'Storniert'").HasDatabaseName(EinAuftragJeAngebot);
             a.HasIndex(x => new { x.MandantNummer, x.Rahmen }).HasFilter("rahmen IS NOT NULL");
             a.Ignore(x => x.Englisch);
             a.Ignore(x => x.Geordnet);
@@ -142,7 +143,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.Property(x => x.Freigabestand).HasMaxLength(64);
             a.Property(x => x.ErstelltVon).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
             a.Property(x => x.Version).IsConcurrencyToken();
-            a.HatSuchspalte(x => x.Suche, "nummer", "kunde", "partner", "bestellnummer", "angebot");
+            a.HatSuchspalte(x => x.Suche, "nummer", "kunde", "partner", "bestellnummer", "angebot", Suchspalte.OhneTrennzeichen("bestellnummer"));
+            a.HatSuchspalte(x => x.Bestellersuche, "besteller");
             a.HasMany(x => x.Positionen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Einteilungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Bestaetigungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
@@ -186,6 +188,7 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             p.Property(x => x.Angaben).HasColumnType("jsonb");
             p.Property(x => x.Haltgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             p.Property(x => x.Stornogrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
+            p.HatSuchspalte(x => x.Suche, "artikel", "zeichnungsnummer", "bezeichnung", "bezeichnung_en", "kunden_sachnummer", Suchspalte.OhneTrennzeichen("zeichnungsnummer"), Suchspalte.OhneTrennzeichen("kunden_sachnummer"));
         });
 
         modelBuilder.Entity<EinteilungEintrag>(e =>

@@ -52,6 +52,10 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public Guid? AngebotId { get; set; }
 
+    /// <summary>Welche Bestellung zum Angebot; bestellt der Kunde den Rest später, ist es die zweite und ein eigener Auftrag.</summary>
+    [NichtProtokolliert]
+    public int Angebotsbestellung { get; set; } = 1;
+
     public Bestellart Bestellart { get; set; }
 
     [AuchBeimAnlegen]
@@ -215,6 +219,11 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";
+
+    /// <summary>Eigene Suchspalte, weil den Besteller nicht jeder sehen darf.</summary>
+    [NichtProtokolliert]
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string Bestellersuche { get; private set; } = "";
 
     public DateTimeOffset ErstelltAm { get; set; }
 
@@ -414,6 +423,10 @@ internal sealed class PositionEintrag : IMandantEigen
 
     public string? Stornogrund { get; set; }
 
+    /// <summary>Suchspalte, von der Datenbank berechnet.</summary>
+    [NichtProtokolliert]
+    public string Suche { get; private set; } = "";
+
     public void Rechnen() => Wert = Preis is { } p ? Kernel.Mengen.Geldrundung.Positionswert(p, Menge, Preiseinheit) : null;
 }
 
@@ -480,12 +493,14 @@ public enum Terminart
 }
 
 /// <summary>Tabelle <c>auftrag.terminhistorie</c>: jede Zusage und jede Änderung daran.</summary>
+[ProtokollTeil("Terminzusage")]
 internal sealed class TerminhistorieEintrag
 {
     public Guid Id { get; set; }
 
     public Guid AuftragId { get; set; }
 
+    [NichtProtokolliert]
     public Guid EinteilungId { get; set; }
 
     public Terminart Art { get; set; }
@@ -499,8 +514,10 @@ internal sealed class TerminhistorieEintrag
     /// <summary>„Mensch“ oder die Kennung des Moduls, das den Termin meldet.</summary>
     public string Quelle { get; set; } = "Mensch";
 
+    [NichtProtokolliert]
     public string Von { get; set; } = "";
 
+    [NichtProtokolliert]
     public DateTimeOffset Am { get; set; }
 }
 
