@@ -3,7 +3,7 @@
 import { anfrage, type Aenderung } from './api'
 import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
-import type { Plattenvorschlag } from './preise'
+import { geldText, type Plattenvorschlag } from './preise'
 import { alsFelder, ausFeldern, liesToleranz, TOLERANZ_HINWEIS, toleranzText, type Dickentoleranz } from './toleranz'
 
 const A = '/api/angebot/angebote'
@@ -148,7 +148,12 @@ export interface Mengenzeile {
   herkunft?: string | null
   /** Größere Menge, die insgesamt weniger kostet: nur für den Vertrieb, nie im Beleg. */
   vorschlag?: { menge: number; text: string } | null
+  /** Preis im Angebot, aus dem die Zeile kopiert ist; `aenderung` in %, positiv = teurer. */
+  altpreis?: { preis: number; preiseinheit: number; waehrung: string; aenderung: number | null } | null
 }
+export type Kopierart = 'Alles' | 'Offene'
+/** Angebot, aus dem dieses kopiert ist, oder eines, das daraus entstanden ist. */
+export interface Angebotsverweis { nummer: string; versionsnummer: number; art: Kopierart; status: Angebotsstatus | null; kunde: string | null }
 /** Zuschnitt nach Maß; `werkstoff` ist dann die Werkstoffnummer und `oberflaeche` ein Schlüssel aus OBERFLAECHE. */
 export interface Zuschnittmasse {
   sorte: string | null
@@ -284,6 +289,10 @@ export interface Angebot {
   aenderungsgrund: string | null
   verwerfungsgrund: string | null
   versionen: Angebotsversion[]
+  herkunft?: Angebotsverweis | null
+  kopien?: Angebotsverweis[]
+  /** Nach einer Teilabsage oder Teilbestellung ist noch etwas offen. */
+  restpositionen?: boolean
   erstelltVon: string
   geaendertAm: string
   version: number
@@ -307,6 +316,32 @@ export const rechne = (a: Satz, e: AngebotEingabe, signal?: AbortSignal) => anfr
 export const holeKundendaten = (a: Satz, partner?: string) => aktion(a, 'kundendaten', partner ? { partner } : {})
 /** Listenpreise, Zuschläge und Mindestauftragswert von heute; Nachlässe gelten weiter. */
 export const holePreise = (a: Satz) => aktion(a, 'preise')
+/** Was die Kopie übernimmt; ohne `art` und `positionen` gilt der Vorschlag des Servers. */
+export interface Kopierwunsch { art: Kopierart | null; positionen: readonly number[] | null; partner: string | null; kunde: string | null; handpreise: boolean }
+export interface Kopiemenge { menge: number; einheitText: string; altpreis: number | null; altpreiseinheit: number; preis: number | null; preiseinheit: number; aenderung: number | null; handpreis: string | null; hinweis: string | null }
+/** `teil`: Nummer der Position, ohne die Einmalkosten nicht mitkommen. */
+export interface Kopieposition { nummer: number; art: Positionsart; bezeichnung: string; artikel: string | null; index: string | null; zeichnungsnummer: string | null; uebernehmen: boolean; grund: string | null; teil: number | null; hinweise: string[]; mengen: Kopiemenge[] }
+/** `schluessel` geht mit dem Anlegen zurück: Zweimal geklickt ist trotzdem nur ein Angebot. */
+export interface Kopievorschau {
+  version: number
+  schluessel: string
+  art: Kopierart
+  offeneMoeglich: boolean
+  partner: string | null
+  kunde: string
+  gleicherKunde: boolean
+  sprache: Belegsprache
+  waehrung: string
+  altwaehrung: string
+  gueltigBis: string
+  handpreise: number
+  darfHandpreise: boolean
+  sperre: string | null
+  hinweise: string[]
+  positionen: Kopieposition[]
+}
+export const getKopievorschau = (id: string, w: Kopierwunsch, signal?: AbortSignal) => anfrage<Kopievorschau>('POST', `${A}/${id}/kopie/vorschau`, w, signal)
+export const kopiere = (id: string, w: Kopierwunsch, version: number, schluessel: string) => anfrage<Angebot>('POST', `${A}/${id}/kopie`, { ...w, version, schluessel })
 export const holeAnfrageposition = (a: Satz, position: number) => aktion(a, 'anfrageposition', { position })
 export const holeNeueKalkulation = (a: Satz, position: string) => aktion(a, `positionen/${position}/neue-kalkulation`)
 export const neueAngebotsversion = (a: Satz, grund: string, neueKalkulation = false) => aktion(a, 'version', { grund, neueKalkulation })
@@ -355,6 +390,15 @@ export const angebotskennung = (a: Pick<Angebot, 'nummer' | 'versionsnummer'>) =
 export function abweichungText(prozent: number | null): string {
   if (prozent === null || prozent === 0) return ''
   return `${formatNumber(Math.abs(prozent), 2).replace(/,?0+$/, '')}${NBSP}% ${prozent > 0 ? 'Nachlass' : 'Aufschlag'}`
+}
+/** Neuer gegen alten Preis: „+19,7 %“, „−3,1 %“ oder „gleich“; leer, wenn sich nichts vergleichen lässt. */
+export const aenderungText = (prozent: number | null): string => prozent === null ? '' : prozent === 0 ? 'gleich' : `${prozent > 0 ? '+' : '−'}${formatNumber(Math.abs(prozent), 1)}${NBSP}%`
+/** „10 Stk 66,77 € (+19,7 %)“: was die Zeile im alten Angebot gekostet hat. */
+export function altpreisText(z: Pick<Mengenzeile, 'menge' | 'einheitText' | 'preiseinheit' | 'altpreis'>): string {
+  const alt = z.altpreis
+  if (!alt) return ''
+  const aenderung = aenderungText(alt.aenderung)
+  return `${feldwert(z.menge)}${NBSP}${z.einheitText} ${geldText(alt.preis, alt.waehrung)}${alt.preiseinheit === z.preiseinheit ? '' : ` je ${feldwert(alt.preiseinheit)}`}${aenderung ? ` (${aenderung})` : ''}`
 }
 export function abweichungen(a: Pick<Angebot, 'abweichung'>): string {
   const { nachlaesse, groesste, aufschlaege, ohneKalkulation } = a.abweichung

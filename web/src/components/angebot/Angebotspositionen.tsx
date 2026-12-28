@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import {
-  abweichungText, alternativeZu, EIGENTUM, gemeinsamerNachlass, gerechnetePosition, gerechneteZeile, hauptpositionen, MENGENZEILEN_MAX, mitNachlass, mitPreiseinheit, mitZaehlweise, neuePosition, neuerZuschnitt, unfertig, weitereMenge, ZAEHLWEISE,
+  abweichungText, alternativeZu, altpreisText, EIGENTUM, gemeinsamerNachlass, gerechnetePosition, gerechneteZeile, hauptpositionen, MENGENZEILEN_MAX, mitNachlass, mitPreiseinheit, mitZaehlweise, neuePosition, neuerZuschnitt, unfertig, weitereMenge, ZAEHLWEISE,
   type Angebot, type Angebotsstamm, type Feldfehler, type NeueArt, type PositionFormular, type Werkzeugeigentum, type Zaehlweise, type ZeileFormular,
 } from '../../lib/angebot'
 import { einordnungText } from '../../lib/einordnung'
@@ -124,6 +124,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
               const auswaerts = p.zaehlweise !== 'Normal' || gesichert?.zaehlt === false
               const nachlass = gemeinsamerNachlass(p)
               const preisherkunft = [...new Set(gerechnet.flatMap((g) => g?.herkunft ?? []))]
+              const alt = gerechnet.flatMap((g) => (g && altpreisText(g)) || [])
               const herkunft = [
                 p.zaehlweise === 'Alternative' ? `Alternative zu ${hauptname || '…'}` : p.zaehlweise === 'Optional' ? `auf Wunsch${hauptname ? ` zu ${hauptname}` : ''}` : null,
                 [p.zeichnungsnummer, p.index ? `Index ${p.index}` : null].filter(Boolean).join(' '),
@@ -202,6 +203,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                   ) : null}
                   {p.mengen.map((z) => (umgerechnet[z.key] ? <tr key={`umgerechnet-${z.key}`}><td /><td colSpan={9}><p className="tw-va-hinweis" role="status">{umgerechnet[z.key]}</p></td></tr> : null))}
                   {preisherkunft.length > 0 ? <tr><td /><td colSpan={9}><p className="tw-caption tw-va-belegzeilen">{`Preis: ${preisherkunft.join(' | ')}`}</p></td></tr> : null}
+                  {alt.length > 0 ? <tr><td /><td colSpan={9}><p className="tw-caption tw-va-belegzeilen">{`Im alten Angebot: ${alt.join(' | ')}`}</p></td></tr> : null}
                   {nurLesen ? null : p.mengen.map((z, j) => {
                     const v = gerechnet[j]?.vorschlag
                     if (!v) return null

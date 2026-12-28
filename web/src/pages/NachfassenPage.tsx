@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { Nachfassdialog } from '../components/angebot/Abschlussdialoge'
+import { Kopierdialog } from '../components/angebot/Kopierdialog'
 import { Angebotswert } from '../components/angebot/Angebotswert'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
@@ -18,10 +19,12 @@ const ANSICHTEN = (Object.keys(NACHFASSANSICHT) as Nachfassansicht[]).map((wert)
 export function NachfassenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const abschliessen = darf('angebot.angebot.abschliessen')
+  const anlegen = darf('angebot.angebot.anlegen')
   const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', ansicht: '' }, 'nachfassenAm')
   const ansicht = filter.ansicht in NACHFASSANSICHT ? filter.ansicht : 'Offen'
   const [stand, setStand] = useState(0)
   const [offen, setOffen] = useState<Angebot | null>(null)
+  const [kopie, setKopie] = useState<AngebotZeile | null>(null)
   const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text: string } | null>(null)
   const { liste, aktuell, fehler } = useListe<Listenseite<AngebotZeile>>(angeboteUrl({ suche: filter.suche, nachfassen: ansicht, sortierung, seite }), blaettere, { stand })
   const zeilen = liste?.zeilen ?? []
@@ -78,7 +81,8 @@ export function NachfassenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     <td className="tw-nowrap" data-tag>{a.versendetAm ? formatTag(a.versendetAm) : a.status === 'Freigegeben' ? <StatusBadge tone="warning">nicht gemeldet</StatusBadge> : '–'}</td>
                     <td className="tw-nowrap" data-tag>{formatDate(a.gueltigBis)}{a.abgelaufen ? <> <StatusBadge tone="negative">abgelaufen</StatusBadge></> : null}</td>
                     <td className="tw-cell-wrap">{a.letzteNotiz ?? '–'}</td>
-                    <td className="tw-end tw-nowrap">{abschliessen && a.status !== 'Entwurf' ? <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Nachgefasst, ${angebotskennung(a)}`} onClick={(e) => { e.stopPropagation(); void nachfassen(a) }}>Nachgefasst …</button> : null}</td>
+                    <td className="tw-end tw-nowrap">{abschliessen && a.status !== 'Entwurf' ? <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Nachgefasst, ${angebotskennung(a)}`} onClick={(e) => { e.stopPropagation(); void nachfassen(a) }}>Nachgefasst …</button> : null}
+                      {anlegen ? <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Kopieren, ${angebotskennung(a)}`} onClick={(e) => { e.stopPropagation(); setKopie(a) }}>Kopieren …</button> : null}</td>
                   </tr>
                 ))}
                 {liste && zeilen.length === 0 ? <KeineTreffer spalten={8} leer={liste.gesamt === 0} leerText="Kein Angebot wartet auf Antwort." text="Kein Angebot passt zu Suche und Auswahl." onZuruecksetzen={() => zuruecksetzen()} /> : null}
@@ -88,6 +92,7 @@ export function NachfassenPage({ onOpen }: { onOpen: (r: Route) => void }) {
           <Seitenwahl liste={liste} onSeite={blaettere} />
         </section>
       </div>
+      {kopie ? <Kopierdialog a={kopie} art={null} onAbbruch={() => setKopie(null)} onFertig={onOpen} /> : null}
       {offen ? <Nachfassdialog a={offen} onAbbruch={() => setOffen(null)} onFertig={(x) => { setOffen(null); setStand((s) => s + 1); setMeldung({ tone: 'positive', title: `Notiz zu Angebot ${angebotskennung(x)} festgehalten.`, text: x.nachfassenAm ? `Nächster Termin: ${formatDate(x.nachfassenAm)}.` : '' }) }} /> : null}
     </div>
   )

@@ -182,6 +182,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   ImBeleg: f('Eigene Zeile im Beleg'),
   // Angebot
   Anfrage: f('Anfrage'),
+  Herkunft: f('Kopiert aus Angebot'),
   Angebotsdatum: f('Angebotsdatum'),
   Anschrift: f('Anschrift'),
   Ansprechpartner: f('Zu Händen'),

@@ -53,6 +53,7 @@ public sealed class AngebotModule : IModule
         services.AddScoped<Angebotsdienst>();
         services.AddScoped<Angebotsangaben>();
         services.AddScoped<Angebotspreise>();
+        services.AddScoped<Kopierdienst>();
         services.AddScoped<Freigabedienst>();
         services.AddScoped<Abschlussdienst>();
         services.AddScoped<IAngebotAnnahme>(sp => sp.GetRequiredService<Abschlussdienst>());
@@ -75,6 +76,7 @@ public sealed class AngebotModule : IModule
     {
         var gespeichert = endpoints.MapGroup("/api/angebot").WithTags("Angebot").MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapAngebote();
+        gespeichert.MapKopie();
         gespeichert.MapFreigabe();
         gespeichert.MapAbschluss();
         gespeichert.MapEinstellung();
@@ -100,7 +102,7 @@ public static class AngebotBerechtigungen
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
         new(Sehen, "Angebote mit Preisen sehen, auch ihre PDF", Gruppe),
-        new(Anlegen, "Angebot anlegen, aus einer Anfrage oder ohne", Gruppe, Voraussetzt: [Sehen]),
+        new(Anlegen, "Angebot anlegen, aus einer Anfrage, einem alten Angebot oder ohne", Gruppe, Voraussetzt: [Sehen]),
         new(Aendern, "Entwürfe ändern und verwerfen, neue Version anlegen", Gruppe, Voraussetzt: [Sehen]),
         new(PreisAendern, "Nachlass und Preis von Hand, freie Positionen", Gruppe, Voraussetzt: [Sehen, Aendern]),
         new(Ausgeben, "Angebot ausgeben (PDF erzeugen) und als versendet melden", Gruppe, Voraussetzt: [Sehen]),

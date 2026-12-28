@@ -168,7 +168,7 @@ internal static class AngebotEndpunkte
         return Results.Created($"/api/angebot/angebote/{a.Id}", await dienst.AusgabeAsync(a, ct));
     }
 
-    private static AngebotEintrag Entwurf(EinstellungEintrag einstellung, Angebotsdienst dienst)
+    internal static AngebotEintrag Entwurf(EinstellungEintrag einstellung, Angebotsdienst dienst)
     {
         var (jetzt, heute) = (DateTimeOffset.UtcNow, Angebotsdienst.Heute());
         return new()
@@ -251,7 +251,7 @@ internal static class AngebotEndpunkte
     }
 
     /// <summary>Wer trotz Sperre anbietet, hat die Warnung gesehen; das steht im Protokoll.</summary>
-    private static void Sperrvermerk(AngebotDbContext db, AngebotEintrag a, Vorhabenbefund? befund, string anlass)
+    internal static void Sperrvermerk(AngebotDbContext db, AngebotEintrag a, Vorhabenbefund? befund, string anlass)
     {
         if (befund is { Zulaessigkeit: Zulaessigkeit.Warnung, Meldung: { } meldung })
         {
@@ -424,6 +424,9 @@ internal static class AngebotEndpunkte
             FusstextEigen = vorlage.FusstextEigen,
             Steuersatz = Angebotsdienst.Steuersatz(einstellung, vorlage.Steuerfall),
             Aenderungsgrund = Angebotsregeln.Leer(e.Grund),
+            Herkunft = vorlage.Herkunft,
+            Herkunftsversion = vorlage.Herkunftsversion,
+            Kopierart = vorlage.Kopierart,
             // Die Preise stammen von ihnen allen; eine Freigabe geht dagegen nicht mit.
             Bearbeiter = [.. vorlage.Bearbeiter.Append(dienst.Benutzername).Distinct()],
             ErstelltVon = dienst.Benutzername,

@@ -1294,6 +1294,14 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-aehnlich > li > div { min-width: 0; overflow-wrap: anywhere; }
 .tw-sammel-vorschau { max-height: 40vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
 .tw-frage-formular:has(.tw-sammel-vorschau) { width: 880px; }
+/* Angebot kopieren: Vorschau mit altem und neuem Preis; was nicht mitkommt, tritt zurück. */
+.tw-frage-formular:has(.tw-kopie) { width: 880px; }
+.tw-kopie { max-height: 44vh; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius-sm); }
+.tw-kopie td { vertical-align: top; height: auto; padding-block: var(--space-1); }
+.tw-kopie td:first-child { width: 48%; }
+.tw-kopie .tw-check { align-items: flex-start; }
+.tw-kopie-text { display: block; white-space: normal; }
+.tw-kopie-ohne td { color: var(--ink-muted); }
 
 /* ---------- Fremdleistungen (KA12), Arbeitsgangfolgen (KA14): Liste links, gewählter Satz rechts ---------- */
 .tw-fl { display: grid; grid-template-columns: 240px minmax(0, 1fr); gap: var(--space-4); align-items: start; }

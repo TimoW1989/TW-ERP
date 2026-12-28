@@ -29,6 +29,18 @@ const zeile = (nummer: string, mehr: Json) => ({
   geaendertAm: '2027-01-12T09:00:00Z', versendetAm: '2027-01-12T09:00:00Z', nachfassenAm: '2027-01-21', abgelaufen: false, faellig: false, freigabe: 'Keine', letzteNotiz: null, letzteNotizAm: null, offenerWert: null, ...mehr,
 })
 
+const kopiemenge = (menge: number, altpreis: number, preis: number | null, aenderung: number | null, mehr: Json = {}) => ({ menge, einheitText: 'Stk', altpreis, altpreiseinheit: 10, preis, preiseinheit: 10, aenderung, handpreis: null, hinweis: null, ...mehr })
+const kopieposition = (nummer: number, bezeichnung: string, mengen: Json[], mehr: Json = {}) => ({ nummer, art: 'Kalkulation', bezeichnung, artikel: `4000000${nummer / 10}`, index: 'B', zeichnungsnummer: null, uebernehmen: true, grund: null, teil: null, hinweise: [], mengen, ...mehr })
+const KOPIE = {
+  version: 1, schluessel: '00000000-0000-0000-0000-000000000001', art: 'Offene', offeneMoeglich: true, partner: '100001', kunde: 'Demokunde 10001', gleicherKunde: true, sprache: 'de', waehrung: 'EUR', altwaehrung: 'EUR', gueltigBis: '2027-02-20', handpreise: 1, darfHandpreise: true, sperre: null,
+  hinweise: ['Offene Positionen sind schon in Angebot 2000012 übernommen.'],
+  positionen: [
+    kopieposition(10, 'Passbuchse', [kopiemenge(6, 720.8, 790.5, 9.7)], { uebernehmen: false, grund: '4 von 10 sind bestellt' }),
+    kopieposition(20, 'Gleitleiste mit langer Bezeichnung für die Zuführung links', [kopiemenge(10, 66.77, 79.91, 19.7), kopiemenge(50, 34.16, 48.37, 41.6, { handpreis: '3 % Nachlass' }), kopiemenge(200, 29.31, 28.4, -3.1)], { hinweise: ['Kalkulation 1000004: Fassung 1 → 2.', 'Lieferzeit 15 statt 10 Arbeitstage.'] }),
+    kopieposition(30, 'Montage', [kopiemenge(1, 120, null, null, { hinweis: 'Preis neu angeben.' })], { art: 'Frei', artikel: null, index: null }),
+  ],
+}
+
 export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [
   { name: 'freigabe', titel: 'Freigeber entscheidet (VA22)', open: async (p, t) => {
     await angebotAls(p, t, (a) => ({ freigabe: { ...a.freigabe, gruende, sperrt: true, status: 'Angefordert', angefordertVon: 'demo.vertrieb', angefordertAm: '2027-01-12T09:00:00Z', bitte: 'Rahmenkunde, eilt', darfEntscheiden: true } }))
@@ -62,6 +74,12 @@ export const ABSCHLUSSANSICHTEN: { name: string; titel: string; open: (p: Page, 
       positionen: a.positionen.map((x, i) => ({ ...x, antwort: i === 0 ? { antwort: 'Bestellt', menge: x.mengen[0]?.menge, preis: x.mengen[0]?.preis, preiseinheit: x.mengen[0]?.preiseinheit, wert: x.mengen[0]?.wert, grund: null, text: null } : { antwort: 'Abgesagt', menge: null, preis: null, preiseinheit: null, wert: null, grund: 'Preis', text: '8 % zu teuer' } })),
     }))
     await expect(p.getByText('Kulanz, Material liegt da')).toBeVisible()
+  } },
+  { name: 'kopie', titel: 'Kopie nach Teilbestellung: alt gegen neu (VA22)', open: async (p, t) => {
+    await p.route('**/kopie/vorschau', (r) => r.fulfill({ json: KOPIE }))
+    await angebotAls(p, t, () => ({ ...beimKunden, status: 'TeilweiseAngenommen', nachfassenAm: null, restpositionen: true, herkunft: { nummer: '2000009', versionsnummer: 1, art: 'Alles', status: null, kunde: null }, kopien: [{ nummer: '2000012', versionsnummer: 2, art: 'Offene', status: 'Entwurf', kunde: 'Demokunde 10002' }] }))
+    await p.getByRole('button', { name: 'Offene Positionen in neues Angebot …' }).click()
+    await expect(p.getByRole('dialog').getByText('+41,6', { exact: false })).toBeVisible()
   } },
   { name: 'nachfassen', titel: 'Angebote nachfassen (VA25)', open: async (p, t) => {
     const zeilen = [

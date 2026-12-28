@@ -62,7 +62,11 @@ internal sealed record Mengenvorschlag(decimal Menge, string Text);
 /// <param name="Abweichung">Abweichung vom Ausgangspreis in %, positiv = Nachlass; null ohne Ausgangspreis oder ohne Abweichung.</param>
 /// <param name="Hinweis">Warum ein Preis fehlt.</param>
 internal sealed record MengenzeileAusgabe(Guid Id, decimal Menge, string Einheit, string EinheitText, int Preiseinheit, decimal? Ausgangspreis, decimal? Nachlass, decimal? Preis, decimal? Stueckpreis, decimal? Wert,
-    decimal? Abweichung, string? Hinweis, string? Herkunft = null, Mengenvorschlag? Vorschlag = null);
+    decimal? Abweichung, string? Hinweis, string? Herkunft = null, Mengenvorschlag? Vorschlag = null, Altpreis? Altpreis = null);
+
+/// <summary>Preis im Angebot, aus dem die Zeile kopiert ist.</summary>
+/// <param name="Aenderung">Neuer gegen alten Preis je Einheit in %, positiv = teurer; null ohne neuen Preis oder in anderer Währung.</param>
+internal sealed record Altpreis(decimal Preis, int Preiseinheit, string Waehrung, decimal? Aenderung);
 
 /// <summary>Neuere freigegebene Version der Kalkulation.</summary>
 /// <param name="Text">„neuere Version 3 verfügbar, Preis 18,32 → 18,90“.</param>
@@ -218,7 +222,36 @@ internal sealed record AngebotAusgabe(Guid Id, string Nummer, int Versionsnummer
     [property: Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)] string? Versandempfaenger,
     string? VersendetVon, DateTimeOffset? VersendetAm, string? Aenderungsgrund, string? Verwerfungsgrund, IReadOnlyList<VersionKurz> Versionen, string ErstelltVon, DateTimeOffset GeaendertAm, int Version,
     DateOnly? Anfragedatum, string? BetreuerTelefon, string? BetreuerEMail, decimal? Positionssumme, IReadOnlyList<Zuschlagausgabe> Zuschlaege, bool ZuschlagVerdeckt,
-    bool Abgelaufen, DateOnly? NachfassenAm, IReadOnlyList<NachfassungAusgabe> Nachfassungen, Abschlussausgabe? Abschluss, decimal? OffenerWert);
+    bool Abgelaufen, DateOnly? NachfassenAm, IReadOnlyList<NachfassungAusgabe> Nachfassungen, Abschlussausgabe? Abschluss, decimal? OffenerWert,
+    Angebotsverweis? Herkunft, IReadOnlyList<Angebotsverweis> Kopien, bool Restpositionen);
+
+/// <summary>Anderes Angebot, aus dem dieses kopiert ist oder das aus ihm entstanden ist.</summary>
+internal sealed record Angebotsverweis(string Nummer, int Versionsnummer, Kopierart Art, Angebotsstatus? Status, string? Kunde);
+
+/// <param name="Art">Ohne Angabe die offenen Positionen, wenn es welche gibt, sonst alles.</param>
+/// <param name="Positionen">Nummern der gewählten Positionen; null = der Vorschlag.</param>
+/// <param name="Partner">Anderer Kunde; ohne ihn und ohne <paramref name="Kunde"/> bleibt es derselbe.</param>
+/// <param name="Kunde">Name, wenn der andere Kunde nicht im Stamm steht.</param>
+/// <param name="Handpreise">Nachlässe und Preise von Hand übernehmen; braucht das Recht dazu.</param>
+/// <param name="Version">Beim Anlegen: Stand, den die Vorschau gelesen hat.</param>
+/// <param name="Schluessel">Beim Anlegen: aus der Vorschau.</param>
+internal sealed record KopieEingabe(Kopierart? Art = null, IReadOnlyList<int>? Positionen = null, string? Partner = null, string? Kunde = null, bool Handpreise = false, int? Version = null, Guid? Schluessel = null);
+
+/// <param name="Sperre">Warum es für diesen Kunden kein Angebot gibt.</param>
+/// <param name="OffeneMoeglich">Nach einer Teilabsage oder Teilbestellung ist etwas offen.</param>
+/// <param name="Handpreise">Mengenzeilen mit Nachlass oder Preis von Hand.</param>
+/// <param name="DarfHandpreise">Hat das Recht, sie zu übernehmen.</param>
+internal sealed record Kopievorschau(int Version, Guid Schluessel, Kopierart Art, bool OffeneMoeglich, string? Partner, string Kunde, bool GleicherKunde, string Sprache, string Waehrung, string Altwaehrung, DateOnly GueltigBis,
+    int Handpreise, bool DarfHandpreise, string? Sperre, IReadOnlyList<string> Hinweise, IReadOnlyList<Kopieposition> Positionen);
+
+/// <param name="Uebernehmen">Kommt mit.</param>
+/// <param name="Grund">Warum sie nicht vorgeschlagen ist.</param>
+/// <param name="Teil">Einmalkosten: Nummer der Position, ohne die sie nicht mitkommen.</param>
+internal sealed record Kopieposition(int Nummer, Angebotspositionsart Art, string Bezeichnung, string? Artikel, string? Index, string? Zeichnungsnummer, bool Uebernehmen, string? Grund, int? Teil, IReadOnlyList<string> Hinweise,
+    IReadOnlyList<Kopiemenge> Mengen);
+
+/// <param name="Handpreis">Alter Preis mit Nachlass oder von Hand, z. B. „3 % Nachlass“.</param>
+internal sealed record Kopiemenge(decimal Menge, string EinheitText, decimal? Altpreis, int Altpreiseinheit, decimal? Preis, int Preiseinheit, decimal? Aenderung, string? Handpreis, string? Hinweis);
 
 /// <param name="FreigabeAbFreiemPreis">null = nicht prüfen.</param>
 internal sealed record EinstellungAusgabe(int GueltigkeitTage, bool EndbetragAusweisen, decimal Steuersatz, decimal FreigabeAbWert, decimal FreigabeAbNachlass, int Version, decimal? FreigabeAbFreiemPreis, int FreigabeAbTagen, bool VierAugen, int NachfassenNachVersand,
