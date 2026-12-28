@@ -226,6 +226,20 @@ public class TabelleneinlesenTests
         Assert.Equal((kennung, vorgeschlagen), (a.Verfahren, a.VerfahrenVorgeschlagen));
     }
 
+    /// <summary>„1, 2, 3, 4“ ist keine Teileliste. Gelesen wird es trotzdem, aber nicht unauffällig.</summary>
+    [Theory]
+    [InlineData("1, 2, 3, 4", true)]
+    [InlineData("1", true)]
+    [InlineData("4711;100;500\n4712;100;500", true)]
+    [InlineData("4711001\n4711002", false)]
+    [InlineData("Zeichnung;Menge\n4711;100", false)]
+    [InlineData("4711;A;Welle;C45;100", false)]
+    public void Nur_Zahlen_ohne_Ueberschriften_fallen_auf(string text, bool hinweis) =>
+        Assert.Equal(hinweis, Tabelleneinlesen.Lesen(text).Hinweise.Any(h => h.Contains("nur aus Zahlen", StringComparison.Ordinal)));
+
+    [Fact]
+    public void Kurze_Zahlen_sind_keine_Zeichnungsnummer() => Assert.Null(Tabelleneinlesen.Lesen("1, 2, 3, 4").Zeilen.Single().Zeichnungsnummer);
+
     [Fact]
     public void Fuenfhundert_Zeilen_sind_die_Grenze_und_schnell_gelesen()
     {

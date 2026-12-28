@@ -161,6 +161,15 @@ export const eindeutigVorhanden = (p: Zeilenpruefung | undefined): AehnlicherArt
   const wahl = (p?.aehnliche ?? []).filter((a) => a.zeichnungsnummer !== null)
   return wahl.length === 1 ? (wahl[0] ?? null) : null
 }
+/** Was mit dem Übernehmen entsteht. Dieselbe Zeichnung mit zwei Indizes sind zwei Positionen, aber ein Artikel. */
+export function folgeText(pruefung: readonly Zeilenpruefung[], zeilen: readonly { werte: Positionszeile }[]): string | null {
+  const neu = pruefung.flatMap((p, i) => (p.befund === 'Neu' ? [{ artikel: p.artikel, zeichnung: (zeilen[i]?.werte.zeichnungsnummer ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') }] : []))
+  if (neu.length === 0) return null
+  const vorartikel = new Set(neu.filter((z) => z.artikel === null).map((z) => z.zeichnung)).size
+  const vorhandene = new Set(neu.flatMap((z) => z.artikel ?? [])).size
+  const teile = [vorartikel > 0 ? `${vorartikel} ${vorartikel === 1 ? 'neuer' : 'neue'} Vorartikel` : null, vorhandene > 0 ? `${vorhandene} ${vorhandene === 1 ? 'vorhandener' : 'vorhandene'} Artikel` : null].filter(Boolean).join(', ')
+  return `Es ${neu.length === 1 ? 'entsteht 1 Position' : `entstehen ${neu.length} Positionen`}: ${teile}.`
+}
 export interface Listenpruefung { neu: number; nachgereicht: number; uebersprungen: number; fehler: number; zeilen: Zeilenpruefung[] }
 export interface Uebernahme { anfrage: Anfragemappe; angelegt: number; nachgereicht: number; uebersprungen: number; hinweise: { position: number; text: string }[]; abgelegt: number; nichtAbgelegt: { eingang: string; text: string }[] }
 /** Datei im Eingang, die zum Teil einer Zeile (ab 0) gehört. */

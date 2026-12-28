@@ -18,6 +18,47 @@ public sealed partial class AngebotDatenbankTests
 
     private static string Glatt(string? text) => text?.Replace('\u00a0', ' ') ?? "";
 
+    /// <summary>Gemessen an angefassten Zeilen, nicht an der Uhr: Eine gezielte Suche unter 20.000 Angeboten geht in Kopf und Positionen über den Index, genau und ähnlich.</summary>
+    [DatenbankFact]
+    public async Task Suche_liest_auch_bei_vielen_Angeboten_nur_wenig()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Telefon(vertrieb, "100001", Zuschnitt([10]));
+        var id = T(a, "id");
+        await db.AusfuehrenAsync($$"""update "{p}angebot".position set bezeichnung = 'Raritätenplatte', zeichnungsnummer = 'QMASSE-1' where angebot_id = '{{id}}'""");
+        await db.AusfuehrenAsync($$"""
+            do $$
+            declare kopf text; pos text;
+            begin
+              select string_agg(quote_ident(column_name), ',') into kopf from information_schema.columns where table_schema = '{p}angebot' and table_name = 'angebot' and is_generated = 'NEVER' and column_name not in ('id', 'nummer', 'kundenreferenz', 'kopierschluessel');
+              select string_agg(quote_ident(column_name), ',') into pos from information_schema.columns where table_schema = '{p}angebot' and table_name = 'position' and is_generated = 'NEVER' and column_name not in ('id', 'angebot_id', 'bezeichnung', 'zeichnungsnummer');
+              execute 'insert into {p}angebot.angebot (id, nummer, kundenreferenz, ' || kopf || ') select md5(''ak'' || g)::uuid, (8000000 + g)::text, ''L-'' || g, ' || kopf || ' from {p}angebot.angebot, generate_series(1, 20000) g where id = ''{{id}}''';
+              execute 'insert into {p}angebot.position (id, angebot_id, bezeichnung, zeichnungsnummer, ' || pos || ') select md5(''ap'' || g)::uuid, md5(''ak'' || g)::uuid, ''Lagerbuchse '' || g, ''LZ-'' || g, ' || pos
+                || ' from {p}angebot.position p, generate_series(1, 20000) g where p.angebot_id = ''{{id}}''';
+            end $$;
+            """);
+        await db.AusfuehrenAsync("vacuum analyze {p}angebot.angebot");
+        await db.AusfuehrenAsync("vacuum analyze {p}angebot.position");
+        try
+        {
+            foreach (var suche in new[] { "QMASSE-1", "QMASSE1", "Raritätenplatte", "Raritätenplatten" })
+            {
+                async Task<string?> Finde(HttpClient c) => T(Assert.Single(Liste(await Get(c, $"{V}?suche={Uri.EscapeDataString(suche)}"), "zeilen")), "nummer");
+                Assert.Equal(T(a, "nummer"), await Finde(vertrieb));
+                var aufwand = await Abfragemesser.MessenAsync(db, vertrieb, Finde);
+                Assert.All(aufwand.Plaene.Where(p => p.Sql.Contains("LIKE", StringComparison.Ordinal) || p.Sql.Contains("<%", StringComparison.Ordinal)), p =>
+                {
+                    Assert.DoesNotContain("Seq Scan | position", p.Plan, StringComparison.Ordinal);
+                    Assert.True(p.Angefasst < 2_000, $"{suche}: {p.Angefasst} Zeilen angefasst\n{p.Plan}");
+                });
+            }
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("delete from {p}angebot.angebot where nummer >= '8000000' and length(nummer) = 7; analyze {p}angebot.angebot; analyze {p}angebot.position;");
+        }
+    }
+
     [DatenbankFact]
     public async Task Pressblank_mit_engerer_Toleranz_ist_nicht_lieferbar_in_VK33_und_VA22()
     {

@@ -20,7 +20,7 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
-const uebernehmen = () => screen.getByRole<HTMLButtonElement>('button', { name: /^Übernehmen/ })
+const uebernehmen = () => screen.getByRole<HTMLButtonElement>('button', { name: /übernehmen/i })
 const uebernommen = vi.fn()
 function Probe({ zeilen }: { zeilen: Positionszeile[] }) {
   const [z, setZ] = useState(() => vorschauzeilen(zeilen))
@@ -36,6 +36,8 @@ describe('Vorschau der Teileliste', () => {
     fireEvent.change(screen.getByLabelText('Zeichnung, Zeile 2'), { target: { value: 'Z-2' } })
     await waitFor(() => expect(knopf.disabled).toBe(false))
     expect(anfragen.at(-1)?.body.zeilen[1]?.zeichnungsnummer).toBe('Z-2')
+    expect(knopf.textContent).toContain('2 Positionen übernehmen')
+    expect(screen.getByText('Es entstehen 2 Positionen: 2 neue Vorartikel.')).toBeTruthy()
     fireEvent.click(knopf)
     expect(uebernommen).toHaveBeenCalledOnce()
   })
@@ -45,7 +47,7 @@ describe('Vorschau der Teileliste', () => {
     const vorschau = (z: typeof zeilen) => <Listenvorschau tabelle={null} zeilen={z} setZeilen={vi.fn()} anfrage={null} kunde="Kunde A" verfahren={[]} sichert={false} onZuordnung={vi.fn()} onBereit={bereit} onVerwerfen={vi.fn()} />
     const { rerender } = render(vorschau(zeilen))
     await screen.findByText('Zeichnungsnummer fehlt.')
-    expect(screen.queryByRole('button', { name: /^Übernehmen|anlegen/i })).toBeNull()
+    expect(screen.queryByRole('button', { name: /übernehmen|anlegen/i })).toBeNull()
     expect(bereit).toHaveBeenLastCalledWith(false)
     rerender(vorschau(vorschauzeilen([{ zeichnungsnummer: 'Z-1' }])))
     await waitFor(() => expect(bereit).toHaveBeenLastCalledWith(true))

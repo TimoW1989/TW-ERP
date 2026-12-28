@@ -1,6 +1,6 @@
 import { memo, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { fehlertext } from '../../lib/api'
-import { bekanntText, eindeutigVorhanden, mitVorhandenem, pruefeZeilen, SPALTEN, type Anfragespalte, type Listenpruefung, type Positionszeile, type Tabelle, type Zeilenfeld, type Zeilenpruefung } from '../../lib/anfragen'
+import { bekanntText, eindeutigVorhanden, folgeText, mitVorhandenem, pruefeZeilen, SPALTEN, type Anfragespalte, type Listenpruefung, type Positionszeile, type Tabelle, type Zeilenfeld, type Zeilenpruefung } from '../../lib/anfragen'
 import { zeilenrichtung, fokussiere } from '../../lib/tabellentasten'
 import { angebote, naechstesAngebot, stelleZu, zuPruefen, type Zeichnungsdatei, type Zeilenzusatz } from '../../lib/zeichnungen'
 import type { AehnlicherArtikel } from '../../lib/vorartikel'
@@ -153,6 +153,8 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
   }, [uebernehmbar])
   const vorhandene = aktuell ? zeilen.filter((z) => eindeutigVorhanden(je.get(z.key)) !== null).length : 0
   const offeneSpalten = tabelle?.spalten.filter((s) => s.feld === 'Ignorieren').length ?? 0
+  const folge = p && aktuell ? folgeText(p.zeilen, zeilen) : null
+  const neuePositionen = p && aktuell ? p.zeilen.filter((z) => z.befund === 'Neu').length : 0
   const bilanz = p ? [
     p.neu > 0 ? `${p.neu} neu` : null, p.nachgereicht > 0 ? `${p.nachgereicht} mit nachgereichtem Index` : null, p.uebersprungen > 0 ? `${p.uebersprungen} übersprungen` : null,
     p.fehler > 0 ? `${p.fehler} mit Fehler` : null,
@@ -163,11 +165,12 @@ export function Listenvorschau({ tabelle, zeilen, setZeilen, anfrage, kunde, par
       <span className="tw-form-row">
         <span className="tw-caption" role="status">{lesend > 0 ? `${zeichnungen.length - lesend} von ${zeichnungen.length} Dateien gelesen …` : aktuell ? [bilanz, ohneIndex > 0 ? `${ohneIndex} ohne Index` : null].filter(Boolean).join(', ') : zeilen.length === 0 ? '' : 'wird geprüft …'}</span>
         {p && p.fehler > 0 ? <button type="button" className="tw-btn" onClick={() => setZeilen((alle) => alle.filter((z) => je.get(z.key)?.befund !== 'Fehler'))}>Fehlerhafte weglassen</button> : null}
-        {onUebernehmen ? <button type="button" id="an-uebernehmen" className="tw-btn tw-btn-emphasized" disabled={!uebernehmbar || sichert} onClick={onUebernehmen}>Übernehmen <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
+        {onUebernehmen ? <button type="button" id="an-uebernehmen" className="tw-btn tw-btn-emphasized" disabled={!uebernehmbar || sichert} aria-describedby={folge ? 'an-folge' : undefined} onClick={onUebernehmen}>{neuePositionen > 0 ? `${neuePositionen} ${neuePositionen === 1 ? 'Position' : 'Positionen'} übernehmen` : 'Übernehmen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
         <button type="button" className="tw-btn tw-btn-transparent" onClick={onVerwerfen}>Verwerfen</button>
       </span>
     )}>
       <div className="tw-an-vorschau-kopf">
+        {folge ? <p id="an-folge">{folge}</p> : null}
         {fehler ? <MessageStrip tone="negative" title="Nicht geprüft.">{fehler}</MessageStrip> : null}
         {tabelle?.hinweise.map((h) => <MessageStrip key={h} tone="warning">{h}</MessageStrip>)}
         {p && p.fehler > 0 ? <MessageStrip tone="warning" title="Noch nicht übernehmbar.">Fehler in den Zeilen berichtigen oder die Zeilen weglassen. Bis dahin ist nichts angelegt.</MessageStrip> : null}

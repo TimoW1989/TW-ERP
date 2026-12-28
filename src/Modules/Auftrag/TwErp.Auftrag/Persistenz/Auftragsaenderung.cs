@@ -1,5 +1,6 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Auftrag.Domain;
 using TwErp.Partner.Contracts;
 
@@ -128,6 +129,10 @@ internal sealed partial class Auftragsdienst
         if (p.Artikel != vorher.Artikel || p.ArtikelIndex != vorher.ArtikelIndex)
         {
             p.Angaben = null;
+        }
+        else if (p.Menge != vorher.Menge)
+        {
+            p.Angaben = await dienste.GetRequiredService<Auftragsangaben>().ZurMengeAsync(neu, vorher, p, ct);
         }
         if (Auftragsregeln.Liefert(p.Art) && x.Storno is null)
         {
@@ -320,8 +325,9 @@ internal sealed partial class Auftragsdienst
             return default;
         }
         // Verglichen und gerechnet wird in der Preiseinheit, die in der Bestätigung steht.
-        p.Fundpreis = fund is { } neuer ? decimal.Round(neuer * vorher.Preiseinheit / je, 2, MidpointRounding.AwayFromZero) : null;
-        Umrechnen(p, je, vorher.Preiseinheit);
+        var genau = fund * vorher.Preiseinheit / je;
+        p.Fundpreis = genau is { } neuer ? decimal.Round(neuer, 2, MidpointRounding.AwayFromZero) : null;
+        Umrechnen(p, je, vorher.Preiseinheit, genau);
         if (x.VonHand && x.Preis != vorher.Preis)
         {
             (p.Preis, p.Preisquelle, p.Preisgrund) = (x.Preis, Auftragspreisquelle.Hand, handgrund);
@@ -337,16 +343,16 @@ internal sealed partial class Auftragsdienst
         return (x.PreisBleibt != true && !x.VonHand, false);
     }
 
-    /// <summary>Was die Freigabe mit dem gefundenen Preis vergleicht, gilt zur selben Preiseinheit wie er.</summary>
-    private static void Umrechnen(PositionEintrag p, int von, int nach)
+    /// <summary>Was die Freigabe mit dem gefundenen Preis vergleicht, gilt zur selben Preiseinheit wie er, ungerundet: 4,45 je 100 sind 0,0445 je Stück und nicht 0,04.</summary>
+    private static void Umrechnen(PositionEintrag p, int von, int nach, decimal? genau)
     {
         p.Preiseinheit = nach;
         if (von == nach || Preisstand.Aus(p.Preisstand) is not { } stand)
         {
             return;
         }
-        decimal? Je(decimal? preis) => preis is { } x ? decimal.Round(x * nach / von, 2, MidpointRounding.AwayFromZero) : null;
-        p.Preisstand = (stand with { VorNachlass = Je(stand.VorNachlass), Vereinbarung = stand.Vereinbarung is { } v ? v with { Standard = Je(v.Standard) } : null }).AlsJson();
+        decimal? Je(decimal? preis) => preis * nach / von;
+        p.Preisstand = (stand with { FundGenau = genau == p.Fundpreis ? null : genau, VorNachlass = Je(stand.VorNachlass), Vereinbarung = stand.Vereinbarung is { } v ? v with { Standard = Je(v.Standard) } : null }).AlsJson();
     }
 
     /// <summary>
@@ -421,9 +427,12 @@ internal sealed partial class Auftragsdienst
 
     // ---- Anwenden ----
 
+    /// <summary>Grund im Terminverlauf, den auch die Arbeitsvorbereitung liest. Der Vermerk am Antrag gehört nicht dorthin: Er nennt oft Preise und ist geschützt.</summary>
+    private const string Terminanlass = "Auftragsänderung";
+
     /// <summary>Schreibt gesicherte Werte in den Auftrag: in eine Kopie zum Ansehen oder in den Auftrag selbst, wenn bestätigt wird. Geliefertes stammt immer aus dem Auftrag, nie aus dem Antrag.</summary>
     /// <returns>Meldung, wenn die Werte nicht mehr passen, weil inzwischen geliefert wurde.</returns>
-    public static string? Anwenden(AuftragEintrag a, Antragswerte werte, string? grund, string von)
+    public static string? Anwenden(AuftragEintrag a, Antragswerte werte, string von)
     {
         foreach (var w in werte.Positionen)
         {
@@ -482,11 +491,11 @@ internal sealed partial class Auftragsdienst
                 }
                 if (t.Wunschtermin != s.Wunschtermin)
                 {
-                    a.Terminhistorie.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, EinteilungId = t.Id, Art = Terminart.Wunsch, Alt = t.Wunschtermin, Neu = s.Wunschtermin, Grund = grund, Von = von, Am = DateTimeOffset.UtcNow });
+                    a.Terminhistorie.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, EinteilungId = t.Id, Art = Terminart.Wunsch, Alt = t.Wunschtermin, Neu = s.Wunschtermin, Grund = Terminanlass, Von = von, Am = DateTimeOffset.UtcNow });
                 }
                 if (t.BestaetigterTermin != s.BestaetigterTermin)
                 {
-                    Termindienst.Setzen(a, t, s.BestaetigterTermin, s.Hinweis ?? grund, s.ZugesagtVon ?? von);
+                    Termindienst.Setzen(a, t, s.BestaetigterTermin, s.Hinweis ?? Terminanlass, s.ZugesagtVon ?? von);
                     t.Hinweis = s.Hinweis;
                 }
                 (t.Menge, t.Wunschtermin) = (s.Menge, s.Wunschtermin);

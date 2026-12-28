@@ -84,7 +84,7 @@ export function aenderungsformular(a: Auftrag): AenderungFormular {
     ausloeser: a.aenderung?.ausloeser ?? 'Kunde', grund: a.aenderung?.grund ?? '',
     zeilen: a.positionen.filter(aenderbar).map((p) => {
       const x = offen.find((o) => o.position.id === p.id)
-      return !x ? zeileAus(p) : x.storno ? zeileAus(p, { storno: x.storno }) : zeileAus({ ...x.position, id: p.id }, { preis: x.vonHand ? preiswert(x.position.preis) : null, preisBleibt: x.preisBleibt ?? null })
+      return !x ? zeileAus(p) : x.storno ? zeileAus(p, { storno: x.storno, preisBleibt: x.preisBleibt ?? null }) : zeileAus({ ...x.position, id: p.id }, { preis: x.vonHand ? preiswert(x.position.preis) : null, preisBleibt: x.preisBleibt ?? null })
     }),
     neue: neue.length === 0 ? [] : formularAus({ ...a, positionen: neue }).positionen.map((p) => ({ ...p, id: null, nummer: null })),
   }
@@ -96,7 +96,8 @@ export interface Aenderungsversand { eingabe: AenderungEingabe; fehler: Feldfehl
 
 /** Eine Zeile gegen ihre bestätigte Position; leer = unverändert. */
 function zeileZuEingabe(z: Zeilenform, p: Auftragsposition, fehler: Feldfehler): AenderungPositionEingabe {
-  if (z.storno) return { storno: z.storno }
+  // Bleibt nach einer Teillieferung etwas bestellt, kann dafür ein anderer Preis gelten.
+  if (z.storno) return z.preisBleibt === null ? { storno: z.storno } : { storno: z.storno, preisBleibt: z.preisBleibt }
   const zahl = (wert: string, feld: 'menge' | 'preis', leer: string): number | null => {
     const n = wert.trim() ? parseNumber(wert) : NaN
     if (!Number.isNaN(n)) return n
