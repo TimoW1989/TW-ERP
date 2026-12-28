@@ -753,6 +753,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Falscher Artikel nur nach Gegenüberstellung und mit Grund; Name und Nummer eines Werkstoffs sind derselbe; Zusage bleibt bei gleichem Teil; der Auftrag bleibt bei der Arbeitsvorbereitung, solange dort etwas offen ist | `AuftragZuordnungDatenbankTests.cs`, `AuftragAbgleich.test.tsx` |
 | Klärung, Aufgaben und Artikelfreigabe: eine Aufgabe für dieselbe Sache, Rückfrage und Antwort, Zurückgeben und erneut vorlegen | `AuftragAbgleichDatenbankTests.cs`, `VorartikelDatenbankTests`, `e2e/auftrag.spec.ts` |
 | Arbeitsvorbereitung ohne Preise: Antworten, Abweichungen, Aufgaben, Ereignisse, Protokoll | `AuftragHostTests`, `AuftragAbgleichDatenbankTests.cs`, `e2e/auftrag.spec.ts` „Fall 4…“ |
+| Kein Umweg um Abgleich und Freigabe: Die Zeile zu einem anderen Artikel bleibt, eine abgetippte Lieferbedingung braucht die zweite Person, ein neuer Artikel einen neuen Grund | `AuftragAbgleichSchutzDatenbankTests` |
 | Der Normalfall kostet keinen Klick mehr; eine Abweichung ein Feld und zwei Klicks | `e2e/auftrag.spec.ts` (gezählt), `AuftragAbgleich.test.tsx` |
 
 ## Funde der Testrunde (Welle 14)
