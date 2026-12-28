@@ -487,7 +487,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
                 {
                     // Ein anderer Artikel bringt Namen, Zeichnung und Index mit.
                     (p.Bezeichnung, p.BezeichnungEn, p.Zeichnungsnummer, p.KundenSachnummer) = (Auftragsregeln.Kurz(info.Bezeichnung, Auftragsregeln.BezeichnungMaxLaenge)!, null, info.Zeichnungsnummer, null);
-                    p.ArtikelIndex = null;
+                    (p.ArtikelIndex, p.Artikelgrund) = (null, null);
                 }
                 (p.Artikel, p.Art) = (info.Nummer, Artikelart(info));
                 var index = Auftragsregeln.Leer(e.Index) ?? p.ArtikelIndex ?? info.AktuellerIndex ?? (info.Indizes is [var einziger] ? einziger.Index : null);

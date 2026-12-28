@@ -86,6 +86,9 @@ export function Abgleichkarte({ a, aendern, preise, sperre, vorwahl, onFesthalte
             <tbody>
               {a.abweichungen.map((x) => {
                 const name = `${MERKMAL[x.merkmal]}${x.position === null ? '' : `, Position ${x.position}`}`
+                const teil = positionen.find((p) => p.nummer === x.position)
+                // Vom Zuordnen eines anderen Artikels: bleibt, bis der passende zugeordnet ist.
+                const vomArtikel = Boolean(teil?.artikelgrund) && ((x.merkmal === 'Zeichnung' && x.lautBestellung === teil?.zeichnungsnummer) || (x.merkmal === 'Werkstoff' && x.lautBestellung === teil?.werkstoff))
                 const ungeklaert = x.entscheidung === 'Offen' || x.entscheidung === 'Rueckfrage'
                 return (
                   <tr key={x.id ?? `termin${x.position ?? ''}`}>
@@ -100,7 +103,7 @@ export function Abgleichkarte({ a, aendern, preise, sperre, vorwahl, onFesthalte
                       {bearbeitbar && x.id ? (
                         <span className="tw-vo-entscheiden">
                           {entscheidungen(x.merkmal).filter((e) => e !== x.entscheidung).map((e) => <button key={e} type="button" className="tw-link" disabled={sperre} aria-label={`${KNOPF[e] ?? e}: ${name}`} onClick={() => void onFesthalten({ position: x.position, merkmal: x.merkmal, entscheidung: e })}>{KNOPF[e]}</button>)}
-                          <button type="button" className="tw-link" disabled={sperre} aria-label={`Abweichung entfernen: ${name}`} onClick={() => onEntfernen(x)}>Entfernen</button>
+                          {vomArtikel ? null : <button type="button" className="tw-link" disabled={sperre} aria-label={`Abweichung entfernen: ${name}`} onClick={() => onEntfernen(x)}>Entfernen</button>}
                         </span>
                       ) : null}
                     </td>

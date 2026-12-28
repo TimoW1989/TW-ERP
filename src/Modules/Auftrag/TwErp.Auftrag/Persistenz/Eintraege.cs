@@ -630,7 +630,8 @@ internal sealed class AbweichungEintrag
     [NichtProtokolliert]
     public int UnserJe { get; set; } = 1;
 
-    [AuchBeimAnlegen]
+    /// <summary>Wer keine Preise sieht, erfährt auch nicht, dass über einen gestritten wird.</summary>
+    [AuchBeimAnlegen, Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
     public Abweichungsentscheidung Entscheidung { get; set; }
 
     /// <summary>Freiwillig; nur intern.</summary>

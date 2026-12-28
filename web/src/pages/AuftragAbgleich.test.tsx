@@ -77,6 +77,13 @@ describe('Abgleich mit der Bestellung', () => {
     expect(screen.queryByRole('button', { name: /^Übernehmen: Zeichnung/ })).toBeNull()
   })
 
+  it('die Abweichung eines anders zugeordneten Artikels lässt sich nicht entfernen, eine eingetragene schon', async () => {
+    const zeile = abweichung({ merkmal: 'Zeichnung', lautBestellung: 'HP-1010', unserWert: 'Z-2041-12', lautZahl: null, unserZahl: null, betragsdifferenz: null, prozentDifferenz: null, entscheidung: 'UnserWertBleibt' })
+    zeige(bereit({ positionen: [auftragsposition({ artikel: '50000002', artikelgrund: 'Kunde hat umgezeichnet', zeichnungsnummer: 'HP-1010' })], abweichungen: [zeile, { ...zeile, id: 'x2', merkmal: 'Oberflaeche', lautBestellung: 'verzinkt', unserWert: null }] }), VERTRIEB)
+    await screen.findByRole('button', { name: 'Abweichung entfernen: Oberfläche, Position 10' })
+    expect(screen.queryByRole('button', { name: 'Abweichung entfernen: Zeichnung, Position 10' })).toBeNull()
+  })
+
   it('verfehlter Wunschtermin steht vor dem Bestätigen da; ohne ihn fragt nichts', async () => {
     const termin = abweichung({ id: null, merkmal: 'Termin', lautZahl: null, unserZahl: null, lautTag: '2099-12-30', unserTag: '2100-01-05', betragsdifferenz: null, prozentDifferenz: null, von: null, am: null })
     const rufe = zeige(bereit({ abweichungen: [termin] }), VERTRIEB)

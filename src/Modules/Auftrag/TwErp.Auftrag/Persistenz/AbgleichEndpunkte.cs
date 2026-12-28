@@ -64,6 +64,10 @@ internal static class AbgleichEndpunkte
         {
             return Antworten.NichtGefunden("Abweichung", nummer);
         }
+        if (a.Positionen.FirstOrDefault(x => x.Id == zeile.PositionId) is { } p && Auftragsdienst.VomArtikel(p, zeile))
+        {
+            return Antworten.Ungueltig(Was, "abweichung", Auftragsdienst.ArtikelBleibt(p));
+        }
         return AuftragEndpunkte.Eingabefehler(([], await dienst.OhneAbweichungAsync(a, zeile, ct)), dienste) ?? await SichernAsync(db, a, version, dienst, pruefung, ct);
     }
 

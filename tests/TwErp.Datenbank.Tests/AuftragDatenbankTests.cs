@@ -643,6 +643,13 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassF
         await Post(fremd, Pfad(a) + "/rechnen", a, HttpStatusCode.NotFound);
         await Post(fremd, Pfad(a) + "/freigeben", stand, HttpStatusCode.NotFound);
         await Post(fremd, Pfad(a) + "/bestaetigen", stand, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/abgleich", stand, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/abweichungen", new { version = I(a, "version"), position = 10, merkmal = "Menge", zahl = 5, entscheidung = "Offen" }, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/klaerung", new { position = 10, art = "Rueckfrage", vermerk = "?" }, HttpStatusCode.NotFound);
+        await Get(fremd, Pfad(a) + "/artikelvorschlaege?position=10", HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/artikel", new { version = I(a, "version"), position = 10, artikel = "50000001" }, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/freigabe/zurueck", new { version = I(a, "version"), grund = "x" }, HttpStatusCode.NotFound);
+        await Post(fremd, Pfad(a) + "/freigabe/vorlegen", stand, HttpStatusCode.NotFound);
         await Post(fremd, Pfad(a) + "/termine", new { zusagen = new[] { new { position = 10, version = 1, termin = Tag(Heute.AddDays(30)) } } }, HttpStatusCode.NotFound);
         using (var weg = await fremd.DeleteAsync(new Uri($"{Pfad(a)}?version={I(a, "version")}", UriKind.Relative)))
         {

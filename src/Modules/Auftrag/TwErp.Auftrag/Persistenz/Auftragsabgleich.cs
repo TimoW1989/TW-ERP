@@ -71,6 +71,10 @@ internal sealed partial class Auftragsdienst
                 fehler["lautBestellung"] = $"Höchstens {Auftragsregeln.SchluesselMaxLaenge} Zeichen.";
             }
         }
+        if (zeile is not null && VomArtikel(p, zeile) && !Abgleichregel.Gleich(laut, zeile.LautBestellung))
+        {
+            fehler["lautBestellung"] = ArtikelBleibt(p!);
+        }
         if (fehler.Count > 0)
         {
             return (fehler, false);
@@ -116,6 +120,16 @@ internal sealed partial class Auftragsdienst
         await FertigrechnenAsync(a, ct);
         return (fehler, preisgeaendert && !await rechte.HatAsync(AuftragBerechtigungen.PreisAendern, ct));
     }
+
+    /// <summary>Die Zeile stammt vom Zuordnen eines anderen Artikels (<see cref="Zuordnen"/>). Sie bleibt, solange er zugeordnet ist, sonst ginge ein anderes Teil als bestellt hinaus, ohne dass der Kunde es erfährt.</summary>
+    public static bool VomArtikel(PositionEintrag? p, AbweichungEintrag zeile) => p?.Artikelgrund is not null && zeile.Merkmal switch
+    {
+        Abweichungsmerkmal.Zeichnung => Abgleichregel.Gleich(zeile.LautBestellung, p.Zeichnungsnummer),
+        Abweichungsmerkmal.Werkstoff => Abgleichregel.Gleich(zeile.LautBestellung, p.Werkstoff),
+        _ => false,
+    };
+
+    public static string ArtikelBleibt(PositionEintrag p) => $"Position {p.Nummer} ist mit Grund der Artikel {p.Artikel} zugeordnet, ein anderes Teil als bestellt. Das bleibt in der Auftragsbestätigung stehen, bis der passende Artikel zugeordnet ist.";
 
     /// <summary>Entfernt die Zeile; war der Wert der Bestellung übernommen, gilt wieder unserer.</summary>
     /// <returns>true, wenn dafür das Recht für Preise von Hand fehlt.</returns>
@@ -327,6 +341,13 @@ internal sealed partial class Auftragsdienst
                         a.Abweichungen.Remove(x);
                     }
                 }
+                continue;
+            }
+            if (gleich && x.Merkmal == Abweichungsmerkmal.Lieferbedingung)
+            {
+                // Im Kopf abgetippt statt „übernommen“: dieselbe Übernahme. Sonst entfiele mit der Zeile die zweite Person.
+                (x.Entscheidung, x.Von, x.Am) = (Abweichungsentscheidung.Uebernommen, Benutzername, DateTimeOffset.UtcNow);
+                Preisbearbeitung(a, true);
                 continue;
             }
             if (gleich)
