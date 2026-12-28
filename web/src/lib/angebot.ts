@@ -119,7 +119,7 @@ export interface Annahme {
 export interface Vereinbarungsvorschlag {
   gueltigAb: string | null
   gueltigBis: string | null
-  zeilen: { position: number; artikel: string; index: string | null; bezeichnung: string; stufen: { abMenge: number; preis: number }[]; einheit: string; preismenge: number; befund: 'Moeglich' | 'Angelegt' | 'Vorhanden' | 'Ungueltig' | 'KeinRecht'; vereinbarung: string | null; fehler: string[]; hinweise: string[]; bestehend?: BestehendeVereinbarung[] }[]
+  zeilen: { position: number; artikel: string; index: string | null; bezeichnung: string; stufen: { abMenge: number; preis: number }[]; einheit: string; preismenge: number; befund: 'Moeglich' | 'Angelegt' | 'Vorhanden' | 'Ungueltig' | 'KeinRecht'; vereinbarung: string | null; fehler: string[]; hinweise: string[]; bestehend?: BestehendeVereinbarung[]; freigabehinweis?: string | null; wartetAufFreigabe?: boolean }[]
 }
 /** Vereinbarung, vor der die neue gälte. `stufen` leer und `vergleichbar` false: andere Einheit oder Währung. */
 export interface BestehendeVereinbarung { nummer: string; aus: string; gueltigAb: string; gueltigBis: string | null; stufen: { abMenge: number; bisher: number; neu: number }[]; teurer: boolean; vergleichbar: boolean }

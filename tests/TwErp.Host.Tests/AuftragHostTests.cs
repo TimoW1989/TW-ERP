@@ -10,36 +10,36 @@ public sealed class AuftragHostTests(OhneDatenbankFactory factory) : IClassFixtu
     private const string A = "/api/auftrag/auftraege";
     private const string Eins = $"{A}/3000001";
 
-    /// <summary>Tabelle aus Abschnitt 10 des Konzepts Auftrag, von Hand: A K AV V W L.</summary>
+    /// <summary>Tabelle aus Abschnitt 10 des Konzepts Auftrag, von Hand: A K AV V VL W L.</summary>
     [Theory]
-    [InlineData("GET", "/api/auftrag/stamm", "x x x x - x")]
-    [InlineData("GET", "/api/auftrag/terminlast", "x x x x - x")]
-    [InlineData("GET", "/api/auftrag/angebote", "x - - x - -")]
-    [InlineData("GET", "/api/auftrag/angebote/2000001", "x x x x - x")]
-    [InlineData("GET", "/api/auftrag/bestellnummer?partner=1&nummer=2", "x - - x - -")]
-    [InlineData("GET", A, "x x x x - x")]
-    [InlineData("GET", Eins, "x x x x - x")]
-    [InlineData("GET", $"{Eins}/aenderungen", "x x x x - x")]
-    [InlineData("GET", $"{Eins}/vorschau", "x x - x - -")]
-    [InlineData("POST", A, "x - - x - -")]
-    [InlineData("POST", $"{A}/rechnen", "x - - x - -")]
-    [InlineData("PUT", Eins, "x - - x - -")]
-    [InlineData("POST", $"{Eins}/rechnen", "x - - x - -")]
-    [InlineData("DELETE", $"{Eins}?version=1", "x - - x - -")]
-    [InlineData("POST", $"{Eins}/termine", "x - x - - -")]
-    [InlineData("POST", $"{Eins}/freigeben", "x - - - - -")]
-    [InlineData("POST", $"{Eins}/bestaetigen", "x - - x - -")]
-    [InlineData("POST", $"{Eins}/abgleich", "x - - x - -")]
-    [InlineData("POST", $"{Eins}/abweichungen", "x - - x - -")]
-    [InlineData("DELETE", $"{Eins}/abweichungen/00000000-0000-0000-0000-000000000001?version=1", "x - - x - -")]
-    [InlineData("GET", $"{Eins}/artikelvorschlaege?position=10", "x x x x - x")]
-    [InlineData("POST", $"{Eins}/klaerung", "x x x x - x")] // je Punkt ein anderes Recht, siehe AuftragDatenbankTests
-    [InlineData("POST", $"{Eins}/artikel", "x x x x - x")] // wie eben
-    [InlineData("POST", $"{Eins}/freigabe/zurueck", "x - - - - -")]
-    [InlineData("POST", $"{Eins}/freigabe/vorlegen", "x - - x - -")]
-    [InlineData("POST", $"{Eins}/versendet", "x - - x - -")]
-    [InlineData("GET", "/api/auftrag/einstellung", "x x x x - x")]
-    [InlineData("PUT", "/api/auftrag/einstellung", "x - - - - -")]
+    [InlineData("GET", "/api/auftrag/stamm", "x x x x x - x")]
+    [InlineData("GET", "/api/auftrag/terminlast", "x x x x x - x")]
+    [InlineData("GET", "/api/auftrag/angebote", "x - - x x - -")]
+    [InlineData("GET", "/api/auftrag/angebote/2000001", "x x x x x - x")]
+    [InlineData("GET", "/api/auftrag/bestellnummer?partner=1&nummer=2", "x - - x x - -")]
+    [InlineData("GET", A, "x x x x x - x")]
+    [InlineData("GET", Eins, "x x x x x - x")]
+    [InlineData("GET", $"{Eins}/aenderungen", "x x x x x - x")]
+    [InlineData("GET", $"{Eins}/vorschau", "x x - x x - -")]
+    [InlineData("POST", A, "x - - x x - -")]
+    [InlineData("POST", $"{A}/rechnen", "x - - x x - -")]
+    [InlineData("PUT", Eins, "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/rechnen", "x - - x x - -")]
+    [InlineData("DELETE", $"{Eins}?version=1", "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/termine", "x - x - - - -")]
+    [InlineData("POST", $"{Eins}/freigeben", "x - - - x - -")]
+    [InlineData("POST", $"{Eins}/bestaetigen", "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/abgleich", "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/abweichungen", "x - - x x - -")]
+    [InlineData("DELETE", $"{Eins}/abweichungen/00000000-0000-0000-0000-000000000001?version=1", "x - - x x - -")]
+    [InlineData("GET", $"{Eins}/artikelvorschlaege?position=10", "x x x x x - x")]
+    [InlineData("POST", $"{Eins}/klaerung", "x x x x x - x")] // je Punkt ein anderes Recht, siehe AuftragDatenbankTests
+    [InlineData("POST", $"{Eins}/artikel", "x x x x x - x")] // wie eben
+    [InlineData("POST", $"{Eins}/freigabe/zurueck", "x - - - x - -")]
+    [InlineData("POST", $"{Eins}/freigabe/vorlegen", "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/versendet", "x - - x x - -")]
+    [InlineData("GET", "/api/auftrag/einstellung", "x x x x x - x")]
+    [InlineData("PUT", "/api/auftrag/einstellung", "x - - - - - -")]
     public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet)
     {
         var spalten = erwartet.Split(' ');

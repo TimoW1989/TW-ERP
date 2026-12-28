@@ -25,6 +25,9 @@ public sealed class TestAnmeldung(IOptionsMonitor<AuthenticationSchemeOptions> o
     public const string BerechtigungenKopf = "X-Test-Berechtigungen";
     public const string MandantKopf = "X-Mandant";
 
+    /// <summary>Anmeldename statt „test“, für Regeln, die eine zweite Person verlangen; dazu gehört eine eigene Benutzer-Id.</summary>
+    public const string NameKopf = "X-Test-Name";
+
     /// <summary>Benutzer-Id des Testbenutzers (gibt es nicht in der Datenbank).</summary>
     public static readonly Guid BenutzerId = new("7e570000-0000-4000-8000-000000000001");
 
@@ -50,8 +53,8 @@ public sealed class TestAnmeldung(IOptionsMonitor<AuthenticationSchemeOptions> o
         var mandant = Request.Headers[MandantKopf].ToString() is { Length: > 0 } m ? m.Trim() : Mandant.DemoNummer;
         var claims = new List<Claim>
         {
-            new(TwClaims.Benutzer, BenutzerId.ToString()),
-            new(TwClaims.Anmeldename, "test"),
+            new(TwClaims.Benutzer, (Request.Headers[NameKopf].ToString() is { Length: > 0 } name ? new Guid(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(name)).AsSpan(0, 16)) : BenutzerId).ToString()),
+            new(TwClaims.Anmeldename, Request.Headers[NameKopf].ToString() is { Length: > 0 } anmeldename ? anmeldename : "test"),
             new(TwClaims.Name, rolle.Length > 0 ? $"Test {rolle}" : "Test"),
             new(TwClaims.Mandant, mandant),
             new(TwClaims.Art, Sitzungsarten.Buero),
@@ -98,6 +101,15 @@ public static class TestAnmeldungErweiterungen
         {
             client.DefaultRequestHeaders.Add(TestAnmeldung.MandantKopf, mandant);
         }
+        return client;
+    }
+
+    /// <summary>Wie <see cref="Als"/>, aber als eine andere Person als alle übrigen Testclients.</summary>
+    public static HttpClient AlsZweite<T>(this WebApplicationFactory<T> factory, string rolle, string name = "zweite")
+        where T : class
+    {
+        var client = factory.Als(rolle, "900");
+        client.DefaultRequestHeaders.Add(TestAnmeldung.NameKopf, name);
         return client;
     }
 

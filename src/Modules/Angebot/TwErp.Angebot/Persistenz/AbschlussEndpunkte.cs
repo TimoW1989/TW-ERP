@@ -238,7 +238,7 @@ internal static class AbschlussEndpunkte
 
     private static List<VereinbarungszeileAusgabe> Zeilen(List<(PositionEintrag P, Vereinbarungswunsch Wunsch)> wuensche, IReadOnlyList<Vereinbarungsergebnis> ergebnisse) =>
         [.. wuensche.Zip(ergebnisse, (w, r) => new VereinbarungszeileAusgabe(w.P.Nummer, w.Wunsch.Artikel, w.Wunsch.Index, w.P.Bezeichnung, [.. w.Wunsch.Stufen.Select(s => new VereinbarungsstufeAusgabe(s.AbMenge, s.Preis))], w.Wunsch.Einheit, w.Wunsch.Preismenge,
-            r.Befund, r.Vereinbarung?.Nummer, [.. r.Fehler.Values], r.Hinweise, r.Verdraengt, r.Freigabehinweis))];
+            r.Befund, r.Vereinbarung?.Nummer, [.. r.Fehler.Values], r.Hinweise, r.Verdraengt, r.Freigabehinweis, r.Vereinbarung?.WartetAufFreigabe == true))];
 
     /// <summary>Schreibt die Preise der gewählten Positionen für den Kunden fest; ein zweiter Klick legt nichts Zweites an.</summary>
     private static async Task<IResult> Festschreiben(Guid id, FestschreibenEingabe e, AngebotDbContext db, IServiceProvider dienste, CancellationToken ct)

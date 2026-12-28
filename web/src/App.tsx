@@ -482,7 +482,7 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'preisliste-druck': return <PreislisteDruckPage nummer={route.nummer} version={route.version} absender={ich.mandant.name} onOpen={navigate} />
     case 'preise-aendern': return <PreiseAendernPage />
     case 'vereinbarungen': return <VereinbarungenPage onOpen={navigate} />
-    case 'vereinbarung': return <VereinbarungPage key={route.nummer} nummer={route.nummer} />
+    case 'vereinbarung': return <VereinbarungPage key={route.nummer} nummer={route.nummer} onOpen={navigate} />
     case 'preisauskunft': return <PreisauskunftPage absender={ich.mandant.name} onOpen={navigate} />
     case 'preisregeln': return <PreisregelnPage onOpen={navigate} />
     case 'angebote': return <AngebotePage key={route.nurAnzeigen ? 'va23' : 'va22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

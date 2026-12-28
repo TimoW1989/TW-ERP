@@ -302,7 +302,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VK19: {
     titel: 'Vereinbarte Preise',
     wozu: 'Preise, die mit einem Kunden für einen Artikel fest vereinbart sind. Sie gehen vor Preisblatt und Standardpreis.',
-    schritte: ['Nach Kunde oder Artikel suchen; „Stand“ grenzt ein.', '„Vereinbarung anlegen“ für einen neuen Preis.', 'Eine Vereinbarung öffnen, um sie nachzusehen oder zu beenden.'],
+    schritte: ['Nach Kunde oder Artikel suchen; „Stand“ grenzt ein.', '„Vereinbarung anlegen“ für einen neuen Preis.', 'Eine Vereinbarung öffnen, um sie nachzusehen, neu zu vereinbaren oder zu beenden.', 'Weit unter dem Standardpreis gilt ein Preis erst, wenn eine zweite Person ihn freigibt; bis dahin gilt der bisherige.', 'Freigeben: „Stand“ auf „wartet auf Freigabe“ stellen, öffnen, vergleichen, entscheiden.'],
     verwandt: ['VK33', 'VK13', 'VK11', 'VA22'],
     suche: ['Festpreis', 'Preis zugesagt', 'Preis mit Kunde vereinbart', 'Sondervereinbarung', 'Preisabsprache'],
   },

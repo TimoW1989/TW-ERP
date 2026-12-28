@@ -38,7 +38,31 @@ export interface Vereinbarung {
   erstelltVon: string
   geaendertAm: string
   version: number
+  freigabe?: Vereinbarungsfreigabe
+  freigabeVon?: string | null
+  freigabeAm?: string | null
+  rueckgabegrund?: string | null
+  erstelltAm?: string
+  /** Wer sie zuletzt geändert hat, wenn das jemand anderes war. */
+  geaendertVon?: string | null
 }
+export type Vereinbarungsfreigabe = 'Bestand' | 'Frei' | 'OhneStandardpreis' | 'ImBeleg' | 'Wartet' | 'Erteilt' | 'Zurueckgegeben'
+/** Eine Stufe neben dem Standardpreis derselben Menge und dem, was bis zur Freigabe gilt; Preise je Preismenge der Vereinbarung. */
+export interface Preisvergleich {
+  abMenge: number
+  preis: number
+  standard: number | null
+  standardAm: string | null
+  standardAus: string | null
+  /** Nach unten positiv. */
+  abweichungProzent: number | null
+  ueberGrenze: boolean
+  unklar: string | null
+  bisher: number | null
+  bisherWaehrung: string | null
+  bisherAus: string | null
+}
+export interface Freigabeansicht { vereinbarung: Vereinbarung; stufen: Preisvergleich[]; hinweis: string | null; entscheiden: boolean; warumNicht: string | null; grenze: number }
 export interface VereinbarungEingabe {
   kunde: string | null
   artikel: string | null
@@ -52,13 +76,18 @@ export interface VereinbarungEingabe {
   belegnummer: string | null
   bemerkung: string | null
 }
-export interface Vereinbarungsergebnis { befund: string; vereinbarung: { nummer: string } | null; hinweise: string[] }
+export interface Vereinbarungsergebnis { befund: string; vereinbarung: { nummer: string; wartetAufFreigabe?: boolean } | null; hinweise: string[]; freigabehinweis?: string | null }
 
 export const vereinbarungenUrl = (f: { suche?: string; stand?: string; kunde?: string; artikel?: string; nummern?: readonly string[]; sortierung?: string; seite?: number }): string =>
   listenUrl(V, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getVereinbarung = async (nummer: string, signal?: AbortSignal): Promise<Vereinbarung | null> => (await get<Listenseite<Vereinbarung>>(vereinbarungenUrl({ nummern: [nummer] }), signal)).zeilen[0] ?? null
 export const pruefeVereinbarung = (e: VereinbarungEingabe) => anfrage<Vereinbarungsergebnis>('POST', `${V}/pruefen`, e)
 export const createVereinbarung = (e: VereinbarungEingabe) => anfrage<Vereinbarungsergebnis>('POST', V, e)
+/** Nur solange sie wartet oder zurückgegeben ist; der Server prüft den Preis neu. */
+export const updateVereinbarung = (v: Pick<Vereinbarung, 'id' | 'version'>, e: VereinbarungEingabe) => anfrage<Vereinbarungsergebnis>('PUT', `${V}/${v.id}`, { ...e, version: v.version })
+export const getFreigabeansicht = (id: string, signal?: AbortSignal) => get<Freigabeansicht>(`${V}/${id}/freigabe`, signal)
+export const gibVereinbarungFrei = (v: Pick<Vereinbarung, 'id' | 'version'>) => anfrage<Freigabeansicht>('POST', `${V}/${v.id}/freigeben`, { version: v.version })
+export const gibVereinbarungZurueck = (v: Pick<Vereinbarung, 'id' | 'version'>, grund: string) => anfrage<Freigabeansicht>('POST', `${V}/${v.id}/zurueckgeben`, { version: v.version, grund })
 /** Ohne `letzterTag` ganz zurückziehen: Sie gilt dann auch für vergangene Tage nicht mehr. */
 export const beendeVereinbarung = (v: Pick<Vereinbarung, 'id' | 'version'>, letzterTag: string | null, grund: string) => anfrage<Vereinbarung>('POST', `${V}/${v.id}/beenden`, { version: v.version, letzterTag, grund })
 export const getVereinbarungAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${V}/${id}/aenderungen`, signal)

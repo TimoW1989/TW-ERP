@@ -178,6 +178,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Zurueckgezogen: f('Zurückgezogen'),
   Endegrund: f('Grund des Endes'),
   FreigabeDurchAndere: f('Freigabe durch zweite Person'),
+  FreigabeProzent: f('Ohne Freigabe unter dem Standardpreis bis', '%'),
   Basisvorgabe: f('Vorgabe Preiseinheit'),
   Mindestpreis: f('Mindestpreis je Position'),
   Rundung: f('Rundung der Preise', undefined, RUNDUNG_TEXT),
@@ -455,6 +456,10 @@ export const AUFTRAGSPROTOKOLL: Protokollnamen = {
 }
 
 const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
+  Preisvereinbarung: {
+    felder: { FreigabeVon: 'Entschieden von', Rueckgabegrund: 'Grund der Rückgabe' },
+    werte: { Freigabe: { Bestand: 'schon vor der Freigaberegel vereinbart', Frei: 'nicht nötig', OhneStandardpreis: 'kein Standardpreis zum Vergleichen', ImBeleg: 'mit dem Beleg erteilt', Wartet: 'wartet', Erteilt: 'erteilt', Zurueckgegeben: 'zurückgegeben' } },
+  },
   Angebot: ANGEBOTSPROTOKOLL, Auftrag: AUFTRAGSPROTOKOLL, Auftragseinstellung: AUFTRAGSPROTOKOLL, Briefkopf: DRUCKFELDER, Firmendaten: DRUCKFELDER, Bankverbindung: DRUCKFELDER, Logo: DRUCKFELDER, Textbaustein: DRUCKFELDER, Belegangaben: BELEGANGABENFELDER, Zuschnittvorgaben: VORGABENNAMEN,
 }
 
