@@ -33,7 +33,7 @@ public sealed class PreisfindungTests
         var w = Preisfindung.Waehle(new(2027, 2, 12), "B", [Angebot(15.50m)], Liste(16.10m));
         Assert.Equal((Auftragspreisquelle.Preisliste, 16.10m), (w.Quelle, w.Betrag!.Value));
         Assert.Null(w.Angebot);
-        Assert.Equal("Angebot 2000123/2 ist seit 11.02.2027 abgelaufen, Angebotspreis 15,50\u00a0€, Preis heute 16,10\u00a0€.", Assert.Single(w.Hinweise));
+        Assert.Equal("Angebot 2000123/2 galt nur bis 11.02.2027, Angebotspreis 15,50\u00a0€, Preis heute 16,10\u00a0€.", Assert.Single(w.Hinweise));
     }
 
     [Fact]

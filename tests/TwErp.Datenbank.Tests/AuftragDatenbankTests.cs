@@ -80,7 +80,7 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
     /// <summary>
     /// Angebot über ein kalkuliertes Teil, beim Kunden und angenommen. Rechnung wie in <see cref="AngebotDatenbankTests"/>: je 10 Stück 66,77 / 35,22 / 29,31 € bei 10 / 50 / 200; Werkzeug 132,00 €.
     /// </summary>
-    private async Task<string> Angenommen(string zeichnung, decimal menge, string bestellnummer, bool annehmen = true)
+    private async Task<string> Angenommen(string zeichnung, decimal menge, string bestellnummer, bool annehmen = true, int? lieferzeit = null)
     {
         using var c = await Vertrieb();
         using var kalkulator = await Angemeldet("demo.kalkulator", "Demo-Kalkulator-900!");
@@ -105,6 +105,11 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         await Post(kalkulator, $"{K}/{T(k, "id")}/freigeben", new { version = I(k, "version") });
         var a = await Post(c, V, new { anfrage = I(mappe, "nummer") }, HttpStatusCode.Created);
         var pfad = $"{V}/{T(a, "id")}";
+        if (lieferzeit is not null)
+        {
+            Position(a)["lieferzeitAt"] = lieferzeit;
+            a = await Put(c, pfad, a);
+        }
         a = await Post(c, pfad + "/ausgeben", new { version = I(a, "version") });
         a = await Post(c, pfad + "/versendet", new { version = I(a, "version"), weg = "EMail" });
         if (annehmen)
@@ -305,7 +310,7 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         await db.AusfuehrenAsync($"update \"{{p}}angebot\".angebot set gueltig_bis = '{Tag(Heute.AddDays(-1))}' where nummer = '{angebot}'");
         var spaet = await Post(vertrieb, A + "/rechnen", Neu(60));
         Assert.Null(Position(spaet)["preis"]);
-        Assert.Contains("abgelaufen", Position(spaet).ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("galt nur bis", Position(spaet).ToJsonString(), StringComparison.Ordinal);
         await db.AusfuehrenAsync($"update \"{{p}}angebot\".angebot set gueltig_bis = '{Tag(Heute)}' where nummer = '{angebot}'");
         Assert.Equal(35.22m, D(Position(await Post(vertrieb, A + "/rechnen", Neu(60))), "preis"));
 
@@ -424,7 +429,91 @@ public sealed class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<D
         await Preis(ohne, 75.00m, "x", HttpStatusCode.Forbidden);
     }
 
+    /// <summary>Derselbe Betrag je 10 statt je 100 ist der zehnfache Preis: Wer das ändert, hat am Preis gearbeitet und braucht das Recht dazu.</summary>
+    [DatenbankFact]
+    public async Task Eine_andere_Preiseinheit_ist_ein_anderer_Preis()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var a = await Telefon(vertrieb, HttpStatusCode.Created, new { art = "Frei", bezeichnung = "Montage", menge = 100, einheit = "STK", vonHand = true, preis = 900.00m, preiseinheit = 100 });
+        Assert.Equal((900.00m, true), (D(a, "netto"), a["freigabepflichtig"]!.GetValue<bool>()));
+        var e = (await Get(admin, Pfad(a))).DeepClone();
+        Position(e)["preiseinheit"] = 10;
+        using var ohne = db.Factory.MitBerechtigungen("auftrag.auftrag.sehen", "auftrag.preis.sehen", "auftrag.auftrag.anlegen", "auftrag.auftrag.aendern");
+        await Put(ohne, Pfad(a), e, HttpStatusCode.Forbidden);
+        a = await Put(admin, Pfad(a), e);
+        Assert.Equal((9000.00m, false), (D(a, "netto"), a["darfFreigeben"]!.GetValue<bool>()));
+        await Post(admin, Pfad(a) + "/freigeben", new { version = I(a, "version") }, HttpStatusCode.Forbidden);
+    }
+
+    /// <summary>Wechselt der Kunde die Währung, gilt der Betrag seines alten Angebots nicht als Betrag in der neuen. Der Artikel ist noch nicht freigegeben: Sein einziger Index gilt als der bestellte.</summary>
+    [DatenbankFact]
+    public async Task Angebot_in_anderer_Waehrung_nennt_keinen_Preis()
+    {
+        var angebot = await Angenommen("AU-WG", 100, "BW-1", annehmen: false);
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var artikel = T(Position(await Get(admin, $"{V}/nummer/{angebot}")), "artikel");
+        object bestellung = new { partner = "100001", bestellart = "Telefonisch", besteller = "Erika Beispiel", positionen = new[] { new { art = "Artikel", artikel, menge = 100, einheit = "STK" } } };
+        Assert.Equal(35.22m, D(Position(await Post(vertrieb, A + "/rechnen", bestellung)), "preis"));
+        async Task Waehrung(string waehrung)
+        {
+            var pfad = $"{P}/{T(Liste(await Get(admin, $"{P}?suche=100001"), "zeilen").Single(z => T(z, "nummer") == "100001"), "id")}";
+            var p = await Get(admin, pfad);
+            p["waehrung"] = waehrung;
+            await Put(admin, pfad, p);
+        }
+        await Waehrung("DKK");
+        try
+        {
+            var a = await Post(vertrieb, A + "/rechnen", bestellung);
+            Assert.Equal(("DKK", null, null), (T(a, "waehrung"), T(Position(a), "preis"), T(Position(a), "fundpreis")));
+            Assert.Contains($"Angebot {angebot}/1: Der Preis steht in EUR, der Auftrag in DKK; umgerechnet wird nicht.", Position(a)["preishinweise"]!.AsArray().Select(x => x!.ToString()));
+        }
+        finally
+        {
+            await Waehrung("EUR");
+        }
+    }
+
     // ---- Vertrieb und Arbeitsvorbereitung zugleich, Beistellung ----
+
+    /// <summary>Der Wunsch fällt auf einen Samstag: Der Vorschlag ist der nächste Arbeitstag und lässt sich so zusagen. Die Lieferzeit des Angebots geht der des letzten Auftrags vor.</summary>
+    [DatenbankFact]
+    public async Task Vorschlag_ist_ein_Arbeitstag_und_nimmt_die_Lieferzeit_des_Angebots()
+    {
+        var angebot = await Angenommen("AU-LZ", 100, "BL-1", annehmen: false, lieferzeit: 12);
+        using var vertrieb = await Vertrieb();
+        using var av = Av();
+        var artikel = T(Position(await Get(vertrieb, $"{V}/nummer/{angebot}")), "artikel")!;
+        await ArtikelFreigeben(artikel);
+        var samstag = Enumerable.Range(60, 7).Select(Heute.AddDays).Single(t => t.DayOfWeek == DayOfWeek.Saturday);
+        object Teil(int? lieferzeitAt, DateOnly? wunsch = null) => new { art = "Artikel", artikel, menge = 100, einheit = "STK", lieferzeitAt, wunschtermin = wunsch is { } w ? Tag(w) : null };
+        await Telefon(vertrieb, HttpStatusCode.Created, Teil(30));
+        var a = await Telefon(vertrieb, HttpStatusCode.Created, Teil(null, samstag));
+        Assert.Equal(12, I(Position(a), "lieferzeitAt"));
+        var t = Position(a)["einteilung"]!;
+        Assert.True(DateOnly.Parse(T(t, "vorschlag")!, null) > samstag, T(t, "vorschlag"));
+        Assert.EndsWith("ist kein Arbeitstag.", T(t, "hinweis"), StringComparison.Ordinal);
+        a = await Zusagen(av, a);
+        Assert.Equal(T(t, "vorschlag"), T(Position(a)["einteilung"], "bestaetigterTermin"));
+    }
+
+    /// <summary>Zwei Fenster, ein Auftrag: Genau eine Bestätigung zählt, die anderen hören, dass sich etwas geändert hat. Ein Termin, den der Vertrieb noch nicht gesehen hat, geht nicht hinaus.</summary>
+    [DatenbankFact]
+    public async Task Bestaetigen_zugleich_und_mit_ueberholtem_Termin()
+    {
+        using var vertrieb = await Vertrieb();
+        using var av = Av();
+        var a = await Telefon(vertrieb, HttpStatusCode.Created, Zuschnitt(4));
+        object Stand(JsonNode x) => new { version = I(x, "version"), termine = new[] { new { position = 10, version = I(Position(x)["einteilung"]!, "version") } } };
+        var gesehen = Stand(a);
+        a = await Post(av, Pfad(a) + "/termine", new { zusagen = new[] { new { position = 10, version = 1, termin = T(Position(a)["einteilung"], "vorschlag") } } });
+        await Post(vertrieb, Pfad(a) + "/bestaetigen", gesehen, HttpStatusCode.Conflict);
+        var antworten = await Task.WhenAll(Enumerable.Range(0, 4).Select(_ => vertrieb.PostAsJsonAsync(U(Pfad(a) + "/bestaetigen"), Stand(a))));
+        Assert.Equal([HttpStatusCode.OK, HttpStatusCode.Conflict, HttpStatusCode.Conflict, HttpStatusCode.Conflict], antworten.Select(x => x.StatusCode).Order());
+        Assert.Single(Liste(await Get(vertrieb, Pfad(a)), "bestaetigungen"));
+    }
 
     [DatenbankFact]
     public async Task Zusage_und_Aenderung_zugleich_stoeren_sich_nicht()

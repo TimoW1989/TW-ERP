@@ -27,6 +27,12 @@ internal sealed record AuftragEingabe(int Version = 0, string? Angebot = null, s
 
 internal sealed record Versionseingabe(int Version);
 
+/// <param name="Termine">Stand der Einteilungen, die auf dem Bildschirm standen; die Zusage eines anderen ändert die Version des Auftrags nicht. null = nicht prüfen.</param>
+internal sealed record BestaetigungEingabe(int Version, IReadOnlyList<Terminstand>? Termine = null);
+
+/// <param name="Version">Stand der Einteilung.</param>
+internal sealed record Terminstand(int Position, int Version);
+
 internal sealed record VersandEingabe(int Version, Versandweg? Weg = null, string? Empfaenger = null);
 
 /// <param name="Version">Stand der Einteilung, nicht des Auftrags.</param>

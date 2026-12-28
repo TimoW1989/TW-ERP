@@ -56,7 +56,7 @@ public static class Preisfindung
         }
         else if (angebote.FirstOrDefault(a => a.Vom <= eingang && a.GueltigBis < eingang && GleicherIndex(a.Index, index)) is { } alt)
         {
-            warum.Add($"Angebot {alt.Kennung} ist seit {Auftragsregeln.Tag(alt.GueltigBis)} abgelaufen{(alt.Preis is { } p ? $", Angebotspreis {Preis(p, alt.Preiseinheit)}" : "")}{(auskunft.Betrag is { } b ? $", Preis heute {Preis(b, auskunft.Preiseinheit)}" : "")}.");
+            warum.Add($"Angebot {alt.Kennung} galt nur bis {Auftragsregeln.Tag(alt.GueltigBis)}{(alt.Preis is { } p ? $", Angebotspreis {Preis(p, alt.Preiseinheit)}" : "")}{(auskunft.Betrag is { } b ? $", Preis heute {Preis(b, auskunft.Preiseinheit)}" : "")}.");
         }
         else if (angebote.FirstOrDefault(a => a.Vom <= eingang && a.GueltigBis >= eingang) is { } anderer)
         {

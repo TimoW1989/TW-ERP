@@ -265,7 +265,8 @@ export const rechne = (a: Satz, e: AuftragEingabe, signal?: AbortSignal) => anfr
 export const deleteAuftrag = (a: Satz) => anfrage<void>('DELETE', `${A}/${a.nummer}?version=${a.version}`)
 export const sageTermineZu = (a: Satz, zusagen: Terminzusage[]) => anfrage<Auftrag>('POST', `${A}/${a.nummer}/termine`, { zusagen })
 export const gibFrei = (a: Satz) => aktion(a, 'freigeben')
-export const bestaetigeAuftrag = (a: Satz) => aktion(a, 'bestaetigen')
+/** Mit den Terminen, die auf dem Bildschirm standen: Hat die Arbeitsvorbereitung inzwischen etwas geändert, lehnt der Server ab. */
+export const bestaetigeAuftrag = (a: Auftrag) => aktion(a, 'bestaetigen', { termine: a.positionen.flatMap((p) => (p.einteilung ? [{ position: p.nummer, version: p.einteilung.version }] : [])) })
 export const meldeVersand = (a: Satz, weg: Versandweg, empfaenger: string) => aktion(a, 'versendet', { weg, empfaenger })
 export const vorschauUrl = (a: Satz) => `${A}/${a.nummer}/vorschau?stand=${a.version}`
 export const getAuftragAenderungen = (nummer: string, signal?: AbortSignal) => get<Aenderung[]>(`${A}/${encodeURIComponent(nummer)}/aenderungen`, signal)
@@ -435,7 +436,10 @@ export type Zusagen = Readonly<Record<number, Zusage>>
 const wartetAufMaterial = (p: Auftragsposition): boolean => p.beistellung && p.materialeingang === null
 
 /** Termin, der im Feld der Arbeitsvorbereitung steht. */
-export const terminwert = (p: Auftragsposition, z: Zusage | undefined): string => z?.termin ?? p.einteilung?.bestaetigterTermin ?? p.einteilung?.vorschlag ?? ''
+export const terminwert = (p: Auftragsposition, z: Zusage | undefined, heute = isoDate(new Date())): string => z?.termin ?? (terminVorbei(p, heute) ? null : p.einteilung?.bestaetigterTermin) ?? p.einteilung?.vorschlag ?? ''
+
+/** Zugesagt, aber der Tag ist verstrichen, bevor der Auftrag bestätigt wurde: Es braucht einen neuen. */
+export const terminVorbei = (p: Auftragsposition, heute = isoDate(new Date())): boolean => Boolean(p.einteilung?.bestaetigterTermin && p.einteilung.bestaetigterTermin < heute)
 
 /**
  * Was die Arbeitsvorbereitung mit einem Klick zusagt: alles Eingetragene und jede Position, die noch keinen Termin hat und die der Vertrieb nicht selbst
@@ -448,10 +452,9 @@ export function zusagenAus(positionen: readonly Auftragsposition[], eingaben: Zu
     const t = p.einteilung
     if (!t) continue
     const z = eingaben[p.nummer]
-    const vorbei = t.bestaetigterTermin !== null && t.bestaetigterTermin < heute
-    const offen = vorbei || (t.bestaetigterTermin === null && !t.selbst && !wartetAufMaterial(p))
+    const offen = terminVorbei(p, heute) || (t.bestaetigterTermin === null && !t.selbst && !wartetAufMaterial(p))
     if (!z && !offen) continue
-    const termin = z?.termin || (offen || z?.grund ? terminwert(p, z) : '') || null
+    const termin = z?.termin || (offen || z?.grund ? terminwert(p, z, heute) : '') || null
     if (!termin && !z?.materialeingang) { ohne.push(p.nummer); continue }
     zusagen.push({ position: p.nummer, version: t.version, termin, materialeingang: z?.materialeingang || null, grund: z?.grund?.trim() || null })
   }

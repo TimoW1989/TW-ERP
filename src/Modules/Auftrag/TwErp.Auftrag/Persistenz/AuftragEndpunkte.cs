@@ -363,10 +363,13 @@ internal static class AuftragEndpunkte
     private static IResult KeinBeleg(Belegausgabe ergebnis) => Results.Problem(title: "PDF nicht möglich", detail: string.Join(" ", ergebnis.Fehlend.Select(f => f.Text)),
         statusCode: StatusCodes.Status400BadRequest, extensions: new Dictionary<string, object?> { ["fehlend"] = ergebnis.Fehlend });
 
+    private static IResult TerminGeaendert() => Results.Problem(title: "Termin geändert", detail: "Die Arbeitsvorbereitung hat inzwischen einen Termin zugesagt oder geändert. Bitte neu laden und den Termin prüfen.",
+        statusCode: StatusCodes.Status409Conflict);
+
     /// <summary>
     /// Bestätigen: prüfen, PDF erzeugen, Termine des Vertriebs zusagen, Auftragsbestätigung Version 1 festschreiben, ablegen und die Folgemodule benachrichtigen. Alles in einer Transaktion; scheitert die Ablage, bleibt der Auftrag erfasst.
     /// </summary>
-    private static async Task<IResult> Bestaetigen(string nummer, Versionseingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Bestaetigen(string nummer, BestaetigungEingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, false, ct);
         if (Unveraenderlich(a, nummer, e.Version) is { } problem)
@@ -377,6 +380,10 @@ internal static class AuftragEndpunkte
         if (dienste.GetService<IKundenAuskunft>() is { } kunden && (befund = await kunden.PruefeAsync(a!.Partner, Vorhaben.Auftrag, ct)).Zulaessigkeit == Zulaessigkeit.Gesperrt)
         {
             return Antworten.InVerwendung(Was, befund.Meldung ?? "Der Kunde ist gesperrt.", "lässt sich nicht bestätigen");
+        }
+        if (e.Termine is { } gesehen && a!.Geordnet.Any(p => a.Zu(p) is [var t, ..] && gesehen.FirstOrDefault(g => g.Position == p.Nummer) is { } g && g.Version != t.Version))
+        {
+            return TerminGeaendert();
         }
         await dienst.KontaktAsync(a!, ct);
         var stand = await pruefung.PruefeAsync(a!, Belegzustand.Endgueltig, true, ct);
@@ -399,10 +406,15 @@ internal static class AuftragEndpunkte
         // Sagt die Arbeitsvorbereitung gerade einen anderen Termin zu, darf das PDF nicht den alten nennen.
         await SperreAsync(db, "termin", nummer, ct);
         var id = a!.Id;
+        // Ein zweiter Klick oder ein zweites Fenster hat gewartet und war zu spät.
+        if (!await db.Auftraege.AsNoTracking().AnyAsync(x => x.Id == id && x.Version == e.Version && x.Status == Auftragsstatus.Erfasst, ct))
+        {
+            return Antworten.Konflikt(Was, null);
+        }
         var heute = await db.Einteilungen.AsNoTracking().Where(t => t.AuftragId == id).Select(t => new { t.Id, t.Version }).ToDictionaryAsync(t => t.Id, t => t.Version, ct);
         if (a.Einteilungen.Any(t => heute.GetValueOrDefault(t.Id) != t.Version))
         {
-            return Antworten.Konflikt("Termin", null);
+            return TerminGeaendert();
         }
         var jetzt = DateTimeOffset.UtcNow;
         foreach (var t in a.Einteilungen.Where(t => stand.Selbst.ContainsKey(t.Id)).ToList())

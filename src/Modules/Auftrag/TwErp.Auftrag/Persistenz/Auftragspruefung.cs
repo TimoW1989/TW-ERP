@@ -268,11 +268,12 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         }
         var offen = a.Status == Auftragsstatus.Erfasst;
         var fruehester = offen ? await termine.FruehesterAsync(p, Auftragsdienst.Heute(), ct) : null;
-        DateOnly? vorschlag = stand.Selbst.TryGetValue(t.Id, out var tag) ? tag : fruehester is { } f ? Terminregel.Selbstzusage(f, t.Wunschtermin) : t.Wunschtermin;
+        DateOnly? vorschlag = stand.Selbst.TryGetValue(t.Id, out var tag) ? tag : fruehester is { } f ? await termine.VorschlagAsync(f, t.Wunschtermin, ct) : t.Wunschtermin;
         var hinweis = !offen ? null
             : p is { Beistellung: true, Materialeingang: null } ? p.LieferzeitAt is null ? "Die Lieferzeit ab Materialeingang fehlt." : "Zählt ab Eingang des beigestellten Materials."
             : fruehester is null ? "Ohne Lieferzeit gibt es keinen Vorschlag."
             : t.Wunschtermin < (t.BestaetigterTermin ?? fruehester) ? $"Wunsch {Auftragsregeln.Tag(t.Wunschtermin!.Value)} ist früher als {(t.BestaetigterTermin is null ? "möglich" : "zugesagt")}."
+            : t.BestaetigterTermin is null && t.Wunschtermin is { } w && vorschlag > w ? $"Wunsch {Auftragsregeln.Tag(w)} ist kein Arbeitstag."
             : null;
         return new(t.Nummer, t.Menge, t.Wunschtermin, t.BestaetigterTermin, fruehester, vorschlag, hinweis, stand.Selbst.ContainsKey(t.Id), t.ZugesagtVon, t.ZugesagtAm, t.Version);
     }

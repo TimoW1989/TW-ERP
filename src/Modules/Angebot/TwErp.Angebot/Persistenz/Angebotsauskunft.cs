@@ -84,7 +84,7 @@ internal sealed class Angebotsauskunftsdienst(AngebotDbContext db, IBerechtigung
                 var vorschau = await abschluss.VorschauAsync(a, [new(p.Nummer, menge)], ct);
                 var zeile = vorschau.Positionen.FirstOrDefault(z => z.Position == p.Nummer);
                 preise.Add(new(a.Nummer, a.Versionsnummer, p.Nummer, a.Angebotsdatum, a.GueltigBis, p.ArtikelIndex, erste.Einheit, zeile?.Preis, zeile?.Preiseinheit ?? erste.Preiseinheit,
-                    zeile is null ? null : a.Zeilen(p).LastOrDefault(z => z.Menge <= menge)?.Menge ?? menge, zeile is null ? vorschau.Fehler.Values.FirstOrDefault() ?? "Das Angebot nennt keinen Preis." : null, zeile?.Hinweis,
+                    zeile is null ? null : a.Zeilen(p).LastOrDefault(z => z.Menge <= menge)?.Menge ?? menge, a.Waehrung, zeile is null ? vorschau.Fehler.Values.FirstOrDefault() ?? "Das Angebot nennt keinen Preis." : null, zeile?.Hinweis,
                     p.LieferzeitAt, p.Kalkulation, p.Kalkulationsversion, a.Status == Angebotsstatus.Versendet));
             }
         }

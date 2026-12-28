@@ -381,7 +381,6 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         {
             return false;
         }
-        await LieferzeitAusLetztemAsync(neue, ct);
         await ZeugnisVorgabeAsync(a, neue, ct);
         var geaendert = false;
         foreach (var (p, e, feld) in alle)
@@ -393,6 +392,8 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
                 fehler[$"{feld}.wunschtermin"] = "Der Wunschtermin liegt vor der Bestellung.";
             }
         }
+        // Erst nach dem Preis: Die Lieferzeit des Angebots geht vor.
+        await LieferzeitAusLetztemAsync(neue, ct);
         return geaendert;
     }
 
@@ -443,7 +444,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
                     p.ArtikelIndex = null;
                 }
                 (p.Artikel, p.Art) = (info.Nummer, Artikelart(info));
-                var index = Auftragsregeln.Leer(e.Index) ?? p.ArtikelIndex ?? info.AktuellerIndex;
+                var index = Auftragsregeln.Leer(e.Index) ?? p.ArtikelIndex ?? info.AktuellerIndex ?? (info.Indizes is [var einziger] ? einziger.Index : null);
                 p.ArtikelIndex = info.Indizes?.FirstOrDefault(i => string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase))?.Index ?? index;
                 if (p.ArtikelIndex?.Length > Auftragsregeln.SchluesselMaxLaenge)
                 {
@@ -592,7 +593,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         {
             return false;
         }
-        var (vorher, vonHand) = (p.Preis, p.Preisquelle == Auftragspreisquelle.Hand);
+        var (vorher, vorherJe, vonHand) = (p.Preis, p.Preiseinheit, p.Preisquelle == Auftragspreisquelle.Hand);
         if (p.Angebotsposition is not null)
         {
             p.Preisquelle = Auftragspreisquelle.Angebot;
@@ -633,8 +634,12 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
         }
         (p.Preis, p.Preisquelle) = (e.Preis, Auftragspreisquelle.Hand);
         p.Rechnen();
-        return !vonHand || vorher != p.Preis;
+        // Derselbe Betrag je 10 statt je 100 ist ein anderer Preis, derselbe Preis für ein anderes Teil auch.
+        return !vonHand || vorher != p.Preis || vorherJe != p.Preiseinheit || (p.Art != Auftragspositionsart.Zuschnitt && Geaendert(p, nameof(p.Artikel)));
     }
+
+    private bool Geaendert(PositionEintrag p, params string[] felder) =>
+        db.Entry(p) is { State: not EntityState.Detached } satz && felder.Any(f => !Equals(satz.Property(f).OriginalValue, satz.Property(f).CurrentValue));
 
     /// <summary>Genau eine Einteilung über die ganze Menge. Ändert sich, worauf eine Zusage beruht, gilt sie nicht mehr.</summary>
     private void Einteilen(AuftragEintrag a, PositionEintrag p, DateOnly? wunsch)
@@ -653,9 +658,7 @@ internal sealed class Auftragsdienst(AuftragDbContext db, IServiceProvider diens
             a.Einteilungen.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, PositionId = p.Id, Positionsnummer = p.Nummer, Menge = p.Menge, Wunschtermin = wunsch });
             return;
         }
-        var satz = db.Entry(p);
-        var hinfaellig = vorhanden.BestaetigterTermin is not null
-            && (vorhanden.Menge < p.Menge || (satz.State != EntityState.Detached && new[] { nameof(p.Artikel), nameof(p.ArtikelIndex), nameof(p.Beistellung) }.Any(f => !Equals(satz.Property(f).OriginalValue, satz.Property(f).CurrentValue))));
+        var hinfaellig = vorhanden.BestaetigterTermin is not null && (vorhanden.Menge < p.Menge || Geaendert(p, nameof(p.Artikel), nameof(p.ArtikelIndex), nameof(p.Beistellung)));
         if (vorhanden.Menge == p.Menge && vorhanden.Wunschtermin == wunsch && !hinfaellig)
         {
             return;

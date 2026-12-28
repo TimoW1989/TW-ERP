@@ -50,9 +50,10 @@ public sealed record Angebotsannahme(string Nummer, int Version, string? Partner
 /// <param name="Index">Angebotener Zeichnungsindex; der Aufrufer vergleicht ihn mit dem bestellten.</param>
 /// <param name="Preis">Je <paramref name="Preiseinheit"/>, nach derselben Staffelregel wie bei der Annahme; null mit <paramref name="KeinPreis"/>.</param>
 /// <param name="AngeboteneMenge">Erreichte Mengenzeile.</param>
+/// <param name="Waehrung">Der Kundenstamm kann inzwischen eine andere nennen; der Aufrufer vergleicht.</param>
 /// <param name="Offen">Beim Kunden und noch ohne Antwort: Die Bestellung gehört dann zuerst an das Angebot.</param>
 public sealed record Angebotspreis(string Nummer, int Version, int Position, DateOnly Angebotsdatum, DateOnly GueltigBis, string? Index, string Einheit, decimal? Preis, int Preiseinheit, decimal? AngeboteneMenge,
-    string? KeinPreis, string? Hinweis, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, bool Offen);
+    string Waehrung, string? KeinPreis, string? Hinweis, int? LieferzeitAt, int? Kalkulation, int? Kalkulationsversion, bool Offen);
 
 /// <summary>
 /// Auskunft über Angebote für den Auftrag. Ohne das Recht, Angebote zu sehen, ist jede Antwort leer. Die Angaben enthalten Preise, aber nie Kosten, Zuschläge der Kalkulation oder Preisgrenzen.

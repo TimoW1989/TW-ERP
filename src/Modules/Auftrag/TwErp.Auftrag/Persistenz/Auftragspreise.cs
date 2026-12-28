@@ -43,7 +43,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
             return;
         }
         var (auskunft, preis) = await AuskunftAsync(a, p, ct);
-        var angebote = p.Art == Auftragspositionsart.Zuschnitt || p.Artikel is null ? [] : await AngeboteAsync(a, p, ct);
+        IReadOnlyList<Angebotspreis> angebote = p.Art == Auftragspositionsart.Zuschnitt || p.Artikel is null ? [] : [.. (await AngeboteAsync(a, p, ct)).Select(x => InWaehrung(x, a.Waehrung))];
         var wahl = Preisfindung.Waehle(a.Eingang, p.ArtikelIndex, [.. angebote.Select(Stand)], auskunft);
         var gewaehlt = wahl.Angebot is { } gilt ? angebote.FirstOrDefault(x => Kennung(x) == gilt.Kennung) : null;
         (p.Fundpreis, p.Preiseinheit, p.Preisquelle) = (wahl.Betrag, wahl.Preiseinheit, wahl.Quelle);
@@ -94,6 +94,10 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     private async Task<IReadOnlyList<Angebotspreis>> AngeboteAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct) =>
         dienste.GetService<IAngebotAuskunft>() is { } angebote ? await angebote.PreiseAsync(await NummernAsync(a.Partner, ct), p.Artikel!, p.Menge, p.Einheit, ct) : [];
 
+    /// <summary>Umgerechnet wird nicht: Ein Angebot in anderer Währung nennt keinen Preis.</summary>
+    private static Angebotspreis InWaehrung(Angebotspreis x, string waehrung) =>
+        x.Waehrung == waehrung || x.Preis is null ? x : x with { Preis = null, Hinweis = null, KeinPreis = $"Der Preis steht in {x.Waehrung}, der Auftrag in {waehrung}; umgerechnet wird nicht." };
+
     /// <summary>Die Nummer des Kunden und die, die sein Satz ersetzt: Ältere Belege tragen sie noch.</summary>
     public async Task<IReadOnlyList<string>> NummernAsync(string partner, CancellationToken ct) => _nummern.TryGetValue(partner, out var bekannt) ? bekannt
         : _nummern[partner] = dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.LesenAsync(partner, ct) is { } k ? [.. k.FruehereNummern.Append(k.Nummer).Append(partner).Distinct()] : [partner];
@@ -103,9 +107,9 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     {
         var nummern = await NummernAsync(a.Partner, ct);
         return await db.Auftraege.AsNoTracking().Where(x => nummern.Contains(x.Partner) && x.Id != a.Id && x.Status != Auftragsstatus.Storniert)
-            .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Preis != null), (x, p) => new { x.Nummer, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
+            .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Preis != null), (x, p) => new { x.Nummer, x.Waehrung, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
             .OrderByDescending(x => x.Eingang).ThenByDescending(x => x.Nummer).FirstOrDefaultAsync(ct) is { } l
-            ? $"Zuletzt {Auftragsregeln.Betrag(l.Preis!.Value)} {a.Waehrung} je {(l.Preiseinheit == 1 ? "" : $"{l.Preiseinheit} ")}{Einheiten.Anzeige(l.Einheit)} bei {Auftragsregeln.Zahl(l.Menge)} (Auftrag {l.Nummer} vom {Auftragsregeln.Tag(l.Eingang)})." : null;
+            ? $"Zuletzt {Auftragsregeln.Betrag(l.Preis!.Value)} {l.Waehrung} je {(l.Preiseinheit == 1 ? "" : $"{l.Preiseinheit} ")}{Einheiten.Anzeige(l.Einheit)} bei {Auftragsregeln.Zahl(l.Menge)} (Auftrag {l.Nummer} vom {Auftragsregeln.Tag(l.Eingang)})." : null;
     }
 
     private static string Kennung(Angebotspreis a) => string.Create(CultureInfo.InvariantCulture, $"{a.Nummer}/{a.Version}");

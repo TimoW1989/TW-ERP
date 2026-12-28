@@ -48,8 +48,8 @@ describe('Auftrag: Termine zusagen', () => {
   })
   it('was der Vertrieb selbst zusagt oder schon zugesagt ist, bleibt weg; ein überholter Termin nicht', () => {
     const p = (nummer: number, teil: object) => auftragsposition({ nummer, einteilung: einteilung(teil) })
-    const { zusagen } = zusagenAus([p(10, { selbst: true }), p(20, { bestaetigterTermin: '2099-04-01' }), p(30, { bestaetigterTermin: '2027-02-01' })], {}, HEUTE)
-    expect(zusagen.map((z) => z.position)).toEqual([30])
+    const { zusagen } = zusagenAus([p(10, { selbst: true }), p(20, { bestaetigterTermin: '2099-04-01' }), p(30, { bestaetigterTermin: '2027-02-01', vorschlag: '2027-03-08' })], {}, HEUTE)
+    expect(zusagen.map((z) => [z.position, z.termin])).toEqual([[30, '2027-03-08']])
   })
   it('ohne Vorschlag nennt es die Position statt zu raten', () => {
     expect(zusagenAus([auftragsposition({ einteilung: einteilung({ fruehester: null, vorschlag: null }) })], {}, HEUTE)).toEqual({ zusagen: [], ohne: [10] })

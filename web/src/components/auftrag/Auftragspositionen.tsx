@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Feldfehler, ZeileFormular } from '../../lib/angebot'
-import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, terminwert, unfertig, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
+import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, terminVorbei, terminwert, unfertig, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { formatDate, isoDate } from '../../lib/datum'
 import { formatNumber, parseNumber, preiswert } from '../../lib/format'
@@ -226,7 +226,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                               {p.art === 'Frei' ? angabe('oberflaeche', 'Oberfläche', 120, { fest: p.fest }) : null}
                               {p.art === 'Frei' ? angabe('gewichtKg', 'Gewicht je Stück (kg)', 12, { fest: p.fest }) : null}
                               {p.art === 'Artikel' && p.dickentoleranzMm ? angabe('dickentoleranzMm', 'Dickentoleranz (mm)', 16, { fest: p.fest }) : null}
-                              {liefert(p.art) ? angabe('lieferzeitAt', 'Lieferzeit (Arbeitstage)', 3, { hinweis: g?.lieferzeitVorgabe == null ? undefined : `${g.lieferzeitVorgabe} (Vorgabe)` }) : null}
+                              {liefert(p.art) ? angabe('lieferzeitAt', 'Lieferzeit (Arbeitstage)', 3, { hinweis: g?.lieferzeitAt != null ? `${g.lieferzeitAt} (Vorschlag)` : g?.lieferzeitVorgabe != null ? `${g.lieferzeitVorgabe} (Vorgabe)` : undefined }) : null}
                               {liefert(p.art) ? angabe('zeugnis', 'Zeugnis', 100) : null}
                               {p.art === 'Fertigteil' || p.art === 'Artikel' || p.art === 'Frei' ? <label className="tw-check tw-va-haken"><input type="checkbox" checked={p.beistellung} disabled={fest} aria-label={`Kunde stellt Material bei, ${name}`} onChange={(e) => setze(p.key, { beistellung: e.target.checked })} />Kunde stellt Material bei (Lieferzeit ab dessen Eingang)</label> : null}
                             </>
@@ -268,7 +268,7 @@ function Versandtermin({ p, name, z, erfasst, onZusage }: { p: Auftragsposition;
     return (
       <>
         <input type="date" className="tw-input-cell" data-spalte="termin" aria-label={`Versandtermin, ${name}`} value={terminwert(p, z)} onChange={(e) => onZusage({ termin: e.target.value })} />
-        <span className="tw-caption tw-vo-wer">{zugesagt ? 'zugesagt' : wer}</span>
+        <span className="tw-caption tw-vo-wer">{terminVorbei(p) && !z?.termin ? 'war zugesagt, ist vorbei' : zugesagt ? 'zugesagt' : wer}</span>
       </>
     )
   }
