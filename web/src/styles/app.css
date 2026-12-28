@@ -699,6 +699,8 @@ td.tw-ag-herkunft .tw-badge { padding-inline: var(--space-1); }
 .tw-mat-tabelle > * > tr > :first-child { padding-left: var(--space-4); }
 .tw-mat-nr { width: 140px; }
 .tw-mat-einheit { width: 104px; }
+/* Umgerechnete Preise haben sechs Nachkommastellen („12,600037“). */
+.tw-mat-preis { width: 96px; }
 .tw-nk-liste, .tw-nk-pruefen { margin: 0; padding-left: var(--space-4); }
 .tw-nk-pruefen { margin-top: var(--space-2); color: var(--warning); }
 .tw-wiederholteil-raster { display: grid; grid-template-columns: minmax(0, 420px) minmax(0, 1fr); gap: var(--space-4); align-items: start; margin-top: var(--space-2); }
@@ -1543,7 +1545,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-va-zeilen thead :nth-child(3) { width: 64px; }
   .tw-va-zeilen thead :nth-child(5) { width: 64px; }
   .tw-va-zeilen thead :nth-child(6) { width: 68px; }
-  .tw-va-zeilen thead :nth-child(7) { width: 80px; }
+  .tw-va-zeilen thead :nth-child(7) { width: 92px; }
+  /* „100.000,00“ ganz zu lesen. */
+  .tw-va-zeilen td:nth-child(7) > .tw-input-cell { padding-left: var(--space-1); padding-right: var(--space-1); }
   .tw-va-zeilen thead :nth-child(8) { width: 68px; }
   /* „1.000“ ganz zu lesen, ohne der Bezeichnung Platz zu nehmen. */
   .tw-va-zeilen td:nth-child(8) > .tw-auswahl-zelle > .tw-auswahl-feld { padding-left: var(--space-1); padding-right: var(--space-4); }

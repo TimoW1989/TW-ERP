@@ -247,5 +247,22 @@ public sealed partial class AngebotDatenbankTests
         a = await Post(vertrieb, Pfad(a) + "/preise", new { version = I(a, "version") });
         Assert.Equal((81.38m, 813.80m, null), (D(Zeile(a), "preis"), Netto(a)!.Value, T(Zeile(a), "hinweis")));
         Assert.DoesNotContain(Liste(a, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>());
+
+        // Welle 12: Am selben Tag wird der vorhandene Preis auf 7,50 je kg geändert: 11,625 × 7,50 = 87,1875 → 87,19; × 10 = 871,90.
+        liste = await Post(admin, "/api/preise/listen", new
+        {
+            bezeichnung = "Blatt CHF neu",
+            kunde,
+            waehrung = "CHF",
+            gueltigAb = Heute(),
+            zeilen = new[] { new { werkstoff = "PE1000", sorte = "REIN", form = "Platte", dickeVon = 10, dickeBis = 60, basis = "KG", staffel = new[] { new { abMenge = 0m, preis = 7.50m } } } },
+        }, HttpStatusCode.Created);
+        await Post(admin, $"/api/preise/listen/{T(liste, "id")}/freigeben", new { version = I(liste, "version") });
+        a = await Get(vertrieb, Pfad(a));
+        Assert.Equal(81.38m, D(Zeile(a), "preis"));
+        Assert.Contains(Liste(a, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>() && T(h, "text")!.Contains("seit dem Holen geändert: Für 10 Stk gilt 87,19 statt 81,38", StringComparison.Ordinal));
+        a = await Post(vertrieb, Pfad(a) + "/preise", new { version = I(a, "version") });
+        Assert.Equal((87.19m, 871.90m), (D(Zeile(a), "preis"), Netto(a)!.Value));
+        Assert.DoesNotContain(Liste(a, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>());
     }
 }

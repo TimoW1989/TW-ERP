@@ -82,6 +82,11 @@ public static class Updateendpunkte
                     detail: "Updates gelten für die ganze Installation; einspielen kann sie nur ein Systemverwalter.",
                     statusCode: StatusCodes.Status403Forbidden,
                     extensions: new Dictionary<string, object?> { ["berechtigung"] = "systemverwalter" }));
+        // Ansehen dürfen Demobenutzer die Seite, ändern nichts daran: auch nicht Prüfung, Vorlauf oder ein geplantes Update.
+        v.AddEndpointFilter(async (kontext, weiter) =>
+            !HttpMethods.IsGet(kontext.HttpContext.Request.Method) && await kontext.HttpContext.RequestServices.GetRequiredService<Anmeldedienst>().IstDemobenutzerAsync()
+                ? Results.Problem(title: "Keine Berechtigung", detail: Demosperre, statusCode: StatusCodes.Status403Forbidden)
+                : await weiter(kontext));
         v.MapGet("", SeiteAsync).Berechtigung(Kernberechtigungen.UpdateAusfuehren);
         v.MapPost("", StartenAsync).Berechtigung(Kernberechtigungen.UpdateAusfuehren);
         v.MapPost("/abbrechen", async (Updatesteuerung s, IAktuellerBenutzer ich, CancellationToken ct) =>
@@ -148,10 +153,6 @@ public static class Updateendpunkte
 
     private static async Task<IResult> StartenAsync(UpdateEingabe? e, Updatesteuerung s, Anmeldedienst anmeldung, IAktuellerBenutzer ich, CancellationToken ct)
     {
-        if (await anmeldung.IstDemobenutzerAsync())
-        {
-            return Results.Problem(title: "Keine Berechtigung", detail: Demosperre, statusCode: StatusCodes.Status403Forbidden);
-        }
         var zustand = s.Zustand;
         if (!s.Antwortet(zustand))
         {

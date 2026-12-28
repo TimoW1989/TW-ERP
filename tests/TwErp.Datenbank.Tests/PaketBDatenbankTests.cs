@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Data.Kern;
+using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Testhilfen;
 
@@ -279,6 +280,62 @@ public sealed class PaketBDatenbankTests(DatenbankFixture db) : IClassFixture<Da
             Assert.Equal(HttpStatusCode.OK, wechsel.StatusCode);
         }
         return client;
+    }
+
+    /// <summary>Welle 12: Der Demo-Systemverwalter hat ein bekanntes Passwort. Er sieht die Seiten, ändert aber nichts über den Demomandanten hinaus.</summary>
+    [DatenbankFact]
+    public async Task Demo_Systemverwalter_sieht_nur_an_und_erreicht_keinen_anderen_Mandanten()
+    {
+        using var sv = await SystemverwalterAsync();
+        var nummer = $"D{Guid.NewGuid():N}"[..8];
+        using (var anlegen = await sv.PostAsJsonAsync(U("/api/system/mandantenverwaltung"), new { nummer, name = "Echter Betrieb" }))
+        {
+            Assert.Equal(HttpStatusCode.Created, anlegen.StatusCode);
+        }
+        var d = Demobenutzer.Alle.Single(x => x.Systemverwalter);
+        using var demo = db.Anonym();
+        using (var anmeldung = await demo.PostAsJsonAsync(U("/api/system/anmeldung"), new { anmeldename = d.Anmeldename, passwort = d.Passwort }))
+        {
+            Assert.Equal(HttpStatusCode.OK, anmeldung.StatusCode);
+        }
+        Assert.True((await Json(await demo.GetAsync(U("/api/system/ich"))))["benutzer"]!["systemverwalter"]!.GetValue<bool>());
+        var liste = (await Json(await demo.GetAsync(U("/api/system/mandantenverwaltung")))).AsArray().Select(m => m!["nummer"]!.GetValue<string>()).ToList();
+        Assert.Equal((string[])["900"], liste);
+        using var neu = await demo.PostAsJsonAsync(U("/api/system/mandantenverwaltung"), new { nummer = "D1", name = "x" });
+        Assert.Equal(HttpStatusCode.Forbidden, neu.StatusCode);
+        Assert.Contains("bekannte Passwörter", await neu.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+        using var umbenennen = await demo.PutAsJsonAsync(U($"/api/system/mandantenverwaltung/{nummer}"), new { name = "x" });
+        Assert.Equal(HttpStatusCode.Forbidden, umbenennen.StatusCode);
+
+        // Benutzer: weder fremde sehen noch jemanden zum Systemverwalter oder in einen anderen Mandanten bringen.
+        var benutzer = (await Json(await demo.GetAsync(U("/api/system/benutzer")))).AsArray().ToList();
+        Assert.Contains(benutzer, b => b!["anmeldename"]!.GetValue<string>() == "demo.vertrieb");
+        Assert.DoesNotContain(benutzer, b => b!["anmeldename"]!.GetValue<string>()!.StartsWith("sv", StringComparison.Ordinal));
+        Assert.Equal(["900"], (await Json(await demo.GetAsync(U("/api/system/mandanten")))).AsArray().Select(m => m!["nummer"]!.GetValue<string>()));
+        async Task<HttpStatusCode> Anlegen(string mandant, bool systemverwalter)
+        {
+            using var antwort = await demo.PostAsJsonAsync(U("/api/system/benutzer"), new
+            {
+                anmeldename = $"x{Guid.NewGuid():N}"[..16],
+                name = "Versuch",
+                startpasswort = Startpasswort,
+                aktiv = true,
+                systemverwalter,
+                mandanten = new[] { new { nummer = mandant, rollen = Array.Empty<Guid>() } },
+            });
+            return antwort.StatusCode;
+        }
+        Assert.Equal(HttpStatusCode.Forbidden, await Anlegen("900", true));
+        Assert.Equal(HttpStatusCode.Forbidden, await Anlegen(nummer, false));
+
+        // Er zählt nicht als Systemverwalter der Installation: Ohne eigenen bleibt die Ersteinrichtung offen.
+        using var bereich = db.Factory.Services.CreateScope();
+        var kontext = bereich.ServiceProvider.GetRequiredService<BenutzerDbContext>();
+        Assert.True(await kontext.Benutzer.AnyAsync(b => b.Demo && b.Systemverwalter));
+        await using var transaktion = await kontext.Database.BeginTransactionAsync();
+        await kontext.Benutzer.Where(b => b.Systemverwalter && !b.Demo).ExecuteUpdateAsync(s => s.SetProperty(b => b.Aktiv, false));
+        Assert.True(await BenutzerStart.EinrichtungNoetigAsync(kontext));
+        await transaktion.RollbackAsync();
     }
 
     [DatenbankFact]

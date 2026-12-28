@@ -49,6 +49,20 @@ describe('Kundenname', () => {
     await waitFor(() => expect(onWert).toHaveBeenLastCalledWith('Demokunde 10002', '100002'))
   })
 
+  it('meldet den Grund, solange die Nummer eines gesperrten Partners im Feld steht, auch gleich nach dem Verlassen', async () => {
+    const zeilen = [{ ...partner('100011', 'Demo Gesperrt'), sperren: ['Stammsatzsperre'], sperrgrund: 'Zahlungsverzug' }]
+    vi.stubGlobal('fetch', vi.fn(() => Promise.resolve(new Response(JSON.stringify({ zeilen, treffer: 1, gesamt: 1, seite: 1, groesse: 20 })))))
+    const onSperre = vi.fn()
+    const Seite = () => { const [wert, setWert] = useState(''); return <label>Kunde <Kundenname id="k" maxLength={80} value={wert} onChange={(e) => setWert(e.target.value)} onSperre={onSperre} /></label> }
+    render(mitRechten(['partner.stamm.sehen'], <Seite />))
+    const feld = screen.getByRole('combobox')
+    fireEvent.change(feld, { target: { value: '100011' } })
+    fireEvent.blur(feld)
+    await waitFor(() => expect(onSperre).toHaveBeenLastCalledWith('100011 Demo Gesperrt ist gesperrt: Zahlungsverzug.'))
+    fireEvent.change(feld, { target: { value: 'Neu GmbH' } })
+    expect(onSperre).toHaveBeenLastCalledWith(null)
+  })
+
   it('schlägt Kurznamen vor; jeder Name steht einmal, auch wenn Stamm und Seite ihn kennen', async () => {
     const onWert = zeige(['partner.stamm.sehen'], BEKANNT)
     const feld = screen.getByRole<HTMLInputElement>('combobox')

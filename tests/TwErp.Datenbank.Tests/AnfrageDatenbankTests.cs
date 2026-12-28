@@ -108,6 +108,25 @@ public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<D
     private static async Task<List<string>> Aufgaben(HttpClient c, JsonNode mappe) =>
         [.. (await Get(c, $"/api/vorgang/aufgaben?sicht=Gruppe&nummern={I(mappe, "nummer")}"))["zeilen"]!.AsArray().Select(a => T(a, "typ")!)];
 
+    /// <summary>Welle 12: Die stehen gelassene Nummer eines gesperrten Kunden wird kein freier Text; der Grund steht am Feld.</summary>
+    [DatenbankFact]
+    public async Task Nummer_eines_gesperrten_Kunden_wird_kein_freier_Text()
+    {
+        using var admin = db.Client();
+        using var vertrieb = await Vertrieb();
+        var kunde = await Post(admin, "/api/partner", new { name = $"Beispiel Sperre {Guid.NewGuid():N}", trotzdem = true }, HttpStatusCode.Created);
+        var nummer = T(kunde, "nummer")!;
+        await Post(admin, $"/api/partner/{T(kunde, "id")}/sperren", new { art = "Stammsatzsperre", sperrgrund = "Sonstiges", sperrtext = "Insolvenz vertraulich" });
+        var fehler = (await Post(vertrieb, N, new { kopf = new { kunde = nummer } }, HttpStatusCode.BadRequest)).ToJsonString();
+        Assert.Contains($"Kunde {nummer} Beispiel Sperre", fehler, StringComparison.Ordinal);
+        Assert.Contains("gesperrt", fehler, StringComparison.Ordinal);
+        Assert.DoesNotContain("vertraulich", fehler, StringComparison.Ordinal);
+        Assert.Contains("durch 100001", (await Post(vertrieb, N, new { kopf = new { kunde = "100008" } }, HttpStatusCode.BadRequest)).ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal(0, await db.ZaehleAsync($"select count(*) from {{p}}kalkulation.anfrage where kunde in ('{nummer}', '100008')"));
+        // Eine Zahl, die kein Partner ist, bleibt ein Name.
+        await Post(vertrieb, N, new { kopf = new { kunde = "4711" } }, HttpStatusCode.Created);
+    }
+
     [DatenbankFact]
     public async Task Liste_uebernehmen_legt_Vorartikel_an_und_beim_zweiten_Mal_nichts()
     {

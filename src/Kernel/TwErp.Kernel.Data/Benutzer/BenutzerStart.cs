@@ -11,19 +11,26 @@ using TwErp.Kernel.Tenancy;
 
 namespace TwErp.Kernel.Data.Benutzer;
 
-/// <summary>Demobenutzer des Mandanten 900 (je mitgelieferte Rolle einer). Passwörter gelten nur für die Demo.</summary>
+/// <summary>
+/// Demobenutzer des Mandanten 900: je mitgelieferte Rolle einer und ein Systemverwalter. Ihre Passwörter sind bekannt. Deshalb zählt das Kennzeichen
+/// Systemverwalter bei ihnen nur zum Ansehen: keine anderen Mandanten und deren Benutzer, keine Updates, und die Ersteinrichtung bleibt offen.
+/// </summary>
 public static class Demobenutzer
 {
-    public sealed record Eintrag(string Anmeldename, string Name, string Rolle, string Passwort)
+    public sealed record Eintrag(string Anmeldename, string Name, string Rolle, string Passwort, bool Systemverwalter = false)
     {
         /// <summary>Erfunden, für den Ansprechpartner auf Demobelegen.</summary>
         public string EMail => Anmeldename[(Anmeldename.IndexOf('.', StringComparison.Ordinal) + 1)..] + "@demofirma.example";
     }
 
+    /// <summary>Meldung, wenn ein Demobenutzer etwas für die ganze Installation ändern will.</summary>
+    public const string Sperre = "Demobenutzer haben bekannte Passwörter und ändern deshalb nichts, was die ganze Installation betrifft. Bitte mit einem eigenen Systemverwalter anmelden.";
+
     public const string Telefon = "000 000000-12";
 
     public static IReadOnlyList<Eintrag> Alle { get; } =
     [
+        new("demo.system", "Demo Systemverwalter", Systemrollen.Administrator, "Demo-System-900!", Systemverwalter: true),
         new("demo.admin", "Demo Administrator", Systemrollen.Administrator, "Demo-Admin-900!"),
         new("demo.kalkulator", "Demo Kalkulator", Systemrollen.Kalkulator, "Demo-Kalkulator-900!"),
         new("demo.av", "Demo Arbeitsvorbereitung", Systemrollen.Arbeitsvorbereitung, "Demo-AV-900-Plan!"),
@@ -159,7 +166,7 @@ public sealed partial class BenutzerStart(
     public static async Task<bool> EinrichtungNoetigAsync(BenutzerDbContext db, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(db);
-        return !await db.Benutzer.AnyAsync(b => b.Systemverwalter && b.Aktiv, ct);
+        return !await db.Benutzer.AnyAsync(b => b.Systemverwalter && !b.Demo && b.Aktiv, ct);
     }
 
     /// <summary>Der neue Systemverwalter wird Administrator in allen vorhandenen Mandanten.</summary>
@@ -256,7 +263,7 @@ internal sealed class BenutzerDemodaten(BenutzerDbContext db, UserManager<Benutz
             var eintrag = await benutzer.FindByNameAsync(d.Anmeldename);
             if (eintrag is null)
             {
-                eintrag = new BenutzerEintrag { Id = Guid.NewGuid(), UserName = d.Anmeldename, Name = d.Name, Telefon = Demobenutzer.Telefon, Email = d.EMail, Demo = true, StandardMandant = Mandant.DemoNummer };
+                eintrag = new BenutzerEintrag { Id = Guid.NewGuid(), UserName = d.Anmeldename, Name = d.Name, Telefon = Demobenutzer.Telefon, Email = d.EMail, Demo = true, Systemverwalter = d.Systemverwalter, StandardMandant = Mandant.DemoNummer };
                 var ergebnis = await benutzer.CreateAsync(eintrag, d.Passwort);
                 if (!ergebnis.Succeeded)
                 {
@@ -271,6 +278,7 @@ internal sealed class BenutzerDemodaten(BenutzerDbContext db, UserManager<Benutz
             {
                 eintrag.Aktiv = true;
                 eintrag.Demo = true;
+                eintrag.Systemverwalter = d.Systemverwalter;
                 eintrag.Name = d.Name;
                 (eintrag.Telefon, eintrag.Email) = (Demobenutzer.Telefon, d.EMail);
                 eintrag.PasswortWechselNoetig = false;

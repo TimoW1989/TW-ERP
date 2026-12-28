@@ -355,6 +355,19 @@ internal static class AnfrageEndpunkte
                 fehler["kunde"] = $"Den Partner {nummer} gibt es als Kunden nicht.";
             }
         }
+        else if (kunde is not null && !string.Equals(kunde, a.Kunde, StringComparison.Ordinal) && dienste.GetService<IKundenAuskunft>() is { } stamm
+            && await stamm.LesenAsync(kunde, ct) is { } gemeint)
+        {
+            // Die Nummer eines gesperrten oder ersetzten Kunden ist kein Name: Als freier Text wäre die Sperre umgangen und der Grund weg.
+            if (gemeint.ErsetztFuer is not null)
+            {
+                fehler["kunde"] = $"Der Kunde {kunde} ist gesperrt und durch {gemeint.Nummer} {gemeint.Kurzname} ersetzt; diesen wählen.";
+            }
+            else if (await stamm.PruefeAsync(kunde, Vorhaben.Angebot, ct) is { Zulaessigkeit: Zulaessigkeit.Gesperrt } befund)
+            {
+                fehler["kunde"] = $"Kunde {kunde} {gemeint.Kurzname}: {befund.Meldung ?? "gesperrt."} Einen anderen Kunden wählen oder den Namen eintragen.";
+            }
+        }
         if (kunde is null)
         {
             fehler.TryAdd("kunde", "Der Kunde fehlt.");

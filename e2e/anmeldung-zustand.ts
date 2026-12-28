@@ -3,6 +3,7 @@
 import path from 'node:path'
 
 export const ROLLEN = {
+  system: { anmeldename: 'demo.system', passwort: 'Demo-System-900!' },
   admin: { anmeldename: 'demo.admin', passwort: 'Demo-Admin-900!' },
   kalkulator: { anmeldename: 'demo.kalkulator', passwort: 'Demo-Kalkulator-900!' },
   av: { anmeldename: 'demo.av', passwort: 'Demo-AV-900-Plan!' },

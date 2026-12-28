@@ -55,7 +55,7 @@ public sealed class Mandantenverwaltung(IHttpContextAccessor zugriff, KernDbCont
         {
             abfrage = abfrage.Where(e => e.BenutzerId == id);
         }
-        if (!await SystemverwalterAsync(ct))
+        if (await IchAsync(ct) is not { Systemverwalter: true, Demo: false })
         {
             var mandant = aktiv.Nummer;
             var eigene = db.BenutzerMandanten.Where(x => x.MandantNummer == mandant).Select(x => x.BenutzerId);
@@ -69,19 +69,19 @@ public sealed class Mandantenverwaltung(IHttpContextAccessor zugriff, KernDbCont
 
     public async Task<IResult> ListeAsync(CancellationToken ct)
     {
-        if (!await SystemverwalterAsync(ct))
+        if (await IchAsync(ct) is not { Systemverwalter: true } ich)
         {
             return NurSystemverwalter();
         }
-        var alle = await kern.Mandanten.AsNoTracking().OrderBy(m => m.Nummer).ToListAsync(ct);
+        var alle = await kern.Mandanten.AsNoTracking().Where(m => m.IstDemo || !ich.Demo).OrderBy(m => m.Nummer).ToListAsync(ct);
         return Results.Ok(alle.Select(m => new MandantInfo(m.Nummer, m.Name, m.IstDemo, m.Gesperrt)).ToList());
     }
 
     public async Task<IResult> AnlegenAsync(MandantEingabe? e, CancellationToken ct)
     {
-        if (!await SystemverwalterAsync(ct))
+        if (await HindernisAsync(ct) is { } hindernis)
         {
-            return NurSystemverwalter();
+            return hindernis;
         }
         var nummer = e?.Nummer?.Trim() ?? "";
         var fehler = Pruefe(e);
@@ -113,9 +113,9 @@ public sealed class Mandantenverwaltung(IHttpContextAccessor zugriff, KernDbCont
 
     public async Task<IResult> AendernAsync(string nummer, MandantEingabe? e, CancellationToken ct)
     {
-        if (!await SystemverwalterAsync(ct))
+        if (await HindernisAsync(ct) is { } hindernis)
         {
-            return NurSystemverwalter();
+            return hindernis;
         }
         var eintrag = await kern.Mandanten.FirstOrDefaultAsync(m => m.Nummer == nummer, ct);
         if (eintrag is null)
@@ -154,7 +154,13 @@ public sealed class Mandantenverwaltung(IHttpContextAccessor zugriff, KernDbCont
             ? await db.Benutzer.Include(b => b.Mandanten).Include(b => b.Rollen).FirstOrDefaultAsync(b => b.Id == id && b.Aktiv, ct)
             : null;
 
-    private async Task<bool> SystemverwalterAsync(CancellationToken ct) => (await IchAsync(ct))?.Systemverwalter == true;
+    /// <summary>Warum der Angemeldete keine Mandanten ändert; null = er darf.</summary>
+    private async Task<IResult?> HindernisAsync(CancellationToken ct) => await IchAsync(ct) switch
+    {
+        { Systemverwalter: true, Demo: false } => null,
+        { Systemverwalter: true } => Results.Problem(title: "Keine Berechtigung", detail: Demobenutzer.Sperre, statusCode: StatusCodes.Status403Forbidden),
+        _ => NurSystemverwalter(),
+    };
 
     private static IResult NurSystemverwalter() => Results.Problem(
         title: "Keine Berechtigung",

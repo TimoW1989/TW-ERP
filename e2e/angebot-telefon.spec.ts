@@ -176,6 +176,21 @@ test('Preis je 1.000 ist bei 1280 px ganz zu lesen (VA22), die Abweichung versch
   } finally { await verwirf(request, nummer) }
 })
 
+test('VA22: Preise bis 999.999,99 € sind bei 1280 px im Feld ganz zu lesen', async ({ page, request }) => {
+  const res = await request.post('/api/angebot/angebote', { data: { partner: '100001', positionen: [{ art: 'Artikel', artikel: '30000002', preisgrund: 'Schätzung', mengen: [{ menge: 1, einheit: 'STK', preiseinheit: 1, preis: 987654.32 }] }] } })
+  expect(res.status(), await res.text()).toBe(201)
+  const { nummer } = (await res.json()) as { nummer: string }
+  try {
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await page.goto(`/#/angebote/${nummer}`)
+    const preis = page.getByLabel('Preis, Position 10')
+    await expect(preis).toHaveValue('987.654,32')
+    expect(await preis.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+    const wert = page.getByRole('cell').filter({ hasText: /^987\.654,32$/ })
+    expect(await wert.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  } finally { await verwirf(request, nummer) }
+})
+
 test('VK33: ohne Kunden fragt der Knopf nur nach dem Namen; VA22 ordnet den Stammsatz zu und holt dessen Preise', async ({ page, request }) => {
   let nummer = ''
   try {

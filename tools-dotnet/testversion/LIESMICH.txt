@@ -38,12 +38,16 @@ TW-ERP fragt nach Anmeldename und Passwort. Zum Ausprobieren gibt es im
 Demomandanten 900 je Rolle einen Demobenutzer:
 
   Anmeldename       Rolle                 Passwort
+  demo.system       Systemverwalter       Demo-System-900!
   demo.admin        Administrator         Demo-Admin-900!
   demo.kalkulator   Kalkulator            Demo-Kalkulator-900!
   demo.av           Arbeitsvorbereitung   Demo-AV-900-Plan!
   demo.vertrieb     Vertrieb              Demo-Vertrieb-900!
   demo.werker       Werker                Demo-Werker-900!
   demo.lesen        Nur lesen             Demo-Lesen-900-ok!
+
+demo.system sieht zusätzlich Mandanten (SCC4) und Updates (SPAM), ändert dort
+aber nichts: Sein Passwort ist bekannt.
 
 Jede Rolle sieht nur, was sie darf; fehlt eine Berechtigung, meldet TW-ERP
 "Keine Berechtigung". Mit demo.admin unter Benutzer (SU01) eigene Benutzer

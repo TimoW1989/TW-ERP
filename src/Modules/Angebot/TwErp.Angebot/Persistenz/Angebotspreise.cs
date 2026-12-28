@@ -192,13 +192,18 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
         return gruende;
     }
 
-    /// <summary>Was die Preisauskunft zum Angebotsdatum heute anders sagt als der gespeicherte Stand; null = nichts oder nicht zu sehen.</summary>
-    public Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, CancellationToken ct) => AenderungAsync(a, p, z, a.Angebotsdatum, ct);
+    /// <summary>
+    /// Was die Preisauskunft zum Angebotsdatum heute anders sagt als der gespeicherte Stand; null = nichts oder nicht zu sehen. Auch am Tag des Holens:
+    /// Eine Liste oder Vereinbarung kann seit dem Morgen neu freigegeben sein.
+    /// </summary>
+    public Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, CancellationToken ct) => AenderungAsync(a, p, z, a.Angebotsdatum, true, ct);
 
-    /// <summary>Wie oben zu einem anderen Tag, etwa dem der Bestellung.</summary>
-    public async Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, DateOnly tag, CancellationToken ct)
+    /// <summary>Wie oben zu einem anderen Tag, etwa dem der Bestellung; am selben Tag gilt der angebotene Preis.</summary>
+    public Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, DateOnly tag, CancellationToken ct) => AenderungAsync(a, p, z, tag, false, ct);
+
+    private async Task<string?> AenderungAsync(AngebotEintrag a, PositionEintrag p, MengenzeileEintrag z, DateOnly tag, bool amSelbenTag, CancellationToken ct)
     {
-        if (Auskunft is not { } auskunft || Preisstand.Aus(z.Preisstand) is not { } stand || (stand.Stichtag == tag && stand.KeinPreis is null) || !await rechte.HatAsync(PreiseRechte.ListeSehen, ct))
+        if (Auskunft is not { } auskunft || Preisstand.Aus(z.Preisstand) is not { } stand || (!amSelbenTag && stand.Stichtag == tag && stand.KeinPreis is null) || !await rechte.HatAsync(PreiseRechte.ListeSehen, ct))
         {
             return null;
         }
@@ -208,6 +213,7 @@ internal sealed class Angebotspreise(IServiceProvider dienste, IBerechtigungen r
         return neu == z.Ausgangspreis ? null
             // Beim letzten Holen gab es keinen: Seither ist eine Liste freigegeben oder eine Vereinbarung angelegt worden.
             : z.Ausgangspreis is null && stand.Stichtag == tag ? $"Für {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} gibt es inzwischen einen Preis: {Angebotstext.Betrag(neu!.Value)}{(z.Preiseinheit == 1 ? "" : $" je {z.Preiseinheit}")}. „Preise neu holen“ übernimmt ihn."
+            : stand.Stichtag == tag ? $"Der Preis hat sich seit dem Holen geändert: Für {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} gilt {(neu is { } jetzt ? Angebotstext.Betrag(jetzt) : "keiner")} statt {(z.Ausgangspreis is { } vorher ? Angebotstext.Betrag(vorher) : "keiner")}{(z.Preiseinheit == 1 ? "" : $" je {z.Preiseinheit}")}. „Preise neu holen“ übernimmt den neuen Stand."
             : $"Preis vom {Angebotstext.Tag(stand.Stichtag)}; am {Angebotstext.Tag(tag)} gilt für {Angebotstext.Zahl(z.Menge)} {Einheiten.Anzeige(z.Einheit)} {(neu is { } n ? Angebotstext.Betrag(n) : "keiner")} statt {(z.Ausgangspreis is { } alt ? Angebotstext.Betrag(alt) : "keiner")}.";
     }
 

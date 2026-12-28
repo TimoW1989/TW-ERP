@@ -280,7 +280,7 @@ export function BenutzerPage({ id, onOpen }: { id: string; onOpen: (r: Route) =>
               <legend className="tw-label">Status</legend>
               <div className="tw-checks">
                 <label className="tw-check"><input type="checkbox" checked={form.aktiv} disabled={!schreiben} onChange={(e) => setze('aktiv', e.target.checked)} /> Aktiv</label>
-                {ich?.benutzer.systemverwalter ? (
+                {ich?.benutzer.systemverwalter && !ich.benutzer.demo ? (
                   <label className="tw-check"><input type="checkbox" checked={form.systemverwalter} disabled={!schreiben} onChange={(e) => setze('systemverwalter', e.target.checked)} /> Systemverwalter (alle Mandanten)</label>
                 ) : null}
               </div>
