@@ -3,7 +3,7 @@ import { authDatei } from './anmeldung-zustand'
 import { anfrageLoeschen } from './anfrage-ansichten'
 import { anfrageZumAnbieten, raeumeAngeboteWeg, VA } from './angebot-ansichten'
 import { VO } from './auftrag-ansichten'
-import { alsAdmin, bestaetige, expect, mitDatenbank, OHNE_DB, test, waehle } from './fixtures'
+import { alsAdmin, bestaetige, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, waehle } from './fixtures'
 
 // Kundenauftrag und Auftragsbestätigung als Vertrieb und Arbeitsvorbereitung, mit gezählten Eingaben und Klicks (Konzept Auftrag, Abschnitt 11). Bestätigte Aufträge bleiben als Nachweis stehen.
 test.use({ rolle: 'vertrieb' })
@@ -208,6 +208,33 @@ test('Fall 4: Der Preis der Bestellung weicht ab', async ({ page, browser, reque
   expect(x.netto).toBe(302.24)
   expect(x.abweichungen).toMatchObject([{ lautZahl: 70, unserZahl: 75.56, entscheidung: 'UnserWertBleibt' }])
   expect((await request.get(`/api/dms/dokumente/${x.bestaetigungen[0]?.beleg.dokument}/versionen/1/inhalt`)).headers()['content-type']).toContain('pdf')
+})
+
+test('Unbekanntes Teil: Artikel aus der Position anlegen, zurück im Auftrag ist er zugeordnet; das Kopffeld findet ihn', async ({ page, browser, request }) => {
+  const zeichnung = `Z-${kennung()}`
+  const a = (await (await request.post(VO, { data: { partner: '100001', bestellnummer: kennung(), positionen: [{ art: 'Frei', bezeichnung: 'Klemmbock lang', zeichnungsnummer: zeichnung, index: 'B', werkstoff: 'EN AW-6082', menge: 3, einheit: 'STK', vonHand: true, preis: 40, preiseinheit: 1, preisgrund: 'Laut Bestellung' }] } })).json()) as { nummer: string }
+  await alsAv(browser, page, async (av) => {
+    await av.goto(`/#/auftraege/${a.nummer}`)
+    await av.getByRole('link', { name: /^Neuen Artikel anlegen/ }).click()
+    await expect(av.locator('#ve-zeichnungsnummer')).toHaveValue(zeichnung)
+    await expect(av.locator('#ve-index')).toHaveValue('B')
+    await waehle(av.getByRole('combobox', { name: /^Verfahren/ }), 'fraesteil')
+    await av.keyboard.press('Control+s')
+    await av.getByRole('link', { name: `Zurück zum Auftrag ${a.nummer}` }).click()
+    await expect(av.getByRole('link', { name: /^Neuen Artikel anlegen/ })).toHaveCount(0)
+  })
+  const x = (await (await request.get(`${VO}/${a.nummer}`)).json()) as { positionen: { artikel: string | null; index: string | null }[] }
+  expect(x.positionen[0]?.artikel).toMatch(/^\d{8}$/)
+  expect(x.positionen[0]?.index).toBe('B')
+
+  await page.goto('/#/')
+  await tcodeFeld(page).fill(`VA05 ${zeichnung.replace('-', '')}`)
+  await tcodeFeld(page).press('Enter')
+  await expect(page).toHaveURL(/#\/auftraege\?suche=/)
+  await expect(page.getByRole('link', { name: a.nummer, exact: true })).toBeVisible()
+  await tcodeFeld(page).fill(zeichnung)
+  await tcodeFeld(page).press('Enter')
+  await expect(page).toHaveURL(new RegExp(`auftraege/${a.nummer}$`))
 })
 
 test.describe('Freigabe', () => {

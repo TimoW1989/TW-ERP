@@ -67,7 +67,8 @@ internal sealed record AngebotZeile(Guid Id, string Nummer, int Versionsnummer, 
     string? LetzteNotiz, DateTimeOffset? LetzteNotizAm, bool RestOffen, decimal? OffenerWert = null);
 
 /// <param name="AndereStaende">Treffer der Suche, die der Status gerade verbirgt, z. B. bestellte unter „Laufende“; 0 ohne Suche.</param>
-internal sealed record Angebotsseite(IReadOnlyList<AngebotZeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, int AndereStaende) : Listenseite<AngebotZeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
+/// <param name="Aehnlich">Das Gesuchte gibt es so nicht; die Zeilen sind ähnlich geschrieben.</param>
+internal sealed record Angebotsseite(IReadOnlyList<AngebotZeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, int AndereStaende, bool Aehnlich = false) : Listenseite<AngebotZeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
 /// <summary>Nur intern: Eine größere Menge kostet insgesamt weniger. Steht nie im Beleg.</summary>
 /// <param name="Text">„34 statt 33 Stk kosten insgesamt 12,40 € weniger.“</param>

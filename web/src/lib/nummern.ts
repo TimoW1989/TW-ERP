@@ -10,8 +10,20 @@ const MAX_LAENGE = 60
 export const sucheNummer = (nummer: string, signal?: AbortSignal): Promise<Nummerntreffer[]> =>
   nummer.length > MAX_LAENGE || nummer.startsWith('/') ? Promise.resolve([]) : anfrage<Nummerntreffer[]>('GET', listenUrl('/api/system/nummern', { nummer }), undefined, signal)
 
-const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Partner', route: { page: 'partnerliste' } }, { text: 'Artikel', route: { page: 'artikelliste' } }]
-/** Wer einen Namen ins Kopffeld tippt, sucht Partner oder Artikel: die Listen dazu, soweit der Benutzer sie öffnen darf. Ein falsches Kürzel („/nXY99“) ist kein Suchwort. */
+const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Aufträge', route: { page: 'auftraege' } }, { text: 'Angebote', route: { page: 'angebote' } }, { text: 'Partner', route: { page: 'partnerliste' } }, { text: 'Artikel', route: { page: 'artikelliste' } }]
+/**
+ * „VA05 Halteplatte“: die Liste mit der Suche. Eine Auftrags- oder Angebotsnummer (sieben Stellen, Angebot auch mit Version) öffnet den Beleg selbst; null, wenn
+ * die Eingabe etwas anderes ist.
+ */
+export function listensuche(eingabe: string): { route: Route; href: string } | null {
+  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA22|VA23)\s+(\S.*)$/i.exec(eingabe.trim())
+  if (!t?.[1] || !t[2] || /^\d{7}(\/\d+)?$/.test(t[2].trim())) return null
+  const code = t[1].toUpperCase()
+  const route: Route = { page: code.startsWith('VA0') ? 'auftraege' : 'angebote', ...(code.endsWith('3') ? { nurAnzeigen: true } : {}) }
+  return { route, href: listenUrl(hrefFor(route), { suche: t[2] }) }
+}
+
+/** Wer einen Namen ins Kopffeld tippt, sucht Aufträge, Angebote, Partner oder Artikel: die Listen dazu, soweit der Benutzer sie öffnen darf. Ein falsches Kürzel („/nXY99“) ist kein Suchwort. */
 export const suchwege = (eingabe: string, darf: (recht: string) => boolean): { text: string; href: string }[] =>
   !eingabe || eingabe.startsWith('/') ? [] : SUCHEN.flatMap(({ text, route }) => { const recht = berechtigungFuer(route); return recht === null || darf(recht) ? [{ text, href: listenUrl(hrefFor(route), { suche: eingabe }) }] : [] })
 
