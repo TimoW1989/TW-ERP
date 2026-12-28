@@ -16,7 +16,7 @@ namespace TwErp.Dms.Auslesen;
 /// <item>Das Konto des Dienstes gilt im Prozess nur noch für Verbote: Was nur dem Dienst offensteht (Konfiguration mit Verbindungsdaten), bleibt
 /// zu. Schreiben geht nirgends (Integrität „niedrig“).</item>
 /// <item>Der Leseprozess (<c>nachladen: false</c>) öffnet nach dem Anlauf gar keine Dateien und keine Sockets mehr.</item>
-/// <item>Job: Speicher, Rechenzeit, ein einziger Prozess; endet der Host, endet auch er.</item>
+/// <item>Job: Speicher (beendet wird schon bei sieben Achteln), Rechenzeit, ein einziger Prozess; endet der Host, endet auch er.</item>
 /// </list>
 /// </summary>
 [SupportedOSPlatform("windows")]
@@ -26,6 +26,8 @@ internal sealed partial class WindowsProzess : GeschuetzterProzess
     private readonly AnonymousPipeServerStream _ausgabe = new(PipeDirection.In, HandleInheritability.Inheritable, 64 * 1024);
     private readonly SafeFileHandle _job;
     private readonly SafeProcessHandle _prozess;
+    private readonly nuint _speichergrenze;
+    private readonly Timer _waechter;
 
     public WindowsProzess(string programm, IReadOnlyList<string> argumente, Prozessgrenzen grenzen, bool nachladen)
     {
@@ -45,6 +47,30 @@ internal sealed partial class WindowsProzess : GeschuetzterProzess
         }
         _eingabe.DisposeLocalCopyOfClientHandle();
         _ausgabe.DisposeLocalCopyOfClientHandle();
+        _speichergrenze = (nuint)grenzen.Megabyte * 1024 * 1024 / 8 * 7;
+        _waechter = new(_ => SpeicherPruefen(), null, Pruefabstand, Pruefabstand);
+    }
+
+    private static TimeSpan Pruefabstand => TimeSpan.FromMilliseconds(50);
+
+    /// <summary>
+    /// Beendet den Prozess kurz vor der harten Speichergrenze des Jobs. Erreicht er sie, kann Windows seinen Stapel nicht mehr vergrößern, öffnet beim
+    /// angemeldeten Benutzer ein Fenster („Eine neue Schutzseite für den Stapel …“, SetErrorMode verhindert es nicht), und der Prozess hängt bis zur Frist.
+    /// </summary>
+    private unsafe void SpeicherPruefen()
+    {
+        try
+        {
+            Jobgrenzen stand;
+            if (QueryInformationJobObject(_job, 9 /* JobObjectExtendedLimitInformation */, (nint)(&stand), (uint)sizeof(Jobgrenzen), 0) && stand.SpitzeJob >= _speichergrenze)
+            {
+                Beenden();
+            }
+        }
+        catch (ObjectDisposedException)
+        {
+            // Das Lesen ist gerade fertig geworden.
+        }
     }
 
     public override Stream Eingabe => _eingabe;
@@ -58,6 +84,7 @@ internal sealed partial class WindowsProzess : GeschuetzterProzess
 
     public override void Dispose()
     {
+        _waechter.Dispose();
         Beenden();
         _prozess.Dispose();
         _job.Dispose();
@@ -343,6 +370,10 @@ internal sealed partial class WindowsProzess : GeschuetzterProzess
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static partial bool SetInformationJobObject(SafeFileHandle job, int art, nint wert, uint laenge);
+
+    [LibraryImport("kernel32.dll")]
+    [return: MarshalAs(UnmanagedType.Bool)]
+    private static partial bool QueryInformationJobObject(SafeFileHandle job, int art, nint wert, uint laenge, nint rueckgabe);
 
     [LibraryImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

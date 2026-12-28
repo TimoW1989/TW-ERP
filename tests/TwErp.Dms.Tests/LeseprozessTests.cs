@@ -344,11 +344,16 @@ public sealed class LeseprozessTests : IDisposable
     [LeseprozessFact]
     public async Task Verschachtelte_Formulare_halten_nichts_auf()
     {
+        await HaeltStand(Verschachtelt(), sekunden: 5);
+    }
+
+    private static byte[] Verschachtelt()
+    {
         // Jede Ebene ruft die nächste zwanzigmal auf: 20 hoch 9 Aufrufe.
         var ebenen = Enumerable.Range(0, 9).Select(i => Testblatt.Strom(
             $"/Type /XObject /Subtype /Form /BBox [0 0 842 595] /Resources << /XObject << /X {7 + i} 0 R >> /Font << /F 5 0 R >> >>",
             Encoding.ASCII.GetBytes(i == 8 ? "0 0 m 800 500 l S" : string.Concat(Enumerable.Repeat("/X Do ", 20))))).ToArray();
-        await HaeltStand(Testblatt.Pdf(Encoding.ASCII.GetBytes("/X Do"), ressourcen: "/XObject << /X 6 0 R >>", objekte: ebenen), sekunden: 5);
+        return Testblatt.Pdf(Encoding.ASCII.GetBytes("/X Do"), ressourcen: "/XObject << /X 6 0 R >>", objekte: ebenen);
     }
 
     [LeseprozessFact]
@@ -360,6 +365,18 @@ public sealed class LeseprozessTests : IDisposable
         // Dieselbe Seite tausendmal; gelesen werden höchstens die erlaubten.
         var lesung = await _prozess.LesenAsync(MitSeiten(Testblatt.Zeichnung().Pdf(), 1000), "pdf", Erkennungsart.Auto);
         Assert.True(lesung.Dokument is null || lesung.Dokument.Seiten.Count <= 5);
+    }
+
+    /// <summary>Früher lief der Speicher ganz voll: Windows öffnete ein Fehlerfenster, und der Prozess hing bis zur Frist.</summary>
+    [LeseprozessFact]
+    public async Task Voller_Speicher_beendet_den_Prozess_vor_der_Frist()
+    {
+        if (!OperatingSystem.IsWindows())
+        {
+            return; // Linux begrenzt den Adressraum und kennt kein Fenster.
+        }
+        using var prozess = Neu(sekunden: 60, megabyte: 512);
+        Assert.Equal(Leseabbruch.Fehlgeschlagen, (await prozess.LesenAsync(Verschachtelt(), "pdf", Erkennungsart.Auto)).Abbruch);
     }
 
     /// <summary>Dieselbe Datei, ihre einzige Seite mehrfach.</summary>
