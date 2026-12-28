@@ -243,6 +243,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).
 - **plantafel** – Belegung der Arbeitsplätze nach Bereichen; übernimmt dann den Kapazitätsabgleich `CM01` aus `ressourcen`.
 - **Chargen, Zeugnisse, Regeneratprüfung** – Ausbau des Moduls Material ([Konzept](konzepte/kern-datenmodell.md), Paket B).
+- **Mess- und Prüfmittel** – heute eine Art des Betriebsmittels in `ressourcen` (nur Frist und Sperre). Ausbau zu Kalibrierung mit Messwerten, Zeugnis, Ausgabe, Versand an das Labor und Rückwirkungsprüfung; **Vorschlag: eigenes Modul `pruefmittel`**, noch nicht entschieden ([Konzept](konzepte/pruefmittel.md)).
 - **werker-terminal** – Rückmeldung, Zeichnungen und Prüfpläne an der Maschine, Anmeldung per PIN/Ausweis.
 - **einkauf, lager/versand, qualität, faktura, personal** – spätere Phasen laut Backlog.
 
@@ -353,6 +354,7 @@ sie stehen nicht in der Spalte „Nutzt“.
 | Anfrage mit Positionen (Kalkulationsvorrat) | `kalkulation` (die Mappe ist die einzige Anfrage; das Angebot dazu in `angebot`, Vorartikel in `material`) |
 | Verkaufspreise und Preislisten | `preise` (Einkaufskonditionen in `einkauf`, Sätze in `ressourcen`, Zuschläge in `kalkulation`) |
 | Arbeitsplatz/Maschine, Kalender, Betriebsmittel (Werkzeug, Form, Vorrichtung, Prüfmittel) | `ressourcen` (Wartung in `instandhaltung`, Anbindung in `maschinendaten`) |
+| **Mess- und Prüfmittel** mit Kalibrierplan, Kalibriervorgang, Zeugnis, Ausgabe, Rückwirkungsprüfung | heute `ressourcen` (Art des Betriebsmittels, nur Frist und Sperre); **Vorschlag, nicht entschieden:** eigenes Modul `pruefmittel` in Schicht 2 ([Konzept](konzepte/pruefmittel.md)) |
 | Stückliste, Stammarbeitsplan, Rezeptur | `technik` |
 | Fertigungsauftrag und Rückmeldung | `fertigung` (Belegung und Termin in `plantafel`) |
 | Bestand, Reservierung | `lager` |
@@ -374,6 +376,22 @@ sie stehen nicht in der Spalte „Nutzt“.
 | Betriebskalender | Kern-Schnittstelle `IBetriebskalender`, implementiert von `ressourcen` |
 | Objektbezug und Belegfluss | Werttyp `Objektbezug(modul, objektart, schluessel)`; Auflöser je Modul; Vorgänger und Nachfolger eines Belegs als gemeinsame Sicht |
 | Druck, Listen, Import | je ein gemeinsamer Dienst bzw. eine gemeinsame Komponente |
+
+#### Mess- und Prüfmittel
+
+Prüfmittel sind eine eigene, sichtbare Sache und kein Anhängsel der Betriebsmittel: Wer misst, muss wissen, ob das
+Messmittel kalibriert ist, und nach einem Befund muss feststehen, welche Aufträge damit geprüft wurden.
+**Gebaut** ist heute nur die Art „Prüfmittel“ am Betriebsmittel in `ressourcen` mit Frist, Aufgabe 30 Tage vorher
+und der Regel „überfällig = nicht einsetzbar“. Das [Konzept](konzepte/pruefmittel.md) schlägt vor (**Vorschlag,
+vom Inhaber noch nicht entschieden; Modulkatalog und Schichten oben bleiben bis dahin unverändert**):
+
+| Punkt | Vorschlag |
+|---|---|
+| Modul | `pruefmittel` in Schicht 2 neben `ressourcen`; besitzt Prüfmittel, Typ, Kalibrierplan, Kalibriervorgang mit Messpunkten, Ausgabe, Meldung, Sendung an das Labor, Rückwirkungsprüfung |
+| Verträge | A `IPruefmittelAuskunft` (einsetzbar am Stichtag), K `IPruefmittelsperre`, E `IPruefmittelverwendung` (implementiert von `fertigung` und `qualitaet`, Muster wie `IIndexverwendung`) |
+| Ereignisse | `pruefmittel.pruefmittel.gesperrt`, `.freigegeben`, `pruefmittel.kalibrierung.abgeschlossen`, `pruefmittel.rueckwirkung.entschieden` |
+| Geänderte Grenzen | Art „Prüfmittel“ verlässt das Betriebsmittel in `ressourcen`; „Kalibrierung“ verlässt `instandhaltung` (Prüffristen prüfpflichtiger Arbeitsmittel bleiben dort); `qualitaet` nutzt `pruefmittel` für die Prüfmittel am Messwert |
+| T-Codes | `PM01`–`PM03`, `PM05`, `PM11`, `PM13`, `PM21`, `PM31`, `PM41`, `OPM1` |
 
 #### Maschinen
 
