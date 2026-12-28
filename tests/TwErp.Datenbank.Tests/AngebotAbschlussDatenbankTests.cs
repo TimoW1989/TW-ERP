@@ -228,7 +228,7 @@ public sealed partial class AngebotDatenbankTests
         var (a, _, _) = await Fertig("SF");
         using var demo = await Angemeldet("demo.admin", "Demo-Admin-900!");
         using var admin = db.Client();
-        await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = false where anmeldename = 'demo.system'");
+        await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = false where anmeldename in ('demo.system', 'demo.vertriebsleitung')");
         try
         {
             a = await Anfordern(demo, await Preis(demo, a, 60m));
@@ -251,7 +251,7 @@ public sealed partial class AngebotDatenbankTests
         }
         finally
         {
-            await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = true where anmeldename = 'demo.system'");
+            await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = true where anmeldename in ('demo.system', 'demo.vertriebsleitung')");
         }
     }
 

@@ -75,7 +75,7 @@ test('VK11 bis VK33: Kundenblatt anlegen, freigeben, neue Version nachziehen, be
     expect([pdf.status(), pdf.headers()['content-type'], pdf.headers()['content-disposition']]).toEqual([200, 'application/pdf', expect.stringContaining('DEMOBELEG_Preisliste')])
 
     // Freigeben sichert offene Eingaben mit.
-    await page.getByLabel('Preis, Zeile 1').fill('6,40')
+    await page.getByLabel('Preis, Zeile 1').fill('6,48')
     await expect(page.getByRole('link', { name: 'PDF', exact: true })).toHaveCount(0)
     await page.getByRole('button', { name: 'Freigeben' }).click()
     await bestaetige(page, `Preisliste ${nummer}/1 freigeben?`, 'Freigeben')
@@ -95,7 +95,7 @@ test('VK11 bis VK33: Kundenblatt anlegen, freigeben, neue Version nachziehen, be
     await page.goto('/#/preisauskunft')
     await waehleKunde(page, k.nummer)
     await frage(page, '30000001', '10')
-    await expect(preis(page)).toHaveText(/^6,40\s€$/)
+    await expect(preis(page)).toHaveText(/^6,48\s€$/)
     await expect(page.getByRole('link', { name: `Kundenblatt ${nummer}/1, Zeile 1` })).toBeVisible()
     await page.getByLabel('Stichtag').fill(inTagen(30))
     await expect(preis(page)).toHaveText(/^6,60\s€$/)
@@ -105,7 +105,7 @@ test('VK11 bis VK33: Kundenblatt anlegen, freigeben, neue Version nachziehen, be
   }
 })
 
-test('Matrix und Regeln: Blatt mit der Tastatur füllen, einfügen, Staffel mit F2; Zuschlag des Kunden wirkt in der Auskunft', async ({ page, request }) => {
+test('Matrix und Regeln: Blatt mit der Tastatur füllen, einfügen, Staffel mit F2; Zuschlag des Kunden wirkt in der Auskunft', async ({ page, playwright, baseURL, request }) => {
   const k = await kunde(request)
   let regel: string | null = null
   try {
@@ -141,9 +141,13 @@ test('Matrix und Regeln: Blatt mit der Tastatur füllen, einfügen, Staffel mit 
     await expect(page.getByText(/^Preisliste 5\d{5} angelegt\.$/)).toBeVisible()
     await page.getByRole('button', { name: 'Matrix' }).click()
     await expect(page.getByText('2 Stufen, mind. 90,00')).toBeVisible()
-    await page.getByRole('button', { name: 'Freigeben' }).click()
-    await bestaetige(page, /freigeben\?$/, 'Freigeben')
-    await expect(page.getByText(/freigegeben\.$/)).toBeVisible()
+    // 6,00 € liegt 11,8 % unter dem Standardpreis: Wer das Blatt angelegt hat, gibt es nicht frei.
+    await expect(page.getByRole('button', { name: 'Freigeben' })).toBeDisabled()
+    await expect(page.getByText(/11,8\s% unter dem Standardpreis/)).toBeVisible()
+    const leitung = await playwright.request.newContext({ baseURL, storageState: authDatei('vertriebsleitung'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
+    const blatt = (await (await leitung.get(`${L}/nummer/${nummerAus(page)}`)).json()) as { id: string; version: number }
+    expect((await leitung.post(`${L}/${blatt.id}/freigeben`, { data: { version: blatt.version } })).status()).toBe(200)
+    await leitung.dispose()
 
     // Zuschlag nur für diesen Kunden, damit andere Tests ihn nicht sehen.
     await page.goto('/#/preisregeln')
@@ -176,7 +180,7 @@ test('Matrix und Regeln: Blatt mit der Tastatur füllen, einfügen, Staffel mit 
 test('VK12: Freigeben eines schon abgelaufenen Zeitraums weist darauf hin', async ({ page, request }) => {
   const k = await kunde(request)
   try {
-    const res = await request.post(L, { data: { bezeichnung: 'E2E', kunde: k.nummer, gueltigAb: inTagen(-60), gueltigBis: inTagen(-1), zeilen: [{ artikel: '40000001', basis: 'STK', staffel: [{ abMenge: 0, preis: 5 }] }] } })
+    const res = await request.post(L, { data: { bezeichnung: 'E2E', kunde: k.nummer, gueltigAb: inTagen(-60), gueltigBis: inTagen(-1), zeilen: [{ artikel: '40000001', basis: 'STK', staffel: [{ abMenge: 0, preis: 15.5 }] }] } })
     const { nummer } = (await res.json()) as { nummer: string }
     await page.goto(`/#/preislisten/${nummer}`)
     await page.getByRole('button', { name: 'Freigeben' }).click()
@@ -191,7 +195,7 @@ test('VK15: zwei Listen um 4 % anheben, Vorschau, zurücknehmen, noch einmal, fr
   const k = await kunde(request)
   try {
     const nummern: string[] = []
-    for (const preis of [6.8, 6.2]) {
+    for (const preis of [6.8, 6.5]) {
       const res = await request.post(L, { data: { bezeichnung: `Runde ${preis}`, kunde: k.nummer, gueltigAb: inTagen(-10), zeilen: [{ werkstoff: 'PE1000', sorte: 'REIN', form: 'Platte', dickeVon: 20, dickeBis: 30, basis: 'KG', staffel: [{ abMenge: 0, preis }] }] } })
       const l = (await res.json()) as { id: string; nummer: string; version: number }
       expect((await request.post(`${L}/${l.id}/freigeben`, { data: { version: l.version } })).status()).toBe(200)
@@ -228,8 +232,8 @@ test('VK15: zwei Listen um 4 % anheben, Vorschau, zurücknehmen, noch einmal, fr
     await bestaetige(page, '2 Entwürfe freigeben?', 'Freigeben')
     await expect(page.getByText('2 Listen freigegeben.')).toBeVisible()
     const preisAm = async (tag: string) => ((await (await request.post('/api/preise/auskunft', { data: { artikel: '30000001', kunde: k.nummer, menge: 1, einheit: 'KG', stichtag: tag } })).json()) as { preis: { betrag: number } }).preis.betrag
-    // Bei gleichem Beginn gewinnt die jüngere Liste: 6,20 × 1,04 = 6,448 → 6,45.
-    expect([await preisAm(inTagen(4)), await preisAm(inTagen(5))]).toEqual([6.2, 6.45])
+    // Bei gleichem Beginn gewinnt die jüngere Liste: 6,50 × 1,04 = 6,76.
+    expect([await preisAm(inTagen(4)), await preisAm(inTagen(5))]).toEqual([6.5, 6.76])
   } finally {
     await raeumeWeg(request, k.nummer)
   }
@@ -355,7 +359,7 @@ test.describe('als Vertrieb', () => {
       await expect(leitung.getByText(`${nummer} zurückgegeben.`)).toBeVisible()
 
       await page.reload()
-      await expect(page.getByText('Bitte 6,40 mit Jahresmenge')).toBeVisible()
+      await expect(page.getByText('Bitte 6,40 mit Jahresmenge').first()).toBeVisible()
       await page.getByRole('button', { name: 'Ändern …' }).click()
       await page.getByRole('dialog').getByLabel('Preis Stufe 1').fill('6,40')
       await page.getByRole('dialog').getByRole('button', { name: 'Sichern' }).click()
