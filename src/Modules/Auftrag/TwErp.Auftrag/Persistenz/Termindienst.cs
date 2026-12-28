@@ -37,7 +37,7 @@ internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste
     public async Task<bool> ArbeitstagAsync(DateOnly tag, CancellationToken ct) => Kalender is { } k ? await k.IstArbeitstagAsync(tag, ct) : Terminregel.MontagBisFreitag(tag, 0) == tag;
 
     /// <summary>Lieferzeit in Arbeitstagen: eigene oder Vorgabe, dazu die Tage einer Fremdleistung; null = keine bekannt.</summary>
-    private async Task<int?> LieferzeitAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct) =>
+    public async Task<int?> LieferzeitAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct) =>
         (p.LieferzeitAt ?? (await EinstellungAsync(ct)).Lieferzeit(p.Art)) + (a.Klaerung(p, Klaerungsart.Fremdleistung)?.Tage ?? 0);
 
     /// <summary>Frühester Versandtag, wenn der Auftrag an diesem Tag bestätigt wird; null, solange Lieferzeit oder beigestelltes Material fehlt.</summary>

@@ -11,6 +11,7 @@ import { Card } from '../Card'
 import { Field } from '../Field'
 import { MessageStrip } from '../MessageStrip'
 import { StatusBadge } from '../StatusBadge'
+import { Aenderungsliste } from './Aenderungsvergleich'
 
 const WEGE = (Object.keys(VERSANDWEG) as Versandweg[]).map((w) => ({ wert: w, text: VERSANDWEG[w] }))
 
@@ -60,7 +61,7 @@ export function Offenkarte({ a, onSpringe }: { a: Auftrag; onSpringe: (o: Offene
 }
 
 /** Ausgegebene Auftragsbestätigungen. Solange die neueste nicht gemeldet ist, steht der Versand gleich hier: Weg und Empfänger sind vorbelegt. */
-export function Bestaetigungskarte({ a, melden, onFertig }: { a: Auftrag; melden: boolean; onFertig: (x: Auftrag) => void }) {
+export function Bestaetigungskarte({ a, melden, betont, onFertig }: { a: Auftrag; melden: boolean; betont: boolean; onFertig: (x: Auftrag) => void }) {
   const neueste = a.bestaetigungen[0]
   const [weg, setWeg] = useState<Versandweg>('EMail')
   const [eigener, setEigener] = useState<string | null>(null)
@@ -83,6 +84,7 @@ export function Bestaetigungskarte({ a, melden, onFertig }: { a: Auftrag; melden
             <span>{b.beleg ? <a className="tw-link" href={inhaltUrl(b.beleg.dokument, b.beleg.version, true)} target="_blank" rel="noreferrer">{`Version ${b.nummer} vom ${formatDate(b.datum)}`}</a> : `Version ${b.nummer} vom ${formatDate(b.datum)}`}</span>
             <StatusBadge tone={b.versendetAm ? 'positive' : 'warning'}>{b.versendetAm ? 'versendet' : 'nicht versendet'}</StatusBadge>
             <span className="tw-caption" data-tag>{`Ausgegeben ${formatTag(b.ausgegebenAm)} von ${b.ausgegebenVon}${b.versendetAm && b.versandweg ? `, versendet ${formatTag(b.versendetAm)} (${VERSANDWEG[b.versandweg]}${b.versandempfaenger ? ` an ${b.versandempfaenger}` : ''})` : ''}`}</span>
+            {b.aenderungen.length > 0 ? <details className="tw-vo-aenderungen"><summary>{`Geändert gegenüber Version ${b.nummer - 1}`}</summary><Aenderungsliste titel={`Änderungen in Version ${b.nummer}`} zeilen={b.aenderungen} waehrung={a.waehrung} einheit={(k) => a.positionen.find((p) => p.einheit === k)?.einheitText ?? k} /></details> : null}
           </li>
         ))}
       </ul>
@@ -92,7 +94,7 @@ export function Bestaetigungskarte({ a, melden, onFertig }: { a: Auftrag; melden
           {fehler ? <MessageStrip tone="negative" title="Nicht gemeldet.">{fehler}</MessageStrip> : null}
           <Field id="vo-weg" label="Weg"><Auswahlliste id="vo-weg" value={weg} eintraege={WEGE} onChange={(e) => setWeg(e.target.value as Versandweg)} /></Field>
           <Field id="vo-empfaenger" label="Empfänger"><input id="vo-empfaenger" className="tw-input" maxLength={200} autoComplete="off" value={empfaenger} onChange={(e) => setEigener(e.target.value)} /></Field>
-          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>Versendet</button>
+          <button type="submit" className={`tw-btn${betont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft}>Versendet</button>
         </form>
       ) : null}
     </Card>

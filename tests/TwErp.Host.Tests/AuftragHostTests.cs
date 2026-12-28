@@ -38,9 +38,21 @@ public sealed class AuftragHostTests(OhneDatenbankFactory factory) : IClassFixtu
     [InlineData("POST", $"{Eins}/freigabe/zurueck", "x - - - x - -")]
     [InlineData("POST", $"{Eins}/freigabe/vorlegen", "x - - x x - -")]
     [InlineData("POST", $"{Eins}/versendet", "x - - x x - -")]
+    [InlineData("PUT", $"{Eins}/aenderung", "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/aenderung/rechnen", "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/aenderung/verwerfen", "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/aenderung/stand", "x - x - - - -")]
+    [InlineData("POST", $"{Eins}/aenderung/freigeben", "x - - - x - -")]
+    [InlineData("POST", $"{Eins}/aenderung/bestaetigen", "x - - x x - -")] // mit Storno nur Administrator und Vertriebsleitung, siehe AuftragDatenbankTests
+    [InlineData("GET", $"{Eins}/aenderung/vorschau", "x x - x x - -")]
+    [InlineData("POST", $"{Eins}/halt", "x - - x x - -")]
+    [InlineData("POST", $"{Eins}/lieferung", "x - x - - - -")]
+    [InlineData("POST", $"{Eins}/lieferung/00000000-0000-0000-0000-000000000001/zurueck", "x - x - - - -", """{ "grund": "x" }""")]
+    [InlineData("GET", "/api/auftrag/pruefliste", "x x x x x - x")]
+    [InlineData("POST", "/api/auftrag/pruefliste", "x x x x x - x", """{ "anlass": "Vorgabe", "entscheidung": "Weiter" }""")] // je Anlass ein anderes Recht, siehe AuftragDatenbankTests
     [InlineData("GET", "/api/auftrag/einstellung", "x x x x x - x")]
     [InlineData("PUT", "/api/auftrag/einstellung", "x - - - - - -")]
-    public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet)
+    public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet, string inhalt = "{}")
     {
         var spalten = erwartet.Split(' ');
         foreach (var (rolle, i) in Systemrollen.Alle.Select((r, i) => (r, i)))
@@ -49,7 +61,7 @@ public sealed class AuftragHostTests(OhneDatenbankFactory factory) : IClassFixtu
             using var anfrage = new HttpRequestMessage(new HttpMethod(methode), new Uri(pfad, UriKind.Relative));
             if (methode is "POST" or "PUT")
             {
-                anfrage.Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json");
+                anfrage.Content = new StringContent(inhalt, System.Text.Encoding.UTF8, "application/json");
             }
             using var antwort = await client.SendAsync(anfrage);
             Assert.True(antwort.StatusCode == (spalten[i] == "x" ? HttpStatusCode.ServiceUnavailable : HttpStatusCode.Forbidden), $"{rolle} {methode} {pfad}: {antwort.StatusCode}");

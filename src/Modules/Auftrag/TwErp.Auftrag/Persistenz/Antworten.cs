@@ -70,6 +70,19 @@ internal static class Antworten
         }
     }
 
+    /// <summary>Wie eben; zwei, die denselben Satz zugleich anlegen, bekommen denselben Konflikt wie zwei, die ihn zugleich ändern.</summary>
+    public static async Task<IResult?> SichernOderKonfliktAsync(DbContext db, string was, CancellationToken ct)
+    {
+        try
+        {
+            return await SichernAsync(db, was, ct);
+        }
+        catch (DbUpdateException ex) when (DoppelterSchluessel(ex) is not null)
+        {
+            return Konflikt(was, null);
+        }
+    }
+
     /// <summary>Setzt die gelesene Version als Kriterium für UPDATE … WHERE version = @alt und zählt hoch.</summary>
     public static void NaechsteVersion<T>(DbContext db, T eintrag, int gelesen)
         where T : class, IVersioniert

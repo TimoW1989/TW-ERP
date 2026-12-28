@@ -132,6 +132,28 @@ test('Fall 1 und 2: aus dem Angebot und dasselbe Teil noch einmal ohne Angebot',
     await zwei.klick(/^Versendet$/)
     await expect(page.getByText(`Auftragsbestätigung ${wieder} als versendet gemeldet.`)).toBeVisible()
     expect(zwei.z).toEqual({ felder: 5, klicks: 3 })
+
+    // Der Kunde ruft an und will die Ware früher: Der alte Termin gilt, bis die Arbeitsvorbereitung zusagt und der Vertrieb bestätigt.
+    await page.reload()
+    const drei = zaehler(page)
+    await drei.klick('Ändern')
+    await drei.fuelle('Wunschtermin, Position 10', new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10))
+    await drei.klick(/^Änderung vorlegen/)
+    await expect(page.getByText('Änderung gesichert.')).toBeVisible()
+    await alsAv(browser, page, async (av) => {
+      await av.goto(`/#/auftraege/${wieder}`)
+      const beiAv = zaehler(av)
+      await beiAv.klick('Stand und Termine melden')
+      await expect(av.getByText('Stand und Termine gemeldet.')).toBeVisible()
+      expect(beiAv.z).toEqual({ felder: 0, klicks: 1 })
+    })
+    await page.reload()
+    await expect(page.getByText('Änderung offen')).toBeVisible()
+    await drei.klick(/^Änderung bestätigen/)
+    await expect(page.getByText('Änderung bestätigt.')).toBeVisible()
+    await drei.klick(/^Versendet$/)
+    await expect(page.getByText(`Auftragsbestätigung ${wieder} als versendet gemeldet.`)).toBeVisible()
+    expect(drei.z).toEqual({ felder: 1, klicks: 4 })
     const a = (await (await request.get(`${VO}/${wieder}`)).json()) as { bestaetigungen: { beleg: { dokument: string } }[] }
     expect((await request.get(`/api/dms/dokumente/${a.bestaetigungen[0]?.beleg.dokument}/versionen/1/inhalt`)).headers()['content-type']).toContain('pdf')
   } finally {
@@ -251,7 +273,7 @@ test.describe('Freigabe', () => {
       await page.getByRole('button', { name: 'Zurückgeben', exact: true }).click()
       await expect(page.getByText(`Auftrag ${a.nummer} zurückgegeben.`)).toBeVisible()
       await vertrieb.goto(`/#/auftraege/${a.nummer}`)
-      await expect(vertrieb.getByText('Bitte höchstens 5 % Nachlass')).toBeVisible()
+      await expect(vertrieb.getByText('Bitte höchstens 5 % Nachlass').first()).toBeVisible()
       await vertrieb.getByRole('button', { name: 'Erneut vorlegen', exact: true }).click()
       await expect(vertrieb.getByText(`Auftrag ${a.nummer} erneut vorgelegt.`)).toBeVisible()
       await page.reload()

@@ -26,7 +26,7 @@ for (const theme of ['light', 'dark'] as const) {
     })
   }
 }
-for (const a of AUFTRAGSANSICHTEN.filter((x) => ['liste', 'neu', 'termine', 'fehler', 'abgleich', 'zuordnen'].includes(x.name))) {
+for (const a of AUFTRAGSANSICHTEN.filter((x) => ['liste', 'neu', 'termine', 'fehler', 'abgleich', 'zuordnen', 'aendern', 'teilgeliefert'].includes(x.name))) {
   test(`Aufträge ${a.name} 1280`, async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -41,5 +41,11 @@ test.describe('als Arbeitsvorbereitung', () => {
     await AUFTRAGSANSICHTEN.find((a) => a.name === 'termine')?.open(page, 'light')
     await expect(page.getByText('Preis EUR')).toHaveCount(0)
     await bild(page, 'auftrag-termine-av-light')
+  })
+  test('Aufträge Antrag ohne Preise', async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await AUFTRAGSANSICHTEN.find((a) => a.name === 'antrag')?.open(page, 'light')
+    await expect(page.getByRole('button', { name: 'Stand und Termine melden' })).toBeVisible()
+    await bild(page, 'auftrag-antrag-av-light')
   })
 })

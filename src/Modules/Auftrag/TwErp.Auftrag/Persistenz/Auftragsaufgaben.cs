@@ -19,7 +19,14 @@ internal static class Auftragsaufgaben
     public const int TextMax = 500;
 
     /// <summary>Frühester Wunschtermin, der noch nicht zugesagt ist, sonst der früheste überhaupt.</summary>
-    public static DateOnly? Bedarf(AuftragEintrag a) => a.Einteilungen.Where(t => t.BestaetigterTermin is null).Min(t => t.Wunschtermin) ?? a.Einteilungen.Min(t => t.Wunschtermin);
+    /// <remarks>Bei einer offenen Änderung zählt zuerst, was sie wünscht.</remarks>
+    public static DateOnly? Bedarf(AuftragEintrag a) => (a.Antrag is { } x ? Bedarf(Antragswerte.Aus(x.Werte).Positionen.Where(w => w.Storno is null).SelectMany(w => w.Einteilungen)) : null) ?? Bedarf(a.Einteilungen);
+
+    private static DateOnly? Bedarf(IEnumerable<EinteilungEintrag> alle)
+    {
+        var offen = alle.Where(t => !t.Erledigt).ToList();
+        return offen.Where(t => t.BestaetigterTermin is null).Min(t => t.Wunschtermin) ?? offen.Min(t => t.Wunschtermin);
+    }
 
     public static string Kurz(string text) => text.Length <= TextMax ? text : text[..(TextMax - 2)] + " …";
 }
@@ -46,7 +53,10 @@ internal sealed class Klaerungsaufgabe(Auftragsdienst dienst, Klaerungsdienst kl
     {
         var auftraege = await dienst.ErfassteAsync(schluessel, ct);
         var lagen = await klaerung.LagenAsync(auftraege, ct);
-        return [.. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}"),
+        var geaendert = (await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag!.WartetAuf == Wartestelle.Arbeitsvorbereitung)
+            .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}:{a.Antrag.Warenstand[..12]}", Auftragsaufgaben.Kurz($"{a.Kunde} {(a.Antrag.Storno ? "storniert" : "ändert")} einen bestätigten Auftrag. Bitte den Stand der Fertigung nennen; die Änderung steht am Auftrag."),
+                Titel: a.Antrag.Storno ? "Storno: Stand nennen" : "Stand der Fertigung nennen", Bedarf: Auftragsaufgaben.Bedarf(a)));
+        return [.. geaendert, .. auftraege.Where(a => lagen[a.Id].AvOffen).Select(a => new Aufgabensoll(a.Nummer, "klaeren", Auftragsaufgaben.Kurz($"{a.Kunde}, {(a.Positionen.Count == 1 ? "1 Position" : $"{a.Positionen.Count} Positionen")}. {string.Join(" ", lagen[a.Id].Av.Select(o => o.Text))}"),
             Titel: lagen[a.Id].Av.All(o => o.Feld == "termin") ? "Termin zusagen" : null, Bedarf: Auftragsaufgaben.Bedarf(a)))];
     }
 }
@@ -89,6 +99,9 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
                     Titel: anlass switch { "rueckfrage" => "Rückfrage beantworten", "rueckgabe" => "Freigabe zurückgegeben", _ => null }, Bedarf: Auftragsaufgaben.Bedarf(a)));
             }
         }
+        // Was der Vertrieb gerade erst eingetragen hat, muss ihm niemand melden; erst eine Antwort bringt den Antrag zurück.
+        soll.AddRange((await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag is { WartetAuf: Wartestelle.Vertrieb } x && (x.StandVon ?? x.FreigabeVon) is not null)
+            .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}", Auftragsaufgaben.Kurz($"{a.Kunde}. Die Rückmeldung zur Änderung ist da. Sie lässt sich prüfen und bestätigen."), Person: a.BetreuerId, Titel: "Änderung bestätigen", Bedarf: Auftragsaufgaben.Bedarf(a))));
         return soll;
     }
 
@@ -124,30 +137,49 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, Klaerungsdiens
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
         var offene = (await dienst.ErfassteAsync(schluessel, ct)).Where(a => a.WartetAufFreigabe).ToList();
+        var antraege = (await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag!.WartetAuf == Wartestelle.Freigabe).ToList();
         if (offene.Count > 0)
         {
             // Solange die Arbeitsvorbereitung oder der Vertrieb dran ist, steht das auch am Auftrag; wer freigibt, bekommt ihn fertig.
             var lagen = await klaerung.LagenAsync(offene, ct);
             offene = [.. offene.Where(a => lagen[a.Id].Wartet(a.WartetAufFreigabe) == Wartestelle.Freigabe)];
         }
-        if (offene.Count == 0)
+        if (offene.Count + antraege.Count == 0)
         {
             return [];
         }
-        IReadOnlyList<Personeninfo> freigeber = [];
+        IReadOnlyList<Personeninfo> freigeber = [], stornierer = [];
         if (dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis)
         {
-            var rollen = (await verzeichnis.RollenAsync(ct)).Where(r => r.Schluessel.Contains(AuftragBerechtigungen.Freigeben)).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
-            freigeber = [.. (await verzeichnis.PersonenAsync(ct)).Where(p => p.Rollen.Any(rollen.Contains))];
+            var rollen = await verzeichnis.RollenAsync(ct);
+            var personen = await verzeichnis.PersonenAsync(ct);
+            List<Personeninfo> Mit(string recht)
+            {
+                var namen = rollen.Where(r => r.Schluessel.Contains(recht)).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+                return [.. personen.Where(p => p.Rollen.Any(namen.Contains))];
+            }
+            (freigeber, stornierer) = (Mit(AuftragBerechtigungen.Freigeben), Mit(AuftragBerechtigungen.Stornieren));
         }
+        // Bei der Rolle nur, wenn alle, die dürfen, Administratoren sind; sonst sähe sie die Vertriebsleitung nicht.
+        static IEnumerable<Aufgabensoll> Verteilt(Aufgabensoll s, IReadOnlyList<Personeninfo> alle, List<Personeninfo> frei) =>
+            frei.Count == alle.Count && frei.TrueForAll(p => p.Rollen.Contains(Systemrollen.Administrator)) ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id });
         List<Aufgabensoll> soll = [];
+        foreach (var a in antraege)
+        {
+            var x = a.Antrag!;
+            var preise = x is { Freigabepflichtig: true, FreigabeVon: null };
+            var s = new Aufgabensoll(a.Nummer, $"aenderung:{x.Nummer}:{x.Warenstand[..12]}:{(preise ? "preis" : "storno")}", Auftragsaufgaben.Kurz($"{a.Kunde}. {(preise ? "Die Änderung eines bestätigten Auftrags braucht eine zweite Person." : "Ein Storno wartet auf die Bestätigung.")} Einzelheiten stehen am Auftrag."),
+                Titel: preise ? "Änderung freigeben" : "Storno bestätigen", Bedarf: Auftragsaufgaben.Bedarf(a));
+            var alle = preise ? freigeber : stornierer;
+            var frei = alle.Where(p => !preise || (!x.Bearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase) && !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase))).ToList();
+            soll.AddRange(Verteilt(s, alle, frei));
+        }
         foreach (var a in offene)
         {
             // Ein geänderter Preis ist ein neuer Fall, auch wenn jemand die Aufgabe zum alten von Hand erledigt hat.
             var s = new Aufgabensoll(a.Nummer, $"freigabe:{a.Freigabepruefsumme[..12]}", Auftragsaufgaben.Kurz($"Der Auftrag für {a.Kunde} braucht eine zweite Person. Die Gründe stehen am Auftrag."), Bedarf: Auftragsaufgaben.Bedarf(a));
             var frei = freigeber.Where(p => !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase)).ToList();
-            // Bei der Rolle nur, wenn alle, die dürfen, Administratoren sind; sonst sähe sie die Vertriebsleitung nicht.
-            soll.AddRange(frei.Count == freigeber.Count && frei.TrueForAll(p => p.Rollen.Contains(Systemrollen.Administrator)) ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
+            soll.AddRange(Verteilt(s, freigeber, frei));
         }
         return soll;
     }
@@ -173,13 +205,21 @@ internal sealed class Freigabeuebernahme(AuftragDbContext db, IServiceProvider d
 /// <summary>Ein Artikel ist freigegeben: Die Aufgaben der wartenden Aufträge rechnen sich neu, die Position ist damit frei. Gespeichert ist der Punkt nie, deshalb wirkt eine zweite Zustellung nicht.</summary>
 internal sealed class ArtikelFreigegebenBehandler(AuftragDbContext db, IServiceProvider dienste) : Ereignisbehandler<ArtikelFreigegeben, AuftragDbContext>(db)
 {
-    protected override Task VerarbeitenAsync(ArtikelFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct) => Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+    protected override async Task VerarbeitenAsync(ArtikelFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct)
+    {
+        await Pruefliste.EntsperrtAsync(Db, ereignis.Artikel, ct);
+        await Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+    }
 }
 
 /// <summary>Ein Zeichnungsindex ist freigegeben; wie beim Artikel.</summary>
 internal sealed class IndexFreigegebenBehandler(AuftragDbContext db, IServiceProvider dienste) : Ereignisbehandler<ArtikelindexFreigegeben, AuftragDbContext>(db)
 {
-    protected override Task VerarbeitenAsync(ArtikelindexFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct) => Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+    protected override async Task VerarbeitenAsync(ArtikelindexFreigegeben ereignis, Ereigniskontext kontext, CancellationToken ct)
+    {
+        await Pruefliste.EntsperrtAsync(Db, ereignis.Artikel, ct);
+        await Wartende.MeldenAsync(Db, dienste, ereignis.Artikel, kontext.Mandant, ct);
+    }
 }
 
 /// <summary>Der offene Index kam nach: Unbestätigte Aufträge nennen ihn jetzt auch.</summary>

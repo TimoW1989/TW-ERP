@@ -1,11 +1,14 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
+import { Pruefzeilen } from '../components/auftrag/Pruefliste'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { AUFTRAGSSTATUS, auftraegeUrl, sagtNurZu, terminspanne, WARTESTELLE, type Auftragsstatus, type AuftragZeile, type Wartestelle } from '../lib/auftrag'
+import { AUFTRAGSSTATUS, auftraegeUrl, sagtNurZu, terminspanne, WARTESTELLE, type Auftragsstatus, type AuftragZeile, type Pruefzeile, type Wartestelle } from '../lib/auftrag'
+import { getPruefliste } from '../lib/auftragAenderung'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
+import { feldwert } from '../lib/format'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { geldText } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
@@ -22,10 +25,30 @@ function Einzeltermine({ a }: { a: AuftragZeile }) {
       <button type="button" className="tw-link tw-vo-wer" aria-expanded={auf} aria-label={name} onClick={(e) => { e.stopPropagation(); setAuf((x) => !x) }}>Termine je Position</button>
       {auf ? (
         <ul className="tw-list-plain tw-vo-termine" aria-label={name}>
-          {a.einzeltermine.map((t) => <li key={t.position}>{`${t.position} ${t.bezeichnung}: `}{t.termin ? formatDate(t.termin) : `noch kein Termin${t.wunschtermin ? `, Wunsch ${formatDate(t.wunschtermin)}` : ''}`}</li>)}
+          {a.einzeltermine.map((t, i) => <li key={`${t.position}/${i}`}>{`${t.position} ${t.bezeichnung}${t.menge == null ? '' : `, ${feldwert(t.menge)}`}: `}{t.termin ? formatDate(t.termin) : `noch kein Termin${t.wunschtermin ? `, Wunsch ${formatDate(t.wunschtermin)}` : ''}`}</li>)}
         </ul>
       ) : null}
     </>
+  )
+}
+
+/** Bestätigte Positionen, die eine Sperre oder geänderte Vorgabe trifft: ein Hinweis über der Liste, aufgeklappt mit der Entscheidung. */
+function Pruefhinweis() {
+  const [zeilen, setZeilen] = useState<Pruefzeile[]>([])
+  const [auf, setAuf] = useState(false)
+  const [stand, setStand] = useState(0)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getPruefliste(ctrl.signal).then(setZeilen, () => undefined)
+    return () => ctrl.abort()
+  }, [stand])
+  if (zeilen.length === 0) return null
+  return (
+    <MessageStrip tone="warning" title={zeilen.length === 1 ? 'Eine bestätigte Position ist zu prüfen.' : `${zeilen.length} bestätigte Positionen sind zu prüfen.`}
+      actions={<button type="button" className="tw-btn" aria-expanded={auf} onClick={() => setAuf((x) => !x)}>{auf ? 'Zuklappen' : 'Ansehen'}</button>}>
+      Seit der Bestätigung hat sich eine Sperre oder Kundenvorgabe geändert.
+      {auf ? <Pruefzeilen zeilen={zeilen} mitAuftrag onEntschieden={() => setStand((s) => s + 1)} /> : null}
+    </MessageStrip>
   )
 }
 
@@ -52,6 +75,7 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
       </header>
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Aufträge nicht geladen.">{fehler}</MessageStrip> : null}
+        {nurAnzeigen ? null : <Pruefhinweis />}
         <div className="tw-filterbar" role="search">
           <Suchfeld id="vo-suche" placeholder="Auftrag, Bestellung, Kunde oder Teil" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={liste?.aehnlich ? [] : zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(oeffne(a))} />
           <div className="tw-field">
@@ -102,7 +126,7 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
                     <td data-tag>{formatDate(a.eingang)}</td>
                     <td data-tag>{terminspanne(a.wunschtermin, a.wunschterminBis, a.wunschtermine)}</td>
                     <td data-tag>{a.termin ? `${terminspanne(a.termin, a.terminBis, a.termine)}${a.termin < heute && (a.status === 'Erfasst' || a.status === 'Bestaetigt') ? ((a.terminBis ?? a.termin) < heute ? ' (vorbei)' : ' (der erste vorbei)') : ''}` : '–'}{a.offen > 0 && a.termin ? <span className="tw-caption tw-vo-wer">{`${a.offen} offen`}</span> : null}{(a.einzeltermine?.length ?? 0) > 0 ? <Einzeltermine a={a} /> : null}</td>
-                    <td className="tw-nowrap"><StatusBadge tone={AUFTRAGSSTATUS[a.status].tone}>{AUFTRAGSSTATUS[a.status].text}</StatusBadge></td>
+                    <td className="tw-nowrap"><StatusBadge tone={AUFTRAGSSTATUS[a.status].tone}>{AUFTRAGSSTATUS[a.status].text}</StatusBadge>{a.halt ? <> <StatusBadge tone="negative">Halt</StatusBadge></> : null}{a.aenderung ? <> <StatusBadge tone="warning">Änderung offen</StatusBadge></> : null}</td>
                     <td>{a.wartetAuf ? WARTESTELLE[a.wartetAuf] : '–'}</td>
                     {preise ? <td className="tw-end tw-nowrap">{a.netto == null ? '–' : geldText(a.netto, a.waehrung)}</td> : null}
                     <td className="tw-cell-wrap">{a.betreuer ?? '–'}</td>

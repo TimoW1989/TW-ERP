@@ -3,6 +3,7 @@ import type { AenderungFeld, Schemazeilenvorgabe } from './api'
 import { STATUS_TEXT as AUFGABENSTATUS } from './aufgaben'
 import { ANGEBOTSSTATUS, VERSANDWEG, ZAEHLWEISE } from './angebot'
 import { AUFTRAGSSTATUS, ENTSCHEIDUNG } from './auftrag'
+import { STORNOGRUND } from './auftragAenderung'
 import { BELEGANGABENFELDER } from './belegangaben'
 import { formatDate } from './datum'
 import { DRUCKFELDER } from './druck'
@@ -445,12 +446,16 @@ export const AUFTRAGSPROTOKOLL: Protokollnamen = {
     HinfaelligerTermin: 'Frühere Zusage, nicht mehr gültig', Hinweis: 'Hinweis der Arbeitsvorbereitung', AbgleichVon: 'Bestellung verglichen von', RueckgabeVon: 'Freigabe zurückgegeben von', Rueckgabegrund: 'Grund der Rückgabe', Artikelgrund: 'Grund für den abweichenden Artikel',
     FreigabeProzent: 'Freigabe ab Abweichung', FreigabeFreiEuro: 'Freigabe ab Preis ohne Vergleich',
     LautBestellung: 'Laut Bestellung', LautZahl: 'Laut Bestellung', Tage: 'Zusätzliche Arbeitstage',
+    Halt: 'Halt', Haltgrund: 'Grund für den Halt', Stornogrund: 'Grund für den Storno', Geliefert: 'Geliefert', Beleg: 'Lieferschein', Ruecknahmegrund: 'Grund der Rücknahme', Vermerk: 'Vermerk',
+    Ausloeser: 'Gewünscht von', Fertigungsstand: 'Stand der Fertigung', Grund: 'Grund', Storno: 'Storno', Verwerfgrund: 'Grund für das Verwerfen',
   },
   werte: {
     Quelle: { Mensch: 'von Hand' },
-    Status: { Offen: 'offen', Berechnet: 'berechnet', ...Object.fromEntries(Object.entries(AUFTRAGSSTATUS).map(([k, v]) => [k, v.text])) },
+    Ausloeser: { Kunde: 'Kunde', Wir: 'uns' },
+    Stornogrund: STORNOGRUND,
+    Status: { Offen: 'offen', Berechnet: 'berechnet', Verworfen: 'verworfen', ...Object.fromEntries(Object.entries(AUFTRAGSSTATUS).map(([k, v]) => [k, v.text])) },
     Bestellart: { Schriftlich: 'schriftlich', Telefonisch: 'am Telefon' },
-    Entscheidung: ENTSCHEIDUNG,
+    Entscheidung: { ...ENTSCHEIDUNG, Weiter: 'weiter wie bestätigt', Halt: 'anhalten' },
     Art: { Fertigteil: 'Teil nach Zeichnung', Artikel: 'Lagerartikel', Zuschnitt: 'Zuschnitt', Frei: 'freie Position', Einmalkosten: 'Einmalkosten', Text: 'Text' },
   },
 }

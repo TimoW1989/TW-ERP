@@ -287,6 +287,14 @@ internal sealed partial class Auftragsdienst
     /// </summary>
     private async Task NeuBewertenAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct)
     {
+        await NeuBepreisenAsync(a, p, ct);
+        Einteilen(a, p, a.Zu(p) is [var t, ..] ? t.Wunschtermin : null);
+        Klaerungverwerfen(a, p);
+    }
+
+    /// <summary>Gefundener Preis zu Menge und Index von jetzt; ein Preis von Hand bleibt.</summary>
+    private async Task NeuBepreisenAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct)
+    {
         var vonHand = p.Preisquelle == Auftragspreisquelle.Hand && (p.Fundpreis is null || a.Abweichungen.Any(x => x.PositionId == p.Id && x is { Merkmal: Abweichungsmerkmal.Preis, Entscheidung: Abweichungsentscheidung.Uebernommen }));
         if (p.Angebotsposition is { } nr && await AnnahmeAsync(a, nr, ct) is var (q, angenommen) && angenommen.Annahme.Menge == p.Menge && Abgleichregel.Gleich(angenommen.Annahme.Index, p.ArtikelIndex))
         {
@@ -308,8 +316,6 @@ internal sealed partial class Auftragsdienst
         }
         p.Preisquelle = vonHand && p.Preis is not null ? Auftragspreisquelle.Hand : Fundquelle(p);
         p.Rechnen();
-        Einteilen(a, p, a.Zu(p) is [var t, ..] ? t.Wunschtermin : null);
-        Klaerungverwerfen(a, p);
     }
 
     private static Auftragspreisquelle Fundquelle(PositionEintrag p) => p.Fundpreis is null ? Auftragspreisquelle.Keine
@@ -489,6 +495,31 @@ internal sealed partial class Auftragsdienst
         }
         return Preisstand.Aus(p.Preisstand)?.Artikelwerkstoff is { } erfasst && erfasst.StartsWith(artikel.Nummer + "|", StringComparison.Ordinal) && erfasst[(artikel.Nummer.Length + 1)..] is var alt && alt != artikel.Werkstoff
             ? $"Position {p.Nummer}: Der Werkstoff am Artikel {artikel.Nummer} ist seit dem Erfassen geändert, von {alt} auf {artikel.Werkstoff ?? "keinen"}. Bitte vor dem Bestätigen prüfen." : null;
+    }
+
+    /// <summary>Werkstoff an geänderten Positionen: Ein anderer Artikel kann aus einem anderen sein (PA6 statt PA66), und auch derselbe kann sich seit dem Erfassen geändert haben.</summary>
+    public async Task<IReadOnlyList<string>> WerkstoffhinweiseAsync(AuftragEintrag alt, AuftragEintrag neu, IEnumerable<PositionEintrag> geaendert, CancellationToken ct)
+    {
+        var paare = geaendert.Where(p => p is { Artikel: not null, Status: not Positionsstatus.Storniert, Art: Auftragspositionsart.Fertigteil or Auftragspositionsart.Artikel })
+            .Select(p => (Neu: p, Alt: alt.Positionen.FirstOrDefault(x => x.Id == p.Id))).ToList();
+        var stamm = await ArtikelAsync(paare.SelectMany(x => new[] { x.Neu.Artikel, x.Alt?.Artikel }), ct);
+        List<string> l = [];
+        foreach (var (p, vorher) in paare)
+        {
+            if (stamm.GetValueOrDefault(p.Artikel!) is not { } artikel)
+            {
+                continue;
+            }
+            if (vorher?.Artikel is not { } bisher || bisher == p.Artikel)
+            {
+                l.AddRange(new[] { Werkstoffhinweis(neu, p, artikel) }.OfType<string>());
+            }
+            else if (stamm.GetValueOrDefault(bisher) is { } damals && Artikelvergleich.Werkstoffbild(Angaben(damals)) is var war && Artikelvergleich.Werkstoffbild(Angaben(artikel)) is var ist && war != ist)
+            {
+                l.Add($"Position {p.Nummer}: Bestätigt ist {war ?? "kein Werkstoff"}, Artikel {artikel.Nummer} ist aus {ist ?? "unbekanntem Werkstoff"}. Bitte vor dem Bestätigen prüfen.");
+            }
+        }
+        return l;
     }
 
     public IReadOnlyList<Artikelunterschied> Unterschiede(AuftragEintrag a, PositionEintrag p, ArtikelInfo artikel) => Artikelvergleich.Unterschiede(Teil(a, p), Angaben(artikel));

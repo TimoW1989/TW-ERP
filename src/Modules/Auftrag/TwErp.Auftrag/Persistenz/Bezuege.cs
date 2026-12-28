@@ -54,7 +54,7 @@ internal sealed class Artikelverwendung(AuftragDbContext db) : IArtikelverwendun
         Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(new Dictionary<string, IReadOnlyList<string>>());
 
     public async Task<IReadOnlyList<Indexverwendung>> OffeneAsync(string artikel, CancellationToken ct = default) =>
-        [.. (await Laufende.SelectMany(a => a.Positionen.Where(p => p.Artikel == artikel && p.ArtikelIndex != null), (a, p) => new { a.Nummer, a.Status, Index = p.ArtikelIndex!, Position = p.Nummer })
+        [.. (await Laufende.SelectMany(a => a.Positionen.Where(p => p.Artikel == artikel && p.ArtikelIndex != null && p.Status != Positionsstatus.Storniert && p.Status != Positionsstatus.Geliefert), (a, p) => new { a.Nummer, a.Status, Index = p.ArtikelIndex!, Position = p.Nummer })
             .OrderBy(x => x.Nummer).ThenBy(x => x.Position).ToListAsync(ct)).Select(x => new Indexverwendung($"Auftrag {x.Nummer}, Position {x.Position}", x.Index, Auftragsregeln.Text(x.Status), $"VA03 {x.Nummer}"))];
 
     private static async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> LesenAsync(IQueryable<AuftragEintrag> auftraege, IReadOnlyCollection<string> artikelnummern, CancellationToken ct) =>
@@ -71,11 +71,11 @@ internal sealed class Einheitenverwendung(AuftragDbContext db) : IEinheitenverwe
         [.. (await db.Auftraege.AsNoTracking().Where(a => a.Positionen.Any(p => p.Einheit == kennung)).Select(a => a.Nummer).OrderBy(n => n).Take(20).ToListAsync(ct)).Select(n => $"Auftrag {n}")];
 }
 
-/// <summary>Solange es den Auftrag gibt, lässt sich die Annahme des Angebots nicht zurücknehmen.</summary>
+/// <summary>Solange es den Auftrag gibt, lässt sich die Annahme des Angebots nicht zurücknehmen. Ein stornierter zählt mit: Seine Menge gilt am Angebot als bestellt und wird nicht ein zweites Mal bestellbar.</summary>
 internal sealed class Angebotsbindung(AuftragDbContext db) : IAngebotsbindung
 {
     public async Task<string?> BelegAsync(string angebot, int bestellung, CancellationToken ct = default) =>
-        await db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot && a.Angebotsbestellung == bestellung && a.Status != Auftragsstatus.Storniert).Select(a => a.Nummer).FirstOrDefaultAsync(ct) is { } nummer ? $"Auftrag {nummer}" : null;
+        await db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot && a.Angebotsbestellung == bestellung).Select(a => a.Nummer).FirstOrDefaultAsync(ct) is { } nummer ? $"Auftrag {nummer}" : null;
 }
 
 /// <summary>Anzeigename eines Auftrags in Aufgaben und Ereignissen.</summary>

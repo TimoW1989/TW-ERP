@@ -13,7 +13,7 @@ internal sealed record Abweichungszeile(Guid? Id, int? Position, Abweichungsmerk
 /// <summary>Alle Abweichungen eines Auftrags: die erfassten und dazu die Termine, die das System aus Wunsch und Zusage selbst ermittelt.</summary>
 internal static class Abweichungsliste
 {
-    /// <param name="termine">Versandtag je Position, wie er im Beleg steht.</param>
+    /// <param name="termine">Versandtag je Einteilung, wie er im Beleg steht.</param>
     public static IReadOnlyList<Abweichungszeile> Von(AuftragEintrag a, IReadOnlyDictionary<Guid, DateOnly> termine)
     {
         List<Abweichungszeile> l = [];
@@ -27,14 +27,13 @@ internal static class Abweichungsliste
         }
         foreach (var p in a.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art)))
         {
-            if (a.Zu(p) is not [{ Wunschtermin: { } wunsch } t, ..])
+            foreach (var t in a.Zu(p))
             {
-                continue;
-            }
-            var zugesagt = termine.TryGetValue(p.Id, out var tag) ? tag : (DateOnly?)null;
-            if (zugesagt is { } z ? z != wunsch : Termindienst.NachMaterialeingang(p))
-            {
-                l.Add(new(null, p.Nummer, Abweichungsmerkmal.Termin, null, null, null, 1, null, 1, null, wunsch, zugesagt, null, null, Abweichungsentscheidung.UnserWertBleibt, null, t.ZugesagtVon, t.ZugesagtAm));
+                var zugesagt = termine.TryGetValue(t.Id, out var tag) ? tag : (DateOnly?)null;
+                if (t.Wunschtermin is { } wunsch && (zugesagt is { } z ? z != wunsch : Termindienst.NachMaterialeingang(p)))
+                {
+                    l.Add(new(null, p.Nummer, Abweichungsmerkmal.Termin, null, null, null, 1, null, 1, null, wunsch, zugesagt, null, null, Abweichungsentscheidung.UnserWertBleibt, null, t.ZugesagtVon, t.ZugesagtAm));
+                }
             }
         }
         return [.. l.OrderBy(x => x.Position ?? int.MaxValue).ThenBy(x => x.Merkmal)];

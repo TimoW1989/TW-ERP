@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
 import type { Feldfehler, ZeileFormular } from '../../lib/angebot'
-import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, spaeterAlsWunsch, staffelhinweis, terminVorbei, terminwert, unfertig, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
+import { brauchtGrund, gerechnet, liefert, neuePosition, preisabweichung, spaeterAlsWunsch, staffelhinweis, teileVon, terminVorbei, terminwert, unfertig, zusageort, type Auftrag, type Auftragsposition, type Einheit, type NeueArt, type PositionFormular, type Zusage, type Zusagen } from '../../lib/auftrag'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { formatDate, isoDate } from '../../lib/datum'
 import { formatNumber, parseNumber, preiswert } from '../../lib/format'
@@ -12,10 +12,11 @@ import { Einheitenfeld, useWerkstoffe, Zuschnittfelder } from '../angebot/Zuschn
 import { Auswahlliste } from '../Auswahlliste'
 import { Artikelzuordnung, Unterschiede, type OrdneZu } from './Artikelzuordnung'
 import { Klaerungszeilen, type Klaeren, type Klaerungsrechte } from './Klaerungszeilen'
+import { Teilfelder, Teilstand } from './Teillieferungen'
 
-const ANGABEN = ['artikel', 'artikelgrund', 'bezeichnung', 'menge', 'einheit', 'art', 'preis', 'preiseinheit', 'preisgrund', 'wunschtermin', 'index', 'bezeichnungEn', 'zeichnungsnummer', 'kundenSachnummer', 'bestellposition', 'text', 'werkstoff', 'oberflaeche', 'gewichtKg', 'lieferzeitAt', 'zeugnis', 'beistellung', 'sorte', 'farbe', 'rezyklat', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
+const ANGABEN = ['artikel', 'artikelgrund', 'bezeichnung', 'menge', 'einheit', 'art', 'preis', 'preiseinheit', 'preisgrund', 'wunschtermin', 'index', 'bezeichnungEn', 'zeichnungsnummer', 'kundenSachnummer', 'bestellposition', 'text', 'werkstoff', 'oberflaeche', 'gewichtKg', 'lieferzeitAt', 'zeugnis', 'beistellung', 'sorte', 'farbe', 'rezyklat', 'einteilungen', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
 /** Diese Felder stehen in der Zeile selbst oder gleich darunter, alle anderen in der aufgeklappten Fläche. */
-const IN_DER_ZEILE: readonly string[] = ['artikel', 'artikelgrund', 'nachfolger', 'klaerung', 'bezeichnung', 'menge', 'einheit', 'art', 'preis', 'preiseinheit', 'preisgrund', 'wunschtermin', 'termin']
+const IN_DER_ZEILE: readonly string[] = ['artikel', 'artikelgrund', 'nachfolger', 'klaerung', 'bezeichnung', 'menge', 'einheit', 'art', 'preis', 'preiseinheit', 'preisgrund', 'wunschtermin', 'einteilungen', 'termin']
 const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
 const PREISEINHEITEN = [1, 10, 100, 1000]
 const ZAHLEN = new Intl.NumberFormat('de-DE')
@@ -25,7 +26,7 @@ type Textfeld = 'index' | 'bezeichnungEn' | 'zeichnungsnummer' | 'kundenSachnumm
 export interface Feldsprung { position: number; feld: string; folge: number }
 
 /** Positionen des Auftrags. Ware und Menge aus dem Angebot stehen fest; Preise und früheste Termine kommen vom Server (`stand`). */
-export function Auftragspositionen({ positionen, stand, gesichert, gesendet, einheiten, fehler, nurLesen, preise, preisAendern, rechnet, zusagen, onZusage, sprung, onAendern, klaerung, sperre = false, onZuordnen, onAbweichung, kalkulation = false }: {
+export function Auftragspositionen({ positionen, stand, gesichert, gesendet, einheiten, fehler, nurLesen, preise, preisAendern, rechnet, zusagen, onZusage, sprung, onAendern, klaerung, sperre = false, onZuordnen, onAbweichung, kalkulation = false, titelId = 'card-vo-positionen', leertext = 'Noch keine Position.' }: {
   positionen: PositionFormular[]
   stand: Auftrag
   /** Zuletzt gesicherte Positionen, zum Vergleich nach einer geänderten Menge. */
@@ -41,7 +42,7 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
   rechnet: boolean
   zusagen: Zusagen
   /** Nur mit dem Recht, Termine zuzusagen, solange der Auftrag nicht bestätigt ist. */
-  onZusage?: (position: number, teil: Zusage) => void
+  onZusage?: (ort: string, teil: Zusage) => void
   sprung?: Feldsprung | null
   onAendern: (f: (alt: PositionFormular[]) => PositionFormular[]) => void
   /** Solange der Auftrag erfasst ist: wer welche Punkte klärt. */
@@ -52,6 +53,9 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
   onAbweichung?: (position: number) => void
   /** Recht, die Kalkulation zu öffnen. */
   kalkulation?: boolean
+  /** Überschrift, nach der die Tabelle heißt. */
+  titelId?: string
+  leertext?: string | null
 }) {
   const altesPreisfeld = useRef<number | null>(null)
   const region = useRef<HTMLDivElement>(null)
@@ -112,9 +116,9 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
 
   return (
     <div ref={region} onKeyDown={onTaste}>
-      {positionen.length === 0 ? <p className="tw-muted">Noch keine Position.</p> : (
+      {positionen.length === 0 ? leertext ? <p className="tw-muted">{leertext}</p> : null : (
         <div className="tw-tabelle-region tw-va-region">
-          <table className="tw-table tw-vo-zeilen" data-ohne-preise={preise ? undefined : true} aria-labelledby="card-vo-positionen" aria-busy={rechnet || undefined}>
+          <table className="tw-table tw-vo-zeilen" data-ohne-preise={preise ? undefined : true} aria-labelledby={titelId} aria-busy={rechnet || undefined}>
             <thead>
               <tr>
                 <th scope="col" className="tw-end tw-vo-nr">Pos.</th><th scope="col">Artikel oder Bezeichnung</th><th scope="col" className="tw-end tw-vo-menge">Menge</th><th scope="col" className="tw-vo-einheit">Einheit</th>
@@ -155,7 +159,10 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
                 ...(kalkulation && g?.kalkulation ? [{ text: `Kalkulation ${g.kalkulation}/${g.kalkulationsversion ?? 1}`, nummer: '', href: hrefFor({ page: 'kalkulation-bearbeiten', nummer: g.kalkulation, version: g.kalkulationsversion ?? undefined }) }] : []),
               ]
               const zeileFuerEinheit: ZeileFormular = { key: p.key, id: null, menge: p.menge, einheit: p.einheit, preiseinheit: '', nachlass: '', preis: p.preis }
-              const z = p.nummer === null ? undefined : zusagen[p.nummer]
+              const ort1 = p.nummer === null ? null : zusageort(p.nummer, g?.einteilung?.nummer)
+              const z = ort1 === null ? undefined : zusagen[ort1]
+              const geteilt = Boolean(p.teile && p.teile.length > 1)
+              const weitere = onZusage && g ? teileVon(g).slice(1) : []
               const grund = g && brauchtGrund(g, z)
               const spaeter = g && !grund && spaeterAlsWunsch(g, z)
               const ordnetZu = onZuordnen && g?.ohneArtikel && !(artikel && !fest) && p.id !== null && p.nummer !== null
@@ -172,6 +179,9 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
                         <span className="tw-caption tw-va-herkunft">{herkunft}{verweise.map((v, i) => <Fragment key={v.text}>{herkunft || i > 0 ? ' · ' : null}<a className="tw-link" aria-label={`${v.text}${v.nummer}, ${name}`} href={v.href}>{v.text}</a></Fragment>)}</span>
                       ) : null}
                       {abweichungen > 0 ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{abweichungen === 1 ? '1 Abweichung von der Bestellung' : `${abweichungen} Abweichungen von der Bestellung`}</span> : null}
+                      {g?.halt ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{`Halt: ${g.haltgrund ?? ''}`}</span> : null}
+                      {g?.status === 'Storniert' ? <span className="tw-caption tw-va-abweichung tw-vo-wer">{`Storniert${g.stornogrund ? `: ${g.stornogrund}` : ''}`}</span> : null}
+                      {g && nurLesen ? <Teilstand p={g} /> : null}
                     </td>
                     {p.art === 'Text' ? <td colSpan={breite - 2} className="tw-cell-wrap tw-va-textzelle">{p.text}</td> : (
                       <>
@@ -194,12 +204,12 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
                             <td className="tw-end">{!nurLesen && preisAendern && vonHand && g?.fundpreis == null
                               ? <Auswahlliste zelle eintraege={PREISEINHEITEN.map((x) => ({ wert: String(x), text: ZAHLEN.format(x) }))} value={p.preiseinheit || '1'} data-spalte="preiseinheit" aria-label={`Preis je, ${name}`} aria-invalid={falsch('preiseinheit')} onChange={(e) => setze(p.key, { preiseinheit: e.target.value })} />
                               : ZAHLEN.format(je)}</td>
-                            <td className="tw-end tw-nowrap">{g?.wert == null ? '–' : <strong>{formatNumber(g.wert)}</strong>}</td>
+                            <td className="tw-end tw-nowrap">{g?.wert == null || g.status === 'Storniert' ? '–' : <strong>{formatNumber(g.wert)}</strong>}</td>
                           </>
                         ) : null}
-                        <td data-tag>{!liefert(p.art) ? null : nurLesen ? (p.wunschtermin ? formatDate(p.wunschtermin) : '–')
+                        <td data-tag>{!liefert(p.art) ? null : geteilt ? <span className="tw-caption">je Teillieferung</span> : nurLesen ? (p.wunschtermin ? formatDate(p.wunschtermin) : '–')
                           : <input type="date" className="tw-input-cell" data-spalte="wunschtermin" aria-label={`Wunschtermin, ${name}`} aria-invalid={falsch('wunschtermin')} value={p.wunschtermin} onChange={(e) => setze(p.key, { wunschtermin: e.target.value })} />}</td>
-                        <td data-tag>{g ? <Versandtermin p={g} name={name} z={z} erfasst={stand.status === 'Erfasst'} onZusage={onZusage && p.nummer !== null ? (teil) => onZusage(p.nummer ?? 0, teil) : undefined} /> : null}</td>
+                        <td data-tag>{g ? <Versandtermin p={g} name={name} z={z} erfasst={stand.status === 'Erfasst'} onZusage={onZusage && ort1 !== null ? (teil) => onZusage(ort1 ?? '', teil) : undefined} /> : null}</td>
                       </>
                     )}
                     <td className="tw-nowrap tw-end">
@@ -225,6 +235,15 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
                   {(g?.preishinweise ?? []).map((h) => darunter(h, <p className="tw-caption tw-va-belegzeilen">{h}</p>))}
                   {g?.einteilung?.hinweis ? darunter('termin', <p className="tw-va-hinweis">{g.einteilung.hinweis}</p>) : null}
                   {g?.einteilung?.vermerk && !(onZusage && (grund || spaeter)) ? darunter('vermerk', <p className="tw-va-hinweis">{`Hinweis der Arbeitsvorbereitung: ${g.einteilung.vermerk}`}</p>) : null}
+                  {geteilt && !nurLesen ? <tr data-zeile={p.key} key="teile"><td /><td colSpan={breite}><Teilfelder teile={p.teile} menge={p.menge} wunschtermin={p.wunschtermin} einheit={einheit} name={name} falsch={falsch('einteilungen')} onAendern={(teile) => setze(p.key, { teile })} /></td></tr> : null}
+                  {weitere.length > 0 && g && p.nummer !== null ? darunter('zusagen', (
+                    <div className="tw-vo-grund">
+                      {weitere.map((t) => {
+                        const ortT = zusageort(p.nummer ?? 0, t.nummer)
+                        return <label key={t.nummer} className="tw-label tw-vo-tage">{`Versand ${formatNumber(t.menge, 6).replace(/,?0+$/, '')} ${einheit}`}<input type="date" className="tw-input-cell" aria-label={`Versandtermin ${t.nummer}. Teillieferung, ${name}`} value={terminwert({ ...g, einteilung: t }, zusagen[ortT])} onChange={(e) => onZusage?.(ortT, { termin: e.target.value })} /></label>
+                      })}
+                    </div>
+                  )) : null}
                   {ordnetZu && !p.artikel && g ? <tr data-zeile={p.key} key="zuordnung"><td /><td colSpan={breite}><Artikelzuordnung auftrag={stand.nummer} p={g} name={name} sperre={sperre} onZuordnen={onZuordnen} /></td></tr> : null}
                   {!ordnetZu && !nurLesen && g && p.artikel && g.artikelunterschiede.length > 0 ? (
                     <tr data-zeile={p.key}><td /><td colSpan={breite}>
@@ -239,9 +258,9 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
                   {onZusage && g && p.nummer !== null && (grund || spaeter || (g.beistellung && !g.materialeingang)) ? (
                     <tr data-zeile={p.key}><td /><td colSpan={breite}>
                       <div className="tw-vo-grund">
-                        {g.beistellung && !g.materialeingang ? <label className="tw-label">Material des Kunden ist da seit<input type="date" className="tw-input-cell" max={isoDate(new Date())} data-spalte="materialeingang" aria-label={`Materialeingang, ${name}`} value={z?.materialeingang ?? ''} onChange={(e) => onZusage(p.nummer ?? 0, { materialeingang: e.target.value })} /></label> : null}
-                        {grund ? <label className="tw-label">{`Früher als ${formatDate(g.einteilung?.fruehester ?? '')}: Grund`}<input className="tw-input-cell" maxLength={200} autoComplete="off" data-spalte="termingrund" aria-label={`Grund für den frühen Termin, ${name}`} value={z?.grund ?? ''} onChange={(e) => onZusage(p.nummer ?? 0, { grund: e.target.value })} /></label> : null}
-                        {spaeter ? <label className="tw-label">{`Später als gewünscht (${formatDate(g.einteilung?.wunschtermin ?? '')}): Grund oder Hinweis an den Vertrieb`}<input className="tw-input-cell" maxLength={200} autoComplete="off" data-spalte="termingrund" aria-label={`Hinweis an den Vertrieb zum Termin, ${name}`} value={z?.grund ?? g.einteilung?.vermerk ?? ''} onChange={(e) => onZusage(p.nummer ?? 0, { grund: e.target.value })} /></label> : null}
+                        {g.beistellung && !g.materialeingang ? <label className="tw-label">Material des Kunden ist da seit<input type="date" className="tw-input-cell" max={isoDate(new Date())} data-spalte="materialeingang" aria-label={`Materialeingang, ${name}`} value={z?.materialeingang ?? ''} onChange={(e) => onZusage(ort1 ?? '', { materialeingang: e.target.value })} /></label> : null}
+                        {grund ? <label className="tw-label">{`Früher als ${formatDate(g.einteilung?.fruehester ?? '')}: Grund`}<input className="tw-input-cell" maxLength={200} autoComplete="off" data-spalte="termingrund" aria-label={`Grund für den frühen Termin, ${name}`} value={z?.grund ?? ''} onChange={(e) => onZusage(ort1 ?? '', { grund: e.target.value })} /></label> : null}
+                        {spaeter ? <label className="tw-label">{`Später als gewünscht (${formatDate(g.einteilung?.wunschtermin ?? '')}): Grund oder Hinweis an den Vertrieb`}<input className="tw-input-cell" maxLength={200} autoComplete="off" data-spalte="termingrund" aria-label={`Hinweis an den Vertrieb zum Termin, ${name}`} value={z?.grund ?? g.einteilung?.vermerk ?? ''} onChange={(e) => onZusage(ort1 ?? '', { grund: e.target.value })} /></label> : null}
                       </div>
                     </td></tr>
                   ) : null}
@@ -271,6 +290,7 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
                               {p.art === 'Frei' ? angabe('gewichtKg', 'Gewicht je Stück (kg)', 12, { fest: p.fest }) : null}
                               {p.art === 'Artikel' && p.dickentoleranzMm ? angabe('dickentoleranzMm', 'Dickentoleranz (mm)', 16, { fest: p.fest }) : null}
                               {liefert(p.art) ? angabe('lieferzeitAt', 'Lieferzeit (Arbeitstage)', 3, { hinweis: g?.lieferzeitAt != null ? `${g.lieferzeitAt} (Vorschlag)` : g?.lieferzeitVorgabe != null ? `${g.lieferzeitVorgabe} (Vorgabe)` : undefined }) : null}
+                              {liefert(p.art) && !nurLesen && !geteilt ? <Teilfelder teile={p.teile} menge={p.menge} wunschtermin={p.wunschtermin} einheit={einheit} name={name} onAendern={(teile) => setze(p.key, { teile })} /> : null}
                               {liefert(p.art) ? angabe('zeugnis', 'Zeugnis', 100) : null}
                               {p.art === 'Fertigteil' || p.art === 'Artikel' || p.art === 'Frei' ? <label className="tw-check tw-va-haken"><input type="checkbox" checked={p.beistellung} disabled={fest} aria-label={`Kunde stellt Material bei, ${name}`} onChange={(e) => setze(p.key, { beistellung: e.target.checked })} />Kunde stellt Material bei (Lieferzeit ab dessen Eingang)</label> : null}
                             </>

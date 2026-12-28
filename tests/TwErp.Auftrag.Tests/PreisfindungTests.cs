@@ -73,8 +73,8 @@ public sealed class PreisfindungTests
     {
         // (15,50 − 15,00) ÷ 15,50 = 3,2258 % ≤ 5 %; (15,50 − 14,50) ÷ 15,50 = 6,4516 % > 5 %; 300 × 0,50 = 150,00 €
         Assert.Equal(3.23m, Math.Round(Freigaberegel.Abweichung(15.50m, 15.00m)!.Value, 2));
-        Assert.Empty(Freigaberegel.Gruende([new(10, 15.00m, 1, 4500m, 15.50m)], Freigabegrenzen.AbWerk, false));
-        Assert.Equal("Position 10: 6,45\u00a0% unter dem gefundenen Preis", Assert.Single(Freigaberegel.Gruende([new(10, 14.50m, 1, 4350m, 15.50m)], Freigabegrenzen.AbWerk, false)));
+        Assert.Empty(Freigabe.Gruende([new(10, 15.00m, 1, 4500m, 15.50m)], Freigabegrenzen.AbWerk, false));
+        Assert.Equal("Position 10: 6,45\u00a0% unter dem gefundenen Preis", Assert.Single(Freigabe.Gruende([new(10, 14.50m, 1, 4350m, 15.50m)], Freigabegrenzen.AbWerk, false)));
         Assert.Equal(-150.00m, Geldrundung.Positionswert(15.00m, 300m, 1) - Geldrundung.Positionswert(15.50m, 300m, 1));
     }
 
@@ -82,19 +82,19 @@ public sealed class PreisfindungTests
     [InlineData(95.00, 0)] // 5 ÷ 100 = genau 5 %
     [InlineData(94.99, 1)]
     [InlineData(120.00, 0)]
-    public void Genau_die_Grenze_ist_noch_frei(decimal preis, int gruende) => Assert.Equal(gruende, Freigaberegel.Gruende([new(10, preis, 1, preis, 100m)], Freigabegrenzen.AbWerk, false).Count);
+    public void Genau_die_Grenze_ist_noch_frei(decimal preis, int gruende) => Assert.Equal(gruende, Freigabe.Gruende([new(10, preis, 1, preis, 100m)], Freigabegrenzen.AbWerk, false).Count);
 
     [Theory]
     [InlineData(500.00, 0)]
     [InlineData(500.01, 1)]
-    public void Preis_ohne_Vergleich_ab_ueber_500_Euro(decimal wert, int gruende) => Assert.Equal(gruende, Freigaberegel.Gruende([new(10, wert, 1, wert, null)], Freigabegrenzen.AbWerk, false).Count);
+    public void Preis_ohne_Vergleich_ab_ueber_500_Euro(decimal wert, int gruende) => Assert.Equal(gruende, Freigabe.Gruende([new(10, wert, 1, wert, null)], Freigabegrenzen.AbWerk, false).Count);
 
     /// <summary>500 Euro lassen sich mit einem Betrag in Kronen nicht vergleichen. Mit Vergleichspreis in derselben Währung zählt weiter die Abweichung.</summary>
     [Fact]
     public void In_anderer_Waehrung_braucht_jeder_Preis_ohne_Vergleich_die_zweite_Person()
     {
-        Assert.Equal("Position 10: Preis von Hand in DKK ohne Vergleich", Assert.Single(Freigaberegel.Gruende([new(10, 1m, 1, 1m, null), new(20, 100m, 1, 9000m, 100m)], Freigabegrenzen.AbWerk, false, "DKK")));
-        Assert.Empty(Freigaberegel.Gruende([new(10, 1m, 1, 1m, null)], Freigabegrenzen.AbWerk, false, "EUR"));
+        Assert.Equal("Position 10: Preis von Hand in DKK ohne Vergleich", Assert.Single(Freigabe.Gruende([new(10, 1m, 1, 1m, null), new(20, 100m, 1, 9000m, 100m)], Freigabegrenzen.AbWerk, false, "DKK")));
+        Assert.Empty(Freigabe.Gruende([new(10, 1m, 1, 1m, null)], Freigabegrenzen.AbWerk, false, "EUR"));
     }
 
     [Fact]
@@ -110,8 +110,8 @@ public sealed class PreisfindungTests
     [Fact]
     public void Andere_Bedingungen_brauchen_die_zweite_Person()
     {
-        Assert.Equal("Andere Zahlungsbedingung als vereinbart", Assert.Single(Freigaberegel.Gruende([], Freigabegrenzen.AbWerk, true)));
-        Assert.Equal("Andere Lieferbedingung als vereinbart", Assert.Single(Freigaberegel.Gruende([], Freigabegrenzen.AbWerk, false, lieferungGeaendert: true)));
+        Assert.Equal("Andere Zahlungsbedingung als vereinbart", Assert.Single(Freigabe.Gruende([], Freigabegrenzen.AbWerk, true)));
+        Assert.Equal("Andere Lieferbedingung als vereinbart", Assert.Single(Freigabe.Gruende([], Freigabegrenzen.AbWerk, false, lieferungGeaendert: true)));
     }
 
     /// <summary>
@@ -122,8 +122,8 @@ public sealed class PreisfindungTests
     [InlineData(200.01, 1)]
     public void Die_Summe_im_Auftrag_zaehlt_wie_eine_Position(decimal zweiter, int gruende)
     {
-        Assert.Equal(gruende, Freigaberegel.Gruende([new(10, 300m, 1, 300m, null), new(20, zweiter, 1, zweiter, null)], Freigabegrenzen.AbWerk, false).Count);
-        Assert.Equal(gruende, Freigaberegel.Gruende([new(10, 9.60m, 1, 9600m, 10m) { Menge = 1000m }, new(20, zweiter - 100m, 1, zweiter - 100m, null)], Freigabegrenzen.AbWerk, false).Count);
+        Assert.Equal(gruende, Freigabe.Gruende([new(10, 300m, 1, 300m, null), new(20, zweiter, 1, zweiter, null)], Freigabegrenzen.AbWerk, false).Count);
+        Assert.Equal(gruende, Freigabe.Gruende([new(10, 9.60m, 1, 9600m, 10m) { Menge = 1000m }, new(20, zweiter - 100m, 1, zweiter - 100m, null)], Freigabegrenzen.AbWerk, false).Count);
     }
 
     /// <summary>15.000 Stück zu 0,96 statt 1,00: genau 4 %, aber 15.000,00 − 14.400,00 = 600,00 € weniger. Ein Aufschlag an anderer Stelle gleicht nichts aus.</summary>
@@ -131,7 +131,7 @@ public sealed class PreisfindungTests
     public void Viel_Geld_unter_der_Prozentgrenze_faellt_auf()
     {
         Preisfall[] p = [new(10, 0.96m, 1, 14400m, 1m) { Menge = 15000m }, new(20, 200m, 1, 2000m, 100m) { Menge = 10m }];
-        Assert.Equal("Nachlässe und freie Preise zusammen 600,00\u00a0€, mehr als 500\u00a0€", Assert.Single(Freigaberegel.Gruende(p, Freigabegrenzen.AbWerk, false)));
+        Assert.Equal("Nachlässe und freie Preise zusammen 600,00\u00a0€, mehr als 500\u00a0€", Assert.Single(Freigabe.Gruende(p, Freigabegrenzen.AbWerk, false)));
     }
 
     /// <summary>Angeboten 35,22 mit 4 % Nachlass = 33,81. Im Auftrag 32,50: (33,81 − 32,50) ÷ 33,81 = 3,87 %, zusammen (35,22 − 32,50) ÷ 35,22 = 7,72 %. Der angebotene Preis selbst ist kein neuer Fall, auch nicht mit 10 % Nachlass.</summary>
@@ -139,8 +139,8 @@ public sealed class PreisfindungTests
     public void Nachlass_im_Angebot_und_noch_einmal_im_Auftrag()
     {
         Assert.Equal("Position 10: mit dem Nachlass im Angebot zusammen 7,72\u00a0% unter dem ursprünglichen Preis",
-            Assert.Single(Freigaberegel.Gruende([new(10, 32.50m, 10, 325m, 33.81m) { VorNachlass = 35.22m }], Freigabegrenzen.AbWerk, false)));
-        Assert.Empty(Freigaberegel.Gruende([new(10, 31.70m, 10, 317m, 31.70m) { VorNachlass = 35.22m }], Freigabegrenzen.AbWerk, false));
+            Assert.Single(Freigabe.Gruende([new(10, 32.50m, 10, 325m, 33.81m) { VorNachlass = 35.22m }], Freigabegrenzen.AbWerk, false)));
+        Assert.Empty(Freigabe.Gruende([new(10, 31.70m, 10, 317m, 31.70m) { VorNachlass = 35.22m }], Freigabegrenzen.AbWerk, false));
     }
 
     /// <summary>Standard 6,80; selbst vereinbart 6,46 sind genau 5 % darunter und gelten, 6,45 (5,15 %) nicht. Ohne Standardpreis zählt der volle Wert.</summary>
@@ -148,7 +148,7 @@ public sealed class PreisfindungTests
     public void Selbst_angelegte_Vereinbarung_ist_kein_gefundener_Preis()
     {
         static IReadOnlyList<string> Gruende(decimal preis, decimal? standard, decimal wert = 100m) =>
-            Freigaberegel.Gruende([new(10, preis, 1, wert, preis) { Eigene = new("V-1", standard) }], Freigabegrenzen.AbWerk, false);
+            Freigabe.Gruende([new(10, preis, 1, wert, preis) { Eigene = new("V-1", standard) }], Freigabegrenzen.AbWerk, false);
         Assert.Empty(Gruende(6.46m, 6.80m));
         Assert.Equal("Position 10: 5,15\u00a0% unter dem Standardpreis (Preisvereinbarung V-1 selbst angelegt)", Assert.Single(Gruende(6.45m, 6.80m)));
         Assert.Empty(Gruende(6.45m, null));
@@ -157,10 +157,10 @@ public sealed class PreisfindungTests
 
     [Fact]
     public void Entfernte_Einmalkosten_sind_ein_Nachlass() =>
-        Assert.Equal("Einmalkosten „Formdrehmeißel“ aus dem Angebot entfernt (132,00\u00a0€)", Assert.Single(Freigaberegel.Gruende([], Freigabegrenzen.AbWerk, false, entfallen: [new(20, "Formdrehmeißel", 132m)])));
+        Assert.Equal("Einmalkosten „Formdrehmeißel“ aus dem Angebot entfernt (132,00\u00a0€)", Assert.Single(Freigabe.Gruende([], Freigabegrenzen.AbWerk, false, entfallen: [new(20, "Formdrehmeißel", 132m)])));
 
     [Fact]
-    public void Preis_null_ist_der_volle_Nachlass() => Assert.Single(Freigaberegel.Gruende([new(10, 0m, 1, 0m, 5m)], Freigabegrenzen.AbWerk, false));
+    public void Preis_null_ist_der_volle_Nachlass() => Assert.Single(Freigabe.Gruende([new(10, 0m, 1, 0m, 5m)], Freigabegrenzen.AbWerk, false));
 
     /// <summary>Aufteilen hilft nicht: Was als eine Position die Freigabe braucht, braucht sie auch in Teilen.</summary>
     [Property]
@@ -169,7 +169,7 @@ public sealed class PreisfindungTests
         var (summe, n) = (400m + cent.Get, 1 + (teile.Get % 20));
         var je = Math.Floor(summe * 100m / n) / 100m;
         Preisfall[] geteilt = [.. Enumerable.Range(1, n).Select(i => i < n ? je : summe - (je * (n - 1))).Select((w, i) => new Preisfall(10 * (i + 1), w, 1, w, null))];
-        return Freigaberegel.Gruende(geteilt, Freigabegrenzen.AbWerk, false).Count > 0 == Freigaberegel.Gruende([new(10, summe, 1, summe, null)], Freigabegrenzen.AbWerk, false).Count > 0;
+        return Freigabe.Gruende(geteilt, Freigabegrenzen.AbWerk, false).Count > 0 == Freigabe.Gruende([new(10, summe, 1, summe, null)], Freigabegrenzen.AbWerk, false).Count > 0;
     }
 
     [Fact]

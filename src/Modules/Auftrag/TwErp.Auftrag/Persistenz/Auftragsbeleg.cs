@@ -12,7 +12,66 @@ internal static class Auftragsbeleg
 {
     private const string Einsprachig = "Beleg in einer Sprache";
 
-    /// <param name="termine">Zugesagter Versandtag je Position; im Entwurf der Vorschlag.</param>
+    // Beispieltexte ab Version 2. Sie sagen, was der Beleg ist, und nichts über Rechte oder Kosten.
+    private const string GeaendertDe = "Sie erhalten den geänderten Auftrag. Es gilt der folgende Stand.";
+    private const string GeaendertEn = "Please find below the amended order as it now stands.";
+    private const string StorniertDe = "Der Auftrag ist storniert. Die folgenden Positionen liefern wir nicht.";
+    private const string StorniertEn = "The order is cancelled. We will not deliver the following items.";
+
+    /// <summary>Auftragsbestätigung ab Version 2: der geänderte Auftrag mit dem Vergleich zur vorigen Version. Abweichungen von der Bestellung nannte schon die erste.</summary>
+    /// <param name="vergleich">Ohne Preisrecht nie aufrufen; er nennt Preise.</param>
+    public static Beleg Geaendert(AuftragEintrag a, DateOnly datum, Belegzustand zustand, IReadOnlyDictionary<Guid, Positionsstand> angaben, IReadOnlyDictionary<Guid, DateOnly> termine, BestaetigungEintrag vorige, IReadOnlyList<Aenderungszeile> vergleich, IReadOnlyList<string> deutsch)
+    {
+        ArgumentNullException.ThrowIfNull(vorige);
+        var weg = vergleich.Where(z => z.Merkmal == Aenderungsmerkmal.Storno).Select(z => z.Position!.Value).ToHashSet();
+        var ganz = a.Status == Auftragsstatus.Storniert;
+        return Erzeugen(a, datum, zustand, angaben, termine, [], deutsch) with
+        {
+            Version = vorige.Nummer + 1,
+            Ersetzt = new(vorige.Nummer, vorige.Datum),
+            Aenderungen = [.. vergleich.Select(z => new Belegaenderung(z.Position?.ToString(CultureInfo.InvariantCulture), Name(z, a.Englisch), Wert(z.Alt, a.Englisch, z.Merkmal, false), Wert(z.Neu, a.Englisch, z.Merkmal, true)))],
+            Kopftext = ganz ? a.Englisch ? StorniertEn : StorniertDe : a.Englisch ? GeaendertEn : GeaendertDe,
+            Positionen = [.. a.Geordnet.Where(p => p.Status != Positionsstatus.Storniert || weg.Contains(p.Nummer)).Select(p => p.Status == Positionsstatus.Storniert ? Storniert(a, p) : Position(a, p, angaben[p.Id], termine))],
+            Summe = ganz ? [] : [.. Summe(a)],
+        };
+    }
+
+    private static Belegposition Storniert(AuftragEintrag a, PositionEintrag p) => new(p.Nummer.ToString(CultureInfo.InvariantCulture), Auftragsangaben.Titel(a, p),
+        [p.Art == Auftragspositionsart.Text ? a.Englisch ? "Cancelled" : "Storniert" : $"{(a.Englisch ? "Cancelled" : "Storniert")}: {Mengentext(a, p.Menge, p.Einheit)}"], []);
+
+    private static string Mengentext(AuftragEintrag a, decimal menge, string einheit) => $"{(a.Englisch ? menge.ToString("#,##0.######", CultureInfo.InvariantCulture) : Auftragsregeln.Zahl(menge))}\u00a0{Einheit(einheit, a.Englisch)}";
+
+    private static string Einheit(string kennung, bool englisch) => englisch && kennung == "STK" ? "pcs" : Einheiten.Anzeige(kennung);
+
+    private static string Name(Aenderungszeile z, bool englisch)
+    {
+        var (de, en) = z.Merkmal switch
+        {
+            Aenderungsmerkmal.NeuePosition => ("Neue Position", "New item"),
+            Aenderungsmerkmal.Storno => ("Storniert", "Cancelled"),
+            Aenderungsmerkmal.Artikel => ("Artikel", "Article"),
+            Aenderungsmerkmal.Index => ("Zeichnungsindex", "Drawing revision"),
+            Aenderungsmerkmal.Menge => ("Menge", "Quantity"),
+            Aenderungsmerkmal.Termin => ("Versand am", "Dispatch date"),
+            Aenderungsmerkmal.Preis => ("Preis", "Price"),
+            Aenderungsmerkmal.Zuschlag => (z.Bezeichnung ?? "Zuschlag", z.Bezeichnung ?? "Surcharge"),
+            _ => ("Summe netto", "Net total"),
+        };
+        return englisch ? en : de;
+    }
+
+    private static Abweichungswert Wert(Aenderungswert? w, bool englisch, Aenderungsmerkmal merkmal, bool neu) => w switch
+    {
+        null => new(merkmal == Aenderungsmerkmal.Storno && neu ? englisch ? "cancelled" : "storniert" : null),
+        { Betrag: { } betrag, Einheit: { } einheit } => new(Preis: new(betrag, w.Je, einheit)),
+        { Betrag: { } betrag } => new(Betrag: betrag),
+        { Menge: { } menge, Einheit: { } einheit } => new(Menge: new(menge, einheit)),
+        { Teile: { } teile } => new(string.Join("; ", teile.Select(t => $"{(englisch ? t.Menge.ToString("#,##0.######", CultureInfo.InvariantCulture) : Auftragsregeln.Zahl(t.Menge))}\u00a0{Einheit(w.Einheit ?? "", englisch)}: {(t.Tag is { } tag ? Auftragsregeln.Tag(tag, englisch) : "–")}"))),
+        { Tag: { } tag } => new(Tag: tag),
+        _ => new(w.Text),
+    };
+
+    /// <param name="termine">Zugesagter Versandtag je Einteilung; im Entwurf der Vorschlag.</param>
     /// <param name="abweichungen">Gegenüber der Bestellung; der Beleg nennt, wo unser Wert gilt.</param>
     /// <param name="deutsch">Bedingungen, die es nur deutsch gibt.</param>
     /// <param name="englisch">Übersetzung bekannter Werte in den Abweichungen.</param>
@@ -29,7 +88,7 @@ internal static class Auftragsbeleg
             Bezug = [.. Bezug(a)],
             Kopftext = a.Kopftext,
             Abweichungen = Abweichungsliste.FuerBeleg(a, abweichungen, englisch),
-            Positionen = [.. a.Geordnet.Where(p => p.Status != Positionsstatus.Storniert).Select(p => Position(a, p, angaben[p.Id], termine.TryGetValue(p.Id, out var tag) ? tag : null))],
+            Positionen = [.. a.Geordnet.Where(p => p.Status != Positionsstatus.Storniert).Select(p => Position(a, p, angaben[p.Id], termine))],
             Summe = [.. Summe(a)],
             Konditionen = new() { Zahlung = a.Zahlungsbedingung, Lieferung = a.Lieferbedingung, Nettopreise = a.Endbetrag is null },
             Fusstext = a.Fusstext,
@@ -63,8 +122,10 @@ internal static class Auftragsbeleg
     /// <summary>„ab Werk“ steht nur dabei, wenn auch die Lieferbedingung es sagt; neben „frei Haus“ klänge es nach Abholung.</summary>
     private static bool AbWerk(string? lieferbedingung) => lieferbedingung is { } l && (l.Contains("ab Werk", StringComparison.OrdinalIgnoreCase) || l.Contains("ex works", StringComparison.OrdinalIgnoreCase) || l.Contains("EXW", StringComparison.OrdinalIgnoreCase));
 
-    private static Belegposition Position(AuftragEintrag a, PositionEintrag p, Positionsstand stand, DateOnly? termin)
+    private static Belegposition Position(AuftragEintrag a, PositionEintrag p, Positionsstand stand, IReadOnlyDictionary<Guid, DateOnly> termine)
     {
+        var teile = a.Zu(p);
+        DateOnly? termin = teile.Count > 0 && termine.TryGetValue(teile[0].Id, out var erster) ? erster : null;
         string T(string deutsch, string englisch) => a.Englisch ? englisch : deutsch;
         var nummer = p.Nummer.ToString(CultureInfo.InvariantCulture);
         List<string> zeilen = [];
@@ -82,7 +143,11 @@ internal static class Auftragsbeleg
             zeilen.Add(T("Material wird von Ihnen beigestellt", "Material supplied by you"));
         }
         var liefert = Auftragsregeln.Liefert(p.Art);
-        if (liefert && termin is { } tag)
+        if (liefert && teile.Count > 1)
+        {
+            zeilen.AddRange(teile.Where(t => termine.ContainsKey(t.Id)).Select(t => $"{Mengentext(a, t.Menge, p.Einheit)} {T("Versand am", "dispatch date")} {Auftragsregeln.Tag(termine[t.Id], a.Englisch)}{(AbWerk(a.Lieferbedingung) ? T(" ab Werk", " ex works") : "")}"));
+        }
+        else if (liefert && termin is { } tag)
         {
             zeilen.Add($"{T("Versand am", "Dispatch date")} {Auftragsregeln.Tag(tag, a.Englisch)}{(AbWerk(a.Lieferbedingung) ? T(" ab Werk", " ex works") : "")}");
         }

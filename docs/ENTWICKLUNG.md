@@ -1097,6 +1097,11 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
 | POST | `/auftraege/{nummer}/klaerung` | `{ position, art, version, erledigt?, tag?, menge?, tage?, vermerk?, antwort? }`; `version` ist die des Punkts, 0 = neu (technisch `auftrag.klaerung.bearbeiten`, sonst `auftrag.auftrag.aendern`) |
 | GET, POST | `/auftraege/{nummer}/artikelvorschlaege?position=&artikel=`, `/artikel` | passende Artikel mit Unterschieden; zuordnen oder auf den Nachfolger umstellen, bei Unterschieden nur mit `grund` |
 | GET | `/auftraege/{nummer}/vorschau`, `/aenderungen` | PDF mit Aufdruck; Protokoll |
+| POST, PUT | `/auftraege/{nummer}/aenderung/rechnen`, `/aenderung` | Änderung eines bestätigten Auftrags rechnen oder als Antrag sichern: `{ version, ausloeser, grund?, positionen: [{ id, menge?, preis?, … }] }`, je Position nur Geändertes, `storno` oder `neu` (`auftrag.auftrag.aendern`; Preis `auftrag.preis.aendern`) |
+| POST | `/auftraege/{nummer}/aenderung/stand`, `/freigeben`, `/verwerfen`, `/bestaetigen`; GET `/vorschau` | Stand und Termine der Arbeitsvorbereitung (`auftrag.termin.zusagen`); zweite Person; neue Version ausgeben, mit Storno nur mit `auftrag.auftrag.stornieren` |
+| POST | `/auftraege/{nummer}/halt` | `{ version, halt, grund?, position? }` (`auftrag.auftrag.aendern`) |
+| POST | `/auftraege/{nummer}/lieferung`, `/lieferung/{id}/zurueck` | `{ datum, lieferschein, vermerk?, zeilen: [{ position, menge }] }`; Rücknahme mit `grund` (`auftrag.lieferung.melden`) |
+| GET, POST | `/pruefliste` | bestätigte Positionen mit neuer Sperre oder Vorgabe; Entscheidung je Zeile |
 | GET | `/angebote`, `/angebote/{nummer}`, `/bestellnummer?partner=&nummer=&auftrag=`, `/terminlast`, `/stamm` | angenommene Angebote ohne Auftrag; Stand eines Angebots; dieselbe Bestellnummer in anderen Aufträgen; Zusagen je Woche; Einheiten |
 | GET, PUT | `/einstellung` | Seite OVA1: übliche Lieferzeiten, wer zusagt, Endbetrag, Freigabegrenzen (nur mit Preisrecht; `auftrag.einstellung.aendern`) |
 
@@ -1108,10 +1113,15 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
   Bei den Abweichungen entfernt der Filter ganze Zeilen (Preis, Zahlungsbedingung, Sonstiges), weil schon das Merkmal etwas verrät.
 - **Grenzen in Euro** gelten nur für Beträge in Euro. In fremder Währung braucht ein Preis ohne Vergleich immer eine zweite Person, im Auftrag wie im Angebot.
 - **„Bestellung entspricht“** gilt für den Stand, den der Bearbeiter gesehen hat (`Abgleichpruefsumme`); eine Änderung an Preis, Menge, Bedingungen oder Anschrift hebt es auf.
-- **Freigabe:** Neue Regeln gehören in `Freigaberegel.Gruende`, neue Angaben zu Teil, Preis oder Bedingung in `AuftragEintrag.Freigabepruefsumme`; sonst gilt eine alte Freigabe für ein anderes Geschäft.
+- **Freigabe:** Eine Regel und eine Prüfsumme, vor der Bestätigung wie bei jeder Änderung. Neue Regeln gehören in `Freigaberegel.Gruende`, neue Angaben zu Teil, Preis oder Bedingung in `AuftragEintrag.Freigabepruefsumme`; sonst gilt eine
+  alte Freigabe für ein anderes Geschäft. Die Änderung gibt zusätzlich den bestätigten Stand mit (`Auftragsdienst.Freigabefall`): Entschiedenes fragt niemand noch einmal, gemessen wird an `position.vereinbart`. Diesen Preis setzen nur die
+  erste Bestätigung und eine neue Position.
 - **Werkstoffe** vergleicht nur `Artikelvergleich.GleicherWerkstoff`, und zwar genau. Kein `Contains`: PA6 steckt in PA66.
-- **Aufgaben** entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`. Ihr Text nennt nie einen Preis. `Aufgabensoll.Titel` nennt den Anlass („Termin zusagen“), `Bedarf` den frühesten Wunschtermin; nach ihm, sonst nach der Frist, ordnet SBWP; eine überschrittene Frist geht vor.
-- **Bestätigt heißt fest:** Änderungen kommen erst mit dem Änderungsantrag (Paket 3). Die Tabellen dafür gibt es schon, gefüllt werden sie noch nicht.
+- **Aufgaben** entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`, auch für Änderung und Storno. Ihr Text nennt nie einen Preis. `Aufgabensoll.Titel` nennt den Anlass („Termin zusagen“, „Storno bestätigen“), `Bedarf` den frühesten
+  Wunschtermin; nach ihm, sonst nach der Frist, ordnet SBWP; eine überschrittene Frist geht vor.
+- **Bestätigt heißt fest:** Der Auftrag ändert sich erst mit `/aenderung/bestaetigen`, in einer Transaktion mit der neuen Version des Belegs. Der Antrag speichert seine Werte getrennt (`aenderungsantrag.werte`);
+  `Auftragsdienst.Anwenden` legt sie über eine frisch geladene Kopie, nie über den verfolgten Auftrag.
+- **Status** folgt aus Einteilungen und Lieferungen (`Lieferstand`), nie von Hand setzen.
 
 ### Lizenzhinweise
 

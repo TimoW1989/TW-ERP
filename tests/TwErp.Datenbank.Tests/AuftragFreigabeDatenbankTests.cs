@@ -224,12 +224,6 @@ public sealed partial class AuftragDatenbankTests
         using var vertrieb = await Vertrieb();
         using var av = Av();
         var wunsch = Tag(Heute.AddDays(40));
-        async Task<Aufgabensoll?> Aufgabe(string automatik, JsonNode x)
-        {
-            await using var scope = Systemkontext.Beginnen(db.Factory.Services, "900", "Test");
-            return (await scope.ServiceProvider.GetServices<IAufgabenquelle>().Single(s => s.Automatik == automatik).SollAsync([T(x, "nummer")!])) is [var erste, ..] ? erste : null;
-        }
-
         // Freies Teil zu 600,00 €: Der Artikel fehlt, also ist die Arbeitsvorbereitung dran.
         var a = await Post(vertrieb, A, new { partner = "100001", bestellnummer = "FG-13", positionen = new[] { FreiesTeil("FG-13", 60m, wunsch) } }, HttpStatusCode.Created);
         Assert.Equal((1, "Arbeitsvorbereitung"), (Gruende(a).Count, T(a, "wartetAuf")));

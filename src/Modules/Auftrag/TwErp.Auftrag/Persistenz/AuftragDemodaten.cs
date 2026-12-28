@@ -136,6 +136,7 @@ internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise numme
         foreach (var p in a.Positionen)
         {
             p.Status = Positionsstatus.Bestaetigt;
+            (p.Vereinbart, p.VereinbartJe) = (p.Preis, p.Preiseinheit);
         }
         a.Bestaetigungen.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, Nummer = 1, Datum = tag, AusgegebenVon = Quelle, AusgegebenAm = am, Versandweg = Versandweg.EMail, Versandempfaenger = a.AnsprechpartnerEMail, VersendetVon = Quelle, VersendetAm = am });
         a.Summieren();

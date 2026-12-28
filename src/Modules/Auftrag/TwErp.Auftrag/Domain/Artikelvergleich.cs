@@ -100,6 +100,13 @@ public static partial class Artikelvergleich
     private static IEnumerable<string> Schreibweisen(string name) =>
         new[] { name, Klammer().Replace(name, " ") }.Concat(Klammer().Matches(name).Select(m => m.Groups[1].Value)).Select(Schluessel).OfType<string>();
 
+    /// <summary>Werkstoff eines Artikels in einer Zeile, mit Zustand, Sorte und Farbe; null = keiner genannt.</summary>
+    public static string? Werkstoffbild(Artikelangaben artikel)
+    {
+        ArgumentNullException.ThrowIfNull(artikel);
+        return Genannt(artikel) is { } name ? string.Join(' ', artikel.Zusaetze.Prepend(artikel.Zustand).Prepend(name).OfType<string>()) + (artikel.Regenerat ? ", Regenerat" : "") : null;
+    }
+
     private static string? Genannt(Artikelangaben artikel) => artikel.Werkstoffe is [var erster, ..] ? erster : artikel.LautZeichnung;
 
     [GeneratedRegex(@"\(([^()]*)\)")]

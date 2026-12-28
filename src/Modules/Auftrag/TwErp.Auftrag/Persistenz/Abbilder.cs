@@ -61,3 +61,15 @@ internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOn
 
     public static GespeicherteAngaben? Aus(string? json) => Auftragsjson.Lies<GespeicherteAngaben>(json);
 }
+
+/// <summary>Neue Werte eines Änderungsantrags: jede betroffene Position so, wie sie nach der Bestätigung aussieht. So wird bestätigt, was alle gesehen haben, auch wenn sich inzwischen eine Preisliste ändert.</summary>
+/// <param name="Zuschlaege">Zuschläge des geänderten Auftrags (<see cref="AuftragEintrag.Zuschlaege"/>).</param>
+internal sealed record Antragswerte(IReadOnlyList<Antragsposition> Positionen, string? Zuschlaege, IReadOnlyList<string> Hinweise)
+{
+    public string AlsJson() => Auftragsjson.Schreibe(this);
+
+    public static Antragswerte Aus(string json) => Auftragsjson.Lies<Antragswerte>(json) ?? new([], null, []);
+}
+
+/// <param name="Einteilungen">Alle der Position; was fehlt, entfällt.</param>
+internal sealed record Antragsposition(PositionEintrag Position, IReadOnlyList<EinteilungEintrag> Einteilungen, bool Neu = false, bool? PreisBleibt = null, bool Preisfrage = false, Domain.Stornogrund? Storno = null);

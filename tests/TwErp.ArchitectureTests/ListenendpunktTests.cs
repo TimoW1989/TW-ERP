@@ -89,6 +89,8 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/auftrag/auftraege/{nummer}/artikelvorschlaege"] = "höchstens acht Artikel, der passendste zuerst",
         ["/api/auftrag/auftraege/{nummer}/vorschau"] = "ein PDF",
         ["/api/auftrag/auftraege/{nummer}/aenderungen"] = Protokoll,
+        ["/api/auftrag/auftraege/{nummer}/aenderung/vorschau"] = "ein PDF",
+        ["/api/auftrag/pruefliste"] = "offene Positionen mit einem Anlass zum Prüfen, höchstens 200",
         ["/api/auftrag/einstellung"] = EinObjekt,
 
         ["/api/kalkulation/{id:guid}"] = EinObjekt,

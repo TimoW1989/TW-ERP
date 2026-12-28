@@ -52,7 +52,7 @@ Voraussetzungen. Der Kern bringt seine `system.*`-Berechtigungen als `Kernberech
 
 A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = Werker, L = Nur lesen.
 
-Die **Vertriebsleitung** (seit Welle 16) hat alle Rechte der Spalte V, dazu `angebot.angebot.freigeben`, `auftrag.auftrag.freigeben` und `preise.liste.freigeben`. Kosten, Preisgrenzen, Einsatzpreise und Einstellungen sieht oder ändert sie
+Die **Vertriebsleitung** (seit Welle 16) hat alle Rechte der Spalte V, dazu `angebot.angebot.freigeben`, `auftrag.auftrag.freigeben`, `auftrag.auftrag.stornieren` und `preise.liste.freigeben`. Kosten, Preisgrenzen, Einsatzpreise und Einstellungen sieht oder ändert sie
 nicht. Ein Architekturtest hält fest, dass ihr kein Recht des Vertriebs fehlt. Hat eine Installation schon eine eigene Rolle dieses Namens, bleibt diese unverändert und die mitgelieferte entfällt dort.
 
 | Schlüssel | Deckt ab | A | K | AV | V | W | L |

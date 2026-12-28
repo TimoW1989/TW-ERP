@@ -14,7 +14,4 @@ Notizen zum Zweig `welle15/funde`. Die Regeln stehen im [Konzept Auftrag](konzep
 - Freigaben an noch nicht bestätigten Aufträgen sind einmal neu zu erteilen: Der gemerkte Stand umfasst jetzt mehr Angaben.
 - Titel und Wunschtermin bekommen offene Aufgaben mit dem nächsten Lauf ihrer Automatik.
 
-## Beim Zusammenführen mit „Änderung, Storno, Teillieferung“
-
-- Beide Zweige haben eine Migration im Schema `auftrag` (`Freigabevorgaben` hier). Die spätere danach neu erzeugen, damit der Snapshot beide enthält.
-- `Freigaberegel.Gruende` und der gemerkte Stand haben neue Eingaben. Eine Änderung nach der Bestätigung muss dieselben Angaben mitgeben.
+Zusammengeführt mit der Änderung nach der Bestätigung: [Notizen](welle15-aenderung.md).

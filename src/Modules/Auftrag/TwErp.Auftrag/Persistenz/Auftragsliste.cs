@@ -26,9 +26,16 @@ internal static class Auftragsliste
         .Mit("kunde", a => a.Kunde)
         .Mit("bestellnummer", a => a.Bestellnummer, a => a.Bestellnummer == null)
         .Mit("eingang", a => a.Eingang)
-        .Mit("termin", a => a.Einteilungen.Min(t => t.BestaetigterTermin), a => !a.Einteilungen.Any(t => t.BestaetigterTermin != null))
-        .Mit("wunschtermin", a => a.Einteilungen.Min(t => t.Wunschtermin), a => !a.Einteilungen.Any(t => t.Wunschtermin != null))
+        .Mit("termin", a => a.Einteilungen.Where(t => !t.Erledigt).Min(t => t.BestaetigterTermin), a => !a.Einteilungen.Any(t => !t.Erledigt && t.BestaetigterTermin != null))
+        .Mit("wunschtermin", a => a.Einteilungen.Where(t => !t.Erledigt).Min(t => t.Wunschtermin), a => !a.Einteilungen.Any(t => !t.Erledigt && t.Wunschtermin != null))
         .Mit("geaendertAm", a => a.GeaendertAm);
+
+    /// <summary>Die jüngste Auftragsbestätigung ist noch nicht als versendet gemeldet; auch die über ein Storno.</summary>
+    private static readonly Expression<Func<AuftragEintrag, bool>> Unversendet = a => a.Bestaetigungen.Any(b => b.VersendetAm == null && !a.Bestaetigungen.Any(c => c.Nummer > b.Nummer));
+
+    /// <summary>Was noch läuft: nicht ganz geliefert oder storniert, oder der Kunde weiß noch nicht davon.</summary>
+    private static readonly Expression<Func<AuftragEintrag, bool>> Laufend = a => (a.Status != Auftragsstatus.Abgeschlossen && a.Status != Auftragsstatus.Storniert && a.Status != Auftragsstatus.Geliefert)
+        || a.Bestaetigungen.Any(b => b.VersendetAm == null && !a.Bestaetigungen.Any(c => c.Nummer > b.Nummer));
 
     /// <param name="status">Ohne Angabe alle, die noch laufen.</param>
     /// <param name="wartetAuf">Bei wem der Auftrag liegt.</param>
@@ -40,7 +47,7 @@ internal static class Auftragsliste
         var alle = db.Auftraege.AsNoTracking();
         var nummern = anfrage.NurNummern;
         var abfrage = nummern.Count > 0 ? alle.Where(a => nummern.Contains(a.Nummer))
-            : status is { } s ? alle.Where(a => a.Status == s) : alle.Where(a => a.Status != Auftragsstatus.Abgeschlossen && a.Status != Auftragsstatus.Storniert);
+            : status is { } s ? alle.Where(a => a.Status == s) : alle.Where(Laufend);
         // Wo ein erfasster Auftrag liegt, sagen nur seine Klärungspunkte. Erfasste gibt es wenige; der Filter liest sie alle.
         Dictionary<string, Wartestelle> lage = [];
         async Task LesenAsync(IReadOnlyCollection<string>? welche)
@@ -53,9 +60,11 @@ internal static class Auftragsliste
         {
             await LesenAsync(null);
             var dort = lage.Where(x => x.Value == stelle).Select(x => x.Key).ToList();
+            // Offene Anträge gibt es wenige; bei wem einer liegt, sagt dieselbe Regel wie am Auftrag.
+            var antraege = (await db.Antraege.AsNoTracking().Where(x => x.Status == AenderungsantragEintrag.Offen).ToListAsync(ct)).Where(x => x.WartetAuf == stelle).Select(x => x.AuftragId).ToList();
             abfrage = stelle == Wartestelle.Vertrieb
-                ? abfrage.Where(a => dort.Contains(a.Nummer) || (a.Status == Auftragsstatus.Bestaetigt && !a.Bestaetigungen.Any(b => b.VersendetAm != null)))
-                : abfrage.Where(a => dort.Contains(a.Nummer));
+                ? abfrage.Where(a => dort.Contains(a.Nummer) || antraege.Contains(a.Id) || db.Auftraege.Where(Unversendet).Any(x => x.Id == a.Id && !x.Antraege.Any(y => y.Status == AenderungsantragEintrag.Offen)))
+                : abfrage.Where(a => dort.Contains(a.Nummer) || antraege.Contains(a.Id));
         }
         if (meine == true)
         {
@@ -70,10 +79,11 @@ internal static class Auftragsliste
         abfrage = abfrage.Where(a => (von == null || a.Eingang >= von) && (bis == null || a.Eingang <= bis));
         var besteller = await rechte.HatAsync(PartnerFeldrechte.AnsprechpartnerSehen, ct);
         Task<Listenseite<AuftragZeile>> SeiteAsync(IQueryable<AuftragEintrag> gesucht) => gesucht.SeiteAsync(alle, anfrage, Sortierung, q => q.Select(a => new AuftragZeile(a.Nummer, a.Kunde, a.Partner, a.Bestellnummer, a.Eingang, a.Status,
-            a.Status == Auftragsstatus.Erfasst || (a.Status == Auftragsstatus.Bestaetigt && !a.Bestaetigungen.Any(b => b.VersendetAm != null)) ? Wartestelle.Vertrieb : null,
-            a.Einteilungen.Min(t => t.BestaetigterTermin), a.Einteilungen.Min(t => t.Wunschtermin), a.Positionen.Count, a.Einteilungen.Count(t => t.BestaetigterTermin == null), a.Netto, a.Waehrung, a.Betreuer, a.Angebot,
-            a.GeaendertAm, a.Einteilungen.Max(t => t.BestaetigterTermin), a.Einteilungen.Where(t => t.BestaetigterTermin != null).Select(t => t.BestaetigterTermin).Distinct().Count(),
-            a.Einteilungen.Max(t => t.Wunschtermin), a.Einteilungen.Where(t => t.Wunschtermin != null).Select(t => t.Wunschtermin).Distinct().Count())), ct);
+            a.Status == Auftragsstatus.Erfasst || a.Bestaetigungen.Any(b => b.VersendetAm == null && !a.Bestaetigungen.Any(c => c.Nummer > b.Nummer)) ? Wartestelle.Vertrieb : null,
+            a.Einteilungen.Where(t => !t.Erledigt).Min(t => t.BestaetigterTermin), a.Einteilungen.Where(t => !t.Erledigt).Min(t => t.Wunschtermin), a.Positionen.Count, a.Einteilungen.Count(t => !t.Erledigt && t.BestaetigterTermin == null), a.Netto, a.Waehrung, a.Betreuer, a.Angebot,
+            a.GeaendertAm, a.Einteilungen.Where(t => !t.Erledigt).Max(t => t.BestaetigterTermin), a.Einteilungen.Where(t => !t.Erledigt && t.BestaetigterTermin != null).Select(t => t.BestaetigterTermin).Distinct().Count(),
+            a.Einteilungen.Where(t => !t.Erledigt).Max(t => t.Wunschtermin), a.Einteilungen.Where(t => !t.Erledigt && t.Wunschtermin != null).Select(t => t.Wunschtermin).Distinct().Count(),
+            a.Halt || a.Positionen.Any(p => p.Halt), a.Antraege.Any(x => x.Status == AenderungsantragEintrag.Offen))), ct);
         var seite = await SeiteAsync(Gesucht(abfrage, db, anfrage.Suche, besteller));
         // Erst wenn es das Wort in keinem Auftrag gibt: Sonst verdeckte „ähnlich“ einen genauen Treffer, den nur der Filter verbirgt.
         var aehnlich = seite.Treffer == 0 && Aehnlichsuche.Moeglich(anfrage.Suche) && !await Gesucht(alle, db, anfrage.Suche, besteller).AnyAsync(ct);
@@ -81,6 +91,7 @@ internal static class Auftragsliste
         {
             seite = await Aehnlichsuche.MitSchwelleAsync(db, () => SeiteAsync(Gesucht(abfrage, db, anfrage.Suche, besteller, aehnlich: true)), ct);
         }
+        seite = await MitAntraegenAsync(seite, db, ct);
         seite = await MitEinzelterminenAsync(seite, db, ct);
         var gezeigt = seite.Zeilen.Where(z => z.Status == Auftragsstatus.Erfasst).Select(z => z.Nummer).ToList();
         if (wartetAuf is null && gezeigt.Count > 0)
@@ -88,6 +99,17 @@ internal static class Auftragsliste
             await LesenAsync(gezeigt);
         }
         return Results.Ok(new Auftragsseite([.. seite.Zeilen.Select(z => z.Status == Auftragsstatus.Erfasst && lage.TryGetValue(z.Nummer, out var bei) ? z with { WartetAuf = bei } : z)], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, aehnlich && seite.Treffer > 0));
+    }
+
+    private static async Task<Listenseite<AuftragZeile>> MitAntraegenAsync(Listenseite<AuftragZeile> seite, AuftragDbContext db, CancellationToken ct)
+    {
+        var nummern = seite.Zeilen.Where(z => z.Aenderung).Select(z => z.Nummer).ToList();
+        if (nummern.Count == 0)
+        {
+            return seite;
+        }
+        var bei = (await db.Auftraege.AsNoTracking().Where(a => nummern.Contains(a.Nummer)).SelectMany(a => a.Antraege.Where(x => x.Status == AenderungsantragEintrag.Offen), (a, x) => new { a.Nummer, Antrag = x }).ToListAsync(ct)).ToDictionary(x => x.Nummer, x => x.Antrag.WartetAuf);
+        return seite.Mit<AuftragZeile>([.. seite.Zeilen.Select(z => bei.TryGetValue(z.Nummer, out var stelle) ? z with { WartetAuf = stelle } : z)]);
     }
 
     /// <summary>
@@ -121,9 +143,9 @@ internal static class Auftragsliste
         var termine = (await (from t in db.Einteilungen.AsNoTracking()
                               join p in db.Positionen on t.PositionId equals p.Id
                               join a in db.Auftraege on t.AuftragId equals a.Id
-                              where nummern.Contains(a.Nummer)
+                              where nummern.Contains(a.Nummer) && !t.Erledigt
                               orderby p.Nummer, t.Nummer
-                              select new { a.Nummer, Termin = new Einzeltermin(p.Nummer, p.Bezeichnung, t.BestaetigterTermin, t.Wunschtermin) }).ToListAsync(ct)).ToLookup(x => x.Nummer, x => x.Termin);
+                              select new { a.Nummer, Termin = new Einzeltermin(p.Nummer, p.Bezeichnung, t.BestaetigterTermin, t.Wunschtermin, db.Einteilungen.Count(y => y.PositionId == p.Id && !y.Erledigt) > 1 ? t.Menge : null) }).ToListAsync(ct)).ToLookup(x => x.Nummer, x => x.Termin);
         return seite.Mit<AuftragZeile>([.. seite.Zeilen.Select(z => z.Verschieden ? z with { Einzeltermine = [.. termine[z.Nummer]] } : z)]);
     }
 
@@ -136,7 +158,7 @@ internal static class Auftragsliste
         }
         var angenommen = await angebote.AngenommeneAsync(Auftragsdienst.Heute().AddMonths(-AngeboteMonate), AngeboteMax, ct);
         var nummern = angenommen.Select(a => a.Nummer).ToList();
-        var erledigt = await db.Auftraege.AsNoTracking().Where(a => a.Angebot != null && nummern.Contains(a.Angebot) && a.Status != Auftragsstatus.Storniert).Select(a => new { Angebot = a.Angebot!, a.Angebotsbestellung }).ToListAsync(ct);
+        var erledigt = await db.Auftraege.AsNoTracking().Where(a => a.Angebot != null && nummern.Contains(a.Angebot)).Select(a => new { Angebot = a.Angebot!, a.Angebotsbestellung }).ToListAsync(ct);
         return Results.Ok(angenommen.Where(a => !erledigt.Exists(x => x.Angebot == a.Nummer && x.Angebotsbestellung == a.Bestellung)));
     }
 }

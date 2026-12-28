@@ -457,6 +457,11 @@
     "LaufzeitVon": [],
     "Lieferanschrift": [],
     "Lieferbedingung": [],
+    "Lieferung 1.Beleg": [],
+    "Lieferung 1.Datum": [],
+    "Lieferung 1.Menge": [],
+    "Lieferung 1.Ruecknahmegrund": [],
+    "Lieferung 1.Vermerk": [],
     "Netto": [],
     "Partner": [],
     "Position 1.Art": [
@@ -511,6 +516,11 @@
     "Position 1.Zeichnungsnummer": [],
     "Position 1.Zeugnis": [],
     "Position 1.Zuschnitt": [],
+    "Prüfung 1.Entscheidung": [
+      "Weiter",
+      "Halt"
+    ],
+    "Prüfung 1.Vermerk": [],
     "Rahmen": [],
     "Rahmenposition": [],
     "Rechnungsanschrift": [],
@@ -544,7 +554,17 @@
     "Terminzusage 1.Neu": [],
     "Terminzusage 1.Quelle": [],
     "Waehrung": [],
-    "Zahlungsbedingung": []
+    "Zahlungsbedingung": [],
+    "Änderungsantrag 1.Ausloeser": [
+      "Kunde",
+      "Wir"
+    ],
+    "Änderungsantrag 1.Fertigungsstand": [],
+    "Änderungsantrag 1.FreigabeVon": [],
+    "Änderungsantrag 1.Grund": [],
+    "Änderungsantrag 1.Status": [],
+    "Änderungsantrag 1.Storno": [],
+    "Änderungsantrag 1.Verwerfgrund": []
   },
   "Auftragseinstellung": {
     "EndbetragAusweisen": [],
@@ -1254,7 +1274,8 @@
       "EigentumKunde",
       "EigentumLieferant",
       "Bestellweg",
-      "Abweichungen"
+      "Abweichungen",
+      "Aenderungen"
     ],
     "Sprache": [
       "De",

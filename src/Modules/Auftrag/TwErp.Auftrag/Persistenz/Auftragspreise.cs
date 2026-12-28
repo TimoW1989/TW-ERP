@@ -65,7 +65,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
             preis?.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.RezyklatVorgabe)?.Text, (gewaehlt ?? offen) is { } bezug ? Kennung(bezug) : null, offen is not null,
             Mengenhinweis: gewaehlt is not null ? gewaehlt.Mengenhinweis : wahl.Quelle == Auftragspreisquelle.Preisliste && preis?.Position?.Groessere.OrderBy(g => g.Menge).FirstOrDefault(g => g.Ersparnis > 0) is { } g ? Mengentext(g) : null,
             VorNachlass: gewaehlt?.VorNachlass, Vereinbarung: vereinbarung is null ? null : new(vereinbarung.Nummer, vereinbarung.Von, vereinbarung.Standard is { } s ? Betrag(s, p.Menge) : null, vereinbarung.AusAngebot, vereinbarung.Geprueft),
-            AbgelaufenAm: gewaehlt?.GueltigBis < erfasst ? gewaehlt.GueltigBis : null).AlsJson();
+            AbgelaufenAm: gewaehlt?.GueltigBis < erfasst ? gewaehlt.GueltigBis : null, Artikelwerkstoff: Preisstand.Aus(p.Preisstand)?.Artikelwerkstoff).AlsJson();
     }
 
     private static decimal Betrag(Preisangabe preis, decimal menge) => preis.Mindestpreis is { } mindest ? Geldrundung.FuerMindestpreis(mindest, menge, (int)preis.Preismenge) : preis.Betrag;
@@ -120,7 +120,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     {
         var nummern = await NummernAsync(a.Partner, ct);
         return await db.Auftraege.AsNoTracking().Where(x => nummern.Contains(x.Partner) && x.Id != a.Id && x.Status != Auftragsstatus.Storniert)
-            .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Artikelgrund == null && p.Preis != null), (x, p) => new { x.Nummer, x.Waehrung, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
+            .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Artikelgrund == null && p.Preis != null && p.Status != Positionsstatus.Storniert), (x, p) => new { x.Nummer, x.Waehrung, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
             .OrderByDescending(x => x.Eingang).ThenByDescending(x => x.Nummer).FirstOrDefaultAsync(ct) is { } l
             ? $"Zuletzt {Auftragsregeln.Betrag(l.Preis!.Value)} {l.Waehrung} je {(l.Preiseinheit == 1 ? "" : $"{l.Preiseinheit} ")}{Einheiten.Anzeige(l.Einheit)} bei {Auftragsregeln.Zahl(l.Menge)} (Auftrag {l.Nummer} vom {Auftragsregeln.Tag(l.Eingang)})." : null;
     }

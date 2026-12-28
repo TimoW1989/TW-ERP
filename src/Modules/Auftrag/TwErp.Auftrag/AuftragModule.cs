@@ -17,6 +17,7 @@ using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
+using TwErp.Partner.Contracts;
 using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Auftrag;
@@ -34,8 +35,8 @@ public sealed class AuftragModule : IModule
     {
         Schicht = Schicht.Abwicklung,
         Nutzt = ["angebot", "dms", "druck", "material", "partner", "preise", "vorgang"],
-        Veroeffentlicht = [typeof(AuftragAngelegt), typeof(AuftragFreigegeben)],
-        Abonniert = [typeof(ArtikelFreigegeben), typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht)],
+        Veroeffentlicht = [typeof(AuftragAngelegt), typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert), typeof(AuftragAbgeschlossen)],
+        Abonniert = [typeof(ArtikelFreigegeben), typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(KundeGesperrt), typeof(KundeEntsperrt), typeof(VorgabeGeaendert)],
         Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp],
         Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition],
         Nummernkreise = [new(Auftragsregeln.Nummernkreis, "Aufträge", Auftragsregeln.Nummernformat, Auftragsregeln.NummerVon, Auftragsregeln.NummerBis)],
@@ -58,6 +59,8 @@ public sealed class AuftragModule : IModule
         services.AddScoped<Auftragspruefung>();
         services.AddScoped<Termindienst>();
         services.AddScoped<Klaerungsdienst>();
+        services.AddScoped<Aenderungspruefung>();
+        services.AddScoped<Pruefliste>();
         services.AddScoped<IAufgabenquelle, Klaerungsaufgabe>();
         services.AddScoped<IAufgabenquelle, Bestaetigungsaufgabe>();
         services.AddScoped<IAufgabenquelle, Preisfreigabeaufgabe>();
@@ -65,6 +68,9 @@ public sealed class AuftragModule : IModule
         services.AddScoped<IEreignisbehandler<ArtikelFreigegeben>, ArtikelFreigegebenBehandler>();
         services.AddScoped<IEreignisbehandler<ArtikelindexFreigegeben>, IndexFreigegebenBehandler>();
         services.AddScoped<IEreignisbehandler<ArtikelindexNachgereicht>, IndexNachgereichtBehandler>();
+        services.AddScoped<IEreignisbehandler<KundeGesperrt>, KundeGesperrtBehandler>();
+        services.AddScoped<IEreignisbehandler<KundeEntsperrt>, KundeEntsperrtBehandler>();
+        services.AddScoped<IEreignisbehandler<VorgabeGeaendert>, VorgabeGeaendertBehandler>();
         services.AddScoped<IAngebotsbindung, Angebotsbindung>();
         services.AddScoped<IObjektbezugAufloeser, Auftragsaufloeser>();
         services.AddScoped<INummernkreisBestand, Auftragsnummernbestand>();
@@ -82,6 +88,8 @@ public sealed class AuftragModule : IModule
         var gespeichert = endpoints.MapGroup("/api/auftrag").WithTags("Auftrag").MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapAuftraege();
         gespeichert.MapAbgleich();
+        gespeichert.MapAenderung();
+        gespeichert.MapLieferung();
         gespeichert.MapEinstellung();
     }
 }
@@ -103,6 +111,11 @@ public static class AuftragBerechtigungen
 
     /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk Administrator und Vertriebsleitung, wie beim Angebot.</summary>
     public const string Freigeben = "auftrag.auftrag.freigeben";
+    /// <summary>Position oder Auftrag stornieren; der Vertrieb stellt nur den Antrag.</summary>
+    public const string Stornieren = "auftrag.auftrag.stornieren";
+
+    /// <summary>Lieferung von Hand melden, bis es das Modul Versand gibt.</summary>
+    public const string LieferungMelden = "auftrag.lieferung.melden";
     public const string EinstellungAendern = "auftrag.einstellung.aendern";
 
     private const string Gruppe = "Aufträge";
@@ -112,21 +125,23 @@ public static class AuftragBerechtigungen
         new(Sehen, "Aufträge mit Positionen, Terminen und Status sehen, ohne Preise", Gruppe),
         new(PreisSehen, "Preise, Summen und Zahlungsbedingung im Auftrag sehen, auch die PDF", Gruppe, Voraussetzt: [Sehen], IstFeld: true, Felder: Preisfelder.Alle),
         new(Anlegen, "Auftrag anlegen, aus einem Angebot oder ohne", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
-        new(Aendern, "Auftrag ändern, solange er nicht bestätigt ist", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
+        new(Aendern, "Auftrag ändern; nach der Bestätigung über einen Änderungsantrag, dazu Halt", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
         new(PreisAendern, "Preis von Hand eintragen", Gruppe, Voraussetzt: [Sehen, PreisSehen, Aendern]),
-        new(TerminZusagen, "Termine zusagen und ändern", Gruppe, Voraussetzt: [Sehen]),
+        new(TerminZusagen, "Termine zusagen und ändern, bei Änderungen den Stand der Fertigung nennen", Gruppe, Voraussetzt: [Sehen]),
         new(KlaerungBearbeiten, "Offene Punkte je Position klären: Rückfrage stellen, Fremdleistung, Erstmuster, Artikel zuordnen", Gruppe, Voraussetzt: [Sehen]),
-        new(Bestaetigen, "Auftragsbestätigung ausgeben (PDF erzeugen) und als versendet melden", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
+        new(Bestaetigen, "Auftragsbestätigung ausgeben (PDF erzeugen), auch nach einer Änderung, und als versendet melden", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
         new(Freigeben, "Preise über den Grenzen freigeben oder zurückgeben", Gruppe, Voraussetzt: [Sehen, PreisSehen]),
+        new(Stornieren, "Storno einer Position oder des Auftrags bestätigen", Gruppe, Voraussetzt: [Sehen, PreisSehen, Bestaetigen]),
+        new(LieferungMelden, "Lieferung von Hand melden und zurücknehmen", Gruppe, Voraussetzt: [Sehen]),
         new(EinstellungAendern, "Lieferzeiten, Zusage durch den Vertrieb, Freigabegrenzen und Endbetrag einstellen", Gruppe, Voraussetzt: [Sehen]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
         [Systemrollen.Kalkulator] = [Sehen, PreisSehen, KlaerungBearbeiten],
-        [Systemrollen.Arbeitsvorbereitung] = [Sehen, TerminZusagen, KlaerungBearbeiten],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, TerminZusagen, KlaerungBearbeiten, LieferungMelden],
         [Systemrollen.Vertrieb] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen],
-        [Systemrollen.Vertriebsleitung] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen, Freigeben],
+        [Systemrollen.Vertriebsleitung] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen, Freigeben, Stornieren],
         [Systemrollen.NurLesen] = [Sehen],
     };
 }

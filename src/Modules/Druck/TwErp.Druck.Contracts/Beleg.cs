@@ -71,6 +71,12 @@ public sealed record Beleg(Belegart Art, string Nummer, DateOnly Datum)
     /// </summary>
     public IReadOnlyList<Belegabweichung> Abweichungen { get; init; } = [];
 
+    /// <summary>Die Version, die dieser Beleg ablöst; der Beleg nennt sie über den <see cref="Aenderungen"/>.</summary>
+    public Belegvorgaenger? Ersetzt { get; init; }
+
+    /// <summary>Was gegenüber <see cref="Ersetzt"/> anders ist, alt und neu nebeneinander über den Positionen. Leer: kein Block.</summary>
+    public IReadOnlyList<Belegaenderung> Aenderungen { get; init; } = [];
+
     public IReadOnlyList<Belegposition> Positionen { get; init; } = [];
 
     /// <summary>Summenblock; leer beim Staffelangebot. Nur mit Summe gibt es Überträge.</summary>
@@ -102,8 +108,15 @@ public sealed record Belegangabe(string Bezeichnung, string Wert);
 /// <param name="Merkmal">Was abweicht, in der Sprache des Belegs.</param>
 public sealed record Belegabweichung(string? Position, string Merkmal, Abweichungswert Bestellt, Abweichungswert Bestaetigt);
 
+public sealed record Belegvorgaenger(int Version, DateOnly Datum);
+
+/// <summary>Eine Änderung gegenüber der vorigen Version des Belegs.</summary>
+/// <param name="Position">Nummer der Position; null = der ganze Beleg.</param>
+/// <param name="Merkmal">Was sich ändert, in der Sprache des Belegs.</param>
+public sealed record Belegaenderung(string? Position, string Merkmal, Abweichungswert Alt, Abweichungswert Neu);
+
 /// <summary>Genau eine Angabe ist gesetzt; der Belegdienst schreibt sie wie in den Positionen.</summary>
-public sealed record Abweichungswert(string? Text = null, Preis? Preis = null, Menge? Menge = null, DateOnly? Tag = null);
+public sealed record Abweichungswert(string? Text = null, Preis? Preis = null, Menge? Menge = null, DateOnly? Tag = null, decimal? Betrag = null);
 
 /// <summary>Ob eine Position in die Summe zählt; Alternativen und optionale Positionen sind im Beleg gekennzeichnet.</summary>
 public enum Positionsart

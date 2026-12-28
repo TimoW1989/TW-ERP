@@ -27,7 +27,8 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
 
     public async Task<AuftragEintrag?> LadeAsync(string nummer, bool lesend, CancellationToken ct)
     {
-        IQueryable<AuftragEintrag> abfrage = db.Auftraege.Include(a => a.Positionen).Include(a => a.Einteilungen).Include(a => a.Bestaetigungen).Include(a => a.Abweichungen).Include(a => a.Klaerungspunkte).AsSplitQuery();
+        IQueryable<AuftragEintrag> abfrage = db.Auftraege.Include(a => a.Positionen).Include(a => a.Einteilungen).Include(a => a.Bestaetigungen).Include(a => a.Abweichungen).Include(a => a.Klaerungspunkte)
+            .Include(a => a.Antraege).Include(a => a.Lieferungen).Include(a => a.Pruefzeilen).AsSplitQuery();
         if (await (lesend ? abfrage.AsNoTracking() : abfrage).FirstOrDefaultAsync(a => a.Nummer == nummer, ct) is not { } a)
         {
             return null;
@@ -279,8 +280,9 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     }
 
     /// <summary>Ein Angebot, das am Tag des Erfassens abgelaufen war und nur gilt, weil der Eingang davor liegt; null = keines.</summary>
-    public static string? Altangebot(AuftragEintrag a) => a.Geordnet.Select(p => (p.Nummer, Stand: Preisstand.Aus(p.Preisstand))).FirstOrDefault(x => x.Stand?.AbgelaufenAm is not null) is { Stand: { } s } x
-        ? $"Position {x.Nummer}: Angebot {s.Angebot} galt nur bis {Auftragsregeln.Tag(s.AbgelaufenAm!.Value)}." : null;
+    public static string? Altangebot(AuftragEintrag a) => a.Geordnet.Select(Altangebot).FirstOrDefault(t => t is not null);
+
+    public static string? Altangebot(PositionEintrag p) => Preisstand.Aus(p.Preisstand) is { AbgelaufenAm: { } bis } s ? $"Position {p.Nummer}: Angebot {s.Angebot} galt nur bis {Auftragsregeln.Tag(bis)}." : null;
 
     private static string? Text(Dictionary<string, string> fehler, string feld, string? wert, int max)
     {
@@ -442,9 +444,9 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         foreach (var (p, e, feld) in alle)
         {
             geaendert |= await PreisAsync(a, p, e, nurRechnen, feld, fehler, ct);
-            Einteilen(a, p, e.Wunschtermin);
+            Einteilen(a, p, e.Wunschtermin, teile: e.Einteilungen, fehler: fehler, feld: feld);
             Klaerungverwerfen(a, p);
-            if (e.Wunschtermin is { } wunsch && wunsch < a.Bestelldatum)
+            if (a.Zu(p).Any(t => t.Wunschtermin < a.Bestelldatum))
             {
                 fehler[$"{feld}.wunschtermin"] = "Der Wunschtermin liegt vor der Bestellung.";
             }
@@ -697,35 +699,55 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     private bool Geaendert(PositionEintrag p, params string[] felder) =>
         db.Entry(p) is { State: not EntityState.Detached } satz && felder.Any(f => !Equals(satz.Property(f).OriginalValue, satz.Property(f).CurrentValue));
 
-    /// <summary>Genau eine Einteilung über die ganze Menge. Ändert sich, worauf eine Zusage beruht, gilt sie nicht mehr.</summary>
+    /// <summary>
+    /// Einteilungen vor der Bestätigung: im Regelfall eine über die ganze Menge, sonst je Teillieferung eine. Ändert sich, worauf eine Zusage beruht, gilt sie nicht mehr.
+    /// </summary>
     /// <param name="gleichesTeil">Der Artikel hat nur eine neue Nummer; für den Termin ändert sich nichts.</param>
-    private void Einteilen(AuftragEintrag a, PositionEintrag p, DateOnly? wunsch, bool gleichesTeil = false)
+    /// <param name="teile">Eingabe je Teillieferung; null = die vorhandenen bleiben, eine geänderte Menge trifft die letzte.</param>
+    private void Einteilen(AuftragEintrag a, PositionEintrag p, DateOnly? wunsch, bool gleichesTeil = false, IReadOnlyList<EinteilungEingabe>? teile = null, Dictionary<string, string>? fehler = null, string? feld = null)
     {
-        var vorhanden = a.Einteilungen.FirstOrDefault(t => t.PositionId == p.Id);
+        var vorhanden = a.Zu(p).ToList();
         if (!Auftragsregeln.Liefert(p.Art))
         {
-            if (vorhanden is not null)
+            vorhanden.ForEach(t => a.Einteilungen.Remove(t));
+            return;
+        }
+        if (teile is { Count: > 1 } && Lieferregel.Einteilungsfehler(p.Menge, [.. teile.Select(t => t.Menge)], p.Einheit) is { } meldung)
+        {
+            fehler![$"{feld}.einteilungen"] = meldung;
+            return;
+        }
+        List<(EinteilungEintrag? Satz, decimal Menge, DateOnly? Wunsch)> soll = teile switch
+        {
+            { Count: > 1 } => [.. teile.Select(t => (vorhanden.Find(v => v.Nummer == t.Nummer), t.Menge!.Value, t.Wunschtermin))],
+            null when vorhanden.Count > 1 && p.Menge - vorhanden.SkipLast(1).Sum(t => t.Menge) is > 0 and var rest => [.. vorhanden.Select((t, i) => ((EinteilungEintrag?)t, i == vorhanden.Count - 1 ? rest : t.Menge, t.Wunschtermin))],
+            _ => [(vorhanden.FirstOrDefault(), p.Menge, teile is [var einzige] ? einzige.Wunschtermin ?? wunsch : wunsch)],
+        };
+        foreach (var weg in vorhanden.Where(v => soll.TrueForAll(s => s.Satz != v)))
+        {
+            a.Einteilungen.Remove(weg);
+        }
+        var nummer = vorhanden.Select(v => v.Nummer).DefaultIfEmpty(0).Max();
+        var anders = (!gleichesTeil && AnderesTeil(p)) || Geaendert(p, nameof(p.Beistellung));
+        foreach (var (t, menge, tag) in soll)
+        {
+            if (t is null)
             {
-                a.Einteilungen.Remove(vorhanden);
+                a.Einteilungen.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, PositionId = p.Id, Positionsnummer = p.Nummer, Nummer = ++nummer, Menge = menge, Wunschtermin = tag });
+                continue;
             }
-            return;
-        }
-        if (vorhanden is null)
-        {
-            a.Einteilungen.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, PositionId = p.Id, Positionsnummer = p.Nummer, Menge = p.Menge, Wunschtermin = wunsch });
-            return;
-        }
-        var hinfaellig = vorhanden.BestaetigterTermin is not null && (vorhanden.Menge < p.Menge || (!gleichesTeil && AnderesTeil(p)) || Geaendert(p, nameof(p.Beistellung)));
-        if (vorhanden.Menge == p.Menge && vorhanden.Wunschtermin == wunsch && !hinfaellig)
-        {
-            return;
-        }
-        (vorhanden.Menge, vorhanden.Wunschtermin) = (p.Menge, wunsch);
-        vorhanden.Version++;
-        if (hinfaellig)
-        {
-            vorhanden.HinfaelligerTermin = vorhanden.BestaetigterTermin;
-            Termindienst.Setzen(a, vorhanden, null, "Bestellung geändert", Benutzername);
+            var hinfaellig = t.BestaetigterTermin is not null && (t.Menge < menge || anders);
+            if (t.Menge == menge && t.Wunschtermin == tag && !hinfaellig)
+            {
+                continue;
+            }
+            (t.Menge, t.Wunschtermin) = (menge, tag);
+            t.Version++;
+            if (hinfaellig)
+            {
+                t.HinfaelligerTermin = t.BestaetigterTermin;
+                Termindienst.Setzen(a, t, null, "Bestellung geändert", Benutzername);
+            }
         }
     }
 

@@ -160,6 +160,7 @@ internal sealed class Belegaufbau
         var a = new Belegaufbau(beleg, kopf, zaehleinheiten, demo, zusatz ?? Belegzusatz.Leer);
         a.ErsteSeite();
         a.Absaetze(beleg.Kopftext);
+        a.Aenderungsblock();
         a.Abweichungsblock();
         a.Positionen();
         a.Schluss();
@@ -388,26 +389,42 @@ internal sealed class Belegaufbau
     private const double Merkmalspalte = 118;
     private const double Rahmenluft = 6;
 
-    /// <summary>Abweichungen von der Bestellung, eingerahmt über den Positionen, damit niemand sie überliest.</summary>
-    private void Abweichungsblock()
+    /// <summary>Abweichungen von der Bestellung.</summary>
+    private void Abweichungsblock() => Vergleichsblock(T("Abweichungen von Ihrer Bestellung", "Differences from your order"), [_zusatz.Abweichungssatz], T("Laut Ihrer Bestellung", "As per your order"), T("Bestätigt", "Confirmed"),
+        [.. _beleg.Abweichungen.Select(a => (a.Position, a.Merkmal, a.Bestellt, a.Bestaetigt))]);
+
+    /// <summary>Was sich gegenüber der vorigen Version geändert hat. Welche Version nicht mehr gilt, steht immer da; der Satz dahinter ist ein Textbaustein.</summary>
+    private void Aenderungsblock()
     {
-        if (_beleg.Abweichungen.Count == 0)
+        if (_beleg.Ersetzt is not { } v)
+        {
+            return;
+        }
+        var tag = Belegsatz.Datum(v.Datum, _beleg.Sprache);
+        Vergleichsblock(T($"Änderungen gegenüber Version {v.Version}", $"Changes from version {v.Version}"), [T($"Diese Version ersetzt Version {v.Version} vom {tag}.", $"This version replaces version {v.Version} of {tag}."), _zusatz.Aenderungssatz],
+            T("Bisher", "Previously"), T("Neu", "New"), [.. _beleg.Aenderungen.Select(a => (a.Position, a.Merkmal, a.Alt, a.Neu))]);
+    }
+
+    /// <summary>Zwei Werte nebeneinander, eingerahmt über den Positionen, damit niemand sie überliest.</summary>
+    private void Vergleichsblock(string titel, IReadOnlyList<string?> saetze, string kopfLinks, string kopfRechts, IReadOnlyList<(string? Position, string Merkmal, Abweichungswert Links, Abweichungswert Rechts)> inhalt)
+    {
+        if (inhalt.Count == 0)
         {
             return;
         }
         const double links = Links + Rahmenluft;
         const double bestellt = links + Textspalte + Merkmalspalte;
         const double breite = (Rechts - Rahmenluft - bestellt) / 2;
-        var satz = Briefkopfregeln.Leer(_zusatz.Abweichungssatz) is { } t ? Belegsatz.Umbrechen(Rein(t), Schrift.Normal, 9, Satzbreite - (2 * Rahmenluft)) : [];
-        var zeilen = _beleg.Abweichungen.Select(a => (Nummer: Einzeilig(a.Position), Merkmal: Belegsatz.Umbrechen(Einzeilig(a.Merkmal), Schrift.Normal, 9, Merkmalspalte - Spaltenabstand),
-            Bestellt: Belegsatz.Umbrechen(Abweichungstext(a.Bestellt), Schrift.Normal, 9, breite - Spaltenabstand), Bestaetigt: Belegsatz.Umbrechen(Abweichungstext(a.Bestaetigt), Schrift.Fett, 9, breite))).ToList();
+        var satz = string.Join(' ', saetze.Select(Briefkopfregeln.Leer).OfType<string>()) is { Length: > 0 } t ? Belegsatz.Umbrechen(Rein(t), Schrift.Normal, 9, Satzbreite - (2 * Rahmenluft)) : [];
+        var zeilen = inhalt.Select(a => (Nummer: Einzeilig(a.Position), Merkmal: Belegsatz.Umbrechen(Einzeilig(a.Merkmal), Schrift.Normal, 9, Merkmalspalte - Spaltenabstand),
+            Bestellt: Belegsatz.Umbrechen(Abweichungstext(a.Links), Schrift.Normal, 9, breite - Spaltenabstand), Bestaetigt: Belegsatz.Umbrechen(Abweichungstext(a.Rechts), Schrift.Fett, 9, breite))).ToList();
         void Kopf()
         {
             _y += Zeile;
             Seite.Add(new Textelement(links, _y - 3, 8, T("Pos.", "Item"), Fett: true));
             Seite.Add(new Textelement(links + Textspalte, _y - 3, 8, T("Merkmal", "Subject"), Fett: true));
-            Seite.Add(new Textelement(bestellt, _y - 3, 8, T("Laut Ihrer Bestellung", "As per your order"), Fett: true));
-            Seite.Add(new Textelement(bestellt + breite, _y - 3, 8, T("Bestätigt", "Confirmed"), Fett: true));
+            Seite.Add(new Textelement(bestellt, _y - 3, 8, kopfLinks, Fett: true));
+            Seite.Add(new Textelement(bestellt + breite, _y - 3, 8, kopfRechts, Fett: true));
             _y += 2;
             Seite.Add(new Linie(links, _y, Rechts - Rahmenluft, _y, 0.4));
         }
@@ -425,7 +442,7 @@ internal sealed class Belegaufbau
         NeueSeiteOhnePlatz(24 + (satz.Count * Zeile) + (2 * Zeile) + 12);
         oben = _y;
         _y += 16;
-        Seite.Add(new Textelement(links, _y - 3, 10, T("Abweichungen von Ihrer Bestellung", "Differences from your order"), Fett: true));
+        Seite.Add(new Textelement(links, _y - 3, 10, titel, Fett: true));
         foreach (var z in satz)
         {
             _y += Zeile;
@@ -470,6 +487,7 @@ internal sealed class Belegaufbau
         { Preis: { } preis } => Preistext(preis),
         { Menge: { } menge } => Mengentext(menge),
         { Tag: { } tag } => Belegsatz.Datum(tag, _beleg.Sprache),
+        { Betrag: { } betrag } => Belegsatz.Geld(betrag, _beleg.Waehrung, _beleg.Sprache),
         _ => Rein(w.Text).Trim() is { Length: > 0 } text ? text : "–",
     };
 
@@ -626,6 +644,10 @@ internal sealed class Belegaufbau
                 : T("Auf Wunsch", "Optional") + (Briefkopfregeln.Leer(p.AlternativeZu) is { } haupt ? T(", zu Pos. ", ", for item ") + Einzeilig(haupt) : ""), 8.5, fett: true);
         }
         Text(Rein(p.Bezeichnung).Trim(), 9, fett: true);
+        if (_beleg.Aenderungen.Any(a => a.Position == p.Nummer))
+        {
+            Text(T("Geändert, siehe oben", "Changed, see above"), 8.5, fett: true);
+        }
         if (_beleg.Abweichungen.Any(a => a.Position == p.Nummer))
         {
             Text(T("Abweichung von Ihrer Bestellung, siehe oben", "Differs from your order, see above"), 8.5, fett: true);

@@ -335,8 +335,11 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    20. ~~**Welle 13**~~ (umgesetzt 28.12., Release v2026.12.32): neues Modul `auftrag`, Paket 1: Kundenauftrag aus Angebot, Preisliste oder am Telefon, Terminzusage, Auftragsbestätigung als PDF. Offenes steht unter „Aus der
        Nutzung“.
    21. ~~**Welle 14**~~ (umgesetzt 28.12., Release v2026.12.33): `auftrag` Paket 2 (Abgleich und Klärung, [Auftrag](konzepte/auftrag.md) Abschnitt 17), mehrere Bestellungen je Angebot, Suche und Termine in `VA05`, Funde der
-       Testrunde. Offenes steht unter „Aus der Nutzung“. **Nächster Schritt: `auftrag` Paket 3** (Änderung, Storno, Teillieferung).
-   22. Danach Ausbau `vorgang` → `technik` (Arbeitsplan) → `auftrag` (übrige Pakete) → `lager` → `einkauf` → `fertigung` →
+       Testrunde. Offenes steht unter „Aus der Nutzung“.
+   22. **Welle 15** (gebaut 28.12., Release folgt): `auftrag` Paket 3 (Änderung nach der Bestätigung, Storno, Teillieferung, Halt, Prüfliste) und Funde der Testrunde auf v2026.12.33 mit einer gemeinsamen Freigaberegel.
+       [Auftrag](konzepte/auftrag.md) Abschnitt 17.
+   23. Danach `auftrag` Paket 4 (Leitung und Wiederholteil) → **Fertigungsauftrag** (`fertigung` mit dem, was er aus `technik` braucht; bestätigt vom Inhaber am 28.12.) → `auftrag` Paket 5 (Rahmen und Abruf) und weitere
+       Detailkalkulationen → Ausbau `vorgang` → `lager` → `einkauf` → übrige `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
@@ -422,13 +425,11 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   - Die Bestellung wird nicht gelesen: Eine Abweichung, die niemand einträgt, bleibt unbemerkt.
   - Aufgabe „neuen Index bewerten“ an die Kalkulation und Aufgabe „Bestellung trotz Auftragssperre“ fehlen noch.
   - Begleittext und rechtliche Wirkung des Blocks „Abweichungen“ vor dem ersten echten Beleg **fachkundig prüfen**.
-  - Bestätigte Aufträge lassen sich nicht ändern oder stornieren (Paket 3); ein Hinweis am Auftrag erklärt den Weg bis dahin.
-  - Eine Lieferbedingung, die der Vertrieb ohne eingetragene Abweichung direkt in den Auftrag schreibt, löst keine Freigabe aus. Dafür müsste der Auftrag die Lieferbedingung des Kunden als Vorgabe führen wie bei der Zahlung.
   - Wer die Einstellung in `OVA1` ändern darf, kann auch die Freigabegrenzen anheben, unter denen eigene Aufträge frei sind. Es steht im Änderungsprotokoll.
 - Offen aus den Paketen der Welle 13 (28.12.):
   - **Vor der ersten echten Auftragsbestätigung:** Alle Belegtexte fachkundig prüfen lassen; ab Werk sind es gekennzeichnete Beispiele.
   - Einmalkosten lassen sich im Auftrag nur aus einem Angebot übernehmen, sonst als freie Position.
-  - Später: Änderung, Storno und Teillieferung (Paket 3), Kundenblatt und Wiederholteil (4), Rahmen (5).
+  - Später: Kundenblatt und Wiederholteil (4), Rahmen (5).
 - Offen aus den Paketen der Welle 12 (28.12.):
   - „Kopieren …“ steht in der Liste VA25, nicht in der Liste VA22; dort über das geöffnete Angebot.
   - Der Kalkulator darf keine Angebote anlegen und sieht „Angebot erstellen“ deshalb nicht.

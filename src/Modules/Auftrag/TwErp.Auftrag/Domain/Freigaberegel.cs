@@ -18,6 +18,23 @@ public sealed record Preisfall(int Position, decimal Preis, int Preiseinheit, de
 
     /// <summary><see cref="Gefunden"/> stammt aus einer Vereinbarung, die eine Person dieses Auftrags selbst angelegt hat.</summary>
     public Eigenvereinbarung? Eigene { get; init; }
+
+    /// <summary>Zuerst bestätigter Preis zur selben Preiseinheit, ungerundet; null = noch nie bestätigt. Gemessen wird nie am zuletzt bestätigten: Sonst käme man mit mehreren kleinen Schritten an der Grenze vorbei.</summary>
+    public decimal? Vereinbart { get; init; }
+
+    /// <summary>Menge, Artikel oder Index sind andere als bei der ersten Bestätigung: Dann zählt der Preis, der dafür gefunden wurde.</summary>
+    public bool AndereWare { get; init; }
+
+    /// <summary>Menge, Artikel oder Index sind andere als zuletzt bestätigt: Dann ist auch ein gleicher Preis neu zu prüfen.</summary>
+    public bool WareGeaendert { get; init; }
+}
+
+/// <summary>Ein Stand des Auftrags aus Sicht der Freigabe.</summary>
+/// <param name="ZahlungGeaendert">Die Zahlungsbedingung ist eine andere als im Angebot oder Kundenstamm.</param>
+/// <param name="LieferungGeaendert">Ebenso die Lieferbedingung.</param>
+public sealed record Freigabefall(IReadOnlyList<Preisfall> Preise, bool ZahlungGeaendert = false, bool LieferungGeaendert = false, IReadOnlyList<Entfalleneskosten>? Entfallen = null)
+{
+    public IReadOnlyList<Entfalleneskosten> Entfallene => Entfallen ?? [];
 }
 
 /// <param name="Standard">Standardpreis zur selben Preiseinheit; null = es gibt keinen.</param>
@@ -53,70 +70,91 @@ public static class Freigaberegel
         return p is { Eigene: { } eigene, Gefunden: { } gefunden } && !(Abweichung(eigene.Standard, gefunden) <= grenzen.Prozent) ? eigene.Standard : p.Gefunden;
     }
 
-    /// <summary>Gründe in Klartext; leer = keine Freigabe nötig. Keiner nennt oder berührt die Preisgrenze der Kalkulation: Das Modul kennt sie nicht.</summary>
+    /// <summary>
+    /// Gründe in Klartext; leer = keine Freigabe nötig. Eine Regel für die erste Bestätigung und für jede Änderung danach. Keiner nennt oder berührt die Preisgrenze der Kalkulation: Das Modul kennt sie nicht.
+    /// </summary>
     /// <param name="waehrung">Währung des Auftrags; umgerechnet wird nicht.</param>
-    /// <param name="zahlungGeaendert">Die Zahlungsbedingung ist eine andere als im Angebot oder Kundenstamm.</param>
-    /// <param name="lieferungGeaendert">Ebenso die Lieferbedingung.</param>
-    public static IReadOnlyList<string> Gruende(IEnumerable<Preisfall> preise, Freigabegrenzen grenzen, bool zahlungGeaendert, string waehrung = Euro, bool lieferungGeaendert = false, IReadOnlyList<Entfalleneskosten>? entfallen = null)
+    /// <param name="bestaetigt">Der zuletzt bestätigte Stand; null vor der ersten Bestätigung. Was daran schon entschieden ist, fragt niemand noch einmal; die Summe zählt weiter den ganzen Auftrag.</param>
+    public static IReadOnlyList<string> Gruende(Freigabefall fall, Freigabegrenzen grenzen, string waehrung = Euro, Freigabefall? bestaetigt = null)
     {
-        ArgumentNullException.ThrowIfNull(preise);
+        ArgumentNullException.ThrowIfNull(fall);
         ArgumentNullException.ThrowIfNull(grenzen);
         List<string> l = [];
-        var (summe, teile) = (0m, 0);
-        void Zaehlt(decimal wert) => (summe, teile) = (summe + wert, teile + 1);
-        foreach (var p in preise)
+        var (summe, teile, mehr) = (0m, 0, false);
+        foreach (var p in fall.Preise)
         {
-            var eigene = Vergleichspreis(p, grenzen) != p.Gefunden ? p.Eigene : null;
-            var woher = eigene is null ? "" : $" (Preisvereinbarung {eigene.Nummer} selbst angelegt)";
-            var vergleich = eigene is null ? p.Gefunden : eigene.Standard;
-            if (Abweichung(vergleich, p.Preis) is { } prozent)
+            var bisher = bestaetigt?.Preise.FirstOrDefault(x => x.Position == p.Position);
+            var nachlass = Nachlass(p, grenzen);
+            if (nachlass > 0)
             {
-                if (prozent > 0)
-                {
-                    // Positionswert zum Vergleichspreis minus Positionswert.
-                    Zaehlt(p.Menge is { } menge ? Geldrundung.Positionswert(vergleich!.Value, menge, p.Preiseinheit) - p.Wert
-                        : p.Preis > 0 ? Math.Round(p.Wert * vergleich!.Value / p.Preis, 2, MidpointRounding.AwayFromZero) - p.Wert : 0m);
-                }
-                if (prozent > grenzen.Prozent)
-                {
-                    l.Add($"Position {p.Position}: {Prozent(prozent)} unter dem {(eigene is null ? "gefundenen Preis" : "Standardpreis")}{woher}");
-                }
-                else if (prozent > 0 && Abweichung(p.VorNachlass, p.Preis) is { } gesamt && gesamt > grenzen.Prozent)
-                {
-                    l.Add($"Position {p.Position}: mit dem Nachlass im Angebot zusammen {Prozent(gesamt)} unter dem ursprünglichen Preis");
-                }
-                continue;
+                (summe, teile) = (summe + nachlass, teile + 1);
+                mehr |= bisher is null || nachlass > Nachlass(bisher, grenzen);
             }
-            Zaehlt(p.Wert);
-            if (waehrung != Euro)
+            if ((bisher is null || p.WareGeaendert || p.Preis * bisher.Preiseinheit < bisher.Preis * p.Preiseinheit) && Grund(p, grenzen, waehrung) is { } grund)
             {
-                l.Add($"Position {p.Position}: Preis von Hand in {waehrung} ohne Vergleich{woher}");
-            }
-            else if (p.Wert > grenzen.FreiEuro)
-            {
-                l.Add($"Position {p.Position}: Preis{(eigene is null ? " von Hand" : "")} ohne Vergleich über {Auftragsregeln.Zahl(grenzen.FreiEuro)}\u00a0€{woher}");
+                l.Add(grund);
             }
         }
-        foreach (var e in entfallen ?? [])
+        foreach (var e in fall.Entfallene)
         {
-            Zaehlt(e.Wert);
-            l.Add($"Einmalkosten „{e.Bezeichnung}“ aus dem Angebot entfernt ({Auftragsregeln.Betrag(e.Wert)}\u00a0{(waehrung == Euro ? "€" : waehrung)})");
+            (summe, teile) = (summe + e.Wert, teile + 1);
+            if (bestaetigt?.Entfallene.Contains(e) != true)
+            {
+                mehr = true;
+                l.Add($"Einmalkosten „{e.Bezeichnung}“ aus dem Angebot entfernt ({Auftragsregeln.Betrag(e.Wert)}\u00a0{(waehrung == Euro ? "€" : waehrung)})");
+            }
         }
         // Mit einem einzigen Teil sagt die Summe nur etwas Neues, wenn es seinen eigenen Grund noch nicht gibt.
-        if (waehrung == Euro ? summe > grenzen.FreiEuro && (teile > 1 || l.Count == 0) : summe > 0 && l.Count == 0)
+        if (mehr && (waehrung == Euro ? summe > grenzen.FreiEuro && (teile > 1 || l.Count == 0) : l.Count == 0))
         {
             l.Add(waehrung == Euro ? $"Nachlässe und freie Preise zusammen {Auftragsregeln.Betrag(summe)}\u00a0€, mehr als {Auftragsregeln.Zahl(grenzen.FreiEuro)}\u00a0€"
                 : $"Nachlässe zusammen {Auftragsregeln.Betrag(summe)}\u00a0{waehrung}: ohne Umrechnung nicht mit der Grenze in Euro vergleichbar");
         }
-        if (zahlungGeaendert)
+        if (fall.ZahlungGeaendert && bestaetigt?.ZahlungGeaendert != true)
         {
             l.Add("Andere Zahlungsbedingung als vereinbart");
         }
-        if (lieferungGeaendert)
+        if (fall.LieferungGeaendert && bestaetigt?.LieferungGeaendert != true)
         {
             l.Add("Andere Lieferbedingung als vereinbart");
         }
         return l;
+    }
+
+    /// <summary>Um so viel liegt die Position unter ihrem Vergleichspreis; ein Preis ohne Vergleich zählt ganz. Ein höherer Preis gleicht eine andere Position nicht aus.</summary>
+    private static decimal Nachlass(Preisfall p, Freigabegrenzen grenzen)
+    {
+        var gefunden = Vergleichspreis(p, grenzen);
+        var vereinbart = p.AndereWare && gefunden is not null ? null : p.Vereinbart;
+        decimal Zu(decimal vergleich) => p.Menge is { } menge ? Geldrundung.Positionswert(vergleich, menge, p.Preiseinheit) : p.Preis > 0 ? Math.Round(p.Wert * vergleich / p.Preis, 2, MidpointRounding.AwayFromZero) : p.Wert;
+        decimal Unter(decimal vergleich) => vergleich > p.Preis ? Zu(vergleich) - p.Wert : 0m;
+        // Ein vereinbarter freier Preis zählt mit dem, was vereinbart war: Ein Aufschlag macht ihn nicht größer, ein Nachlass kommt dazu.
+        return gefunden is > 0 ? Unter(Math.Max(vereinbart ?? 0m, gefunden.Value)) : vereinbart is { } frei ? Zu(frei) + Unter(frei) : p.Wert;
+    }
+
+    /// <summary>Der Grund, den eine einzelne Position gibt; null = keiner.</summary>
+    private static string? Grund(Preisfall p, Freigabegrenzen grenzen, string waehrung)
+    {
+        var gefunden = Vergleichspreis(p, grenzen);
+        var eigene = gefunden != p.Gefunden ? p.Eigene : null;
+        var woher = eigene is null ? "" : $" (Preisvereinbarung {eigene.Nummer} selbst angelegt)";
+        var (unterGefunden, unterVereinbart) = (Abweichung(gefunden, p.Preis), p.AndereWare && gefunden is not null ? null : Abweichung(p.Vereinbart, p.Preis));
+        if (unterVereinbart > grenzen.Prozent && !(unterGefunden > unterVereinbart))
+        {
+            return $"Position {p.Position}: {Prozent(unterVereinbart.Value)} unter dem ursprünglich vereinbarten Preis";
+        }
+        // Dieselbe Ware, nicht billiger als vereinbart: Darüber hat schon die erste Bestätigung entschieden.
+        if (!p.WareGeaendert && unterVereinbart <= 0)
+        {
+            return null;
+        }
+        if (unterGefunden is { } prozent)
+        {
+            return prozent > grenzen.Prozent ? $"Position {p.Position}: {Prozent(prozent)} unter dem {(eigene is null ? "gefundenen Preis" : "Standardpreis")}{woher}"
+                : prozent > 0 && Abweichung(p.VorNachlass, p.Preis) is { } gesamt && gesamt > grenzen.Prozent ? $"Position {p.Position}: mit dem Nachlass im Angebot zusammen {Prozent(gesamt)} unter dem ursprünglichen Preis" : null;
+        }
+        return waehrung != Euro ? $"Position {p.Position}: Preis von Hand in {waehrung} ohne Vergleich{woher}"
+            : p.Wert > grenzen.FreiEuro ? $"Position {p.Position}: Preis{(eigene is null ? " von Hand" : "")} ohne Vergleich über {Auftragsregeln.Zahl(grenzen.FreiEuro)}\u00a0€{woher}" : null;
     }
 
     private static string Prozent(decimal wert) => $"{Math.Round(wert, 2, MidpointRounding.AwayFromZero).ToString("0.##", Auftragsregeln.De)}\u00a0%";

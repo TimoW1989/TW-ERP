@@ -43,11 +43,11 @@ public sealed class AbgleichTests
     public void Einstellbare_Grenzen_gelten_und_in_fremder_Waehrung_zaehlt_kein_Eurobetrag()
     {
         Preisfall[] p = [new(10, 15.00m, 1, 4500m, 15.50m)];
-        Assert.Empty(Freigaberegel.Gruende(p, Freigabegrenzen.AbWerk, false));
-        Assert.Single(Freigaberegel.Gruende(p, new(3m, 500m), false));
+        Assert.Empty(Freigabe.Gruende(p, Freigabegrenzen.AbWerk, false));
+        Assert.Single(Freigabe.Gruende(p, new(3m, 500m), false));
         Preisfall[] ohne = [new(10, 900m, 1, 900m, null)];
-        Assert.Empty(Freigaberegel.Gruende(ohne, new(5m, 1000m), false));
-        Assert.Single(Freigaberegel.Gruende(ohne, new(5m, 1000m), false, "DKK"));
+        Assert.Empty(Freigabe.Gruende(ohne, new(5m, 1000m), false));
+        Assert.Single(Freigabe.Gruende(ohne, new(5m, 1000m), false, "DKK"));
     }
 
     // ---- Artikel ----

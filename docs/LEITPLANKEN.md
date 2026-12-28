@@ -31,7 +31,7 @@ Modulkarte: [ARCHITEKTUR.md](ARCHITEKTUR.md), Prüfstufen: [TESTSTRATEGIE.md](TE
 
 | Nr | Regel | Stufe | Begründung | Absicherung |
 |---|---|---|---|---|
-| F1 | Papierlos: Jeder Schritt von der Anfrage über Kalkulation, Angebot, Auftrag, Arbeitsvorbereitung, Fertigung, Prüfung und Versand bis zum Abschluss läuft im System, ohne Medienbruch (keine Zettel, Mails oder Tabellen nebenher). | Muss | Durchgängiger digitaler Weg ist Ziel des Projekts. | Review (Konzept je Modul) |
+| F1 | Papierlos: Jeder Schritt von der Anfrage über Kalkulation, Angebot, Auftrag, Arbeitsvorbereitung, Fertigung, Prüfung und Versand bis zum Abschluss läuft im System, ohne Medienbruch (keine Zettel, Mails oder Tabellen nebenher). Gedruckte Kennzeichnung von Material und Ware (Materialkarte, Aufkleber, Sperrkarte, Begleitschein außer Haus) ist erlaubt, solange sie keine Angabe trägt, die nicht im System steht. | Muss | Durchgängiger digitaler Weg ist Ziel des Projekts. | Review (Konzept je Modul) |
 | F2 | Dokumente hängen am Vorgang bzw. Beleg (DMS) mit Version; Fachmodule speichern nur Verweise, keine Dateikopien. | Muss | Eine Quelle je Dokument, nachvollziehbare Versionen. | – (DMS) |
 | F3 | Zeichnungen hängen mit Index am Artikel; der Index ist Pflicht, mit Historie und Status (in Arbeit / freigegeben / gesperrt), genau einer ist „aktuell“. | Muss | Zeichnungsstand gehört zum Teil, nicht zum einzelnen Auftrag. | Test: `ArtikelindexTests`, `MaterialDatenbankTests` |
 | F4 | Mehrere Indizes dürfen freigegeben sein; Bestellen mit älterem freigegebenem Index ist erlaubt; Sperren nur bewusst mit Grund und eigenem Recht. | Muss | Kunden bestellen oft auf alten Ständen. | Test: `ArtikelindexTests` |
