@@ -217,7 +217,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
                 preis?.Herkunft, p.Preis is null ? preis?.KeinPreis : null, preis?.Hinweise ?? [], p.Kalkulation, p.Kalkulationsversion, z?.Werkstoff ?? p.Werkstoff, z?.Oberflaeche ?? p.Oberflaeche, p.GewichtKg, z?.Sorte, z?.Farbe, z?.Rezyklat,
                 z?.LaengeMm, z?.BreiteMm, z?.StaerkeMm, z?.AusgangsdickeMm, z?.DickentoleranzMm, z?.DickentoleranzMinusMm, z?.MasstoleranzMm, z?.Kante, p.LieferzeitAt, einstellung.Lieferzeit(p.Art), p.Beistellung, p.Materialeingang, p.Zeugnis,
                 a.Positionen.FirstOrDefault(y => y.Id == p.BezugId)?.Nummer, p.EigentumKunde, stand.Angaben[p.Id].Angaben.Zeilen, await EinteilungAsync(a, p, stand, ct), a.Status == Auftragsstatus.Erfasst && Auftragspreise.TeilOhneArtikel(p),
-                p.Artikelgrund, p.Artikel is { } nr && stamm.GetValueOrDefault(nr) is { } info && Auftragspreise.TeilOhneArtikel(p) ? Auftragsdienst.Unterschiede(a, p, info) : [],
+                p.Artikelgrund, p.Artikel is { } nr && stamm.GetValueOrDefault(nr) is { } info && Auftragspreise.TeilOhneArtikel(p) ? dienst.Unterschiede(a, p, info) : [],
                 a.Status == Auftragsstatus.Erfasst && p.Artikel is { } alt ? stamm.GetValueOrDefault(alt)?.ErsetztDurch : null, [.. Klaerung(a, p, stand.Regenerat.Contains(p.Nummer))]));
         }
         // Den Mindestauftragswert schützt das Modul Partner; die Zeile würde ihn verraten.

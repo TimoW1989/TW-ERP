@@ -222,8 +222,16 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
 
     private static Auftragspositionsart Artikelart(ArtikelInfo? artikel) => artikel is { Zeichnungsteil: true } ? Auftragspositionsart.Fertigteil : Auftragspositionsart.Artikel;
 
-    public async Task<Dictionary<string, ArtikelInfo>> ArtikelAsync(IEnumerable<string?> nummern, CancellationToken ct) =>
-        nummern.OfType<string>().Distinct().ToList() is { Count: > 0 } l && dienste.GetService<IArtikelAuskunft>() is { } stamm ? (await stamm.LesenAsync(l, ct)).ToDictionary(x => x.Nummer, StringComparer.Ordinal) : [];
+    public async Task<Dictionary<string, ArtikelInfo>> ArtikelAsync(IEnumerable<string?> nummern, CancellationToken ct)
+    {
+        if (nummern.OfType<string>().Distinct().ToList() is not { Count: > 0 } l || dienste.GetService<IArtikelAuskunft>() is not { } stamm)
+        {
+            return [];
+        }
+        var artikel = (await stamm.LesenAsync(l, ct)).ToDictionary(x => x.Nummer, StringComparer.Ordinal);
+        await WerkstoffnamenAsync(artikel.Values, ct);
+        return artikel;
+    }
 
     /// <summary>Ohne Angabe gilt die Lieferzeit des letzten Auftrags über denselben Artikel; sie steht dann sichtbar im Feld.</summary>
     private async Task LieferzeitAusLetztemAsync(IEnumerable<PositionEintrag> neue, CancellationToken ct)

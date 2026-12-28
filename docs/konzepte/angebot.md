@@ -141,6 +141,7 @@ Geprüft wird auf dem Server beim Ausgeben. Die Regeln sind Daten je Mandant, di
 | Nachlass gegenüber Kalkulations- oder Listenpreis über Grenze; frei ist der Preis, den die Grenze auf Cent gerundet ergibt (21,94 − 5 % = 20,843 → 20,84) | 5 % |
 | Preis unter der Preisgrenze der Kalkulation | immer |
 | Preis von Hand ohne Quelle (freie Position) über Grenze | 500 € |
+| Angebotswert oder Preis von Hand ohne Quelle in fremder Währung: ohne Kurs gilt keine Grenze in Euro | immer |
 | Zahlungsbedingung weicht vom Kundenstamm ab | immer |
 | Gültigkeit länger als Grenze | 90 Tage |
 

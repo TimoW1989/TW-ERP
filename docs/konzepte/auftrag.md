@@ -1,6 +1,6 @@
 # Konzept Kundenauftrag und Auftragsbestätigung (`auftrag`)
 
-Stand 28.12.2026. Paket 1 ist gebaut; die Fragen in Abschnitt 16 sind entschieden, alle nach Empfehlung. Wo der gebaute Stand vom Konzept abweicht, steht es in Abschnitt 17. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `auftrag`, Schicht 4), Leitplanken B1, B7, B9,
+Stand 28.12.2026. Die Pakete 1 und 2 sind gebaut; die Fragen in Abschnitt 16 sind entschieden, alle nach Empfehlung. Wo der gebaute Stand vom Konzept abweicht, steht es in Abschnitt 17. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `auftrag`, Schicht 4), Leitplanken B1, B7, B9,
 B12, B14, F1–F5, F13–F16, T2–T5, T11–T13, Q5, Konzepte [Angebot](angebot.md) (Abschnitte 7, 9), [Preise](preise.md) (Abschnitte 4, 7, Frage 3), [Partner](partner.md) (Abschnitte 3, 4),
 [Belegangaben](belegangaben.md), [Anfragebearbeitung](anfragebearbeitung.md) (3.3, 3.4), [Vorgangskommunikation](vorgangskommunikation.md), [Automatisierung](automatisierung.md)
 (Zeilen 3, 8, 11, 12, 20). Geprüft gegen den Code: `Vorhaben.Auftrag` und `Sperrregel` in `partner`, `Belegart.Auftragsbestaetigung` in `druck`, `Dokumentart` in `dms`,
@@ -455,7 +455,7 @@ telefonische Aufträge ja, mit Name des Bestellers; bis 5 % Preisabweichung im V
    (Material bestellt, Teile gefertigt), Termin- und Mengenänderungen bestätigt der Vertrieb, den Storno von Positionen oder Aufträgen der Administrator; das System schlägt eine Position „Stornokosten“ vor,
    über die der Freigeber entscheidet.* So ist bei jeder Kulanz bekannt, was sie kostet. Ob und in welcher Höhe Kosten verlangt werden können, ist fachkundig zu prüfen.
 
-## 17 Gebauter Stand (Paket 1) und Abweichungen
+## 17 Gebauter Stand (Pakete 1 und 2) und Abweichungen
 
 Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 
@@ -464,10 +464,12 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 2. **Auftrag aus dem Angebot:** Der Knopf am Angebot fragt `auftrag`, ob es schon einen Auftrag gibt; `angebot` hört nicht auf `angelegt`. So brauchte `angebot` keine Migration. „Wieder öffnen“ ist
    gesperrt, solange es den Auftrag gibt. `VA01` übernimmt nur ein angenommenes Angebot; ein offenes wird zuerst am Angebot angenommen.
 3. **Positionen aus dem Angebot:** Artikel und Menge stehen fest. Bestellposition, Wunschtermin, Lieferzeit, Text, Zeugnis und Preis von Hand sind änderbar, weitere Positionen möglich.
-4. **„Bestellung entspricht“** (Fall 1 in Abschnitt 11) gehört zum Abgleich in Paket 2. Bis dahin ist eine fehlende Bestellung als PDF ein Hinweis vor dem Bestätigen, kein Hindernis.
+4. **„Bestellung entspricht“** ist kein eigener Klick: Wer einen schriftlich bestellten Auftrag bestätigt, hält es damit fest; der Satz steht auf der Karte „Abgleich mit der Bestellung“, Name und Tag stehen im Protokoll.
+   Am Telefon gibt es nichts zu vergleichen. Eine fehlende Bestellung als PDF ist ein Hinweis vor dem Bestätigen, kein Hindernis.
 5. **Zusage durch den Vertrieb:** „Bestätigen“ sagt für Zuschnitte und Lagerartikel den Wunschtag zu, frühestens den frühesten Termin. Ein eigener Schritt entfällt.
 6. **Beistellung ohne Materialeingang** darf mit Lieferzeit statt Datum bestätigt werden; die Frist beginnt mit dem Eingang des Materials.
-7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind fest. Einstellbar werden sie mit den Abweichungszeilen in Paket 2. Freigeben darf niemand, der einen Preis des Auftrags eingetragen hat.
+7. **Freigabe:** 5 % und 500 € (Preis von Hand ohne Vergleich) sind die Vorgabe und in `OVA1` einstellbar, sichtbar nur mit dem Recht auf Preise. Eine übernommene Zahlungs- oder Lieferbedingung braucht immer eine Freigabe.
+   Der Freigeber bekommt eine Aufgabe und kann mit Grund zurückgeben; der Vertrieb ändert oder legt erneut vor. Freigeben darf niemand, der einen Preis des Auftrags eingetragen hat.
 8. **Belege und Bestellung als Dokument** sieht nur, wer Preise sehen darf; die Arbeitsvorbereitung sieht den Auftrag, nicht das PDF.
 9. **Löschen** geht nur vor der Bestätigung und ohne Dokumente; die Nummer wird nicht wieder vergeben.
 10. **Liste `VA05`:** Netto ist nicht sortierbar, eine Kundensperre steht erst im Auftrag. „Menge des letzten Auftrags“ kommt mit Paket 4.
@@ -475,3 +477,20 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 12. **Ohne `druck` oder `dms`** lässt sich bestätigen; die Bestätigung steht dann ohne PDF da.
 13. **Fremde Währung:** Umgerechnet wird nicht. Ein Preis in anderer Währung gilt nicht als gefunden; ein Preis von Hand ohne Vergleich braucht dann immer eine zweite Person, auch unter 500.
 14. **Bestellung ohne Nummer:** Dieselben Positionen desselben Kunden vom selben Tag sind ein Hinweis vor dem Bestätigen.
+
+**Paket 2**
+
+15. **Abgleich als Karte statt Reiter**, ohne Feld „laut Bestellung“ neben jedem Wert: Der Knopf „≠“ an der Position öffnet die Eingabe; das Merkmal Preis ist vorgewählt. Eine Abweichung kostet einen Klick, ein Feld und
+    eine Entscheidung. Später anders entscheiden ist ein Klick.
+16. **Je Position und Merkmal eine Zeile**, auch bei „Sonstiges“. „Sonstiges“ und interne Gründe stehen nie in der Auftragsbestätigung. Wer keine Preise sehen darf, sieht die Zeilen Preis, Zahlungsbedingung und Sonstiges nicht.
+17. **Termin** wird nicht eingetragen, sondern aus Wunsch und Zusage ermittelt. Verfehlt die Zusage den Wunsch, nennt es die Rückfrage vor dem Bestätigen und die Auftragsbestätigung. Sonst fragt nichts nach.
+18. **Zeichnung, Werkstoff und Oberfläche** lassen sich nicht übernehmen: Das wäre ein anderes Teil. Übernommener Index: Fehlt er am Artikel, bereitet der Auftrag ihn über `IVorartikel` vor, und die Position wartet auf die Freigabe.
+    Die Aufgabe „neuen Index bewerten“ an die Kalkulation gibt es noch nicht.
+19. **Artikel zuordnen:** Vorschläge nach Zeichnung, Index, Werkstoff, Kunde; der passende ist ein Klick, auch für die Arbeitsvorbereitung. Weicht Zeichnung oder Werkstoff ab, stehen beide nebeneinander, und es braucht einen
+    Grund. Bestellte Zeichnung und Werkstoff bleiben am Auftrag; bestätigt wird das zugeordnete Teil, der Unterschied steht als Abweichung in der Auftragsbestätigung.
+20. **Zusage bleibt**, wenn sich für den Termin nichts ändert (gleiches Teil, Menge und Lieferzeit). Sonst nennt die Zeile den früheren Tag, und die Arbeitsvorbereitung bekommt wieder eine Aufgabe.
+21. **Klärung:** Zeugnis wird nicht abgehakt, die Art steht an der Position. Fremdleistung trägt die Arbeitsvorbereitung selbst ein; zusätzliche Tage zählen zum frühesten Termin. Neu ist die Rückfrage der Arbeitsvorbereitung mit Antwort
+    des Vertriebs. Regenerat gegen die Kundenvorgabe hält jetzt an, bis der Vertrieb einen Grund nennt.
+22. **Aufgaben:** „Auftrag klären“ (Arbeitsvorbereitung), „Auftrag bestätigen“ (Betreuer), „Auftrag freigeben“ (Freigeber außer dem, der den Preis eingetragen hat). Für einen Artikel, auf den ein Auftrag wartet, entfällt „Vorartikel
+    freigeben“. Die Aufgabe „Bestellung trotz Auftragssperre“ gibt es noch nicht.
+23. **Text der Auftragsbestätigung:** „Versand am …“, der Zusatz „ab Werk“ nur, wenn die Lieferbedingung so lautet. Der Begleitsatz zum Block ist ein Beispieltext und sagt nichts über die Wirkung einer Abweichung.

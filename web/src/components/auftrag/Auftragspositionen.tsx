@@ -144,7 +144,7 @@ export function Auftragspositionen({ positionen, stand, gesendet, einheiten, feh
                 </label>
               )
               const herkunft = [
-                artikel && p.artikel && (p.bezeichnung || g?.bezeichnung) && !fest ? (g?.bezeichnung ?? p.bezeichnung) : null, artikel && fest ? p.artikel || 'noch ohne Artikel' : null, [g?.zeichnungsnummer ?? p.zeichnungsnummer, (g?.index ?? p.index) ? `Index ${g?.index ?? p.index}` : null].filter(Boolean).join(' '),
+                artikel && p.artikel && (p.bezeichnung || g?.bezeichnung) && !fest ? (g?.bezeichnung ?? p.bezeichnung) : null, artikel && fest ? p.artikel || 'noch ohne Artikel' : null, g?.artikelgrund ? null : [g?.zeichnungsnummer ?? p.zeichnungsnummer, (g?.index ?? p.index) ? `Index ${g?.index ?? p.index}` : null].filter(Boolean).join(' '),
                 p.art === 'Einmalkosten' ? `einmalig${g?.zuPosition ? ` zu Position ${g.zuPosition}` : ''}` : null, zuschnitt ? [p.werkstoff, p.sorte, p.farbe].filter(Boolean).join(' ') : null,
                 zuschnitt && p.laengeMm && p.breiteMm ? `${p.laengeMm} × ${p.breiteMm} × ${p.staerkeMm || p.ausgangsdickeMm || '…'} mm` : null, p.bestellposition ? `Bestellposition ${p.bestellposition}` : null,
               ].filter(Boolean).join(' · ')

@@ -729,7 +729,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Vereinbarter Preis mit Index in Arbeit: Klartext mit Zuständigkeit, nach der Freigabe holt „Preise neu holen“ Index und Preis | `VereinbarungTests`, `BelegangabenTests`, `AngebotDatenbankTests` „Vereinbarter_Preis_mit…“ |
 | Weg Anfrage bis PDF, Tastatur, Konflikt, Rolle; axe und Bilder hell/dunkel, auch 1280 px | `angebot.test.ts`, `Angebotspositionen.test.tsx`, `e2e/angebot.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/angebot.visual.ts` (Ansichten in `e2e/angebot-ansichten.ts`) |
 
-## Aufträge (`auftrag`, Paket 1)
+## Aufträge (`auftrag`, Pakete 1 und 2)
 
 | Kriterium | Test |
 |---|---|
@@ -747,6 +747,13 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Ohne Angebot, Preise, Belegdruck und Kalender benutzbar | `AuftragDatenbankTests` „Ohne_Nachbarmodule…“ |
 | Neue Dokumentarten lassen abgelegte Dokumente unverändert; Demodaten | `AuftragDatenbankTests` „Migration_der_Belegarten…“, „Demoauftraege…“ |
 | Fall 1 bis 3 mit gezählten Eingaben und Klicks, Konflikt, Tastatur, Rolle; axe und Bilder hell/dunkel, auch 1280 px und ohne Preise | `e2e/auftrag.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/auftrag.visual.ts` (Ansichten in `e2e/auftrag-ansichten.ts`), `auftrag.test.ts`, `AuftragPage.test.tsx` |
+| Abweichungen: −150,00 € (3,23 %) frei, −300,00 € (6,45 %) mit zweiter Person; andere Preiseinheit; genau an der Grenze; einstellbare Grenzen und Vorgabe 5 % / 500 € für bestehende Mandanten | `AbgleichTests`, `AuftragDatenbankTests` (`AuftragAbgleichDatenbankTests.cs`) |
+| Angebotswert und Preis von Hand in fremder Währung: im Zweifel Freigabe, nie eine Grenze in Euro | `FreigabeTests`, `PreisfindungTests` |
+| Abweichungsblock in der AB, deutsch und englisch, ohne Gründe und ohne Sonstiges; „Versand am“, „ab Werk“ nur bei passender Lieferbedingung | `AbweichungTests` (Druck), `AuftragAbgleichDatenbankTests.cs` |
+| Falscher Artikel nur nach Gegenüberstellung und mit Grund; Name und Nummer eines Werkstoffs sind derselbe; Zusage bleibt bei gleichem Teil; der Auftrag bleibt bei der Arbeitsvorbereitung, solange dort etwas offen ist | `AuftragZuordnungDatenbankTests.cs`, `AuftragAbgleich.test.tsx` |
+| Klärung, Aufgaben und Artikelfreigabe: eine Aufgabe für dieselbe Sache, Rückfrage und Antwort, Zurückgeben und erneut vorlegen | `AuftragAbgleichDatenbankTests.cs`, `VorartikelDatenbankTests`, `e2e/auftrag.spec.ts` |
+| Arbeitsvorbereitung ohne Preise: Antworten, Abweichungen, Aufgaben, Ereignisse, Protokoll | `AuftragHostTests`, `AuftragAbgleichDatenbankTests.cs`, `e2e/auftrag.spec.ts` „Fall 4…“ |
+| Der Normalfall kostet keinen Klick mehr; eine Abweichung ein Feld und zwei Klicks | `e2e/auftrag.spec.ts` (gezählt), `AuftragAbgleich.test.tsx` |
 
 ## Datenbankverbindungen und unerwartete Fehler
 

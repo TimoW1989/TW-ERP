@@ -1083,16 +1083,24 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
 | POST | `/auftraege/rechnen` | wie Anlegen, speichert nichts; Bestellnummer und Besteller dürfen noch fehlen |
 | GET, PUT, DELETE | `/auftraege/{nummer}`, POST `/{nummer}/rechnen` | lesen, sichern, rechnen; Löschen nur vor der Bestätigung, ohne Dokumente und mit `?version=` (`auftrag.auftrag.aendern`; Preis von Hand `auftrag.preis.aendern`) |
 | POST | `/auftraege/{nummer}/termine` | `{ zusagen: [{ position, version, termin, materialeingang?, grund? }] }`; `version` ist die der Einteilung (`auftrag.termin.zusagen`) |
-| POST | `/auftraege/{nummer}/freigeben`, `/bestaetigen`, `/versendet` | zweite Person; PDF ablegen und festschreiben, 400 mit `fehlend`; Weg und Empfänger melden |
+| POST | `/auftraege/{nummer}/freigeben`, `/freigabe/zurueck`, `/freigabe/vorlegen` | zweite Person; zurückgeben mit `grund`; der Vertrieb legt erneut vor |
+| POST | `/auftraege/{nummer}/bestaetigen`, `/versendet` | PDF ablegen und festschreiben, 400 mit `fehlend`; schriftlich bestellt nur mit `entspricht: true`; Weg und Empfänger melden |
+| POST, DELETE | `/auftraege/{nummer}/abgleich`, `/abweichungen`, `/abweichungen/{id}?version=` | „Bestellung entspricht“; `{ version, position?, merkmal, laut?, zahl?, je?, entscheidung, grund? }`, Weggelassenes bleibt; entfernen (`auftrag.auftrag.aendern`) |
+| POST | `/auftraege/{nummer}/klaerung` | `{ position, art, version, erledigt?, tag?, menge?, tage?, vermerk?, antwort? }`; `version` ist die des Punkts, 0 = neu (technisch `auftrag.klaerung.bearbeiten`, sonst `auftrag.auftrag.aendern`) |
+| GET, POST | `/auftraege/{nummer}/artikelvorschlaege?position=&artikel=`, `/artikel` | passende Artikel mit Unterschieden; zuordnen oder auf den Nachfolger umstellen, bei Unterschieden nur mit `grund` |
 | GET | `/auftraege/{nummer}/vorschau`, `/aenderungen` | PDF mit Aufdruck; Protokoll |
 | GET | `/angebote`, `/angebote/{nummer}`, `/bestellnummer?partner=&nummer=&auftrag=`, `/terminlast`, `/stamm` | angenommene Angebote ohne Auftrag; Stand eines Angebots; dieselbe Bestellnummer in anderen Aufträgen; Zusagen je Woche; Einheiten |
-| GET, PUT | `/einstellung` | Seite OVA1: übliche Lieferzeiten, wer zusagt, Endbetrag (`auftrag.einstellung.aendern`) |
+| GET, PUT | `/einstellung` | Seite OVA1: übliche Lieferzeiten, wer zusagt, Endbetrag, Freigabegrenzen (nur mit Preisrecht; `auftrag.einstellung.aendern`) |
 
 - **Eine Regel für Staffel und Mehrmenge:** Sie steht im Modul Angebot. Der Auftrag fragt `IAngebotAuskunft` und rechnet nichts nach.
 - **Stichtag** ist der Bestelleingang (`eingang`). Ein Preis bleibt stehen, bis sich Kunde, Ware, Menge oder Eingang ändert; verglichen wird `Preisstand.Frage`.
 - **Zwei Bearbeiter:** Zusagen ändern die Version der Einteilung, nicht die des Auftrags. Vertrieb und Arbeitsvorbereitung stören sich deshalb nicht.
 - **Zusage liest den Kalender vor der Transaktion**, weil der Betriebskalender eine eigene Verbindung öffnet.
 - **Ohne `auftrag.preis.sehen`** fehlen alle Felder aus `Preisfelder.Alle` und die Dokumente. Ein neues Feld, das einen Preis verrät, gehört in diese Liste.
+  Bei den Abweichungen entfernt der Filter ganze Zeilen (Preis, Zahlungsbedingung, Sonstiges), weil schon das Merkmal etwas verrät.
+- **Grenzen in Euro** gelten nur für Beträge in Euro. In fremder Währung braucht ein Preis ohne Vergleich immer eine zweite Person, im Auftrag wie im Angebot.
+- **„Bestellung entspricht“** gilt für den Stand, den der Bearbeiter gesehen hat (`Abgleichpruefsumme`); eine Änderung an Preis, Menge, Bedingungen oder Anschrift hebt es auf.
+- **Aufgaben** entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`. Ihr Text nennt nie einen Preis.
 - **Bestätigt heißt fest:** Änderungen kommen erst mit dem Änderungsantrag (Paket 3). Die Tabellen dafür gibt es schon, gefüllt werden sie noch nicht.
 
 ### Lizenzhinweise

@@ -164,7 +164,7 @@ internal sealed partial class Auftragsdienst
             Abweichungsmerkmal.Menge => (null, p!.Menge, 1),
             Abweichungsmerkmal.Index => (p!.ArtikelIndex, null, 1),
             Abweichungsmerkmal.Zeichnung => ((await StammAsync())?.Zeichnungsnummer ?? p!.Zeichnungsnummer, null, 1),
-            Abweichungsmerkmal.Werkstoff => (z?.Werkstoff ?? (await StammAsync())?.Werkstoff ?? p!.Werkstoff, null, 1),
+            Abweichungsmerkmal.Werkstoff => (z?.Werkstoff ?? (await StammAsync() is { } w && Angaben(w).Werkstoffe is [var name, ..] ? name : p!.Werkstoff), null, 1),
             Abweichungsmerkmal.Oberflaeche => (z?.Oberflaeche ?? (await StammAsync())?.Oberflaeche ?? p!.Oberflaeche, null, 1),
             Abweichungsmerkmal.Zahlungsbedingung => (a.Zahlungsbedingung, null, 1),
             Abweichungsmerkmal.Lieferbedingung => (a.Lieferbedingung, null, 1),
@@ -412,11 +412,30 @@ internal sealed partial class Auftragsdienst
 
     // ---- Artikel zuordnen oder ersetzen ----
 
-    public static IReadOnlyList<Artikelunterschied> Unterschiede(AuftragEintrag a, PositionEintrag p, ArtikelInfo artikel) => Artikelvergleich.Unterschiede(Teil(a, p), Angaben(artikel));
+    /// <summary>Unter welchen Namen ein Werkstoff bekannt ist, der lesbarste zuerst; gefüllt beim Lesen der Artikel.</summary>
+    private readonly Dictionary<string, IReadOnlyList<string>> werkstoffnamen = new(StringComparer.Ordinal);
+
+    /// <summary>Der Artikelstamm nennt nur die Nummer, die Bestellung oft den Namen: „C45“ und „1.0503“ sind derselbe Werkstoff.</summary>
+    private async Task WerkstoffnamenAsync(IEnumerable<ArtikelInfo> artikel, CancellationToken ct)
+    {
+        var neu = artikel.Select(x => x.Werkstoff).OfType<string>().Where(w => !werkstoffnamen.ContainsKey(w)).Distinct().ToList();
+        if (neu.Count == 0 || dienste.GetService<IWerkstoffAuskunft>() is not { } werkstoffe)
+        {
+            return;
+        }
+        foreach (var w in await werkstoffe.LesenAsync(neu, ct))
+        {
+            var klar = w.Bezeichnung.Contains(w.Nummer, StringComparison.OrdinalIgnoreCase) ? w.Bezeichnung : $"{w.Bezeichnung} ({w.Nummer})";
+            werkstoffnamen[w.Nummer] = [.. new[] { klar, w.Kurzname, w.Werkstoffnummer }.OfType<string>()];
+        }
+    }
+
+    public IReadOnlyList<Artikelunterschied> Unterschiede(AuftragEintrag a, PositionEintrag p, ArtikelInfo artikel) => Artikelvergleich.Unterschiede(Teil(a, p), Angaben(artikel));
 
     public static Teilangaben Teil(AuftragEintrag a, PositionEintrag p) => new(p.Zeichnungsnummer, p.ArtikelIndex, p.Werkstoff, a.Partner);
 
-    public static Artikelangaben Angaben(ArtikelInfo x) => new(x.Zeichnungsnummer, [.. (x.Indizes ?? []).Select(i => i.Index)], [.. new[] { x.Werkstoff, x.LautZeichnung?.Werkstoff }.OfType<string>()], x.Partner);
+    private Artikelangaben Angaben(ArtikelInfo x) => new(x.Zeichnungsnummer, [.. (x.Indizes ?? []).Select(i => i.Index)],
+        [.. x.Werkstoff is { } w ? werkstoffnamen.GetValueOrDefault(w, [w]) : [], .. new[] { x.LautZeichnung?.Werkstoff }.OfType<string>()], x.Partner);
 
     /// <summary>
     /// Ein Teil nach Zeichnung kann ohne Artikel angeboten oder frei erfasst sein; vor der Bestätigung braucht es einen. Preis und Menge bleiben. Nennt der Artikel eine andere Zeichnung oder einen anderen Werkstoff, geht es nur mit Grund,
@@ -431,7 +450,8 @@ internal sealed partial class Auftragsdienst
             return ("artikelgrund", $"Artikel {info.Nummer} ({info.Bezeichnung}) ist ein anderes Teil: {string.Join("; ", unterschiede.Select(u => $"{(u.Merkmal == Abweichungsmerkmal.Zeichnung ? "Zeichnung" : "Werkstoff")} {u.Bestellt} im Auftrag, {u.Artikel ?? "keine"} am Artikel"))}. Trotzdem zuordnen geht nur mit Grund.");
         }
         (p.Artikel, p.Art) = (info.Nummer, Auftragspositionsart.Fertigteil);
-        p.ArtikelIndex ??= info.AktuellerIndex;
+        // Der Index gehört zur Zeichnung: Eine andere bringt ihren eigenen mit.
+        p.ArtikelIndex = unterschiede.Any(u => u.Merkmal == Abweichungsmerkmal.Zeichnung) ? info.AktuellerIndex : p.ArtikelIndex ?? info.AktuellerIndex;
         p.Artikelgrund = unterschiede.Count > 0 ? grund : null;
         foreach (var merkmal in new[] { Abweichungsmerkmal.Zeichnung, Abweichungsmerkmal.Werkstoff })
         {
@@ -499,7 +519,8 @@ internal sealed partial class Auftragsdienst
                 treffer.TryAdd(x.Nummer, x);
             }
         }
+        await WerkstoffnamenAsync(treffer.Values, ct);
         return [.. treffer.Values.Where(x => x is { Zeichnungsteil: true, Gesperrt: false }).Select(x => (Artikel: x, Rang: Artikelvergleich.Rang(Teil(a, p), Angaben(x)))).OrderByDescending(x => x.Rang).ThenBy(x => x.Artikel.Nummer, StringComparer.Ordinal).Take(Hoechstens)
-            .Select(x => new Artikelvorschlag(x.Artikel.Nummer, x.Artikel.Bezeichnung, x.Artikel.Zeichnungsnummer, x.Artikel.AktuellerIndex, x.Artikel.Werkstoff ?? x.Artikel.LautZeichnung?.Werkstoff, x.Artikel.Status, Unterschiede(a, p, x.Artikel)))];
+            .Select(x => new Artikelvorschlag(x.Artikel.Nummer, x.Artikel.Bezeichnung, x.Artikel.Zeichnungsnummer, x.Artikel.AktuellerIndex, Angaben(x.Artikel).Werkstoffe is [var w, ..] ? w : null, x.Artikel.Status, Unterschiede(a, p, x.Artikel)))];
     }
 }

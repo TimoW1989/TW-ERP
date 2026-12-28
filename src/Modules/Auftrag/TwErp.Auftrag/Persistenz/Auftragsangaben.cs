@@ -73,7 +73,8 @@ internal sealed class Auftragsangaben(IServiceProvider dienste)
                 OberflaecheText = p.Oberflaeche,
                 GewichtKg = p.GewichtKg,
                 Dickentoleranz = z?.Toleranz(),
-                Zeichnungsnummer = p.Zeichnungsnummer,
+                // Mit Grund ein anderes Teil zugeordnet: Bestätigt wird dieses, mit seiner Zeichnung; was bestellt war, nennt der Abweichungsblock.
+                Zeichnungsnummer = p.Artikelgrund is null ? p.Zeichnungsnummer : null,
             };
     }
 
