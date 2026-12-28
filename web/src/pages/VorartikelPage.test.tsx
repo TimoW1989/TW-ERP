@@ -3,6 +3,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AehnlicherArtikel, VorartikelAntwort, Vorartikelliste, Vorartikelzeile } from '../lib/vorartikel'
 import { VORLAGEN, WERKSTOFFE } from '../testdaten/artikel'
+import { auftrag, auftragsposition } from '../testdaten/auftrag'
 import { mitRechten } from '../testdaten/ich'
 import { legeInEingang, lies, uebernimmDatei, type Ausleseergebnis } from '../lib/zeichnungen'
 import { VorartikelPage } from './VorartikelPage'
@@ -54,6 +55,35 @@ const erfasse = async () => {
   fireEvent.keyDown(window, { key: 's', ctrlKey: true })
   await waitFor(() => expect(gesendet).toHaveLength(1))
 }
+
+describe('Aus einer Auftragsposition', () => {
+  const position = auftragsposition({ artikel: null, index: 'C', ohneArtikel: true, zeichnungsnummer: 'DEMO-1002', bezeichnung: 'Halteplatte', werkstoff: 'EN AW-6082', oberflaeche: 'eloxiert E6/EV1', kundenSachnummer: 'S-77', gewichtKg: 1.41, menge: 40, einheitText: 'Stk', angaben: ['120 × 80 × 10 mm'] })
+  const a = auftrag({ positionen: [position] })
+  const oeffneFuer = async (rechte: string[]) => {
+    window.location.hash = `#/vorartikel?auftrag=${a.nummer}&position=10`
+    const vorher = window.fetch
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+      if (!url.includes('/api/auftrag/')) return vorher(url, init)
+      if (init?.method === 'POST') gesendet.push({ method: 'POST', url, body: JSON.parse(init.body as string) })
+      return new Response(JSON.stringify(a), { status: 200, headers: { 'Content-Type': 'application/json' } })
+    }))
+    ergebnis = antwort({ befund: 'Angelegt', artikel: '50000099', index: 'C' })
+    render(mitRechten(rechte, <VorartikelPage onOpen={() => undefined} />))
+    await waitFor(() => expect((document.getElementById('ve-zeichnungsnummer') as HTMLInputElement | null)?.value).toBe('DEMO-1002'))
+  }
+  afterEach(() => { window.location.hash = '' })
+
+  it('ist alles Bekannte vorbelegt, danach ist der Artikel zugeordnet und es geht zurück', async () => {
+    await oeffneFuer(AV)
+    const wert = (n: string) => (document.getElementById(`ve-${n}`) as HTMLInputElement).value
+    expect(['index', 'bezeichnung', 'werkstoff', 'oberflaeche', 'kundenSachnummer', 'gewichtKg', 'kunde'].map(wert)).toEqual(['C', 'Halteplatte', 'EN AW-6082', 'eloxiert E6/EV1', 'S-77', '1,41', a.kunde])
+    expect(screen.getByText(/120 × 80 × 10 mm/)).toBeTruthy()
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    expect((await screen.findByRole('link', { name: `Zurück zum Auftrag ${a.nummer}` })).getAttribute('href')).toBe(`#/auftraege/${a.nummer}`)
+    expect(gesendet.map((g) => g.body)).toEqual([expect.objectContaining({ partner: a.partner, zeichnungsnummer: 'DEMO-1002', index: 'C' }), { version: a.version, position: 10, artikel: '50000099', grund: null }])
+    expect(screen.getByRole('link', { name: 'Artikel freigeben' }).getAttribute('href')).toBe(`#/vorartikel/50000099?auftrag=${a.nummer}&position=10`)
+  })
+})
 
 describe('Vorartikel (MM05)', () => {
   it('nennt ähnliche Artikel mit Grund und übernimmt deren Zeichnung und Index', async () => {

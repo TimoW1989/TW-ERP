@@ -18,6 +18,7 @@ import { formatTag } from '../lib/datum'
 import { bilanzText, getDokumentstamm, groesseText, indexbezug, legeAlle, vorpruefung, type Dokumentstamm } from '../lib/dokumente'
 import { mitFehlerfokus } from '../lib/fokus'
 import { useListe, useListenzustand } from '../lib/listen'
+import { auftragsbezug, bestelltText, formularAus, freigabeUrl, ladeBezug, ordneNeuenZu, type Auftragsbezug } from '../lib/artikelZumAuftrag'
 import { getArtikelvorlagen, getWerkstoffe, indexAktion, INDEXSTATUS, type Artikelvorlage, type Werkstoff } from '../lib/material'
 import { hrefFor, type Route } from '../lib/router'
 import { useZeichnungslauf } from '../lib/zeichnungslauf'
@@ -51,7 +52,7 @@ import {
   type Vorartikelzeile,
 } from '../lib/vorartikel'
 
-interface Meldung { tone: Tone; title: string; text: string; artikel?: string; antwort?: VorartikelAntwort; /** Letzte Kalkulation des erfassten Teils. */ bekannt?: BekannteKalkulation }
+interface Meldung { tone: Tone; title: string; text: string; artikel?: string; antwort?: VorartikelAntwort; /** Letzte Kalkulation des erfassten Teils. */ bekannt?: BekannteKalkulation; /** Angelegt für diese Auftragsposition. */ bezug?: Auftragsbezug }
 const WERKSTOFFSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Art', gedaempft: true }]
 
 /**
@@ -69,6 +70,29 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
   /** Offenes Formular: neues Teil oder der Vorartikel, der berichtigt wird. */
   const [formular, setFormular] = useState<'neu' | Vorartikelzeile | null>(null)
   const erfassen = formular !== null
+  /** Aus einer Auftragsposition geöffnet: Das Formular ist vorbelegt, der Artikel wird danach zugeordnet. */
+  const [bezug] = useState(() => auftragsbezug(window.location.hash))
+  const [bestellt, setBestellt] = useState<{ form: VorartikelFormular; text: string } | null>(null)
+  useEffect(() => {
+    if (!bezug) return
+    const ctrl = new AbortController()
+    ladeBezug(bezug, ctrl.signal).then((x) => {
+      if (x) { setBestellt({ form: formularAus(x.a, x.p), text: bestelltText(x.p) }); setFormular('neu') }
+      else setMeldung({ tone: 'information', title: `Auftrag ${bezug.auftrag}, Position ${bezug.position} hat schon einen Artikel.`, text: '', bezug })
+    }, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auftrag nicht geladen.', text: fehlertext(e) }) })
+    return () => ctrl.abort()
+  }, [bezug])
+  const uebernimm = async (m: Meldung) => {
+    let gezeigt = m
+    if (bezug && bestellt && m.artikel) {
+      const grund = await ordneNeuenZu(bezug, m.artikel)
+      gezeigt = { ...m, bezug, ...(grund === null ? { text: `${m.text} Auftrag ${bezug.auftrag}, Position ${bezug.position} ist zugeordnet.`.trim() } : { tone: 'warning', text: `${m.text} Im Auftrag ${bezug.auftrag} noch nicht zugeordnet: ${grund}`.trim() }) }
+      setBestellt(null)
+      setFormular(null)
+    }
+    setMeldung(gezeigt)
+    if (gezeigt.artikel) { if (ansicht !== 'Offen') wechsle('Offen'); setStand((s) => s + 1) }
+  }
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set())
   const [arbeitet, setArbeitet] = useState(false)
 
@@ -169,10 +193,12 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
         {fehler ? <MessageStrip tone="negative" title="Vorartikel nicht geladen.">{fehler}</MessageStrip> : null}
         {meldung ? (
           <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}
-            actions={meldung.artikel ? (
+            actions={meldung.artikel || meldung.bezug ? (
               <>
+                {meldung.bezug ? <a className="tw-btn tw-btn-emphasized" href={hrefFor({ page: 'auftrag', nummer: meldung.bezug.auftrag })}>{`Zurück zum Auftrag ${meldung.bezug.auftrag}`}</a> : null}
+                {meldung.bezug && meldung.artikel && meldung.antwort?.status === 'Vorartikel' && darf('material.artikel.freigeben') ? <a className="tw-btn" href={freigabeUrl(meldung.artikel, meldung.bezug)}>Artikel freigeben</a> : null}
                 {gemeldet && ansicht === 'Offen' && formular === 'neu' ? <button type="button" className="tw-btn" onClick={() => void berichtige(gemeldet)}>Berichtigen</button> : null}
-                <a className="tw-btn" href={hrefFor({ page: 'artikel', nummer: meldung.artikel })}>Artikel öffnen</a>
+                {meldung.artikel ? <a className="tw-btn" href={hrefFor({ page: 'artikel', nummer: meldung.artikel })}>Artikel öffnen</a> : null}
               </>
             ) : undefined}>
             {meldung.text}
@@ -180,8 +206,9 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
           </MessageStrip>
         ) : null}
         {meldung?.antwort ? <Anfrageabgleich key={`${meldung.antwort.id}-${meldung.antwort.version}-${meldung.antwort.befund}`} antwort={meldung.antwort} onGeaendert={() => setStand((s) => s + 1)} /> : null}
-        {formular ? <Erfassen key={formular === 'neu' ? 'neu' : formular.id} vorartikel={formular === 'neu' ? null : formular} kunden={kunden} onSchliessen={() => setFormular(null)}
-          onMeldung={(m) => { setMeldung(m); if (m.artikel) { if (ansicht !== 'Offen') wechsle('Offen'); setStand((s) => s + 1) } }} /> : null}
+        {formular === 'neu' && bezug && bestellt ? <MessageStrip tone="information" title={`Für Auftrag ${bezug.auftrag}, Position ${bezug.position}:`}>{`${bestellt.text}. Nach dem Anlegen ist der Artikel zugeordnet.`}</MessageStrip> : null}
+        {formular ? <Erfassen key={formular === 'neu' ? 'neu' : formular.id} vorgabe={formular === 'neu' ? bestellt?.form : undefined} vorartikel={formular === 'neu' ? null : formular} kunden={kunden} onSchliessen={() => setFormular(null)}
+          onMeldung={(m) => void uebernimm(m)} /> : null}
 
         <div className="tw-filterbar" role="search">
           <Suchfeld id="va-suche" placeholder="Kunde, Zeichnung, Nummer, Bezeichnung …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(oeffne(z))} />
@@ -317,13 +344,13 @@ const formularwert = (lage: Zeilenlage, feld: Lesefeld, dateien: readonly Zeichn
  * Ein Teil einer Anfrage erfassen; nach dem Anlegen bleiben Kunde und Verfahren für das nächste Teil stehen. Mit `vorartikel`
  * dieselben Felder zum Berichtigen; der Index steht dann fest.
  */
-function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel: Vorartikelzeile | null; kunden: string[]; onSchliessen: () => void; onMeldung: (m: Meldung) => void }) {
+function Erfassen({ vorartikel, vorgabe, kunden, onSchliessen, onMeldung }: { vorartikel: Vorartikelzeile | null; /** Aus dem Auftrag bekannt. */ vorgabe?: VorartikelFormular; kunden: string[]; onSchliessen: () => void; onMeldung: (m: Meldung) => void }) {
   const darf = useDarf()
   const werkstoffSehen = darf('material.werkstoff.sehen')
   const darfAblegen = vorartikel === null && darf('dms.dokument.ablegen')
   const [vorlagen, setVorlagen] = useState<Artikelvorlage[]>([])
   const [werkstoffe, setWerkstoffe] = useState<Werkstoff[]>([])
-  const vorher = useMemo(() => (vorartikel ? vorartikelformularAus(vorartikel) : leeresVorartikelformular()), [vorartikel])
+  const vorher = useMemo(() => (vorartikel ? vorartikelformularAus(vorartikel) : vorgabe ?? leeresVorartikelformular()), [vorartikel, vorgabe])
   const { form, setForm, laden, geaendert } = useFormular<VorartikelFormular>(() => vorher)
   /** Dateien zum Teil; abgelegt werden sie mit dem Anlegen am Index. */
   const [dateien, setDateien] = useState<readonly File[]>([])
@@ -385,10 +412,10 @@ function Erfassen({ vorartikel, kunden, onSchliessen, onMeldung }: { vorartikel:
     getArtikelvorlagen(ctrl.signal).then((v) => setVorlagen(v.vorlagen.filter((x) => x.vorartikel)), () => undefined)
     if (werkstoffSehen) getWerkstoffe('', ctrl.signal).then((l) => setWerkstoffe(l.filter((w) => !w.gesperrt)), () => undefined)
     if (darfAblegen) getDokumentstamm(ctrl.signal).then(setDokumentstamm, () => undefined)
-    document.getElementById('ve-kunde')?.focus()
+    document.getElementById(vorgabe ? 've-vorlage' : 've-kunde')?.focus()
     document.getElementById('card-va-neu')?.scrollIntoView?.({ block: 'nearest' })
     return () => ctrl.abort()
-  }, [werkstoffSehen, darfAblegen])
+  }, [werkstoffSehen, darfAblegen, vorgabe])
 
   const verfahren = useMemo(() => vorlagen.map((v) => ({ wert: v.kennung, text: v.bezeichnung })), [vorlagen])
   const setze = (feld: keyof VorartikelFormular) => (e: { target: { value: string } }) => {
