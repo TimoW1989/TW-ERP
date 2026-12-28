@@ -431,7 +431,7 @@ Eigenschaftstests: Summe der Umlage = Ist-Zeit des Sammelgangs; Gut + Ausschuss 
 5. **Kalkulation** ist laut Zielmodell auch Nachkalkulation, kennt als Schicht 3 aber `fertigung` nicht: gelöst über den Erweiterungspunkt, den [Auftrag](auftrag.md) 9 schon nennt; er ist noch nicht entworfen.
 6. **Pressen 3** führt den Pressauftrag als eigenes Objekt, Verschnittplan kennt keinen Oberbegriff: hier „Sammelgang“ für Nest, Sägeplan, Pressung, Ofencharge.
 7. **Benutzerverwaltung 2.6** bindet Werker an das Terminal; Stufe 1 braucht Werkerrechte auch bei gewöhnlicher Anmeldung. Die Rechte sind dieselben, die Sitzungsart eine andere.
-8. **Leitplanke F1** („keine Zettel“) gegen Karte, Sperrkarte und Begleitschein: mit A7 geklärt. **F10/F11** und der Code sagen „Rezyklat“, die Konzepte „Regenerat“; dieses Konzept bleibt bei „Regenerat“.
+8. **Leitplanke F1** („keine Zettel“) gegen Karte, Sperrkarte und Begleitschein: mit A7 geklärt. **F10/F11** und der Code sagen noch `Rezyklat`, die Konzepte „Regenerat“; dieses Konzept bleibt bei „Regenerat“.
 9. **`material`** kennt weder ein Kennzeichen „Lebensmittelkontakt“ noch den Eigentümer einer Charge; beides braucht die Karte. Bis dahin: Lebensmittelkontakt über die geforderte Zeugnisart, Beistellung über das Kennzeichen der Auftragsposition.
 10. **`ressourcen`** gibt Schichtzeiten in keinem Vertrag heraus; der Pausenabzug braucht sie.
 
