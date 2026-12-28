@@ -229,6 +229,8 @@ test.describe('Freigabe', () => {
       await expect(vertrieb.getByText(`Auftrag ${a.nummer} erneut vorgelegt.`)).toBeVisible()
       await page.reload()
       await page.getByRole('button', { name: 'Freigeben', exact: true }).click()
+      await bestaetige(page, `Auftrag ${a.nummer} freigeben?`, 'Freigeben')
+      await expect(page.getByText(`Auftrag ${a.nummer} freigegeben.`)).toBeVisible()
       await expect(page.getByRole('button', { name: 'Zurückgeben …' })).toHaveCount(0)
     } finally { await ctx.close() }
   })
