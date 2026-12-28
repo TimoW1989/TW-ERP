@@ -36,6 +36,9 @@ public enum Textplatz
 
     /// <summary>Satz über der Tabelle der Abweichungen von der Bestellung.</summary>
     Abweichungen,
+
+    /// <summary>Satz über der Tabelle der Änderungen gegenüber der vorigen Version.</summary>
+    Aenderungen,
 }
 
 /// <summary>Werte für die Platzhalter; der Katalog ist fest. Eine Zeile mit fehlendem Wert entfällt.</summary>

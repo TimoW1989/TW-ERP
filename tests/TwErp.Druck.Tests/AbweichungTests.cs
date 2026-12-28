@@ -53,4 +53,38 @@ public sealed class AbweichungTests
     [Fact]
     public void Abweichung_ohne_passende_Position_ist_ein_Fehler() =>
         Assert.Contains(Belegpruefung.Pruefe(Ab(1) with { Abweichungen = [new("99", "Preis", new("a"), new("b"))] }), f => f.Contains("Position, die es nicht gibt", StringComparison.Ordinal));
+
+    private static Beleg Geaendert(Belegsprache sprache = Belegsprache.De) => Belege.Viele(3) with
+    {
+        Art = Belegart.Auftragsbestaetigung,
+        Sprache = sprache,
+        Version = 2,
+        Ersetzt = new(1, new(2027, 1, 12)),
+        Aenderungen = [new("10", sprache == Belegsprache.De ? "Menge" : "Quantity", new(Menge: new(200, "STK")), new(Menge: new(50, "STK"))), new(null, sprache == Belegsprache.De ? "Summe netto" : "Net total", new(Betrag: 3100m), new(Betrag: 916m))],
+    };
+
+    [Theory]
+    [InlineData(Belegsprache.De, "Änderungen gegenüber Version 1", "Diese Version ersetzt Version 1 vom 12.01.2027.", "Bisher", "Neu", "Geändert, siehe oben")]
+    [InlineData(Belegsprache.En, "Changes from version 1", "This version replaces version 1 of", "Previously", "New", "Changed, see above")]
+    public void Neue_Version_nennt_die_alte_und_beide_Werte(Belegsprache sprache, string titel, string ersetzt, string alt, string neu, string marke)
+    {
+        var texte = Belege.Texte(Belege.Anordnen(Geaendert(sprache)).Seiten[0]);
+        Assert.All([titel, alt, neu, marke], t => Assert.Contains(t, texte));
+        Assert.Contains(texte, t => t.StartsWith(ersetzt, StringComparison.Ordinal));
+        Assert.Contains(texte, t => t.StartsWith("200", StringComparison.Ordinal));
+        Assert.Contains(sprache == Belegsprache.De ? "3.100,00\u00A0€" : "3,100.00\u00A0€", texte);
+        if (sprache == Belegsprache.En)
+        {
+            Assert.DoesNotContain(texte, t => t.Contains("nderung", StringComparison.Ordinal) || t.Contains("ersetzt", StringComparison.Ordinal));
+        }
+    }
+
+    [Fact]
+    public void Aenderung_ohne_abgeloeste_Version_oder_ohne_Position_ist_ein_Fehler()
+    {
+        Assert.Empty(Belegpruefung.Pruefe(Geaendert()));
+        Assert.Contains(Belegpruefung.Pruefe(Geaendert() with { Ersetzt = null }), f => f.Contains("ablöst", StringComparison.Ordinal));
+        Assert.Contains(Belegpruefung.Pruefe(Geaendert() with { Version = 1 }), f => f.Contains("ablöst", StringComparison.Ordinal));
+        Assert.Contains(Belegpruefung.Pruefe(Geaendert() with { Aenderungen = [new("99", "Menge", new("1"), new("2"))] }), f => f.Contains("Position, die es nicht gibt", StringComparison.Ordinal));
+    }
 }
