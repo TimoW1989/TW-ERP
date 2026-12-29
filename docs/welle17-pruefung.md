@@ -10,11 +10,25 @@ schreibgeschützten Programmordner, Rauchtest). Drei Tests endeten unter Linux s
 Einen Windows-Rechner vor Ort braucht weiterhin, was auch bisher nur von Hand geht: Dienste `TwErp-*` anlegen und neu starten, Rechte der Dienstkonten, `initdb` auf dem abgesicherten
 Ordner ([Teststrategie](TESTSTRATEGIE.md), „Nicht automatisch prüfbar“).
 
+Zwei Tests laufen nur unter Linux: `PostgresEchtTests` (Rücksichern, Trigramm-Erweiterung) braucht die Programme von PostgreSQL 18, auf dem Windows-Läufer liegt 17. An einem
+Windows-Rechner mit PostgreSQL 18 laufen sie dort zusätzlich, daher 133 statt 131 Tests in Betrieb.
+
+Verwalterrechte des Läufers ändern nichts am Ergebnis der Rechtetests: Mit ihnen und mit herabgesetzten Rechten (`runas /trustlevel:0x20000`, Verwaltergruppe nur zum Verweigern)
+waren dieselben 131 Tests grün. Ein eigenes einfaches Konto scheiterte am geerbten `TEMP` des startenden Kontos, nicht an einem Test; ein weiterer Versuch brächte nichts Neues.
+
+## Laden aus dem Netz
+
+`playwright install --with-deps` dauerte einmal elf Minuten statt fünfzehn Sekunden. Es hing am Paketserver von Ubuntu (22 MB mit 36 kB/s), nicht am Browser (sechs Sekunden). Geladen wurden neun
+Pakete mit Schriften für fremde Schriftsysteme und eine Fehlerbehebung der Textausgabe; keine Bibliothek fehlte. Jetzt lädt nur noch der Browser ohne Fenster, mit Frist und Neuversuch.
+
 ## Bilder
 
 Der Browser läuft im Container von Playwright, über die Prüfsumme festgehalten; Host und Datenbank laufen daneben (`tools/bilder.mjs`). Gründe gegen einen Windows-Läufer: Dessen
 Abbild und Schriften wechseln ohne unser Zutun, und nur dort oder auf einem gleichen Windows ließen sich die Bilder nachstellen. Der Container bringt Browser und Schriften mit und
 läuft überall, wo es Docker gibt. Dass der Browser über eine Verbindung bedient wird, ändert kein Bild: Zehn Bilder entstanden so Bildpunkt für Bildpunkt wie die heutigen Vorlagen.
+
+Gemessen auf dem Windows-Läufer: Zwei Läufe hintereinander ergaben 385 von 400 Bildern gleich, die übrigen 15 wichen um 1 bis 20 Bildpunkte ab, alle unter der Farbschwelle.
+Gegen die eingecheckten Vorlagen waren 371 gleich, höchstens 199 zählende Bildpunkte anders (erlaubt sind 200). Ein Lauf mit allen Bildern dauerte dort rund 13 Minuten.
 
 Die Vorlagen in `e2e/visual/__screenshots__` sind noch die von Windows; umgestellt wird, wie in [Entwicklung](ENTWICKLUNG.md) „Bildvorlagen von GitHub“ beschrieben.
 
@@ -37,8 +51,8 @@ enger als vorher (dort das Fünfzigfache des kleinen Laufs und eine Sekunde). Mi
 | Zuschnitt Fertigteil | 4 | 1,5 | 7,0 |
 | Verschnitt, fünf Maße | 4 | 0,4 | 218,6 (ohne Schrittgrenze) |
 | Übliche Verschnittaufgaben | 4 | 0,4 | 4,8 |
-| Zuordnen von 13.000 Objekten | 10 | 3,9 | folgt vom Läufer |
-| Import von 5.000 Zeilen | 4 | 1,3 | folgt vom Läufer |
+| Zuordnen von 13.000 Objekten | 10 | 3,9 | 18,2 (auf dem Läufer) |
+| Import von 5.000 Zeilen: Vorschau, Lauf, zweite Vorschau | 4 | 0,7 / 1,0 / 1,3 | 8,5 / 6,9 / 7,9 (auf dem Läufer) |
 | Leseprozess nach der Frist, Anteil der Lesezeit | 0,15 | unter 0,15 | 0,6 (1,5 s später beendet) |
 
 ## Vorschläge, noch nicht umgesetzt

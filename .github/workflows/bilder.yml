@@ -21,14 +21,60 @@ env:
   DOTNET_NOLOGO: "1"
 
 jobs:
+  # Ein Teil zuerst: Stimmt etwas am Aufbau nicht, scheitert einer statt aller.
+  zuerst:
+    name: Lauf a, Teil 1/3
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: twerp
+          POSTGRES_PASSWORD: ci-wegwerf
+          POSTGRES_DB: twerp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twerp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      LAUF: a
+      TEIL: 1
+      TEILE: 3
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: ./.github/actions/aufbau
+        with:
+          browser: "false"
+
+      - run: node tools/pruefung.mjs bilder-erzeugen "$TEIL" "$TEILE" pruefung
+
+      - name: Bilder ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: lauf-${{ env.LAUF }}-${{ env.TEIL }}
+          path: pruefung/bilder/
+          retention-days: 1
+
   erzeugen:
     name: Lauf ${{ matrix.lauf }}, Teil ${{ matrix.teil }}/${{ matrix.teile }}
+    needs: zuerst
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       matrix:
         include:
-          - { lauf: a, teil: 1, teile: 3 }
           - { lauf: a, teil: 2, teile: 3 }
           - { lauf: a, teil: 3, teile: 3 }
           - { lauf: b, teil: 1, teile: 4 }
@@ -50,35 +96,52 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
+      LAUF: ${{ matrix.lauf }}
+      TEIL: ${{ matrix.teil }}
+      TEILE: ${{ matrix.teile }}
       ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
-      - uses: ./.github/actions/bilder
+      - uses: ./.github/actions/aufbau
         with:
-          befehl: node tools/pruefung.mjs bilder-erzeugen ${{ matrix.teil }} ${{ matrix.teile }} pruefung
+          browser: "false"
+
+      - run: node tools/pruefung.mjs bilder-erzeugen "$TEIL" "$TEILE" pruefung
 
       - name: Bilder ablegen
         uses: actions/upload-artifact@v7
         with:
-          name: lauf-${{ matrix.lauf }}-${{ matrix.teil }}
+          name: lauf-${{ env.LAUF }}-${{ env.TEIL }}
           path: pruefung/bilder/
           retention-days: 1
 
   vergleichen:
     name: Beide Läufe gleich, Vorlagen ablegen
-    needs: erzeugen
+    needs: [zuerst, erzeugen]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
 
-      - run: npm ci
+      - run: bash tools/netz.sh 90 npm ci
 
       - uses: actions/download-artifact@v7
         with:

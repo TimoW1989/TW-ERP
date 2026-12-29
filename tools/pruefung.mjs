@@ -7,6 +7,7 @@
 //   node tools/pruefung.mjs bilder <teil> <teile> <ordner>      Bildvergleich mit dem Browser im Container (tools/bilder.mjs)
 //   node tools/pruefung.mjs bilder-erzeugen <teil> <teile> <ordner>   dasselbe, schreibt die Bilder nach <ordner>/bilder statt zu vergleichen
 //   node tools/pruefung.mjs zaehlen <ordner>                    alle Ergebnisse zusammen: fehlende, doppelte, rote, übersprungene Tests
+//   node tools/pruefung.mjs teile                               Endwert 1, wenn ein Auftrag nicht grün ist (TEILE: „needs“ des Workflows)
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -149,7 +150,7 @@ export function zaehlen(ordner, namen, mitBildern = umgestellt()) {
     // Kein Fehler, aber zu nennen: Fehlt einem System etwas, prüft nur noch das andere.
     for (const [system, nur] of [['Windows', v.nurDort], ['Linux', w.nurDort]]) for (const [k, n] of zaehle(nur.map(klasse))) hinweise.push(`Nur unter ${system} gelaufen: ${k}, ${n} Tests`)
   }
-  if (!mitBildern) hinweise.push('Nicht dabei: Bildvergleich, noch keine Vorlagen aus dem Container')
+  if (!mitBildern) hinweise.push('ACHTUNG: Der Bildvergleich ist NICHT gelaufen, es gibt noch keine Vorlagen aus dem Container. Bilder vergleicht nur `npm run test:visual` unter Windows.')
   for (const [art, was] of [['e2e', 'E2E samt axe'], ...(mitBildern ? [['bilder', 'Bildvergleich']] : [])]) {
     const listen = liste(`liste-${art}.json`, was)
     if (!listen) continue
@@ -162,6 +163,11 @@ export function zaehlen(ordner, namen, mitBildern = umgestellt()) {
   }
   return { fehler, zeilen, hinweise }
 }
+
+/** Aufträge, die nicht grün sind. Übersprungen sein darf nur der Bildvergleich, und nur, solange es keine Vorlagen aus dem Container gibt. */
+export const nichtGruen = (teile) => Object.entries(teile)
+  .filter(([name, t]) => t.result !== 'success' && !(name === 'bilder' && t.result === 'skipped' && teile.vorlagen?.result === 'success' && teile.vorlagen.outputs.ja === 'false'))
+  .map(([name, t]) => `${name}: ${t.result}`)
 
 function starte(befehl, args, env = {}) {
   const r = spawnSync(befehl, args, { cwd: wurzel, stdio: 'inherit', env: { ...process.env, ...env } })
@@ -221,6 +227,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       console.log(text.join('\n'))
       if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text.map((z) => `- ${z}`).join('\n')}\n`)
       process.exitCode = fehler.length ? 1 : 0
+    } else if (art === 'teile') {
+      const rot = nichtGruen(JSON.parse(process.env.TEILE))
+      console.log(rot.length ? `Nicht grün: ${rot.join(', ')}` : 'Alle Teile grün.')
+      process.exitCode = rot.length ? 1 : 0
     } else process.exitCode = lauf(art, Number(rest[0]), Number(rest[1]), rest[2] && path.resolve(rest[2]))
   } catch (e) {
     console.error(e.message)

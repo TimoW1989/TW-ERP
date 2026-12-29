@@ -39,6 +39,12 @@ jobs:
       ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -49,21 +55,22 @@ jobs:
           node-version: 24
           cache: npm
 
-      - run: npm ci
+      - run: bash tools/netz.sh 90 npm ci
 
       # Alles, was das Netz oder den Compiler braucht, noch mit der richtigen Uhr.
       - name: Bauen
         run: |
           case "$TEIL" in
-            e2e*) npx playwright install --with-deps chromium; npm run build; dotnet build src/Host/TwErp.Host ;;
+            e2e*) bash tools/netz.sh 60 npx playwright install --only-shell chromium; npm run build; dotnet build src/Host/TwErp.Host ;;
             datenbank*) dotnet build tests/TwErp.Datenbank.Tests -c Release ;;
             *) dotnet build TwErp.slnx -c Release ;;
           esac
 
       - name: Datenbank mit verstellter Uhr
         run: |
-          sudo apt-get install -y --no-install-recommends libfaketime
-          printf 'FROM postgres:18\nRUN apt-get update && apt-get install -y --no-install-recommends libfaketime\n' | docker build -q -t uhr-postgres -
+          bash tools/netz.sh 60 sudo apt-get install -y --no-install-recommends libfaketime
+          printf 'FROM postgres:18\nRUN apt-get update && apt-get install -y --no-install-recommends libfaketime\n' > uhr.Dockerfile
+          bash tools/netz.sh 90 docker build -q -t uhr-postgres -f uhr.Dockerfile .github
           node tools/uhr.mjs versatz ${{ matrix.tag }} >> "$GITHUB_ENV"
           export "$(tail -1 "$GITHUB_ENV")"
           node tools/uhr.mjs datenbank uhr-postgres

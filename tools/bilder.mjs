@@ -22,22 +22,28 @@ export const umgestellt = (ordner = VORLAGEN) => fs.readdirSync(ordner).some((d)
 const docker = (...args) => {
   const r = spawnSync('docker', args, { encoding: 'utf8' })
   if (r.status !== 0) throw new Error(`docker ${args[0]}: ${(r.stderr || String(r.error ?? '')).trim()}`)
-  return `${r.stdout}${r.stderr}`.trim()
+  return r
 }
+const ausgabe = (r) => r.stdout.trim()
 
 /** Startet den Browserdienst im Container, ruft `lauf` mit den Umgebungsangaben für Playwright auf und räumt ihn wieder weg. */
 export function mitBrowser(lauf) {
   // Das eigene node_modules statt eines Abrufs von npm: dieselbe, festgeschriebene Fassung auf beiden Seiten. Erreichbar nur von diesem Rechner.
-  const kennung = docker('run', '--detach', '--rm', '--init', '--ipc=host', '--publish', '127.0.0.1::3000', '--volume', `${path.join(wurzel, 'node_modules')}:/tests/node_modules:ro`,
-    ABBILD, 'node', '/tests/node_modules/playwright/cli.js', 'run-server', '--port', '3000', '--host', '0.0.0.0').split('\n').at(-1)
+  // Vorab geholt, sonst mischte sich der Fortschritt des Ladens in die Ausgaben von „run“.
+  docker('pull', '--quiet', ABBILD)
+  const kennung = ausgabe(docker('run', '--detach', '--rm', '--init', '--ipc=host', '--publish', '127.0.0.1::3000', '--volume', `${path.join(wurzel, 'node_modules')}:/tests/node_modules:ro`,
+    ABBILD, 'node', '/tests/node_modules/playwright/cli.js', 'run-server', '--port', '3000', '--host', '0.0.0.0'))
+  // Der Dienst meldet sich je nach Fassung auf der einen oder anderen Ausgabe.
+  const protokoll = () => { const r = docker('logs', kennung); return r.stdout + r.stderr }
   try {
-    for (let i = 0; !docker('logs', kennung).includes('Listening on'); i++) {
-      if (i > 120) throw new Error(`Der Browserdienst im Container startet nicht: ${docker('logs', kennung)}`)
+    for (let i = 0; !protokoll().includes('Listening on'); i++) {
+      if (i > 120) throw new Error(`Der Browserdienst im Container startet nicht: ${protokoll()}`)
       Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 500)
     }
-    return lauf({ TW_BILDER_BROWSER: `ws://${docker('port', kennung, '3000').split('\n')[0]}/` })
+    return lauf({ TW_BILDER_BROWSER: `ws://${ausgabe(docker('port', kennung, '3000')).split('\n')[0]}/` })
   } finally {
-    docker('stop', '--time', '5', kennung)
+    // Ein Fehler beim Wegräumen darf den eigentlichen nicht verdecken; auf dem Läufer endet der Container ohnehin mit ihm.
+    try { docker('stop', '--time', '5', kennung) } catch (e) { console.error(e.message) }
   }
 }
 

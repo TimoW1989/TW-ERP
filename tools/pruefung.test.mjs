@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { projekte } from '../tools-dotnet/testen.mjs'
-import { ausListe, ausPlaywright, ausTrx, klassenteile, teileE2e, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen } from './pruefung.mjs'
+import { ausListe, ausPlaywright, ausTrx, klassenteile, nichtGruen, teileE2e, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen } from './pruefung.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-pruefung-'))
@@ -98,7 +98,7 @@ describe('Zählung', () => {
         schreibe(`e2e-${i}`, `e2e-${i}.json`, JSON.stringify(bericht([{ ...e2e[i - 1], status: 'expected' }])))
       }
     })
-    it('alles da', () => expect(zaehlen(ordner, ['D'], false)).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün'], hinweise: ['Nicht dabei: Bildvergleich, noch keine Vorlagen aus dem Container'] }))
+    it('alles da', () => expect(zaehlen(ordner, ['D'], false)).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün'], hinweise: [expect.stringContaining('Bildvergleich ist NICHT gelaufen')] }))
     it('Bildvergleich: zählt mit, sobald es Vorlagen gibt', () => {
       expect(zaehlen(ordner, ['D'], true).fehler).toEqual(['Bildvergleich: keine Testliste, kein Teil ist gelaufen'])
       schreibe('bilder-1', 'liste-bilder.json', JSON.stringify(bericht(e2e)))
@@ -129,6 +129,16 @@ describe('Zählung', () => {
   })
 })
 
+it('Teile: übersprungen sein darf nur der Bildvergleich, und nur ohne Vorlagen', () => {
+  const gut = { result: 'success', outputs: {} }, weg = { result: 'skipped', outputs: {} }
+  const vorlagen = (ja) => ({ result: 'success', outputs: { ja } })
+  expect(nichtGruen({ e2e: gut, vorlagen: vorlagen('false'), bilder: weg })).toEqual([])
+  expect(nichtGruen({ e2e: gut, vorlagen: vorlagen('true'), bilder: gut })).toEqual([])
+  expect(nichtGruen({ e2e: weg, vorlagen: vorlagen('true'), bilder: weg })).toEqual(['e2e: skipped', 'bilder: skipped'])
+  expect(nichtGruen({ vorlagen: { result: 'failure', outputs: {} }, bilder: weg })).toEqual(['vorlagen: failure', 'bilder: skipped'])
+  expect(nichtGruen({ vorlagen: vorlagen(''), bilder: { result: 'cancelled', outputs: {} } })).toEqual(['bilder: cancelled'])
+})
+
 describe('Workflow', () => {
   const yml = fs.readFileSync(path.join(wurzel, '.github', 'workflows', 'pruefung.yml'), 'utf8')
   it('startet genau die Teile, in die geteilt wird', () => {
@@ -142,7 +152,7 @@ describe('Workflow', () => {
   })
   it('die Datenbanktests liegen im eigenen Teil, alle übrigen Projekte in „dotnet“', () => {
     expect([...projekte().keys()]).toContain('TwErp.Datenbank.Tests')
-    expect(yml).toMatch(/needs: \[bau, web, dotnet, windows, datenbank, e2e, bilder\]/)
+    expect(yml).toMatch(/needs: \[bau, web, dotnet, windows, datenbank, e2e, vorlagen, bilder\]/)
   })
   it('jeder Auftrag außer der Zählung wird mitgezählt', () => {
     const namen = [...yml.slice(yml.indexOf('\njobs:')).matchAll(/^ {2}(\w+):$/gm)].map((m) => m[1])

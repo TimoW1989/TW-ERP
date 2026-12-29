@@ -1,0 +1,33 @@
+name: Oberfläche und Host
+description: Richtet .NET und Node ein, lädt den Browser und baut Oberfläche und Host.
+inputs:
+  browser:
+    description: Browser für Playwright laden (true/false)
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+
+    - run: bash tools/netz.sh 90 npm ci
+      shell: bash
+
+    # Ohne --with-deps: Alle nötigen Bibliotheken bringt der Läufer mit, sonst meldet Playwright beim Start, welche fehlt. Nachgeladen würden nur
+    # Schriften für fremde Schriftsysteme, und ein langsamer Paketserver hielt damit einen Teil elf Minuten auf.
+    - if: inputs.browser == 'true'
+      run: bash tools/netz.sh 60 npx playwright install --only-shell chromium
+      shell: bash
+
+    - run: npm run build
+      shell: bash
+
+    # Vorab bauen: Der Start des Hosts hat eine Frist.
+    - run: dotnet build src/Host/TwErp.Host
+      shell: bash

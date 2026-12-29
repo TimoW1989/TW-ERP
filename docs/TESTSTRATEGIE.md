@@ -31,8 +31,9 @@ unter Windows die Testprojekte Betrieb und Dms, das Paket win-x64 und den Raucht
   sich übersprungen hat, wenn ein Testprojekt in keinem Teil vorkommt oder ein Teil nicht grün ist. Nur dieses Ergebnis zählt.
 - **Zwei Systeme:** Betrieb und Dms (`WINDOWS`) laufen unter Linux und Windows, gezählt wird je System. Überspringen darf sich dort nur ein Test, der auf dem anderen System ganz grün war; die
   Zusammenfassung nennt diese Klassen. In allen übrigen Projekten ist jeder übersprungene Test ein Fehler. Ein Test, der auf dem falschen System still endet, zählte als grün; das verhindert `tools/pruefung.test.mjs`.
-- **Bildvergleich** in 3 Teilen, sobald Vorlagen aus dem Container eingecheckt sind (`*-container.png`). Bis dahin läuft er am Arbeitsplatz gegen die Vorlagen von Windows, und die Zusammenfassung nennt das.
+- **Bildvergleich** in 3 Teilen, sobald Vorlagen aus dem Container eingecheckt sind (`*-container.png`). Bis dahin steht er als übersprungen da, die Zusammenfassung sagt es, und er läuft am Arbeitsplatz gegen die Vorlagen von Windows.
   Umstellen: [ENTWICKLUNG.md](ENTWICKLUNG.md#bildvorlagen-von-github).
+- **Laden aus dem Netz** (Code, npm, Browser) hat eine kurze Frist und einen Neuversuch (`tools/netz.sh`). Systempakete lädt für den Browser niemand nach: Der Läufer bringt die nötigen mit.
 
 Den Rest am Arbeitsplatz erledigen `npm run test:all -- --github` und `freigabe.ps1 -Nachweis github`. Beide verlangen einen grünen Lauf für genau diesen Commit bei unverändertem Arbeitsordner.
 
