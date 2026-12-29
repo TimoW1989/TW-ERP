@@ -2,6 +2,7 @@ import type { Page } from '@playwright/test'
 import { authDatei } from '../anmeldung-zustand'
 import { PRUEFMITTELANSICHTEN } from '../pruefmittel-ansichten'
 import { expect, mitDatenbank, OHNE_DB, test } from '../fixtures'
+import { verdecke } from './verdecken'
 
 // Visuelle Regression Prüfmittel in Hell und Dunkel, dazu 1280 px und das Sperren auf dem Tablet hochkant; vorher Demomandant zurücksetzen.
 // Zwei Ansichten zeigen abgelehnte Eingaben.
@@ -17,7 +18,13 @@ const BEWEGLICH = '#card-aenderungen, [data-tag], .tw-objhead-figures, .tw-objbo
 const bild = async (page: Page, datei: string) => {
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
-  await expect(page).toHaveScreenshot(`${datei}.png`, { mask: [page.locator(BEWEGLICH)] })
+  await verdecke(page, BEWEGLICH)
+  // Kalibrierungen zählen je Jahr: KV-2026-00007 hieße ab Neujahr anders.
+  await page.evaluate(() => {
+    const texte = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT)
+    while (texte.nextNode()) if (texte.currentNode.nodeValue) texte.currentNode.nodeValue = texte.currentNode.nodeValue.replace(/\bKV-\d{4}-/g, 'KV-JJJJ-')
+  })
+  await expect(page).toHaveScreenshot(`${datei}.png`)
 }
 const auf = (name: string, theme: 'light' | 'dark', datei: string, breite?: { width: number; height: number }) => {
   test(datei, async ({ page, request }) => {
