@@ -28,6 +28,7 @@ using TwErp.Kernel.Modules;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
+using TwErp.Werkzeuge;
 
 // Befehle (docs/konzepte/installation-betrieb.md 4.4): ohne Befehl Webhost, sonst `--version` oder `migrieren [--marke-setzen]`.
 var befehl = Befehlszeile.Lesen(args);
@@ -79,6 +80,7 @@ var catalog = new ModuleCatalog([
     new AuftragModule(),
     new FertigungModule(),
     new PruefmittelModule(),
+    new WerkzeugeModule(),
 ]);
 
 builder.Services.AddSingleton(catalog);

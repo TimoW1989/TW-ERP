@@ -3,7 +3,7 @@ using TwErp.Druck.Contracts;
 
 namespace TwErp.Druck.Domain;
 
-/// <summary>Ordnet das Etikett eines Prüfmittels an: links der Code, rechts Nummer und Termin. Nur Schwarz, denn Etikettendrucker kennen keine Farbe.</summary>
+/// <summary>Ordnet Etiketten für Prüfmittel und Werkzeugfächer an: links der Code, rechts Nummer und das Wichtigste. Nur Schwarz, denn Etikettendrucker kennen keine Farbe.</summary>
 internal static class Etikettaufbau
 {
     private const double Mm = 72 / 25.4;
@@ -43,6 +43,48 @@ internal static class Etikettaufbau
         var name = Kartenaufbau.Sauber(p.Bezeichnung);
         Text(demo ? $"{Demobeleg.Wort} · {name}" : name, 27, 8, x: Rand);
         return e;
+    }
+
+    public static IReadOnlyList<Element> Anordnen(Fachetikett f, bool demo)
+    {
+        List<Element> e = [.. Kartenaufbau.Code(f.Code, Rand, 2.5 * Mm, Codekante * Mm)];
+        const double links = Rand + ((Codekante + 2.5) * Mm);
+        void Text(string text, double mm, double groesse, bool fett = false, double x = links) => e.Add(new Textelement(x, mm * Mm, Kartenaufbau.Passend(text, groesse, Rechts - x, fett), text, fett));
+
+        Text(Kartenaufbau.Sauber(f.Nummer), 6.5, 14, true);
+        // Lange Maßangaben und Namen kürzen statt schrumpfen: Vor dem Schrank liest sie jemand aus einem Meter.
+        var mm = 11d;
+        foreach (var zeile in Zeilen(f.Merkmale, 8, Rechts - links, 2))
+        {
+            Text(zeile, mm, 8);
+            mm += 3.4;
+        }
+        if (Kartenaufbau.Sauber(f.Bestellnummer) is { Length: > 0 } bestellen)
+        {
+            Text(bestellen, 19.5, 10, true);
+        }
+        Text(Zeilen(f.Bezeichnung, 9, Rechts - Rand, 1)[0], 25, 9, true, Rand);
+        var fach = Zeilen(demo ? $"{Demobeleg.Wort} · {f.Fach}" : f.Fach, 7, Rechts - Rand, 1);
+        if (fach.Count > 0)
+        {
+            Text(fach[0], 28.4, 7, x: Rand);
+        }
+        return e;
+    }
+
+    private static List<string> Zeilen(string? text, double groesse, double breite, int hoechstens)
+    {
+        if (Kartenaufbau.Sauber(text) is not { Length: > 0 } sauber)
+        {
+            return [];
+        }
+        var alle = Belegsatz.Umbrechen(sauber, Schrift.Fett, groesse, breite);
+        if (alle.Count > hoechstens)
+        {
+            alle = alle[..hoechstens];
+            alle[^1] = alle[^1].TrimEnd(' ', ',') + "…";
+        }
+        return alle;
     }
 
     /// <summary>Fristen enden am Monatsende, dann genügt der Monat. Eine übernommene Frist mitten im Monat braucht den Tag.</summary>

@@ -55,4 +55,21 @@ public sealed class EtikettTests
     /// <summary>Feldbreite des Codes: Ein Handscanner liest ab 0,5 mm sicher.</summary>
     [Fact]
     public void Code_ist_gross_genug() => Assert.True(Etikettaufbau.Codekante / Qrcode.Erzeugen("PMPM-00001").GetLength(0) >= 0.5);
+
+    /// <summary>Am Fach zählen Nummer, Maß und Bestellnummer; lange Texte werden gekürzt, nicht winzig.</summary>
+    [Fact]
+    public void Fachetikett_zeigt_Mass_Bestellnummer_und_Fach()
+    {
+        var lang = new Fachetikett("WK-000002", "WKWK-000002", string.Concat(Enumerable.Repeat("Schaftfräser mit sehr langem Namen ", 5)), string.Join(", ", Enumerable.Range(1, 15).Select(i => $"MM{i} 12,5 mm")), new string('9', 60), "Schrank 1 / Schublade 3 / Fach 5");
+        var datei = Etikettdruck.Erzeugen([new Fachetikett("WK-000001", "WKWK-000001", "Schaftfräser Ø 12", "Ø 12 mm, APMX 26 mm", "MT-1200-4", "Schrank 1 / Fach 1"), lang, new Fachetikett("WK-000003", "WKWK-000003", "Düse", null, null, null)], demo: false);
+        using var pdf = PdfDocument.Open(datei.Pdf);
+        Assert.Equal(3, pdf.NumberOfPages);
+        var text = string.Join(" ", pdf.GetPage(1).GetWords().Select(w => w.Text));
+        string[] erwartet = ["WK-000001", "Schaftfräser Ø 12", "APMX 26 mm", "MT-1200-4", "Schrank 1 / Fach 1"];
+        Assert.All(erwartet, t => Assert.Contains(t, text, StringComparison.Ordinal));
+        Assert.Contains("…", pdf.GetPage(2).Text, StringComparison.Ordinal);
+        Assert.All(pdf.GetPages(), s => Assert.All(s.Letters, b => Assert.InRange(b.BoundingBox.Right, 0, s.Width)));
+        Assert.DoesNotContain("Fach", pdf.GetPage(3).Text, StringComparison.Ordinal);
+        Assert.Equal("Etiketten-3-Stueck.pdf", datei.Dateiname);
+    }
 }

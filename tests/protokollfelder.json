@@ -1122,6 +1122,61 @@
     "Zeile 1.Uebersteuerbar": [],
     "Zeile 1.Zwischensumme": []
   },
+  "Komplettwerkzeug": {
+    "Aufnahme": [],
+    "AuskraglaengeMm": [],
+    "AuskraglaengeToleranzMm": [],
+    "Bemerkung": [],
+    "Bezeichnung": [],
+    "DurchmesserMm": [],
+    "DurchmesserToleranzMm": [],
+    "Gesperrt": [],
+    "Klasse": [],
+    "LaengeMm": [],
+    "LaengeToleranzMm": [],
+    "Schneiden": [],
+    "Schnittwert 1.Vc": [],
+    "Schnittwert 1.Vorschub": [],
+    "Standgroesse": [],
+    "Stückliste 1.Menge": [],
+    "Stückliste 1.Reihenfolge": []
+  },
+  "Komponente": {
+    "Bemerkung": [],
+    "Bestellmenge": [],
+    "Bestellnummer": [],
+    "Bezeichnung": [],
+    "Gesperrt": [],
+    "Hersteller": [],
+    "Hoechstbestand": [],
+    "HoechsteNachschliffe": [],
+    "Klasse": [],
+    "Lieferant": [],
+    "LieferzeitTage": [],
+    "Meldebestand": [],
+    "Merkmal 1.Text": [],
+    "Merkmal 1.Zahl": [],
+    "Packung": [],
+    "Partner": [],
+    "PreisEuro": [],
+    "Schneiden": [],
+    "Schneidstoff": [],
+    "Standgroesse": [],
+    "StandgroesseNachSchliff": []
+  },
+  "Lagerort": {
+    "Arbeitsplatz": [],
+    "Art": [
+      "Schrank",
+      "Schublade",
+      "Fach",
+      "Wagen",
+      "Maschine"
+    ],
+    "Bezeichnung": [],
+    "Gesperrt": [],
+    "Pfad": []
+  },
   "Logo": {
     "Breite": [],
     "Dateiname": [],
@@ -1512,6 +1567,59 @@
     "Sorte 1.Neuware": [],
     "Werkstoffnummer": [],
     "Zerspanungsgruppe": []
+  },
+  "Werkzeugeinstellung": {
+    "LieferzeitTage": [],
+    "SicherheitTage": [],
+    "VerbrauchTage": []
+  },
+  "Werkzeugklasse": {
+    "Art": [
+      "Schaftfraeser",
+      "Planfraeser",
+      "Bohrer",
+      "Gewindewerkzeug",
+      "Reibahle",
+      "Wendeschneidplatte",
+      "Traeger",
+      "Halter",
+      "Drehhalter",
+      "Zwischenstueck",
+      "Saegeblatt",
+      "Messer",
+      "Verschleissteil",
+      "Sonstiges"
+    ],
+    "Bezeichnung": [],
+    "Gesperrt": [],
+    "Merkmale": [],
+    "Standgroesse": [],
+    "Standgroessenart": [
+      "Zeit",
+      "Weg",
+      "Stueck"
+    ]
+  },
+  "Werkzeugliste": {
+    "Arbeitsplatz": [],
+    "Gesperrt": [],
+    "Programm": []
+  },
+  "Werkzeuglistenversion": {
+    "Arbeitsgang": [],
+    "Artikel": [],
+    "ArtikelIndex": [],
+    "Bezeichnung": [],
+    "Status": [
+      "InArbeit",
+      "Freigegeben"
+    ],
+    "WerkzeuglisteId": [],
+    "Zeile 1.Bemerkung": [],
+    "Zeile 1.Betriebsmittel": [],
+    "Zeile 1.EingriffJeTeil": [],
+    "Zeile 1.Komplettwerkzeug": [],
+    "Zeile 1.Platz": []
   },
   "Zeugnis": {
     "Art": [],

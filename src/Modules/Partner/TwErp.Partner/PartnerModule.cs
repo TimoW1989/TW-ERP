@@ -148,6 +148,7 @@ public static class PartnerBerechtigungen
         [Systemrollen.Meister] = [StammSehen],
         [Systemrollen.Werker] = [StammSehen],
         [Systemrollen.Pruefmittelbeauftragter] = [StammSehen],
+        [Systemrollen.Werkzeugverwalter] = [StammSehen],
         [Systemrollen.NurLesen] = [StammSehen],
     };
 }

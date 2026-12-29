@@ -30,6 +30,8 @@
     <Project Path="src/Modules/Pruefmittel/TwErp.Pruefmittel/TwErp.Pruefmittel.csproj" />
     <Project Path="src/Modules/Vorgang/TwErp.Vorgang.Contracts/TwErp.Vorgang.Contracts.csproj" />
     <Project Path="src/Modules/Vorgang/TwErp.Vorgang/TwErp.Vorgang.csproj" />
+    <Project Path="src/Modules/Werkzeuge/TwErp.Werkzeuge.Contracts/TwErp.Werkzeuge.Contracts.csproj" />
+    <Project Path="src/Modules/Werkzeuge/TwErp.Werkzeuge/TwErp.Werkzeuge.csproj" />
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TwErp.Angebot.Tests/TwErp.Angebot.Tests.csproj" />
@@ -50,5 +52,6 @@
     <Project Path="tests/TwErp.Pruefmittel.Tests/TwErp.Pruefmittel.Tests.csproj" />
     <Project Path="tests/TwErp.Testhilfen/TwErp.Testhilfen.csproj" />
     <Project Path="tests/TwErp.Vorgang.Tests/TwErp.Vorgang.Tests.csproj" />
+    <Project Path="tests/TwErp.Werkzeuge.Tests/TwErp.Werkzeuge.Tests.csproj" />
   </Folder>
 </Solution>

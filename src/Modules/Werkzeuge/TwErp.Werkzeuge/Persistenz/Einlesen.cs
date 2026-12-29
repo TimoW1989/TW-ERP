@@ -1,0 +1,204 @@
+using Microsoft.AspNetCore.Http;
+using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Werkzeuge.Contracts;
+using TwErp.Werkzeuge.Domain;
+
+namespace TwErp.Werkzeuge.Persistenz;
+
+/// <summary>
+/// Mehrere Komponenten auf einmal aus eingefügten Zeilen oder der Tabelle eines Händlers. Das Übernehmen liest dieselbe Eingabe noch einmal und legt alles in einem Zug an;
+/// was es schon gibt, bleibt unangetastet. Zweimal gedrückt legt es deshalb nichts doppelt an.
+/// </summary>
+internal static class Einlesen
+{
+    private sealed record Zeile(Vorschauzeile Anzeige, Komponenteneingabe Eingabe, Partnerangabe Lieferant);
+
+    public static async Task<IResult> Vorschau(Einleseeingabe e, WerkzeugeDbContext db, Werkzeugdienst dienst, CancellationToken ct)
+    {
+        var klassen = await dienst.KlassenAsync(ct);
+        var tabelle = Tabelleneinlesen.Lesen(e.Text, klassen, e.Spalten, e.MitKopf);
+        var zeilen = await PruefenAsync(tabelle, e.Klasse, klassen, db, ct);
+        List<Einlesefeld> felder = [new(Einlesefelder.Ignorieren, "nicht übernehmen"), .. Einlesefelder.Alle.Select(f => new Einlesefeld(f.Feld, f.Text)),
+            .. klassen.SelectMany(k => k.Merkmale).DistinctBy(m => m.Kuerzel).OrderBy(m => m.Kuerzel, StringComparer.Ordinal).Select(m => new Einlesefeld(Einlesefelder.Merkmal + m.Kuerzel, $"{m.Kuerzel} {m.Bezeichnung}"))];
+        return Results.Ok(new Einlesevorschau(tabelle.Trennung, tabelle.MitKopf, tabelle.Spalten, felder, tabelle.Hinweise, [.. zeilen.Select(z => z.Anzeige)]));
+    }
+
+    public static async Task<IResult> Uebernehmen(Einleseeingabe e, WerkzeugeDbContext db, Werkzeugdienst dienst, INummernkreise nummern, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
+    {
+        var klassen = await dienst.KlassenAsync(ct);
+        var tabelle = Tabelleneinlesen.Lesen(e.Text, klassen, e.Spalten, e.MitKopf);
+        var zeilen = await PruefenAsync(tabelle, e.Klasse, klassen, db, ct);
+        var fehlerhaft = zeilen.Count(z => z.Anzeige is { Vorhanden: null, Fehler.Count: > 0 });
+        if (fehlerhaft > 0 && !e.FehlerAuslassen)
+        {
+            return Antworten.Ungueltig("Tabelle", "text", fehlerhaft == 1 ? "Eine Zeile hat einen Fehler. Bitte berichtigen oder auslassen." : $"{fehlerhaft} Zeilen haben Fehler. Bitte berichtigen oder auslassen.");
+        }
+        var neu = zeilen.Where(z => z.Anzeige is { Vorhanden: null, Fehler.Count: 0 }).ToList();
+        if (neu.Exists(z => z.Eingabe.Bestand > 0) && !await rechte.HatAsync(WerkzeugeBerechtigungen.BestandBuchen, ct))
+        {
+            return Endpunktschutz.KeineBerechtigung(dienste, WerkzeugeBerechtigungen.BestandBuchen);
+        }
+        var preis = await rechte.HatAsync(WerkzeugeFeldrechte.PreisSehen, ct);
+        // Der Nummernkreis zieht auf eigener Verbindung: vor der Transaktion.
+        List<string> frei = [];
+        foreach (var _ in neu)
+        {
+            frei.Add(await KomponentenEndpunkte.NummerAsync(db, nummern, ct));
+        }
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        // Zwei gleichzeitige Übernahmen derselben Tabelle laufen nacheinander; die zweite findet alles vor.
+        await db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({"werkzeuge.einlesen:" + db.Schema + db.MandantNummer}, 0))", ct);
+        var vorhanden = await VorhandeneAsync(db, neu.Select(z => z.Eingabe), ct);
+        List<string> angelegt = [];
+        foreach (var (z, i) in neu.Select((z, i) => (z, i)))
+        {
+            if (vorhanden.ContainsKey(Kennung(z.Eingabe)))
+            {
+                continue;
+            }
+            var k = KomponentenEndpunkte.Neu(dienst, frei[i]);
+            KomponentenEndpunkte.Uebernehmen(k, z.Eingabe, z.Lieferant, preis, klassen);
+            db.Komponenten.Add(k);
+            if (z.Eingabe is { Bestand: > 0 and var menge, LagerortId: { } ort })
+            {
+                dienst.Anfangsbestand(k, ort, menge);
+            }
+            dienst.MeldebestandMelden(k, 0);
+            angelegt.Add(k.Nummer);
+        }
+        if (await Antworten.SichernAsync(db, "Tabelle", ct) is { } problem)
+        {
+            return problem;
+        }
+        await transaktion.CommitAsync(ct);
+        return Results.Ok(new Einleseergebnis(angelegt, zeilen.Count(z => z.Anzeige.Vorhanden is not null) + neu.Count - angelegt.Count, fehlerhaft));
+    }
+
+    private static async Task<List<Zeile>> PruefenAsync(Einlesetabelle tabelle, string? klasse, IReadOnlyList<Werkzeugklasse> klassen, WerkzeugeDbContext db, CancellationToken ct)
+    {
+        var orte = (await db.Lagerorte.AsNoTracking().Where(l => !l.Gesperrt).Select(l => new { l.Id, l.Pfad }).ToListAsync(ct)).Select(l => (l.Id, l.Pfad)).ToList();
+        var lieferanten = new Dictionary<string, Partnerangabe>(StringComparer.OrdinalIgnoreCase);
+        List<Zeile> zeilen = [];
+        foreach (var z in tabelle.Zeilen)
+        {
+            var (eingabe, fehler, ort) = Lesen(z, klasse, klassen, orte);
+            fehler.AddRange(Stammpruefung.Pruefen(eingabe, null, klassen).Where(f => f.Key is not ("klasse" or "lagerort")).Select(f => f.Value));
+            var lieferant = new Partnerangabe(null, null);
+            if (Werkzeugregeln.Leer(eingabe.Lieferant) is { } name && !lieferanten.TryGetValue(name, out lieferant!))
+            {
+                // Der Name aus der Tabelle bekommt seine Partnernummer, wenn genau ein Lieferant so heißt.
+                lieferant = db.Partnerverzeichnis is { } v && await v.MitNamenAsync(name, Partnerbezugsart.Lieferant, ct) is { } p ? new(p.Name, p.Nummer) : new(name, null);
+                lieferanten[name] = lieferant;
+            }
+            zeilen.Add(new(new(z.Nummer, eingabe.Bezeichnung, klassen.FirstOrDefault(k => k.Schluessel == eingabe.Klasse)?.Bezeichnung,
+                Werkzeugregeln.Leer(Werkzeugregeln.Kurztext((eingabe.Merkmale ?? []).Select(m => (m.Kuerzel, m.Zahl, m.Text)), klassen.FirstOrDefault(k => k.Schluessel == eingabe.Klasse)?.Merkmale ?? [])),
+                eingabe.Hersteller, eingabe.Bestellnummer, lieferant.Text, eingabe.PreisEuro, eingabe.Bestand, ort, null, fehler), eingabe, lieferant));
+        }
+        var vorhanden = await VorhandeneAsync(db, zeilen.Select(z => z.Eingabe), ct);
+        var gesehen = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (var i = 0; i < zeilen.Count; i++)
+        {
+            var (z, kennung) = (zeilen[i], Kennung(zeilen[i].Eingabe));
+            if (vorhanden.TryGetValue(kennung, out var nummer))
+            {
+                zeilen[i] = z with { Anzeige = z.Anzeige with { Vorhanden = nummer } };
+            }
+            else if (!gesehen.TryAdd(kennung, z.Anzeige.Zeile))
+            {
+                zeilen[i] = z with { Anzeige = z.Anzeige with { Fehler = [.. z.Anzeige.Fehler, $"Steht schon in Zeile {gesehen[kennung]}."] } };
+            }
+        }
+        return zeilen;
+    }
+
+    private static (Komponenteneingabe Eingabe, List<string> Fehler, string? Ort) Lesen(Einlesezeile z, string? vorgabe, IReadOnlyList<Werkzeugklasse> klassen, List<(Guid Id, string Pfad)> orte)
+    {
+        List<string> fehler = [];
+        string? Text(string feld) => z.Werte.GetValueOrDefault(feld);
+        decimal? Zahl(string feld, string name, bool ganz)
+        {
+            if (Text(feld) is not { } t)
+            {
+                return null;
+            }
+            var zahl = Tabelleneinlesen.Zahl(t, ganz, out var unklar);
+            if (zahl is null)
+            {
+                fehler.Add(unklar ? $"{name}: „{t}“ ist nicht eindeutig. Bitte mit Komma schreiben." : $"{name}: „{t}“ ist keine {(ganz ? "ganze " : "")}Zahl.");
+            }
+            return zahl;
+        }
+        int? Ganz(string feld, string name) => Zahl(feld, name, true) is { } d ? d is >= 0 and <= int.MaxValue ? (int)d : -1 : null;
+
+        var klasse = Tabelleneinlesen.Klasse(Text(Einlesefelder.Klasse), klassen) ?? (Text(Einlesefelder.Klasse) is null ? klassen.FirstOrDefault(k => k.Schluessel == vorgabe) : null);
+        if (klasse is null)
+        {
+            fehler.Add(Text(Einlesefelder.Klasse) is { } k ? $"Die Klasse „{k}“ gibt es nicht." : "Bitte eine Klasse wählen.");
+        }
+        List<Merkmalwert> merkmale = [];
+        foreach (var (feld, wert) in z.Werte.Where(w => w.Key.StartsWith(Einlesefelder.Merkmal, StringComparison.Ordinal)))
+        {
+            // Eine Tabelle mit mehreren Klassen hat Spalten, die nur für einen Teil der Zeilen gelten.
+            if (klasse?.Merkmale.FirstOrDefault(m => Einlesefelder.Merkmal + m.Kuerzel == feld) is { } merkmal)
+            {
+                merkmale.Add(merkmal.IstText ? new(merkmal.Kuerzel, null, wert) : new(merkmal.Kuerzel, Zahl(feld, merkmal.Bezeichnung, false), null));
+            }
+        }
+        var (ortText, bestand) = (Text(Einlesefelder.Lagerort), Ganz(Einlesefelder.Bestand, "Bestand"));
+        var (ort, ortFehler) = Ort(ortText, orte);
+        if (ortFehler is not null)
+        {
+            fehler.Add(ortFehler);
+        }
+        else if (bestand > 0 && ort is null)
+        {
+            fehler.Add("Zum Bestand fehlt der Lagerort.");
+        }
+        // Preise vom Händler haben manchmal vier Stellen; gerundet stimmt der Bestellwert auf den Cent genug.
+        var preis = Zahl(Einlesefelder.Preis, "Preis", false) is { } p ? decimal.Round(p, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
+        return (new(0, Text(Einlesefelder.Bezeichnung), klasse?.Schluessel ?? "", [.. merkmale.Where(m => m.Zahl is not null || m.Text is not null)], Text(Einlesefelder.Schneidstoff), Ganz(Einlesefelder.Schneiden, "Schneiden"), Text(Einlesefelder.Hersteller),
+            Text(Einlesefelder.Bestellnummer), Text(Einlesefelder.Lieferant), null, preis, Ganz(Einlesefelder.Packung, "Packung"), null, null, null, Ganz(Einlesefelder.Meldebestand, "Meldebestand"), Ganz(Einlesefelder.Hoechstbestand, "Höchstbestand"),
+            Ganz(Einlesefelder.Bestellmenge, "Bestellmenge"), null, Text(Einlesefelder.Bemerkung), false, bestand, ort?.Id), fehler, ort?.Pfad ?? ortText);
+    }
+
+    /// <summary>Ganzer Weg oder sein eindeutiges Ende: „Fach 5“ genügt, wenn es nur eines gibt.</summary>
+    private static ((Guid Id, string Pfad)? Ort, string? Fehler) Ort(string? text, List<(Guid Id, string Pfad)> orte)
+    {
+        if (text is null)
+        {
+            return (null, null);
+        }
+        var gesucht = Vergleich(text);
+        var genau = orte.Where(o => Vergleich(o.Pfad) == gesucht).ToList();
+        var treffer = genau.Count > 0 ? genau : orte.Where(o => ("/" + Vergleich(o.Pfad)).EndsWith("/" + gesucht, StringComparison.Ordinal)).ToList();
+        return treffer.Count switch
+        {
+            1 => (treffer[0], null),
+            0 => (null, $"Den Lagerort „{text}“ gibt es nicht."),
+            _ => (null, $"Den Lagerort „{text}“ gibt es mehrfach. Bitte mit dem Schrank davor schreiben, z. B. „{treffer[0].Pfad}“."),
+        };
+
+        static string Vergleich(string t) => string.Join('/', t.Split('/').Select(x => string.Join(' ', x.Split(' ', StringSplitOptions.RemoveEmptyEntries)))).ToLowerInvariant();
+    }
+
+    /// <summary>Dasselbe Teil: gleicher Hersteller und gleiche Bestellnummer, ohne Bestellnummer gleiche Klasse und Bezeichnung.</summary>
+    private static string Kennung(Komponenteneingabe e) => Kennung(e.Hersteller, e.Bestellnummer, e.Klasse, e.Bezeichnung);
+
+    private static string Kennung(string? hersteller, string? bestellnummer, string? klasse, string? bezeichnung) => (Werkzeugregeln.Leer(bestellnummer) is { } b ? $"b\n{Werkzeugregeln.Leer(hersteller)}\n{b}" : $"k\n{klasse}\n{Werkzeugregeln.Leer(hersteller)}\n{Werkzeugregeln.Leer(bezeichnung)}").ToLowerInvariant();
+
+    private static async Task<Dictionary<string, string>> VorhandeneAsync(WerkzeugeDbContext db, IEnumerable<Komponenteneingabe> zeilen, CancellationToken ct)
+    {
+        var alle = zeilen.ToList();
+        var nummern = alle.Select(z => Werkzeugregeln.Leer(z.Bestellnummer)).OfType<string>().Distinct().ToList();
+        var namen = alle.Where(z => Werkzeugregeln.Leer(z.Bestellnummer) is null).Select(z => Werkzeugregeln.Leer(z.Bezeichnung)?.ToLowerInvariant()).OfType<string>().Distinct().ToList();
+        // Vergleich klein geschrieben wie die Kennung.
+#pragma warning disable CA1304, CA1311, CA1862 // Übersetzt sich in lower() der Datenbank.
+        var da = await db.Komponenten.AsNoTracking().Where(k => k.Bestellnummer != null ? nummern.Contains(k.Bestellnummer) : namen.Contains(k.Bezeichnung.ToLower()))
+            .Select(k => new { k.Nummer, k.Hersteller, k.Bestellnummer, k.Klasse, k.Bezeichnung }).ToListAsync(ct);
+#pragma warning restore CA1304, CA1311, CA1862
+        return da.GroupBy(k => Kennung(k.Hersteller, k.Bestellnummer, k.Klasse, k.Bezeichnung), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Min(k => k.Nummer)!, StringComparer.Ordinal);
+    }
+}

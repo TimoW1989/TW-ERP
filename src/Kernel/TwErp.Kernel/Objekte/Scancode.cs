@@ -17,6 +17,7 @@ public sealed partial record Scancode(string Art, string Schluessel, int? Karte 
     public const string Pruefmittel = "PM";
     public const string Werkzeughalter = "WH";
     public const string Lagerfach = "LF";
+    public const string Werkzeugkomponente = "WK";
 
     /// <summary>Alle vergebenen Kennungen; wer eine neue Objektart kennzeichnet, trägt sie hier ein.</summary>
     public static IReadOnlyDictionary<string, string> Arten { get; } = new Dictionary<string, string>(StringComparer.Ordinal)
@@ -26,6 +27,7 @@ public sealed partial record Scancode(string Art, string Schluessel, int? Karte 
         [Pruefmittel] = "Prüfmittel",
         [Werkzeughalter] = "Werkzeughalter",
         [Lagerfach] = "Lagerfach",
+        [Werkzeugkomponente] = "Werkzeugkomponente",
     };
 
     /// <summary>Text des Codes; nur Zeichen, die ein 2D-Code im kompakten Zeichensatz fasst.</summary>

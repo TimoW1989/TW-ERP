@@ -18,6 +18,8 @@
     <!-- Auftragskarte; Zeichnung zum Index. -->
     <ProjectReference Include="..\..\Druck\TwErp.Druck.Contracts\TwErp.Druck.Contracts.csproj" />
     <ProjectReference Include="..\..\Dms\TwErp.Dms.Contracts\TwErp.Dms.Contracts.csproj" />
+    <!-- Wird eine Werkzeugliste noch gebraucht? -->
+    <ProjectReference Include="..\..\Werkzeuge\TwErp.Werkzeuge.Contracts\TwErp.Werkzeuge.Contracts.csproj" />
     <!-- Aufgaben „freigeben“, „Kundenänderung entscheiden“, „Störung beheben“. -->
     <ProjectReference Include="..\..\Vorgang\TwErp.Vorgang.Contracts\TwErp.Vorgang.Contracts.csproj" />
   </ItemGroup>

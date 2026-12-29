@@ -18,6 +18,7 @@ using TwErp.Material.Contracts;
 using TwErp.Partner.Contracts;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Vorgang.Contracts;
+using TwErp.Werkzeuge.Contracts;
 
 namespace TwErp.Fertigung;
 
@@ -33,7 +34,7 @@ public sealed class FertigungModule : IModule
     public ModuleManifest Manifest { get; } = new(Kennung, "Fertigung", "0.1.0", ["material", "ressourcen"], FertigungBerechtigungen.Alle, FertigungBerechtigungen.Rollen)
     {
         Schicht = Schicht.Abwicklung,
-        Nutzt = ["auftrag", "dms", "druck", "kalkulation", "partner", "vorgang"],
+        Nutzt = ["auftrag", "dms", "druck", "kalkulation", "partner", "vorgang", "werkzeuge"],
         Veroeffentlicht = [typeof(FertigungsauftragFreigegeben), typeof(FertigungsauftragGeaendert), typeof(FertigungsauftragAbgebrochen), typeof(FertigungsauftragFertig), typeof(ArbeitsgangGemeldet), typeof(AusschussGemeldet)],
         Abonniert = [typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert)],
         Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Kundenaenderungsaufgabe.Vorgangstyp, Stoerungsaufgabe.Vorgangstyp],
@@ -73,6 +74,7 @@ public sealed class FertigungModule : IModule
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
         services.AddScoped<IIndexverwendung, Artikelverwendung>();
+        services.AddScoped<IWerkzeuglistenverwendung, Listenverwendung>();
         services.AddScoped<IArbeitsplatzverwendung, Arbeitsplatzverwendung>();
         services.AddScoped<IDemodaten, FertigungDemodaten>();
     }

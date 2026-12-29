@@ -95,6 +95,7 @@ public static class DmsBerechtigungen
         [Systemrollen.Meister] = [Sehen, Ablegen],
         [Systemrollen.Werker] = [Sehen],
         [Systemrollen.Pruefmittelbeauftragter] = [Sehen, Ablegen],
+        [Systemrollen.Werkzeugverwalter] = [Sehen, Ablegen],
         [Systemrollen.NurLesen] = [Sehen],
     };
 }

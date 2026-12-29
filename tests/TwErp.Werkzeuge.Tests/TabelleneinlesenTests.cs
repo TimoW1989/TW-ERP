@@ -1,0 +1,85 @@
+using System.Globalization;
+using TwErp.Werkzeuge.Domain;
+
+namespace TwErp.Werkzeuge.Tests;
+
+/// <summary>Eingefügte Zeilen und Händlertabellen: Spalten erkennen, Zahlen lesen, nie werfen.</summary>
+public sealed class TabelleneinlesenTests
+{
+    private static Einlesetabelle Lesen(string? text, IReadOnlyList<string>? spalten = null, bool? kopf = null) => Tabelleneinlesen.Lesen(text, Klassenkatalog.AbWerk, spalten, kopf);
+
+    [Fact]
+    public void Haendlertabelle_mit_Semikolon_und_Kopf()
+    {
+        var t = Lesen("\uFEFFBezeichnung;Bestell-Nr.;DC [mm];Preis €;VE;Farbe\r\n\"Fräser \"\"lang\"\"; VHM\";A-1;12,0;48,50;10;blau\r\n;;;;;\r\nBohrer;A-2;8,5;1.032,00;1;\r\n");
+        Assert.Equal(("Semikolon", true), (t.Trennung, t.MitKopf));
+        Assert.Equal(["bezeichnung", "bestellnummer", "m:DC", "preisEuro", "packung", ""], t.Spalten.Select(s => s.Feld));
+        Assert.Equal([2, 4], t.Zeilen.Select(z => z.Nummer));
+        Assert.Equal(("Fräser \"lang\"; VHM", "12,0"), (t.Zeilen[0].Werte["bezeichnung"], t.Zeilen[0].Werte["m:DC"]));
+        Assert.False(t.Zeilen[1].Werte.ContainsKey(""));
+    }
+
+    [Fact]
+    public void Ohne_Kopf_ist_der_erste_Text_die_Bezeichnung_und_der_Benutzer_ordnet_um()
+    {
+        var t = Lesen("4711\tSchaftfräser\t5");
+        Assert.Equal((false, "Tabulator"), (t.MitKopf, t.Trennung));
+        Assert.Equal(["", "bezeichnung", ""], t.Spalten.Select(s => s.Feld));
+        t = Lesen("4711\tSchaftfräser\t5", ["bestellnummer", "bezeichnung", "gibtesnicht"]);
+        Assert.Equal(["bestellnummer", "bezeichnung", ""], t.Spalten.Select(s => s.Feld));
+    }
+
+    [Fact]
+    public void Dasselbe_Feld_zweimal_zaehlt_einmal() => Assert.Equal(["bezeichnung", ""], Lesen("Name;Benennung\na;b").Spalten.Select(s => s.Feld));
+
+    [Theory]
+    [InlineData("12,5", false, "12.5")]
+    [InlineData("12.5 mm", false, "12.5")]
+    [InlineData("Ø 12", false, "12")]
+    [InlineData("1.234,50 €", false, "1234.50")]
+    [InlineData("1,234.50", false, "1234.50")]
+    [InlineData("0.125", false, "0.125")]
+    [InlineData("1.250", true, "1250")]
+    [InlineData("1.250.000", true, "1250000")]
+    [InlineData("2,5", true, null)]
+    [InlineData("1,2,3", false, null)]
+    [InlineData("zwölf", false, null)]
+    [InlineData("", false, null)]
+    public void Zahlen(string text, bool ganz, string? erwartet)
+    {
+        Assert.Equal(erwartet is null ? null : decimal.Parse(erwartet, CultureInfo.InvariantCulture), Tabelleneinlesen.Zahl(text, ganz, out var unklar));
+        Assert.False(unklar);
+    }
+
+    /// <summary>1.250 mm oder 1,25 mm: raten hieße tausendfach daneben liegen.</summary>
+    [Fact]
+    public void Punkt_vor_drei_Ziffern_ist_unklar()
+    {
+        Assert.Null(Tabelleneinlesen.Zahl("1.250", false, out var unklar));
+        Assert.True(unklar);
+    }
+
+    [Theory]
+    [InlineData("Bohrer", "BOHRER")]
+    [InlineData("schaftfräser", "SCHAFTFRAESER")]
+    [InlineData("Spannzange", "ZWISCHENSTUECK")]
+    [InlineData("Fräser VHM", null)]
+    [InlineData("", null)]
+    public void Klasse_aus_Text(string text, string? erwartet) => Assert.Equal(erwartet, Tabelleneinlesen.Klasse(text, Klassenkatalog.AbWerk)?.Schluessel);
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("")]
+    [InlineData("\"offen;1\nzwei")]
+    [InlineData(";;;\n;;;")]
+    [InlineData("sep=;\n")]
+    public void Jede_Eingabe_ergibt_ein_Ergebnis(string? text) => Assert.NotNull(Lesen(text).Spalten);
+
+    [Fact]
+    public void Zu_viel_wird_gekuerzt_und_gesagt()
+    {
+        var t = Lesen("Bezeichnung;Bestellnummer\n" + string.Concat(Enumerable.Range(1, 501).Select(i => $"T{i};{i}\n")));
+        Assert.Equal(500, t.Zeilen.Count);
+        Assert.Contains("501 Zeilen", t.Hinweise.Single(), StringComparison.Ordinal);
+    }
+}

@@ -10,6 +10,7 @@ using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Partner.Contracts;
 using TwErp.Ressourcen.Contracts;
+using TwErp.Werkzeuge.Contracts;
 
 namespace TwErp.Fertigung.Persistenz;
 
@@ -154,4 +155,13 @@ internal sealed class Arbeitsplatzverwendung(FertigungDbContext db) : IArbeitspl
 {
     public async Task<IReadOnlyList<string>> VerwendungAsync(string arbeitsplatznummer, CancellationToken ct = default) =>
         [.. (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Arbeitsgaenge.Any(g => g.Arbeitsplatz == arbeitsplatznummer)).OrderByDescending(a => a.Nummer).Select(a => a.Nummer).Take(20).ToListAsync(ct)).Select(n => $"Fertigungsauftrag {n}")];
+}
+
+/// <summary>Arbeitsgänge laufender Aufträge, die eine Werkzeugliste nennen.</summary>
+internal sealed class Listenverwendung(FertigungDbContext db) : IWerkzeuglistenverwendung
+{
+    public async Task<IReadOnlyList<Werkzeuglistenverwendung>> OffeneAsync(string werkzeugliste, CancellationToken ct = default) =>
+        [.. (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen)
+            .SelectMany(a => a.Arbeitsgaenge.Where(g => g.Werkzeugliste == werkzeugliste && g.Status != Gangstatus.Fertig && g.Status != Gangstatus.Entfallen), (a, g) => new { a.Nummer, Gang = g.Nummer })
+            .OrderBy(x => x.Nummer).ThenBy(x => x.Gang).Take(20).ToListAsync(ct)).Select(x => new Werkzeuglistenverwendung($"Fertigungsauftrag {x.Nummer}, Arbeitsgang {x.Gang}", $"CO03 {x.Nummer}"))];
 }

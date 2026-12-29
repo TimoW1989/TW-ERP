@@ -245,6 +245,7 @@ public static class MaterialBerechtigungen
         [Systemrollen.Vertriebsleitung] = [.. Lesen, VorartikelAnlegen],
         [Systemrollen.Meister] = Lesen,
         [Systemrollen.Werker] = Lesen,
+        [Systemrollen.Werkzeugverwalter] = Lesen,
         [Systemrollen.NurLesen] = Lesen,
     };
 }

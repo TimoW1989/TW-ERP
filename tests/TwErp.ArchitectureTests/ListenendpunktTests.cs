@@ -230,6 +230,17 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/pruefmittel/einstellung"] = EinObjekt,
         ["/api/pruefmittel/typen"] = "wenige Typen: " + KleinerStamm,
 
+        ["/api/werkzeuge/komponenten/{nummer}"] = "eine Komponente mit ihrem Bestand je Lagerort und höchstens 50 Komplettwerkzeugen",
+        ["/api/werkzeuge/komponenten/{nummer}/aenderungen"] = Protokoll,
+        ["/api/werkzeuge/komponenten/etiketten.pdf"] = "ein PDF, höchstens 100 Etiketten",
+        ["/api/werkzeuge/komplettwerkzeuge/{nummer}"] = "ein Werkzeug mit höchstens 30 Teilen",
+        ["/api/werkzeuge/komplettwerkzeuge/{nummer}/aenderungen"] = Protokoll,
+        ["/api/werkzeuge/listen/{nummer}"] = "eine Version mit höchstens 200 Zeilen",
+        ["/api/werkzeuge/listen/{nummer}/aenderungen"] = Protokoll,
+        ["/api/werkzeuge/einstellung"] = EinObjekt,
+        ["/api/werkzeuge/klassen"] = "wenige Klassen: " + KleinerStamm,
+        ["/api/werkzeuge/lagerorte"] = "Schränke und Fächer, höchstens 5.000: " + KleinerStamm,
+
         ["/api/ressourcen/arbeitsplaetze"] = KleinerStamm,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}"] = EinObjekt,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}/aenderungen"] = Protokoll,
