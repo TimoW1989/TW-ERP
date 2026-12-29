@@ -128,10 +128,17 @@ public sealed class LagerplattenDatenbankTests(DatenbankFixture db) : IClassFixt
         Assert.Equal([("PE-GEMISCHT", 24), ("PE1000", 179), ("PE500", 102), ("PE9000", 56), ("PP-H", 14)],
             neue.GroupBy(p => T(p, "werkstoff")!).Select(g => (g.Key, g.Count())).OrderBy(g => g.Key, StringComparer.Ordinal));
 
-        uhr.Restart();
-        Assert.Equal((0, Alle), await Anlegen(client) is var zweiter ? (zweiter.Angelegt, zweiter.Vorhanden) : default);
-        // Er legt nichts an und darf nicht länger brauchen als der erste; jede Platte mit jeder verglichen, waren es 10 bis 19 s statt 1,5.
-        Assert.True(uhr.Elapsed < erster, $"Der zweite Klick dauerte {uhr.Elapsed.TotalSeconds:N1} s, der erste {erster.TotalSeconds:N1} s.");
+        // Er legt nichts an und darf nicht viel länger brauchen als der erste; jede Platte mit jeder verglichen, war es mehr als das Sechsfache.
+        // Bis zu drei Versuche, denn ein beschäftigter Rechner trifft mal den ersten, mal den zweiten Klick.
+        List<TimeSpan> weitere = [];
+        while (weitere.Count < 3 && !weitere.Exists(d => d < 3 * erster))
+        {
+            uhr.Restart();
+            var (nochmal, schonDa, _) = await Anlegen(client);
+            weitere.Add(uhr.Elapsed);
+            Assert.Equal((0, Alle), (nochmal, schonDa));
+        }
+        Assert.True(weitere[^1] < 3 * erster, $"Weitere Klicks dauerten {string.Join("; ", weitere.Select(d => $"{d.TotalSeconds:N1} s"))}, der erste {erster.TotalSeconds:N1} s.");
         Assert.Equal(platten.Count, (await Platten(client)).Count);
     }
 

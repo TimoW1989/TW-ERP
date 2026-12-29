@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using System.Globalization;
 using System.Text;
 using FsCheck;
 using FsCheck.Fluent;
@@ -300,31 +301,34 @@ public class TabelleneinlesenTests
     }
 
     /// <summary>
-    /// Vergleicht mit einem Vierundsechzigstel der Menge im selben Lauf statt mit festen Sekunden: Eine gesunde Mustersuche braucht für das 64-Fache
-    /// etwa 64-mal so lange, eine, die sich festläuft, 4096-mal. Die Grenze liegt mit 512 von beiden gleich weit weg, damit weder ein beschäftigter
-    /// Rechner noch die mitgemessene Abdeckung zählt. Die Sekunde dazu fängt auf, dass ein Vierundsechzigstel nur ein, zwei Millisekunden braucht.
+    /// Vergleicht die ganze Menge mit 64 Läufen über je ein Vierundsechzigstel, unmittelbar nacheinander. Eine gesunde Mustersuche braucht für beides
+    /// etwa gleich lang, eine, die sich festläuft, für die ganze Menge das 64-Fache. Die Grenze liegt mit 8 von beiden gleich weit weg. Beide Seiten
+    /// dauern ähnlich lang und trifft dieselbe Last; mit einem einzelnen kurzen Lauf verglichen, wurde ein beschäftigter Rechner fälschlich rot.
     /// </summary>
     private static void WaechstMitDerMenge(int menge, Action<int> arbeit)
     {
-        TimeSpan Dauer(int n)
+        static double Dauer(Action lauf)
         {
             var uhr = Stopwatch.StartNew();
-            arbeit(n);
-            return uhr.Elapsed;
+            lauf();
+            return uhr.Elapsed.TotalMilliseconds;
         }
 
         arbeit(menge / 64);
-        var klein = Enumerable.Range(0, 5).Min(_ => Dauer(menge / 64));
-        var ganz = TimeSpan.MaxValue;
-        // Ein einzelner Aussetzer des Rechners zählt nicht; wächst die Zeit wirklich zu stark, sind alle drei Läufe zu lang.
-        for (var i = 0; i < 3 && ganz > Grenze(klein); i++)
+        List<double> verhaeltnisse = [];
+        // Ein einzelner Aussetzer des Rechners zählt nicht; wächst die Zeit wirklich zu stark, sind alle fünf Vergleiche zu hoch.
+        while (verhaeltnisse.Count < 5 && !verhaeltnisse.Exists(v => v <= 8))
         {
-            ganz = Min(ganz, Dauer(menge));
+            var geteilt = Dauer(() =>
+            {
+                for (var i = 0; i < 64; i++)
+                {
+                    arbeit(menge / 64);
+                }
+            });
+            verhaeltnisse.Add(Dauer(() => arbeit(menge)) / geteilt);
         }
-        Assert.True(ganz <= Grenze(klein), $"Menge {menge}: {ganz.TotalMilliseconds:0} ms, ein Vierundsechzigstel davon: {klein.TotalMilliseconds:0} ms");
-
-        static TimeSpan Grenze(TimeSpan klein) => (512 * klein) + TimeSpan.FromSeconds(1);
-        static TimeSpan Min(TimeSpan a, TimeSpan b) => a < b ? a : b;
+        Assert.True(verhaeltnisse[^1] <= 8, $"Menge {menge}: am Stück so viel Mal länger als in 64 Teilen: {string.Join("; ", verhaeltnisse.Select(v => v.ToString("0.0", CultureInfo.InvariantCulture)))}");
     }
 
     [Property(MaxTest = 2000)]

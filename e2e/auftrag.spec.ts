@@ -41,6 +41,15 @@ const sageZu = async (av: Page, nummer: string) => {
   await av.keyboard.press('Control+Enter')
   await expect(av.getByText(/Termine? zugesagt\.$/)).toBeVisible()
 }
+/** Erster Arbeitstag nach so vielen Tagen. An einem freien Tag schlüge das System einen anderen Versandtag vor, und die Bestätigung fragte nach. */
+const arbeitstag = (tage: number) => alsAdmin(async (r) => {
+  for (let i = tage; ; i++) {
+    const t = new Date(Date.now() + i * 86_400_000)
+    const tag = t.toISOString().slice(0, 10)
+    const frei = (await (await r.get(`/api/ressourcen/kalender?jahr=${tag.slice(0, 4)}`)).json()) as { datum: string }[]
+    if (t.getUTCDay() % 6 !== 0 && !frei.some((f) => f.datum === tag)) return tag
+  }
+})
 /** Angebot des Vertriebs beim Kunden, zwei Teile zu je 50 Stück mit 15 Arbeitstagen Lieferzeit; die Artikel sind freigegeben. */
 async function angebotBeimKunden(page: Page) {
   const m = await alsAdmin((r) => anfrageZumAnbieten(r, kennung(), 2))
@@ -118,7 +127,7 @@ test('Fall 1 und 2: aus dem Angebot und dasselbe Teil noch einmal ohne Angebot',
     await zwei.fuelle(/^Bestellnummer/, `${b}-W`)
     await zwei.fuelle('Artikel, neue Position 1', q.artikel[0] ?? '')
     await zwei.fuelle('Menge, neue Position 1', '50')
-    await zwei.fuelle('Wunschtermin, neue Position 1', new Date(Date.now() + 60 * 86_400_000).toISOString().slice(0, 10))
+    await zwei.fuelle('Wunschtermin, neue Position 1', await arbeitstag(60))
     await page.getByTestId('vo-datei-dateien').setInputFiles(bestellung)
     await expect(page.getByText(new RegExp(`^Preis: Angebot ${q.nummer}/1`))).toBeVisible()
     await zwei.klick(/^Anlegen und bestätigen/)
@@ -137,7 +146,7 @@ test('Fall 1 und 2: aus dem Angebot und dasselbe Teil noch einmal ohne Angebot',
     await page.reload()
     const drei = zaehler(page)
     await drei.klick('Ändern')
-    await drei.fuelle('Wunschtermin, Position 10', new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10))
+    await drei.fuelle('Wunschtermin, Position 10', await arbeitstag(30))
     await drei.klick(/^Änderung vorlegen/)
     await expect(page.getByText('Änderung gesichert.')).toBeVisible()
     await alsAv(browser, page, async (av) => {
