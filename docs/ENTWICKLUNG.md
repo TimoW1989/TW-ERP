@@ -1290,6 +1290,9 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
 ## Git-Hook vor dem Push
 
 `.githooks/pre-push` baut und testet die Solution und bricht den Push bei Fehlern ab.
+Wie viel er testet, entscheidet `tools/push-umfang.mjs`: Zweige unter `pruefung/` nur bauen (die Tests laufen gleich danach auf GitHub);
+`main` und Tags nur mit den Tests, die Windows brauchen, wenn genau dieser Commit im Workflow „Prüfung“ schon grün war; sonst und bei
+jedem Zweifel alles.
 Aktivieren, einmal je Klon: `git config core.hooksPath .githooks`
 
 ## Stand (20.12.2026)
