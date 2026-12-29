@@ -110,7 +110,8 @@ test('VA22: Position aus Kalkulation nach Teil gesucht, drei Klicks; nicht Freig
     await expect(dialog.getByRole('button', { name: 'Übernehmen' })).toBeDisabled()
     await feld.fill(k.bezeichnung)
     klicks++
-    await page.getByRole('option', { name: new RegExp(String(k.nummer)) }).click()
+    // Über den Wert, nicht den Text: Die Nummer steckt auch in Maßen anderer Bezeichnungen.
+    await page.locator(`[role="option"][data-wert="${k.nummer}"]`).click()
     await expect(dialog.getByText('Kalkuliert ist für „E2E Freikunde“', { exact: false })).toBeVisible()
     await barrierefrei(page)
     await klick('Übernehmen')
