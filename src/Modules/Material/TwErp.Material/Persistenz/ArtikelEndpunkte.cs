@@ -198,24 +198,26 @@ internal static class ArtikelEndpunkte
 
     /// <summary>
     /// Reihenfolge der Treffer: die genaue Artikelnummer schlägt alles, dann der Nummernanfang, die genaue Dicke (bei Stangen der Durchmesser), darin das
-    /// genaue Format, dann nach Nummer. Null, wenn die Eingabe weder Nummer noch Maß ist.
+    /// genaue Format, dann wie getippt vor anderer Schreibweise („masse“ vor „Maße“), dann nach Nummer. Null, wenn nichts davon zutrifft.
     /// </summary>
     private static Func<IQueryable<ArtikelEintrag>, IOrderedQueryable<ArtikelEintrag>>? NachTreffer(string? eingabe, Suchmasse masse)
     {
         var nummer = eingabe?.Trim() ?? "";
+        var genau = Suchfilter.WieGetippt<ArtikelEintrag>(eingabe, a => a.Suche);
         if (!nummer.Any(char.IsAsciiDigit))
         {
-            return null;
+            return genau is null ? null : q => q.OrderByDescending(genau).ThenBy(a => a.Nummer);
         }
         var anfang = Suchtext.Muster(nummer)[1..];
-        return q => NachMass(q.OrderByDescending(a => a.Nummer == nummer).ThenByDescending(a => EF.Functions.Like(a.Nummer, anfang, "\\")), masse);
+        return q => NachMass(q.OrderByDescending(a => a.Nummer == nummer).ThenByDescending(a => EF.Functions.Like(a.Nummer, anfang, "\\")), masse, genau);
     }
 
-    private static IOrderedQueryable<ArtikelEintrag> NachMass(IOrderedQueryable<ArtikelEintrag> abfrage, Suchmasse masse)
+    private static IOrderedQueryable<ArtikelEintrag> NachMass(IOrderedQueryable<ArtikelEintrag> abfrage, Suchmasse masse, Expression<Func<ArtikelEintrag, bool>>? genau)
     {
+        IOrderedQueryable<ArtikelEintrag> Zuletzt(IOrderedQueryable<ArtikelEintrag> q) => (genau is null ? q : q.ThenByDescending(genau)).ThenBy(a => a.Nummer);
         if (masse.Leer)
         {
-            return abfrage.ThenBy(a => a.Nummer);
+            return Zuletzt(abfrage);
         }
         var dicken = masse.Dicken.ToList();
         var geordnet = abfrage.ThenByDescending(a => dicken.Contains(a.Endstaerke ?? a.Mass1 ?? 0m));
@@ -223,7 +225,7 @@ internal static class ArtikelEndpunkte
         {
             geordnet = geordnet.ThenByDescending(a => (a.Laenge == laenge && a.Breite == breite) || (a.Laenge == breite && a.Breite == laenge));
         }
-        return geordnet.ThenBy(a => a.Nummer);
+        return Zuletzt(geordnet);
     }
 
     /// <summary>Filter nach Status; Vorartikel und archivierte Artikel erscheinen nur auf Wunsch.</summary>

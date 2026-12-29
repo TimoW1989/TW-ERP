@@ -70,6 +70,22 @@ public static class Suchfilter
     public static Expression<Func<T, bool>> MitNummern<T>(string wort, Expression<Func<T, string>> spalte) =>
         Suchtext.OhneTrennzeichen(wort) is { } frei && frei != wort ? InSpalte(wort, spalte).Oder(InSpalte(frei, spalte)) : InSpalte(wort, spalte);
 
+    /// <summary>
+    /// Bedingung „steht so in der Suchspalte, wie es getippt ist“, um genaue Treffer nach vorn zu ordnen: „masse“ findet auch „Maße“, „Masse“ steht davor.
+    /// Null, wenn kein Wort eine andere Schreibweise hat (<see cref="Umlaute"/>).
+    /// </summary>
+    public static Expression<Func<T, bool>>? WieGetippt<T>(string? eingabe, Expression<Func<T, string>> spalte)
+    {
+        ArgumentNullException.ThrowIfNull(spalte);
+        Expression? alle = null;
+        foreach (var wort in Suchtext.Woerter(eingabe).Where(w => Umlaute.Schreibweisen(w).Count > 1))
+        {
+            var genau = Expression.Call(Like, Expression.Constant(EF.Functions), spalte.Body, Parameter(wort), Expression.Constant("\\"));
+            alle = alle is null ? genau : Expression.AndAlso(alle, genau);
+        }
+        return alle is null ? null : Expression.Lambda<Func<T, bool>>(alle, spalte.Parameters);
+    }
+
     /// <summary>Verknüpft zwei Bedingungen mit ODER (z. B. eigenes Feld oder Treffer in einer anderen Tabelle).</summary>
     public static Expression<Func<T, bool>> Oder<T>(this Expression<Func<T, bool>> links, Expression<Func<T, bool>> rechts)
     {
@@ -78,9 +94,12 @@ public static class Suchfilter
         return Expression.Lambda<Func<T, bool>>(Expression.OrElse(links.Body, new Tausch(rechts.Parameters[0], links.Parameters[0]).Visit(rechts.Body)), links.Parameters[0]);
     }
 
-    /// <summary>LIKE-Muster des Wortes und des gleichbedeutenden. Zugriff auf eine Eigenschaft statt Konstante: EF macht daraus einen SQL-Parameter.</summary>
+    /// <summary>LIKE-Muster des Wortes und seiner gleichbedeutenden Formen.</summary>
     private static List<Expression> Muster(string wort) =>
-        [.. Fachbegriffe.Suchformen(wort).Select(w => Expression.Property(Expression.Constant(new Suchmuster(Suchtext.Muster(w))), nameof(Suchmuster.Wert)))];
+        [.. Fachbegriffe.Suchformen(wort).Select(Parameter)];
+
+    /// <summary>Zugriff auf eine Eigenschaft statt Konstante: EF macht daraus einen SQL-Parameter.</summary>
+    private static Expression Parameter(string wort) => Expression.Property(Expression.Constant(new Suchmuster(Suchtext.Muster(wort))), nameof(Suchmuster.Wert));
 
     private sealed record Suchmuster(string Wert);
 

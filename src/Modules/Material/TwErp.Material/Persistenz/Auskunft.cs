@@ -1,6 +1,7 @@
 using TwErp.Material.Domain;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Suche;
 using TwErp.Material.Contracts;
 
@@ -55,8 +56,9 @@ internal sealed class ArtikelAuskunft(MaterialDbContext db) : IArtikelAuskunft
         {
             abfrage = abfrage.Where(ArtikelEndpunkte.Passt(werkstoffe, wort));
         }
-        var artikel = await abfrage
-            .OrderBy(a => a.Gesperrt).ThenBy(a => a.Nummer).Take(Math.Clamp(max, 1, 500)).ToListAsync(ct);
+        var geordnet = abfrage.OrderBy(a => a.Gesperrt);
+        geordnet = Suchfilter.WieGetippt<ArtikelEintrag>(text, a => a.Suche) is { } genau ? geordnet.ThenByDescending(genau) : geordnet;
+        var artikel = await geordnet.ThenBy(a => a.Nummer).Take(Math.Clamp(max, 1, 500)).ToListAsync(ct);
         return await InfosAsync(artikel, ct);
     }
 

@@ -530,6 +530,8 @@ PDF in der Ansicht: Der Testbrowser hat keinen PDF-Betrachter; geprüft von Hand
 | Kein GET-Endpunkt liefert unbegrenzt: seitenweise oder begründete Ausnahme; Sortierfelder sind Felder der Zeile | `ListenendpunktTests` (Architektur) |
 | Nach verborgenen Feldern sortiert niemand (403 mit Schlüssel), alle Rollen und Listen | `ListenDatenbankTests`, `e2e/listen.spec.ts` (Vertrieb) |
 | Kennzahlen der Kalkulationsliste = Schnappschuss, auch nach Ändern, im Altbestand und ohne Schnappschuss | `ListenDatenbankTests`, `KalkulationAltbestandDatenbankTests` |
+| Umlaut und Umschrift finden einander in allen Listen; wie getippt zuerst; 20.000 Artikel über den Index | `tests/suchfaelle.json`, `SuchtextTests`, `SucheDatenbankTests` „Umlaut_und_Umschrift…“, `suche.test.ts`, `Auswahlliste.test.tsx` |
+| Getipptes geht nicht verloren, wenn die Seite im selben Augenblick den Fokus setzt; kein neues Formular liest den Feldwert zu spät | `PartnerAnlegenPage.test.tsx`, Lint-Regel `twerp/ereigniswert` mit `tools/eslint-ereignis.test.mjs` |
 | Suchspalte findet wie Server und Browser (`tests/suchfaelle.json`, Umlaute), Trigramm-Index an allen drei Tabellen | `ListenDatenbankTests`, `SucheDatenbankTests` |
 | `pg_trgm` ohne Superuser; Sichern, Zurückspielen und Rückfall auf einen Stand davor | `PostgresEchtTests` (Wegwerf-Cluster) |
 | Suche, Filter, Sortierung und Seite in der Adresse, „Zurück“, Neuladen, Seite hinter dem Ende, Alt+Bild | `listen.test.tsx` (fast-check), `Rahmen.test.tsx`, `e2e/listen.spec.ts` |

@@ -64,8 +64,9 @@ internal static class Partnersuche
     private static Expression<Func<PartnerEintrag, bool>> Passt(PartnerDbContext db, string wort, bool kontakte, bool konditionen)
     {
         var bedingung = Suchfilter.InSpalte<PartnerEintrag>(wort, p => p.Suche);
+        // Umlaute kennt schon die gemeinsame Suche; hier bleiben die Akzente: „café“ steht als „cafe“ in den Suchbegriffen.
         var gefaltet = Namensform.Falten(wort);
-        if (gefaltet != wort)
+        if (!Fachbegriffe.Suchformen(wort).Contains(gefaltet))
         {
             bedingung = bedingung.Oder(Suchfilter.InSpalte<PartnerEintrag>(gefaltet, p => p.Suche));
         }

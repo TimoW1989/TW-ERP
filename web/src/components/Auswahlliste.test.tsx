@@ -356,6 +356,12 @@ describe('Menueknopf', () => {
 })
 
 describe('Rechnungen', () => {
+  it('filtereEintraege: wie getippt vor anderer Schreibweise, Gruppen bleiben beisammen', () => {
+    const e = [{ wert: '1', text: 'Maße' }, { wert: '2', text: 'Masse' }, { wert: '3', text: 'Maske' }]
+    expect(filtereEintraege(e, 'masse').map((x) => x.wert)).toEqual(['2', '1'])
+    expect(filtereEintraege(e, 'maße').map((x) => x.wert)).toEqual(['1', '2'])
+    expect(filtereEintraege(e.map((x) => ({ ...x, gruppe: x.wert })), 'masse').map((x) => x.wert)).toEqual(['1', '2'])
+  })
   it('filtereEintraege sucht auch in versteckten Begriffen', () => {
     expect(filtereEintraege([{ wert: 'PA6', text: 'PA6', suche: 'Handelsname' }, { wert: 'POM', text: 'POM' }], 'handelsname').map((e) => e.wert)).toEqual(['PA6'])
   })

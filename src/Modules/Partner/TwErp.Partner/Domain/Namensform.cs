@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using TwErp.Kernel.Suche;
 
 namespace TwErp.Partner.Domain;
 
@@ -36,13 +37,11 @@ internal static class Namensform
             switch (z)
             {
                 case >= '\uD800' and <= '\uDFFF': s.Append(z); break;
-                case 'ä': s.Append("ae"); break;
-                case 'ö': s.Append("oe"); break;
-                case 'ü': s.Append("ue"); break;
+                case var u when Umlaute.Umschrift(u) is { } umschrift: s.Append(umschrift); break;
                 default:
                     foreach (var teil in z.ToString().Normalize(NormalizationForm.FormD).Where(t => CharUnicodeInfo.GetUnicodeCategory(t) != UnicodeCategory.NonSpacingMark))
                     {
-                        s.Append(teil switch { 'ß' => "ss", 'æ' => "ae", 'ø' => "oe", 'œ' => "oe", 'ł' => "l", _ => teil.ToString() });
+                        s.Append(teil switch { 'æ' => "ae", 'ø' => "oe", 'œ' => "oe", 'ł' => "l", _ => teil.ToString() });
                     }
                     break;
             }
