@@ -1,0 +1,20 @@
+From: "Beispiel, Jonas" <j.beispiel@foerdertechnik.example>
+To: vertrieb@lohnfertigung.example
+Subject: Anfrage Nr. 4500-771
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <02-html-tabelle@example.com>
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><body><p>Hallo zusammen,</p><p>wir ben&ouml;tigen ein Angebot f&uuml;r =
+die folgenden Positionen:</p><table border=3D1 ><tr><th>Pos.</th><th>Zeichnun=
+gs-Nr.</th><th>Index</th><th>Benennung</th><th>Werkstoff</th><th>Menge</th></=
+tr><tr><td>10</td><td>4711-0815</td><td>C</td><td>Flansch &Oslash; 120</td><t=
+d>1.4301</td><td>25</td></tr><tr><td>20</td><td>4711-0816</td><td></td><td>Ha=
+lteplatte 120 &times; 80</td><td>EN AW-6082 T6</td><td>50</td></tr><tr><td>30=
+</td><td>4711-0817</td><td>A</td><td>Welle</td><td>C45+C</td><td>25</td></tr>=
+<tr><td></td><td></td><td></td><td>Summe</td><td></td><td>100</td></tr></tabl=
+e><p>Abgabe bitte bis 25.01.2027, Lieferung bis 01.03.2027.</p><p>Viele Gr&uu=
+ml;&szlig;e<br>Jonas Beispiel<br>F&ouml;rdertechnik Beispiel KG</p></body></h=
+tml>

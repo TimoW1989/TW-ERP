@@ -1235,6 +1235,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-an-angebot { font: inherit; color: var(--accent); background: none; border: 1px dashed var(--control-line); border-radius: var(--radius-sm); padding: 0 var(--space-1); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 .tw-an-angebot:hover { background: var(--accent-soft); }
 .tw-an-blatt { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-left: 1px solid var(--line); min-width: 0; }
+.tw-an-blatt-unten { border-left: 0; border-top: 1px solid var(--line); }
 .tw-an-blatt-feld { margin: 0; min-height: calc(2 * var(--text-body-line)); }
 .tw-blatt { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .tw-blatt-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); }

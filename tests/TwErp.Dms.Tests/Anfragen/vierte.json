@@ -1,0 +1,581 @@
+{
+ "h1": {
+  "ref": "KT 77-2027",
+  "frist": "19.01.2027",
+  "termin": "05.03.2027",
+  "mengen": null,
+  "person": "Miriam Beispiel",
+  "firma": "Klimatechnik Beispiel GmbH & Co. KG",
+  "teile": [
+   {
+    "zeichnungsnummer": "KT-5120-B",
+    "index": "2",
+    "bezeichnung": "Nabe",
+    "werkstoff": "EN AW-7075",
+    "menge": "60"
+   },
+   {
+    "zeichnungsnummer": "KT-5121-A",
+    "index": "1",
+    "bezeichnung": "Ring",
+    "werkstoff": "EN AW-7075",
+    "menge": "120"
+   }
+  ]
+ },
+ "h2": {
+  "ref": null,
+  "frist": "20.01.2027",
+  "termin": null,
+  "mengen": "25/100/250",
+  "person": "Ken Sample",
+  "firma": "Robotics Sample Inc.",
+  "teile": [
+   {
+    "zeichnungsnummer": "RG-0040",
+    "index": "D",
+    "bezeichnung": "finger",
+    "werkstoff": "1.2312"
+   },
+   {
+    "zeichnungsnummer": "RG-0041",
+    "index": "B",
+    "bezeichnung": "base plate",
+    "werkstoff": "EN AW-6061"
+   }
+  ]
+ },
+ "h3": {
+  "ref": "45001877",
+  "frist": "25.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Henrik Muster",
+  "firma": "Pressenbau Muster AG",
+  "teile": [
+   {
+    "zeichnungsnummer": "PB-902.1",
+    "index": "F",
+    "bezeichnung": "Stößelplatte",
+    "werkstoff": "C45+N",
+    "menge": "2"
+   },
+   {
+    "zeichnungsnummer": "PB-902.4",
+    "index": "A",
+    "bezeichnung": "Führungsleiste",
+    "werkstoff": "CuSn7Zn4Pb7",
+    "menge": "8"
+   }
+  ]
+ },
+ "h4": {
+  "ref": null,
+  "frist": "15.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Silke Probe",
+  "firma": null,
+  "teile": [
+   {
+    "zeichnungsnummer": "LB-17-003",
+    "index": "c",
+    "bezeichnung": "Küvettenhalter",
+    "werkstoff": "PEEK"
+   },
+   {
+    "zeichnungsnummer": "LB-17-009",
+    "index": "a",
+    "bezeichnung": "Deckel klar",
+    "werkstoff": "PMMA"
+   }
+  ]
+ },
+ "h5": {
+  "ref": null,
+  "frist": "14.01.2027",
+  "termin": "12.02.2027",
+  "mengen": null,
+  "person": "Paul Muster",
+  "firma": null,
+  "teile": [
+   {
+    "zeichnungsnummer": "SB-2210",
+    "index": "04",
+    "bezeichnung": "Rolle",
+    "werkstoff": "S355J2",
+    "menge": "6"
+   }
+  ]
+ },
+ "h6": {
+  "ref": "2027/014",
+  "frist": "26.01.2027",
+  "termin": "30.04.2027",
+  "mengen": null,
+  "person": "Laura Sample",
+  "firma": "Marine Sample Ltd",
+  "teile": [
+   {
+    "zeichnungsnummer": "MA-77-100",
+    "index": "A",
+    "bezeichnung": "Coupling flange",
+    "werkstoff": "1.4462",
+    "menge": "4"
+   },
+   {
+    "zeichnungsnummer": "MA-77-101",
+    "index": "C",
+    "bezeichnung": "Distance ring",
+    "werkstoff": "1.4462",
+    "menge": "8"
+   },
+   {
+    "zeichnungsnummer": "MA-77-105",
+    "bezeichnung": "Lock nut",
+    "werkstoff": "1.4571",
+    "menge": "16"
+   }
+  ]
+ },
+ "h7": {
+  "ref": null,
+  "frist": null,
+  "termin": null,
+  "mengen": null,
+  "person": "Dieter Beispiel",
+  "firma": null,
+  "teile": [
+   {
+    "zeichnungsnummer": "LM-31-7",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "42CrMo4",
+    "menge": "20/40"
+   },
+   {
+    "zeichnungsnummer": "LM-31-9",
+    "bezeichnung": "Buchse",
+    "menge": "5"
+   }
+  ]
+ },
+ "h8": {
+  "ref": "PT-0091",
+  "frist": "29.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Olga Muster",
+  "firma": "Prüftechnik Probe GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "PT-6000-01",
+    "index": "1",
+    "bezeichnung": "Adapterplatte",
+    "werkstoff": "1.4404",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "PT-6000-02",
+    "index": "3",
+    "bezeichnung": "Zentrierring",
+    "werkstoff": "1.4404",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "PT-6000-07",
+    "index": "1",
+    "bezeichnung": "Griff",
+    "werkstoff": "POM",
+    "menge": "30"
+   }
+  ]
+ },
+ "u1": {
+  "ref": "KA-300871",
+  "frist": "27.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Vera Muster",
+  "firma": "Kranbau Beispiel GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "KR-88-1",
+    "index": "4",
+    "bezeichnung": "Seilscheibe",
+    "werkstoff": "C45",
+    "menge": "6",
+    "wunschtermin": "15.03.2027"
+   },
+   {
+    "zeichnungsnummer": "KR-88-2",
+    "index": "1",
+    "bezeichnung": "Achshalter",
+    "werkstoff": "S355J2",
+    "menge": "12",
+    "wunschtermin": "15.03.2027"
+   },
+   {
+    "zeichnungsnummer": "KR-88-3",
+    "bezeichnung": "Distanzring",
+    "werkstoff": "S355J2",
+    "menge": "24",
+    "wunschtermin": "22.03.2027"
+   }
+  ]
+ },
+ "u2": {
+  "ref": "TS-2027-5",
+  "frist": "25.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Eva Sample",
+  "firma": "Textile Sample B.V.",
+  "teile": [
+   {
+    "zeichnungsnummer": "TX-40-11",
+    "index": "B",
+    "bezeichnung": "Guide roller",
+    "werkstoff": "1.4305",
+    "menge": "200"
+   },
+   {
+    "zeichnungsnummer": "TX-40-12",
+    "index": "A",
+    "bezeichnung": "Eccentric",
+    "werkstoff": "42CrMo4",
+    "menge": "20/40"
+   },
+   {
+    "zeichnungsnummer": "TX-40-19",
+    "index": "C",
+    "bezeichnung": "Cover, transparent polished edges",
+    "werkstoff": "PMMA",
+    "menge": "10"
+   }
+  ]
+ },
+ "u3": {
+  "ref": "BM-10077",
+  "frist": "28.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Kurt Beispiel",
+  "firma": "Bergbau Muster SE",
+  "teile": [
+   {
+    "zeichnungsnummer": "BM 410.0",
+    "index": "A",
+    "bezeichnung": "Halter",
+    "werkstoff": "S235JR",
+    "menge": "2"
+   },
+   {
+    "zeichnungsnummer": "BM 411.1",
+    "index": "B",
+    "bezeichnung": "Buchse",
+    "werkstoff": "C45",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "BM 412.2",
+    "index": "C",
+    "bezeichnung": "Platte lang, entgratet und gestrahlt",
+    "werkstoff": "1.4301",
+    "menge": "8"
+   },
+   {
+    "zeichnungsnummer": "BM 413.3",
+    "index": "D",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "S235JR",
+    "menge": "11"
+   },
+   {
+    "zeichnungsnummer": "BM 414.0",
+    "index": "A",
+    "bezeichnung": "Winkel",
+    "werkstoff": "C45",
+    "menge": "14"
+   },
+   {
+    "zeichnungsnummer": "BM 415.1",
+    "index": "B",
+    "bezeichnung": "Flansch",
+    "werkstoff": "1.4301",
+    "menge": "17"
+   },
+   {
+    "zeichnungsnummer": "BM 416.2",
+    "index": "C",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "S235JR",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "BM 417.3",
+    "index": "D",
+    "bezeichnung": "Halter lang, entgratet und gestrahlt",
+    "werkstoff": "C45",
+    "menge": "23"
+   },
+   {
+    "zeichnungsnummer": "BM 418.0",
+    "index": "A",
+    "bezeichnung": "Buchse",
+    "werkstoff": "1.4301",
+    "menge": "26"
+   },
+   {
+    "zeichnungsnummer": "BM 419.1",
+    "index": "B",
+    "bezeichnung": "Platte",
+    "werkstoff": "S235JR",
+    "menge": "29"
+   },
+   {
+    "zeichnungsnummer": "BM 420.2",
+    "index": "C",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "C45",
+    "menge": "32"
+   },
+   {
+    "zeichnungsnummer": "BM 421.3",
+    "index": "D",
+    "bezeichnung": "Winkel",
+    "werkstoff": "1.4301",
+    "menge": "35"
+   },
+   {
+    "zeichnungsnummer": "BM 422.0",
+    "index": "A",
+    "bezeichnung": "Flansch lang, entgratet und gestrahlt",
+    "werkstoff": "S235JR",
+    "menge": "38"
+   },
+   {
+    "zeichnungsnummer": "BM 423.1",
+    "index": "B",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "C45",
+    "menge": "41"
+   },
+   {
+    "zeichnungsnummer": "BM 424.2",
+    "index": "C",
+    "bezeichnung": "Halter",
+    "werkstoff": "1.4301",
+    "menge": "44"
+   },
+   {
+    "zeichnungsnummer": "BM 425.3",
+    "index": "D",
+    "bezeichnung": "Buchse",
+    "werkstoff": "S235JR",
+    "menge": "47"
+   },
+   {
+    "zeichnungsnummer": "BM 426.0",
+    "index": "A",
+    "bezeichnung": "Platte",
+    "werkstoff": "C45",
+    "menge": "50"
+   },
+   {
+    "zeichnungsnummer": "BM 427.1",
+    "index": "B",
+    "bezeichnung": "Bolzen lang, entgratet und gestrahlt",
+    "werkstoff": "1.4301",
+    "menge": "53"
+   },
+   {
+    "zeichnungsnummer": "BM 428.2",
+    "index": "C",
+    "bezeichnung": "Winkel",
+    "werkstoff": "S235JR",
+    "menge": "56"
+   },
+   {
+    "zeichnungsnummer": "BM 429.3",
+    "index": "D",
+    "bezeichnung": "Flansch",
+    "werkstoff": "C45",
+    "menge": "59"
+   },
+   {
+    "zeichnungsnummer": "BM 430.0",
+    "index": "A",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "1.4301",
+    "menge": "62"
+   },
+   {
+    "zeichnungsnummer": "BM 431.1",
+    "index": "B",
+    "bezeichnung": "Halter",
+    "werkstoff": "S235JR",
+    "menge": "65"
+   },
+   {
+    "zeichnungsnummer": "BM 432.2",
+    "index": "C",
+    "bezeichnung": "Buchse lang, entgratet und gestrahlt",
+    "werkstoff": "C45",
+    "menge": "68"
+   },
+   {
+    "zeichnungsnummer": "BM 433.3",
+    "index": "D",
+    "bezeichnung": "Platte",
+    "werkstoff": "1.4301",
+    "menge": "71"
+   },
+   {
+    "zeichnungsnummer": "BM 434.0",
+    "index": "A",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "S235JR",
+    "menge": "74"
+   },
+   {
+    "zeichnungsnummer": "BM 435.1",
+    "index": "B",
+    "bezeichnung": "Winkel",
+    "werkstoff": "C45",
+    "menge": "77"
+   },
+   {
+    "zeichnungsnummer": "BM 436.2",
+    "index": "C",
+    "bezeichnung": "Flansch",
+    "werkstoff": "1.4301",
+    "menge": "80"
+   },
+   {
+    "zeichnungsnummer": "BM 437.3",
+    "index": "D",
+    "bezeichnung": "Scheibe lang, entgratet und gestrahlt",
+    "werkstoff": "S235JR",
+    "menge": "83"
+   },
+   {
+    "zeichnungsnummer": "BM 438.0",
+    "index": "A",
+    "bezeichnung": "Halter",
+    "werkstoff": "C45",
+    "menge": "86"
+   },
+   {
+    "zeichnungsnummer": "BM 439.1",
+    "index": "B",
+    "bezeichnung": "Buchse",
+    "werkstoff": "1.4301",
+    "menge": "89"
+   },
+   {
+    "zeichnungsnummer": "BM 440.2",
+    "index": "C",
+    "bezeichnung": "Platte",
+    "werkstoff": "S235JR",
+    "menge": "92"
+   },
+   {
+    "zeichnungsnummer": "BM 441.3",
+    "index": "D",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "C45",
+    "menge": "95"
+   },
+   {
+    "zeichnungsnummer": "BM 442.0",
+    "index": "A",
+    "bezeichnung": "Winkel lang, entgratet und gestrahlt",
+    "werkstoff": "1.4301",
+    "menge": "98"
+   },
+   {
+    "zeichnungsnummer": "BM 443.1",
+    "index": "B",
+    "bezeichnung": "Flansch",
+    "werkstoff": "S235JR",
+    "menge": "101"
+   },
+   {
+    "zeichnungsnummer": "BM 444.2",
+    "index": "C",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "C45",
+    "menge": "104"
+   },
+   {
+    "zeichnungsnummer": "BM 445.3",
+    "index": "D",
+    "bezeichnung": "Halter",
+    "werkstoff": "1.4301",
+    "menge": "107"
+   },
+   {
+    "zeichnungsnummer": "BM 446.0",
+    "index": "A",
+    "bezeichnung": "Buchse",
+    "werkstoff": "S235JR",
+    "menge": "110"
+   },
+   {
+    "zeichnungsnummer": "BM 447.1",
+    "index": "B",
+    "bezeichnung": "Platte lang, entgratet und gestrahlt",
+    "werkstoff": "C45",
+    "menge": "113"
+   }
+  ]
+ },
+ "u4": {
+  "ref": null,
+  "frist": null,
+  "termin": null,
+  "mengen": null,
+  "person": "Walter Probe",
+  "firma": null,
+  "teile": [
+   {
+    "zeichnungsnummer": "OR-12",
+    "index": "a",
+    "bezeichnung": "Zugknöpfe",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "24/48"
+   }
+  ]
+ },
+ "u5": {
+  "ref": "PN-6120",
+  "frist": "26.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Anke Muster",
+  "firma": "Pneumatik Beispiel GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "PN-700-01",
+    "index": "B",
+    "bezeichnung": "Zylinderrohr",
+    "werkstoff": "EN AW-6060",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "PN-700-02",
+    "index": "A",
+    "bezeichnung": "Kolben",
+    "werkstoff": "EN AW-6082",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "PN-700-08",
+    "index": "D",
+    "bezeichnung": "Kolbenstange",
+    "werkstoff": "X20Cr13",
+    "menge": "60"
+   }
+  ]
+ }
+}

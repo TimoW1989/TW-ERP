@@ -13,14 +13,19 @@ const pruefe = (z: Positionszeile): Partial<Zeilenpruefung> & { befund: string }
   return { befund: Object.keys(fehler).length ? 'Fehler' : 'Neu', erste: null, fehler, hinweise: [], index: z.index ?? 'A', indexOffen: !z.index, bezeichnung: z.bezeichnung ?? '', verfahren: 'drehteil', verfahrenVorgeschlagen: false, artikel: z.zeichnungsnummer === 'ALT-1' ? '50000001' : z.zeichnungsnummer === 'NEUIDX' ? '50000002' : null, bisherigerIndex: z.zeichnungsnummer === 'NEUIDX' ? 'B' : null, bekannt: null, ...(z.zeichnungsnummer?.startsWith('alt') ? { aehnliche: [VORHANDEN] } : {}) } as Partial<Zeilenpruefung> & { befund: string }
 }
 interface Anlage { kopf: { kunde: string }; zeilen: Positionszeile[] }
-function seite({ tabelle = [], hinweise = [] }: { tabelle?: Positionszeile[]; hinweise?: string[] } = {}) {
+function seite({ tabelle = [], hinweise = [], nachricht, anhang = '' }: { tabelle?: Positionszeile[]; hinweise?: string[]; nachricht?: unknown; anhang?: string } = {}) {
   const gelesen: string[] = []
   const geprueft: Positionszeile[][] = []
   const angelegt: Anlage[] = []
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     const inhalt = typeof init?.body === 'string' ? JSON.parse(init.body) as { text?: string } & Partial<Anlage> : {}
     let antwort: unknown = []
-    if (inhalt.text !== undefined) {
+    if (url.endsWith('/anfragen/text')) antwort = nachricht ?? { stand: 'OhneAngaben', meldung: 'In dem Text stehen keine Angaben zu einer Anfrage.', kunden: [], kopf: {}, positionen: [], anhaenge: [], hinweise: [] }
+    else if (url.includes('/vorgaben')) antwort = { aus: null, preiseinheiten: [1], rueckfragegruende: [], ablehnungsgruende: [], abschlussgruende: [], verfahren: [] }
+    else if (url.endsWith('/dms/dokumente')) antwort = { id: 'd1', version: 1 }
+    else if (url.includes('/anhang/')) return Promise.resolve(new Response(anhang))
+    else if (init?.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }))
+    else if (inhalt.text !== undefined) {
       gelesen.push(inhalt.text)
       antwort = { trennung: 'Tabulator', mitKopf: true, spalten: [{ titel: null, feld: 'Zeichnungsnummer', beispiele: ['Z-1'] }], zeilen: tabelle, quellzeilen: tabelle.map((_, i) => i + 1), hinweise }
     } else if (url.endsWith('/pruefen')) {
@@ -183,5 +188,46 @@ describe('Kopf der Anfrage', () => {
     await screen.findByText('Anfrage gesichert.')
     expect([referenz.value, frist.value]).toEqual(['R-1', '2027-01-15'])
     expect(document.querySelector<HTMLButtonElement>('#an-sichern')?.disabled).toBe(false)
+  })
+})
+
+describe('Anfrage aus einer Nachricht', () => {
+  const w = (wert: string, stufe = 'Sicher') => [{ wert, stufe, quelle: 'Mail, Zeile 7', zitat: `Text mit ${wert}`, hinweis: null }]
+  const nachricht = {
+    stand: 'Gelesen', meldung: null, kunden: [{ name: 'Muster GmbH', partner: null, stufe: 'Wahrscheinlich', quelle: 'Der Firmenname passt.' }],
+    kopf: { kundenreferenz: w('AF-1'), angebotsfrist: w('22.01.2099', 'Wahrscheinlich') }, positionen: [{ felder: { zeichnungsnummer: w('ZB-1'), index: w('B'), bezeichnung: w('Buchse'), menge: w('10/50') } }],
+    anhaenge: [], hinweise: ['Jahresbedarf 5000 genannt, nicht übernommen.'],
+  }
+  it('eingefügter Brieftext füllt Kopf und Teile; nichts ist angelegt, jeder Wert nennt seine Zeile', async () => {
+    const { angelegt, gelesen } = seite({ nachricht })
+    fuegeEin('Guten Tag,\nbitte 10 und 50 Stück ZB-1 anbieten.')
+    await waitFor(() => { expect(feld('Zeichnung').value).toBe('ZB-1') })
+    expect([gelesen.length, angelegt.length]).toEqual([0, 0])
+    expect(document.querySelector<HTMLInputElement>('#an-kunde')?.value).toBe('Muster GmbH')
+    expect(screen.getByLabelText<HTMLInputElement>('Kundenreferenz').value).toBe('AF-1')
+    expect(screen.getByText(/Mail, Zeile 7: „Text mit AF-1“/)).toBeTruthy()
+    expect(screen.getByText('Jahresbedarf 5000 genannt, nicht übernommen.')).toBeTruthy()
+    // F7 geht zuerst durch den Kopf: der Kunde ist nur wahrscheinlich.
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(window, { key: 'F7' })
+    expect(document.activeElement?.id).toBe('an-kunde')
+    fireEvent.keyDown(window, { key: 'F7' })
+    expect(document.activeElement?.id).toBe('an-angebotsfrist')
+  })
+  it('Getipptes bleibt stehen, der gelesene Wert ist ein Angebot für F4', async () => {
+    seite({ nachricht })
+    const referenz = screen.getByLabelText<HTMLInputElement>('Kundenreferenz')
+    fireEvent.change(referenz, { target: { value: 'MEINE' } })
+    fuegeEin('Guten Tag,\nbitte ZB-1 anbieten.')
+    await screen.findByRole('button', { name: /^Kundenreferenz: AF-1 übernehmen/ })
+    expect(referenz.value).toBe('MEINE')
+    fireEvent.keyDown(referenz, { key: 'F4' })
+    expect(referenz.value).toBe('AF-1')
+  })
+  it('steht nichts darin, bleibt alles, wie es war', async () => {
+    seite()
+    fuegeEin('Guten Tag,\ndanke für das Gespräch.')
+    await screen.findByText('Nichts übernommen.')
+    expect(feld('Zeichnung').value).toBe('')
   })
 })

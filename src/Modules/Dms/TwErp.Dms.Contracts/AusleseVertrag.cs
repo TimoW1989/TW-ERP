@@ -98,7 +98,8 @@ public enum Auslesestand
 /// <param name="Felder">Alle Felder in fester Reihenfolge, auch nicht gefundene; leer, wenn nichts gelesen wurde.</param>
 /// <param name="GewichtKg">Gewicht als Zahl, nur wenn Einheit und Dezimaltrennung eindeutig sind.</param>
 /// <param name="Hinweise">Zum ganzen Dokument, z. B. „enthält mehrere Zeichnungen“.</param>
-public sealed record Ausleseergebnis(Auslesestand Stand, string? Meldung, int Seiten, IReadOnlyList<Feldergebnis> Felder, decimal? GewichtKg, Stepangaben? Step, IReadOnlyList<string> Hinweise);
+/// <param name="Anschreiben">Das Blatt ist ein Brief und keine Zeichnung; <see cref="IMailauslesung"/> liest ihn.</param>
+public sealed record Ausleseergebnis(Auslesestand Stand, string? Meldung, int Seiten, IReadOnlyList<Feldergebnis> Felder, decimal? GewichtKg, Stepangaben? Step, IReadOnlyList<string> Hinweise, bool Anschreiben = false);
 
 /// <summary>
 /// Kommando: Angaben aus einer abgelegten Zeichnung oder STEP-Datei lesen. Das Ergebnis sind Vorschläge; dieser Dienst speichert und

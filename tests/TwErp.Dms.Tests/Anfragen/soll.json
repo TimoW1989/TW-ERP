@@ -1,0 +1,481 @@
+{
+ "01-einfach": {
+  "ref": "AF-2027-0118",
+  "frist": "22.01.2027",
+  "termin": "12.03.2027",
+  "mengen": "10/50/100",
+  "person": "Erika Muster",
+  "firma": "Antriebe Nord GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "ZB-1001-01",
+    "index": "B",
+    "bezeichnung": "Passbuchse",
+    "werkstoff": "C45"
+   },
+   {
+    "zeichnungsnummer": "ZB-1001-02",
+    "index": "A",
+    "bezeichnung": "Lagerbolzen",
+    "werkstoff": "42CrMo4+QT"
+   }
+  ]
+ },
+ "02-html-tabelle": {
+  "ref": "4500-771",
+  "frist": "25.01.2027",
+  "termin": "01.03.2027",
+  "person": "Jonas Beispiel",
+  "firma": "Fördertechnik Beispiel KG",
+  "teile": [
+   {
+    "zeichnungsnummer": "4711-0815",
+    "index": "C",
+    "bezeichnung": "Flansch Ø 120",
+    "werkstoff": "1.4301",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "4711-0816",
+    "bezeichnung": "Halteplatte 120 × 80",
+    "werkstoff": "EN AW-6082 T6",
+    "menge": "50"
+   },
+   {
+    "zeichnungsnummer": "4711-0817",
+    "index": "A",
+    "bezeichnung": "Welle",
+    "werkstoff": "C45+C",
+    "menge": "25"
+   }
+  ]
+ },
+ "03-englisch": {
+  "ref": "2027-0042",
+  "frist": "20.01.2027",
+  "termin": "15.03.2027",
+  "person": "John Sample",
+  "firma": "Pumpworks Ltd.",
+  "teile": [
+   {
+    "zeichnungsnummer": "PW-20-331",
+    "index": "C",
+    "bezeichnung": "spacer sleeve",
+    "werkstoff": "1.4404",
+    "menge": "100/250/500"
+   },
+   {
+    "zeichnungsnummer": "PW-20-332",
+    "index": "A",
+    "bezeichnung": "end plate",
+    "werkstoff": "EN AW-6061 T6",
+    "menge": "50"
+   }
+  ]
+ },
+ "04-antwort-mit-zitat": {
+  "frist": "29.01.2027",
+  "person": "Karl Probe",
+  "teile": [
+   {
+    "zeichnungsnummer": "MS-900-12",
+    "index": "D",
+    "menge": "30"
+   }
+  ]
+ },
+ "05-weitergeleitet": {
+  "ref": "88123",
+  "frist": "18.01.2027",
+  "person": "Sabine Muster",
+  "firma": "Ventilbau Muster AG",
+  "teile": [
+   {
+    "zeichnungsnummer": "VB-3301",
+    "index": "02",
+    "bezeichnung": "Ventilgehäuse",
+    "werkstoff": "1.4571",
+    "menge": "20/40"
+   }
+  ]
+ },
+ "06-ohne-zeichnung": {
+  "person": "Lena Beispiel",
+  "teile": [
+   {
+    "bezeichnung": "Handgriff",
+    "werkstoff": "Aluminium",
+    "menge": "5"
+   },
+   {
+    "bezeichnung": "Unterlegscheibe",
+    "werkstoff": "S235JR",
+    "menge": "20"
+   }
+  ]
+ },
+ "07-anhaenge": {
+  "ref": "AW-2027/17",
+  "frist": "15.01.2027",
+  "mengen": "20/100",
+  "person": "Peter Muster",
+  "firma": "Anlagenbau West GmbH & Co. KG",
+  "teile": []
+ },
+ "08-labels": {
+  "ref": "PA-70123",
+  "termin": "26.02.2027",
+  "person": "Nora Probe",
+  "firma": "Getriebe Ost GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "GO-55-100",
+    "index": "E",
+    "bezeichnung": "Ritzelwelle",
+    "werkstoff": "16MnCr5",
+    "menge": "200"
+   },
+   {
+    "zeichnungsnummer": "GO-55-101",
+    "index": "B",
+    "bezeichnung": "Zwischenring",
+    "werkstoff": "C45 (1.0503)",
+    "menge": "400"
+   }
+  ]
+ },
+ "09-chaos": {
+  "teile": [
+   {
+    "zeichnungsnummer": "WB-12-7",
+    "bezeichnung": "buchse",
+    "werkstoff": "messing",
+    "menge": "50"
+   },
+   {
+    "zeichnungsnummer": "WB-12-9",
+    "menge": "10"
+   }
+  ],
+  "termin": "12.02.2027"
+ },
+ "10-englische-tabelle": {
+  "ref": "Q-77812",
+  "frist": "29.01.2027",
+  "termin": "09.04.2027",
+  "person": "Emily Example",
+  "firma": "Valves Example Inc.",
+  "teile": [
+   {
+    "zeichnungsnummer": "VX-1200-1",
+    "index": "B",
+    "bezeichnung": "Valve seat",
+    "werkstoff": "1.4112",
+    "menge": "1000"
+   },
+   {
+    "zeichnungsnummer": "VX-1200-2",
+    "index": "A",
+    "bezeichnung": "Stem guide",
+    "werkstoff": "CuSn8",
+    "menge": "2500"
+   },
+   {
+    "zeichnungsnummer": "VX-1200-3",
+    "index": "D",
+    "bezeichnung": "Bonnet nut",
+    "werkstoff": "C35E",
+    "menge": "500"
+   }
+  ]
+ },
+ "11-jahresbedarf": {
+  "frist": "05.02.2027",
+  "person": "Tim Muster",
+  "firma": "Hydraulik Muster GmbH",
+  "mengen": "250/500",
+  "teile": [
+   {
+    "zeichnungsnummer": "HY-8801",
+    "index": "F",
+    "bezeichnung": "Kolbenstange",
+    "werkstoff": "42CrMo4"
+   }
+  ]
+ },
+ "12-umbruch": {
+  "ref": "ANF-3345",
+  "frist": "15.01.2027",
+  "termin": "19.02.2027",
+  "person": "Anna Probe",
+  "teile": [
+   {
+    "zeichnungsnummer": "MT-2020-44",
+    "index": "3",
+    "bezeichnung": "Adapterplatte",
+    "werkstoff": "EN AW-7075 T651",
+    "menge": "5/10/25"
+   }
+  ]
+ },
+ "13-zwei-fristen": {
+  "ref": "6612",
+  "person": "Ole Muster",
+  "frist": "?",
+  "teile": [
+   {
+    "zeichnungsnummer": "KR-100-5",
+    "index": "A",
+    "menge": "12"
+   }
+  ]
+ },
+ "14-us-datum": {
+  "ref": "A-5521",
+  "frist": "?",
+  "termin": "30.04.2027",
+  "person": "Mary Sample",
+  "teile": [
+   {
+    "zeichnungsnummer": "AE-30-1007",
+    "index": "B",
+    "werkstoff": "6061-T6",
+    "menge": "25"
+   }
+  ]
+ },
+ "15-texttabelle": {
+  "ref": "2027/033",
+  "person": "Jan Beispiel",
+  "firma": "Textil Beispiel GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "TX-4410",
+    "index": "A",
+    "bezeichnung": "Führungsleiste",
+    "werkstoff": "POM-C",
+    "menge": "40"
+   },
+   {
+    "zeichnungsnummer": "TX-4411",
+    "index": "B",
+    "bezeichnung": "Gleitstück",
+    "werkstoff": "PA6",
+    "menge": "80"
+   },
+   {
+    "zeichnungsnummer": "TX-4412",
+    "bezeichnung": "Abstreifer",
+    "werkstoff": "PE-UHMW",
+    "menge": "120"
+   }
+  ]
+ },
+ "16-layout-html": {
+  "ref": "100-2233",
+  "frist": "03.02.2027",
+  "person": "Paul Muster",
+  "teile": [
+   {
+    "zeichnungsnummer": "AR-77-120",
+    "index": "C",
+    "bezeichnung": "Spindelmutter",
+    "werkstoff": "CuSn12",
+    "menge": "50"
+   }
+  ]
+ },
+ "17-latin1": {
+  "ref": "9917",
+  "termin": "12.03.2027",
+  "person": "Jürgen Müßig",
+  "firma": "Gerätebau Müßig OHG",
+  "teile": [
+   {
+    "zeichnungsnummer": "10023456",
+    "index": "04",
+    "bezeichnung": "Führungsbüchse",
+    "werkstoff": "11SMn30",
+    "menge": "150"
+   }
+  ]
+ },
+ "18-widerspruch": {
+  "person": "Ina Muster",
+  "teile": [
+   {
+    "zeichnungsnummer": "LB-500-1",
+    "index": "?",
+    "werkstoff": "S355J2",
+    "menge": "10"
+   }
+  ]
+ },
+ "19-aufzaehlung-satz": {
+  "ref": "A-1290",
+  "frist": "22.01.2027",
+  "mengen": "25/50",
+  "person": "Udo Probe",
+  "teile": [
+   {
+    "zeichnungsnummer": "PR-10-1"
+   },
+   {
+    "zeichnungsnummer": "PR-10-2"
+   },
+   {
+    "zeichnungsnummer": "PR-10-3"
+   }
+  ]
+ },
+ "20-keine-anfrage": {
+  "teile": []
+ },
+ "21-staffel-je-teil": {
+  "frist": "29.01.2027",
+  "person": "Eva Beispiel",
+  "firma": "Sensor Beispiel SE",
+  "teile": [
+   {
+    "zeichnungsnummer": "SE-400-A",
+    "bezeichnung": "Gehäuse",
+    "werkstoff": "1.4305",
+    "menge": "100/500/1000"
+   },
+   {
+    "zeichnungsnummer": "SE-401-A",
+    "bezeichnung": "Deckel",
+    "werkstoff": "1.4305",
+    "menge": "100/500/1000"
+   },
+   {
+    "zeichnungsnummer": "SE-402",
+    "bezeichnung": "Dichtring",
+    "werkstoff": "1.4305",
+    "menge": "2000"
+   }
+  ]
+ },
+ "22-verkauft-deutsch-englisch": {
+  "ref": "RB-Q-17",
+  "frist": "28.01.2027",
+  "person": "Li Sample",
+  "firma": "Robotics Sample B.V.",
+  "teile": [
+   {
+    "zeichnungsnummer": "RB-7001",
+    "index": "02",
+    "bezeichnung": "Gripper finger",
+    "werkstoff": "42CrMo4",
+    "menge": "20/40"
+   },
+   {
+    "zeichnungsnummer": "RB-7002",
+    "index": "01",
+    "bezeichnung": "Base block",
+    "werkstoff": "EN AW-2007",
+    "menge": "10/20"
+   }
+  ]
+ },
+ "23-outlook-zitat-html": {
+  "ref": "5544",
+  "person": "Rolf Muster",
+  "teile": [
+   {
+    "zeichnungsnummer": "SI-88-3",
+    "index": "A",
+    "menge": "15"
+   }
+  ]
+ },
+ "24-html-ohne-kopf": {
+  "ref": "31-007",
+  "frist": "21.01.2027",
+  "person": "Ben Probe",
+  "teile": [
+   {
+    "zeichnungsnummer": "PU-3001",
+    "index": "A",
+    "bezeichnung": "Laufrad",
+    "werkstoff": "1.4308",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "PU-3002",
+    "index": "B",
+    "bezeichnung": "Spaltring",
+    "werkstoff": "1.4301",
+    "menge": "60"
+   },
+   {
+    "zeichnungsnummer": "PU-3003",
+    "index": "A",
+    "bezeichnung": "Wellenmutter",
+    "werkstoff": "C45",
+    "menge": "30"
+   }
+  ]
+ },
+ "25-verschachtelte-angaben": {
+  "frist": "19.01.2027",
+  "termin": "05.03.2027",
+  "person": "Mia Muster",
+  "firma": "Laser Muster GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "LA-220-01/B",
+    "bezeichnung": "Abdeckblech",
+    "werkstoff": "S235JR",
+    "menge": "60"
+   },
+   {
+    "zeichnungsnummer": "LA-220-02/A",
+    "bezeichnung": "Winkel",
+    "werkstoff": "S235JR",
+    "menge": "120"
+   },
+   {
+    "zeichnungsnummer": "LA-220-03/A",
+    "bezeichnung": "Konsole",
+    "werkstoff": "1.4301",
+    "menge": "60"
+   }
+  ]
+ },
+ "26-flowed": {
+  "frist": "26.01.2027",
+  "person": "Finn Beispiel",
+  "teile": [
+   {
+    "zeichnungsnummer": "BO-15-300",
+    "index": "B",
+    "bezeichnung": "Propellerwelle",
+    "werkstoff": "1.4462",
+    "menge": "4"
+   }
+  ]
+ },
+ "27-outlook": {
+  "ref": "MS-8841",
+  "frist": "21.01.2027",
+  "person": "Petra Beispiel",
+  "firma": "Spindelbau Beispiel GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "SP-4400-1",
+    "index": "C",
+    "bezeichnung": "Spindel",
+    "werkstoff": "42CrMo4",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "SP-4400-2",
+    "index": "A",
+    "bezeichnung": "Mutter",
+    "werkstoff": "CuSn8",
+    "menge": "40"
+   }
+  ]
+ }
+}

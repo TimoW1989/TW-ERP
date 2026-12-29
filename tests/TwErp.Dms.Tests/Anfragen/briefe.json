@@ -1,0 +1,963 @@
+{
+ "t01-gitter": {
+  "ref": "AF-20417",
+  "frist": "25.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Karla Muster",
+  "firma": "Förderanlagen Muster GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "FA-3301-01",
+    "index": "B",
+    "bezeichnung": "Lagerbock",
+    "werkstoff": "S355J2",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "FA-3301-02",
+    "index": "A",
+    "bezeichnung": "Achse",
+    "werkstoff": "42CrMo4",
+    "menge": "40"
+   },
+   {
+    "zeichnungsnummer": "FA-3302-10",
+    "index": "C",
+    "bezeichnung": "Abstandshülse",
+    "werkstoff": "1.4301",
+    "menge": "200"
+   }
+  ]
+ },
+ "t02-ohne-linien": {
+  "ref": "2027-0815",
+  "frist": "22.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Uwe Probe",
+  "firma": "Beispiel Hydraulik KG",
+  "teile": [
+   {
+    "zeichnungsnummer": "HY 100-22",
+    "index": "02",
+    "bezeichnung": "Ventilblock",
+    "werkstoff": "EN AW-6082 T6",
+    "menge": "15",
+    "wunschtermin": "26.02.2027"
+   },
+   {
+    "zeichnungsnummer": "HY 100-23",
+    "index": "01",
+    "bezeichnung": "Deckel",
+    "werkstoff": "EN AW-6082 T6",
+    "menge": "15",
+    "wunschtermin": "26.02.2027"
+   },
+   {
+    "zeichnungsnummer": "HY 118-04",
+    "index": "00",
+    "bezeichnung": "Kolbenstange",
+    "werkstoff": "C45",
+    "menge": "60",
+    "wunschtermin": "12.03.2027"
+   }
+  ]
+ },
+ "t03-mehrseitig": {
+  "ref": "SM-77120",
+  "frist": "29.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Ines Beispiel",
+  "firma": "Muster Sondermaschinen GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "MS-5000",
+    "index": "A",
+    "bezeichnung": "Halter",
+    "werkstoff": "S235JR",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5007",
+    "index": "B",
+    "bezeichnung": "Buchse",
+    "werkstoff": "C45",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5014",
+    "index": "C",
+    "bezeichnung": "Platte",
+    "werkstoff": "1.4301",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5021",
+    "index": "A",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "EN AW-6082",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5028",
+    "index": "B",
+    "bezeichnung": "Winkel",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5035",
+    "index": "C",
+    "bezeichnung": "Flansch",
+    "werkstoff": "S235JR",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5042",
+    "index": "A",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "C45",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5049",
+    "index": "B",
+    "bezeichnung": "Halter",
+    "werkstoff": "1.4301",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5056",
+    "index": "C",
+    "bezeichnung": "Buchse",
+    "werkstoff": "EN AW-6082",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5063",
+    "index": "A",
+    "bezeichnung": "Platte",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5070",
+    "index": "B",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "S235JR",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5077",
+    "index": "C",
+    "bezeichnung": "Winkel",
+    "werkstoff": "C45",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5084",
+    "index": "A",
+    "bezeichnung": "Flansch",
+    "werkstoff": "1.4301",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5091",
+    "index": "B",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "EN AW-6082",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5098",
+    "index": "C",
+    "bezeichnung": "Halter",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5105",
+    "index": "A",
+    "bezeichnung": "Buchse",
+    "werkstoff": "S235JR",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5112",
+    "index": "B",
+    "bezeichnung": "Platte",
+    "werkstoff": "C45",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5119",
+    "index": "C",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "1.4301",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5126",
+    "index": "A",
+    "bezeichnung": "Winkel",
+    "werkstoff": "EN AW-6082",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5133",
+    "index": "B",
+    "bezeichnung": "Flansch",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5140",
+    "index": "C",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "S235JR",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5147",
+    "index": "A",
+    "bezeichnung": "Halter",
+    "werkstoff": "C45",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5154",
+    "index": "B",
+    "bezeichnung": "Buchse",
+    "werkstoff": "1.4301",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5161",
+    "index": "C",
+    "bezeichnung": "Platte",
+    "werkstoff": "EN AW-6082",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5168",
+    "index": "A",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5175",
+    "index": "B",
+    "bezeichnung": "Winkel",
+    "werkstoff": "S235JR",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5182",
+    "index": "C",
+    "bezeichnung": "Flansch",
+    "werkstoff": "C45",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5189",
+    "index": "A",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "1.4301",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5196",
+    "index": "B",
+    "bezeichnung": "Halter",
+    "werkstoff": "EN AW-6082",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5203",
+    "index": "C",
+    "bezeichnung": "Buchse",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5210",
+    "index": "A",
+    "bezeichnung": "Platte",
+    "werkstoff": "S235JR",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5217",
+    "index": "B",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "C45",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5224",
+    "index": "C",
+    "bezeichnung": "Winkel",
+    "werkstoff": "1.4301",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5231",
+    "index": "A",
+    "bezeichnung": "Flansch",
+    "werkstoff": "EN AW-6082",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5238",
+    "index": "B",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5245",
+    "index": "C",
+    "bezeichnung": "Halter",
+    "werkstoff": "S235JR",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5252",
+    "index": "A",
+    "bezeichnung": "Buchse",
+    "werkstoff": "C45",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5259",
+    "index": "B",
+    "bezeichnung": "Platte",
+    "werkstoff": "1.4301",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5266",
+    "index": "C",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "EN AW-6082",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5273",
+    "index": "A",
+    "bezeichnung": "Winkel",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5280",
+    "index": "B",
+    "bezeichnung": "Flansch",
+    "werkstoff": "S235JR",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5287",
+    "index": "C",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "C45",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5294",
+    "index": "A",
+    "bezeichnung": "Halter",
+    "werkstoff": "1.4301",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5301",
+    "index": "B",
+    "bezeichnung": "Buchse",
+    "werkstoff": "EN AW-6082",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5308",
+    "index": "C",
+    "bezeichnung": "Platte",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5315",
+    "index": "A",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "S235JR",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5322",
+    "index": "B",
+    "bezeichnung": "Winkel",
+    "werkstoff": "C45",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5329",
+    "index": "C",
+    "bezeichnung": "Flansch",
+    "werkstoff": "1.4301",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5336",
+    "index": "A",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "EN AW-6082",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5343",
+    "index": "B",
+    "bezeichnung": "Halter",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5350",
+    "index": "C",
+    "bezeichnung": "Buchse",
+    "werkstoff": "S235JR",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5357",
+    "index": "A",
+    "bezeichnung": "Platte",
+    "werkstoff": "C45",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5364",
+    "index": "B",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "1.4301",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5371",
+    "index": "C",
+    "bezeichnung": "Winkel",
+    "werkstoff": "EN AW-6082",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5378",
+    "index": "A",
+    "bezeichnung": "Flansch",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5385",
+    "index": "B",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "S235JR",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5392",
+    "index": "C",
+    "bezeichnung": "Halter",
+    "werkstoff": "C45",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5399",
+    "index": "A",
+    "bezeichnung": "Buchse",
+    "werkstoff": "1.4301",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "MS-5406",
+    "index": "B",
+    "bezeichnung": "Platte",
+    "werkstoff": "EN AW-6082",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "MS-5413",
+    "index": "C",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "MS-5420",
+    "index": "A",
+    "bezeichnung": "Winkel",
+    "werkstoff": "S235JR",
+    "menge": "5"
+   },
+   {
+    "zeichnungsnummer": "MS-5427",
+    "index": "B",
+    "bezeichnung": "Flansch",
+    "werkstoff": "C45",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MS-5434",
+    "index": "C",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "1.4301",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "MS-5441",
+    "index": "A",
+    "bezeichnung": "Halter",
+    "werkstoff": "EN AW-6082",
+    "menge": "20"
+   }
+  ]
+ },
+ "t04-uebertrag": {
+  "ref": "AB-4711/27",
+  "frist": "20.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Olaf Probe",
+  "firma": "Anlagenbau Beispiel AG",
+  "teile": [
+   {
+    "zeichnungsnummer": "8840-100",
+    "bezeichnung": "Halter",
+    "werkstoff": "S235JR",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "8840-101",
+    "bezeichnung": "Buchse",
+    "werkstoff": "C45",
+    "menge": "11"
+   },
+   {
+    "zeichnungsnummer": "8840-102",
+    "bezeichnung": "Platte",
+    "werkstoff": "1.4301",
+    "menge": "12"
+   },
+   {
+    "zeichnungsnummer": "8840-103",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "EN AW-6082",
+    "menge": "13"
+   },
+   {
+    "zeichnungsnummer": "8840-104",
+    "bezeichnung": "Winkel",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "14"
+   },
+   {
+    "zeichnungsnummer": "8840-105",
+    "bezeichnung": "Flansch",
+    "werkstoff": "S235JR",
+    "menge": "15"
+   },
+   {
+    "zeichnungsnummer": "8840-106",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "C45",
+    "menge": "16"
+   },
+   {
+    "zeichnungsnummer": "8840-107",
+    "bezeichnung": "Halter",
+    "werkstoff": "1.4301",
+    "menge": "17"
+   },
+   {
+    "zeichnungsnummer": "8840-108",
+    "bezeichnung": "Buchse",
+    "werkstoff": "EN AW-6082",
+    "menge": "18"
+   },
+   {
+    "zeichnungsnummer": "8840-109",
+    "bezeichnung": "Platte",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "19"
+   },
+   {
+    "zeichnungsnummer": "8840-110",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "S235JR",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "8840-111",
+    "bezeichnung": "Winkel",
+    "werkstoff": "C45",
+    "menge": "21"
+   },
+   {
+    "zeichnungsnummer": "8840-112",
+    "bezeichnung": "Flansch",
+    "werkstoff": "1.4301",
+    "menge": "22"
+   },
+   {
+    "zeichnungsnummer": "8840-113",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "EN AW-6082",
+    "menge": "23"
+   },
+   {
+    "zeichnungsnummer": "8840-114",
+    "bezeichnung": "Halter",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "24"
+   },
+   {
+    "zeichnungsnummer": "8840-115",
+    "bezeichnung": "Buchse",
+    "werkstoff": "S235JR",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "8840-116",
+    "bezeichnung": "Platte",
+    "werkstoff": "C45",
+    "menge": "26"
+   },
+   {
+    "zeichnungsnummer": "8840-117",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "1.4301",
+    "menge": "27"
+   },
+   {
+    "zeichnungsnummer": "8840-118",
+    "bezeichnung": "Winkel",
+    "werkstoff": "EN AW-6082",
+    "menge": "28"
+   },
+   {
+    "zeichnungsnummer": "8840-119",
+    "bezeichnung": "Flansch",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "29"
+   },
+   {
+    "zeichnungsnummer": "8840-120",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "S235JR",
+    "menge": "30"
+   },
+   {
+    "zeichnungsnummer": "8840-121",
+    "bezeichnung": "Halter",
+    "werkstoff": "C45",
+    "menge": "31"
+   },
+   {
+    "zeichnungsnummer": "8840-122",
+    "bezeichnung": "Buchse",
+    "werkstoff": "1.4301",
+    "menge": "32"
+   },
+   {
+    "zeichnungsnummer": "8840-123",
+    "bezeichnung": "Platte",
+    "werkstoff": "EN AW-6082",
+    "menge": "33"
+   },
+   {
+    "zeichnungsnummer": "8840-124",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "34"
+   },
+   {
+    "zeichnungsnummer": "8840-125",
+    "bezeichnung": "Winkel",
+    "werkstoff": "S235JR",
+    "menge": "35"
+   },
+   {
+    "zeichnungsnummer": "8840-126",
+    "bezeichnung": "Flansch",
+    "werkstoff": "C45",
+    "menge": "36"
+   },
+   {
+    "zeichnungsnummer": "8840-127",
+    "bezeichnung": "Scheibe",
+    "werkstoff": "1.4301",
+    "menge": "37"
+   },
+   {
+    "zeichnungsnummer": "8840-128",
+    "bezeichnung": "Halter",
+    "werkstoff": "EN AW-6082",
+    "menge": "38"
+   },
+   {
+    "zeichnungsnummer": "8840-129",
+    "bezeichnung": "Buchse",
+    "werkstoff": "CuZn39Pb3",
+    "menge": "39"
+   }
+  ]
+ },
+ "t05-umbrueche": {
+  "ref": "GB-1190",
+  "frist": "21.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Lena Beispiel",
+  "firma": "Getriebebau Muster GmbH & Co. KG",
+  "teile": [
+   {
+    "zeichnungsnummer": "GB-20-0011",
+    "index": "A",
+    "bezeichnung": "Führungsbuchse mit Schmiernut",
+    "werkstoff": "CuSn8",
+    "menge": "50"
+   },
+   {
+    "zeichnungsnummer": "GB-20-0012",
+    "index": "D",
+    "bezeichnung": "Welle, geschliffen und gehärtet",
+    "werkstoff": "16MnCr5",
+    "menge": "12"
+   },
+   {
+    "zeichnungsnummer": "GB-31-0400",
+    "index": "B",
+    "bezeichnung": "Gehäusedeckel",
+    "werkstoff": "EN-GJL-250",
+    "menge": "8"
+   }
+  ]
+ },
+ "t06-englisch": {
+  "ref": "RFQ-5561",
+  "frist": "22.01.2027",
+  "termin": "15.03.2027",
+  "mengen": null,
+  "person": "Jane Sample",
+  "firma": "Sample Pumps Ltd",
+  "teile": [
+   {
+    "zeichnungsnummer": "PU-900-1",
+    "index": "C",
+    "bezeichnung": "Impeller",
+    "werkstoff": "316L",
+    "menge": "25"
+   },
+   {
+    "zeichnungsnummer": "PU-900-2",
+    "index": "B",
+    "bezeichnung": "Wear ring",
+    "werkstoff": "Bronze",
+    "menge": "50"
+   }
+  ]
+ },
+ "t07-erp-schrift": {
+  "ref": "6000123456",
+  "frist": "18.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Max Beispiel",
+  "firma": "Antriebstechnik Probe SE",
+  "teile": [
+   {
+    "zeichnungsnummer": "W-4410-7",
+    "index": "01",
+    "bezeichnung": "LAGERSCHILD",
+    "werkstoff": "EN-GJS-400",
+    "menge": "100"
+   },
+   {
+    "zeichnungsnummer": "W-4410-8",
+    "index": "03",
+    "bezeichnung": "SPANNRING",
+    "werkstoff": "C45",
+    "menge": "250"
+   }
+  ]
+ },
+ "t08-staffel": {
+  "ref": "MP 2027/33",
+  "frist": "29.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Tom Muster",
+  "firma": "Messgeräte Probe GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "MP-0101",
+    "index": "3",
+    "bezeichnung": "Sensorhalter",
+    "werkstoff": "POM-C schwarz",
+    "menge": "10 / 50 / 200"
+   },
+   {
+    "zeichnungsnummer": "MP-0107",
+    "index": "1",
+    "bezeichnung": "Grundplatte",
+    "werkstoff": "EN AW-5083",
+    "menge": "5 / 20 / 100"
+   }
+  ]
+ },
+ "t09-zeilenlinien": {
+  "ref": "VM-0098",
+  "frist": "19.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Rita Beispiel",
+  "firma": "Verpackung Muster GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "VM-10.200.3",
+    "index": "B",
+    "bezeichnung": "Schwinge links, komplett bearbeitet nach Zeichnung, gratfrei",
+    "werkstoff": "1.4305",
+    "menge": "4"
+   },
+   {
+    "zeichnungsnummer": "VM-10.200.4",
+    "index": "B",
+    "bezeichnung": "Schwinge rechts",
+    "werkstoff": "1.4305",
+    "menge": "4"
+   },
+   {
+    "zeichnungsnummer": "VM-10.311.0",
+    "bezeichnung": "Kurvenscheibe gehärtet",
+    "werkstoff": "1.4305",
+    "menge": "10 / 25 / 50"
+   }
+  ]
+ },
+ "t10-nur-text": {
+  "ref": "FB-2201",
+  "frist": "18.01.2027",
+  "termin": "01.03.2027",
+  "mengen": null,
+  "person": "Nora Muster",
+  "firma": "Feinmechanik Beispiel GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "FB-88-12",
+    "index": "E",
+    "bezeichnung": "Spannhülse",
+    "werkstoff": "1.4571",
+    "menge": "30"
+   }
+  ]
+ },
+ "t11-unordentlich": {
+  "ref": "WP-55",
+  "frist": "22.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Jan Probe",
+  "firma": "Werkzeugbau Probe OHG",
+  "teile": [
+   {
+    "zeichnungsnummer": "WP-55-01",
+    "index": "B",
+    "bezeichnung": "Schieber",
+    "werkstoff": "1.2379",
+    "menge": "2"
+   },
+   {
+    "zeichnungsnummer": "WP-55-02",
+    "bezeichnung": "Leiste (neu)",
+    "werkstoff": "1.2842",
+    "menge": "6"
+   },
+   {
+    "bezeichnung": "Auswerfer",
+    "werkstoff": "1.2210",
+    "menge": "12"
+   },
+   {
+    "zeichnungsnummer": "WP-31-07",
+    "bezeichnung": "Keil",
+    "menge": "4"
+   }
+  ]
+ },
+ "t12-scan": {
+  "ref": "AF-20417",
+  "frist": "25.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Karla Muster",
+  "firma": "Förderanlagen Muster GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "FA-3301-01",
+    "index": "B",
+    "bezeichnung": "Lagerbock",
+    "werkstoff": "S355J2",
+    "menge": "20"
+   },
+   {
+    "zeichnungsnummer": "FA-3301-02",
+    "index": "A",
+    "bezeichnung": "Achse",
+    "werkstoff": "42CrMo4",
+    "menge": "40"
+   },
+   {
+    "zeichnungsnummer": "FA-3302-10",
+    "index": "C",
+    "bezeichnung": "Abstandshülse",
+    "werkstoff": "1.4301",
+    "menge": "200"
+   }
+  ]
+ },
+ "t13-scan-schlecht": {
+  "ref": "2027-0815",
+  "frist": "22.01.2027",
+  "termin": null,
+  "mengen": null,
+  "person": "Uwe Probe",
+  "firma": "Beispiel Hydraulik KG",
+  "teile": [
+   {
+    "zeichnungsnummer": "HY 100-22",
+    "index": "02",
+    "bezeichnung": "Ventilblock",
+    "werkstoff": "EN AW-6082 T6",
+    "menge": "15",
+    "wunschtermin": "26.02.2027"
+   },
+   {
+    "zeichnungsnummer": "HY 100-23",
+    "index": "01",
+    "bezeichnung": "Deckel",
+    "werkstoff": "EN AW-6082 T6",
+    "menge": "15",
+    "wunschtermin": "26.02.2027"
+   },
+   {
+    "zeichnungsnummer": "HY 118-04",
+    "index": "00",
+    "bezeichnung": "Kolbenstange",
+    "werkstoff": "C45",
+    "menge": "60",
+    "wunschtermin": "12.03.2027"
+   }
+  ]
+ }
+}

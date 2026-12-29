@@ -890,6 +890,19 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Fertiges Paket liest aus schreibgeschütztem Programmordner | `tools-dotnet/freigabe.ps1` „Paket win-x64“; Linux: Selbsttest in `release.yml` |
 | Jedes ausgelieferte Paket Dritter hat seinen Lizenzhinweis; ein neues ohne Hinweis ist rot | `tools/lizenzen.test.mjs`, fertiges Paket: `freigabe.ps1`, `release.yml` |
 
+## Anfragen aus Mail und Brief
+
+| Kriterium | Test |
+|---|---|
+| Ganze Mails und Briefe (deutsch, englisch, unordentlich, Scan): kein falscher Wert vorbelegt; Quote je Feld im Testprotokoll | `AnfragebestandTests` über `tests/TwErp.Dms.Tests/Anfragen` |
+| Zeichensätze, HTML ohne Skript und Verstecktes, Anhänge Byte für Byte, Namen ohne Pfad | `MailTests` |
+| Verschachtelung, viele Teile, offene Klammern, verdrehte Outlook-Datei: Befund statt Absturz, Grenzen halten | `MailTests` „Boesartige…“, „Verdrehte…“ |
+| Beliebiger Text und beliebige Lagen werfen nicht; Aufwand wächst nicht quadratisch (Verhältnis statt Sekunden) | `AnfragetextTests`, `TabellenleserTests` (mit FsCheck) |
+| Summe, Gesamt, Total, Übertrag werden nie ein Teil, gleich in welcher Spalte | `AnfragetextTests`, `TabellenleserTests` |
+| Zeichnung ist kein Brief; Umbrüche, Zwischenüberschriften, Folgeseite mit und ohne Kopf; fehlende Seiten genannt | `TabellenleserTests` |
+| Kunde aus Adresse, Domäne, Name; fremder Eingang; Ansprechpartner nur mit Feldrecht; keine Mailadresse in der Antwort | `ZeichnungseingangDatenbankTests` |
+| Fälle a und d mit gezählten Handgriffen, Widerspruch, kaputte Mail, F7 und F4 im Kopf; axe und Bilder | `e2e/anfragetext.spec.ts`, `e2e/anfrage-ansichten.ts` |
+
 Ohne native Teile oder Schutz (möglich unter Linux) überspringen sich `LeseprozessTests` und `e2e/zeichnungen.spec.ts` mit Grund; unter Windows nie.
 
 ## Release 2026.12.23: Fehler einer Testrunde zum ersten Arbeitstag

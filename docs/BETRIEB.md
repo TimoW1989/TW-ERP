@@ -222,7 +222,7 @@ kopieren muss. Sicherung und Update dauern dadurch mit der Menge der Dateien lä
 
 **Zeichnungen auslesen** läuft vollständig auf diesem Rechner, ohne Netz, in einem eigenen, eingesperrten Programm (`twerp-auslesen`) aus dem Programmordner. Es braucht nichts Zusätzliches: „Benutzer“
 dürfen den Programmordner lesen, das setzt `einrichten` ohnehin. Dauer rund 0,2 s je PDF, 1 bis 3 s je Scan; ein Kern je Datei ist dabei ausgelastet, zwei Dateien laufen zugleich (`Auslesen:Gleichzeitig`).
-Ausschalten je Mandant in SM36 („Zeichnungen auslesen“); erfassen und ablegen geht dann von Hand weiter. Meldet die Oberfläche „steht auf diesem Server nicht zur Verfügung“, nennt das Protokoll des
+Dasselbe Programm liest E-Mails (.eml, .msg) und Briefe; dabei wird nichts aus dem Netz nachgeladen. Ausschalten je Mandant in SM36 („Zeichnungen auslesen“, „Anfrage aus Mail und Text vorschlagen“); erfassen und ablegen geht dann von Hand weiter. Meldet die Oberfläche „steht auf diesem Server nicht zur Verfügung“, nennt das Protokoll des
 Dienstes den Grund: Das Programm fehlt, oder der Schutz lässt sich nicht einrichten. Ungeschützt gelesen wird nie. Dateien, die jemand hochlädt und nie übernimmt, löscht der Dienst nach drei Tagen
 (`Dokumente:EingangStunden`). Lizenzhinweise der mitgelieferten Programme: `THIRD-PARTY-NOTICES.txt` im Programmordner.
 

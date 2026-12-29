@@ -1,0 +1,27 @@
+From: Vera Muster <vera.muster@waagen.example>
+To: vertrieb@lohnfertigung.example
+Subject: Anfrage
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <g5@example.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Guten Tag,
+
+Teil: Waagebalken
+Zeichnungsnummer: WG-6-778
+Revision: 5
+Material: 1.4542
+Stückzahlen: 10, 20, 50
+
+Teil: Messerlager
+Zeichnungsnummer: WG-6-779
+Revision: 2
+Material: 1.2842
+Stückzahlen: 20, 40, 100
+
+Bitte Preise und Lieferzeit bis 22.1.2027 nennen.
+
+Vera Muster
+Waagen Muster GmbH

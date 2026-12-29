@@ -1,0 +1,153 @@
+{
+ "g1": {
+  "ref": "70-4411",
+  "frist": "01.02.2027",
+  "termin": "26.03.2027",
+  "person": "Hanna Probe",
+  "firma": "Backofenbau Probe GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "BA-1010",
+    "index": "D",
+    "bezeichnung": "Heizplatte",
+    "werkstoff": "EN AW-5083",
+    "menge": "15/30"
+   },
+   {
+    "zeichnungsnummer": "BA-1011",
+    "index": "A",
+    "bezeichnung": "Klemmleiste",
+    "werkstoff": "S235JR",
+    "menge": "30/60"
+   }
+  ]
+ },
+ "g2": {
+  "frist": "05.02.2027",
+  "person": "Tom Example",
+  "firma": "Marine Example Ltd",
+  "teile": [
+   {
+    "zeichnungsnummer": "MR-440-21",
+    "index": "3",
+    "bezeichnung": "bearing housing",
+    "werkstoff": "316L",
+    "menge": "200"
+   },
+   {
+    "zeichnungsnummer": "MR-440-22",
+    "index": "1",
+    "bezeichnung": "cover",
+    "menge": "100"
+   }
+  ]
+ },
+ "g3": {
+  "ref": "2027-88",
+  "frist": "28.01.2027",
+  "person": "Greta Muster",
+  "teile": [
+   {
+    "zeichnungsnummer": "DW-9001-0",
+    "bezeichnung": "Druckwalze",
+    "werkstoff": "42CrMo4",
+    "menge": "6",
+    "wunschtermin": "15.03.2027"
+   },
+   {
+    "zeichnungsnummer": "DW-9002-0",
+    "bezeichnung": "Umlenkrolle",
+    "werkstoff": "S355J2G3",
+    "menge": "12",
+    "wunschtermin": "15.03.2027"
+   },
+   {
+    "zeichnungsnummer": "DW-9003-1",
+    "bezeichnung": "Achse kurz",
+    "werkstoff": "C60",
+    "menge": "12",
+    "wunschtermin": "29.03.2027"
+   }
+  ]
+ },
+ "g4": {
+  "person": "Kai Probe",
+  "teile": [
+   {
+    "zeichnungsnummer": "OR-31",
+    "werkstoff": "Messing",
+    "menge": "8"
+   }
+  ]
+ },
+ "g5": {
+  "frist": "22.01.2027",
+  "person": "Vera Muster",
+  "teile": [
+   {
+    "zeichnungsnummer": "WG-6-778",
+    "index": "5",
+    "bezeichnung": "Waagebalken",
+    "werkstoff": "1.4542",
+    "menge": "10/20/50"
+   },
+   {
+    "zeichnungsnummer": "WG-6-779",
+    "index": "2",
+    "bezeichnung": "Messerlager",
+    "werkstoff": "1.2842",
+    "menge": "20/40/100"
+   }
+  ]
+ },
+ "g6": {
+  "frist": "25.01.2027",
+  "person": "Omar Sample",
+  "teile": [
+   {
+    "zeichnungsnummer": "SO-2100-7",
+    "index": "A",
+    "bezeichnung": "bracket",
+    "werkstoff": "6060-T66",
+    "menge": "1000"
+   }
+  ]
+ },
+ "g7": {
+  "person": "Dirk Muster",
+  "teile": [
+   {
+    "zeichnungsnummer": "TO-55-2",
+    "menge": "40"
+   }
+  ]
+ },
+ "g8": {
+  "ref": "12-776",
+  "frist": "19.01.2027",
+  "person": "Rosa Probe",
+  "teile": [
+   {
+    "zeichnungsnummer": "SB-70-10",
+    "index": "C",
+    "bezeichnung": "Rollenbock",
+    "werkstoff": "S355J2",
+    "menge": "2"
+   },
+   {
+    "zeichnungsnummer": "SB-70-11",
+    "index": "A",
+    "bezeichnung": "Rolle",
+    "werkstoff": "PA6",
+    "menge": "4"
+   },
+   {
+    "zeichnungsnummer": "SB-70-12",
+    "index": "A",
+    "bezeichnung": "Bolzen",
+    "werkstoff": "C45",
+    "menge": "8"
+   }
+  ]
+ }
+}

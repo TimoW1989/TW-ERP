@@ -76,6 +76,8 @@ import { getArtikelvorlagen, getWerkstoffe } from '../lib/material'
 import { aendereZeilen, ersterFehler, geaenderteTeile, gefuellt, istLeer, kopfmengen, lueckentext, merkeTeil, mischeKopf, mitLeerer, positionsangaben, teilfehler, teilzeilen, type Teilaenderungen, type Teilfeld, type Teilzeile } from '../lib/teile'
 import { useTeilpruefung } from '../lib/teilpruefung'
 import { istOhneZeichnung } from '../lib/vorartikel'
+import { istMail, istNachricht, kopfAusText, liesText, teileAusText, type Kopflagen, type Textantwort } from '../lib/anfragetext'
+import { useNachrichtenlauf, type Nachricht } from '../lib/nachrichtenlauf'
 import { sucheKundenteile } from '../lib/auswahlsuche'
 import { useZeichnungslauf } from '../lib/zeichnungslauf'
 import { belege, istStep, istZeichnungsdatei, reiheEin, zeileZuDatei } from '../lib/zeichnungen'
@@ -92,9 +94,11 @@ type Dialogart = { art: 'Zeile'; key: number } | { art: 'Angaben' | 'Rueckfrage'
 const ZEILENFELDER = ['zeichnungsnummer', 'index', 'bezeichnung', 'werkstoff', 'gewicht', 'oberflaeche'] as const
 const DATEISTAND = { wartet: 'wartet', laedt: 'wird übertragen …', liest: 'wird gelesen …', fertig: '', fehler: '' } as const
 const KOPFTEXT: Partial<Record<keyof Kopfformular, string>> = {
-  kundenreferenz: 'Kundenreferenz', eingang: 'Eingang', angebotsfrist: 'Angebot bis', wunschtermin: 'Wunschtermin', vertriebId: 'Vertrieb', kalkulatorId: 'Kalkulation', bemerkung: 'Bemerkung', staffel: 'Mengen für alle Teile', hauptmenge: 'Preis in der Liste bei',
+  ansprechpartner: 'Ansprechpartner', kundenreferenz: 'Kundenreferenz', eingang: 'Eingang', angebotsfrist: 'Angebot bis', wunschtermin: 'Wunschtermin', vertriebId: 'Vertrieb', kalkulatorId: 'Kalkulation', bemerkung: 'Bemerkung', staffel: 'Mengen für alle Teile', hauptmenge: 'Preis in der Liste bei',
   preiseinheit: 'Preiseinheit', schema: 'Kalkulationsschema', kunde: 'Kunde',
 }
+/** Aus einer Zeichnung ohne Index und bei widersprüchlichen Angaben wird nur mit einer Entscheidung „Index offen“. */
+const indexOffen = (z: Teilzeile): boolean => (z.dateien?.length ?? 0) > 0 || (z.lage?.index?.angebote.length ?? 0) > 0
 const KEINE_POSITIONEN: Position[] = []
 let naechsteEinfuegung = 1
 
@@ -133,9 +137,13 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const [gesendet, setGesendet] = useState<ReadonlySet<number> | null>(null)
   const [werkstoffe, setWerkstoffe] = useState<{ wert: string; text: string; zellen: string[] }[]>([])
   const [dateien, setDateien] = useState<Dateiziel[]>([])
+  /** Mails und Anschreiben. */
+  const nachrichten = useNachrichtenlauf()
   /** Gelesene Datei zu ihrer Zeile, oder eine neue Zeile aus ihr. Neu gelesene (Kunde inzwischen bekannt) frischen ihre Zeile auf. */
   const lauf = useZeichnungslauf((d, alle) => {
     const positionen = mappe?.positionen ?? []
+    // Ein Anschreiben wird als Anfrage gelesen; danach ist es Unterlage.
+    if (d.ergebnis?.anschreiben && !zeilen.some((z) => z.dateien?.includes(d.id))) { nachrichten.nimm([d.datei]); return false }
     // Ein Brief hat kein Schriftfeld: Er wird Unterlage der Anfrage, keine Zeile, die das Sichern aufhält. Nennt sein Name ein Teil der Liste, gehört er dorthin.
     if (d.ergebnis?.stand === 'OhneAngaben' && !istStep(d.datei.name) && !zeilen.some((z) => z.dateien?.includes(d.id)) && !zeileZuDatei(d, zeilen, alle) && !positionZuDatei(d.datei.name, positionen)) {
       setDateien((alt) => [...alt, { datei: d.datei, ziel: 'anfrage', erkannt: false, keineZeichnung: true }])
@@ -146,7 +154,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     const mit = (z: Teilzeile): Teilzeile => belege({
       ...z, dateien: [...new Set([...(z.dateien ?? []), d.id])],
       // Was aus der Liste des Kunden kommt, gilt; die Zeichnung füllt nur die Lücken und zeigt Abweichungen.
-      eigene: z.dateien ? z.eigene ?? [] : ZEILENFELDER.filter((f) => z.werte[f]?.trim()),
+      eigene: z.dateien || z.text ? z.eigene ?? [] : ZEILENFELDER.filter((f) => z.werte[f]?.trim()),
     }, alle, positionen)
     const [neu] = hier ? [] : teilzeilen([{}]).map(mit)
     return neu ? reiheEin(volle, neu, alle) : volle.map((z) => (z === hier ? mit(z) : z))
@@ -159,7 +167,11 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const [filter, setFilter] = useState<{ meine: boolean; ohne: boolean }>({ meine: false, ohne: false })
   const [dialog, setDialog] = useState<Dialogart | null>(null)
   const [laeuft, setLaeuft] = useState(false)
+  /** Eingefügter Text ist unterwegs. */
+  const [liest, setLiest] = useState(false)
   const [herkunft, setHerkunft] = useState<string | null>(null)
+  /** Was Mail, Anschreiben oder eingefügter Text zu den Kopffeldern sagen. */
+  const [kopflagen, setKopflagen] = useState<Kopflagen>({})
 
   const [angebot, setAngebot] = useState<AngebotZeile | null>(null)
   const angeboteSehen = darf('angebot.angebot.sehen')
@@ -179,7 +191,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const ersteNr = (positionen.at(-1)?.position ?? 0) + 1
   const pruefung = useTeilpruefung({ anfrage: mappe?.id ?? null, kunde: form.kunde.trim(), partner: form.partner ?? null, zeilen, ersteNr })
   const geaenderte = geaenderteTeile(aenderungen, positionen)
-  const teileOffen = volle.length > 0 || geaenderte.length > 0 || lauf.dateien.length > 0
+  const teileOffen = volle.length > 0 || geaenderte.length > 0 || lauf.dateien.length > 0 || nachrichten.offen.length > 0
   /** Anschreiben und Mails ohne weitere Frage: Sie gehen mit dem Sichern zur Anfrage. */
   const unterlagen = dateien.filter((d) => d.ziel === 'anfrage')
   const ungesichert = geaendert || teileOffen || dateien.length > 0
@@ -238,18 +250,54 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   /** So merkt sich das Auslesen den Kunden: Nummer, sonst Name. */
   const kundenschluessel = form.partner ?? form.kunde.trim()
   /** Kunde steht: Mengen seiner letzten Anfrage vorbelegen, solange noch keine eingetragen sind; schon gelesene Zeichnungen mit seinen gelernten Lagen ansehen. */
-  const holeKundenvorgaben = () => {
-    const kunde = form.kunde.trim()
-    if (kundenschluessel && kundenschluessel !== gelesenFuer.current) {
-      gelesenFuer.current = kundenschluessel
-      for (const d of lauf.dateien) if (d.stand === 'fertig') void lauf.liesNeu(d, kundenschluessel)
+  const holeKundenvorgaben = (f: Pick<Kopfformular, 'kunde' | 'partner' | 'staffel' | 'hauptmenge'> = form) => {
+    const kunde = f.kunde.trim()
+    const schluessel = f.partner ?? kunde
+    if (schluessel && schluessel !== gelesenFuer.current) {
+      gelesenFuer.current = schluessel
+      for (const d of lauf.dateien) if (d.stand === 'fertig') void lauf.liesNeu(d, schluessel)
     }
-    if (nummer !== null || !kunde || form.staffel.trim() || form.hauptmenge.trim()) return
+    if (nummer !== null || !kunde || f.staffel.trim() || f.hauptmenge.trim()) return
     getAnfragevorgaben(kunde).then((v) => {
       if (v.aus === null) return
       setForm((f) => (f.kunde.trim() !== kunde || f.staffel.trim() || f.hauptmenge.trim() ? f : { ...f, staffel: v.vorgabe.staffelmengen.join(' '), hauptmenge: String(v.vorgabe.hauptmenge), preiseinheit: f.preiseinheit === leererKopf().preiseinheit ? v.vorgabe.preiseinheit : f.preiseinheit }))
       setHerkunft(`Mengen wie in Anfrage ${v.aus}`)
     }, () => undefined)
+  }
+
+  /**
+   * Gelesenes aus einer Nachricht: leere Kopffelder füllen, Teile in die Tabelle, Übriges als Hinweis. Antwortet mit dem Schlüssel des Kunden, der danach gilt:
+   * Die Anhänge derselben Mail werden gleich mit seinen gelernten Lagen gelesen.
+   */
+  const uebernimmText = (a: Textantwort, aus: string): string => {
+    const { teil, lagen } = kopfAusText(a, form, nummer === null && form.eingang === kopfstand.eingang ? ['eingang'] : [])
+    if (positionen.length > 0) { delete teil.kunde; delete teil.partner; delete lagen.kunde }
+    const neu = { ...form, ...teil }
+    if (Object.keys(teil).length > 0) aendere(teil)
+    setKopflagen((alt) => ({ ...alt, ...lagen }))
+    if (a.positionen.length > 0) setZeilen((stand) => aendereZeilen(stand, (v) => teileAusText(v, a.positionen, lauf.dateien, positionen)))
+    if (teil.kunde) holeKundenvorgaben(neu)
+    const ausgelassen = a.anhaenge.filter((x) => x.eingebettet).length
+    const hinweise = [...a.hinweise, ...a.anhaenge.flatMap((x) => (x.hindernis && !x.eingebettet ? [`${x.dateiname}: ${x.hindernis}`] : [])), ...(ausgelassen > 0 ? [`${ausgelassen === 1 ? 'Ein Bild' : `${ausgelassen} Bilder`} im Text der Mail nicht übernommen (Logo, Signatur).`] : [])]
+    if (a.stand === 'Gelesen') {
+      const teile = a.positionen.length === 0 ? 'Keine Teile im Text.' : a.positionen.length === 1 ? 'Ein Teil im Text.' : `${a.positionen.length} Teile im Text.`
+      setMeldung({ tone: hinweise.length > 0 ? 'warning' : 'information', title: `Gelesen: ${aus}.`, text: `${teile} Bitte ansehen; gesichert wird erst mit Strg+S.`, liste: hinweise })
+    }
+    return neu.partner ?? neu.kunde.trim()
+  }
+  /** Eingefügte Nachricht; steht darin nichts oder ist das Lesen ausgeschaltet, bleibt der Weg als Liste. */
+  const liesNachricht = async (text: string) => {
+    setLiest(true)
+    try {
+      const a = await liesText(text)
+      if (a.stand === 'Gelesen') uebernimmText(a, 'Eingefügter Text')
+      else if (/[\t;]/.test(text)) await lies(text)
+      else setMeldung({ tone: 'warning', title: 'Nichts übernommen.', text: a.meldung ?? 'In dem Text stehen keine Angaben zu einer Anfrage.' })
+    } catch (e) {
+      gescheitert('Text nicht gelesen.', e)
+    } finally {
+      setLiest(false)
+    }
   }
 
   // ---------- Sichern ----------
@@ -276,7 +324,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     setDialog(betroffen.length > 0 ? { art: 'Nachkalkulation', positionen: betroffen } : null)
   }
 
-  const lesend = lauf.dateien.filter((d) => d.stand !== 'fertig' && d.stand !== 'fehler').length
+  const lesend = lauf.dateien.filter((d) => d.stand !== 'fertig' && d.stand !== 'fehler').length + nachrichten.offen.length
   /** Nichts gesichert: Meldung und Fokus auf das Feld, an dem es liegt. */
   const haltAn = (text: string, feld: () => HTMLElement | null) => {
     setMeldung({ tone: 'warning', title: 'Noch nicht gesichert.', text })
@@ -294,12 +342,14 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (lesend > 0) { haltAn(`${lesend === 1 ? 'Eine Datei wird' : `${lesend} Dateien werden`} noch gelesen.`, () => null); return false }
     if (volle.length === 0) return true
     const p = pruefung.aktuell ?? await pruefung.pruefeJetzt(volle)
-    const i = volle.findIndex((z, n) => p.zeilen[n]?.befund === 'Fehler' || (z.dateien?.length && !z.werte.index?.trim()))
+    const i = volle.findIndex((z, n) => p.zeilen[n]?.befund === 'Fehler' || (indexOffen(z) && !z.werte.index?.trim()))
     const zeile = volle[i]
     if (!zeile) return true
     const nr = ersteNr + zeilen.indexOf(zeile)
     // Aus einer Zeichnung ohne Index wird nur mit einer Entscheidung „Index offen“, nie nebenbei.
-    const luecke = ersterFehler(p.zeilen[i]) ?? { feld: 'index' as const, text: 'Auf der Zeichnung steht kein Index. Eintragen oder mit F4 „offen“ bestätigen; dann entsteht eine Rückfrage.' }
+    const luecke = ersterFehler(p.zeilen[i]) ?? { feld: 'index' as const, text: zeile.lage?.index?.angebote.some((a) => a.wert !== 'offen')
+      ? 'Der Index ist nicht eindeutig. Mit F4 einen der gelesenen Werte übernehmen oder eintragen.'
+      : 'Auf der Zeichnung steht kein Index. Eintragen oder mit F4 „offen“ bestätigen; dann entsteht eine Rückfrage.' }
     setGemahnt(new Set(volle.map((z) => z.key)))
     haltAn(lueckentext(nr, luecke.text, !zeile.werte[luecke.feld]?.trim()), () => teilfeld(zeile.key, luecke.feld) ?? teilfeld(zeile.key, 'zeichnungsnummer'))
     return false
@@ -445,6 +495,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     setZellfehler({})
     setGemahnt(new Set())
     lauf.entferne(lauf.dateien.map((d) => d.id))
+    nachrichten.entferne(nachrichten.offen.map((n) => n.id))
     zurLeerenZeile()
   }
   const nimmZurueck = async (e: Einfuegung) => {
@@ -484,6 +535,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       if (!z.dateien?.includes(id)) return [z]
       const rest = z.dateien.filter((x) => x !== id)
       // Eine Zeile, die nur aus dieser Datei bestand, geht mit; eine aus der Liste bleibt.
+      if (rest.length === 0 && z.text) return [belege({ ...z, dateien: undefined }, bleiben, mappe?.positionen ?? [])]
       if (rest.length === 0) return z.eigene?.length ? [{ key: z.key, schub: z.schub, werte: z.werte }] : []
       return [belege({ ...z, dateien: rest }, bleiben, mappe?.positionen ?? [])]
     })))
@@ -500,7 +552,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     // In einem Feld bleibt Einfügen, was es ist; nur mehrere Zeilen oder Spalten sind eine Liste.
     if (!text.trim() || (ziel instanceof HTMLElement && ziel.matches('input, textarea') && !/[\t\n]/.test(text.trim()))) return
     e.preventDefault()
-    void lies(text)
+    void (istNachricht(text) ? liesNachricht(text) : lies(text))
   })
   useEffect(() => {
     const einfuegen = (e: ClipboardEvent) => onEinfuegen(e)
@@ -514,7 +566,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     const p = positionZuDatei(datei.name, positionen)
     return { datei, ziel: p?.id ?? (/\.(eml|msg)$/i.test(datei.name) ? 'anfrage' : ''), erkannt: p !== null }
   })
-  const nimmDateien = (liste: File[]) => {
+  const nimmDateien = (liste: File[], { kunde = kundenschluessel, ausMail = false }: { kunde?: string; ausMail?: boolean } = {}) => {
     const tabelle = liste.find((d) => istTabellendatei(d.name))
     if (tabelle) void tabelle.arrayBuffer().then((b) => lies(dekodiere(b)))
     const rest = liste.filter((d) => !istTabellendatei(d.name))
@@ -524,14 +576,27 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     // Zeichnungen und Modelle gehen durch das Auslesen; Mails und alles Übrige ordnet der Mensch zu.
     const zeichnungen = angenommen.filter((d) => istZeichnungsdatei(d.name) && !lauf.dateien.some(({ datei: a }) => a.name === d.name && a.size === d.size && a.lastModified === d.lastModified))
     if (zeichnungen.length) {
-      setMeldung((alt) => (abgelehnt.length ? alt : null))
-      gelesenFuer.current = kundenschluessel
-      lauf.nimm(zeichnungen, kundenschluessel || null)
+      // Die Meldung zur Mail bleibt stehen, während ihre Anhänge gelesen werden.
+      if (!ausMail) setMeldung((alt) => (abgelehnt.length ? alt : null))
+      gelesenFuer.current = kunde
+      lauf.nimm(zeichnungen, kunde || null)
       requestAnimationFrame(() => document.getElementById('card-an-teile')?.scrollIntoView?.({ block: 'nearest' }))
     }
-    const gut = angenommen.filter((d) => !istZeichnungsdatei(d.name))
+    const mails = ausMail ? [] : angenommen.filter((d) => istMail(d.name))
+    if (mails.length) { setMeldung((alt) => (abgelehnt.length ? alt : null)); nachrichten.nimm(mails) }
+    const gut = angenommen.filter((d) => !istZeichnungsdatei(d.name) && !mails.includes(d))
     if (gut.length) setDateien((alt) => [...alt.filter((a) => !gut.some((g) => g.name.toLowerCase() === a.datei.name.toLowerCase())), ...ziele(gut, mappe?.positionen ?? [])])
   }
+  const nimmNachricht = (n: Nachricht) => {
+    const gelesen = n.antwort?.stand === 'Gelesen'
+    // Die Nachricht selbst bleibt als Unterlage, auch wenn nichts darin zu lesen war.
+    setDateien((alt) => [...alt.filter((a) => a.datei.name.toLowerCase() !== n.datei.name.toLowerCase()), { datei: n.datei, ziel: 'anfrage', erkannt: false, keineZeichnung: !gelesen && !istMail(n.datei.name) }])
+    const kunde = n.antwort ? uebernimmText(n.antwort, istMail(n.datei.name) ? 'Mail' : n.datei.name) : undefined
+    // Mails und Tabellen im Anhang: Eine angehängte Mail wird nicht weiter geöffnet, sie ist meist die Vorgeschichte.
+    if (n.anhaenge.length > 0) nimmDateien(n.anhaenge, { kunde, ausMail: true })
+    if (!gelesen && n.meldung && n.antwort?.stand !== 'NichtVerfuegbar') setMeldung({ tone: n.antwort?.stand === 'OhneAngaben' ? 'information' : 'warning', title: `${n.datei.name}:`, text: `${n.meldung} Die Datei wird mit dem Sichern als Unterlage abgelegt.` })
+  }
+  useEffect(() => { nachrichten.beiGelesen(nimmNachricht) })
   /** Nach dem Übernehmen gibt es zu „Neue Position“ das Ziel. */
   const verteilt = (liste: readonly Dateiziel[], a: Anfragemappe): Dateiziel[] => liste.map((d) => (d.ziel === 'neu' || !d.ziel ? (ziele([d.datei], a.positionen)[0] ?? d) : d))
   const legeAb = async (mappe: Anfragemappe | null, dateien: readonly Dateiziel[], still = false) => {
@@ -697,7 +762,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const schubzeilen = letzte ? volle.filter((z) => z.schub === letzte.id) : []
   const vorhandene = aktuell ? volle.filter((z) => eindeutigVorhanden(je.get(z.key)) !== null).length : 0
   /** Aus einer Zeichnung ohne Index wird nur mit einer Entscheidung „Index offen“, nie nebenbei. */
-  const ohneIndex = lesend > 0 ? 0 : volle.filter((z) => z.dateien?.length && !z.werte.index?.trim()).length
+  const ohneIndex = lesend > 0 ? 0 : volle.filter((z) => indexOffen(z) && !z.werte.index?.trim()).length
   const unterwegs = lauf.dateien.filter((d) => d.stand !== 'fertig')
   const standtext = aktuell ? standText(aktuell.zeilen, volle) : volle.length > 0 ? 'Wird geprüft …' : null
   const dialogzeile = dialog?.art === 'Zeile' ? zeilen.find((z) => z.key === dialog.key) : undefined
@@ -765,7 +830,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
           ) : null}
           {bearbeitbar && ablegen ? <Dateiannahme id="an-dateien" className={teileOffen || positionen.length > 0 ? 'tw-an-ablage tw-an-ablage-klein' : 'tw-an-ablage'} stamm={annahmestamm} laeuft={dateilauf} onDateien={nimmDateien} ueberall hinweis="Mail, PDF, STEP oder Tabelle hier hineinziehen oder einfügen (Strg+V)" /> : null}
           {dateien.length > 0 && bearbeitbar ? <Dateizuordnung dateien={dateien} positionen={positionen} laeuft={dateilauf} vorAnlegen={mappe === null} setDateien={setDateien} onAblegen={() => void legeAb(mappe, dateien)} onVerwerfen={() => setDateien([])} /> : null}
-          <Kopfkarte form={form} aendern={aendere} onKunde={holeKundenvorgaben} fehler={fehler} personen={personen} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} schemata={schemata} kundeFest={positionen.length > 0} nurLesen={!bearbeitbar} hinweis={herkunft} zugeklappt={positionen.length > 0} anfrage={mappe?.id ?? null} />
+          <Kopfkarte form={form} aendern={aendere} onKunde={() => holeKundenvorgaben()} fehler={fehler} lagen={kopflagen} mitAnsprechpartner={darf('partner.ansprechpartner.sehen')} personen={personen} preiseinheiten={vorgaben?.preiseinheiten ?? [1, 10, 100, 1000]} schemata={schemata} kundeFest={positionen.length > 0} nurLesen={!bearbeitbar} hinweis={herkunft} zugeklappt={positionen.length > 0} anfrage={mappe?.id ?? null} />
           <Card title="Teile" id="card-an-teile" actions={mappe && positionen.length > 0 ? (
             <span className="tw-an-kopfzeile">
               <Fortschrittsbalken fortschritt={mappe.fortschritt} />
@@ -787,7 +852,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                 {kalkulieren ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog({ art: 'Sammel', positionen: auswahl })}>Mengen, Schema, Preisstand ändern …</button> : null}
               </div>
             ) : null}
-            {bearbeitbar && (letzte || unterwegs.length > 0 || vorhandene > 0 || ohneIndex > 0 || pruefung.fehler) ? (
+            {bearbeitbar && (letzte || unterwegs.length > 0 || nachrichten.offen.length > 0 || vorhandene > 0 || ohneIndex > 0 || pruefung.fehler) ? (
               <div className="tw-an-hinweisblock">
                 {pruefung.fehler ? <MessageStrip tone="negative" title="Nicht geprüft.">{pruefung.fehler}</MessageStrip> : null}
                 {letzte && schubzeilen.length > 0 ? (
@@ -801,8 +866,15 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                     Nur die Zeichnungsnummer ist anders geschrieben. Ohne Umstellung entsteht je Zeile ein neuer Artikel.
                   </MessageStrip>
                 ) : null}
-                {unterwegs.length > 0 ? (
+                {unterwegs.length + nachrichten.offen.length > 0 ? (
                   <ul className="tw-an-dateien" aria-label="Dateien in Arbeit">
+                    {nachrichten.offen.map((n) => (
+                      <li key={n.id}>
+                        <span className="tw-an-dateiname">{n.datei.name}</span>
+                        <span className="tw-muted">{DATEISTAND.liest}</span>
+                        <button type="button" className="tw-btn tw-btn-transparent" aria-label={`${n.datei.name} weglassen`} onClick={() => nachrichten.entferne([n.id])}>×</button>
+                      </li>
+                    ))}
                     {unterwegs.map((d) => (
                       <li key={d.id}>
                         <span className="tw-an-dateiname">{d.datei.name}</span>
@@ -825,7 +897,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
               <div className="tw-an-fusszeile">
                 <p role="status">
                   <StatusBadge tone="warning">nicht gesichert</StatusBadge>{' '}
-                  {[lesend > 0 ? `${lauf.dateien.length - lesend} von ${lauf.dateien.length} Dateien gelesen …` : null, standtext, geaenderte.length > 0 ? `${geaenderte.length === 1 ? '1 Position' : `${geaenderte.length} Positionen`} geändert.` : null].filter(Boolean).join(' ')}{' '}
+                  {[lesend > 0 ? `${lauf.dateien.length + nachrichten.offen.length - lesend} von ${lauf.dateien.length + nachrichten.offen.length} Dateien gelesen …` : liest ? 'Der Text wird gelesen …' : null, standtext, geaenderte.length > 0 ? `${geaenderte.length === 1 ? '1 Position' : `${geaenderte.length} Positionen`} geändert.` : null].filter(Boolean).join(' ')}{' '}
                   <span className="tw-muted">{volle.length > 0 ? 'Gesichert wird mit Strg+S. Bis dahin ist nichts angelegt, auch kein Artikel.' : 'Gesichert wird mit Strg+S.'}</span>
                 </p>
                 <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void verwerfe()}>Verwerfen</button>
@@ -841,7 +913,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       {dialogzeile && !istLeer(dialogzeile) ? (
         <Zeilendialog nr={ersteNr + zeilen.indexOf(dialogzeile)} werte={dialogzeile.werte} pruefung={je.get(dialogzeile.key)} verfahren={verfahren} onAbbruch={() => setDialog(null)}
           onUebernehmen={(neu) => {
-            setZeilen((alle) => alle.map((z) => (z.key !== dialogzeile.key ? z : { ...z, werte: { ...z.werte, ...neu }, ...(z.dateien ? { eigene: [...new Set([...(z.eigene ?? []), ...(Object.keys(neu) as (keyof Positionszeile)[]).filter((f) => neu[f] !== dialogzeile.werte[f])])] } : {}) })))
+            setZeilen((alle) => alle.map((z) => (z.key !== dialogzeile.key ? z : { ...z, werte: { ...z.werte, ...neu }, ...(z.dateien || z.text ? { eigene: [...new Set([...(z.eigene ?? []), ...(Object.keys(neu) as (keyof Positionszeile)[]).filter((f) => neu[f] !== dialogzeile.werte[f])])] } : {}) })))
             setDialog(null)
           }} />
       ) : null}

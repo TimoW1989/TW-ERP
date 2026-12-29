@@ -15,6 +15,8 @@ internal static class Dateitypen
     public const string Png = "image/png";
     public const string Jpeg = "image/jpeg";
     public const string Step = "model/step";
+    public const string Eml = "message/rfc822";
+    public const string Msg = "application/vnd.ms-outlook";
 
     /// <summary>So viele Bytes am Anfang genügen jeder Prüfung.</summary>
     public const int Pruefbereich = 4096;
@@ -33,8 +35,8 @@ internal static class Dateitypen
         [".stp"] = (new(Step), IstStep),
         [".dxf"] = (new("image/vnd.dxf"), a => a.StartsWith("AutoCAD Binary DXF"u8) || (IstText(a) && a.IndexOf("SECTION"u8) >= 0)),
         [".dwg"] = (new("image/vnd.dwg"), a => a.StartsWith("AC10"u8)),
-        [".eml"] = (new("message/rfc822"), IstMail),
-        [".msg"] = (new("application/vnd.ms-outlook"), a => a.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])),
+        [".eml"] = (new(Eml), IstMail),
+        [".msg"] = (new(Msg), a => a.StartsWith((ReadOnlySpan<byte>)[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1])),
         [".docx"] = (new("application/vnd.openxmlformats-officedocument.wordprocessingml.document"), IstOffice),
         [".xlsx"] = (new("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), IstOffice),
         [".txt"] = (new("text/plain"), IstText),

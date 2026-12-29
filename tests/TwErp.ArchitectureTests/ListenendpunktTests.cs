@@ -54,6 +54,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/dms/dokumente"] = "Dokumente an einem Objekt, höchstens Dokumente:MaxJeObjekt",
         ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/inhalt"] = "eine Datei, blockweise gesendet",
         ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/seite/{seite:int}"] = "ein Bild, höchstens 8 Millionen Punkte",
+        ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/anhang/{anhang:int}"] = "ein Anhang, höchstens so groß wie die abgelegte Mail",
         ["/api/dms/dokumente/{id:guid}/aenderungen"] = Protokoll,
 
         ["/api/druck/stamm"] = Fest,

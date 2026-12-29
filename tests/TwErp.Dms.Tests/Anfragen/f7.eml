@@ -1,0 +1,20 @@
+From: Purchasing Dept <purchasing@brewery.example>
+To: vertrieb@lohnfertigung.example
+Subject: Request for quote
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <f7@example.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+Dear team,
+
+Please provide pricing for 24 pcs of drawing BR-05-660 rev 1 (Agitator blade,=
+ 1.4301) and 48 pcs of drawing BR-05-661 rev 0 (Blade clamp, 1.4301).
+
+RFQ closing date: 19 January 2027
+Our reference: BR/27/009
+
+Sincerely,
+Nina Example
+Brewery Example plc

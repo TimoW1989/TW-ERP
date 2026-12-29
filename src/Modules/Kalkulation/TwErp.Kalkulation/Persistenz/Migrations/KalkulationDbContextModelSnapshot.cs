@@ -48,6 +48,11 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("date")
                         .HasColumnName("angebotsfrist");
 
+                    b.Property<string>("Ansprechpartner")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("ansprechpartner");
+
                     b.Property<string>("Bemerkung")
                         .HasMaxLength(1000)
                         .HasColumnType("character varying(1000)")

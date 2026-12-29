@@ -41,7 +41,7 @@ internal sealed class Lesespeicher
 }
 
 /// <summary>Verbindet Ablage, Leseprozess und Regeln. Während der Leseprozess arbeitet, ist keine Datenbankverbindung belegt.</summary>
-internal sealed class Zeichnungsauslesung(DmsDbContext db, Dokumentzugriff zugriff, IAutomatiken automatiken, ILeseprozess prozess, Lesespeicher speicher, Schriftfeldvorlagen vorlagen) : IZeichnungsauslesung
+internal sealed partial class Zeichnungsauslesung(DmsDbContext db, Dokumentzugriff zugriff, DmsOptionen optionen, IAutomatiken automatiken, ILeseprozess prozess, Lesespeicher speicher, Schriftfeldvorlagen vorlagen) : IZeichnungsauslesung, IMailauslesung
 {
     public async Task<Ausleseergebnis> AuslesenAsync(Dokumentverweis dokument, string? kunde = null, CancellationToken ct = default)
     {
@@ -77,6 +77,8 @@ internal sealed class Zeichnungsauslesung(DmsDbContext db, Dokumentzugriff zugri
                 return Ohne(Auslesestand.Beschaedigt, "Die Datei ist beschädigt oder unvollständig.");
             case Rohbefund.NichtUnterstuetzt:
                 return Ohne(Auslesestand.NichtUnterstuetzt, "Diese Bauart der Datei lässt sich nicht lesen.");
+            case Rohbefund.Gelesen when roh.Step is null && Tabellenleser.IstAnschreiben(roh):
+                return new(Auslesestand.OhneAngaben, "Das ist ein Anschreiben und keine Zeichnung.", roh.Seitenzahl, [], null, null, [], true);
             default:
                 return roh.Step is { } step ? Stepregeln.Auswerten(step, version.Dateiname) : Zeichnung(lesung, roh, version.Dateiname, bekannt);
         }
@@ -91,7 +93,7 @@ internal sealed class Zeichnungsauslesung(DmsDbContext db, Dokumentzugriff zugri
         {
             return;
         }
-        if ((await LesenAsync(version, typ, ct)).Dokument is { Befund: Rohbefund.Gelesen } roh)
+        if ((await LesenAsync(version, typ, ct)).Dokument is { Befund: Rohbefund.Gelesen } roh && !Tabellenleser.IstAnschreiben(roh))
         {
             await vorlagen.LernenAsync(schluessel, dokument, Schriftfeldleser.Lagen(roh, werte), ct);
         }
@@ -145,13 +147,13 @@ internal sealed class Zeichnungsauslesung(DmsDbContext db, Dokumentzugriff zugri
         var datei = await InhaltAsync(version, ct);
         var lesung = await prozess.LesenAsync(datei, typ, Erkennungsart.Auto, ct);
         // Manche CAD-Systeme zeichnen die Schrift als Linien; der wenige echte Text ist dann nur ein Stempel. Dann zählt das Bild.
-        if (lesung.Dokument is { Befund: Rohbefund.Gelesen, Step: null } roh && roh.Seiten.Any(s => s.Quelle == Textquelle.Text) && Schriftfeldleser.OhneSchriftfeld(roh)
+        if (lesung.Dokument is { Befund: Rohbefund.Gelesen, Step: null } roh && roh.Seiten.Any(s => s.Quelle == Textquelle.Text) && !Tabellenleser.IstAnschreiben(roh) && Schriftfeldleser.OhneSchriftfeld(roh)
             && await prozess.LesenAsync(datei, typ, Erkennungsart.Immer, ct) is { Dokument: { Befund: Rohbefund.Gelesen } bild } erkannt && !Schriftfeldleser.OhneSchriftfeld(bild))
         {
             lesung = erkannt;
         }
         // Zeitüberschreitung und fehlender Schutz können beim nächsten Mal anders ausgehen.
-        if (lesung.Abbruch == Leseabbruch.Keiner)
+        if (lesung.Abbruch == Leseabbruch.Keiner && lesung.Dokument?.Mail is null)
         {
             speicher.Merke(version.Sha256, lesung);
         }

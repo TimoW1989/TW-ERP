@@ -69,7 +69,8 @@ public sealed class RueckschlussHostTests(OhneDatenbankFactory factory) : IClass
             // Antworten ohne Preis: Zeiten, Flächen, Verbrauch in kg, Verschnitt.
             "POST /detail/berechnen", "POST /kostenbausteine/berechnen", "POST /oberflaeche", "POST /verschnitt/berechnen",
             // Anfragemappe: Angaben des Kunden, keine Kosteneingaben.
-            "DELETE /anfragen/{id:guid}", "POST /anfragen", "POST /anfragen/einlesen", "POST /anfragen/pruefen", "POST /anfragen/{id:guid}/abschluss", "POST /anfragen/{id:guid}/nachkalkulation",
+            "DELETE /anfragen/{id:guid}", "POST /anfragen", "POST /anfragen/einlesen", "POST /anfragen/pruefen", "POST /anfragen/text", "POST /anfragen/{id:guid}/abschluss",
+            "POST /anfragen/{id:guid}/nachkalkulation",
             "POST /anfragen/{id:guid}/nachkalkulation/ruecknahme", "POST /anfragen/{id:guid}/positionen", "POST /anfragen/{id:guid}/positionen/aktion", "POST /anfragen/{id:guid}/positionen/{position:guid}/index",
             "PUT /anfragen/{id:guid}", "PUT /anfragen/{id:guid}/positionen/{position:guid}",
             // Vorschau: Artikel und Grund, warum er bleibt; Zeichnung nachreichen: dieselbe Anfragemappe wie beim Index.
