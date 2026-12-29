@@ -182,7 +182,9 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await p.locator('#an-kunde').fill('Demokunde 10001')
     await p.getByTestId('an-dateien-dateien').setInputFiles(dateien)
     await expect(p.locator('.tw-an-neu')).toHaveCount(4)
-    await expect(p.getByText('2 Teile haben keinen Index.')).toBeVisible()
+    // Halteplatte: Blatt und Dateiname widersprechen sich; Flansch: nirgends ein Index.
+    await expect(p.getByText('Bei einem Teil ist der Index nicht eindeutig.')).toBeVisible()
+    await expect(p.getByText('Ein Teil hat keinen Index.')).toBeVisible()
     // Mit der Taste hinein: Nur dann blättert die Seite zur Fundstelle.
     await p.getByLabel('Zeichnung, Zeile 2', { exact: true }).focus()
     await p.keyboard.press('Tab')

@@ -1002,7 +1002,7 @@ Mails Kopf und Anhänge → `Anfragetext` (`Kalkulation/Domain/Anfragen`, ohne D
   werden nicht geladen. Eine angehängte Mail wird nicht geöffnet, sondern als Unterlage abgelegt.
 - **Ausschalten** je Mandant: `kalkulation.anfragetext.lesen` in SM36. Eine Mail ist dann nur Unterlage.
 - **Messen:** `AnfragebestandTests` zählt je Feld richtig, falsch, leer, angeboten über `tests/TwErp.Dms.Tests/Anfragen` und lässt keinen falschen Wert zu. Alle Dateien dort sind bekannt; das schützt nur vor
-  Rückschritten. Was unbekannte Mails erwarten lässt, zeigt nur ein neuer Bestand, gemessen, bevor eine Regel geändert wird (Zahlen in [welle16-anfrage.md](welle16-anfrage.md)).
+  Rückschritten. Was unbekannte Mails erwarten lässt, zeigt nur ein neuer Bestand, gemessen, bevor eine Regel geändert wird (Zahlen im [Konzept](konzepte/anfragebearbeitung.md), Abschnitt 11.11).
 
 ### Zum Leseprozess
 
@@ -1255,6 +1255,33 @@ Da die Rolle `twerp` keine Datenbanken anlegen darf, isoliert jeder Testlauf sei
 Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`, `t_<8 hex>_ressourcen`) und löscht diese Schemas danach. Nach einem
 abgebrochenen Lauf übrig gebliebene Schemas: `select nspname from pg_namespace where nspname ~ '^t_[0-9a-f]{8}_'`.
 
+**Wo die Zeit bleibt (gemessen Welle 16).** Rund sechzig Testhosts starten nacheinander und nebeneinander in einem Prozess. Vom Prozessor gingen 283 von 394 Sekunden ins Übersetzen von Code, kaum etwas in die Migrationen.
+Zwölf Klassen mit 107 Tests, derselbe Rechner, je Lauf nur eine Änderung:
+
+| Änderung | Dauer |
+|---|---|
+| Ausgangsstand | 135 s |
+| Schemas aus einer Vorlage kopieren statt migrieren | 111 s |
+| Speicherbereinigung in vier Bereichen (`gcServer`) | 106 s |
+| ohne Optimieren (`JITMinOpts`) | 93 s |
+| beides zusammen (**übernommen**) | 70 s |
+
+Verworfen:
+
+- **Vorlage:** zusammen mit den Laufzeiteinstellungen kein Gewinn mehr (454 s gegen 437 s im ganzen Lauf). Außerdem veränderte die Kopie Zeilenumbrüche. Die Klassen gehen deshalb
+  weiter alle den echten Weg über die Migrationen.
+- **`synchronous_commit=off`:** kein messbarer Unterschied (104 s gegen 105 s).
+
+Der ganze Lauf der Datenbanktests, allein auf demselben Rechner: vorher 12 min 25 s (607 Tests), danach 7 min 1 s (631 Tests).
+
+**Speicher.** Der Testprozess wächst weiterhin auf über 5 GB. Zwei Annahmen sind geprüft:
+
+- EF Core hält Modelle beendeter Hosts nicht fest. Ein Aufräumer dafür änderte nichts und ist wieder draußen.
+- Fest bleibt das Gerüst jedes Hosts: Die Ratenbegrenzung von ASP.NET Core legt je Host einen Zeitgeber an und beendet ihn nie (`System.Threading.RateLimiting`). Im Betrieb gibt es einen
+  Host je Prozess, dort ist das ohne Belang. Von außen ist es nicht mit wenig Aufwand zu lösen; wie viel davon auf das Gerüst entfällt, ist nicht gemessen.
+
+Auf GitHub verteilt sich der Lauf auf vier Prozesse mit je einem Viertel der Tests.
+
 ### Gezielt testen und schwere Läufe sperren
 
 `dotnet test` mit leerem oder falschem Projektpfad startet alle Tests. Deshalb für einzelne Projekte:
@@ -1310,6 +1337,13 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
   Service-Container (Wegwerfpasswort nur für den CI-Lauf, Verbindung als Umgebungsvariable
   `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die
   Arbeitsplatz-Tests. Ist Port 5080 belegt: `$env:TW_E2E_PORT = 5081`.
+
+**Läufer:** Stand der offiziellen Seiten, Dezember 2026: Für öffentliche Repositories sind die Standardläufer kostenlos und nicht begrenzt, mit 4 Kernen und 16 GB
+([Läufer](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). Im freien Konto laufen höchstens 20 Aufträge nebeneinander, jeder höchstens 6 Stunden
+([Grenzen](https://docs.github.com/en/actions/reference/limits)). Die Prüfung braucht zwölf.
+
+**Release:** `release.yml` testet nicht selbst. Es baut nur, wenn der Commit auf `main` liegt und „Prüfung vollständig“ für genau ihn grün ist (`tools/pruefnachweis.sh`). Die Tests, die Windows brauchen, sowie
+Bilder und Rauchtest laufen nur am Arbeitsplatz; das prüft auf GitHub niemand nach.
 
 ## Git-Hook vor dem Push
 

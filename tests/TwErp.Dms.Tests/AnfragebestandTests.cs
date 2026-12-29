@@ -14,7 +14,7 @@ namespace TwErp.Dms.Tests;
 /// Gezählt wird je Feld richtig, falsch, leer und „nur angeboten“. Ein falscher vorbelegter Wert ist der schlimmste Ausgang; dafür gibt es keine Toleranz,
 /// die nicht hier einzeln steht.
 /// Alle Bestände dienten inzwischen zum Verfeinern der Regeln; ihre Quote sagt nur, dass nichts zurückfällt. Was unbekannte Mails erwarten lässt, sagt allein die erste Messung eines neuen Bestands
-/// (Zahlen in docs/welle16-anfrage.md). Wer das wieder wissen will, schreibt neue Mails und misst sie, bevor eine Regel geändert wird.
+/// (Zahlen im Konzept Anfragebearbeitung, Abschnitt 11.11). Wer das wieder wissen will, schreibt neue Mails und misst sie, bevor eine Regel geändert wird.
 /// </summary>
 [Collection(nameof(LeseprozessTests))]
 public sealed class AnfragebestandTests(ITestOutputHelper ausgabe) : IDisposable
