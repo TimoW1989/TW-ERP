@@ -5,7 +5,7 @@ using TwErp.Preise.Domain;
 
 namespace TwErp.Preise.Persistenz;
 
-/// <summary>Tabelle <c>preise.vereinbarung</c>: Preis zu Kunde, Artikel und Index. Inhaltlich fest; ändern lässt sich nur das Ende.</summary>
+/// <summary>Tabelle <c>preise.vereinbarung</c>: Preis zu Kunde, Artikel und Index. Sobald er gilt, ist er fest, und ändern lässt sich nur das Ende; bis zur Freigabe lässt er sich ändern.</summary>
 [Protokolliert("Preisvereinbarung", Schluessel = nameof(Nummer))]
 internal sealed class VereinbarungEintrag : IMandantEigen, IVersioniert
 {
@@ -75,6 +75,24 @@ internal sealed class VereinbarungEintrag : IMandantEigen, IVersioniert
 
     public string? Endegrund { get; set; }
 
+    public Vereinbarungsfreigabe Freigabe { get; set; }
+
+    /// <summary>Wer sie freigegeben oder zurückgegeben hat; bei <see cref="Vereinbarungsfreigabe.ImBeleg"/> der Freigeber des Belegs.</summary>
+    public string? FreigabeVon { get; set; }
+
+    [NichtProtokolliert]
+    public DateTimeOffset? FreigabeAm { get; set; }
+
+    public string? Rueckgabegrund { get; set; }
+
+    /// <summary>Anmeldenamen aller, die sie angelegt oder geändert haben; keiner von ihnen gibt sie frei.</summary>
+    [NichtProtokolliert]
+    public string[] Bearbeiter { get; set; } = [];
+
+    /// <summary>jsonb: Liste von <see cref="Preisvergleich"/>, wie er beim Anlegen, Ändern oder Freigeben war; null im Bestand.</summary>
+    [NichtProtokolliert]
+    public string? Vergleich { get; set; }
+
     [NichtProtokolliert]
     public string ErstelltVon { get; set; } = "";
 
@@ -90,9 +108,18 @@ internal sealed class VereinbarungEintrag : IMandantEigen, IVersioniert
 
     public IReadOnlyList<Staffelstufe> Stufen => JsonSerializer.Deserialize<List<Staffelstufe>>(Staffel, Json) ?? [];
 
+    public IReadOnlyList<Preisvergleich> Vergleichsstufen => Vergleich is null ? [] : JsonSerializer.Deserialize<List<Preisvergleich>>(Vergleich, Json) ?? [];
+
     public static string AlsJson(IReadOnlyList<Staffelstufe> staffel) => JsonSerializer.Serialize(staffel, Json);
 
-    public Preisblatt ZuDomain() => new(Nummer, 1, Kunde, Waehrung, GueltigAb, GueltigBis, [new(1, Artikel, ArtikelIndex, null, Basis, Preismenge, Stufen)]) { AusBeleg = Beleg };
+    public static string AlsJson(IReadOnlyList<Preisvergleich> vergleich) => JsonSerializer.Serialize(vergleich, Json);
+
+    /// <summary>Noch nicht oder nicht freigegeben: Die Preisfindung übergeht sie.</summary>
+    public bool Offen => Freigabe is Vereinbarungsfreigabe.Wartet or Vereinbarungsfreigabe.Zurueckgegeben;
+
+    public bool HatBearbeitet(string name) => Bearbeiter.Append(ErstelltVon).Contains(name, StringComparer.OrdinalIgnoreCase);
+
+    public Preisblatt ZuDomain() => new(Nummer, 1, Kunde, Waehrung, GueltigAb, GueltigBis, [new(1, Artikel, ArtikelIndex, null, Basis, Preismenge, Stufen)]) { AusBeleg = Beleg, Wartet = Offen };
 }
 
 /// <summary>Tabelle <c>preise.sammellauf</c>: eine Sammeländerung (VK15) und wer sie ausgeführt hat.</summary>

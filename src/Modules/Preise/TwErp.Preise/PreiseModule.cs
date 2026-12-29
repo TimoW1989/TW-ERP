@@ -34,8 +34,8 @@ public sealed class PreiseModule : IModule
         Nummernkreise = [new(Listenregeln.Nummernkreis, "Preislisten", Listenregeln.Nummernformat, Listenregeln.NummerVon, Listenregeln.NummerBis),
             new(Vereinbarungsregeln.Nummernkreis, "Preisvereinbarungen", Vereinbarungsregeln.Nummernformat, Vereinbarungsregeln.NummerVon, Vereinbarungsregeln.NummerBis)],
         Veroeffentlicht = [typeof(PreislisteGueltig)],
-        Vorgangstypen = [Preisblattaufgaben.Vorgangstyp],
-        Automatiken = [Preisblattaufgaben.Definition],
+        Vorgangstypen = [Preisblattaufgaben.Vorgangstyp, Vereinbarungsfreigabeaufgabe.Vorgangstyp, Vereinbarungsrueckgabe.Vorgangstyp],
+        Automatiken = [Preisblattaufgaben.Definition, Vereinbarungsfreigabeaufgabe.Definition],
         Transaktionscodes =
         [
             new("VK11", "Preisliste anlegen", PreiseBerechtigungen.ListeAendern),
@@ -53,15 +53,20 @@ public sealed class PreiseModule : IModule
     {
         services.AddModulDbContext<PreiseDbContext>();
         services.AddScoped<IDemodaten, PreiseDemodaten>();
-        services.AddScoped<IPreisAuskunft, PreisAuskunft>();
+        services.AddScoped<PreisAuskunft>();
+        services.AddScoped<IPreisAuskunft>(s => s.GetRequiredService<PreisAuskunft>());
         services.AddScoped<IEinsatzpreisAuskunft, EinsatzpreisAuskunft>();
-        services.AddScoped<IPreisvereinbarung, Vereinbarungsdienst>();
+        services.AddScoped<Vereinbarungsdienst>();
+        services.AddScoped<IPreisvereinbarung>(s => s.GetRequiredService<Vereinbarungsdienst>());
         services.AddScoped<IAufgabenquelle, Preisblattaufgaben>();
+        services.AddScoped<IAufgabenquelle, Vereinbarungsfreigabeaufgabe>();
+        services.AddScoped<IAufgabenquelle, Vereinbarungsrueckgabe>();
         services.AddScoped<IObjektbezugAufloeser, Preislistenaufloeser>();
         services.AddScoped<IDokumentobjekt, PreislisteDokumente>();
         services.AddScoped<INummernkreisBestand, Listennummernbestand>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
+        services.AddScoped<IIndexverwendung, Artikelverwendung>();
         services.AddScoped<IWerkstoffverwendung, Werkstoffverwendung>();
     }
 
@@ -86,11 +91,10 @@ public static class PreiseBerechtigungen
     public const string ListeSehen = PreiseRechte.ListeSehen;
     public const string ListeAendern = "preise.liste.aendern";
 
-    /// <summary>Freigeben und zurückziehen; ab Werk nur der Administrator, bis es eine Vertriebsleitung gibt. In PFCG zuweisbar.</summary>
+    /// <summary>Preislisten freigeben und zurückziehen, über vereinbarte Preise entscheiden; ab Werk Administrator und Vertriebsleitung. In PFCG zuweisbar.</summary>
     public const string ListeFreigeben = "preise.liste.freigeben";
     public const string RegelAendern = "preise.regel.aendern";
     public const string VereinbarungAendern = PreiseRechte.VereinbarungAendern;
-
 
     /// <summary>Einkaufspreise für Einsatzmaterial; Verkaufsrollen haben ihn nie.</summary>
     public const string EinsatzSehen = PreiseRechte.EinsatzSehen;
@@ -103,8 +107,8 @@ public static class PreiseBerechtigungen
     [
         new(ListeSehen, "Preislisten und Preisauskunft sehen", Gruppe),
         new(ListeAendern, "Preislisten anlegen, Entwürfe ändern und löschen", Gruppe, Voraussetzt: [ListeSehen]),
-        new(ListeFreigeben, "Preislisten freigeben, zurückziehen und gemeinsam ändern", Gruppe, Voraussetzt: [ListeSehen]),
-        new(VereinbarungAendern, "Preisvereinbarungen anlegen und beenden", Gruppe, Voraussetzt: [ListeSehen]),
+        new(ListeFreigeben, "Preislisten freigeben, zurückziehen und gemeinsam ändern, vereinbarte Preise freigeben", Gruppe, Voraussetzt: [ListeSehen]),
+        new(VereinbarungAendern, "Preisvereinbarungen anlegen, ändern und beenden", Gruppe, Voraussetzt: [ListeSehen]),
         new(RegelAendern, "Preisregeln und Zuschläge ändern", Gruppe, Voraussetzt: [ListeSehen]),
         new(EinsatzSehen, "Materialpreise (Einkauf) sehen", Einsatz, IstFeld: true),
         new(EinsatzAendern, "Materialpreise pflegen und übernehmen", Einsatz, Voraussetzt: [EinsatzSehen]),
@@ -115,5 +119,6 @@ public static class PreiseBerechtigungen
         [Systemrollen.Kalkulator] = [ListeSehen, EinsatzSehen, EinsatzAendern],
         [Systemrollen.Arbeitsvorbereitung] = [ListeSehen, EinsatzSehen],
         [Systemrollen.Vertrieb] = [ListeSehen, ListeAendern, VereinbarungAendern],
+        [Systemrollen.Vertriebsleitung] = [ListeSehen, ListeAendern, VereinbarungAendern, ListeFreigeben],
     };
 }

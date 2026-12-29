@@ -14,11 +14,17 @@ public sealed record Positionszeile(
     string? Zeichnungsnummer = null, string? Index = null, string? Bezeichnung = null, string? Werkstoff = null, string? Oberflaeche = null, string? Gewicht = null,
     string? Menge = null, string? Staffel = null, string? Wunschtermin = null, string? Verfahren = null, string? KundenSachnummer = null, string? Bemerkung = null);
 
-/// <summary>Gelesene Zeile. <paramref name="Index"/> ist <see cref="Zeichnungsindex.Offen"/>, wenn er fehlt.</summary>
+/// <summary>
+/// Gelesene Zeile. <paramref name="Index"/> ist <see cref="Zeichnungsindex.Offen"/>, wenn er fehlt, und <see cref="Zeichnungsindex.Ohne"/>, wenn es keine Zeichnung gibt;
+/// dann ist <paramref name="Zeichnungsnummer"/> leer, bis die Übernahme die Ersatzkennung vergibt.
+/// </summary>
 /// <param name="VerfahrenVorgeschlagen">Das Verfahren stammt aus Bezeichnung und Werkstoff, nicht aus der Zeile.</param>
 public sealed record Positionsangabe(
     string Zeichnungsnummer, string Index, string Bezeichnung, string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, int? Menge, IReadOnlyList<int>? Staffelmengen,
-    DateOnly? Wunschtermin, string Verfahren, bool VerfahrenVorgeschlagen, string? KundenSachnummer, string? Bemerkung);
+    DateOnly? Wunschtermin, string Verfahren, bool VerfahrenVorgeschlagen, string? KundenSachnummer, string? Bemerkung)
+{
+    public bool OhneZeichnung => Zeichnungsnummer.Length == 0 && Index == Zeichnungsindex.Ohne;
+}
 
 /// <summary>Gelesene Zeile mit Meldungen je Feld (JSON-Name der <see cref="Positionszeile"/>) und Hinweisen, die nichts verhindern.</summary>
 public sealed record Leseergebnis(Positionsangabe Angabe, IReadOnlyDictionary<string, string> Fehler, IReadOnlyList<string> Hinweise);
@@ -66,9 +72,18 @@ public static partial class Positionsleser
         }
 
         var nummer = Kann("zeichnungsnummer", "Die Zeichnungsnummer", zeile.Zeichnungsnummer, ZeichnungsnummerMaxLaenge) ?? "";
+        // Keine Zeichnung, aber ein Name: ein Teil vom Telefon. Wer einen Index nennt, hat eine Zeichnung vor sich.
+        var ohneZeichnung = nummer.Length == 0 && OhneIndex.Contains(Saeubern(zeile.Index)) && Saeubern(zeile.Bezeichnung).Length > 0;
         if (nummer.Length == 0)
         {
-            fehler["zeichnungsnummer"] = "Die Zeichnungsnummer fehlt.";
+            if (!ohneZeichnung)
+            {
+                fehler["zeichnungsnummer"] = "Die Zeichnungsnummer fehlt.";
+            }
+        }
+        else if (Summenzeilen.IstWort(nummer))
+        {
+            fehler["zeichnungsnummer"] = $"„{Kurz(nummer)}“ ist eine Summen- oder Fußzeile, kein Teil. Zeile herausnehmen oder die Zeichnungsnummer eintragen.";
         }
         else if (Exponent().IsMatch(nummer))
         {
@@ -81,13 +96,17 @@ public static partial class Positionsleser
         var index = Saeubern(zeile.Index);
         if (OhneIndex.Contains(index))
         {
-            index = Zeichnungsindex.Offen;
+            index = ohneZeichnung ? Zeichnungsindex.Ohne : Zeichnungsindex.Offen;
         }
         else if (index.Length > IndexMaxLaenge)
         {
             fehler["index"] = $"Der Index darf höchstens {IndexMaxLaenge} Zeichen haben.";
         }
         var bezeichnung = Kann("bezeichnung", "Die Bezeichnung", zeile.Bezeichnung, BezeichnungMaxLaenge) ?? "";
+        if (ohneZeichnung && Summenzeilen.IstWort(bezeichnung))
+        {
+            fehler["bezeichnung"] = $"„{Kurz(bezeichnung)}“ ist eine Summen- oder Fußzeile, kein Teil. Zeile herausnehmen oder das Teil benennen.";
+        }
         var werkstoff = Kann("werkstoff", "Der Werkstoff", zeile.Werkstoff, TextMaxLaenge);
         var oberflaeche = Kann("oberflaeche", "Die Oberfläche", zeile.Oberflaeche, TextMaxLaenge);
         var sachnummer = Kann("kundenSachnummer", "Die Kunden-Sachnummer", zeile.KundenSachnummer, SachnummerMaxLaenge);
@@ -182,7 +201,10 @@ public static partial class Positionsleser
             && decimal.TryParse($"{(ganz.Length == 0 ? "0" : ganz)}.{(bruch.Length == 0 ? "0" : bruch)}", NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var wert) ? wert : null;
     }
 
-    /// <summary>Eine Zahl ist die Hauptmenge der Position, mehrere sind ihre Staffel.</summary>
+    /// <summary>
+    /// Eigene Mengen der Position. Eine Zahl heißt „nur diese Menge“, mehrere sind ihre Staffel; nur wer Menge und Staffel getrennt angibt, nennt damit die
+    /// Menge, deren Preis in der Liste steht.
+    /// </summary>
     private static (int? Menge, IReadOnlyList<int>? Staffel) Mengen(string menge, string staffel, Dictionary<string, string> fehler)
     {
         var eigene = Liste(menge, "menge", fehler);
@@ -196,7 +218,7 @@ public static partial class Positionsleser
         {
             fehler[staffel.Length > 0 ? "staffel" : "menge"] = zuViele;
         }
-        return haupt is null && liste is { Count: 1 } ? (liste[0], null) : (haupt, liste);
+        return liste is null ? (null, eigene) : (haupt, liste);
     }
 
     /// <summary>1 bis 3 Ziffern, die erste nicht 0, dann Gruppen zu genau drei mit immer demselben Trenner; dieselbe Regel wie in der Oberfläche (parseNumber).</summary>

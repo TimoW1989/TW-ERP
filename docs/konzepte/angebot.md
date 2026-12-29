@@ -250,19 +250,19 @@ Tastatur wie in der Kalkulation: Einfg neue Position, F2 Mengenzeilen aufklappen
 dieselbe Marke wie in `preise`. Seiten von `angebot` binden keine Seiten anderer Module ein; zur Kalkulation und zur Anfrage führen Sprünge. Büroseite auf 1707×960
 ohne Seitenscrollen außerhalb der Positionstabelle (B13).
 
-| Berechtigung | Inhalt | A | K | AV | V | W | L |
-|---|---|---|---|---|---|---|---|
-| `angebot.angebot.sehen` | Angebote mit Preisen | x | x | x | x | – | – |
-| `angebot.angebot.anlegen` / `.aendern` | Entwurf, neue Version, Kopie; Position aus Kalkulation zusätzlich mit `kalkulation.kalkulation.sehen` | x | – | – | x | – | – |
-| `angebot.preis.aendern` | Nachlass, Preis von Hand, freie Position | x | – | – | x | – | – |
-| `angebot.angebot.ausgeben` | PDF erzeugen, „Versendet“ | x | – | – | x | – | – |
-| `angebot.angebot.freigeben` | Freigabe bei Grenzüberschreitung | x | – | – | – | – | – |
-| `angebot.angebot.abschliessen` | angenommen, abgesagt, verlängern | x | – | – | x | – | – |
-| `angebot.einstellung.aendern` | `OVA2` | x | – | – | – | – | – |
-| `druck.vorlage.aendern` | Briefkopf und Textbausteine | x | – | – | – | – | – |
+| Berechtigung | Inhalt | A | K | AV | V | VL | W | L |
+|---|---|---|---|---|---|---|---|---|
+| `angebot.angebot.sehen` | Angebote mit Preisen | x | x | x | x | x | – | – |
+| `angebot.angebot.anlegen` / `.aendern` | Entwurf, neue Version, Kopie; Position aus Kalkulation zusätzlich mit `kalkulation.kalkulation.sehen` | x | – | – | x | x | – | – |
+| `angebot.preis.aendern` | Nachlass, Preis von Hand, freie Position | x | – | – | x | x | – | – |
+| `angebot.angebot.ausgeben` | PDF erzeugen, „Versendet“ | x | – | – | x | x | – | – |
+| `angebot.angebot.freigeben` | Freigabe bei Grenzüberschreitung | x | – | – | – | x | – | – |
+| `angebot.angebot.abschliessen` | angenommen, abgesagt, verlängern | x | – | – | x | x | – | – |
+| `angebot.einstellung.aendern` | `OVA2` | x | – | – | – | – | – | – |
+| `druck.vorlage.aendern` | Briefkopf und Textbausteine | x | – | – | – | – | – | – |
 
 Ohne Änderungsrecht ist das Formular schreibgeschützt (B12). Das PDF im `dms` ist nur mit `angebot.angebot.sehen` sichtbar, weil es Preise enthält (wie die
-Lieferantenangebote an der Kalkulation). Freigeben liegt beim Administrator, bis es eine Rolle Vertriebsleitung gibt.
+Lieferantenangebote an der Kalkulation). Freigeben darf neben dem Administrator die Vertriebsleitung (VL). Sie sieht, dass die Preisgrenze unterschritten ist, nicht die Grenze selbst, weil diese die Kosten verrät.
 
 ## 11 Automatik nach Regeln (F16)
 

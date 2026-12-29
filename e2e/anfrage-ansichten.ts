@@ -7,7 +7,7 @@ import { BLAETTER, mitFesterLesung } from './zeichnungsdateien'
 // Anfragemappe für E2E, axe und Visual: Mappen über die Schnittstelle anlegen, in jeden Stand bringen, wegräumen.
 
 export const AN = `${KA}/anfragen`
-export interface Position { id: string; position: number; version: number; artikel: string; index: string; status: string; kalkulation: number | null; vorgabe: { staffelmengen: number[]; hauptmenge: number; preiseinheit: number } ; bezeichnung: string; werkstoff: string | null }
+export interface Position { id: string; position: number; version: number; artikel: string; zeichnungsnummer: string; index: string; status: string; kalkulation: number | null; vorgabe: { staffelmengen: number[]; hauptmenge: number; preiseinheit: number } ; bezeichnung: string; werkstoff: string | null }
 export interface Mappe { id: string; nummer: number; version: number; status: string; positionen: Position[] }
 
 /** Teileliste wie aus einer Tabelle: Überschriften, Tabulator, ein Teil ohne Index. */
@@ -131,16 +131,51 @@ export async function festeAnfragetexte(page: Page) {
 const thema = (p: Page, t: 'light' | 'dark') => p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
 
 /** Ansichten für axe und Visual; `m` ist eine bunte Anfrage. */
+/** Wie aus einer Mail kopiert: ein Teil eindeutig, beim zweiten nennt der Text zwei Indizes, die Frist ist zweideutig geschrieben. */
+export const MAILTEXT = `Guten Tag,
+
+bitte um Ihr Angebot zu Anfrage AF-3107 bis 02/03/2099:
+
+1. Führungsbuchse, Zeichnung ZB-3107-01, Index B, Werkstoff C45, je 10, 50 und 100 Stück
+2. Halteplatte, Zeichnung ZB-3107-02, Index A, Werkstoff S235JR, 20 Stück
+
+Zeichnung ZB-3107-02 Index C ist inzwischen gültig.
+
+Mit freundlichen Grüßen
+Karla Muster
+Muster Vorrichtungsbau GmbH
+Tel. +49 000 123456`
+
 export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p: Page, t: 'light' | 'dark', m: () => Promise<Mappe>) => Promise<void> }[] = [
   { name: 'Anfragen', datei: 'anfragen', open: async (p, t, m) => { await m(); await thema(p, t); await p.goto('/#/anfragen'); await expect(p.getByRole('table', { name: 'Anfrageliste' }).getByRole('row').nth(1)).toBeVisible() } },
   { name: 'Anfrage', datei: 'anfrage', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}`); await expect(p.getByText('Rückfrage: Maß oder Toleranz unklar')).toBeVisible() } },
-  { name: 'Anfrage anlegen mit Vorschau', datei: 'anfrage-vorschau', open: async (p, t) => {
+  { name: 'Anfrage anlegen mit eingefügter Liste', datei: 'anfrage-vorschau', open: async (p, t) => {
     await thema(p, t)
     await p.goto('/#/anfrage-anlegen')
     await p.locator('#an-kunde').fill('Demokunde 10001')
     await fuegeEin(p, `${liste('4711', [...TEILE, ['06', 'A', '', '16MnCr5', 'schwer']])}`)
-    await expect(p.getByText('Noch nicht übernehmbar.')).toBeVisible()
-    await p.locator('.tw-an-vorschau-kopf summary').click()
+    await expect(p.getByText(/6 Zeilen eingefügt: .*1 mit Fehler/)).toBeVisible()
+    await p.locator('.tw-an-bilanz summary').click()
+  } },
+  { name: 'Anfrage anlegen, Teile vom Telefon', datei: 'anfrage-telefon', open: async (p, t) => {
+    await thema(p, t)
+    await p.goto('/#/anfrage-anlegen')
+    await p.locator('#an-kunde').fill('Demokunde 10001')
+    await p.getByLabel('Bezeichnung, Zeile 1', { exact: true }).fill('Griffstange 200 lang')
+    await p.getByLabel('Mengen, Zeile 1', { exact: true }).fill('5')
+    await expect(p.getByText('wird neu angelegt, ohne Zeichnung')).toBeVisible()
+    await p.getByLabel('Bezeichnung, Zeile 2', { exact: true }).focus()
+  } },
+  { name: 'Anfrage aus eingefügtem Mailtext', datei: 'anfrage-mailtext', open: async (p, t) => {
+    await thema(p, t)
+    await p.goto('/#/anfrage-anlegen')
+    await expect(p.locator('#an-kunde')).toBeFocused()
+    await fuegeEin(p, MAILTEXT)
+    await expect(p.locator('.tw-an-neu')).toHaveCount(2)
+    await p.getByLabel('Index, Zeile 2', { exact: true }).focus()
+    await expect(p.locator('.tw-an-blatt-feld')).toBeVisible()
+    // Die Seite rollt nach dem Einfügen einen Bildaufbau später zu den Teilen, mal vor, mal nach dem Fokus. Fürs Bild: abwarten, dann ans Ende.
+    await p.evaluate(() => new Promise<void>((fertig) => requestAnimationFrame(() => requestAnimationFrame(() => { const inhalt = document.querySelector('.tw-main'); inhalt?.scrollTo(0, inhalt.scrollHeight); window.scrollTo(0, 0); fertig() }))))
   } },
   { name: 'Anfrage aus Zeichnungen', datei: 'anfrage-zeichnungen', open: async (p, t) => {
     await thema(p, t)
@@ -148,9 +183,14 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await p.goto('/#/anfrage-anlegen')
     await p.locator('#an-kunde').fill('Demokunde 10001')
     await p.getByTestId('an-dateien-dateien').setInputFiles(dateien)
-    await expect(p.getByRole('heading', { name: 'Vorschau: 4 Zeilen' })).toBeVisible()
-    await expect(p.getByText('2 Teile haben keinen Index.')).toBeVisible()
-    await p.getByLabel('Index, Zeile 2', { exact: true }).focus()
+    await expect(p.locator('.tw-an-neu')).toHaveCount(4)
+    // Halteplatte: Index schlecht lesbar, nur angeboten; Flansch: nirgends ein Index.
+    await expect(p.getByText('Bei einem Teil ist der Index nicht eindeutig.')).toBeVisible()
+    await expect(p.getByText('Ein Teil hat keinen Index.')).toBeVisible()
+    // Mit der Taste hinein: Nur dann blättert die Seite zur Fundstelle.
+    await p.getByLabel('Zeichnung, Zeile 2', { exact: true }).focus()
+    await p.keyboard.press('Tab')
+    await expect(p.getByLabel('Index, Zeile 2', { exact: true })).toBeFocused()
     await expect(p.getByTestId('fundstelle')).toBeInViewport()
   } },
   { name: 'Vorartikel aus einer Zeichnung', datei: 'vorartikel-zeichnung', open: async (p, t) => {
@@ -178,7 +218,7 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await thema(p, t)
     await p.goto(`/#/anfragen/${nummer}`)
     await p.getByRole('button', { name: 'Befehle zu Position 5' }).click()
-    await p.getByRole('menuitem', { name: 'Angaben und Mengen' }).click()
+    await p.getByRole('menuitem', { name: 'Weitere Angaben (F2)' }).click()
     await expect(p.getByRole('dialog').getByRole('table')).toBeVisible()
   } },
   { name: 'Kalkulation einer Position', datei: 'anfrage-position', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}/2`); await expect(p.getByRole('group', { name: `Position 2 der Anfrage ${nummer}` })).toBeVisible(); await expect(p.getByRole('group', { name: '50 Stk', exact: true })).toContainText('€') } },

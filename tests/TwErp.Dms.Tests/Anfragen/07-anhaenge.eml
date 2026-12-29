@@ -1,0 +1,51 @@
+From: Peter Muster <p.muster@anlagenbau-west.example>
+To: vertrieb@lohnfertigung.example
+Subject: Anfrage Projekt =?utf-8?q?F=C3=B6rderband?=
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <07-anhaenge@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============0951964402079017330=="
+
+--===============0951964402079017330==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+
+Sehr geehrte Damen und Herren,
+
+anbei erhalten Sie drei Zeichnungen mit der Bitte um ein Angebot =C3=BCber je=
+ 20 und 100 Stk.
+Bitte senden Sie uns Ihr Angebot bis sp=C3=A4testens 15. Januar 2027.
+Unser Zeichen: AW-2027/17
+
+MfG
+i.A. Peter Muster
+Anlagenbau West GmbH & Co. KG
+
+--===============0951964402079017330==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="AW-771-01_A.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlciA8PCAv
+Um9vdCAxIDAgUiA+PgolJUVPRgo=
+
+--===============0951964402079017330==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="AW-771-02_B.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlciA8PCAv
+Um9vdCAxIDAgUiA+PgolJUVPRgo=
+
+--===============0951964402079017330==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="AW-771-03.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlciA8PCAv
+Um9vdCAxIDAgUiA+PgolJUVPRgo=
+
+--===============0951964402079017330==--

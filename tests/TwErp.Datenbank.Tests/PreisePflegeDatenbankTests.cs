@@ -50,10 +50,16 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
     private static object Gruppe(decimal von, decimal bis, decimal preis) =>
         new { werkstoff = "PE1000", sorte = "REIN", form = "Platte", dickeVon = von, dickeBis = bis, basis = "KG", staffel = new[] { new { abMenge = 0m, preis } } };
 
-    private static async Task<JsonNode> ListeAsync(HttpClient admin, string? kunde, DateOnly ab, DateOnly? bis, bool freigeben, params object[] zeilen)
+    private async Task<JsonNode> ListeAsync(HttpClient admin, string? kunde, DateOnly ab, DateOnly? bis, bool freigeben, params object[] zeilen)
     {
         var l = await Post(admin, L, new { bezeichnung = "Pflegetest", kunde, gueltigAb = ab, gueltigBis = bis, zeilen }, HttpStatusCode.Created);
-        return freigeben ? await Post(admin, $"{L}/{l["id"]}/freigeben", new { version = V(l) }) : l;
+        if (!freigeben)
+        {
+            return l;
+        }
+        // Eine zweite Person: Weit unter dem Standardpreis gibt niemand seine eigene Liste frei.
+        using var zweite = db.Factory.AlsZweite(Systemrollen.Vertriebsleitung);
+        return await Post(zweite, $"{L}/{l["id"]}/freigeben", new { version = V(l) });
     }
 
     private static object Vereinbarung(string kunde, string artikel, decimal preis, string? index = null, int ab = 0, int? bis = null, decimal abMenge = 0m) => new
@@ -123,7 +129,8 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         Assert.All(["DEMOBELEG", "Preisliste", $"{T(l, "nummer")}", name, "Musterstadt", "Preisblatt Platten", "10 bis 60 mm dick", "6,50 €", "ab 100 kg", "5,95 €", "14,50 €", "mindestens 25,00 €", "zuzüglich Umsatzsteuer", Heute.AddDays(30).ToString("dd.MM.yyyy", null)],
             x => Assert.Contains(x, text, StringComparison.Ordinal));
         Assert.DoesNotContain("Marge", text, StringComparison.Ordinal);
-        l = await Post(admin, $"{L}/{l["id"]}/freigeben", new { version = V(l) });
+        using var zweite = db.Factory.AlsZweite(Systemrollen.Vertriebsleitung);
+        l = await Post(zweite, $"{L}/{l["id"]}/freigeben", new { version = V(l) });
         Assert.Contains("DEMOBELEG", await Pdf(l), StringComparison.Ordinal);
 
         // Eine Preisliste ist keine Rechnung: Ohne Anschrift genügt der Name.
@@ -147,12 +154,12 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         await ListeAsync(admin, kunde, Heute.AddDays(-5), null, true, Gruppe(20, 30, 6.50m));
         // Kundenblatt 6,50 €/kg, Standard der Demo 6,80 €/kg.
         Assert.Equal((6.50m, "KundePreisgruppe"), await PreisAsync(vertrieb, kunde));
-        var pruefung = await Post(vertrieb, Vb + "/pruefen", Vereinbarung(kunde, "30000001", 6.10m, ab: 0, bis: 20));
+        var pruefung = await Post(vertrieb, Vb + "/pruefen", Vereinbarung(kunde, "30000001", 6.47m, ab: 0, bis: 20));
         Assert.Equal(("Moeglich", ""), (T(pruefung, "befund"), T(pruefung["vereinbarung"], "nummer")));
         Assert.Equal((6.50m, "KundePreisgruppe"), await PreisAsync(vertrieb, kunde));
-        var neu = (await Post(vertrieb, Vb, Vereinbarung(kunde, "30000001", 6.10m, ab: 0, bis: 20), HttpStatusCode.Created))["vereinbarung"]!;
+        var neu = (await Post(vertrieb, Vb, Vereinbarung(kunde, "30000001", 6.47m, ab: 0, bis: 20), HttpStatusCode.Created))["vereinbarung"]!;
         Assert.Matches("^V-[0-9]{6}$", T(neu, "nummer"));
-        Assert.Equal([(6.10m, "Vereinbarung"), (6.10m, "Vereinbarung"), (6.50m, "KundePreisgruppe")], [await PreisAsync(vertrieb, kunde), await PreisAsync(vertrieb, kunde, tage: 20), await PreisAsync(vertrieb, kunde, tage: 21)]);
+        Assert.Equal([(6.47m, "Vereinbarung"), (6.47m, "Vereinbarung"), (6.50m, "KundePreisgruppe")], [await PreisAsync(vertrieb, kunde), await PreisAsync(vertrieb, kunde, tage: 20), await PreisAsync(vertrieb, kunde, tage: 21)]);
         // Kein anderer Kunde und niemand ohne Kunden bekommt den Preis oder erfährt davon.
         foreach (var anderer in new[] { await KundeAsync(), null })
         {
@@ -171,7 +178,7 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         Assert.NotNull((await Post(vertrieb, pfad, new { version = 1, letzterTag = Heute.AddDays(20), grund = "x" }, HttpStatusCode.BadRequest))["errors"]!["letzterTag"]);
         Assert.NotNull((await Post(vertrieb, pfad, new { version = 1, letzterTag = Heute }, HttpStatusCode.BadRequest))["errors"]!["grund"]);
         await Post(vertrieb, pfad, new { version = 1, letzterTag = Heute, grund = "Neue Preisrunde" });
-        Assert.Equal([(6.10m, "Vereinbarung"), (6.50m, "KundePreisgruppe")], [await PreisAsync(vertrieb, kunde), await PreisAsync(vertrieb, kunde, tage: 1)]);
+        Assert.Equal([(6.47m, "Vereinbarung"), (6.50m, "KundePreisgruppe")], [await PreisAsync(vertrieb, kunde), await PreisAsync(vertrieb, kunde, tage: 1)]);
         await Post(vertrieb, pfad, new { version = 1, grund = "veraltet" }, HttpStatusCode.Conflict);
         Assert.Equal("Zurueckgezogen", T(await Post(vertrieb, pfad, new { version = 2, grund = "Tippfehler" }), "stand"));
         Assert.Equal((6.50m, "KundePreisgruppe"), await PreisAsync(vertrieb, kunde));
@@ -186,20 +193,20 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         var kunde = await KundeAsync();
         async Task<string> Neu(decimal preis, int ab, decimal abMenge = 0m) => T((await Post(vertrieb, Vb, Vereinbarung(kunde, "30000001", preis, ab: ab, abMenge: abMenge), HttpStatusCode.Created))["vereinbarung"], "nummer");
         async Task<Dictionary<string, JsonNode>> Liste(string mehr = "") => (await Get(vertrieb, $"{Vb}?kunde={kunde}{mehr}")).Zeilen().ToDictionary(z => T(z, "nummer"), z => z!);
-        var alt = await Neu(6.10m, -10);
+        var alt = await Neu(6.47m, -10);
         // Die neue gilt erst ab 100 kg: Darunter zahlt der Kunde weiter 6,10, also gelten beide.
         var gross = await Neu(5.90m, -5, 100m);
         Assert.Equal(["Gueltig", "Gueltig"], (await Liste()).Values.Select(z => T(z, "stand")));
-        var neu = await Neu(6m, -2);
-        var kuenftig = await Neu(5.80m, 5);
-        Assert.Equal((6m, "Vereinbarung"), await PreisAsync(vertrieb, kunde));
+        var neu = await Neu(6.46m, -2);
+        var kuenftig = await Neu(6.48m, 5);
+        Assert.Equal((6.46m, "Vereinbarung"), await PreisAsync(vertrieb, kunde));
         var l = await Liste();
         Assert.Equal(["Abgeloest", "Abgeloest", "Gueltig", "Kuenftig"], new[] { alt, gross, neu, kuenftig }.Select(n => T(l[n], "stand")));
         Assert.Equal([neu, neu, "", ""], new[] { alt, gross, neu, kuenftig }.Select(n => T(l[n], "abgeloestDurch")));
         Assert.Equal([neu], (await Liste("&stand=Gueltig")).Keys);
         Assert.Equal([gross, alt], (await Liste("&stand=Abgeloest")).Keys);
         await Post(vertrieb, $"{Vb}/{l[neu]["id"]}/beenden", new { version = 1, grund = "Irrtum" });
-        Assert.Equal((6.10m, "Vereinbarung"), await PreisAsync(vertrieb, kunde));
+        Assert.Equal((6.47m, "Vereinbarung"), await PreisAsync(vertrieb, kunde));
         Assert.Equal("Gueltig", T((await Liste())[alt], "stand"));
     }
 
@@ -349,7 +356,10 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         Assert.Equal(1, await db.ZaehleAsync($"select count(*) from {{p}}preise.preisliste where nummer = '{na}'"));
 
         lauf = await Post(admin, S, Auftrag(5, bis: 400, listen: beide), HttpStatusCode.Created);
-        lauf = await Post(admin, $"{S}/{lauf["id"]}/freigeben", new { version = V(lauf) });
+        // 6,45 € liegt 5,2 % unter dem Standardpreis: Wer den Lauf angelegt hat, gibt ihn nicht frei.
+        Assert.Contains("5,2", T(await Post(admin, $"{S}/{lauf["id"]}/freigeben", new { version = V(lauf) }, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        using var zweite = db.Factory.AlsZweite(Systemrollen.Vertriebsleitung);
+        lauf = await Post(zweite, $"{S}/{lauf["id"]}/freigeben", new { version = V(lauf) });
         Assert.Equal((0, 2), (lauf["offen"]!.GetValue<int>(), lauf["freigegeben"]!.GetValue<int>()));
         Assert.Equal([(6.80m, "KundePreisgruppe"), (7.07m, "KundePreisgruppe")], [await PreisAsync(vertrieb, ka, tage: 4), await PreisAsync(vertrieb, ka, tage: 5)]);
         Assert.Equal((6.45m, "KundePreisgruppe"), await PreisAsync(vertrieb, kb, tage: 11));
@@ -522,9 +532,9 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
             var e = await Get(admin, "/api/preise/einstellung");
             Assert.Equal(("Weitergelten", "M2", "FuenfCent", 30, 3), (T(e, "abgelaufenesKundenblatt"), T(e, "basisvorgabe"), T(e, "rundung"), e["vorwarnzeitTage"]!.GetValue<int>(), V(e)));
             Assert.Equal((6.50m, "KundePreisgruppe"), await PreisAsync(admin, "100001"));
-            await Post(admin, Vb, Vereinbarung("100001", "30000001", 6.11m), HttpStatusCode.Created);
+            await Post(admin, Vb, Vereinbarung("100001", "30000001", 6.47m), HttpStatusCode.Created);
             // Die Rundungsstufe 0,05 € ändert den vereinbarten Preis nicht.
-            Assert.Equal((6.11m, "Vereinbarung"), await PreisAsync(admin, "100001"));
+            Assert.Equal((6.47m, "Vereinbarung"), await PreisAsync(admin, "100001"));
         }
         finally
         {

@@ -4,6 +4,7 @@ using System.Text;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.Logging.Abstractions;
 using TwErp.Dms.Persistenz;
+using TwErp.Testhilfen;
 
 namespace TwErp.Datenbank.Tests;
 
@@ -17,6 +18,8 @@ public sealed class ZeichnungseingangDatenbankTests(DatenbankFixture db) : IClas
     private const string D = "/api/dms/dokumente";
 
     private static readonly string[] Kopf = ["JVBERi0="];
+    private static readonly string[] Kunde = ["Kunde"];
+    private static readonly string[] OhnePersonen = ["kalkulation.kalkulation.sehen", "kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern"];
 
     private static Uri U(string pfad) => new(pfad, UriKind.Relative);
 
@@ -176,5 +179,131 @@ public sealed class ZeichnungseingangDatenbankTests(DatenbankFixture db) : IClas
         }));
         var antworten = await Task.WhenAll(auftraege.Select(async a => await Lies(await vertrieb.PostAsJsonAsync(U(N), a), HttpStatusCode.Created)));
         Assert.All(antworten, a => Assert.Equal(1, (int)a["abgelegt"]!));
+    }
+
+    private readonly List<Guid> _eigene = [];
+
+    private async Task<string> Ablegen(HttpClient c, string dateiname, byte[] inhalt)
+    {
+        var (eingang, dokument) = await Hochladen(c, dateiname, inhalt);
+        _eigene.Add(eingang);
+        return dokument;
+    }
+
+    /// <summary>Die Oberfläche verwirft gelesene Mails sofort; andere Tests hier zählen den Eingang.</summary>
+    private async Task Verwerfen(HttpClient c)
+    {
+        foreach (var eingang in _eigene)
+        {
+            await Lies(await c.DeleteAsync(U($"/api/dms/eingang/{eingang}")), HttpStatusCode.NoContent);
+        }
+    }
+
+    private const string Grenze = "\r\n--grenze\r\n";
+
+    /// <summary>Mail mit zwei Teilen im Text, einer Zeichnung und einem Logo.</summary>
+    private static byte[] Mail(string absender, string betreff, string firma) => Encoding.UTF8.GetBytes(
+        $"From: Karla Muster <{absender}>\r\nTo: vertrieb@example.org\r\nSubject: {betreff}\r\nDate: Mon, 07 Dec 2026 09:00:00 +0100\r\nMIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=grenze\r\n"
+        + Grenze + "Content-Type: text/plain; charset=utf-8\r\n\r\nGuten Tag,\r\n\r\nbitte anbieten:\r\n1. Buchse, Zeichnung ML-100, Index B, Werkstoff C45, 20 Stück\r\n2. Welle, Zeichnung ML-200, Index A, 5 Stück\r\n\r\nMit freundlichen Grüßen\r\nKarla Muster\r\n" + firma
+        + Grenze + "Content-Type: application/pdf\r\nContent-Transfer-Encoding: base64\r\nContent-Disposition: attachment; filename=\"ML-100_B.pdf\"\r\n\r\n" + Convert.ToBase64String(Pdf("ML-100", "B"), Base64FormattingOptions.InsertLineBreaks)
+        + Grenze + "Content-Type: image/png\r\nContent-Disposition: inline; filename=logo.png\r\nContent-ID: <logo>\r\n\r\nx\r\n--grenze--\r\n");
+
+    private static async Task<JsonNode> LiesText(HttpClient c, object auftrag, HttpStatusCode erwartet = HttpStatusCode.OK) => await Lies(await c.PostAsJsonAsync(U($"{N}/text"), auftrag), erwartet);
+
+    [DatenbankFact]
+    public async Task Mail_wird_gelesen_findet_ihren_Kunden_und_gibt_die_Anhaenge_her()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = await Administrator();
+        var kunde = await Lies(await admin.PostAsJsonAsync(U("/api/partner"), new { name = "Mailkunde Muster GmbH", eMail = "zentrale@mailkunde.example", rollen = Kunde }), HttpStatusCode.Created);
+        var dokument = await Ablegen(vertrieb, "Anfrage.eml", Mail("zentrale@mailkunde.example", "Anfrage AF-77", "Mailkunde Muster GmbH"));
+
+        var a = await LiesText(vertrieb, new { dokument = new { dokument, version = 1 }, dateiname = "Anfrage.eml" });
+        Assert.Equal(("Gelesen", kunde["kurzname"]!.ToString(), kunde["nummer"]!.ToString(), "Sicher"), (a["stand"]!.ToString(), a["kunden"]![0]!["name"]!.ToString(), a["kunden"]![0]!["partner"]!.ToString(), a["kunden"]![0]!["stufe"]!.ToString()));
+        Assert.Equal(("AF-77", "07.12.2026", "Karla Muster"), (a["kopf"]!["kundenreferenz"]![0]!["wert"]!.ToString(), a["kopf"]!["eingang"]![0]!["wert"]!.ToString(), a["kopf"]!["ansprechpartner"]![0]!["wert"]!.ToString()));
+        Assert.Equal(["ML-100", "ML-200"], a["positionen"]!.AsArray().Select(p => p!["felder"]!["zeichnungsnummer"]![0]!["wert"]!.ToString()));
+        // Die Mailadresse steht nicht in der Antwort, Preise und Kosten ohnehin nicht.
+        Assert.DoesNotContain("mailkunde.example", a.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal([false, true], a["anhaenge"]!.AsArray().Select(x => (bool)x!["eingebettet"]!));
+        // Gelesen heißt nicht angelegt.
+        Assert.Equal(0, await db.ZaehleAsync("select count(*) from \"{p}kalkulation\".anfrage where kundenreferenz = 'AF-77'"));
+
+        using (var anhang = await vertrieb.GetAsync(U($"{D}/{dokument}/versionen/1/anhang/{a["anhaenge"]![0]!["nummer"]}")))
+        {
+            Assert.Equal(("application/octet-stream", "nosniff"), (anhang.Content.Headers.ContentType?.MediaType, anhang.Headers.GetValues("X-Content-Type-Options").Single()));
+            Assert.Equal(Pdf("ML-100", "B"), await anhang.Content.ReadAsByteArrayAsync());
+        }
+        await Lies(await vertrieb.GetAsync(U($"{D}/{dokument}/versionen/1/anhang/9")), HttpStatusCode.NotFound);
+        // Der Eingang eines anderen bleibt auch auf diesem Weg zu.
+        await Lies(await admin.GetAsync(U($"{D}/{dokument}/versionen/1/anhang/{a["anhaenge"]![0]!["nummer"]}")), HttpStatusCode.NotFound);
+        Assert.Equal("NichtGefunden", (await LiesText(admin, new { dokument = new { dokument, version = 1 } }))["stand"]!.ToString());
+
+        // Kollegin derselben Firma: wahrscheinlich, nicht sicher. Fremder Absender mit unbekannter Firma: nur ein Name zur Wahl.
+        var zweite = await Ablegen(vertrieb, "b.eml", Mail("einkauf@mailkunde.example", "Anfrage 2", "Mailkunde Muster GmbH"));
+        Assert.Equal((kunde["kurzname"]!.ToString(), "Wahrscheinlich"), ((await LiesText(vertrieb, new { dokument = new { dokument = zweite, version = 1 } }))["kunden"]![0] is { } k ? (k["name"]!.ToString(), k["stufe"]!.ToString()) : default));
+        var dritte = await Ablegen(vertrieb, "c.eml", Mail("x@gmx.de", "Anfrage 3", "Unbekannt Beispiel GmbH"));
+        var fremd = (await LiesText(vertrieb, new { dokument = new { dokument = dritte, version = 1 } }))["kunden"]![0]!;
+        Assert.Equal(("Unbekannt Beispiel GmbH", null, "Unsicher"), (fremd["name"]!.ToString(), fremd["partner"]?.ToString(), fremd["stufe"]!.ToString()));
+        await Verwerfen(vertrieb);
+    }
+
+    [DatenbankFact]
+    public async Task Kaputte_Mail_und_falscher_Auftrag_geben_eine_Meldung()
+    {
+        using var vertrieb = await Vertrieb();
+        var kaputt = await Ablegen(vertrieb, "kaputt.msg", [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1, .. new byte[600]]);
+        var a = await LiesText(vertrieb, new { dokument = new { dokument = kaputt, version = 1 } });
+        Assert.Equal(("Beschaedigt", 0), (a["stand"]!.ToString(), a["positionen"]!.AsArray().Count));
+        Assert.NotEmpty(a["meldung"]!.ToString());
+        await Verwerfen(vertrieb);
+        await LiesText(vertrieb, new { }, HttpStatusCode.BadRequest);
+        await LiesText(vertrieb, new { text = new string('x', 300_001) }, HttpStatusCode.BadRequest);
+        Assert.Equal("OhneAngaben", (await LiesText(vertrieb, new { text = "Danke, bis morgen." }))["stand"]!.ToString());
+        using var lesen = await Angemeldet("demo.lesen", "Demo-Lesen-900-ok!");
+        await LiesText(lesen, new { text = "Zeichnung ML-1, 5 Stück" }, HttpStatusCode.Forbidden);
+    }
+
+    [DatenbankFact]
+    public async Task Ansprechpartner_an_der_Anfrage_nur_mit_Feldrecht()
+    {
+        using var vertrieb = await Vertrieb();
+        var r = await Lies(await vertrieb.PostAsJsonAsync(U(N), new { kopf = new { kunde = "Person GmbH", ansprechpartner = " Karla Muster " } }), HttpStatusCode.Created);
+        var a = r["anfrage"]!;
+        Assert.Equal("Karla Muster", a["ansprechpartner"]!.ToString());
+        // Ohne das Recht an Ansprechpartnern fehlt das Feld; Sichern nimmt den Namen nicht weg und trägt keinen ein.
+        using var ohne = db.Factory.MitBerechtigungen(OhnePersonen);
+        Assert.Null((await Lies(await ohne.GetAsync(U($"{N}/{a["nummer"]}"))))["ansprechpartner"]);
+        Assert.DoesNotContain("Karla", (await Lies(await ohne.GetAsync(U($"{N}/{a["id"]}/aenderungen")))).ToJsonString(), StringComparison.Ordinal);
+        await Lies(await ohne.PutAsJsonAsync(U($"{N}/{a["id"]}"), new { version = (int)a["version"]!, kopf = new { kunde = "Person GmbH", bemerkung = "x", ansprechpartner = "Untergeschoben" } }));
+        Assert.DoesNotContain("Karla", (await LiesText(ohne, new { text = "Guten Tag,\nZeichnung ML-1, 5 Stück\n\nMit freundlichen Grüßen\nKarla Muster" }))["kopf"]!.ToJsonString(), StringComparison.Ordinal);
+        Assert.Equal("Karla Muster", (await Lies(await vertrieb.GetAsync(U($"{N}/{a["nummer"]}"))))["ansprechpartner"]!.ToString());
+        await Lies(await vertrieb.PostAsJsonAsync(U(N), new { kopf = new { kunde = "Person GmbH", ansprechpartner = new string('x', 101) } }), HttpStatusCode.BadRequest);
+    }
+
+    private static readonly double[] Spalten = [40, 80, 190, 240, 400, 500];
+
+    /// <summary>Brief mit Positionstabelle: vom Blatt „keine Zeichnung“ über dieselbe Adresse wie eine Mail zu den Teilen.</summary>
+    [DatenbankFact]
+    public async Task Anschreiben_als_PDF_ist_keine_Zeichnung_und_liefert_seine_Positionen()
+    {
+        using var vertrieb = await Vertrieb();
+        string[][] zeilen = [["Pos", "Zeichnung", "Index", "Benennung", "Werkstoff", "Menge"], ["1", "BR-100", "A", "Buchse", "C45", "10"], ["2", "BR-200", "B", "Welle", "42CrMo4", "20"], ["", "", "", "Summe", "", "30"]];
+        var inhalt = string.Concat(zeilen.SelectMany((z, i) => z.Select((t, s) => $"BT /F 10 Tf {Spalten[s]} {600 - (18 * i)} Td ({t}) Tj ET\n")))
+            + "BT /F 10 Tf 40 700 Td (Sehr geehrte Damen und Herren,) Tj ET\nBT /F 10 Tf 40 680 Td (bitte bieten Sie an, Anfrage-Nr. BR-77, Angebot bis 20.01.2027:) Tj ET\n";
+        var brief = Encoding.Latin1.GetBytes("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n"
+            + "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>\nendobj\n"
+            + $"4 0 obj\n<< /Length {inhalt.Length} >>\nstream\n{inhalt}\nendstream\nendobj\ntrailer\n<< /Size 5 /Root 1 0 R >>\n%%EOF\n");
+        var dokument = await Ablegen(vertrieb, "Brief.pdf", brief);
+
+        var blatt = await Auslesen(vertrieb, dokument);
+        Assert.Equal((true, "OhneAngaben", 0), ((bool)blatt["anschreiben"]!, blatt["stand"]!.ToString(), blatt["felder"]!.AsArray().Count));
+        var a = await LiesText(vertrieb, new { dokument = new { dokument, version = 1 }, dateiname = "Brief.pdf" });
+        Assert.Equal(("BR-77", "20.01.2027"), (a["kopf"]!["kundenreferenz"]![0]!["wert"]!.ToString(), a["kopf"]!["angebotsfrist"]![0]!["wert"]!.ToString()));
+        Assert.Equal(["BR-100 A 10", "BR-200 B 20"], a["positionen"]!.AsArray().Select(p => string.Join(' ', p!["felder"]!["zeichnungsnummer"]![0]!["wert"], p["felder"]!["index"]![0]!["wert"], p["felder"]!["menge"]![0]!["wert"])));
+        Assert.StartsWith("Brief.pdf, Seite 1, Zeile ", a["positionen"]![1]!["felder"]!["menge"]![0]!["quelle"]!.ToString(), StringComparison.Ordinal);
+        // Eine Zeichnung geht nicht als Schreiben durch: kein Kopf, keine erfundenen Teile.
+        var zeichnung = await Ablegen(vertrieb, "BR-300.pdf", Pdf("BR-300", "A"));
+        Assert.False((bool)(await Auslesen(vertrieb, zeichnung))["anschreiben"]!);
+        await Verwerfen(vertrieb);
     }
 }

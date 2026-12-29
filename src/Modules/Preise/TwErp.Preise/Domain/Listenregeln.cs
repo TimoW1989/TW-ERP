@@ -23,6 +23,12 @@ public enum Listenstand
     /// <summary>Eine neuere freigegebene Version derselben Liste hat begonnen.</summary>
     Abgeloest,
     Zurueckgezogen,
+
+    /// <summary>Nur bei Vereinbarungen: Eine zweite Person muss entscheiden, bis dahin gilt sie nicht.</summary>
+    WartetAufFreigabe,
+
+    /// <summary>Nur bei Vereinbarungen: mit einem Grund zurück, gilt nicht.</summary>
+    Zurueckgegeben,
 }
 
 /// <summary>Kopf einer Liste, wie er gesichert werden soll.</summary>

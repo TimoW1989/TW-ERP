@@ -5,6 +5,8 @@ using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Anfragen;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Partner.Contracts;
 
 namespace TwErp.Kalkulation.Persistenz.Anfragen;
 
@@ -19,6 +21,7 @@ internal sealed class AnfrageEintrag : IMandantEigen
     public const int ReferenzMaxLaenge = 100;
     public const int BemerkungMaxLaenge = 1000;
     public const int NameMaxLaenge = 100;
+    public const int AnsprechpartnerMaxLaenge = 100;
 
     public Guid Id { get; set; }
 
@@ -32,6 +35,10 @@ internal sealed class AnfrageEintrag : IMandantEigen
 
     /// <summary>Partnernummer (fachlicher Schlüssel, T5); null = Freitext.</summary>
     public string? Partner { get; set; }
+
+    /// <summary>Person beim Kunden, wie sie in der Anfrage steht.</summary>
+    [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Ansprechpartner { get; set; }
 
     public string? Kundenreferenz { get; set; }
 
@@ -115,6 +122,10 @@ internal sealed class AnfragepositionEintrag : IMandantEigen
     public string Kennung { get; set; } = "";
 
     public string Artikel { get; set; } = "";
+
+    /// <summary>Was diese Position am Stamm angelegt hat; null = nichts (Artikel und Index gab es schon) oder von früher, dann bleibt er beim Entfernen.</summary>
+    [NichtProtokolliert]
+    public Stammanteil? Angelegt { get; set; }
 
     /// <summary>Zeichnungsnummer in der Schreibweise der Anfrage; die geltende steht am Artikel.</summary>
     [AuchBeimAnlegen]
@@ -284,6 +295,7 @@ internal static class AnfrageModell
             a.HasIndex(x => new { x.MandantNummer, x.Status, x.Angebotsfrist });
             a.Property(x => x.Kunde).HasMaxLength(AnfrageEintrag.KundeMaxLaenge).IsRequired();
             a.Property(x => x.Partner).HasMaxLength(20);
+            a.Property(x => x.Ansprechpartner).HasMaxLength(AnfrageEintrag.AnsprechpartnerMaxLaenge);
             a.Property(x => x.Kundenreferenz).HasMaxLength(AnfrageEintrag.ReferenzMaxLaenge);
             a.Property(x => x.Vertrieb).HasMaxLength(AnfrageEintrag.NameMaxLaenge);
             a.Property(x => x.Kalkulator).HasMaxLength(AnfrageEintrag.NameMaxLaenge);
@@ -311,6 +323,7 @@ internal static class AnfrageModell
             p.HasIndex(x => new { x.MandantNummer, x.Anfrage });
             p.Property(x => x.Kennung).HasMaxLength(20).IsRequired();
             p.Property(x => x.Artikel).HasMaxLength(KalkulationEintrag.ArtikelMaxLaenge).IsRequired();
+            p.Property(x => x.Angelegt).HasConversion<string>().HasMaxLength(10);
             p.Property(x => x.Zeichnungsnummer).HasMaxLength(Positionsleser.ZeichnungsnummerMaxLaenge).IsRequired();
             p.Property(x => x.Zeichnungsindex).HasMaxLength(KalkulationEintrag.IndexMaxLaenge).IsRequired();
             p.Property(x => x.Bezeichnung).HasMaxLength(Positionsleser.BezeichnungMaxLaenge).IsRequired();

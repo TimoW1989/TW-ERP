@@ -74,3 +74,11 @@ export function fokussiereFeld(id: string): void {
   ziel?.scrollIntoView({ block: 'center' })
   ziel?.focus({ preventScroll: true })
 }
+
+// Zuletzt Tastatur oder Maus? Gemerkt für die ganze Anwendung: Teile der Seite entstehen erst nach dem Tastendruck, der sie zeigt.
+let tastatur = false
+if (typeof document !== 'undefined') {
+  for (const art of ['keydown', 'pointerdown', 'pointermove']) document.addEventListener(art, (e) => { tastatur = e.type === 'keydown' }, true)
+}
+/** Kam die letzte Eingabe von der Tastatur? Nur dann darf die Seite von selbst blättern; unter dem Mauszeiger rückte sie sonst weg. */
+export const zuletztTastatur = (): boolean => tastatur

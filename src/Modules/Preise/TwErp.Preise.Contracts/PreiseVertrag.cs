@@ -171,7 +171,8 @@ public sealed record Preisergebnis(Preisangabe? Preis, string? KeinPreis, IReadO
 /// <param name="Von">Anmeldename dessen, der sie angelegt hat.</param>
 /// <param name="AusAngebot">Aus einem angenommenen Angebot übernommen, nicht von Hand angelegt.</param>
 /// <param name="Standard">Standardpreis für dieselbe Anfrage und Preismenge; null = es gibt keinen.</param>
-public sealed record Vereinbarungsvergleich(string Nummer, string Von, bool AusAngebot, Preisangabe? Standard);
+/// <param name="Geprueft">Am Standardpreis gemessen und innerhalb der Grenze, oder von einer zweiten Person freigegeben: ein ordentlich gefundener Preis. false, wenn es keinen Standardpreis zum Vergleichen gab.</param>
+public sealed record Vereinbarungsvergleich(string Nummer, string Von, bool AusAngebot, Preisangabe? Standard, bool Geprueft);
 
 /// <summary>Andere Platte desselben Werkstoffs, auf die der Zuschnitt passt. Gewählt wird sie erst, wenn der Benutzer sie übernimmt.</summary>
 /// <param name="Rezyklat">„Neuware“ oder „Rezyklat“.</param>

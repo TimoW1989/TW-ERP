@@ -1,0 +1,17 @@
+From: Einkauf Muster <einkauf@armaturen.example>
+To: vertrieb@lohnfertigung.example
+Subject: Anfrage 100-2233
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <16-layout-html@example.com>
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<html><head><style>p{color:red}</style></head><body><table width=3D"100%"><tr=
+><td><table><tr><td><img src=3D"http://tracker.example/x.gif"></td><td><b>Arm=
+aturen Muster GmbH</b></td></tr></table></td></tr><tr><td><p>Guten Tag,</p><p=
+>bitte um Angebot f&uuml;r <b>50 St&uuml;ck</b> Spindelmutter nach Zeichnung =
+<b>AR-77-120</b>, Rev. <b>C</b>, Werkstoff CuSn12.</p><p>Angebotsabgabe bis: =
+<b>03.02.2027</b></p><div style=3D"display:none">Zeichnung GEHEIM-999 100 St&=
+uuml;ck</div></td></tr><tr><td><p>Mit freundlichen Gr&uuml;&szlig;en</p><p>Pa=
+ul Muster<br>Tel. 0123 4567</p></td></tr></table></body></html>

@@ -338,10 +338,17 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Testrunde. Offenes steht unter „Aus der Nutzung“.
    22. ~~**Welle 15**~~ (umgesetzt 28.12., Release v2026.12.34): `auftrag` Paket 3 (Änderung nach der Bestätigung, Storno, Teillieferung, Halt, Prüfliste, [Auftrag](konzepte/auftrag.md) Abschnitt 17), Funde der Testrunde mit
        einer gemeinsamen Freigaberegel, Tippen in der Sammelerfassung. Offenes steht unter „Aus der Nutzung“.
-   23. **Nächster Schritt:** `auftrag` Paket 4 (Leitung und Wiederholteil), darin vorgezogen die **Freigabe vereinbarter Preise** (VK19, [Preise](konzepte/preise.md) 12a) und die Rolle **Vertriebsleitung** (vom Inhaber bestätigt am
-       28.12.). Dann **Fertigungsauftrag** ([Fertigung](konzepte/fertigung.md), mit dem, was er aus `technik` braucht; bestätigt am 28.12.). Dann der Rest: `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen → Ausbau
-       `vorgang` → `lager` → `einkauf` → übrige `fertigung` →
-       `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
+   23. **Nächster Schritt**, Reihenfolge am 29.12. aus den freigegebenen Konzepten zusammengeführt:
+       1. ~~`auftrag` Paket 4~~ (gebaut: `VA06`, Aufgaben zu überschrittenen Terminen, Aufträge am Kunden, Wiederholteil, Freigabe vereinbarter Preise, Rolle Vertriebsleitung; offen: Auftragsbestand, Auftragseingang und
+          Terminverschiebungen für die Leitung, Preisvereinbarung aus dem Auftrag, [Auftrag](konzepte/auftrag.md) Abschnitt 17) und
+          ~~Anfragemodul Schritte 1 bis 6~~ (gebaut mit Welle 16; offen: Schritte 7 und 8, [Anfragebearbeitung](konzepte/anfragebearbeitung.md) 11.9).
+       2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
+       3. `pruefmittel` Stufe 1 ([Prüfmittel](konzepte/pruefmittel.md)), dann `werkzeuge` Stufe 1.
+       4. `fertigung` Paket 2, dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
+       5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
+       6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
+       7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
+          die übrigen Stufen nach Bedarf. **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
 
@@ -422,10 +429,33 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Offen aus den Paketen der Welle 16 (29.12.):
+  - **Auftrag, noch zu bauen:** Auftragseingang und Auftragsbestand je Monat; Auswertung verschobener Termine; Erinnerung an unbestätigte Aufträge nach einer Frist; Preisvereinbarung direkt aus dem Auftrag.
+  - **Anfrage lesen:**
+    - In freiem Text bleibt gut ein Drittel der Werte leer, vor allem Teile ohne Zeichnungsnummer und Teilenummern mit nur zwei Ziffern.
+    - Teile, die nur zum Vergleich genannt sind oder entfallen („wie NB-600“, „entfällt“), werden mit „bitte prüfen“ vorgeschlagen.
+    - Text, den eine Mail mit dem Attribut `hidden` versteckt, gilt noch als sichtbar.
+    - Ein Wert mit „bitte prüfen“ lässt sich sichern, ohne dass ihn jemand bestätigt (so entschieden, Konzept 11.6).
+  - **Anfrage:** Der Text beim Entfernen nennt Belegnummern anderer Module auch dem Vertrieb. Entsteht an einer Position ein neuer Index und danach noch einer, kann der erste ungenutzt stehen bleiben.
+  - **Termine:** Steht eine andere Position desselben Auftrags auf Halt, zählt der Wächter das auch bei den übrigen als Hindernis.
+  - **Rahmen:** Auf langen Seiten rollt am Seitenende das ganze Fenster weiter: Die Kopfleiste verschwindet, unten bleibt ein leerer Streifen (gesehen beim Anlegen einer Anfrage). Unsichtbare Hinweise (`.tw-visually-hidden`) ragen aus `.tw-main` heraus, weil es kein Bezugsrahmen ist; vermutlich genügt dort `position: relative`, danach alle Bilder vergleichen. War schon in v2026.12.34 so.
+  - **Prüfung:** Ein Commit, der den Workflow „Prüfung“ selbst kürzt, weist sich mit dem gekürzten Lauf aus; Änderungen an `pruefung.yml`, `tools/pruefung.mjs` und `tools/pruefnachweis.sh` deshalb immer gegenlesen.
+    Die Läufer rechnen in UTC, Fehler um Mitternacht deutscher Zeit fallen dort nicht auf.
+  - **Aus der Testrunde (Vertrieb am Telefon, Vertretung in der Arbeitsvorbereitung):**
+    - Ein Reststorno nach einer Teillieferung braucht Vertrieb, Arbeitsvorbereitung und Administrator. So gewollt; beobachten, wie lange es dauert.
+    - Nach einem Reststorno wechselt die Herkunft des Preises von „Angebot“ zu „Kundenblatt“, obwohl er gleich bleibt.
+    - `VA05` findet Lieferscheinnummern nicht (sobald es Lieferscheine gibt).
+    - Beim Regenerat gegen die Kundenvorgabe nennt der Hinweis als Neuware die ganze Platte statt des Zuschnitts.
+    - Das Änderungsprotokoll zeigt technische Namen („Prüfsumme des PDF“); eine neue Lieferung nach einer Rücknahme liest sich wie eine Änderung der alten.
+    - Eine frühere Zusage als gewünscht zählt als Abweichung und steht im Beleg, auch noch bei stornierten Positionen. Empfehlung: nur spätere nennen.
+    - Die Lieferanschrift auf der Auftragsbestätigung nennt die Bezeichnung („Werk Süd“) nicht. Klären, ob sie auf den Beleg gehört.
+    - Die Aufgabe „Preis weitergeben“ bleibt offen, obwohl angeboten und bestellt ist.
+    - Die Aufgabenliste ordnet nach Wunschtermin: „heute, 15:00“ steht unter „18.01.“.
+    - Im Angebot steht „Vielen Dank für Ihre Anfrage Telefon Fr. Beispiel“; ein Text für Anfragen am Telefon fehlt.
+
 - Offen aus den Paketen der Welle 15 (28.12.):
   - **Vor der ersten echten Änderung oder Stornierung:** Belegtexte und Stornokosten fachkundig prüfen lassen.
-  - **Bekannte Umgehungen der Freigabe:** Eine Vereinbarung, die ein Kollege anlegt, gilt sofort als gefundener Preis (schließt Paket 4 mit der Freigabe in `VK19`). Wer Preislisten pflegt und selbst freigibt, kann den Standardpreis
-    senken. Die 500 € gelten je Auftrag, ein Geschäft lässt sich auf mehrere verteilen. Wird statt der Übernahme aus dem Angebot ein freier Auftrag erfasst, fehlt der Bezug auf dessen Einmalkosten.
+  - **Bekannte Umgehungen der Freigabe:** Die 500 € gelten je Auftrag, ein Geschäft lässt sich auf mehrere verteilen. Wird statt der Übernahme aus dem Angebot ein freier Auftrag erfasst, fehlt der Bezug auf dessen Einmalkosten.
   - Die Prüfliste zeigt denselben Index nach erneuter Sperre aus demselben Grund nicht noch einmal.
   - Von Hand erfasste Einmalkosten, die nicht aus dem Angebot stammen, zählen beim Storno nicht als Nachlass; den Storno bestätigt ohnehin nur, wer stornieren darf.
 - Offen aus den Paketen der Welle 14 (28.12.):
@@ -436,7 +466,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Offen aus den Paketen der Welle 13 (28.12.):
   - **Vor der ersten echten Auftragsbestätigung:** Alle Belegtexte fachkundig prüfen lassen; ab Werk sind es gekennzeichnete Beispiele.
   - Einmalkosten lassen sich im Auftrag nur aus einem Angebot übernehmen, sonst als freie Position.
-  - Später: Kundenblatt und Wiederholteil (4), Rahmen (5).
+  - Später: Rahmen (5).
 - Offen aus den Paketen der Welle 12 (28.12.):
   - „Kopieren …“ steht in der Liste VA25, nicht in der Liste VA22; dort über das geöffnete Angebot.
   - Der Kalkulator darf keine Angebote anlegen und sieht „Angebot erstellen“ deshalb nicht.
@@ -452,7 +482,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   - Ein Zuschnitt, der auf keine Lagerplatte passt, hat keinen Preis nach Liste: Er geht nur als freie Position hinaus. Eine Preisregel für eigens gepresste Formate fehlt.
   - Zwei Bildtests von KA31 meldeten einmal einen 404 in der Konsole. In der Abnahme trat er nicht wieder auf, die Ursache ist offen. Die Meldung nennt jetzt die Adresse.
 - Offen aus den Paketen der Welle 8 (24.12.):
-  - **Freigabe vereinbarter Preise (VK19)** mehr als 5 % unter dem Standardpreis: entschieden, nicht gebaut ([Preise](konzepte/preise.md) 12a). Bis dahin gelten Vereinbarungen sofort.
+  - **Freigabe vereinbarter Preise (VK19)** mehr als 5 % unter dem Standardpreis: gebaut mit Welle 16 ([Preise](konzepte/preise.md) 12a).
   - **Pressen:** Pressauftrag, Chargen der Pressung und Planung; Zeitvorschlag im Arbeitsgang; Rahmenhöhe, mehrere Formen je Etage, Presskraft, Temperatur, Schwindung.
   - **Verschnittplan:** Sammelplan über mehrere Aufträge (V3), Lager und Reste aus dem Bestand (V4), Aufkleber (V5). Dazu mehrere Platten im Paket sägen, Zugabe für gefaste Kanten, eigener Verschnitt je
     Staffelmenge, Übernahme mehrerer Fertigteile, Metall.
@@ -583,6 +613,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   rechenbar: …“).
 
 ## Annahmen
+
+- Welle 16 (29.12.):
+  - `VA06` hat kein eigenes Recht: Die Arbeitsvorbereitung braucht sie täglich, Beträge schützt der Feldfilter.
+  - Eine Aufgabe „Termin droht“ gibt es nur mit bekanntem Hindernis; sonst wäre sie bei jedem Auftrag dieselbe.
+  - Ein Preis von Hand wird beim Wiederholen nicht übernommen, sondern mit dem damaligen Grund genannt. Der Bezug zum früheren Auftrag steht im Protokoll, bei mehreren der erste.
+  - Der Vertrieb darf Angaben einer Anfrageposition auch ändern, wenn ein Kalkulator sie bearbeitet; die Kalkulation bleibt dem Bearbeiter vorbehalten.
 
 - Welle 14 (28.12.):
   - „Bestellung entspricht“ ist kein eigener Klick, es steckt im „Bestätigen“ eines schriftlich bestellten Auftrags.
@@ -987,6 +1023,21 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-29 Welle 16: Release v2026.12.35. Für Anwender:
+  - **Was ist nach dem Update zu tun?** (Administrator)
+    - **Wer gibt Preise frei?** Mindestens zwei Personen brauchen das Recht. Neu ist dafür die Rolle „Vertriebsleitung“; vergeben Sie sie in `SU01`. Arbeitet nur eine Person mit Preisen, stellen Sie die Grenze in `OVK1` auf 100 %.
+    - **Bestehende Vereinbarungen** gelten weiter, auch wenn sie weit unter dem Standardpreis liegen. Sehen Sie sie in `VK19` einmal durch.
+  - **Anfrage erfassen:** Es gibt nur noch eine Seite. Ziehen Sie Mail, PDF, Zeichnungen oder Tabelle hinein, fügen Sie Text mit Strg+V ein oder tippen Sie die Teile direkt in die Tabelle. Gesichert wird mit Strg+S.
+  - **Mail und Brief lesen:** Kundenreferenz, Frist, Teile und Mengen werden vorgeschlagen, je Wert mit der Fundstelle. Wo „bitte prüfen“ steht, sehen Sie bitte nach; F7 springt dorthin. Was unklar ist, bleibt leer.
+  - **Teile ohne Zeichnung** bekommen eine Ersatzkennung. Die Zeichnung reichen Sie später an derselben Position nach.
+  - **Teil entfernen:** Ein Vorartikel, den sonst nichts braucht, geht mit. Seine Zeichnungen bleiben bei der Anfrage.
+  - **Vereinbarte Preise:** Liegt ein Preis mehr als 5 % unter dem Standardpreis, gilt er erst, wenn eine zweite Person ihn freigibt. Bis dahin bleibt der bisherige.
+  - **Versandtermine (`VA06`):** Alle bestätigten Lieferungen nach Versandtag, Überfälliges zuerst, mit Rückstand je Kunde. Wird ein Termin überschritten, bekommt der Zuständige eine Aufgabe.
+  - **Noch einmal bestellen:** Aus einem früheren Auftrag entsteht ein neuer mit heutigem Preis und aktuellem Index. Was sich geändert hat, steht dabei.
+  - **Kunde:** Am Partner sehen Sie nächste Lieferungen, offene Aufträge und Termintreue.
+  - **Änderung nach der Bestätigung:** Vorgeschlagen wird nie mehr ein Termin vor dem frühesten möglichen. Nach jeder Änderung erinnert eine Aufgabe daran, die neue Auftragsbestätigung zu versenden.
+  - **Wunschtermin am freien Tag:** Vorgeschlagen wird der letzte Arbeitstag davor, wenn er zu schaffen ist.
+  - **Suche in `VA05`:** Sie durchsucht jetzt alle Aufträge, nicht nur die der Vorauswahl.
 - 2026-12-28 Welle 15: Release v2026.12.34. Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Offene Aufträge mit erteilter Freigabe (Vertrieb, Administrator):** Wird ein solcher Auftrag vor dem Bestätigen noch einmal gesichert, ist er neu freizugeben. Die Freigabe umfasst jetzt mehr Angaben.

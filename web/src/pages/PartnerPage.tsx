@@ -12,6 +12,7 @@ import { Ansprechpartnerkarte } from '../components/partner/Ansprechpartnerkarte
 import { Dublettenhinweis } from '../components/partner/Dublettenhinweis'
 import { Rollenkarte } from '../components/partner/Rollenkarte'
 import { Sperrenkarte } from '../components/partner/Sperrenkarte'
+import { Kundenauftragskarte } from '../components/auftrag/Kundenauftragskarte'
 import { Kundenpreiskarte } from '../components/preise/Kundenpreiskarte'
 import { Vorgabenkarte } from '../components/partner/Vorgabenkarte'
 import { ApiError, anfrage, fehlertext } from '../lib/api'
@@ -231,6 +232,7 @@ export function PartnerPage({ nummer, nurAnzeigen, onOpen }: { nummer: string; n
           {p ? (
             <>
               {p.rollen.some((r) => r.rolle === 'Kunde') ? <Vorgabenkarte partner={p} stamm={stamm} nurLesen={nurLesen} onPartner={teilGesichert} onFehler={teilFehler} /> : null}
+              {p.rollen.some((r) => r.rolle === 'Kunde') && darf('auftrag.auftrag.sehen') ? <Kundenauftragskarte nummer={p.nummer} /> : null}
               {p.rollen.some((r) => r.rolle === 'Kunde') && darf('preise.liste.sehen') ? <Kundenpreiskarte nummer={p.nummer} /> : null}
               <Sperrenkarte partner={p} stamm={stamm} nurLesen={Boolean(nurAnzeigen)} onPartner={teilGesichert} onFehler={teilFehler} />
               {konditionen ? <Dokumentekarte objekt={partnerbezug(p.nummer)} nurLesen={nurLesen} /> : null}

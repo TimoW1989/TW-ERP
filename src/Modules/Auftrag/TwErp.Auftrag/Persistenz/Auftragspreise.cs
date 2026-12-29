@@ -64,7 +64,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
         p.Preisstand = new Preisstand(frage, a.Eingang, wahl.Herkunft, wahl.KeinPreis, preis?.Position, hinweise, preis?.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.Plattenformat)?.Text,
             preis?.Hinweise.FirstOrDefault(h => h.Art == Preishinweisart.RezyklatVorgabe)?.Text, (gewaehlt ?? offen) is { } bezug ? Kennung(bezug) : null, offen is not null,
             Mengenhinweis: gewaehlt is not null ? gewaehlt.Mengenhinweis : wahl.Quelle == Auftragspreisquelle.Preisliste && preis?.Position?.Groessere.OrderBy(g => g.Menge).FirstOrDefault(g => g.Ersparnis > 0) is { } g ? Mengentext(g) : null,
-            VorNachlass: gewaehlt?.VorNachlass, Vereinbarung: vereinbarung is null ? null : new(vereinbarung.Nummer, vereinbarung.Von, vereinbarung.Standard is { } s ? Betrag(s, p.Menge) : null, vereinbarung.AusAngebot),
+            VorNachlass: gewaehlt?.VorNachlass, Vereinbarung: vereinbarung is null ? null : new(vereinbarung.Nummer, vereinbarung.Von, vereinbarung.Standard is { } s ? Betrag(s, p.Menge) : null, vereinbarung.AusAngebot, vereinbarung.Geprueft),
             AbgelaufenAm: gewaehlt?.GueltigBis < erfasst ? gewaehlt.GueltigBis : null, Artikelwerkstoff: Preisstand.Aus(p.Preisstand)?.Artikelwerkstoff).AlsJson();
     }
 

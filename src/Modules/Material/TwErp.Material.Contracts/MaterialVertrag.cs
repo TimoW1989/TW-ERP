@@ -153,6 +153,9 @@ public sealed record Indexverwendung(string Beleg, string Index, string Stand, s
 public interface IIndexverwendung
 {
     Task<IReadOnlyList<Indexverwendung>> OffeneAsync(string artikel, CancellationToken ct = default);
+
+    /// <summary>Alle Belege zu diesem Index, auch abgeschlossene, in der Schreibweise von <see cref="IArtikelverwendung.BelegeAsync"/>. Einer genügt, und der Index bleibt.</summary>
+    Task<IReadOnlyList<string>> BelegeAsync(string artikel, string index, CancellationToken ct = default);
 }
 
 /// <summary>Freigabe, die schon in der Aufgabe eines anderen Moduls steht.</summary>

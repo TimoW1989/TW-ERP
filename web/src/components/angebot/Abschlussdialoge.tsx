@@ -344,7 +344,7 @@ function Bestehend({ b, position, je }: { b: BestehendeVereinbarung; position: n
 }
 
 /** Bestellte Preise für den Kunden festschreiben (VK19). */
-export function Vereinbarungsdialog({ a, onAbbruch, onFertig }: { a: Angebot; onAbbruch: () => void; onFertig: (nummern: string[]) => void }) {
+export function Vereinbarungsdialog({ a, onAbbruch, onFertig }: { a: Angebot; onAbbruch: () => void; onFertig: (nummern: string[], wartend: string[]) => void }) {
   const [v, setV] = useState<Vereinbarungsvorschlag | null>(null)
   const [positionen, setPositionen] = useState<number[]>([])
   const [bis, setBis] = useState('')
@@ -358,7 +358,10 @@ export function Vereinbarungsdialog({ a, onAbbruch, onFertig }: { a: Angebot; on
   const verdraengt = (v?.zeilen ?? []).filter((z) => positionen.includes(z.position)).flatMap((z) => (z.bestehend ?? []).map((b) => b.nummer))
   return (
     <Rahmen id="va-vereinbarung" titel={`Preise aus Angebot ${angebotskennung(a)} vereinbaren`} text="Bestellt der Kunde wieder, gelten diese Preise vor Preisliste und Kalkulation." meldung={meldung ?? laden} aktion="Vereinbaren" laeuft={laeuft || positionen.length === 0} onAbbruch={onAbbruch}
-      onSenden={() => void sende(async () => onFertig((await legeVereinbarungenAn(a, positionen, bis || null, verdraengt)).zeilen.flatMap((z) => (z.vereinbarung ? [z.vereinbarung] : []))))}>
+      onSenden={() => void sende(async () => {
+        const { zeilen } = await legeVereinbarungenAn(a, positionen, bis || null, verdraengt)
+        onFertig(zeilen.flatMap((z) => (z.vereinbarung ? [z.vereinbarung] : [])), zeilen.flatMap((z) => (z.vereinbarung && z.wartetAufFreigabe ? [z.vereinbarung] : [])))
+      })}>
       <fieldset className="tw-va-wahl" data-startfokus tabIndex={-1}>
         <legend className="tw-label">Bestellte Teile</legend>
         {v?.zeilen.map((z) => (
@@ -367,6 +370,7 @@ export function Vereinbarungsdialog({ a, onAbbruch, onFertig }: { a: Angebot; on
             <p className="tw-caption">{z.stufen.map((s) => `ab ${feldwert(s.abMenge)}: ${formatNumber(s.preis)}`).join(', ')}{z.preismenge === 1 ? '' : ` je ${jeText(z.preismenge, z.einheit)}`}</p>
             {z.vereinbarung ? <p className="tw-caption">Schon vereinbart: <a className="tw-link" href={hrefFor({ page: 'vereinbarung', nummer: z.vereinbarung })}>{z.vereinbarung}</a></p> : null}
             {(z.bestehend ?? []).map((b) => <Bestehend key={b.nummer} b={b} position={z.position} je={z.preismenge} />)}
+            {z.freigabehinweis ? <p className="tw-va-hinweis">{z.freigabehinweis}</p> : null}
             {[...z.fehler, ...(z.bestehend?.length ? z.hinweise.filter((t) => !z.bestehend?.some((b) => t.startsWith(b.nummer))) : z.hinweise)].map((t) => <p key={t} className="tw-va-hinweis">{t}</p>)}
           </div>
         ))}

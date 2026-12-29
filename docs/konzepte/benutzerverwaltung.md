@@ -52,6 +52,9 @@ Voraussetzungen. Der Kern bringt seine `system.*`-Berechtigungen als `Kernberech
 
 A = Administrator, K = Kalkulator, AV = Arbeitsvorbereitung, V = Vertrieb, W = Werker, L = Nur lesen.
 
+Die **Vertriebsleitung** (seit Welle 16) hat alle Rechte der Spalte V, dazu `angebot.angebot.freigeben`, `auftrag.auftrag.freigeben`, `auftrag.auftrag.stornieren` und `preise.liste.freigeben`. Kosten, Preisgrenzen, Einsatzpreise und Einstellungen sieht oder ändert sie
+nicht. Ein Architekturtest hält fest, dass ihr kein Recht des Vertriebs fehlt. Hat eine Installation schon eine eigene Rolle dieses Namens, bleibt diese unverändert und die mitgelieferte entfällt dort.
+
 | Schlüssel | Deckt ab | A | K | AV | V | W | L |
 |---|---|---|---|---|---|---|---|
 | `kalkulation.kalkulation.sehen` | Liste, Lesen, `/{id}/staffel` (ohne `details.sehen` nur im Bereich der gesicherten Mengen, 3.2), `/beispiel*`, `/detail/stamm`, `/detail/elementtypen`, `/detail/berechnen`, Detail lesen, `/arbeitsplaetze` | x | x | x | x |  | x |
@@ -142,6 +145,7 @@ Katalogs (auch künftiger Module), ausgenommen Schlüssel mit dem Merkmal `NurGe
 | `demo.kalkulator` | Kalkulator | `Demo-Kalkulator-900!` | – |
 | `demo.av` | Arbeitsvorbereitung | `Demo-AV-900-Plan!` | – |
 | `demo.vertrieb` | Vertrieb | `Demo-Vertrieb-900!` | – |
+| `demo.vertriebsleitung` | Vertriebsleitung | `Demo-Vertriebsleitung-900!` | – |
 | `demo.werker` | Werker | `Demo-Werker-900!` | `900100` / `1234` |
 | `demo.lesen` | Nur lesen | `Demo-Lesen-900-ok!` | – |
 

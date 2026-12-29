@@ -15,7 +15,7 @@ namespace TwErp.Material.Persistenz;
 /// laufen über eine Sperre nacheinander (eine Nummer, kein zweiter Artikel); der eindeutige Index in der Datenbank ist das
 /// zweite Netz, falls jemand denselben Schlüssel gerade in MM02 einträgt.
 /// </summary>
-internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat, IBerechtigungen rechte, IServiceProvider dienste) : IVorartikel
+internal sealed partial class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat, IBerechtigungen rechte, IServiceProvider dienste) : IVorartikel
 {
     private static readonly TimeSpan Geduld = TimeSpan.FromSeconds(30);
 
@@ -114,7 +114,7 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         ArgumentNullException.ThrowIfNull(teile);
         var nummer = partner is null ? (await Partnerherkunft.ZumTextAsync(db, dienste.GetService<IAutomatiken>(), kunde, ct))?.Nummer : WerkstoffEndpunkte.Leer(partner);
         var merkmale = teile.Select(t => new Artikelmerkmale(Artikelvorlagen.Finde(t.Vorlage)?.Art ?? Artikelart.Fertigteil, t.Vorlage, t.Bezeichnung, Halbzeugform.Teil, new Masse(),
-            Zeichnungsnummer: t.Zeichnungsnummer, Partner: nummer, Kunde: Vorartikelregeln.Kundenschluessel(kunde), Indizes: string.IsNullOrWhiteSpace(t.Index) ? null : [t.Index.Trim()])).ToList();
+            Zeichnungsnummer: WerkstoffEndpunkte.Leer(t.Zeichnungsnummer), Partner: nummer, Kunde: Vorartikelregeln.Kundenschluessel(kunde), Indizes: string.IsNullOrWhiteSpace(t.Index) || Zeichnungsindex.IstOhne(t.Index) ? null : [t.Index.Trim()])).ToList();
         var mitKunden = await rechte.HatAsync(Dublettensuche.KundenRecht, ct);
         var treffer = await Dublettensuche.FindeAlleAsync(db, merkmale, null, mitKunden, ct);
         // Innerhalb der Liste genügt ein gemeinsamer Schlüssel zum Vergleich; bei 200 Zeilen ist jeder gegen jeden zu viel.
@@ -140,7 +140,7 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
     public async Task<string?> IndexNachreichenAsync(string artikel, string index, CancellationToken ct = default)
     {
         var neu = index?.Trim() ?? "";
-        if (neu.Length is 0 or > Indexregeln.IndexMaxLaenge || Zeichnungsindex.IstOffen(neu))
+        if (neu.Length is 0 or > Indexregeln.IndexMaxLaenge || Zeichnungsindex.IstOffen(neu) || Zeichnungsindex.IstOhne(neu))
         {
             return neu.Length > Indexregeln.IndexMaxLaenge ? $"Der Index darf höchstens {Indexregeln.IndexMaxLaenge} Zeichen haben." : "Den nachgereichten Index eintragen (z. B. B oder 02).";
         }
@@ -246,7 +246,13 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
     /// <returns>Schreibweise des Index am Artikel.</returns>
     internal static string IndexErsetzen(MaterialDbContext db, ArtikelEintrag a, string index, string grund, string? notiz = null, DateOnly? gueltigAb = null)
     {
-        var offen = a.Indizes.Single(i => Zeichnungsindex.IstOffen(i.Index));
+        index = IndexErsetzen(a, a.Indizes.Single(i => Zeichnungsindex.IstOffen(i.Index)), index, grund, notiz, gueltigAb);
+        db.Veroeffentlichen(new ArtikelindexNachgereicht(a.Nummer, index));
+        return index;
+    }
+
+    private static string IndexErsetzen(ArtikelEintrag a, ArtikelIndexEintrag offen, string index, string grund, string? notiz, DateOnly? gueltigAb)
+    {
         if (a.Indizes.FirstOrDefault(i => string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase)) is { } vorhanden)
         {
             a.Indizes.Remove(offen);
@@ -256,7 +262,6 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
         {
             (offen.Index, offen.Aenderungsgrund, offen.Aenderungsnotiz, offen.GueltigAb) = (index, grund, notiz ?? offen.Aenderungsnotiz, gueltigAb ?? offen.GueltigAb);
         }
-        db.Veroeffentlichen(new ArtikelindexNachgereicht(a.Nummer, index));
         return index;
     }
 
@@ -343,9 +348,11 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
     private static Vorartikelergebnis Abgelehnt(IReadOnlyDictionary<string, string> fehler) => new(Vorartikelbefund.Abgelehnt, null, null, null, [], fehler);
 
     /// <summary>Alle Zeichnungen sperren (ohne Kunde: ein Name und eine Partnernummer können denselben meinen) oder keine: Fehlt eine, gibt das Ende der Transaktion die übrigen wieder frei.</summary>
-    private async Task<bool> SperreAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct)
+    private Task<bool> SperreAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct) => SperreAsync(auftraege.Select(a => Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer)), ct);
+
+    private async Task<bool> SperreAsync(IEnumerable<string?> zeichnungen, CancellationToken ct)
     {
-        var schluessel = auftraege.Select(a => string.Join('|', db.Schema, "vorartikel", db.MandantFuerFilter, Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer)))
+        var schluessel = zeichnungen.Select(z => string.Join('|', db.Schema, "vorartikel", db.MandantFuerFilter, z))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return await db.Database.SqlQuery<bool>($"SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(k, 0))) AS \"Value\" FROM unnest({schluessel}) AS k").SingleAsync(ct);
     }
@@ -410,7 +417,7 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
     }
 
     /// <summary>„Offen“ in jeder Schreibweise ist das Kennzeichen.</summary>
-    private static string Index(Vorartikelauftrag a) => Zeichnungsindex.IstOffen(a.Index) ? Zeichnungsindex.Offen : a.Index.Trim();
+    private static string Index(Vorartikelauftrag a) => Zeichnungsindex.IstOffen(a.Index) ? Zeichnungsindex.Offen : Zeichnungsindex.IstOhne(a.Index) ? Zeichnungsindex.Ohne : a.Index.Trim();
 
     private async Task<Vorartikelergebnis> FindenAsync(ArtikelEintrag a, Vorartikelauftrag auftrag, List<string> hinweise, CancellationToken ct)
     {

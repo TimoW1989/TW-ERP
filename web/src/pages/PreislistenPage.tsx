@@ -9,7 +9,7 @@ import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { preislistenUrl, STAND, type Listenstand, type PreislisteZeile } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
 
-const STAENDE = (Object.keys(STAND) as Listenstand[]).map((s) => ({ wert: s, text: STAND[s].text }))
+const STAENDE = (['Entwurf', 'Kuenftig', 'Gueltig', 'Abgelaufen', 'Abgeloest', 'Zurueckgezogen'] as Listenstand[]).map((s) => ({ wert: s, text: STAND[s].text }))
 const GELTUNG = [{ wert: 'true', text: 'Standardlisten' }, { wert: 'false', text: 'Kundenpreisblätter' }]
 
 /** Preislisten finden (VK12, VK13): eine Zeile je Version; Abgelöstes und Zurückgezogenes nur auf Wunsch. */

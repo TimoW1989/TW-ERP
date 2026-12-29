@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { authDatei } from '../anmeldung-zustand'
-import { AUFTRAGSANSICHTEN } from '../auftrag-ansichten'
+import { AUFTRAGSANSICHTEN, oeffneVersandtermine } from '../auftrag-ansichten'
 import { expect, mitDatenbank, OHNE_DB, test } from '../fixtures'
 
 // Visuelle Regression Aufträge in Hell und Dunkel, die Seiten mit Tabelle auch bei 1280 px; vorher Demomandant zurücksetzen.
@@ -26,7 +26,7 @@ for (const theme of ['light', 'dark'] as const) {
     })
   }
 }
-for (const a of AUFTRAGSANSICHTEN.filter((x) => ['liste', 'neu', 'termine', 'fehler', 'abgleich', 'zuordnen', 'aendern', 'teilgeliefert'].includes(x.name))) {
+for (const a of AUFTRAGSANSICHTEN.filter((x) => ['liste', 'neu', 'termine', 'fehler', 'abgleich', 'zuordnen', 'aendern', 'teilgeliefert', 'versandtermine', 'wiederholen', 'kunde'].includes(x.name))) {
   test(`Aufträge ${a.name} 1280`, async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)
     await page.setViewportSize({ width: 1280, height: 800 })
@@ -41,6 +41,13 @@ test.describe('als Arbeitsvorbereitung', () => {
     await AUFTRAGSANSICHTEN.find((a) => a.name === 'termine')?.open(page, 'light')
     await expect(page.getByText('Preis EUR')).toHaveCount(0)
     await bild(page, 'auftrag-termine-av-light')
+  })
+  test('Aufträge Versandtermine ohne Preise', async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await oeffneVersandtermine(page, 'dark', false)
+    await expect(page.getByText('€')).toHaveCount(0)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await bild(page, 'auftrag-versandtermine-av-dark')
   })
   test('Aufträge Antrag ohne Preise', async ({ page, request }) => {
     test.skip(!(await mitDatenbank(request)), OHNE_DB)

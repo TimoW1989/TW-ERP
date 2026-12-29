@@ -61,18 +61,18 @@ internal sealed class Klaerungsaufgabe(Auftragsdienst dienst, Klaerungsdienst kl
     }
 }
 
-/// <summary>Automatik „An unbestätigte Aufträge erinnern“: Der Betreuer erfährt, dass die Arbeitsvorbereitung fertig ist, etwas fragt oder ein Auftrag liegen bleibt.</summary>
+/// <summary>Automatik „An unbestätigte Aufträge erinnern“: Der Betreuer erfährt, dass die Arbeitsvorbereitung fertig ist, etwas fragt, ein Auftrag liegen bleibt oder der Kunde eine geänderte Bestätigung noch nicht hat.</summary>
 internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdienst klaerung, IServiceProvider dienste) : IAufgabenquelle
 {
     public static AutomatikDefinition Definition { get; } = new("auftrag.bestaetigung.erinnern", "An unbestätigte Aufträge erinnern",
-        "Legt dem Betreuer eine Aufgabe an, wenn die Arbeitsvorbereitung mit einem Auftrag fertig ist, etwas fragt, eine Freigabe zurückkommt oder ein Auftrag nach einem Arbeitstag noch nicht bestätigt ist. Bestätigt wird immer von einem Menschen.",
+        "Legt dem Betreuer eine Aufgabe an, wenn die Arbeitsvorbereitung mit einem Auftrag fertig ist, etwas fragt, eine Freigabe zurückkommt, ein Auftrag nach einem Arbeitstag noch nicht bestätigt ist oder die Auftragsbestätigung nach einer Änderung oder einem Storno noch nicht versendet ist. Bestätigt und versendet wird immer von einem Menschen.",
         Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; die Aufträge stehen weiter in VA05.");
 
     public static Vorgangstyp Vorgangstyp { get; } = new("auftrag.bestaetigung.offen", "Auftrag bestätigen", AuftragEintrag.Objektart, AuftragBerechtigungen.Bestaetigen, Systemrollen.Vertrieb)
     {
         FristStunden = 8,
         EskalationStunden = 0,
-        ErledigtSichSobald = "der Auftrag bestätigt ist oder woanders liegt",
+        ErledigtSichSobald = "der Auftrag bestätigt, die Auftragsbestätigung versendet ist oder der Auftrag woanders liegt",
     };
 
     public string Automatik => Definition.Kennung;
@@ -102,6 +102,10 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
         // Was der Vertrieb gerade erst eingetragen hat, muss ihm niemand melden; erst eine Antwort bringt den Antrag zurück.
         soll.AddRange((await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag is { WartetAuf: Wartestelle.Vertrieb } x && (x.StandVon ?? x.FreigabeVon) is not null)
             .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}", Auftragsaufgaben.Kurz($"{a.Kunde}. Die Rückmeldung zur Änderung ist da. Sie lässt sich prüfen und bestätigen."), Person: a.BetreuerId, Titel: "Änderung bestätigen", Bedarf: Auftragsaufgaben.Bedarf(a))));
+        // Je Version ein Anlass: Eine neue Fassung ist auch dann zu versenden, wenn jemand die Aufgabe zur alten von Hand erledigt hat.
+        soll.AddRange((await dienst.UnversendetGeaenderteAsync(schluessel, ct)).Select(a => (Auftrag: a, Version: a.Bestaetigungen.Max(b => b.Nummer)))
+            .Select(x => new Aufgabensoll(x.Auftrag.Nummer, $"versenden:{x.Version}", Auftragsaufgaben.Kurz($"{x.Auftrag.Kunde}. Version {x.Version} der Auftragsbestätigung ist ausgegeben, aber noch nicht versendet. Bitte dem Kunden schicken und am Auftrag „Versendet“ melden."),
+                Person: x.Auftrag.BetreuerId, Titel: "Auftragsbestätigung versenden", Bedarf: Auftragsaufgaben.Bedarf(x.Auftrag))));
         return soll;
     }
 
@@ -148,12 +152,21 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, Klaerungsdiens
         {
             return [];
         }
-        IReadOnlyList<Personeninfo> freigeber = [];
+        IReadOnlyList<Personeninfo> freigeber = [], stornierer = [];
         if (dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis)
         {
-            var rollen = (await verzeichnis.RollenAsync(ct)).Where(r => r.Schluessel.Contains(AuftragBerechtigungen.Freigeben)).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
-            freigeber = [.. (await verzeichnis.PersonenAsync(ct)).Where(p => p.Rollen.Any(rollen.Contains))];
+            var rollen = await verzeichnis.RollenAsync(ct);
+            var personen = await verzeichnis.PersonenAsync(ct);
+            List<Personeninfo> Mit(string recht)
+            {
+                var namen = rollen.Where(r => r.Schluessel.Contains(recht)).Select(r => r.Name).ToHashSet(StringComparer.Ordinal);
+                return [.. personen.Where(p => p.Rollen.Any(namen.Contains))];
+            }
+            (freigeber, stornierer) = (Mit(AuftragBerechtigungen.Freigeben), Mit(AuftragBerechtigungen.Stornieren));
         }
+        // Bei der Rolle nur, wenn alle, die dürfen, Administratoren sind; sonst sähe sie die Vertriebsleitung nicht.
+        static IEnumerable<Aufgabensoll> Verteilt(Aufgabensoll s, IReadOnlyList<Personeninfo> alle, List<Personeninfo> frei) =>
+            frei.Count == alle.Count && frei.TrueForAll(p => p.Rollen.Contains(Systemrollen.Administrator)) ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id });
         List<Aufgabensoll> soll = [];
         foreach (var a in antraege)
         {
@@ -161,15 +174,16 @@ internal sealed class Preisfreigabeaufgabe(Auftragsdienst dienst, Klaerungsdiens
             var preise = x is { Freigabepflichtig: true, FreigabeVon: null };
             var s = new Aufgabensoll(a.Nummer, $"aenderung:{x.Nummer}:{x.Warenstand[..12]}:{(preise ? "preis" : "storno")}", Auftragsaufgaben.Kurz($"{a.Kunde}. {(preise ? "Die Änderung eines bestätigten Auftrags braucht eine zweite Person." : "Ein Storno wartet auf die Bestätigung.")} Einzelheiten stehen am Auftrag."),
                 Titel: preise ? "Änderung freigeben" : "Storno bestätigen", Bedarf: Auftragsaufgaben.Bedarf(a));
-            var frei = freigeber.Where(p => !preise || (!x.Bearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase) && !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase))).ToList();
-            soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
+            var alle = preise ? freigeber : stornierer;
+            var frei = alle.Where(p => !preise || (!x.Bearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase) && !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase))).ToList();
+            soll.AddRange(Verteilt(s, alle, frei));
         }
         foreach (var a in offene)
         {
             // Ein geänderter Preis ist ein neuer Fall, auch wenn jemand die Aufgabe zum alten von Hand erledigt hat.
             var s = new Aufgabensoll(a.Nummer, $"freigabe:{a.Freigabepruefsumme[..12]}", Auftragsaufgaben.Kurz($"Der Auftrag für {a.Kunde} braucht eine zweite Person. Die Gründe stehen am Auftrag."), Bedarf: Auftragsaufgaben.Bedarf(a));
             var frei = freigeber.Where(p => !a.Preisbearbeiter.Contains(p.Anmeldename, StringComparer.OrdinalIgnoreCase)).ToList();
-            soll.AddRange(frei.Count == freigeber.Count ? [s] : frei.Select(p => s with { Anlass = $"{s.Anlass}:{p.Id:N}", Person = p.Id }));
+            soll.AddRange(Verteilt(s, freigeber, frei));
         }
         return soll;
     }
@@ -219,10 +233,11 @@ internal sealed class IndexNachgereichtBehandler(AuftragDbContext db) : Ereignis
     {
         foreach (var a in await Db.Auftraege.Include(a => a.Positionen).Where(a => a.Status == Auftragsstatus.Erfasst && a.Positionen.Any(p => p.Artikel == ereignis.Artikel)).ToListAsync(ct))
         {
-            var offen = a.Positionen.Where(p => p.Artikel == ereignis.Artikel && Zeichnungsindex.IstOffen(p.ArtikelIndex)).ToList();
+            var offen = a.Positionen.Where(p => p.Artikel == ereignis.Artikel && (Zeichnungsindex.IstOhne(p.ArtikelIndex) || Zeichnungsindex.IstOffen(p.ArtikelIndex))).ToList();
             foreach (var p in offen)
             {
                 p.ArtikelIndex = ereignis.Index;
+                p.Zeichnungsnummer = ereignis.Zeichnungsnummer ?? p.Zeichnungsnummer;
             }
             if (offen.Count > 0)
             {

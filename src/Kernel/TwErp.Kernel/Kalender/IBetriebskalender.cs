@@ -22,4 +22,18 @@ public interface IBetriebskalender
 
     /// <summary>Anzahl Arbeitstage von <paramref name="von"/> bis <paramref name="bis"/> (beide eingeschlossen; 0, wenn bis vor von).</summary>
     Task<int> ArbeitstageAsync(DateOnly von, DateOnly bis, CancellationToken ct = default);
+
+    /// <summary>
+    /// Arbeitstage nach jedem der Tage bis <paramref name="bis"/> (der Tag selbst zählt nicht, <paramref name="bis"/> zählt), z. B. der Verzug vieler Termine einer Liste mit einem Zugriff.
+    /// </summary>
+    async Task<IReadOnlyDictionary<DateOnly, int>> ArbeitstageNachAsync(IReadOnlyCollection<DateOnly> tage, DateOnly bis, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(tage);
+        Dictionary<DateOnly, int> l = [];
+        foreach (var tag in tage.Distinct())
+        {
+            l[tag] = await ArbeitstageAsync(tag.AddDays(1), bis, ct);
+        }
+        return l;
+    }
 }

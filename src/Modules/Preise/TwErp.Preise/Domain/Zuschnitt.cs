@@ -236,7 +236,7 @@ public static class Zuschnittregeln
         if (a.AbtragMm > 0)
         {
             hinweise.Add(new(Preishinweisart.Zwischenstaerke,
-                $"{Preistext.Menge(a.StaerkeMm, "MM")} entstehen aus {Preistext.Menge(a.AusgangsdickeMm, "MM")}: {Preistext.Menge(a.AbtragMm, "MM")} Abtrag beidseitig an {Preistext.Zahl(a.Zuschnitte)} {(a.Zuschnitte == 1 ? "Zuschnitt" : "Zuschnitten")}. Bezahlt werden {Preistext.Menge(a.AusgangsdickeMm, "MM")}.",
+                $"{Preistext.Menge(a.StaerkeMm, "MM")} entstehen aus {Preistext.Menge(a.AusgangsdickeMm, "MM")}: {Preistext.Menge(a.AbtragMm, "MM")} Abtrag, zusammen auf beiden Seiten, an {Preistext.Zahl(a.Zuschnitte)} {(a.Zuschnitte == 1 ? "Zuschnitt" : "Zuschnitten")}. Bezahlt werden {Preistext.Menge(a.AusgangsdickeMm, "MM")}.",
                 false));
         }
         if (a.AbtragMm > HinweisAbtragMm)

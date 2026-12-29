@@ -10,7 +10,7 @@ const L = '/api/preise/listen'
 export const preislistePdf = (id: string) => `${L}/${id}/pdf`
 const get = <T,>(url: string, signal?: AbortSignal) => anfrage<T>('GET', url, undefined, signal)
 
-export type Listenstand = 'Entwurf' | 'Kuenftig' | 'Gueltig' | 'Abgelaufen' | 'Abgeloest' | 'Zurueckgezogen'
+export type Listenstand = 'Entwurf' | 'Kuenftig' | 'Gueltig' | 'Abgelaufen' | 'Abgeloest' | 'Zurueckgezogen' | 'WartetAufFreigabe' | 'Zurueckgegeben'
 export const STAND: Readonly<Record<Listenstand, { text: string; tone: 'neutral' | 'information' | 'positive' | 'warning' | 'negative' }>> = {
   Entwurf: { text: 'Entwurf', tone: 'information' },
   Kuenftig: { text: 'gilt ab später', tone: 'information' },
@@ -18,6 +18,9 @@ export const STAND: Readonly<Record<Listenstand, { text: string; tone: 'neutral'
   Abgelaufen: { text: 'abgelaufen', tone: 'warning' },
   Abgeloest: { text: 'abgelöst', tone: 'neutral' },
   Zurueckgezogen: { text: 'zurückgezogen', tone: 'negative' },
+  // Nur bei Vereinbarungen
+  WartetAufFreigabe: { text: 'wartet auf Freigabe', tone: 'warning' },
+  Zurueckgegeben: { text: 'zurückgegeben', tone: 'negative' },
 }
 
 export type Preisbasis = 'KG' | 'M2' | 'M' | 'STK'
@@ -39,6 +42,8 @@ export interface Preiseinstellung {
   rundung: Rundungsstufe
   mindermenge: Mindermengenart
   mindermengenpauschale: number | null
+  /** So weit darf ein Preis ohne zweite Person unter dem Standardpreis liegen. */
+  freigabeProzent: number
   version: number
 }
 
@@ -120,8 +125,9 @@ export interface Preisliste extends Omit<PreislisteZeile, 'zeilen'> {
   versionen: Listenversion[]
   /** Andere freigegebene Listen gleicher Geltung im selben Zeitraum. */
   ueberschneidungen: string[]
-  /** Die Einstellung verlangt eine zweite Person, und der Benutzer hat diese Version selbst bearbeitet. */
+  /** Der Benutzer hat diese Version selbst bearbeitet und darf sie nicht freigeben; `freigabegrund` sagt, warum. */
   freigabeDurchAndere: boolean
+  freigabegrund?: string | null
   version: number
 }
 

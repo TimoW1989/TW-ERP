@@ -6,20 +6,28 @@ import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Staffeltabelle } from '../components/preise/Staffeltabelle'
+import { Freigabekarte } from '../components/preise/Freigabekarte'
+import { fertigtext, Vereinbarungsdialog } from '../components/preise/Vereinbarungsdialog'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { mitFehlerfokus } from '../lib/fokus'
 import { STAND, type Feldfehler } from '../lib/preise'
-import { beendeVereinbarung, belegziel, getVereinbarung, getVereinbarungAenderungen, type Vereinbarung } from '../lib/preispflege'
-import { berechtigungFuer, hrefFor } from '../lib/router'
+import { zeitpunkt } from '../lib/protokoll'
+import { beendeVereinbarung, belegziel, getVereinbarung, getFreigabeansicht, getVereinbarungAenderungen, gibVereinbarungFrei, gibVereinbarungZurueck, type Freigabeansicht, type Vereinbarung } from '../lib/preispflege'
+import { frageText } from '../lib/rueckfrage'
+import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
+import { meldeNachWechsel } from '../lib/seitenmeldung'
 
-/** Eine Vereinbarung (VK19): Preis, Zeitraum, Herkunft. Der Inhalt ist fest; ändern lässt sich nur das Ende. */
-export function VereinbarungPage({ nummer }: { nummer: string }) {
+/** Eine Vereinbarung (VK19): Preis, Zeitraum, Herkunft und Freigabe. Gilt sie, ist der Inhalt fest; solange sie wartet, lässt sie sich ändern. */
+export function VereinbarungPage({ nummer, onOpen }: { nummer: string; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const [v, setV] = useState<Vereinbarung | null>(null)
   const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text: string } | null>(null)
   const [beenden, setBeenden] = useState(false)
+  const [dialog, setDialog] = useState<'aendern' | 'neu' | null>(null)
+  const [ansicht, setAnsicht] = useState<Freigabeansicht | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
   useEffect(() => {
     const ctrl = new AbortController()
     getVereinbarung(nummer, ctrl.signal).then(
@@ -28,6 +36,28 @@ export function VereinbarungPage({ nummer }: { nummer: string }) {
     return () => ctrl.abort()
   }, [nummer])
   const id = v?.id ?? ''
+  const version = v?.version ?? 0
+  useEffect(() => {
+    if (!id) return
+    const ctrl = new AbortController()
+    getFreigabeansicht(id, ctrl.signal).then(setAnsicht, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Vergleich mit dem Standardpreis nicht geladen.', text: fehlertext(e) }) })
+    return () => ctrl.abort()
+  }, [id, version])
+  const nichtGilt = v?.stand === 'WartetAufFreigabe' || v?.stand === 'Zurueckgegeben'
+  const entscheide = async (frei: boolean) => {
+    if (!v || laeuft) return
+    const grund = frei ? '' : await frageText({ titel: `${v.nummer} zurückgeben`, text: 'Der Vertrieb bekommt eine Aufgabe und sieht den Grund hier. Bis zu einer Freigabe gilt der bisherige Preis.', aktion: 'Zurückgeben', feld: 'Was muss sich ändern?', maxLength: 200 })
+    if (grund === null) return
+    setLaeuft(true)
+    try {
+      const x = frei ? await gibVereinbarungFrei(v) : await gibVereinbarungZurueck(v, grund)
+      setAnsicht(x)
+      setV(x.vereinbarung)
+      setMeldung(frei ? { tone: 'positive', title: `${v.nummer} freigegeben.`, text: x.vereinbarung.gueltigAb > isoDate(new Date()) ? `Sie gilt ab ${formatDate(x.vereinbarung.gueltigAb)}.` : 'Sie gilt ab sofort.' } : { tone: 'information', title: `${v.nummer} zurückgegeben.`, text: 'Sie liegt wieder beim Vertrieb.' })
+    } catch (e) {
+      setMeldung({ tone: 'negative', title: frei ? 'Nicht freigegeben.' : 'Nicht zurückgegeben.', text: e instanceof ApiError && e.status === 409 ? `${fehlertext(e)} Bitte die Seite neu öffnen und noch einmal ansehen.` : fehlertext(e) })
+    } finally { setLaeuft(false) }
+  }
   const ladeAenderungen = useCallback((signal: AbortSignal) => getVereinbarungAenderungen(id, signal), [id])
   const ziel = v ? belegziel(v) : null
   const recht = ziel ? berechtigungFuer(ziel) : null
@@ -42,6 +72,10 @@ export function VereinbarungPage({ nummer }: { nummer: string }) {
           </div>
           <p className="tw-objhead-sub">Gilt nur für diesen Kunden und Artikel und geht Preisblatt und Standardpreis vor <span className="tw-mono">VK19</span></p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
+            {v && ansicht?.entscheiden ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void entscheide(true)}>Freigeben</button> : null}
+            {v && ansicht?.entscheiden ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void entscheide(false)}>Zurückgeben …</button> : null}
+            {v && nichtGilt && darf('preise.vereinbarung.aendern') ? <button type="button" className={`tw-btn${v.stand === 'Zurueckgegeben' ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => setDialog('aendern')}>Ändern …</button> : null}
+            {v && offen && darf('preise.vereinbarung.aendern') ? <button type="button" className="tw-btn" onClick={() => setDialog('neu')}>Neuen Preis vereinbaren …</button> : null}
             {v && v.stand !== 'Zurueckgezogen' && darf('preise.vereinbarung.aendern') ? <button type="button" className="tw-btn tw-btn-negative" onClick={() => setBeenden(true)}>{offen ? 'Beenden' : 'Zurückziehen'}</button> : null}
             <a className="tw-btn tw-btn-transparent" href={hrefFor({ page: 'vereinbarungen' })}>Zur Liste</a>
           </div>
@@ -52,6 +86,7 @@ export function VereinbarungPage({ nummer }: { nummer: string }) {
           {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
           {v?.abgeloestDurch ? <MessageStrip tone="information" title="Abgelöst.">Der Kunde zahlt nach <a className="tw-link" href={hrefFor({ page: 'vereinbarung', nummer: v.abgeloestDurch })}>{v.abgeloestDurch}</a>. Endet sie vorher, gilt wieder diese.</MessageStrip> : null}
           {v?.endegrund ? <MessageStrip tone="warning" title={v.stand === 'Zurueckgezogen' ? 'Zurückgezogen.' : 'Vorzeitig beendet.'}>{v.endegrund}</MessageStrip> : null}
+          {v && ansicht ? <Freigabekarte ansicht={ansicht} v={v} /> : null}
           {v ? (
             <Card title="Vereinbarung" id="card-vb">
               <dl className="tw-vk-daten">
@@ -67,13 +102,21 @@ export function VereinbarungPage({ nummer }: { nummer: string }) {
                 <dd>{ziel && (!recht || darf(recht)) ? <a className="tw-link" href={hrefFor(ziel)}>{v.beleg}</a> : v.beleg}</dd>
                 {v.bemerkung ? <><dt>Bemerkung</dt><dd>{v.bemerkung}</dd></> : null}
                 <dt>Angelegt von</dt>
-                <dd>{v.erstelltVon}</dd>
+                <dd>{v.erstelltVon}{v.erstelltAm ? <span data-geaendert>, {zeitpunkt(v.erstelltAm)}</span> : null}{v.geaendertVon ? `; geändert von ${v.geaendertVon}` : ''}</dd>
               </dl>
             </Card>
           ) : null}
           {v ? <Aenderungen laden={ladeAenderungen} stand={`${v.id}-${v.version}`} /> : null}
         </div>
       </div>
+      {dialog && v ? (
+        <Vereinbarungsdialog kunde={v.kunde} vorlage={v} aendern={dialog === 'aendern'} onAbbruch={() => setDialog(null)} onFertig={(x) => {
+          setDialog(null)
+          if (x.nummer !== v.nummer) { meldeNachWechsel(`Vereinbarung ${x.nummer} angelegt.`, fertigtext(x)); onOpen({ page: 'vereinbarung', nummer: x.nummer }); return }
+          setMeldung({ tone: x.wartet ? 'information' : 'positive', title: `${x.nummer} geändert.`, text: fertigtext(x) })
+          getVereinbarung(nummer).then((neu) => { if (neu) setV(neu) }, (e: unknown) => setMeldung({ tone: 'negative', title: 'Vereinbarung nicht geladen.', text: fehlertext(e) }))
+        }} />
+      ) : null}
       {beenden && v ? <Beendendialog v={v} offen={offen} onAbbruch={() => setBeenden(false)} onFertig={(x) => { setBeenden(false); setV(x); setMeldung({ tone: 'positive', title: x.stand === 'Zurueckgezogen' ? `${x.nummer} zurückgezogen.` : `${x.nummer} endet am ${formatDate(x.gueltigBis ?? '')}.`, text: 'Danach gilt wieder das Preisblatt oder der Standardpreis.' }) }} /> : null}
     </div>
   )

@@ -1,3 +1,5 @@
+using TwErp.Kernel.Objekte;
+
 namespace TwErp.Material.Contracts;
 
 /// <summary>
@@ -9,7 +11,15 @@ public sealed record Zeichnungsindex(string Wert)
 {
     public const string Offen = "offen";
 
+    /// <summary>
+    /// Es gibt keine Zeichnung (Teil vom Telefon): Als Zeichnungsnummer steht eine Ersatzkennung da, dies ist der Index dazu. Anders als bei <see cref="Offen"/> fehlt
+    /// nichts, kalkulieren und freigeben gehen. Kommt eine Zeichnung, ersetzt <see cref="IVorartikel.ZeichnungNachreichenAsync"/> beides.
+    /// </summary>
+    public const string Ohne = "ohne";
+
     public static bool IstOffen(string? index) => string.Equals(index?.Trim(), Offen, StringComparison.OrdinalIgnoreCase);
+
+    public static bool IstOhne(string? index) => string.Equals(index?.Trim(), Ohne, StringComparison.OrdinalIgnoreCase);
 }
 
 /// <summary>Angaben zu einem Zeichnungsteil aus einer Anfrage.</summary>
@@ -127,12 +137,42 @@ public interface IVorartikel
     Task<string?> IndexNachreichenAsync(string artikel, string index, CancellationToken ct = default);
 
     /// <summary>
+    /// Zu einem Teil ohne Zeichnung (<see cref="Zeichnungsindex.Ohne"/>) kam die Zeichnung: Ihre Nummer ersetzt die Ersatzkennung, ihr Index das „ohne“ (leer = „Index offen“),
+    /// Dokumente ziehen mit um, Ereignis <see cref="ArtikelindexNachgereicht"/>. Nur am offenen Vorartikel; gibt es die Zeichnung beim Kunden schon, bleibt alles, wie es ist.
+    /// Rechte prüft der Aufrufer. Zweimal aufgerufen wirkt es einmal.
+    /// </summary>
+    /// <returns>Meldung je Feld (<c>zeichnungsnummer</c>, <c>index</c>); leer = eingetragen.</returns>
+    Task<IReadOnlyDictionary<string, string>> ZeichnungNachreichenAsync(string artikel, string zeichnungsnummer, string? index, CancellationToken ct = default);
+
+    /// <summary>
+    /// Zeichnungsnummer des Vorartikels berichtigen (Tippfehler), mit den Regeln und Rechten von „Berichtigen“ in <c>MM05</c>: nur am offenen, noch nicht
+    /// kalkulierten Vorartikel; der Erfasser den eigenen, sonst wer Artikel ändern darf. Gibt es die Nummer beim Kunden schon, bleibt alles, wie es ist.
+    /// </summary>
+    /// <returns>Meldung, warum es nicht geht, oder null.</returns>
+    Task<string?> ZeichnungsnummerBerichtigenAsync(string artikel, string zeichnungsnummer, CancellationToken ct = default);
+
+    /// <summary>Vorschau zu <see cref="VerwerfenAsync"/>: je Auftrag der Grund, warum es bleibt, oder null.</summary>
+    Task<IReadOnlyList<string?>> VerwerfenPruefenAsync(IReadOnlyList<Vorartikelverwurf> auftraege, CancellationToken ct = default);
+
+    /// <summary>
+    /// Nimmt weg, was eine Anfrageposition angelegt hat und woran nichts hängt: den ganzen Vorartikel oder nur seine Indexzeile. Geprüft wird hier noch einmal; Dokumente
+    /// ziehen vorher zu <paramref name="dokumenteNach"/> um. Die Nummer bleibt verbraucht. Rechte prüft der Aufrufer. Zweimal aufgerufen wirkt es einmal.
+    /// </summary>
+    /// <returns>Je Auftrag der Grund, warum es bleibt, oder null.</returns>
+    Task<IReadOnlyList<string?>> VerwerfenAsync(IReadOnlyList<Vorartikelverwurf> auftraege, Objektbezug dokumenteNach, CancellationToken ct = default);
+
+    /// <summary>
     /// Aus der Anfrage wird ein Auftrag: Der Vorartikel bekommt, was Angebot und Kalkulation schon wissen, damit es bei der Freigabe niemand noch einmal tippt. Ergänzt nur leere Angaben,
     /// überschreibt nie etwas und gibt nichts frei. An einem freigegebenen oder gesperrten Artikel ändert sich nur, dass ein fehlender Index „in Arbeit“ dazukommt.
     /// </summary>
     /// <returns>true, wenn etwas dazugekommen ist.</returns>
     Task<bool> FreigabeVorbereitenAsync(Freigabevorschlag vorschlag, CancellationToken ct = default);
 }
+
+/// <summary>Was mit einer Anfrageposition wieder entfallen soll.</summary>
+/// <param name="NurIndex">Der Artikel ist älter als die Position; sie hat nur diesen Index dazugebracht.</param>
+/// <param name="EigeneBelege">Belege des Aufrufers, die mit entfallen und deshalb nicht zählen, z. B. „Anfrage 1000012/3“.</param>
+public sealed record Vorartikelverwurf(string Artikel, string Index, bool NurIndex, IReadOnlyCollection<string> EigeneBelege);
 
 /// <summary>Was zu einem bestellten Artikel schon bekannt ist; null = nichts dazu.</summary>
 /// <param name="NeuerIndex">Bestellter Index, der am Artikel noch fehlt und angelegt werden soll.</param>

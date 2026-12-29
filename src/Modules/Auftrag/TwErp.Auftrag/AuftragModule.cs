@@ -37,8 +37,8 @@ public sealed class AuftragModule : IModule
         Nutzt = ["angebot", "dms", "druck", "material", "partner", "preise", "vorgang"],
         Veroeffentlicht = [typeof(AuftragAngelegt), typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert), typeof(AuftragAbgeschlossen)],
         Abonniert = [typeof(ArtikelFreigegeben), typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(KundeGesperrt), typeof(KundeEntsperrt), typeof(VorgabeGeaendert)],
-        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp],
-        Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition],
+        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp, Lieferaufgabe.Vorgangstyp, Terminaufgabe.Vorgangstyp],
+        Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition, Lieferaufgabe.Definition, Terminaufgabe.Definition],
         Nummernkreise = [new(Auftragsregeln.Nummernkreis, "Aufträge", Auftragsregeln.Nummernformat, Auftragsregeln.NummerVon, Auftragsregeln.NummerBis)],
         Transaktionscodes =
         [
@@ -46,6 +46,7 @@ public sealed class AuftragModule : IModule
             new("VA02", "Auftrag ändern", AuftragBerechtigungen.Sehen),
             new("VA03", "Auftrag anzeigen", AuftragBerechtigungen.Sehen),
             new("VA05", "Offene Aufträge", AuftragBerechtigungen.Sehen),
+            new("VA06", "Versandtermine und Rückstand", AuftragBerechtigungen.Sehen),
             new("OVA1", "Aufträge einstellen", AuftragBerechtigungen.Sehen),
         ],
     };
@@ -64,6 +65,12 @@ public sealed class AuftragModule : IModule
         services.AddScoped<IAufgabenquelle, Klaerungsaufgabe>();
         services.AddScoped<IAufgabenquelle, Bestaetigungsaufgabe>();
         services.AddScoped<IAufgabenquelle, Preisfreigabeaufgabe>();
+        services.AddScoped<IAufgabenquelle, Lieferaufgabe>();
+        services.AddScoped<IAufgabenquelle, Terminaufgabe>();
+        services.AddScoped<Terminuebersicht>();
+        services.AddScoped<Terminwaechter>();
+        services.AddScoped<Kundenblatt>();
+        services.AddScoped<Wiederholung>();
         services.AddScoped<IFreigabeuebernahme, Freigabeuebernahme>();
         services.AddScoped<IEreignisbehandler<ArtikelFreigegeben>, ArtikelFreigegebenBehandler>();
         services.AddScoped<IEreignisbehandler<ArtikelindexFreigegeben>, IndexFreigegebenBehandler>();
@@ -90,6 +97,7 @@ public sealed class AuftragModule : IModule
         gespeichert.MapAbgleich();
         gespeichert.MapAenderung();
         gespeichert.MapLieferung();
+        gespeichert.MapUebersicht();
         gespeichert.MapEinstellung();
     }
 }
@@ -109,7 +117,7 @@ public static class AuftragBerechtigungen
     public const string KlaerungBearbeiten = "auftrag.klaerung.bearbeiten";
     public const string Bestaetigen = "auftrag.auftrag.bestaetigen";
 
-    /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk nur der Administrator, wie beim Angebot.</summary>
+    /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk Administrator und Vertriebsleitung, wie beim Angebot.</summary>
     public const string Freigeben = "auftrag.auftrag.freigeben";
     /// <summary>Position oder Auftrag stornieren; der Vertrieb stellt nur den Antrag.</summary>
     public const string Stornieren = "auftrag.auftrag.stornieren";
@@ -141,6 +149,7 @@ public static class AuftragBerechtigungen
         [Systemrollen.Kalkulator] = [Sehen, PreisSehen, KlaerungBearbeiten],
         [Systemrollen.Arbeitsvorbereitung] = [Sehen, TerminZusagen, KlaerungBearbeiten, LieferungMelden],
         [Systemrollen.Vertrieb] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen],
+        [Systemrollen.Vertriebsleitung] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen, Freigeben, Stornieren],
         [Systemrollen.NurLesen] = [Sehen],
     };
 }
@@ -152,6 +161,6 @@ public static class Preisfelder
     [
         "preis", "preiseinheit", "wert", "fundpreis", "abweichungProzent", "preisquelle", "vonHand", "preisgrund", "herkunft", "keinPreis", "preishinweise", "zuschlaege", "warenwert", "netto", "steuer", "endbetrag",
         "zahlungsbedingung", "zahlungsvorgabe", "freigabegruende", "beleg",
-        "betragsdifferenz", "prozentDifferenz", "abweichungsgrund", "rueckgabegrund", "freigabeProzent", "freigabeFreiEuro",
+        "betragsdifferenz", "prozentDifferenz", "abweichungsgrund", "rueckgabegrund", "freigabeProzent", "freigabeFreiEuro", "umsatz",
     ];
 }

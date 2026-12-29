@@ -213,7 +213,11 @@ internal static class AbschlussEndpunkte
         [.. a.Geordnet.Where(p => p is { Antwort: Positionsantwort.Bestellt, Artikel: not null, Art: Angebotspositionsart.Kalkulation or Angebotspositionsart.Artikel }).Select(p => (P: p, Zeilen: a.Zeilen(p)))
             .Where(x => x.Zeilen.Count > 0 && x.Zeilen.All(z => z.Preis is not null && z.Preiseinheit == x.Zeilen[0].Preiseinheit && Preiseinheiten.Contains(z.Einheit)))
             .Select(x => (x.P, new Vereinbarungswunsch(kunde, x.P.Artikel!, x.P.ArtikelIndex, x.Zeilen[0].Einheit, x.Zeilen[0].Preiseinheit, [.. x.Zeilen.Select(z => new Vereinbarungsstufe(z.Menge, z.Preis!.Value))], a.Bestellungen.First(b => b.Nummer == (x.P.Bestellung ?? 1)).Bestelldatum, bis,
-                new("Angebot", a.Nummer, a.Versionsnummer, x.P.Nummer.ToString(System.Globalization.CultureInfo.InvariantCulture), new Objektbezug(AngebotModule.Kennung, AngebotEintrag.Art, a.Kennung))) { Waehrung = a.Waehrung }))];
+                new("Angebot", a.Nummer, a.Versionsnummer, x.P.Nummer.ToString(System.Globalization.CultureInfo.InvariantCulture), new Objektbezug(AngebotModule.Kennung, AngebotEintrag.Art, a.Kennung))) { Waehrung = a.Waehrung, ImBelegFreigegebenVon = ZweitePerson(a) }))];
+
+    /// <summary>Wer die Preise dieser Version als zweite Person freigegeben hat: Dann entscheidet niemand noch einmal über dieselben. Wer selbst mitgearbeitet hat (ohne Vier Augen möglich), zählt nicht.</summary>
+    private static string? ZweitePerson(AngebotEintrag a) =>
+        a is { Freigabe: Freigabestatus.Erteilt, FreigabeVon: { } von } && !Freigaberegel.Mitgearbeitet(von, a.Bearbeiter, a.FreigabeAngefordertVon) ? von : null;
 
     private static async Task<IResult> Vereinbarungsvorschlag(Guid id, AngebotDbContext db, IServiceProvider dienste, IBerechtigungen rechte, CancellationToken ct)
     {
@@ -234,7 +238,7 @@ internal static class AbschlussEndpunkte
 
     private static List<VereinbarungszeileAusgabe> Zeilen(List<(PositionEintrag P, Vereinbarungswunsch Wunsch)> wuensche, IReadOnlyList<Vereinbarungsergebnis> ergebnisse) =>
         [.. wuensche.Zip(ergebnisse, (w, r) => new VereinbarungszeileAusgabe(w.P.Nummer, w.Wunsch.Artikel, w.Wunsch.Index, w.P.Bezeichnung, [.. w.Wunsch.Stufen.Select(s => new VereinbarungsstufeAusgabe(s.AbMenge, s.Preis))], w.Wunsch.Einheit, w.Wunsch.Preismenge,
-            r.Befund, r.Vereinbarung?.Nummer, [.. r.Fehler.Values], r.Hinweise, r.Verdraengt))];
+            r.Befund, r.Vereinbarung?.Nummer, [.. r.Fehler.Values], r.Hinweise, r.Verdraengt, r.Freigabehinweis, r.Vereinbarung?.WartetAufFreigabe == true))];
 
     /// <summary>Schreibt die Preise der gewählten Positionen für den Kunden fest; ein zweiter Klick legt nichts Zweites an.</summary>
     private static async Task<IResult> Festschreiben(Guid id, FestschreibenEingabe e, AngebotDbContext db, IServiceProvider dienste, CancellationToken ct)

@@ -85,12 +85,12 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         // Der Entwurf wirkt nicht: Es gilt der Standardpreis.
         Assert.Equal(6.80m, Betrag(await Post(vertrieb, Auskunft, frage)));
 
-        l = await Put(vertrieb, Pfad(l), Mit(l, x => x["zeilen"]![0]!["staffel"]![0]!["preis"] = 6.40m));
+        l = await Put(vertrieb, Pfad(l), Mit(l, x => x["zeilen"]![0]!["staffel"]![0]!["preis"] = 6.47m));
         Assert.Equal(HttpStatusCode.Forbidden, (await vertrieb.PostAsJsonAsync(U(Pfad(l) + "/freigeben"), new { version = V(l) })).StatusCode);
         l = await Post(admin, Pfad(l) + "/freigeben", new { version = V(l) });
         Assert.Equal("Gueltig", l["stand"]!.ToString());
         var p = await Post(vertrieb, Auskunft, frage);
-        Assert.Equal((6.40m, "KundePreisgruppe", l["nummer"]!.ToString()), (Betrag(p), p["preis"]!["herkunft"]!["quelle"]!.ToString(), p["preis"]!["herkunft"]!["liste"]!.ToString()));
+        Assert.Equal((6.47m, "KundePreisgruppe", l["nummer"]!.ToString()), (Betrag(p), p["preis"]!["herkunft"]!["quelle"]!.ToString(), p["preis"]!["herkunft"]!["liste"]!.ToString()));
 
         // Freigegebenes ändert und löscht niemand.
         Assert.Contains("unveränderlich", (await Put(admin, Pfad(l), l, HttpStatusCode.Conflict))["detail"]!.ToString(), StringComparison.Ordinal);
@@ -104,13 +104,13 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         v2 = await Post(admin, Pfad(v2) + "/freigeben", new { version = V(v2) });
         Assert.Equal("Kuenftig", v2["stand"]!.ToString());
         async Task<decimal> Am(int tage) => Betrag(await Post(vertrieb, Auskunft, new { artikel = "30000001", kunde = "100003", menge = 1m, einheit = "KG", stichtag = Heute.AddDays(tage) }));
-        Assert.Equal([6.40m, 6.40m, 6.60m], [await Am(0), await Am(9), await Am(10)]);
+        Assert.Equal([6.47m, 6.47m, 6.60m], [await Am(0), await Am(9), await Am(10)]);
 
         // Zurückziehen braucht einen Grund; danach wirkt die alte Version wieder.
         Assert.NotNull((await Post(admin, Pfad(v2) + "/zurueckziehen", new { version = V(v2) }, HttpStatusCode.BadRequest))["errors"]!["grund"]);
         v2 = await Post(admin, Pfad(v2) + "/zurueckziehen", new { version = V(v2), grund = "Tippfehler" });
         Assert.Equal(("Zurueckgezogen", "Tippfehler"), (v2["stand"]!.ToString(), v2["rueckzugsgrund"]!.ToString()));
-        Assert.Equal(6.40m, await Am(10));
+        Assert.Equal(6.47m, await Am(10));
         Assert.Equal(1, (await Get(vertrieb, $"{L}/nummer/{l["nummer"]}"))["versionsnummer"]!.GetValue<int>());
 
         // Übersicht: ohne Wunsch nur, womit man arbeitet.
@@ -119,7 +119,7 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         Assert.Equal(["2 Zurueckgezogen"], await Uebersicht(vertrieb, $"suche={nummer}&stand=Zurueckgezogen"));
 
         // Protokoll nennt den alten und den neuen Preis.
-        Assert.Contains("6.4", (await Get(vertrieb, Pfad(l) + "/aenderungen")).ToJsonString(), StringComparison.Ordinal);
+        Assert.Contains("6.47", (await Get(vertrieb, Pfad(l) + "/aenderungen")).ToJsonString(), StringComparison.Ordinal);
     }
 
     private static async Task<List<string>> Uebersicht(HttpClient c, string filter) =>
@@ -213,7 +213,7 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         await MaterialAsync(admin);
         var kunde = (await Post(admin, "/api/partner", new { name = "Beispiel Preise GmbH" }, HttpStatusCode.Created))["nummer"]!.ToString();
         await Freigegeben(admin, Liste(null, Heute.AddDays(-50), null, Gruppe(1, 100, 7m)));
-        await Freigegeben(admin, Liste(kunde, Heute.AddDays(-50), Heute.AddDays(-1), Gruppe(1, 100, 6m)));
+        await Freigegeben(admin, Liste(kunde, Heute.AddDays(-50), Heute.AddDays(-1), Gruppe(1, 100, 6.65m)));
         var artikel = await PlatteAsync(admin);
         async Task<JsonNode> Frage() => await Post(admin, Auskunft, new { artikel, kunde, menge = 1m, einheit = "KG" });
 
@@ -224,7 +224,7 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         Assert.Equal("KundenblattAbgelaufen", standard["hinweise"]![0]!["art"]!.ToString());
 
         e = await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "Weitergelten", basisvorgabe = "M2", rundung = "Cent", mindermenge = "Auffuellen", version = 0 });
-        Assert.Equal(6m, Betrag(await Frage()));
+        Assert.Equal(6.65m, Betrag(await Frage()));
         await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "KeinPreis", basisvorgabe = "KG", rundung = "Cent", mindermenge = "Auffuellen", version = 0 }, HttpStatusCode.Conflict);
         e = await Put(admin, "/api/preise/einstellung", new { abgelaufenesKundenblatt = "KeinPreis", freigabeDurchAndere = true, basisvorgabe = "KG", rundung = "Cent", mindermenge = "Auffuellen", version = V(e) });
         Assert.Null((await Frage())["preis"]);
@@ -305,22 +305,22 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         var nummer = neu["nummer"]!.ToString();
         await Freigegeben(admin, Liste(null, Heute.AddDays(-50), null, Gruppe(1, 100, 7m)));
         // Das alte Blatt beginnt später als das eigene des neuen Kunden, geht ihm aber nicht vor.
-        var alt = await Freigegeben(admin, Liste(a["nummer"]!.ToString(), Heute.AddDays(-5), null, Gruppe(1, 100, 6m)));
+        var alt = await Freigegeben(admin, Liste(a["nummer"]!.ToString(), Heute.AddDays(-5), null, Gruppe(1, 100, 6.65m)));
         await Ersetze(a, b["nummer"]!.ToString());
         await Ersetze(b, nummer);
         async Task<JsonNode> Frage(string kunde) => await Post(admin, Auskunft, new { artikel, kunde, menge = 1m, einheit = "KG" });
 
         var e = await Frage(nummer);
-        Assert.Equal(6m, Betrag(e));
+        Assert.Equal(6.65m, Betrag(e));
         Assert.Contains($"unter der ersetzten Nummer {a["nummer"]}", e["hinweise"]![0]!["text"]!.ToString(), StringComparison.Ordinal);
-        Assert.Equal(6m, Betrag(await Frage(a["nummer"]!.ToString())));
+        Assert.Equal(6.65m, Betrag(await Frage(a["nummer"]!.ToString())));
         foreach (var filter in new[] { $"kunde={nummer}", $"suche={nummer}", $"suche={b["nummer"]}" })
         {
             Assert.Equal([alt["nummer"]!.ToString()], (await Get(admin, $"{L}?{filter}")).Zeilen().Select(z => z!["nummer"]!.ToString()));
         }
 
-        await Freigegeben(admin, Liste(nummer, Heute.AddDays(-20), null, Gruppe(1, 100, 6.5m)));
-        Assert.Equal([6.5m, 6.5m, 6.5m], [Betrag(await Frage(nummer)), Betrag(await Frage(b["nummer"]!.ToString())), Betrag(await Frage(a["nummer"]!.ToString()))]);
+        await Freigegeben(admin, Liste(nummer, Heute.AddDays(-20), null, Gruppe(1, 100, 6.7m)));
+        Assert.Equal([6.7m, 6.7m, 6.7m], [Betrag(await Frage(nummer)), Betrag(await Frage(b["nummer"]!.ToString())), Betrag(await Frage(a["nummer"]!.ToString()))]);
     }
 
     [DatenbankFact]
@@ -392,6 +392,9 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         Assert.Equal((63.24m, 252.96m, 37.2m), (Betrag(e), Zahl(e["preis"]!["positionswert"]), Zahl(e["preis"]!["gewichtKg"])));
         var z = e["zuschnitt"]!;
         Assert.Equal(("30000001", 20m, 2m, 33.48m), (z["platte"]!.ToString(), Zahl(z["ausgangsdickeMm"]), Zahl(z["abtragMm"]), Zahl(z["fertiggewichtKg"])));
+        // Gerechnet wird mit dem Gewicht vor dem Hobeln, und das steht dabei; ohne Hobeln nicht.
+        Assert.Equal("Menge in kg vor dem Hobeln", e["rechenweg"]![0]!["bezeichnung"]!.ToString());
+        Assert.Equal("Menge in kg", (await Frage(new { laengeMm = 1000, breiteMm = 500, staerkeMm = 20, werkstoff = "PE1000", sorte = "REIN", oberflaeche = "Gehobelt" }, 4))["rechenweg"]![0]!["bezeichnung"]!.ToString());
         Assert.Contains("Zwischenstaerke", e["hinweise"]!.AsArray().Select(h => h!["art"]!.ToString()));
         Assert.Empty(Zeilen(e));
         // Kunde 100001: 9,3 × 6,50 = 60,45; × 4 = 241,80 → 8,20 € bis 250 €.

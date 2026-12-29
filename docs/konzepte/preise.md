@@ -167,17 +167,17 @@ Rechenweg ist einklappbar und kein Pflichtteil jeder Zeile (B5). Tastatur: Strg+
 
 ## 9 Rechte
 
-| Berechtigung | Inhalt | A | K | AV | V | W | L |
-|---|---|---|---|---|---|---|---|
-| `preise.liste.sehen` | Verkaufslisten, Preisauskunft, Vereinbarungen | x | x | x | x | – | – |
-| `preise.liste.aendern` | Entwürfe anlegen und ändern, Einlesen | x | – | – | x | – | – |
-| `preise.liste.freigeben` | freigeben, zurückziehen, Sammeländerung ausführen | x | – | – | – | – | – |
-| `preise.vereinbarung.aendern` | Vereinbarung anlegen und beenden | x | – | – | x | – | – |
-| `preise.regel.aendern` | Regeln und Einstellungen | x | – | – | – | – | – |
-| `preise.einsatz.sehen` (Feldbündel) | Preise der Preisart Einsatzmaterial | x | x | x | – | – | – |
-| `preise.einsatz.aendern` | Einsatzmaterialpreise pflegen | x | x | – | – | – | – |
+| Berechtigung | Inhalt | A | K | AV | V | VL | W | L |
+|---|---|---|---|---|---|---|---|---|
+| `preise.liste.sehen` | Verkaufslisten, Preisauskunft, Vereinbarungen | x | x | x | x | x | – | – |
+| `preise.liste.aendern` | Entwürfe anlegen und ändern, Einlesen | x | – | – | x | x | – | – |
+| `preise.liste.freigeben` | freigeben, zurückziehen, Sammeländerung ausführen | x | – | – | – | x | – | – |
+| `preise.vereinbarung.aendern` | Vereinbarung anlegen und beenden | x | – | – | x | x | – | – |
+| `preise.regel.aendern` | Regeln und Einstellungen | x | – | – | – | – | – | – |
+| `preise.einsatz.sehen` (Feldbündel) | Preise der Preisart Einsatzmaterial | x | x | x | – | – | – | – |
+| `preise.einsatz.aendern` | Einsatzmaterialpreise pflegen | x | x | – | – | – | – | – |
 
-Freigeben liegt zunächst beim Administrator, bis es eine Rolle Vertriebsleitung gibt (wie die Sperre in `partner`). Auf Wunsch gilt beim Freigeben „nicht der
+VL = Vertriebsleitung (seit Welle 16): alles, was der Vertrieb darf, dazu Freigeben. Kosten, Einsatzpreise und Regeln gehören nicht dazu. Auf Wunsch gilt beim Freigeben „nicht der
 Ersteller“ (Schalter). Werker und „Nur lesen“ sehen keine Preise. Der Feldfilter arbeitet je Modulpfad; das Feldbündel greift über `[Feldrecht]` auch im Vertrag.
 
 ## 10 Automatik nach Regeln (F16)
@@ -252,24 +252,32 @@ Verkaufs herauskommen. Kundenbezogene Einsatzpreise fehlen noch.
 | Zuschläge und Klauseln ohne wirksame Vereinbarung | ab Werk aus; Text und Ausweis fachkundig prüfen, bevor echte Belege hinausgehen |
 | Preisblatt mit Farbe, Oberfläche und Dicke wird zur unpflegbaren Matrix | Farbe und Oberfläche sind optional; ohne Zeile gilt die allgemeinere |
 
-## 12a Freigabe vereinbarter Preise (entschieden 24.12.2026, noch nicht gebaut)
+## 12a Freigabe vereinbarter Preise (entschieden 24.12.2026, gebaut mit Welle 16)
 
-**Vorstufe seit Welle 15:** Im Auftrag zählt eine Vereinbarung über der Grenze nicht, wenn der Erfasser sie selbst angelegt oder geändert hat; der Auftrag braucht dann die zweite Person ([Auftrag, 17 Punkt 30](auftrag.md)).
-
-**Entscheidung des Inhabers:** Liegt ein vereinbarter Preis (`VK19`) mehr als 5 % unter dem Standardpreis, braucht er die Freigabe des Administrators. Genau 5 % ist frei.
-
-**Warum nicht der Freigabeweg des Angebots:** Er hängt am Angebot selbst (Status, Bearbeiter, gemerkter Stand im Schema `angebot`), und `preise` darf dieses Modul nicht kennen.
-Vereinbarungen haben heute keinen Zwischenstand: Mit dem Anlegen gelten sie sofort.
-
-So soll es werden:
+**Entscheidung des Inhabers:** Liegt ein vereinbarter Preis (`VK19`) mehr als 5 % unter dem Standardpreis, braucht er die Freigabe einer zweiten Person. Genau 5 % ist frei.
 
 - **Prüfung je Staffelstufe:** Verglichen wird mit dem Standardpreis derselben Menge am ersten Geltungstag. Eine Stufe über der Grenze genügt. Beispiel: Standard 6,80 €/kg, Grenze 6,46 €; 6,46 ist frei, 6,45 braucht die Freigabe.
+  Gemessen wird immer am Standard, nie am vorigen Kundenpreis; mehrere kleine Senkungen zählen dadurch zusammen.
+- **Beginn in der Vergangenheit:** Dann zählt auch der Standard von heute, und zwar der höhere der beiden. Gibt es am ersten Tag keinen, zählt der von heute.
+- **Nicht vergleichbar** (andere Währung, Einheit nicht umrechenbar): im Zweifel die zweite Person.
 - **Kein Standardpreis:** keine Prüfung, aber ein Hinweis. Die Grenze steht in `OVK1`, Vorgabe 5 %.
-- **Neuer Stand „wartet auf Freigabe“:** Die Preisfindung übergeht solche Vereinbarungen, bis zur Freigabe gilt der bisherige Preis. Bestehende Vereinbarungen zählen als freigegeben.
-- **Ablauf:** Aufgabe an alle mit dem Recht `preise.liste.freigeben` (ab Werk nur Administrator), in `VK19` „Freigeben“ oder „Zurückgeben …“ mit Grund. Niemand gibt die eigene Vereinbarung frei, wenn Vier-Augen eingeschaltet ist.
-- **Aus einem angenommenen Angebot:** Der Vorschlag nach der Bestellung geht denselben Weg. **Offen:** Reicht dort die Freigabe des Angebots? *Empfehlung: ja, solange der Preis derselbe ist*, sonst entscheidet der Administrator zweimal über dasselbe.
+- **Stand „wartet auf Freigabe“:** Die Preisfindung übergeht die Vereinbarung und nennt sie als Hinweis; bis zur Freigabe gilt der bisherige Preis. Bestehende Vereinbarungen zählen als freigegeben.
+- **Ablauf:** Aufgabe an alle mit `preise.liste.freigeben`, in `VK19` „Freigeben“ oder „Zurückgeben …“ mit Grund. Niemand entscheidet über eine Vereinbarung, die er angelegt oder geändert hat, auch kein Administrator und unabhängig vom
+  Schalter „nicht der Ersteller“. Freigegeben wird genau der gesehene Stand.
+- **Ändern:** Wartende und zurückgegebene lassen sich ändern und werden neu geprüft. Was gilt, bleibt fest: Ein anderer Preis ist eine neue Vereinbarung mit eigener Prüfung, die alte gilt bis dahin weiter.
+- **Aus einem angenommenen Angebot:** Hat eine zweite Person das Angebot freigegeben und ist der Preis derselbe, braucht die Vereinbarung keine weitere Freigabe.
+- **Im Auftrag** ist eine freigegebene Vereinbarung ein gefundener Preis; niemand entscheidet noch einmal ([Auftrag, 17 Punkt 30](auftrag.md)).
+- **Preislisten:** Wer eine Version angelegt oder zuletzt geändert hat, gibt sie nicht frei, wenn eine Zeile weiter als die Grenze unter dem Standard liegt. Ein Kundenblatt misst sich am geltenden Standard, eine Standardliste am höchsten Standard
+  der letzten zwölf Monate. Das gilt auch für Sammeländerungen (`VK15`) und eingelesene Dateien.
 
-Umfang: eine additive Migration in `preise`, eine Aufgabenquelle, Preisfindung, `VK19` und `OVK1`.
+**Bekannte Grenzen der Freigabe:**
+
+- Bestand gilt nach Vorgabe des Inhabers als freigegeben, auch wenn er weit unter dem Standard liegt.
+- Wer Regeln ändern darf (Administrator), kann die Grenze in OVK1 heben; das steht im Änderungsprotokoll.
+- Wer freigeben darf, kann eine Standardliste allein zurückziehen; danach gibt es für ihre Artikel keinen Vergleich mehr.
+- Preislisten kennen nur Ersteller und letzten Bearbeiter. Wer dazwischen geändert hat, darf freigeben; der letzte Bearbeiter hat den Stand dann aber gesehen.
+- Ohne Standardpreis gibt es weder an der Vereinbarung noch am Kundenblatt einen Vergleich; im Auftrag bleibt es bei der Regel für Preise ohne Vergleich.
+- Ein Betrieb mit nur einer Person, die freigeben darf, kann eigene Preise unter der Grenze nicht freigeben. Er stellt die Grenze in OVK1 auf 100 %.
 
 ## 13 Fragen an den Nutzer
 

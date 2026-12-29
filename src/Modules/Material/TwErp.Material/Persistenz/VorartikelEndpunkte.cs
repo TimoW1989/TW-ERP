@@ -202,15 +202,21 @@ internal static class VorartikelEndpunkte
         {
             return Antworten.Konflikt(Was, a.Version);
         }
+        var zeichnung = a.ZeichnungSchluessel;
         var (fehler, hinweise) = await vorartikel.BerichtigenAsync(a, e, ct);
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig("Vorartikel", fehler);
         }
+        var ersetzt = a.ZeichnungSchluessel != zeichnung && vorartikel.ErsatzkennungErsetzt(a);
         Antworten.NaechsteVersion(db, a, e.Version);
         if (await ArtikelEndpunkte.SichernAsync(db, a, ct) is { } problem)
         {
             return problem;
+        }
+        if (ersetzt)
+        {
+            await vorartikel.DokumenteDerErsatzkennungAsync(a.Nummer, ct);
         }
         var vorschlaege = a.WerkstoffId is null ? await Werkstoffangabe.VorschlaegeAsync(db, a.WerkstoffText, ct) : [];
         return Results.Ok(new VorartikelAntwort("Berichtigt", a.Nummer, Neuester(a.Indizes)?.Index ?? "", a.Status, hinweise, a.Id, a.Version, a.Gesperrt, a.Sperrgrund,

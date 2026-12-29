@@ -83,7 +83,7 @@ internal static class AuftragEndpunkte
     // ---- Anlegen ----
 
     /// <summary>Baut den neuen Auftrag aus Angebot oder Eingabe, ohne zu sichern.</summary>
-    private static async Task<(AuftragEintrag? Auftrag, Vorhabenbefund? Befund, IResult? Problem)> NeuAsync(AuftragEingabe e, bool nurRechnen, AuftragDbContext db, Auftragsdienst dienst, IServiceProvider dienste, CancellationToken ct)
+    public static async Task<(AuftragEintrag? Auftrag, Vorhabenbefund? Befund, IResult? Problem)> NeuAsync(AuftragEingabe e, bool nurRechnen, AuftragDbContext db, Auftragsdienst dienst, IServiceProvider dienste, CancellationToken ct)
     {
         const string Geht = "lässt sich nicht anlegen";
         Angebotsauskunft? q = null;
@@ -165,6 +165,10 @@ internal static class AuftragEndpunkte
         db.Auftraege.Add(a);
         db.Veroeffentlichen(new AuftragAngelegt(a.Nummer, a.Partner, a.Angebot, a.Angebotsversion));
         Sperrvermerk(db, a, befund, "Angelegt");
+        if (Auftragsregeln.Leer(e.Vorlage) is { } vorlage && await db.Auftraege.AsNoTracking().AnyAsync(x => x.Nummer == vorlage, ct))
+        {
+            Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Mit Positionen aus Auftrag {vorlage}.");
+        }
         if (await Antworten.SichernAsync(db, Was, ct) is { } konflikt)
         {
             return konflikt;

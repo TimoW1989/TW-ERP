@@ -35,4 +35,21 @@ describe('Bild einer Zeichnung', () => {
     rerender(blatt(true))
     expect(bild().getAttribute('src')).toContain('/dokumente/d/')
   })
+
+  it('holt die Fundstelle nach der Tastatur ins Bild, unter dem Mauszeiger rückt nichts weg', () => {
+    const blaettern = vi.fn()
+    Element.prototype.scrollIntoView = blaettern
+    const stelle = { seite: 1, x: 0.5, y: 0.5, breite: 0.1, hoehe: 0.1 }
+    fireEvent.keyDown(document.body, { key: 'F7' })
+    // Das Blatt entsteht erst nach dem Tastendruck.
+    const { unmount } = render(<Blattbild {...props} url="/a" stelle={stelle} />)
+    fireEvent.load(bild())
+    expect(blaettern).toHaveBeenCalledOnce()
+    unmount()
+    fireEvent.pointerDown(document.body)
+    render(<Blattbild {...props} url="/b" stelle={stelle} />)
+    fireEvent.load(bild())
+    expect(blaettern).toHaveBeenCalledOnce()
+    Reflect.deleteProperty(Element.prototype, 'scrollIntoView')
+  })
 })

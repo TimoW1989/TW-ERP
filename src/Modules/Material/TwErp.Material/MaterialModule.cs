@@ -242,6 +242,7 @@ public static class MaterialBerechtigungen
         [Systemrollen.Kalkulator] = [.. Pflegen, VorartikelAnlegen, ChargeSehen, ChargeAnlegen, ZeugnisSehen, RezyklatPruefen],
         [Systemrollen.Arbeitsvorbereitung] = [.. Pflegen, VorartikelAnlegen, ArtikelFreigeben, ArtikelArchivieren, IndexFreigeben, DublettePruefen, BelegangabeAendern, ZuschnittvorgabeAendern, ChargeSehen, ChargeAnlegen, ChargeAendern, ChargeLoeschen, ZeugnisSehen, ZeugnisAendern, RezyklatPruefen],
         [Systemrollen.Vertrieb] = [.. Lesen, VorartikelAnlegen],
+        [Systemrollen.Vertriebsleitung] = [.. Lesen, VorartikelAnlegen],
         [Systemrollen.Werker] = Lesen,
         [Systemrollen.NurLesen] = Lesen,
     };

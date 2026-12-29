@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { ApiError, fehlertext } from '../../lib/api'
 import { sucheArtikelMitVorartikeln, useArtikelZu } from '../../lib/auswahlsuche'
-import { isoDate } from '../../lib/datum'
+import { formatDate, isoDate } from '../../lib/datum'
 import { mitFehlerfokus } from '../../lib/fokus'
-import { parseNumber, zahlmeldung } from '../../lib/format'
+import { feldwert, parseNumber, zahlmeldung } from '../../lib/format'
 import { BASISWAHL, jeEingabe, neueStufe, PREISBASIS, STUFEN_MAX, type Feldfehler, type Preisbasis, type StufeFormular } from '../../lib/preise'
-import { createVereinbarung, pruefeVereinbarung, stufenAus, type VereinbarungEingabe } from '../../lib/preispflege'
+import { createVereinbarung, pruefeVereinbarung, stufenAus, updateVereinbarung, type Vereinbarung, type VereinbarungEingabe } from '../../lib/preispflege'
 import { bestaetige } from '../../lib/rueckfrage'
 import { Auswahlliste } from '../Auswahlliste'
 import { Dialog } from '../Dialog'
@@ -15,10 +15,28 @@ import { Partnerwahl } from '../partner/Partnerwahl'
 
 const ARTIKELSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
 
-/** Preis von Hand vereinbaren, z. B. aus einer Bestellung. Was die Prüfung zu bedenken gibt (Überschneidung, Beginn in der Vergangenheit), fragt vor dem Anlegen nach. */
-export function Vereinbarungsdialog({ kunde, onFertig, onAbbruch }: { kunde: string; onFertig: (nummer: string, gueltigAb: string, hinweise: string[]) => void; onAbbruch: () => void }) {
-  const [f, setF] = useState({ kunde, artikel: '', index: null as string | null, einheit: '' as Preisbasis | '', preismenge: '1', gueltigAb: isoDate(new Date()), gueltigBis: '', belegart: 'Bestellung', belegnummer: '', bemerkung: '' })
-  const [stufen, setStufen] = useState<StufeFormular[]>(() => [neueStufe()])
+export interface Vereinbart { nummer: string; gueltigAb: string; hinweise: string[]; wartet: boolean; freigabehinweis: string | null }
+
+/** Was nach dem Anlegen oder Ändern gilt, für die Meldung. */
+export const fertigtext = (x: Vereinbart): string =>
+  [...(x.wartet ? ['Sie wartet auf die Freigabe durch eine zweite Person; bis dahin gilt der bisherige Preis.']
+    : [x.gueltigAb > isoDate(new Date()) ? `Sie wirkt ab ${formatDate(x.gueltigAb)}; bis dahin gilt der bisherige Preis.` : 'Sie wirkt sofort in der Preisauskunft.', ...(x.freigabehinweis ? [x.freigabehinweis] : [])]), ...x.hinweise].join(' ')
+
+/**
+ * Preis von Hand vereinbaren, z. B. aus einer Bestellung. Was die Prüfung zu bedenken gibt (Überschneidung, Beginn in der Vergangenheit, Freigabe durch eine zweite Person), fragt vor dem Anlegen nach.
+ * Mit `vorlage` steht deren Inhalt schon da: `aendern` ändert sie selbst (nur solange sie nicht gilt), sonst entsteht daneben eine neue.
+ */
+export function Vereinbarungsdialog({ kunde, vorlage, aendern = false, onFertig, onAbbruch }: { kunde: string; vorlage?: Vereinbarung; aendern?: boolean; onFertig: (x: Vereinbart) => void; onAbbruch: () => void }) {
+  const heute = isoDate(new Date())
+  const trenner = vorlage?.beleg.lastIndexOf(' ') ?? -1
+  const [f, setF] = useState(() => ({
+    kunde: vorlage?.kunde ?? kunde, artikel: vorlage?.artikel ?? '', index: vorlage ? (vorlage.index ?? '') : (null as string | null), einheit: (vorlage?.einheit ?? '') as Preisbasis | '', preismenge: vorlage ? feldwert(vorlage.preismenge) : '1',
+    gueltigAb: vorlage && (aendern || vorlage.gueltigAb > heute) ? vorlage.gueltigAb : heute, gueltigBis: vorlage?.gueltigBis && (aendern || vorlage.gueltigBis >= heute) ? vorlage.gueltigBis : '',
+    belegart: aendern && vorlage && trenner > 0 ? vorlage.beleg.slice(0, trenner) : 'Bestellung', belegnummer: aendern && vorlage ? vorlage.beleg.slice(trenner + 1) : '', bemerkung: aendern ? (vorlage?.bemerkung ?? '') : '',
+  }))
+  const [stufen, setStufen] = useState<StufeFormular[]>(() => vorlage?.stufen.map((s) => ({ ...neueStufe(), ab: s.abMenge === 0 ? '' : feldwert(s.abMenge), preis: feldwert(s.preis) })) ?? [neueStufe()])
+  // Aus einem Angebot: Der Bezug bleibt, auch wenn der Preis sich ändert.
+  const fest = aendern && vorlage?.objekt ? vorlage.beleg : null
   const [fehler, setFehler] = useState<Feldfehler>({})
   const [meldung, setMeldung] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
@@ -44,10 +62,12 @@ export function Vereinbarungsdialog({ kunde, onFertig, onAbbruch }: { kunde: str
     setLaeuft(true)
     setMeldung(null)
     try {
-      const { hinweise } = await pruefeVereinbarung(eingabe)
-      if (hinweise.length > 0 && !(await bestaetige({ titel: 'Trotzdem anlegen?', text: hinweise.join(' '), aktion: 'Anlegen', ton: 'normal' }))) { setLaeuft(false); return }
-      const e = await createVereinbarung(eingabe)
-      onFertig(e.vereinbarung?.nummer ?? '', f.gueltigAb, hinweise)
+      const { hinweise, vereinbarung, freigabehinweis } = await pruefeVereinbarung(eingabe)
+      const vorlegen = vereinbarung?.wartetAufFreigabe === true
+      const fragen = vorlegen && freigabehinweis ? [freigabehinweis, ...hinweise] : hinweise
+      if (fragen.length > 0 && !(await bestaetige({ titel: vorlegen ? 'Zur Freigabe vorlegen?' : aendern ? 'Trotzdem ändern?' : 'Trotzdem anlegen?', text: fragen.join(' '), aktion: vorlegen ? 'Vorlegen' : aendern ? 'Ändern' : 'Anlegen', ton: 'normal' }))) { setLaeuft(false); return }
+      const e = aendern && vorlage ? await updateVereinbarung(vorlage, eingabe) : await createVereinbarung(eingabe)
+      onFertig({ nummer: e.vereinbarung?.nummer ?? '', gueltigAb: f.gueltigAb, hinweise, wartet: e.vereinbarung?.wartetAufFreigabe === true, freigabehinweis: e.freigabehinweis ?? null })
     } catch (e) {
       setLaeuft(false)
       const felder = e instanceof ApiError ? e.fields : {}
@@ -68,9 +88,9 @@ export function Vereinbarungsdialog({ kunde, onFertig, onAbbruch }: { kunde: str
   const stufeFalsch = (n: number, feld: 'ab' | 'preis') => (fehler[`stufe${n}.${feld}`] || (fehler.stufen && !einzeln) ? true : undefined)
   const mitIndex = artikel !== null && (artikel.zeichnungsteil || artikel.indizes.length > 0)
   return (
-    <Dialog id="vb-neu" formular titel="Preis vereinbaren" onAbbruch={onAbbruch}>
+    <Dialog id="vb-neu" formular titel={!vorlage ? 'Preis vereinbaren' : aendern ? `${vorlage.nummer} ändern` : 'Neuen Preis vereinbaren'} onAbbruch={onAbbruch}>
       <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); void sichern() }}>
-        {meldung ? <MessageStrip tone="negative" title="Nicht angelegt.">{meldung}</MessageStrip> : null}
+        {meldung ? <MessageStrip tone="negative" title={aendern ? 'Nicht geändert.' : 'Nicht angelegt.'}>{meldung}</MessageStrip> : null}
         <div className="tw-form-grid">
           <Partnerwahl id="vb-kunde" label="Kunde" rolle="Kunde" anlegen={false} required value={f.kunde} onChange={(k) => setze({ kunde: k })} error={fehler.kunde} />
           <Field id="vb-artikel" label="Artikel" required error={fehler.artikel} hint={artikel?.bezeichnung}>
@@ -103,13 +123,14 @@ export function Vereinbarungsdialog({ kunde, onFertig, onAbbruch }: { kunde: str
         <div className="tw-form-grid">
           {text('gueltigAb', 'Gültig ab', { type: 'date', required: true, hint: 'Tag des Bestelleingangs zählt' })}
           {text('gueltigBis', 'Gültig bis', { type: 'date', hint: 'leer = unbefristet' })}
-          {text('belegart', 'Vereinbart in', { required: true, error: fehler.beleg })}
-          {text('belegnummer', 'Nummer', { required: true, error: fehler.beleg })}
-          {text('bemerkung', 'Bemerkung', { max: 200, wide: true })}
+          {fest ? null : text('belegart', 'Vereinbart in', { required: true, error: fehler.beleg })}
+          {fest ? null : text('belegnummer', 'Nummer', { required: true, error: fehler.beleg })}
+          {text('bemerkung', 'Bemerkung', { max: 200, wide: true, hint: 'Warum dieser Preis? Wer ihn freigibt, liest es mit.' })}
         </div>
+        {fest ? <p className="tw-caption">Vereinbart in {fest}</p> : null}
         <div className="tw-frage-aktionen">
           <button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button>
-          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>Anlegen</button>
+          <button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>{aendern ? 'Sichern' : 'Anlegen'}</button>
         </div>
       </form>
     </Dialog>

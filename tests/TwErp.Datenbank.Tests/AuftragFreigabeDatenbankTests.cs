@@ -154,31 +154,51 @@ public sealed partial class AuftragDatenbankTests
         Assert.Equal("Einmalkosten „Formdrehmeißel“ aus dem Angebot entfernt (132,00 €)", Assert.Single(Gruende(a)));
     }
 
-    /// <summary>Standardpreis der Platte 6,80 €/kg. Der Vertrieb vereinbart selbst 5,00 und bestellt dazu: (6,80 − 5,00) ÷ 6,80 = 26,47 %. Hat ein anderer dieselbe Vereinbarung angelegt, ist sie ein gefundener Preis.</summary>
+    /// <summary>
+    /// Standardpreis der Platte 6,80 €/kg. Der Vertrieb vereinbart selbst 5,00: Solange das wartet, rechnet der Auftrag mit 6,80. Hat eine zweite Person es freigegeben, gilt 5,00, und am Auftrag entscheidet niemand
+    /// noch einmal. 6,46 liegt in der Grenze und braucht beides nicht.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Freigegebene_Vereinbarung_ist_ein_gefundener_Preis_eine_wartende_nicht()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        using var leitung = await Angemeldet("demo.vertriebsleitung", "Demo-Vertriebsleitung-900!");
+        var kunde = T(await Post(admin, P, new { name = $"Beispiel Vereinbarung {Guid.NewGuid():N} GmbH", trotzdem = true }, HttpStatusCode.Created), "nummer");
+        async Task<string> Vereinbare(decimal preis) => T((await Post(vertrieb, "/api/preise/vereinbarungen", new { kunde, artikel = "30000001", einheit = "KG", stufen = new[] { new { abMenge = 0m, preis } }, gueltigAb = Tag(Heute), belegart = "Bestellung", belegnummer = "4711" }, HttpStatusCode.Created))["vereinbarung"], "nummer")!;
+        async Task<JsonNode> Bestelle(string nummer) => await Post(vertrieb, A, new { partner = kunde, bestellnummer = nummer, positionen = new[] { new { art = "Artikel", artikel = "30000001", menge = 20, einheit = "KG" } } }, HttpStatusCode.Created);
+
+        await Vereinbare(6.46m);
+        var a = await Bestelle("FG-7a");
+        Assert.Equal((6.46m, 0), (D(Position(a), "preis"), Gruende(a).Count));
+
+        var wartend = await Vereinbare(5.00m);
+        a = await Bestelle("FG-7b");
+        Assert.Equal((6.46m, 0), (D(Position(a), "preis"), Gruende(a).Count));
+        Assert.Matches($"{wartend}[^\"]* wartet auf die Freigabe", Position(a).ToJsonString(System.Text.Json.JsonSerializerOptions.Web));
+
+        var v = Liste(await Get(leitung, $"/api/preise/vereinbarungen?nummern={wartend}"), "zeilen").Single();
+        await Post(vertrieb, $"/api/preise/vereinbarungen/{T(v, "id")}/freigeben", new { version = 1 }, HttpStatusCode.Forbidden);
+        await Post(leitung, $"/api/preise/vereinbarungen/{T(v, "id")}/freigeben", new { version = 1 });
+        a = await Bestelle("FG-7c");
+        Assert.Equal((5.00m, 0), (D(Position(a), "preis"), Gruende(a).Count));
+    }
+
+    /// <summary>Ohne Standardpreis gilt eine Vereinbarung sofort, der Auftrag behandelt die eigene aber wie einen Preis ohne Vergleich: 10 × 60,00 = 600,00 € über 500 €. Die eines anderen nicht.</summary>
     [DatenbankTheory]
     [InlineData(true)]
     [InlineData(false)]
-    public async Task Selbst_angelegte_Preisvereinbarung_gibt_sich_nicht_selbst_frei(bool selbst)
+    public async Task Eigene_Vereinbarung_ohne_Standardpreis_bleibt_ein_Preis_ohne_Vergleich(bool selbst)
     {
         using var vertrieb = await Vertrieb();
         using var admin = db.Client();
         var kunde = T(await Post(admin, P, new { name = $"Beispiel Vereinbarung {Guid.NewGuid():N} GmbH", trotzdem = true }, HttpStatusCode.Created), "nummer");
-        await Post(selbst ? vertrieb : admin, "/api/preise/vereinbarungen", new
-        {
-            kunde,
-            artikel = "30000001",
-            einheit = "KG",
-            stufen = new[] { new { abMenge = 0m, preis = 5.00m } },
-            gueltigAb = Tag(Heute),
-            belegart = "Bestellung",
-            belegnummer = "4711",
-        }, HttpStatusCode.Created);
-        var a = await Post(vertrieb, A, new { partner = kunde, bestellnummer = "FG-7", positionen = new[] { new { art = "Artikel", artikel = "30000001", menge = 20, einheit = "KG" } } }, HttpStatusCode.Created);
-        Assert.Equal((5.00m, selbst ? 1 : 0), (D(Position(a), "preis"), Gruende(a).Count));
-        if (selbst)
-        {
-            Assert.Matches("^Position 10: 26,47 % unter dem Standardpreis \\(Preisvereinbarung .+ selbst angelegt\\)$", Gruende(a).Single());
-        }
+        const string index = "B";
+        var v = await Post(selbst ? vertrieb : admin, "/api/preise/vereinbarungen", new { kunde, artikel = "50000001", index, einheit = "STK", stufen = new[] { new { abMenge = 0m, preis = 60m } }, gueltigAb = Tag(Heute), belegart = "Bestellung", belegnummer = "4712" }, HttpStatusCode.Created);
+        Assert.Contains("keinen Standardpreis", T(v, "freigabehinweis"), StringComparison.Ordinal);
+        Assert.False(v["vereinbarung"]!["wartetAufFreigabe"]!.GetValue<bool>());
+        var a = await Post(vertrieb, A, new { partner = kunde, bestellnummer = "FG-8v", positionen = new[] { new { art = "Artikel", artikel = "50000001", artikelIndex = index, menge = 10, einheit = "STK" } } }, HttpStatusCode.Created);
+        Assert.Equal((60m, selbst ? 1 : 0), (D(Position(a), "preis"), Gruende(a).Count));
     }
 
     /// <summary>Ein Teil nach Zeichnung hat keinen Standardpreis. Der Preis des angenommenen Angebots, als Vereinbarung festgehalten, gilt beim Folgeauftrag ohne zweite Person: Normalfall.</summary>

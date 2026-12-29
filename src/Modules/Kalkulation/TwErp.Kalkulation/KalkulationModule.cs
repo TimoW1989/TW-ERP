@@ -44,7 +44,7 @@ public sealed class KalkulationModule : IModule
         Veroeffentlicht = [typeof(KalkulationFreigegeben)],
         Abonniert = [typeof(ArtikelindexNachgereicht)],
         Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp, .. Anfrageaufgabe.Typen],
-        Automatiken = [Kalkulationsaufgaben.Definition, .. Anfrageaufgabe.Definitionen, FremdleistungEndpunkte.Automatik],
+        Automatiken = [Kalkulationsaufgaben.Definition, .. Anfrageaufgabe.Definitionen, FremdleistungEndpunkte.Automatik, TextEndpunkte.Automatik],
         Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}"), AnfrageNummernbestand.Definition],
         Transaktionscodes =
         [
@@ -279,6 +279,7 @@ public static class KalkulationBerechtigungen
         // Zeiten, Arbeitsgänge und Detail pflegen mit Sicht auf Kosten und Preise; Zuschläge, Freigabe, Löschen, Richtpreise und Schema beim Kalkulator.
         [Systemrollen.Arbeitsvorbereitung] = [Sehen, AnfrageSehen, AnfrageAendern, Anlegen, Aendern, Details, Preisgrenze, RichtpreisSehen, FremdleistungSehen, FolgeAendern, SchnittwerteSehen, SchnittwerteAendern, VorlagenSehen, VerschnittRechnen],
         [Systemrollen.Vertrieb] = [Sehen, AnfrageSehen, AnfrageAendern, VerschnittRechnen],
+        [Systemrollen.Vertriebsleitung] = [Sehen, AnfrageSehen, AnfrageAendern, VerschnittRechnen],
         [Systemrollen.NurLesen] = [Sehen, AnfrageSehen, SchnittwerteSehen, VorlagenSehen, SchemaSehen],
     };
 }

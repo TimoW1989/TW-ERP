@@ -17,12 +17,12 @@ internal static class Endwert
 }
 
 /// <summary>Auftrag aus der Befehlszeile.</summary>
-/// <param name="Typ">pdf, png, jpeg oder step; der Host hat ihn am Inhalt erkannt.</param>
+/// <param name="Typ">pdf, png, jpeg, step, eml oder msg; der Host hat ihn am Inhalt erkannt.</param>
 /// <param name="ErkennungImmer">Texterkennung auch auf Seiten, die Text enthalten.</param>
 internal sealed record Leseauftrag(string Typ, int MaxSeiten, bool Erkennung, bool ErkennungImmer);
 
 /// <summary>
-/// Liest genau eine Datei von der Standardeingabe und schreibt Wörter mit Lage, Linien bzw. den STEP-Kopf auf die Standardausgabe
+/// Liest genau eine Datei von der Standardeingabe und schreibt Wörter mit Lage, Linien, den STEP-Kopf bzw. die Zeilen einer E-Mail auf die Standardausgabe
 /// (<see cref="Leserahmen"/>). Andere Ein- und Ausgaben gibt es nicht: keine Dateinamen, kein Arbeitsordner, kein Netz. Bewertet wird im Host.
 /// </summary>
 internal static class Programm
@@ -62,6 +62,13 @@ internal static class Programm
                     }
                     Seitenbild(typ, seite);
                     return Endwert.Gut;
+                case ["anhang", ("eml" or "msg") and var typ, var nummer] when int.TryParse(nummer, NumberStyles.None, CultureInfo.InvariantCulture, out var n) && n is >= 1 and <= Rohgrenzen.MaxAnhaenge:
+                    if (!Schutz.Einrichten(args) || !Schutz.IstWirksam())
+                    {
+                        return Endwert.OhneSchutz;
+                    }
+                    Anhang(typ, n);
+                    return Endwert.Gut;
                 default:
                     Console.Error.WriteLine("Aufruf nur durch TW-ERP.");
                     return Endwert.FalscherAufruf;
@@ -78,6 +85,8 @@ internal static class Programm
     public static Rohdokument Lesen(Leseauftrag auftrag, byte[] datei, Erkenner erkenner) => auftrag.Typ switch
     {
         "step" => StepLeser.Lesen(datei),
+        "eml" => MimeLeser.Lesen(datei),
+        "msg" => MsgLeser.Lesen(datei),
         "pdf" => PdfLeser.Lesen(datei, auftrag, erkenner),
         "png" or "jpeg" when Bildhuelle.AlsPdf(datei) is { } pdf => PdfLeser.Lesen(pdf, auftrag with { MaxSeiten = 1 }, erkenner),
         _ => new(Rohbefund.NichtUnterstuetzt, 0, []),
@@ -98,6 +107,22 @@ internal static class Programm
         aus.Write(bild.Breite);
         aus.Write(bild.Hoehe);
         aus.Write(bild.Punkte);
+    }
+
+    /// <summary>Nur die Bytes des Anhangs; er wird hier nicht geöffnet.</summary>
+    private static void Anhang(string typ, int nummer)
+    {
+        using var ein = new BinaryReader(Console.OpenStandardInput(), Encoding.UTF8);
+        using var aus = new BinaryWriter(new BufferedStream(Console.OpenStandardOutput(), 64 * 1024), Encoding.UTF8);
+        var datei = Empfangen(ein);
+        if ((typ == "eml" ? MimeLeser.Anhang(datei, nummer) : MsgLeser.Anhang(datei, nummer)) is not { } inhalt)
+        {
+            aus.Write(Leserahmen.Ende);
+            return;
+        }
+        aus.Write(Leserahmen.Anhang);
+        aus.Write(inhalt.Length);
+        aus.Write(inhalt);
     }
 
     private static byte[] Empfangen(BinaryReader ein)

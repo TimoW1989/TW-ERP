@@ -373,7 +373,7 @@ public static class Belegangaben
         {
             var nummer = Leer(p.Zeichnungsnummer) ?? Leer(a.Zeichnungsnummer);
             // Ohne Index ist unklar, welcher Stand gilt (F5): Dann zählt die Angabe als fehlend.
-            return nummer is null || Leer(p.Index) is not { } index ? null : $"{(en ? "Drawing" : "Zeichnung")} {nummer}, {(en ? "revision" : "Index")} {index}";
+            return nummer is null || Leer(p.Index) is not { } index || Zeichnungsindex.IstOhne(index) ? null : $"{(en ? "Drawing" : "Zeichnung")} {nummer}, {(en ? "revision" : "Index")} {index}";
         }
 
         private string? Form()

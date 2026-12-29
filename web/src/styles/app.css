@@ -479,6 +479,7 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-va-zeilen td.tw-va-textzelle { white-space: pre-line; }
 /* Listen: nur die Bezeichnung bricht um, damit die Tabelle auch bei 1280 px passt. */
 .tw-table-list td.tw-cell-wrap:nth-child(2) { white-space: normal; }
+.tw-vb-liste td.tw-cell-wrap { white-space: normal; }
 /* Sortierbarer Spaltenkopf: Knopf in der Optik des Kopfs, Pfeil nur an der sortierten Spalte und beim Zeigen (Platz ist reserviert). */
 .tw-table th.tw-th-sort > button { background: none; border: 0; margin: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; white-space: nowrap; }
 .tw-table th.tw-th-sort > button::after { content: '\25B2' / ''; display: inline-block; width: 1em; margin-left: var(--space-1); text-align: center; opacity: 0; }
@@ -1156,18 +1157,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-bp-fehlt { margin-bottom: var(--space-3); }
 
 /* ---------- Anfragemappe (KA21–KA23) ---------- */
-.tw-an-body { grid-template-columns: minmax(0, 1fr) 360px; }
-@media (max-width: 1100px) {
-  .tw-an-body { grid-template-columns: minmax(0, 1fr); }
-}
 .tw-an-kunde { display: flex; flex: 1 1 auto; min-width: 0; }
-.tw-an-liste { height: auto; }
-.tw-an-liste ~ .tw-btn { align-self: flex-start; }
-.tw-an-liste textarea, .tw-frage-formular textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
+.tw-frage-formular textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
 .tw-frage-formular .tw-control:has(textarea) { height: auto; }
-.tw-an-einzeln { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: var(--space-2) var(--space-3); align-items: end; }
-.tw-an-einzeln > :nth-child(n + 3) { grid-column: 1 / -1; }
-.tw-an-einzeln > .tw-btn { justify-self: start; }
 .tw-an-zusatz { display: block; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); white-space: normal; }
 .tw-an-warnung { color: var(--warning); }
 .tw-an-ablehnung { color: var(--negative); }
@@ -1182,32 +1174,55 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-fortschritt-teil[data-status="Rueckfrage"] { fill: var(--warning); }
 .tw-fortschritt-teil[data-status="NichtMachbar"] { fill: var(--negative); }
 .tw-an-auswahl { align-items: center; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface-alt); }
-.tw-an-vorschau-kopf { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
-.tw-an-vorschau-kopf:not(:has(*)) { display: none; }
+/* Ablagefläche: solange nichts da ist, breit und hoch; mit Teilen eine Zeile. */
+.tw-an-ablage .tw-annahme-fuss { flex-direction: row-reverse; justify-content: space-between; min-height: 72px; background: var(--surface); padding: var(--space-3) var(--space-4); }
+.tw-an-ablage .tw-annahme-fuss p { font-size: var(--text-body-size); line-height: var(--text-body-line); color: var(--ink); }
+.tw-an-ablage.tw-an-ablage-klein .tw-annahme-fuss { min-height: 0; padding-block: var(--space-1); }
+.tw-an-hinweisblock { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.tw-an-bilanz { display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-an-bilanzzeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-an-bilanzzeile > [role="status"] { font-weight: 600; margin-right: auto; }
+.tw-an-fusszeile p { margin: 0; }
+.tw-an-leertext { margin: 0; padding: var(--space-3) var(--space-4); }
+.tw-an-fusszeile { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
 .tw-an-spalten { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--space-3); padding-top: var(--space-2); align-items: start; }
 .tw-an-beispiel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-an-region { max-height: 60vh; overflow: auto; }
-.tw-an-tabelle { min-width: 1160px; }
-.tw-an-tabelle thead th { position: sticky; top: 0; z-index: 1; }
-.tw-an-tabelle td { vertical-align: top; }
-.tw-an-tabelle .tw-an-zeichnungsnummer { width: 13%; }
-.tw-an-tabelle td:has(input) { min-width: 88px; }
-.tw-an-tabelle .tw-msg { max-width: 180px; white-space: normal; }
-.tw-an-tabelle .tw-an-bezeichnung { width: 19%; }
-.tw-an-tabelle .tw-an-werkstoff { width: 14%; }
-.tw-an-tabelle .tw-an-verfahren { width: 144px; }
-.tw-an-tabelle .tw-an-menge { width: 96px; }
-.tw-an-tabelle .tw-an-gewicht, .tw-an-tabelle .tw-an-wunschtermin { width: 88px; }
-.tw-an-tabelle .tw-an-ergebnis { min-width: 168px; }
+.tw-an-teile { min-width: 960px; table-layout: fixed; }
+.tw-an-teile thead th { position: sticky; top: 0; z-index: 2; }
+.tw-an-teile td { vertical-align: top; }
+/* Den Rest bekommt die Bezeichnung; mit dem Innenabstand obendrauf bliebe ihr bei 1280 px nichts. */
+.tw-an-teile thead th { box-sizing: border-box; }
+.tw-an-teile td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
+.tw-an-teile .tw-an-wahl { width: 32px; }
+.tw-an-teile .tw-an-pos { width: 52px; }
+.tw-an-teile .tw-an-zeichnungsnummer { width: 14%; }
+.tw-an-teile .tw-an-index { width: 84px; }
+.tw-an-teile .tw-an-werkstoff { width: 12%; }
+.tw-an-teile .tw-an-menge { width: 10%; }
+.tw-an-teile .tw-an-artikel { width: 11%; }
+.tw-an-teile .tw-an-status { width: 13%; }
+.tw-an-teile .tw-an-befehle { width: 112px; }
+.tw-an-teile .tw-cell-msg { display: block; white-space: normal; overflow-wrap: anywhere; }
+.tw-an-nummer { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; line-height: var(--control-compact); }
+.tw-an-neu > td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+.tw-an-teile .tw-input-cell.tw-an-geaendert { box-shadow: inset 3px 0 0 var(--warning); }
+.tw-an-knoepfe { display: inline-flex; }
+.tw-an-knoepfe .tw-btn { padding-inline: var(--space-2); }
+.tw-an-mehr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--text-caption-size); }
+.tw-an-mehr .tw-menue-knopf { height: auto; padding: 0; font: inherit; }
+.tw-an-angabe { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-muted); }
+.tw-an-angabe .tw-input-cell { width: 120px; }
 .tw-an-zu > .tw-card-body { display: none; }
-/* Mit Zeichnungen: Zeilen und Blatt nebeneinander, die Sammelerfassung rückt darunter. */
-.tw-an-breit { grid-template-columns: minmax(0, 1fr); }
+/* Mit Zeichnungen: Zeilen und Blatt nebeneinander. */
 .tw-an-neben { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); align-items: start; }
-.tw-an-neben .tw-an-tabelle { min-width: 1040px; }
-.tw-an-neben .tw-an-tabelle :is(th, td) { padding-inline: var(--space-1); }
-@media (max-width: 1280px) {
+.tw-an-neben .tw-an-teile :is(th, td) { padding-inline: var(--space-1); }
+@media (max-width: 1400px) {
   .tw-an-neben { grid-template-columns: minmax(0, 1fr); }
 }
+.tw-an-blattzeile .tw-an-blatt { border-left: 0; padding: var(--space-2) 0; max-width: 760px; }
+.tw-an-mengen { display: grid; grid-template-columns: minmax(0, 320px) minmax(0, 176px) minmax(0, 112px); gap: var(--space-3) var(--space-4); align-items: start; }
+.tw-an-kopffelder { margin-bottom: var(--space-3); }
 /* MM05: Formular im Innenabstand der Karte, Blatt daneben */
 .tw-va-neben { gap: var(--space-4); }
 .tw-an-dateien { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
@@ -1215,16 +1230,17 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-an-dateiname { font-weight: 600; overflow-wrap: anywhere; }
 .tw-an-zeilendatei { display: block; }
 .tw-an-zeilendatei .tw-btn { height: auto; max-width: 100%; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
-.tw-an-tabelle .tw-input-cell.tw-an-pruefen { box-shadow: inset 3px 0 0 var(--warning); }
+.tw-an-teile .tw-an-pruefen.tw-input-cell, .tw-an-teile .tw-an-pruefen .tw-input-cell { box-shadow: inset 3px 0 0 var(--warning); }
 .tw-an-lage { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-top: var(--space-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); white-space: normal; }
 .tw-an-angebot { font: inherit; color: var(--accent); background: none; border: 1px dashed var(--control-line); border-radius: var(--radius-sm); padding: 0 var(--space-1); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 .tw-an-angebot:hover { background: var(--accent-soft); }
 .tw-an-blatt { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-left: 1px solid var(--line); min-width: 0; }
+.tw-an-blatt-unten { border-left: 0; border-top: 1px solid var(--line); }
 .tw-an-blatt-feld { margin: 0; min-height: calc(2 * var(--text-body-line)); }
 .tw-blatt { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .tw-blatt-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); }
 .tw-blatt-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
-.tw-blatt-flaeche { height: 340px; overflow: auto; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface-alt); }
+.tw-blatt-flaeche { scroll-margin-block: 64px var(--space-3); height: 340px; overflow: auto; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface-alt); }
 .tw-blatt-seite { --zoom: 100%; position: relative; width: var(--zoom); }
 .tw-blatt-seite img { display: block; width: 100%; height: auto; }
 .tw-blatt-rahmen { --x: 0; --y: 0; --b: 0; --h: 0; position: absolute; left: var(--x); top: var(--y); width: var(--b); height: var(--h); outline: 2px solid var(--negative); outline-offset: 3px; pointer-events: none; }
@@ -1237,8 +1253,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-an-leiste-text.tw-an-warnung { color: var(--warning); }
 .tw-an-leiste-text.tw-an-antwort { color: var(--positive); }
 .tw-an-leiste-text.tw-an-ablehnung { color: var(--negative); }
-.tw-an-positionen td { padding-block: var(--space-1); }
 
+
+.tw-an-positionen td { padding-block: var(--space-1); }
 /* ---------- Schnellkalkulation (KA22, eine Position): Liste, Kalkulation, Zeichnung nebeneinander ---------- */
 .tw-schnell { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; min-height: 100%; }
 .tw-schnell > .tw-objpage, .tw-schnell > .tw-durchgang > .tw-objpage { min-width: 0; }
@@ -1446,6 +1463,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vk-daten dd { margin: 0; }
 .tw-vk-kunde > ul { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
 .tw-vk-kunde > ul > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.tw-vk-kunde > ul:first-child > li:first-child { padding-top: 0; }
 .tw-vk-kunde li > .tw-caption { display: block; }
 .tw-vk-ende { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
 .tw-form-grid.tw-vk-sammel { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -1469,7 +1487,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-vk-blatt :is(h1, h2, h3) { break-after: avoid; }
 }
 .tw-vk-staffel { list-style: none; margin: 0; padding: 0; }
-.tw-vk-staffel li { display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-2); white-space: nowrap; }
+.tw-vk-staffel li { display: grid; grid-template-columns: 96px minmax(max-content, 1fr); gap: var(--space-2); white-space: nowrap; }
 .tw-vk-ergebnis, .tw-vk-herkunft { display: flex; flex-direction: column; gap: var(--space-3); }
 .tw-vk-ergebnis p { margin: 0; }
 .tw-vk-ergebnis[aria-busy="true"] .tw-vk-preis { color: var(--ink-muted); }
@@ -1509,7 +1527,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-body .tw-control:has(textarea) { height: auto; }
 .tw-va-mehr > .tw-va-haken { align-self: end; white-space: normal; }
 .tw-va-belegzeilen { margin: 0 0 var(--space-1); }
-:is(.tw-va-belegzeilen, .tw-va-hinweis, .tw-va-vorschlag) { white-space: normal; }
+:is(.tw-va-belegzeilen, .tw-va-hinweis, .tw-va-vorschlag) { white-space: normal; overflow-wrap: break-word; }
 .tw-va-text { grid-column: span 2; grid-row: span 2; }
 .tw-va-hinweis { margin: 0 0 var(--space-1); color: var(--warning); }
 .tw-va-abweichung { display: block; color: var(--warning); white-space: normal; }
@@ -1603,6 +1621,20 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-offen > li > .tw-caption { display: block; }
 .tw-vo-offen .tw-link { text-align: left; }
 .tw-vo-suche { flex: 0 1 360px; }
+/* Versandtermine (VA06), Aufträge am Kunden, Zuletzt bestellt */
+.tw-vo-unten { display: block; white-space: normal; }
+/* Lange Namen brechen um, damit „Lieferung melden“ auch bei 1280 px ohne Schieben erreichbar ist. */
+.tw-vt-liste td.tw-cell-wrap { white-space: normal; }
+.tw-vt-liste :is(td, th):last-child { white-space: nowrap; }
+.tw-vo-lage { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: baseline; margin: 0; }
+.tw-vo-kunden { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }
+.tw-vo-kunden .tw-caption { display: block; text-align: left; }
+.tw-vo-kunden .tw-link { text-align: left; }
+.tw-vo-kunden .tw-link[aria-pressed="true"] { font-weight: 700; }
+.tw-vo-umsatz { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-3); }
+.tw-vo-umsatz dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.tw-vo-zuletzt > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.tw-vo-zuletzt > li:last-child { border-bottom: 0; }
 .tw-vo-offen + .tw-label { margin-top: var(--space-3); }
 .tw-vo-teile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .tw-vo-teil { display: grid; grid-template-columns: 24px 120px 148px auto; align-items: center; gap: var(--space-2); }

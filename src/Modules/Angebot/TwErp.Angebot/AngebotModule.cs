@@ -70,6 +70,7 @@ public sealed class AngebotModule : IModule
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<INummernsuche, Angebotsnummernsuche>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
+        services.AddScoped<IIndexverwendung, Artikelverwendung>();
         services.AddScoped<IEinheitenverwendung, Einheitenverwendung>();
     }
 
@@ -93,7 +94,7 @@ public static class AngebotBerechtigungen
     public const string PreisAendern = "angebot.preis.aendern";
     public const string Ausgeben = "angebot.angebot.ausgeben";
 
-    /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk nur der Administrator, bis es eine Vertriebsleitung gibt. In PFCG zuweisbar.</summary>
+    /// <summary>Zweite Person bei Überschreitung der Grenzen; ab Werk Administrator und Vertriebsleitung. In PFCG zuweisbar.</summary>
     public const string Freigeben = "angebot.angebot.freigeben";
     public const string Abschliessen = "angebot.angebot.abschliessen";
     public const string EinstellungAendern = "angebot.einstellung.aendern";
@@ -117,5 +118,6 @@ public static class AngebotBerechtigungen
         [Systemrollen.Kalkulator] = [Sehen],
         [Systemrollen.Arbeitsvorbereitung] = [Sehen],
         [Systemrollen.Vertrieb] = [Sehen, Anlegen, Aendern, PreisAendern, Ausgeben, Abschliessen],
+        [Systemrollen.Vertriebsleitung] = [Sehen, Anlegen, Aendern, PreisAendern, Ausgeben, Abschliessen, Freigeben],
     };
 }

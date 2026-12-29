@@ -1,14 +1,11 @@
 name: CI
 
 # Bei jedem Push und Pull Request: .NET-Prüfstufen und Web-Prüfstufen getrennt. Auf pruefung/** läuft stattdessen pruefung.yml mit denselben
-# Stufen und mehr.
+# Stufen und mehr. Tags laufen hier nicht: Ein Release verlangt den Nachweis der vollen Prüfung (release.yml).
 on:
   push:
     branches-ignore:
       - "pruefung/**"
-    # Ohne diese Angabe liefe die CI wegen branches-ignore nicht mehr für Tags.
-    tags:
-      - "**"
   pull_request:
 
 permissions:

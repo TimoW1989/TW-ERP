@@ -1,6 +1,7 @@
 import { useCallback, useId, useState, type ReactNode } from 'react'
 import { ApiError, fehlertext, type SchemaAuswahl } from '../../lib/api'
 import { getPositionsaenderungen, mengenAus, schemaAus, schemaWert, updatePosition, type Anfragemappe, type Eigenangabe, type Grund, type Position } from '../../lib/anfragen'
+import { istOhneZeichnung } from '../../lib/vorartikel'
 import { formatDate } from '../../lib/datum'
 import { mitFehlerfokus } from '../../lib/fokus'
 import { formatNumber, parseNumber, zahlmeldung } from '../../lib/format'
@@ -121,6 +122,32 @@ export function Textdialog({ titel, text, aktion, feld, hinweis, kurz = false, o
   )
 }
 
+/** Zu einem Teil ohne Zeichnung kam die Zeichnung. */
+export function Zeichnungsdialog({ position: p, onSichern, onFertig, onAbbruch }: {
+  position: Position
+  onSichern: (nummer: string, index: string) => Promise<Anfragemappe>
+  onFertig: (a: Anfragemappe) => void
+  onAbbruch: () => void
+}) {
+  const [nummer, setNummer] = useState('')
+  const [index, setIndex] = useState('')
+  return (
+    <Eingabedialog id="an-zeichnungsdialog" titel={`Zeichnung zu Position ${p.position}`} text={`${p.bezeichnung}: Die Zeichnungsnummer ersetzt ${p.zeichnungsnummer} am Artikel ${p.artikel}, in der Anfrage und in der Kalkulation.`} aktion="Zeichnung eintragen"
+      onFertig={onFertig} onAbbruch={onAbbruch} onSichern={async () => (nummer.trim() ? onSichern(nummer.trim(), index.trim()) : { zeichnungsnummer: 'Die Zeichnungsnummer fehlt.' })}>
+      {(fehler) => (
+        <>
+          <Field id="an-zeichnung" label="Zeichnungsnummer" required error={fehler.zeichnungsnummer}>
+            <input id="an-zeichnung" className="tw-input tw-mono" maxLength={40} autoComplete="off" data-startfokus aria-required="true" value={nummer} onChange={(e) => setNummer(e.target.value)} {...fieldAria('an-zeichnung', fehler.zeichnungsnummer)} />
+          </Field>
+          <Field id="an-zeichnungsindex" label="Index" error={fehler.index} hint="Leer lassen, wenn keiner auf der Zeichnung steht; dann entsteht eine Rückfrage.">
+            <input id="an-zeichnungsindex" className="tw-input tw-mono" maxLength={10} autoComplete="off" value={index} onChange={(e) => setIndex(e.target.value)} {...fieldAria('an-zeichnungsindex', fehler.index, 'Leer lassen, wenn keiner auf der Zeichnung steht; dann entsteht eine Rückfrage.')} />
+          </Field>
+        </>
+      )}
+    </Eingabedialog>
+  )
+}
+
 const zahl = (t: string): number | null => { const n = parseNumber(t); return n >= 0 ? n : null }
 
 /** Angaben der Position, eigene Mengen und Termine, Änderungsprotokoll. */
@@ -175,12 +202,12 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
         <div className="tw-field-wide">{feld('bezeichnung', 'Bezeichnung', fehler, { max: 120 })}</div>
         {feld('werkstoff', 'Werkstoff laut Zeichnung', fehler, { max: 100 })}
         {feld('oberflaeche', 'Oberfläche laut Zeichnung', fehler, { max: 100 })}
-        {p.indexOffen ? null : feld('index', 'Zeichnungsindex', fehler, { max: 10, mono: true })}
+        {p.indexOffen || istOhneZeichnung(p.index) ? null : feld('index', 'Zeichnungsindex', fehler, { max: 10, mono: true })}
         <label className="tw-check"><input type="checkbox" checked={beigestellt} onChange={(e) => setBeigestellt(e.target.checked)} />Material wird vom Kunden beigestellt</label>
         {feld('gewicht', 'Gewicht laut Zeichnung', fehler, { unit: 'kg', ende: true, schluessel: 'gewichtKg' })}
         {feld('kundenSachnummer', 'Kunden-Sachnummer', fehler, { max: 40, mono: true })}
-        {feld('staffel', 'Eigene Staffelmengen', fehler, { unit: 'Stk', schluessel: 'staffelmengen', hint: `Leer: ${v.staffelmengen.join(' / ')} aus der Anfrage` })}
-        {feld('hauptmenge', 'Eigene Hauptmenge', fehler, { unit: 'Stk', ende: true, hint: `Leer: ${formatNumber(v.hauptmenge, 0)}` })}
+        {feld('staffel', 'Eigene Mengen', fehler, { unit: 'Stk', schluessel: 'staffelmengen', hint: `Eine Zahl: nur diese Menge. Leer: wie alle (${v.staffelmengen.join(' / ')})` })}
+        {feld('hauptmenge', 'Preis in der Liste bei', fehler, { unit: 'Stk', ende: true, hint: `Leer: ${formatNumber(v.hauptmenge, 0)}` })}
         <Field id={`${ids}-pe`} label="Eigene Preiseinheit" unit="Stk" error={fehler.preiseinheit}>
           <Auswahlliste id={`${ids}-pe`} leer={`Wie Anfrage (${v.preiseinheit})`} value={f.preiseinheit} onChange={(e) => setF((alt) => ({ ...alt, preiseinheit: e.target.value }))} eintraege={preiseinheiten.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} />
         </Field>
@@ -193,7 +220,7 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
       </div>
     </fieldset>
   )
-  const titel = `Position ${p.position}: ${p.zeichnungsnummer}, Index ${p.indexOffen ? 'offen' : p.index}`
+  const titel = `Position ${p.position}: ${istOhneZeichnung(p.index) ? 'ohne Zeichnung' : `${p.zeichnungsnummer}, Index ${p.indexOffen ? 'offen' : p.index}`}`
   const protokoll = <Aenderungen laden={laden} stand={`${p.id}-${p.version}`} />
   return nurLesen ? (
     <Dialog id="an-position" formular titel={titel} onAbbruch={onAbbruch}>

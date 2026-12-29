@@ -119,6 +119,23 @@ public class VorartikelTests
         Assert.Contains("archiviert", H(1, Artikelstatus.Archiviert), StringComparison.Ordinal);
     }
 
+    /// <summary>Mit der Anfrageposition entfällt nur, was nie freigegeben oder gesperrt war; der letzte Index bleibt immer.</summary>
+    [Fact]
+    public void Mit_der_Position_entfaellt_nur_ein_unberuehrter_Vorartikel()
+    {
+        static Zeile I(string index, Indexstatus status = Indexstatus.InArbeit) => new(index, status);
+
+        Assert.Null(Vorartikelregeln.Verbleib(Artikelstatus.Vorartikel, false, [I("A"), I("B")]));
+        Assert.Equal("Er ist freigegeben.", Vorartikelregeln.Verbleib(Artikelstatus.Freigegeben, false, [I("A")]));
+        Assert.Equal("Er ist archiviert.", Vorartikelregeln.Verbleib(Artikelstatus.Archiviert, false, [I("A")]));
+        Assert.Equal("Er ist gesperrt.", Vorartikelregeln.Verbleib(Artikelstatus.Vorartikel, true, [I("A")]));
+        Assert.Equal("Index A ist freigegeben.", Vorartikelregeln.Verbleib(Artikelstatus.Vorartikel, false, [I("A", Indexstatus.Freigegeben), I("B")]));
+
+        Assert.Null(Vorartikelregeln.IndexVerbleib(I("B"), 2));
+        Assert.Equal("Er ist der einzige am Artikel.", Vorartikelregeln.IndexVerbleib(I("B"), 1));
+        Assert.Equal("Er ist freigegeben.", Vorartikelregeln.IndexVerbleib(I("B", Indexstatus.Freigegeben), 2));
+    }
+
     [Theory]
     [InlineData(false, false, null, true)]
     [InlineData(true, false, null, false)]

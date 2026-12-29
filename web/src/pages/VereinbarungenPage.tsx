@@ -4,16 +4,16 @@ import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '..
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Staffeltabelle } from '../components/preise/Staffeltabelle'
-import { Vereinbarungsdialog } from '../components/preise/Vereinbarungsdialog'
+import { fertigtext, Vereinbarungsdialog } from '../components/preise/Vereinbarungsdialog'
 import { useDarf } from '../lib/berechtigungen'
-import { formatDate, isoDate } from '../lib/datum'
+import { formatDate } from '../lib/datum'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { STAND, type Listenstand } from '../lib/preise'
 import { vereinbarungenUrl, type Vereinbarung } from '../lib/preispflege'
 import { hrefFor, type Route } from '../lib/router'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
 
-const STAENDE = (['Gueltig', 'Kuenftig', 'Abgelaufen', 'Abgeloest', 'Zurueckgezogen'] as Listenstand[]).map((s) => ({ wert: s, text: STAND[s].text }))
+const STAENDE = (['WartetAufFreigabe', 'Zurueckgegeben', 'Gueltig', 'Kuenftig', 'Abgelaufen', 'Abgeloest', 'Zurueckgezogen'] as Listenstand[]).map((s) => ({ wert: s, text: STAND[s].text }))
 
 /** Vereinbarte Preise finden und von Hand anlegen (VK19). Aus einem Angebot entstehen sie dort. */
 export function VereinbarungenPage({ onOpen }: { onOpen: (r: Route) => void }) {
@@ -49,7 +49,7 @@ export function VereinbarungenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         <section className="tw-card" aria-labelledby="vb-liste-titel">
           <h2 id="vb-liste-titel" className="tw-visually-hidden">Vereinbarte Preise</h2>
           <div className="tw-tabelle-region">
-            <table className="tw-table" aria-labelledby="vb-liste-titel" aria-busy={!aktuell}>
+            <table className="tw-table tw-vb-liste" aria-labelledby="vb-liste-titel" aria-busy={!aktuell}>
               <thead>
                 <tr>
                   <Sortierkopf feld="nummer" className="tw-col-key" sortierung={sortierung} onSortiere={sortiere}>Nummer</Sortierkopf>
@@ -83,9 +83,9 @@ export function VereinbarungenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         </section>
       </div>
       {neu ? (
-        <Vereinbarungsdialog kunde={filter.kunde} onAbbruch={() => setNeu(false)} onFertig={(nummer, gueltigAb, hinweise) => {
-          meldeNachWechsel(`Vereinbarung ${nummer} angelegt.`, [gueltigAb > isoDate(new Date()) ? `Sie wirkt ab ${formatDate(gueltigAb)}; bis dahin gilt der bisherige Preis.` : 'Sie wirkt sofort in der Preisauskunft.', ...hinweise].join(' '))
-          onOpen({ page: 'vereinbarung', nummer })
+        <Vereinbarungsdialog kunde={filter.kunde} onAbbruch={() => setNeu(false)} onFertig={(x) => {
+          meldeNachWechsel(`Vereinbarung ${x.nummer} angelegt.`, fertigtext(x))
+          onOpen({ page: 'vereinbarung', nummer: x.nummer })
         }} />
       ) : null}
     </div>

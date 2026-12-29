@@ -85,11 +85,15 @@ internal enum Erkennungsart
 
 internal interface ILeseprozess
 {
-    /// <param name="typ">pdf, png, jpeg oder step, am Inhalt erkannt.</param>
+    /// <param name="typ">pdf, png, jpeg, step, eml oder msg, am Inhalt erkannt.</param>
     Task<Leseergebnis> LesenAsync(byte[] datei, string typ, Erkennungsart erkennung, CancellationToken ct = default);
 
     /// <summary>Eine Seite als PNG in Graustufen, wie ein Betrachter sie zeigt; null, wenn es kein Bild gibt.</summary>
     Task<byte[]?> SeiteAsync(byte[] datei, string typ, int seite, CancellationToken ct = default);
+
+    /// <summary>Bytes eines Mailanhangs; null, wenn es ihn nicht gibt oder er größer ist als <paramref name="maxBytes"/>.</summary>
+    /// <param name="typ">eml oder msg.</param>
+    Task<byte[]?> AnhangAsync(byte[] datei, string typ, int nummer, long maxBytes, CancellationToken ct = default);
 }
 
 /// <summary>
@@ -142,7 +146,36 @@ internal sealed partial class Leseprozess(Ausleseoptionen optionen, ILogger<Lese
         }
     }
 
-    public async Task<byte[]?> SeiteAsync(byte[] datei, string typ, int seite, CancellationToken ct = default)
+    public Task<byte[]?> SeiteAsync(byte[] datei, string typ, int seite, CancellationToken ct = default) => HolenAsync(datei, ["seite", typ, seite.ToString(CultureInfo.InvariantCulture)], aus =>
+    {
+        if (aus.ReadByte() != Leserahmen.Bild)
+        {
+            return null;
+        }
+        var (breite, hoehe) = (aus.ReadInt32(), aus.ReadInt32());
+        if (breite < 1 || hoehe < 1 || (long)breite * hoehe > Leserahmen.MaxAnzeigepunkte)
+        {
+            return null;
+        }
+        var punkte = GC.AllocateUninitializedArray<byte>(breite * hoehe);
+        aus.BaseStream.ReadExactly(punkte);
+        return Graupng.Schreiben(punkte, breite, hoehe);
+    }, ct);
+
+    public Task<byte[]?> AnhangAsync(byte[] datei, string typ, int nummer, long maxBytes, CancellationToken ct = default) => HolenAsync(datei, ["anhang", typ, nummer.ToString(CultureInfo.InvariantCulture)], aus =>
+    {
+        // Ein Anhang kann nicht größer sein als die Mail, in der er steckt.
+        if (aus.ReadByte() != Leserahmen.Anhang || aus.ReadInt32() is not (>= 0 and var laenge) || laenge > Math.Min(datei.Length, maxBytes))
+        {
+            return null;
+        }
+        var inhalt = GC.AllocateUninitializedArray<byte>(laenge);
+        aus.BaseStream.ReadExactly(inhalt);
+        return inhalt;
+    }, ct);
+
+    /// <summary>Ein kurzer Auftrag ohne Texterkennung, der genau ein Ergebnis liefert.</summary>
+    private async Task<byte[]?> HolenAsync(byte[] datei, string[] auftrag, Func<BinaryReader, byte[]?> lesen, CancellationToken ct)
     {
         if (!File.Exists(Programm))
         {
@@ -155,9 +188,9 @@ internal sealed partial class Leseprozess(Ausleseoptionen optionen, ILogger<Lese
         {
             using var frist = CancellationTokenSource.CreateLinkedTokenSource(ct);
             frist.CancelAfter(Bildfrist);
-            var png = await Task.Factory.StartNew(() => Seite(datei, typ, seite, frist.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            var ergebnis = await Task.Factory.StartNew(() => Holen(datei, auftrag, lesen, frist.Token), CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
             ct.ThrowIfCancellationRequested();
-            return png;
+            return ergebnis;
         }
         finally
         {
@@ -165,29 +198,18 @@ internal sealed partial class Leseprozess(Ausleseoptionen optionen, ILogger<Lese
         }
     }
 
-    private byte[]? Seite(byte[] datei, string typ, int seite, CancellationToken frist)
+    private byte[]? Holen(byte[] datei, string[] auftrag, Func<BinaryReader, byte[]?> lesen, CancellationToken frist)
     {
         try
         {
-            using var prozess = GeschuetzterProzess.Starten(Programm, ["seite", typ, seite.ToString(CultureInfo.InvariantCulture)], new(Bildfrist, optionen.Megabyte));
+            using var prozess = GeschuetzterProzess.Starten(Programm, auftrag, new(Bildfrist, optionen.Megabyte));
             using var abbruch = frist.Register(prozess.Beenden);
             using var ein = new BinaryWriter(prozess.Eingabe);
             using var aus = new BinaryReader(prozess.Ausgabe);
             ein.Write((long)datei.Length);
             ein.Write(datei);
             ein.Flush();
-            if (aus.ReadByte() != Leserahmen.Bild)
-            {
-                return null;
-            }
-            var (breite, hoehe) = (aus.ReadInt32(), aus.ReadInt32());
-            if (breite < 1 || hoehe < 1 || (long)breite * hoehe > Leserahmen.MaxAnzeigepunkte)
-            {
-                return null;
-            }
-            var punkte = GC.AllocateUninitializedArray<byte>(breite * hoehe);
-            aus.BaseStream.ReadExactly(punkte);
-            return Graupng.Schreiben(punkte, breite, hoehe);
+            return lesen(aus);
         }
         catch (Exception e) when (e is IOException or ObjectDisposedException)
         {

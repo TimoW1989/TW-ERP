@@ -230,6 +230,7 @@ public class BerechtigungskatalogTests
             "preise.liste.sehen", "preise.einsatz.sehen", "angebot.angebot.sehen", "auftrag.auftrag.sehen", "auftrag.termin.zusagen", "auftrag.klaerung.bearbeiten", "auftrag.lieferung.melden",
             "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "system.mengeneinheit.sehen", "system.mengeneinheit.aendern"] },
         { Systemrollen.Vertrieb, ["partner.stamm.sehen", "partner.stamm.anlegen", "partner.stamm.aendern", "partner.ansprechpartner.sehen", "partner.konditionen.sehen", "partner.vorgabe.aendern", "preise.liste.sehen", "preise.liste.aendern", "preise.vereinbarung.aendern", "angebot.angebot.sehen", "angebot.angebot.anlegen", "angebot.angebot.aendern", "angebot.preis.aendern", "angebot.angebot.ausgeben", "angebot.angebot.abschliessen", "auftrag.auftrag.sehen", "auftrag.preis.sehen", "auftrag.auftrag.anlegen", "auftrag.auftrag.aendern", "auftrag.preis.aendern", "auftrag.auftrag.bestaetigen", "dms.dokument.sehen", "dms.dokument.ablegen", "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern", "kalkulation.verschnitt.rechnen", "kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
+        { Systemrollen.Vertriebsleitung, ["angebot.angebot.freigeben", "auftrag.auftrag.freigeben", "auftrag.auftrag.stornieren", "preise.liste.freigeben", "partner.stamm.sehen", "partner.stamm.anlegen", "partner.stamm.aendern", "partner.ansprechpartner.sehen", "partner.konditionen.sehen", "partner.vorgabe.aendern", "preise.liste.sehen", "preise.liste.aendern", "preise.vereinbarung.aendern", "angebot.angebot.sehen", "angebot.angebot.anlegen", "angebot.angebot.aendern", "angebot.preis.aendern", "angebot.angebot.ausgeben", "angebot.angebot.abschliessen", "auftrag.auftrag.sehen", "auftrag.preis.sehen", "auftrag.auftrag.anlegen", "auftrag.auftrag.aendern", "auftrag.preis.aendern", "auftrag.auftrag.bestaetigen", "dms.dokument.sehen", "dms.dokument.ablegen", "vorgang.aufgabe.sehen", "vorgang.aufgabe.bearbeiten", "kalkulation.anfrage.sehen", "kalkulation.anfrage.aendern", "kalkulation.verschnitt.rechnen", "kalkulation.kalkulation.sehen", "material.vorartikel.anlegen", "material.werkstoff.sehen", "material.artikel.sehen", "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen", "system.mengeneinheit.sehen"] },
         { Systemrollen.Werker, ["partner.stamm.sehen", "dms.dokument.sehen", "ressourcen.arbeitsplatz.sehen", "ressourcen.kalender.sehen", "ressourcen.betriebsmittel.sehen", "material.werkstoff.sehen", "material.artikel.sehen",
             "material.charge.sehen", "material.zeugnis.sehen", "material.rezyklat.pruefen"] },
         { Systemrollen.NurLesen, [
@@ -247,6 +248,17 @@ public class BerechtigungskatalogTests
         var katalog = Modullandschaft.Katalog.Berechtigungen;
 
         Assert.Equal(schluessel.Order(StringComparer.Ordinal), katalog.Rolle(rolle).Order(StringComparer.Ordinal));
+    }
+
+    /// <summary>Kommt beim Vertrieb ein Recht dazu, darf es auch die Leitung; Kosten und Preisgrenze sieht sie so wenig wie er, und niemand gibt mit ihr die Regeln frei.</summary>
+    [Fact]
+    public void Vertriebsleitung_darf_alles_was_der_Vertrieb_darf_und_keine_Kosten_sehen()
+    {
+        var katalog = Modullandschaft.Katalog.Berechtigungen;
+        var leitung = katalog.Rolle(Systemrollen.Vertriebsleitung);
+
+        Assert.Empty(katalog.Rolle(Systemrollen.Vertrieb).Except(leitung));
+        Assert.DoesNotContain(leitung, s => s is "kalkulation.details.sehen" or "kalkulation.preisgrenze.sehen" or "preise.einsatz.sehen" or "preise.regel.aendern" or "ressourcen.saetze.sehen" || s.EndsWith(".einstellung.aendern", StringComparison.Ordinal));
     }
 
     /// <summary>Artikelanlage 2.5: die Nummer vorgeben darf nur, wem es gezielt über eine eigene Rolle zugewiesen wird.</summary>

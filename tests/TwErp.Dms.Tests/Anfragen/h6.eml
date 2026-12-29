@@ -1,0 +1,25 @@
+From: Laura Sample <l.sample@marine.example>
+To: vertrieb@lohnfertigung.example
+Subject: RFQ 2027/014 - Shaft components
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <h6@example.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 7bit
+MIME-Version: 1.0
+
+Dear Sirs,
+
+Please find below our request for quotation RFQ 2027/014.
+
+No.  Drawing       Rev  Description        Material   Qty
+1    MA-77-100     A    Coupling flange    1.4462     4
+2    MA-77-101     C    Distance ring      1.4462     8
+3    MA-77-105     -    Lock nut           1.4571     16
+     Total                                            28
+
+Closing date: 26 January 2027
+Delivery date: 30 April 2027
+
+Yours faithfully
+Laura Sample
+Marine Sample Ltd

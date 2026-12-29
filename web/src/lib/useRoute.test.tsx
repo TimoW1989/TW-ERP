@@ -143,6 +143,22 @@ describe('Rückfrage bei ungesicherten Änderungen', () => {
     expect([result.current.frage, result.current.route.page]).toEqual([null, 'artikel'])
   })
 
+  it('nach dem Anlegen noch offene Dateien: das nachlaufende hashchange fragt nicht, das Verlassen danach schon', async () => {
+    window.location.hash = '#/anfrage-anlegen'
+    const { result } = renderHook(() => {
+      const [route, navigate, frage] = useRoute()
+      const freigeben = useUngesichert(true, route.page === 'anfrage' ? route.nummer : null)
+      return { route, navigate, frage, freigeben }
+    })
+    await act(async () => { await new Promise((f) => setTimeout(f, 20)) })
+    act(() => { result.current.freigeben(); result.current.navigate({ page: 'anfrage', nummer: 1 }, true) })
+    await vi.waitFor(() => expect(window.history.state).toHaveProperty('tw'))
+    await act(async () => { await new Promise((f) => setTimeout(f, 20)) })
+    expect([result.current.frage, result.current.route]).toEqual([null, { page: 'anfrage', nummer: 1 }])
+    act(() => result.current.navigate({ page: 'anfragen' }))
+    expect(result.current.frage).not.toBeNull()
+  })
+
   it('Link oder Zurück im Browser: Adresse bleibt, bis „verlassen“ bestätigt ist', async () => {
     window.location.hash = '#/kalkulation'
     const { result } = seite()

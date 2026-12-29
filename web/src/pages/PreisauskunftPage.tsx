@@ -15,7 +15,7 @@ import { sucheArtikelMitVorartikeln, useArtikelZu } from '../lib/auswahlsuche'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { einordnungText } from '../lib/einordnung'
-import { feldwert, parseNumber, zahlmeldung } from '../lib/format'
+import { feldwert, formatNumber, parseNumber, zahlmeldung } from '../lib/format'
 import { getArtikelStamm, getWerkstoffe, KANTENAUSFUEHRUNG, OBERFLAECHE, type ArtikelStamm, type Werkstoff } from '../lib/material'
 import { blaetterAusPreisfrage, type Planaufruf } from '../lib/planaufruf'
 import { einheitenZu, fragePreis, geldText, jeText, type Preisergebnis, type Preisfrage } from '../lib/preise'
@@ -27,6 +27,13 @@ const ARTIKELSPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' },
 const LEERER_ZUSCHNITT = { werkstoff: '', sorte: '', farbe: '', rezyklat: '', laenge: '', breite: '', staerke: '', oberflaeche: '', dicke: '', teile: '', toleranz: '', kante: '' }
 /** So lange nach der letzten Eingabe wird gefragt. */
 const PAUSE_MS = 250
+
+/** Was die Position wiegt, wenn sie hinausgeht. Bezahlt wird bei gehobelten Zuschnitten das Gewicht davor; das steht beschriftet beim Zuschnitt und im Rechenweg. */
+function gewichtstext({ preis, zuschnitt, ware }: Preisergebnis): string {
+  const fertig = zuschnitt?.fertiggewichtKg ?? (ware ? ware.stueck * ware.kgJeStueck : null)
+  const kg = fertig ?? preis?.gewichtKg
+  return kg == null ? '' : ` · ${fertig === null ? 'Gewicht' : 'Fertiggewicht'} ${formatNumber(kg, kg < 1 ? 3 : 2)}\u00A0kg`
+}
 
 /** Preisauskunft (VK33): Kunde, Artikel oder Zuschnitt nach Maß, Menge; der Preis erscheint ohne Klick, mit Herkunft und Rechenweg. */
 export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onOpen: (r: Route) => void }) {
@@ -238,7 +245,7 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
               {p ? (
                 <>
                   <p className="tw-vk-preis"><strong>{geldText(p.betrag, p.waehrung)}</strong> je {gezeigt?.ergebnis?.zuschnitt && p.preismenge === 1 ? 'Zuschnitt' : p.preismenge === 1 ? einheitText(p.einheit) : jeText(p.preismenge, p.einheit)}</p>
-                  <p>Position: <strong>{geldText(p.positionswert, p.waehrung)}</strong>{p.gewichtKg === null ? '' : ` · ${feldwert(p.gewichtKg)} kg`}</p>
+                  <p>Position: <strong>{geldText(p.positionswert, p.waehrung)}</strong>{gezeigt?.ergebnis ? gewichtstext(gezeigt.ergebnis) : ''}</p>
                 </>
               ) : null}
               {(p && aktuell && darf('angebot.angebot.anlegen')) || (frage?.zuschnitt && darf('kalkulation.verschnitt.rechnen')) ? (

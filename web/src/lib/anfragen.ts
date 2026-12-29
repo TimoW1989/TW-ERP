@@ -5,7 +5,7 @@ import { anfrage as sende, type Aenderung, type GespeicherteKalkulation, type Sc
 import { formatDate, isoDate, parseIsoDate } from './datum'
 import { formatNumber, parseNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
-import type { AehnlicherArtikel } from './vorartikel'
+import { istIndexOffen, istOhneZeichnung, type AehnlicherArtikel } from './vorartikel'
 import type { Protokollnamen } from './protokoll'
 
 const N = '/api/kalkulation/anfragen'
@@ -105,6 +105,8 @@ export interface Anfragemappe {
   status: Anfragestatus
   kunde: string
   partner: string | null
+  /** Fehlt ohne das Recht an Ansprechpartnern. */
+  ansprechpartner?: string | null
   kundenhinweis: string | null
   kundenreferenz: string | null
   eingang: string
@@ -152,7 +154,15 @@ export interface Zeilenpruefung {
   bekannt: BekannteKalkulation | null
   /** Vorhandene Artikel, die dasselbe Teil sein können. */
   aehnliche?: AehnlicherArtikel[]
+  /** Vorhandener Artikel, neuer Index: der bisher letzte. */
+  bisherigerIndex?: string | null
 }
+/** Was mit dem Artikel der Zeile geschieht; leer, wenn die Zeile nichts anlegt oder noch Fehler hat. */
+export const artikelfolge = (p: Zeilenpruefung): { text: string; artikel: string | null } =>
+  p.artikel === null ? { text: p.befund === 'Neu' ? (istOhneZeichnung(p.index) ? 'wird neu angelegt, ohne Zeichnung' : 'wird neu angelegt') : '', artikel: null }
+  : p.bisherigerIndex && !istIndexOffen(p.bisherigerIndex) ? { text: `neuer Index ${p.index} (bisher ${p.bisherigerIndex}) an`, artikel: p.artikel }
+  : p.bisherigerIndex ? { text: `Index ${p.index} (bisher offen) an`, artikel: p.artikel }
+  : { text: 'vorhanden', artikel: p.artikel }
 /** Zeile auf den vorhandenen Artikel umstellen: seine Schreibweise der Zeichnung, dazu der Index, der in der Nummer stand. */
 export const mitVorhandenem = (z: Positionszeile, a: AehnlicherArtikel): Positionszeile =>
   a.zeichnungsnummer === null ? z : { ...z, zeichnungsnummer: a.zeichnungsnummer, ...(a.index && !z.index?.trim() ? { index: a.index } : {}) }
@@ -161,14 +171,21 @@ export const eindeutigVorhanden = (p: Zeilenpruefung | undefined): AehnlicherArt
   const wahl = (p?.aehnliche ?? []).filter((a) => a.zeichnungsnummer !== null)
   return wahl.length === 1 ? (wahl[0] ?? null) : null
 }
-/** Was mit dem Übernehmen entsteht. Dieselbe Zeichnung mit zwei Indizes sind zwei Positionen, aber ein Artikel. */
-export function folgeText(pruefung: readonly Zeilenpruefung[], zeilen: readonly { werte: Positionszeile }[]): string | null {
-  const neu = pruefung.flatMap((p, i) => (p.befund === 'Neu' ? [{ artikel: p.artikel, zeichnung: (zeilen[i]?.werte.zeichnungsnummer ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') }] : []))
-  if (neu.length === 0) return null
-  const vorartikel = new Set(neu.filter((z) => z.artikel === null).map((z) => z.zeichnung)).size
-  const vorhandene = new Set(neu.flatMap((z) => z.artikel ?? [])).size
-  const teile = [vorartikel > 0 ? `${vorartikel} ${vorartikel === 1 ? 'neuer' : 'neue'} Vorartikel` : null, vorhandene > 0 ? `${vorhandene} ${vorhandene === 1 ? 'vorhandener' : 'vorhandene'} Artikel` : null].filter(Boolean).join(', ')
-  return `Es ${neu.length === 1 ? 'entsteht 1 Position' : `entstehen ${neu.length} Positionen`}: ${teile}.`
+/** Zähler unter der Tabelle: „3 Teile: 1 neu, 1 vorhanden, 1 mit neuem Index“. Dieselbe neue Zeichnung mit zweitem Index ist kein zweiter Artikel. */
+export function standText(pruefung: readonly Zeilenpruefung[], zeilen: readonly { werte: Positionszeile }[]): string {
+  const neue = new Set<string>()
+  const zahl = { neu: 0, ohne: 0, vorhanden: 0, index: 0, da: 0, fehler: 0 }
+  pruefung.forEach((p, i) => {
+    const zeichnung = (zeilen[i]?.werte.zeichnungsnummer ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+    if (p.befund === 'Fehler') zahl.fehler++
+    else if (p.befund === 'SchonInAnfrage' || p.befund === 'Doppelt') zahl.da++
+    else if (p.artikel !== null) zahl[p.bisherigerIndex ? 'index' : 'vorhanden']++
+    else if (istOhneZeichnung(p.index)) zahl.ohne++
+    else zahl[neue.has(zeichnung) ? 'index' : 'neu']++
+    if (p.artikel === null && p.befund === 'Neu' && zeichnung) neue.add(zeichnung)
+  })
+  const teile = [[zahl.neu, 'neu'], [zahl.ohne, 'neu ohne Zeichnung'], [zahl.vorhanden, 'vorhanden'], [zahl.index, 'mit neuem Index'], [zahl.da, 'schon da'], [zahl.fehler, 'unvollständig']] as const
+  return `${pruefung.length} ${pruefung.length === 1 ? 'Teil' : 'Teile'}: ${teile.filter(([n]) => n > 0).map(([n, t]) => `${n} ${t}`).join(', ')}.`
 }
 export interface Listenpruefung { neu: number; nachgereicht: number; uebersprungen: number; fehler: number; zeilen: Zeilenpruefung[] }
 export interface Uebernahme { anfrage: Anfragemappe; angelegt: number; nachgereicht: number; uebersprungen: number; hinweise: { position: number; text: string }[]; abgelegt: number; nichtAbgelegt: { eingang: string; text: string }[] }
@@ -178,6 +195,7 @@ export interface Zeilendatei { eingang: string; zeile: number; dateiname: string
 export interface Anfragekopf {
   kunde: string
   partner: string | null
+  ansprechpartner?: string | null
   kundenreferenz: string | null
   eingang: string | null
   angebotsfrist: string | null
@@ -240,12 +258,24 @@ export interface Positionsangaben {
   beigestellt?: boolean
   /** Nur mitgeben, wenn er sich ändert. */
   index?: string
+  /** Berichtigt, nur solange nicht kalkuliert ist; ändert auch den Vorartikel. */
+  zeichnungsnummer?: string
 }
 export const updatePosition = (id: string, p: Position, e: Positionsangaben) => sende<Anfragemappe>('PUT', `${N}/${id}/positionen/${p.id}`, { version: p.version, ...e })
+/** Zu einem Teil ohne Zeichnung: Nummer und Index ersetzen die Ersatzkennung; ohne Index entsteht die Rückfrage danach. */
+export const reicheZeichnungNach = (id: string, p: Position, zeichnungsnummer: string, index: string) => sende<Anfragemappe>('POST', `${N}/${id}/positionen/${p.id}/zeichnung`, { zeichnungsnummer, index: index || null })
+/** „Z-2041 B“, „Z-2041, Index offen“ oder „ohne Zeichnung“. */
+export const zeichnungText = (p: Pick<Position, 'zeichnungsnummer' | 'index' | 'indexOffen'>): string =>
+  istOhneZeichnung(p.index) ? 'ohne Zeichnung' : p.indexOffen ? `${p.zeichnungsnummer}, Index offen` : `${p.zeichnungsnummer} ${p.index}`
 export const reicheIndexNach = (id: string, p: Position, index: string) => sende<Anfragemappe>('POST', `${N}/${id}/positionen/${p.id}/index`, { index })
 export type Positionsaktion = 'Uebernehmen' | 'Zuweisen' | 'Rueckfrage' | 'Antwort' | 'Gesehen' | 'NichtMachbar' | 'Kalkuliert' | 'Oeffnen' | 'KalkulationVerwenden' | 'Entfernen'
 export const positionsaktion = (id: string, aktion: Positionsaktion, positionen: readonly Position[], mehr: { person?: string | null; grund?: string; text?: string; kalkulation?: number } = {}) =>
   sende<Anfragemappe>('POST', `${N}/${id}/positionen/aktion`, { aktion, positionen: positionen.map((p) => ({ id: p.id, version: p.version })), ...mehr })
+
+/** Was beim Entfernen mit dem Vorartikel geschieht. */
+export interface Entfernungsfolge { position: number; artikel: string; entfaellt: boolean; text: string }
+export const zeigeEntfernen = (id: string, positionen: readonly Position[]) =>
+  sende<Entfernungsfolge[]>('POST', `${N}/${id}/positionen/entfernen/vorschau`, { aktion: 'Entfernen', positionen: positionen.map((p) => ({ id: p.id, version: p.version })) })
 
 // ---------- Nachkalkulation ----------
 
@@ -338,6 +368,7 @@ export const anfragebezug = (nummer: number) => ({ modul: 'kalkulation', objekta
 export interface Kopfformular {
   kunde: string
   partner: string | null
+  ansprechpartner: string
   kundenreferenz: string
   eingang: string
   angebotsfrist: string
@@ -358,10 +389,10 @@ export const schemaAus = (wert: string): Schemabezug | null => {
 }
 
 export const leererKopf = (heute = new Date()): Kopfformular => ({
-  kunde: '', partner: null, kundenreferenz: '', eingang: isoDate(heute), angebotsfrist: '', wunschtermin: '', vertriebId: '', kalkulatorId: '', bemerkung: '', staffel: '', hauptmenge: '', preiseinheit: 1, schema: '',
+  kunde: '', partner: null, ansprechpartner: '', kundenreferenz: '', eingang: isoDate(heute), angebotsfrist: '', wunschtermin: '', vertriebId: '', kalkulatorId: '', bemerkung: '', staffel: '', hauptmenge: '', preiseinheit: 1, schema: '',
 })
 export const kopfAus = (a: Anfragemappe): Kopfformular => ({
-  kunde: a.kunde, partner: a.partner, kundenreferenz: a.kundenreferenz ?? '', eingang: a.eingang, angebotsfrist: a.angebotsfrist ?? '', wunschtermin: a.wunschtermin ?? '', vertriebId: a.vertriebId ?? '', kalkulatorId: a.kalkulatorId ?? '',
+  kunde: a.kunde, partner: a.partner, ansprechpartner: a.ansprechpartner ?? '', kundenreferenz: a.kundenreferenz ?? '', eingang: a.eingang, angebotsfrist: a.angebotsfrist ?? '', wunschtermin: a.wunschtermin ?? '', vertriebId: a.vertriebId ?? '', kalkulatorId: a.kalkulatorId ?? '',
   bemerkung: a.bemerkung ?? '', staffel: a.vorgabe.staffelmengen.join(' '), hauptmenge: String(a.vorgabe.hauptmenge), preiseinheit: a.vorgabe.preiseinheit, schema: schemaWert(a.vorgabe.kalkulationsschema),
 })
 
@@ -388,7 +419,7 @@ export function kopfEingabe(f: Kopfformular): { kopf: Anfragekopf | null; fehler
   return {
     fehler,
     kopf: {
-      kunde: f.kunde.trim(), partner: f.partner, kundenreferenz: leer(f.kundenreferenz), eingang: leer(f.eingang), angebotsfrist: leer(f.angebotsfrist), wunschtermin: leer(f.wunschtermin), vertriebId: leer(f.vertriebId),
+      kunde: f.kunde.trim(), partner: f.partner, ansprechpartner: leer(f.ansprechpartner), kundenreferenz: leer(f.kundenreferenz), eingang: leer(f.eingang), angebotsfrist: leer(f.angebotsfrist), wunschtermin: leer(f.wunschtermin), vertriebId: leer(f.vertriebId),
       kalkulatorId: leer(f.kalkulatorId), bemerkung: leer(f.bemerkung), staffelmengen: staffel ?? [], hauptmenge: haupt, preiseinheit: f.preiseinheit, kalkulationsschema: schemaAus(f.schema),
     },
   }

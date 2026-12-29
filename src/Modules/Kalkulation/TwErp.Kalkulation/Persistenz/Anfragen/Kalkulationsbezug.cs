@@ -137,15 +137,21 @@ internal static class Kalkulationsbezug
 
     /// <summary>
     /// „Index offen“ ist ersetzt: Positionen und Kalkulationen in Arbeit tragen den Index, die Rückfrage danach ist beantwortet (nicht gesichert). Freigegebene
-    /// Versionen gibt es ohne Index nicht.
+    /// Versionen gibt es ohne Index nicht. Mit <paramref name="zeichnung"/> hatte das Teil bisher keine Zeichnung: Ihre Nummer kommt mit, ein leerer Index wird zur
+    /// Rückfrage, und wer schon rechnet, erfährt es. Eine freigegebene Version ohne Zeichnung bleibt, wie sie ist; die Position zeigt dann „nachkalkulieren“.
     /// </summary>
-    public static async Task IndexEintragenAsync(KalkulationDbContext db, string artikel, string index, string? von, CancellationToken ct)
+    public static async Task IndexEintragenAsync(KalkulationDbContext db, string artikel, string index, string? von, CancellationToken ct, string? zeichnung = null)
     {
-        foreach (var p in await db.Anfragepositionen.Where(p => p.Artikel == artikel && p.Zeichnungsindex == Zeichnungsindex.Offen
+        var bisher = zeichnung is null ? Zeichnungsindex.Offen : Zeichnungsindex.Ohne;
+        foreach (var p in await db.Anfragepositionen.Where(p => p.Artikel == artikel && p.Zeichnungsindex == bisher
             && !db.Anfragepositionen.Any(x => x.AnfrageId == p.AnfrageId && x.Artikel == artikel && x.Zeichnungsindex == index)).ToListAsync(ct))
         {
             p.Zeichnungsindex = index;
-            if (p is { RueckfrageOffen: true, Rueckfragegrund: Positionsregeln.IndexOffen })
+            if (zeichnung is not null)
+            {
+                MitZeichnung(p, zeichnung, index, von);
+            }
+            else if (p is { RueckfrageOffen: true, Rueckfragegrund: Positionsregeln.IndexOffen })
             {
                 (p.RueckfrageOffen, p.Antwort, p.AntwortAm, p.AntwortVon) = (false, $"Index {index}", DateTimeOffset.UtcNow, von);
                 // Wer noch nicht angefangen hat, muss nichts nachtragen.
@@ -153,11 +159,36 @@ internal static class Kalkulationsbezug
             }
             p.Geaendert(db);
         }
-        foreach (var k in await db.Kalkulationen.Where(k => k.Artikel == artikel && k.Zeichnungsindex == Zeichnungsindex.Offen && k.Status == Versionsstatus.InArbeit).ToListAsync(ct))
+        foreach (var k in await db.Kalkulationen.Where(k => k.Artikel == artikel && k.Zeichnungsindex == bisher && k.Status == Versionsstatus.InArbeit).ToListAsync(ct))
         {
             k.Zeichnungsindex = index;
+            k.Zeichnungsnummer = zeichnung ?? k.Zeichnungsnummer;
             k.Version++;
             k.GeaendertAm = DateTimeOffset.UtcNow;
+        }
+    }
+
+    private static void MitZeichnung(AnfragepositionEintrag p, string zeichnung, string index, string? von)
+    {
+        p.Zeichnungsnummer = zeichnung;
+        var andereFrage = p is { RueckfrageOffen: true, Rueckfragegrund: not Positionsregeln.ZeichnungFehlt };
+        var jetzt = DateTimeOffset.UtcNow;
+        if (andereFrage)
+        {
+            return;
+        }
+        if (Positionsregeln.BrauchtRueckfrage(index))
+        {
+            (p.RueckfrageOffen, p.Rueckfragegrund, p.Rueckfrage, p.RueckfrageAm, p.RueckfrageVon) = (true, Positionsregeln.IndexOffen, null, jetzt, von);
+            (p.Antwort, p.AntwortAm, p.AntwortVon, p.AntwortNeu) = (null, null, null, false);
+        }
+        else if (p.RueckfrageOffen || p.Kalkulation is not null)
+        {
+            if (!p.RueckfrageOffen)
+            {
+                (p.Rueckfragegrund, p.Rueckfrage, p.RueckfrageAm, p.RueckfrageVon) = (Positionsregeln.ZeichnungFehlt, null, jetzt, von);
+            }
+            (p.RueckfrageOffen, p.Antwort, p.AntwortAm, p.AntwortVon, p.AntwortNeu) = (false, $"Zeichnung {zeichnung}, Index {index}", jetzt, von, p.Kalkulation is not null);
         }
     }
 }
@@ -166,7 +197,7 @@ internal static class Kalkulationsbezug
 internal sealed class IndexNachgereichtBehandler(KalkulationDbContext db) : Ereignisbehandler<ArtikelindexNachgereicht, KalkulationDbContext>(db)
 {
     protected override Task VerarbeitenAsync(ArtikelindexNachgereicht ereignis, Ereigniskontext kontext, CancellationToken ct) =>
-        Kalkulationsbezug.IndexEintragenAsync(Db, ereignis.Artikel, ereignis.Index, null, ct);
+        Kalkulationsbezug.IndexEintragenAsync(Db, ereignis.Artikel, ereignis.Index, null, ct, ereignis.Zeichnungsnummer);
 }
 
 /// <summary>Einheitliche Antworten der Anfragemappe.</summary>

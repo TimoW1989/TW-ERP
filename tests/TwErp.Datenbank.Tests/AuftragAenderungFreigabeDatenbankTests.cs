@@ -72,22 +72,38 @@ public sealed partial class AuftragDatenbankTests
         Assert.Contains(Hinweise(x), h => h.Contains("Bestätigt ist PA 6", StringComparison.Ordinal) && h.Contains("ist aus PA 66", StringComparison.Ordinal));
     }
 
-    /// <summary>Standardpreis 6,80 €/kg. Wer die Änderung schreibt, hat die Vereinbarung zu 5,00 selbst angelegt: 26,47 % unter dem Standardpreis. Der Auftrag selbst stammt von jemand anderem.</summary>
+    /// <summary>
+    /// Standardpreis 6,80 €/kg. Wer die Änderung schreibt, hat 5,00 selbst vereinbart. Solange das wartet, rechnet auch die Änderung mit 6,80; hat eine zweite Person die Vereinbarung freigegeben, gilt 5,00 ohne zweite Entscheidung.
+    /// Artikel 50000001 hat keinen Standardpreis: Dort bleibt die eigene Vereinbarung ein Preis ohne Vergleich, 10 × 60,00 = 600,00 € über 500 €.
+    /// </summary>
     [DatenbankFact]
-    public async Task Selbst_angelegte_Vereinbarung_hilft_auch_der_Aenderung_nicht()
+    public async Task Vereinbarung_zaehlt_in_der_Aenderung_wie_im_Auftrag()
     {
         using var vertrieb = await Vertrieb();
         using var admin = db.Client();
+        using var leitung = await Angemeldet("demo.vertriebsleitung", "Demo-Vertriebsleitung-900!");
         var kunde = T(await Post(admin, P, new { name = $"Beispiel Vereinbarung {Guid.NewGuid():N} GmbH", trotzdem = true }, HttpStatusCode.Created), "nummer");
-        await Post(vertrieb, "/api/preise/vereinbarungen", new { kunde, artikel = "30000001", einheit = "KG", stufen = new[] { new { abMenge = 0m, preis = 5.00m } }, gueltigAb = Tag(Heute), belegart = "Bestellung", belegnummer = "4711" }, HttpStatusCode.Created);
+        async Task<JsonNode> Vereinbare(string artikel, string? index, string einheit, decimal preis) => (await Post(vertrieb, "/api/preise/vereinbarungen", new { kunde, artikel, index, einheit, stufen = new[] { new { abMenge = 0m, preis } }, gueltigAb = Tag(Heute), belegart = "Bestellung", belegnummer = "4711" }, HttpStatusCode.Created))["vereinbarung"]!;
+        var wartend = await Vereinbare("30000001", null, "KG", 5.00m);
+        await Vereinbare("50000001", "B", "STK", 60m);
         var a = await Bestaetigen(admin, await Telefon(admin, HttpStatusCode.Created, Zuschnitt(4)));
         await db.AusfuehrenAsync($"update \"{{p}}auftrag\".auftrag set partner = '{kunde}' where nummer = '{T(a, "nummer")}'");
         object dazu = new { neu = new { art = "Artikel", artikel = "30000001", menge = 20, einheit = "KG" } };
-        var probe = await Post(vertrieb, Pfad(a) + "/aenderung/rechnen", Aenderung(a, dazu));
-        Assert.Matches("^Position 20: 26,47 % unter dem Standardpreis \\(Preisvereinbarung .+ selbst angelegt\\)$", Assert.Single(Gruende(probe)));
-        a = await Beantragen(vertrieb, a, dazu);
+        async Task<JsonNode> Rechne(object position) => await Post(vertrieb, Pfad(a) + "/aenderung/rechnen", Aenderung(a, position));
+        static decimal? Preis(JsonNode probe) => D(Liste(probe, "positionen").Select(x => x["position"]!).Single(x => I(x, "nummer") == 20), "preis");
+
+        var probe = await Rechne(dazu);
+        Assert.Equal((6.80m, 0), (Preis(probe), Gruende(probe).Count));
+        var v = Liste(await Get(leitung, $"/api/preise/vereinbarungen?nummern={T(wartend, "nummer")}"), "zeilen").Single();
+        await Post(leitung, $"/api/preise/vereinbarungen/{T(v, "id")}/freigeben", new { version = 1 });
+        probe = await Rechne(dazu);
+        Assert.Equal((5.00m, 0), (Preis(probe), Gruende(probe).Count));
+
+        object ohneStandard = new { neu = new { art = "Artikel", artikel = "50000001", artikelIndex = "B", menge = 10, einheit = "STK" } };
+        Assert.Matches("^Position 20: Preis ohne Vergleich über 500 € \\(Preisvereinbarung .+ selbst angelegt\\)$", Assert.Single(Gruende(await Rechne(ohneStandard))));
+        a = await Beantragen(vertrieb, a, ohneStandard);
         // Auch wer den Antrag nur liest, sieht denselben Grund.
-        Assert.Matches("26,47 % unter dem Standardpreis", Assert.Single(Gruende((await Get(admin, Pfad(a)))["aenderung"]!)));
+        Assert.Matches("ohne Vergleich über 500 €", Assert.Single(Gruende((await Get(admin, Pfad(a)))["aenderung"]!)));
         await Aenderungsschritt(vertrieb, a, "bestaetigen", HttpStatusCode.BadRequest);
     }
 

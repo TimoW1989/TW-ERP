@@ -219,7 +219,7 @@ export function PreislistePage({ nummer, version, nurAnzeigen, onOpen }: { numme
             <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)} actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={() => { setMeldung(null); setStand((s) => s + 1) }}>Neu laden</button> : undefined}>{meldung.text}</MessageStrip>
           ) : null}
           {l?.rueckzugsgrund ? <MessageStrip tone="warning" title="Zurückgezogen.">{l.rueckzugsgrund}</MessageStrip> : null}
-          {l?.stand === 'Entwurf' && l.freigabeDurchAndere && darf('preise.liste.freigeben') ? <MessageStrip tone="information" title="Freigabe durch eine zweite Person.">Diese Version ist von dir; freigeben muss jemand anderes.</MessageStrip> : null}
+          {l?.stand === 'Entwurf' && l.freigabeDurchAndere && darf('preise.liste.freigeben') ? <MessageStrip tone="information" title="Freigabe durch eine zweite Person.">{l.freigabegrund ?? 'Diese Version ist von dir; freigeben muss jemand anderes.'}</MessageStrip> : null}
           {l && l.ueberschneidungen.length > 0 ? <MessageStrip tone="information" title="Zur selben Zeit gelten auch:">{l.ueberschneidungen.join('; ')}. Für dasselbe Material gewinnt die Liste, die später beginnt.</MessageStrip> : null}
           {neu || l ? (
             <form className="tw-form" aria-label="Preisliste" noValidate onSubmit={(e) => { e.preventDefault(); void sichern() }}>

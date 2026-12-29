@@ -46,7 +46,7 @@ test('VA22: Vertrieb fordert an, Freigeber gibt zurück und dann frei, Vertrieb 
 
       // Der Freigeber findet das Angebot in seinen Aufgaben auf der Startseite.
       const chef = await freigeber.newPage()
-      await expect.poll(async () => ((await (await chef.request.get(`/api/vorgang/aufgaben?nummern=${nummer}/1&sicht=Gruppe`)).json()) as { treffer: number }).treffer, { timeout: 20_000 }).toBe(1)
+      await expect.poll(async () => ((await (await chef.request.get(`/api/vorgang/aufgaben?nummern=${nummer}/1`)).json()) as { treffer: number }).treffer, { timeout: 20_000 }).toBe(1)
       await chef.goto(`/#/angebote/${nummer}/1`)
       await expect(chef.getByText('Rahmenkunde', { exact: false }).first()).toBeVisible()
       await chef.getByRole('button', { name: 'Zurückgeben …' }).click()

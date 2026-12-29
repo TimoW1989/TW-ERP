@@ -138,6 +138,24 @@ public static class Vorartikelregeln
             : null;
     }
 
+    /// <summary>
+    /// Warum ein Vorartikel seine Anfrageposition überlebt, auch wenn er in keinem Beleg steht; null = er entfällt mit ihr (Konzept 11.3). Anders als beim
+    /// <see cref="Loeschhindernis"/> zählt sein Alter nicht: Dass er nur durch diese Position entstand, weiß der Aufrufer.
+    /// </summary>
+    public static string? Verbleib(Artikelstatus status, bool gesperrt, IReadOnlyCollection<IIndexzeile> indizes) =>
+        status == Artikelstatus.Freigegeben ? "Er ist freigegeben."
+        : status == Artikelstatus.Archiviert ? "Er ist archiviert."
+        : gesperrt ? "Er ist gesperrt."
+        : indizes.FirstOrDefault(i => i.Status != Indexstatus.InArbeit) is { } i ? $"Index {i.Index} ist {Indexregeln.Text(i.Status)}."
+        : null;
+
+    /// <summary>Dasselbe für eine einzelne Indexzeile an einem älteren Artikel. Der letzte Index bleibt immer: Ohne ihn wäre es kein Zeichnungsteil mehr.</summary>
+    public static string? IndexVerbleib(IIndexzeile zeile, int anzahl)
+    {
+        ArgumentNullException.ThrowIfNull(zeile);
+        return zeile.Status != Indexstatus.InArbeit ? $"Er ist {Indexregeln.Text(zeile.Status)}." : anzahl < 2 ? "Er ist der einzige am Artikel." : null;
+    }
+
     /// <summary>Sperren braucht einen Grund; eine Sperre ohne Grund aus der Zeit davor (<paramref name="schonGesperrt"/>) bleibt gültig.</summary>
     public static string? Sperrgrundfehler(bool gesperrt, bool schonGesperrt, string? grund) =>
         !gesperrt ? null

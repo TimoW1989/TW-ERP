@@ -147,6 +147,8 @@ wird nicht je Version eine Kopie der Zeilen angelegt, weil Fertigung, Versand un
 | Vergleich mit dem Wunschtermin: „Wunsch 5 Arbeitstage früher als möglich“ | Auswirkung eines neuen Auftrags auf schon bestätigte |
 | Terminlast: Zahl der schon bestätigten, offenen Einteilungen je Kalenderwoche neben dem Datumsfeld, überfällige eigens | Auslastung in Stunden |
 
+- **Wunsch auf einem freien Tag** (Wochenende, Feiertag, Betriebsruhe; entschieden 29.12.2026): Vorgeschlagen wird der letzte Arbeitstag davor, damit die Ware rechtzeitig kommt; liegt der vor dem frühesten Termin, der erste mögliche danach.
+  Der Hinweis nennt den Wunsch, den Grund und den vorgeschlagenen Tag. Die Regel gilt überall, wo ein Termin vorgeschlagen oder vom Vertrieb selbst zugesagt wird, auch in der Änderung.
 - **Drei Termine je Einteilung, getrennt gespeichert:** Wunschtermin (Kunde), **bestätigter Termin** (steht in der AB, ändert sich nur über eine neue AB-Version), geplanter Termin
   (kommt später aus der Planung, bis dahin leer). Jede Änderung steht mit Grund in der Terminhistorie.
 - **Wer zusagt:** `auftrag.termin.zusagen` (AV). Positionsarten, die der Vertrieb innerhalb der Vorgabe-Lieferzeit selbst zusagt, stehen in `OVA1` (ab Werk Zuschnitt und
@@ -208,6 +210,7 @@ Ausgeschöpft | Abgelaufen | Beendet. Kennzeichen neben dem Status, keine eigene
   zeigt `auftrag` die betroffenen offenen Positionen als Liste mit Entscheidung je Zeile (F6, `IIndexverwendung`, `VorgabeGeaendert`).
 - **Nachverfolgung als Aufgaben** (selbsttätig, je Mandant abschaltbar): „Auftrag klären“ (AV), „Auftrag bestätigen“ (Betreuer, fällig 2 Arbeitstage nach Bestelleingang, Vorgabe),
   „Beistellmaterial fehlt“ (am erwarteten Eingang), „Termin überschritten“ (Betreuer, am Arbeitstag nach dem bestätigten Termin), „Rahmen läuft aus“. Alle erledigen sich selbst.
+  Nach bestätigter Änderung oder bestätigtem Storno kommt „Auftragsbestätigung versenden“ an den Betreuer, solange die neueste Fassung nicht als versendet gemeldet ist: je Fassung eine Aufgabe, eine neue löst die alte ab.
 
 ## 9 Nahtstellen: Verträge und Ereignisse
 
@@ -240,25 +243,25 @@ Alle fremden Verträge werden optional aufgelöst (T4): ohne `angebot` Wege B un
 
 ## 10 Rechte, Protokoll, gleichzeitiges Bearbeiten
 
-| Berechtigung | Inhalt | A | K | AV | V | W | L |
-|---|---|---|---|---|---|---|---|
-| `auftrag.auftrag.sehen` | Aufträge, Positionen, Termine, Status, Klärung – **ohne Preise** | x | x | x | x | – | x |
-| `auftrag.preis.sehen` (Feldbündel) | Preise, Werte, Summen, Herkunft, Zahlungsbedingung, Abgleichszeilen zum Preis | x | x | – | x | – | – |
-| `auftrag.auftrag.anlegen` / `.aendern` | erfassen, Abgleich, Änderungsantrag stellen | x | – | – | x | – | – |
-| `auftrag.preis.aendern` | Preis von Hand, Bestellpreis übernehmen, Systemzeile entfernen | x | – | – | x | – | – |
-| `auftrag.klaerung.bearbeiten` | technische Klärungspunkte, Entscheidung zu gesperrtem Artikel oder Index | x | x | x | – | – | – |
-| `auftrag.termin.zusagen` | Termin je Einteilung zusagen und ändern, Stand der Fertigung am Antrag | x | – | x | – | – | – |
-| `auftrag.auftrag.bestaetigen` | AB ausgeben, „Versendet“, Änderung bestätigen | x | – | – | x | – | – |
-| `auftrag.auftrag.freigeben` | Freigabe bei Grenzüberschreitung (Vier-Augen) | x | – | – | – | – | – |
-| `auftrag.auftrag.stornieren` | Storno bestätigen | x | – | – | – | – | – |
-| `auftrag.lieferung.melden` | Liefermeldung von Hand (bis `versand`) | x | – | x | – | – | – |
-| `auftrag.auswertung.sehen` | `VA06` Rückstand und Auftragsbestand (Werte nur mit Preisrecht) | x | – | x | x | – | – |
-| `auftrag.einstellung.aendern` | `OVA1` | x | – | – | – | – | – |
+| Berechtigung | Inhalt | A | K | AV | V | VL | W | L |
+|---|---|---|---|---|---|---|---|---|
+| `auftrag.auftrag.sehen` | Aufträge, Positionen, Termine, Status, Klärung – **ohne Preise** | x | x | x | x | x | – | x |
+| `auftrag.preis.sehen` (Feldbündel) | Preise, Werte, Summen, Herkunft, Zahlungsbedingung, Abgleichszeilen zum Preis | x | x | – | x | x | – | – |
+| `auftrag.auftrag.anlegen` / `.aendern` | erfassen, Abgleich, Änderungsantrag stellen | x | – | – | x | x | – | – |
+| `auftrag.preis.aendern` | Preis von Hand, Bestellpreis übernehmen, Systemzeile entfernen | x | – | – | x | x | – | – |
+| `auftrag.klaerung.bearbeiten` | technische Klärungspunkte, Entscheidung zu gesperrtem Artikel oder Index | x | x | x | – | – | – | – |
+| `auftrag.termin.zusagen` | Termin je Einteilung zusagen und ändern, Stand der Fertigung am Antrag | x | – | x | – | – | – | – |
+| `auftrag.auftrag.bestaetigen` | AB ausgeben, „Versendet“, Änderung bestätigen | x | – | – | x | x | – | – |
+| `auftrag.auftrag.freigeben` | Freigabe bei Grenzüberschreitung (Vier-Augen) | x | – | – | – | x | – | – |
+| `auftrag.auftrag.stornieren` | Storno bestätigen | x | – | – | – | x | – | – |
+| `auftrag.lieferung.melden` | Liefermeldung von Hand (bis `versand`) | x | – | x | – | – | – | – |
+| `auftrag.auswertung.sehen` | nicht gebaut: `VA06` sieht, wer Aufträge sieht (Abschnitt 17, 51); kommt mit Bestand und Eingang für die Leitung | x | – | x | x | x | – | – |
+| `auftrag.einstellung.aendern` | `OVA1` | x | – | – | – | – | – | – |
 
 - **Kosten nur mit Kostenrecht:** `auftrag` speichert keine Kosten. Deckungsbeitrag und Soll-Ist zeigt später die Nachkalkulation unter dem Kostenrecht von `kalkulation`; bis dahin
   führt vom Auftrag nur ein Sprung zur Kalkulation, der deren Rechte prüft. Ein eigenes Kostenrecht in `auftrag` wird nicht angelegt (T11: kein unbenutzter Schlüssel).
 - **AV ohne Preise** weicht bewusst vom Angebot ab (dort sieht die AV Preise); der Feldfilter entfernt die Felder aus jeder Antwort, die AB als PDF ist nur mit `auftrag.preis.sehen`
-  abrufbar. Freigeben und Stornieren liegen beim Administrator, bis es eine Rolle Vertriebsleitung gibt.
+  abrufbar. Freigeben und Stornieren dürfen neben dem Administrator die Vertriebsleitung (VL).
 - **Protokoll (T13):** alle Entitäten `[Protokolliert]`, `…/{nummer}/aenderungen`. Eigens festgehalten mit Benutzer, Zeit und Grund: Abgleichsentscheidung, Fortfahren trotz doppelter
   Bestellnummer, Preis von Hand, Freigabe, Terminzusage und -änderung, Halt, Änderungsantrag, Storno, Liefermeldung, „Versendet“.
 - **Gleichzeitig (B9):** Kopf mit Positionen und Einteilungen ist eine Einheit mit einem Versionsstand; Sichern auf altem Stand → 409 mit „Neu laden“. Klärungspunkte, Terminzusage,
@@ -272,7 +275,7 @@ Alle fremden Verträge werden optional aufgelöst (T4): ohne `angebot` Wege B un
 | `VA01` | Auftrag anlegen: ein Feld „Angebot, Rahmen, Kunde oder Artikel“, darunter die Treffer; danach die Auftragsseite |
 | `VA02` / `VA03` | Auftrag ändern / anzeigen |
 | `VA05` | Offene Aufträge: Arbeitsliste mit Filter Status, Betreuer, Kunde, Termin, „wartet auf“ (Vertrieb, AV, Kunde, Freigabe) |
-| `VA06` | Rückstand und Auftragsbestand für die Leitung |
+| `VA06` | Versandtermine und Rückstand |
 | `VA41` / `VA42` / `VA43` | Rahmen anlegen / ändern / anzeigen, mit Abrufen und Restmenge |
 | `OVA1` | Einstellungen: Lieferzeiten je Positionsart, Fristen, Freigabegrenzen, Stornogründe, wer welche Art selbst terminiert |
 
@@ -300,7 +303,7 @@ Dazu als vierter Messfall: Fall 1 mit einer Preisabweichung und einem Vorartikel
 **`VA05` Offene Aufträge:** eine Zeile je Auftrag (umschaltbar je Position): Nummer, Kunde, Bestellnummer, Eingang, nächster Termin, Status, „wartet auf“, Alter in Arbeitstagen,
 Marken. Vorgabe-Filter „meine“ für den Vertrieb, „wartet auf AV“ für die AV. Seitenweise vom Server.
 
-**`VA06` Rückstand für die Leitung**, alle Kennzahlen mit Sprung in die Liste dahinter:
+**`VA06` Versandtermine und Rückstand** (gebaut: Rückstand und Termintreue, siehe Abschnitt 17, 51), alle Kennzahlen mit Sprung in die Liste dahinter:
 
 | Kennzahl | Regel |
 |---|---|
@@ -511,7 +514,8 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
     Währung gibt es keinen Betrag zum Vergleichen: Dort braucht jeder Nachlass die zweite Person.
 29. **Nachlass auf Nachlass:** Liegt der Preis unter dem angebotenen und zusammen mit dessen Nachlass über der Prozentgrenze, braucht er die Freigabe. Der unveränderte Angebotspreis ist nie ein neuer Fall.
 30. **Selbst angelegte Preisvereinbarung:** Hat sie jemand angelegt, der den Auftrag erfasst oder seine Preise bearbeitet hat, und liegt sie über der Grenze unter dem Standardpreis, zählt der Standardpreis als Vergleich. Ohne Standardpreis zählt
-    sie als freier Preis, außer sie stammt aus einem angenommenen Angebot (Teile nach Zeichnung haben keinen Standardpreis). Vorstufe zur Freigabe in `VK19` ([Preise, 12a](preise.md)).
+    sie als freier Preis, außer sie stammt aus einem angenommenen Angebot (Teile nach Zeichnung haben keinen Standardpreis).
+    Seit Welle 16 prüft `preise` jede Vereinbarung mit Standardpreis selbst: Eine wartende liefert keinen Preis, eine geltende ist ein gefundener Preis. Diese Regel greift deshalb nur noch ohne Standardpreis ([Preise, 12a](preise.md)).
 31. **Entfernte Einmalkosten** des Angebots sind ein Nachlass in voller Höhe und brauchen immer die zweite Person.
 32. **Früherer Eingang:** Gilt ein abgelaufenes Angebot nur, weil der Eingang vor dem Erfassungstag liegt, ist ein Grund Pflicht. Er steht bei den Hinweisen vor dem Bestätigen.
 33. **Geänderte Grenzen:** Wer freigeben darf, sieht am Auftrag, wer die Grenzen in `OVA1` zuletzt geändert hat und wann.
@@ -525,7 +529,8 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 38. **„Ändern“ statt eigener Antragsmaske:** Der Knopf am bestätigten Auftrag macht aus der Positionstabelle ein Formular mit den alten Werten daneben. Darunter steht laufend derselbe Vergleich wie später im Beleg.
     Muss niemand gefragt werden, sichert und bestätigt ein Klick. Sonst heißt der Knopf „Änderung vorlegen“, und der Antrag steht mit „bei: …“ am Auftrag und in `VA05`.
 39. **Arbeitsvorbereitung wird gefragt**, wenn sich Ware, Menge, Aufteilung oder Wunschtermin eines Teils ändert, das sie zusagt, wenn storniert wird oder ein Tag fehlt. Ein geänderter Preis geht sie nichts an.
-    „Stand und Termine melden“ ohne Eingabe heißt „Noch nicht begonnen“ und übernimmt die vorgeschlagenen Tage. Ohne Lieferzeit gibt es keinen Vorschlag; dann trägt sie den Tag ein.
+    „Stand und Termine melden“ ohne Eingabe heißt „Noch nicht begonnen“, nach einer Teillieferung „Teilweise geliefert“, und übernimmt die vorgeschlagenen Tage. Ohne Lieferzeit gibt es keinen Vorschlag; dann trägt sie den Tag ein.
+    Vorgeschlagen wird nie ein Tag vor dem frühesten Termin; früher geht wie in Abschnitt 6 nur mit Grund. Bei mehr Stück, anderem Teil oder neuer Position zählt die Lieferzeit ab heute, sonst ab der ersten Bestätigung.
     „bei:“ nennt erst sie, dann die zweite Person, dann den Vertrieb; Aufgabe, Titel und betonter Knopf folgen dem. Bekommt die Änderung einen Artikel aus anderem Werkstoff (PA66 statt PA6), steht das dabei.
 40. **Preis zur neuen Menge** ist eine offene Frage: neuer Preis, alter Preis oder von Hand. Ohne Antwort lässt sich nicht bestätigen.
 41. **Freigabe:** Für die Änderung gilt dieselbe Regel und dieselbe Prüfsumme wie vor der ersten Bestätigung (25 und 27 bis 31). Der zuerst vereinbarte Preis bleibt an der Position gespeichert (`vereinbart`) und verschiebt sich durch keine
@@ -536,14 +541,33 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 43. **Liefermeldung** (Arbeitsvorbereitung, Administrator): Vorbelegt ist der Rest dessen, was als Nächstes fällig ist; einzutragen bleibt der Lieferschein. Mehr als erlaubt wird abgelehnt. „Keine Teillieferung“ laut Kunde verlangt einen
     Vermerk. Zurücknehmen geht mit Grund, die Meldung bleibt durchgestrichen stehen. Kundensperre für Lieferungen und Halt halten sie an.
 44. **Geliefertes ist fest.** Storno einer teilweise gelieferten Position setzt ihre Menge auf das Gelieferte. Artikel und Index sind nur änderbar, solange nichts geliefert ist.
-45. **Storno** bestätigt nur, wer `auftrag.auftrag.stornieren` hat (ab Werk der Administrator). Kosten sind nur ein Hinweis auf eine mögliche Position „Stornokosten“; ob und wie viel verlangt werden kann, ist fachkundig zu prüfen.
+45. **Storno** bestätigt nur, wer `auftrag.auftrag.stornieren` hat (ab Werk Administrator und Vertriebsleitung). Kosten sind nur ein Hinweis auf eine mögliche Position „Stornokosten“; ob und wie viel verlangt werden kann, ist fachkundig zu prüfen.
     Ein stornierter Auftrag bleibt an seiner Bestellung zum Angebot, die Menge wird dort nicht noch einmal bestellbar.
 46. **Auftragsbestätigung ab Version 2** nennt die Version, die sie ersetzt, und jede Änderung mit altem und neuem Wert. Der Satz darüber ist ein gekennzeichneter Beispieltext. Der Abweichungsblock zur Bestellung steht nur in Version 1. Angaben, die mit der Menge rechnen (Gesamtgewicht, Fläche, Gebinde), gehören zur neuen Menge; alle anderen bleiben, wie sie bestätigt wurden.
 47. **Halt** für Auftrag oder Position mit Grund, ohne neue Auftragsbestätigung; Folgemodule erfahren es mit `geaendert`.
 48. **`abgeschlossen`** kommt, wenn alles geliefert oder storniert ist, nach einer Rücknahme erneut. Mit `faktura` gehört das Berechnen dazu.
 49. **Prüfliste** über `VA05` und am Auftrag: gesperrter Artikel oder Index, gesperrter Kunde, geänderte Vorgabe. Je Zeile „weiter wie bestätigt“ oder anhalten. Grenze: Wird derselbe Index nach einer Freigabe noch einmal aus demselben
     Grund gesperrt, erscheint er nicht erneut.
-50. **Noch nicht gebaut:** `IAuftragsbindung` (Paket 6), Aufgabe „Termin überschritten“ (Paket 4).
+50. **Noch nicht gebaut:** `IAuftragsbindung` (Paket 6).
 
 **Gezählt:** andere Menge oder anderer Termin, vom Vertrieb selbst zugesagt: 1 Feld, 3 Klicks samt „Versendet“; mit Arbeitsvorbereitung 1 Feld, 4 Klicks und dort 1 Klick; wechselt die Staffel, 1 Klick mehr. Storno einer Position: 4 Klicks,
 Arbeitsvorbereitung 1, Administrator 2. Teilmenge melden: 2 Felder, 2 Klicks, ganze Restmenge 1 Feld, 2 Klicks. Der Weg ohne Änderung kostet nichts zusätzlich.
+
+**Paket 4** (29.12.2026):
+
+51. **`VA06`** zeigt jede Teillieferung, die bestätigt und nicht erledigt ist, nach Versandtag, das Überfällige zuerst; vorgegeben ist „bis Ende nächster Woche“. Unbestätigtes steht in `VA05`. Sehen darf sie jeder, der Aufträge sieht, Beträge nur
+    mit Preisrecht. Der Wert ist nicht sortierbar. Darüber stehen Rückstand gesamt und je Kunde (höchstens zehn, der älteste zuerst) und die Termintreue der letzten 90 Tage.
+    Offen: Auftragsbestand nach Monat, Auftragseingang, Terminverschiebungen und „unbestätigt älter als die Frist“.
+52. **Überfällig** ist ein Versandtag, sobald danach ein Arbeitstag begonnen hat (Betriebskalender, ohne ihn Montag bis Freitag). Der Verzug zählt die Arbeitstage nach dem zugesagten Tag bis heute.
+53. **Termintreue:** pünktlich ist eine Teillieferung, die erledigt ist (nach Unterlieferung) und deren letzte Lieferung spätestens am bestätigten Tag hinausging. Storniertes zählt nicht. Gemessen wird am zuletzt bestätigten Tag.
+54. **Aufgaben zum Termin:** Am ersten Arbeitstag Verzug fragt „Lieferung melden“ die Arbeitsvorbereitung, denn meist fehlt nur die Meldung. Ab dem zweiten bekommt der Betreuer „Termin überschritten“. Bei Halt, Kundensperre oder offener Änderung
+    geht es sofort an ihn, und in den drei Arbeitstagen davor als „Termin in Gefahr“. Ohne ein solches Hindernis warnt vor dem Tag niemand; den Stand der Fertigung kennt erst `fertigung`. Je Auftrag gibt es höchstens eine dieser
+    Aufgaben und keine, solange die offene Änderung schon bei jemandem liegt. Lieferung oder neuer Termin erledigen sie.
+55. **Kunde (`BP03`):** Karte „Aufträge“ mit den nächsten fünf Lieferungen, Zahl der offenen und überfälligen, unbestätigten Aufträgen und Umsatz (noch zu liefern, geliefert in diesem und im vorigen Jahr) aus den Liefermeldungen, ohne
+    Zuschläge und Einmalkosten. Mit `faktura` zählt die Rechnung. Frühere Kundennummern zählen mit.
+56. **Wiederholteil:** „Noch einmal bestellen“ am Auftrag oder „Übernehmen“ unter „Zuletzt bestellt“ in `VA01`. Übernommen werden Teil, Maß, Menge, Sachnummer, Text, Beistellung und Zeugnis; Preis, Index, Lieferzeit und Bedingungen
+    gelten von heute, Bestellnummer und Wunschtermin bleiben leer. Ein Preis von Hand kommt nicht mit. Ein Hinweis nennt jeden Unterschied: Preis, Index, Werkstoff, Zeichnung, Zeugnis, Sperre mit Nachfolger, Anschrift und Bedingungen. Der Bezug
+    steht im Protokoll, nicht als Feld. „Lieferzeit des letzten Auftrags“ gilt weiter über die Regel in Abschnitt 7.
+57. **Offen aus Paket 4:** Preisvereinbarung aus einem Auftrag heraus anlegen.
+
+**Gezählt:** Wiederholteil am alten Auftrag 2 Klicks und 1 Feld (Bestellnummer), mit anderer Menge 2 Felder; ohne abgelegte Bestellung fragt die Bestätigung wie bisher nach (1 Klick mehr); über `VA01` je Teil 1 Klick. Lieferung aus `VA06` melden: 1 Feld, 2 Klicks. Bisherige Wege kosten nichts zusätzlich.

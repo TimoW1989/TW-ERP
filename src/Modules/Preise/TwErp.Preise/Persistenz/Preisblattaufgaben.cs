@@ -61,16 +61,20 @@ internal sealed class Preisblattaufgaben(PreiseDbContext db, IServiceProvider di
         $"{(kunde is null ? "Die Preisliste" : $"Das Preisblatt für {kunde} {name}")} gilt bis {Preistext.Tag(bis)}. Neue Version anlegen und freigeben lassen, oder zurückziehen.";
 }
 
-/// <summary>Preislisten für Aufgaben und Verweise anderer Module.</summary>
+/// <summary>Preislisten und Vereinbarungen für Aufgaben und Verweise anderer Module.</summary>
 internal sealed class Preislistenaufloeser(PreiseDbContext db, IBerechtigungen rechte) : IObjektbezugAufloeser
 {
     public string Modul => PreiseModule.Kennung;
 
     public async Task<IReadOnlyDictionary<string, Objektanzeige>> AufloesenAsync(string objektart, IReadOnlyCollection<string> schluessel, CancellationToken ct = default)
     {
-        if (objektart != Preisblattaufgaben.Objektart || !await rechte.HatAsync(PreiseBerechtigungen.ListeSehen, ct))
+        if (objektart is not (Preisblattaufgaben.Objektart or Vereinbarungsfreigabeaufgabe.Objektart) || !await rechte.HatAsync(PreiseBerechtigungen.ListeSehen, ct))
         {
             return new Dictionary<string, Objektanzeige>();
+        }
+        if (objektart == Vereinbarungsfreigabeaufgabe.Objektart)
+        {
+            return await db.Vereinbarungen.AsNoTracking().Where(v => schluessel.Contains(v.Nummer)).ToDictionaryAsync(v => v.Nummer, v => new Objektanzeige($"{v.Nummer} {v.Kundenname}, {v.Artikel}", $"VK19 {v.Nummer}"), StringComparer.Ordinal, ct);
         }
         var code = await rechte.HatAsync(PreiseBerechtigungen.ListeAendern, ct) ? "VK12" : "VK13";
         var listen = await db.Preislisten.AsNoTracking().Where(l => schluessel.Contains(l.Nummer)).Select(l => new { l.Nummer, l.Versionsnummer, l.Bezeichnung }).ToListAsync(ct);

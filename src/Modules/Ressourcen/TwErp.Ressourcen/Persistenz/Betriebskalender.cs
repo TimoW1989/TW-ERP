@@ -21,6 +21,17 @@ internal sealed class Betriebskalender(RessourcenDbContext db) : IBetriebskalend
     public async Task<int> ArbeitstageAsync(DateOnly von, DateOnly bis, CancellationToken ct = default) =>
         bis < von ? 0 : Arbeitstage.Zaehlen(von, bis, await FreiAsync(von, bis, ct));
 
+    public async Task<IReadOnlyDictionary<DateOnly, int>> ArbeitstageNachAsync(IReadOnlyCollection<DateOnly> tage, DateOnly bis, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(tage);
+        if (tage.Count == 0)
+        {
+            return new Dictionary<DateOnly, int>();
+        }
+        var frei = await FreiAsync(tage.Min(), bis, ct);
+        return tage.Distinct().ToDictionary(t => t, t => bis <= t ? 0 : Arbeitstage.Zaehlen(t.AddDays(1), bis, frei));
+    }
+
     private async Task<IReadOnlySet<DateOnly>> FreiAsync(DateOnly von, DateOnly bis, CancellationToken ct) =>
         (await db.Kalendertage.AsNoTracking().Where(k => k.Datum >= von && k.Datum <= bis).Select(k => k.Datum).ToListAsync(ct)).ToHashSet();
 }

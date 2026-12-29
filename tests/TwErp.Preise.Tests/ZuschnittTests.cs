@@ -35,7 +35,7 @@ public class ZuschnittTests
         Assert.Equal((79.05m, 316.20m, 46.5m), (p.Betrag, p.Positionswert, p.GewichtKg));
 
         var h = Assert.Single(Zuschnittregeln.Hinweise(new("2", 25m, 23m, 2m, 4, 1, 0, 11.625m, 42.78m, null), platte, z));
-        Assert.Equal((Preishinweisart.Zwischenstaerke, false, "23 mm entstehen aus 25 mm: 2 mm Abtrag beidseitig an 4 Zuschnitten. Bezahlt werden 25 mm."), (h.Art, h.Warnung, h.Text));
+        Assert.Equal((Preishinweisart.Zwischenstaerke, false, "23 mm entstehen aus 25 mm: 2 mm Abtrag, zusammen auf beiden Seiten, an 4 Zuschnitten. Bezahlt werden 25 mm."), (h.Art, h.Warnung, h.Text));
     }
 
     [Fact]

@@ -92,7 +92,9 @@ public sealed partial class AngebotDatenbankTests
         Assert.Equal(("Angefordert", "demo.vertrieb", "Eilt", false), (Freigabestand(a), T(a["freigabe"], "angefordertVon"), T(a["freigabe"], "bitte"), a["freigabe"]!["darfEntscheiden"]!.GetValue<bool>()));
         await Anfordern(vertrieb, a, HttpStatusCode.Conflict);
         await Entscheiden(vertrieb, a, true, erwartet: HttpStatusCode.Forbidden);
-        var aufgabe = Assert.Single(await Aufgaben(admin, a));
+        // Die Aufgabe geht an Personen, die freigeben dürfen; „test“ ist keine angelegte.
+        using var leitung = await Angemeldet("demo.vertriebsleitung", "Demo-Vertriebsleitung-900!");
+        var aufgabe = Assert.Single(await Aufgaben(leitung, a));
         Assert.Equal("angebot.freigabe.offen", T(aufgabe, "typ"));
         Assert.Equal(1, I(await Get(vertrieb, $"{V}?nachfassen=Freigabe&suche={T(a, "nummer")}"), "treffer"));
 
@@ -226,7 +228,7 @@ public sealed partial class AngebotDatenbankTests
         var (a, _, _) = await Fertig("SF");
         using var demo = await Angemeldet("demo.admin", "Demo-Admin-900!");
         using var admin = db.Client();
-        await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = false where anmeldename = 'demo.system'");
+        await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = false where anmeldename in ('demo.system', 'demo.vertriebsleitung')");
         try
         {
             a = await Anfordern(demo, await Preis(demo, a, 60m));
@@ -249,7 +251,7 @@ public sealed partial class AngebotDatenbankTests
         }
         finally
         {
-            await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = true where anmeldename = 'demo.system'");
+            await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set aktiv = true where anmeldename in ('demo.system', 'demo.vertriebsleitung')");
         }
     }
 
@@ -352,6 +354,35 @@ public sealed partial class AngebotDatenbankTests
     }
 
     // ---- Annahme und Absage ----
+
+    /// <summary>
+    /// Eigener Standardpreis 40,00 je 10 für das Teil, angeboten 66,77 / 35,22 / 29,31: Die Stufe ab 50 liegt (40,00 − 35,22) ÷ 40,00 = 11,95 % darunter. Hat eine zweite Person das Angebot freigegeben, entscheidet
+    /// über dieselben Preise niemand noch einmal; sonst wartet die Vereinbarung.
+    /// </summary>
+    [DatenbankTheory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task Vereinbarung_aus_freigegebenem_Angebot_braucht_keine_zweite_Freigabe(bool freigegeben)
+    {
+        var a = await Versendet(freigegeben ? "VF-1" : "VF-2");
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var teil = Liste(a, "positionen")[0];
+        var l = await Post(admin, "/api/preise/listen", new { bezeichnung = "Standard Teile", gueltigAb = Heute(), zeilen = new[] { new { artikel = T(teil, "artikel"), index = T(teil, "artikelIndex"), basis = "STK", preismenge = 10, staffel = new[] { new { abMenge = 0m, preis = 40m } } } } }, HttpStatusCode.Created);
+        await Post(admin, $"/api/preise/listen/{T(l, "id")}/freigeben", new { version = I(l, "version") });
+        if (freigegeben)
+        {
+            await db.AusfuehrenAsync($"update \"{{p}}angebot\".angebot set freigabe = 'Erteilt', freigabe_von = 'demo.vertriebsleitung', freigabe_am = now(), freigabe_angefordert_von = 'demo.vertrieb' where nummer = '{T(a, "nummer")}'");
+        }
+        a = await Post(vertrieb, Pfad(a) + "/annahme", new { version = I(a, "version"), bestellnummer = $"VF-{freigegeben}", bestelldatum = Heute(), positionen = new[] { new { position = 10, menge = 100 } } });
+        var zeile = Liste(await Get(vertrieb, Pfad(a) + "/vereinbarung"), "zeilen").Single();
+        Assert.Equal(("Moeglich", !freigegeben), (T(zeile, "befund"), zeile["wartetAufFreigabe"]!.GetValue<bool>()));
+        Assert.Equal(!freigegeben, T(zeile, "freigabehinweis")?.Contains("zweite Person", StringComparison.Ordinal) == true);
+        zeile = Liste(await Post(vertrieb, Pfad(a) + "/vereinbarung", new { positionen = Zehn }), "zeilen").Single();
+        Assert.Equal(("Angelegt", !freigegeben), (T(zeile, "befund"), zeile["wartetAufFreigabe"]!.GetValue<bool>()));
+        var v = Liste(await Get(vertrieb, $"/api/preise/vereinbarungen?nummern={T(zeile, "vereinbarung")}"), "zeilen").Single();
+        Assert.Equal(freigegeben ? ("ImBeleg", "demo.vertriebsleitung") : ("Wartet", null), (T(v, "freigabe"), T(v, "freigabeVon")));
+    }
 
     [DatenbankFact]
     public async Task Annahme_mit_Staffelwahl_Bestellnummer_und_Preisvereinbarung()

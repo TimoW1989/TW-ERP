@@ -607,7 +607,7 @@ public sealed class BenutzerDatenbankTests(DatenbankFixture db) : IClassFixture<
         }
         Assert.Equal(HttpStatusCode.OK, (await AnmeldungAsync(db.Anonym(), "demo.vertrieb", "Demo-Vertrieb-900!")).StatusCode);
         Assert.Equal(0, await db.ZaehleAsync($"select count(*) from \"{{p}}benutzer\".benutzer where id = '{extra.GetProperty("id").GetGuid()}'"));
-        Assert.Equal(7, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".benutzer where demo"));
+        Assert.Equal(8, await db.ZaehleAsync("select count(*) from \"{p}benutzer\".benutzer where demo"));
 
         // Ein fremdes Passwort heilt die nächste Rücksetzung, auch wenn sie das richtige schon einmal geprüft hat.
         await db.AusfuehrenAsync("update \"{p}benutzer\".benutzer set passwort_hash = (select passwort_hash from \"{p}benutzer\".benutzer where anmeldename = 'demo.av') where anmeldename = 'demo.vertrieb'");

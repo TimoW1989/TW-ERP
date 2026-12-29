@@ -1,5 +1,7 @@
 using System.Net;
 using System.Text.Json.Nodes;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
 
 namespace TwErp.Datenbank.Tests;
 
@@ -270,7 +272,7 @@ public sealed partial class AngebotDatenbankTests
             gueltigAb = Heute(),
             zeilen = new[] { new { werkstoff = "PE1000", sorte = "REIN", form = "Platte", dickeVon = 10, dickeBis = 60, basis = "KG", staffel = new[] { new { abMenge = 0m, preis = 7.00m } } } },
         }, HttpStatusCode.Created);
-        await Post(admin, $"/api/preise/listen/{T(liste, "id")}/freigeben", new { version = I(liste, "version") });
+        await ListeFreigebenAsync(liste);
 
         void Angeboten(JsonNode x)
         {
@@ -298,12 +300,19 @@ public sealed partial class AngebotDatenbankTests
             gueltigAb = Heute(),
             zeilen = new[] { new { werkstoff = "PE1000", sorte = "REIN", form = "Platte", dickeVon = 10, dickeBis = 60, basis = "KG", staffel = new[] { new { abMenge = 0m, preis = 7.50m } } } },
         }, HttpStatusCode.Created);
-        await Post(admin, $"/api/preise/listen/{T(liste, "id")}/freigeben", new { version = I(liste, "version") });
+        await ListeFreigebenAsync(liste);
         a = await Get(vertrieb, Pfad(a));
         Assert.Equal(81.38m, D(Zeile(a), "preis"));
         Assert.Contains(Liste(a, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>() && T(h, "text")!.Contains("seit dem Holen geändert: Für 10 Stk gilt 87,19 statt 81,38", StringComparison.Ordinal));
         a = await Post(vertrieb, Pfad(a) + "/preise", new { version = I(a, "version") });
         Assert.Equal((87.19m, 871.90m), (D(Zeile(a), "preis"), Netto(a)!.Value));
         Assert.DoesNotContain(Liste(a, "hinweise"), h => h["preiseNeu"]!.GetValue<bool>());
+    }
+
+    /// <summary>In CHF gibt es keinen Vergleich mit dem Standardpreis in EUR: Eine zweite Person gibt die Liste frei.</summary>
+    private async Task ListeFreigebenAsync(JsonNode liste)
+    {
+        using var zweite = db.Factory.AlsZweite(Systemrollen.Vertriebsleitung);
+        await Post(zweite, $"/api/preise/listen/{T(liste, "id")}/freigeben", new { version = I(liste, "version") });
     }
 }

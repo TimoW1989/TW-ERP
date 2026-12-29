@@ -29,4 +29,5 @@ public sealed record ArtikelFreigegeben(string Artikel, string Index) : IEreigni
 /// <param name="Artikel">Artikelnummer (fachlicher Schlüssel).</param>
 /// <param name="Index">Nachgereichter Index.</param>
 [Ereignis("material.artikelindex.nachgereicht", 1)]
-public sealed record ArtikelindexNachgereicht(string Artikel, string Index) : IEreignis;
+/// <param name="Zeichnungsnummer">Nur, wenn das Teil bisher keine Zeichnung hatte: ihre Nummer. Der Index kann dann auch „offen“ sein.</param>
+public sealed record ArtikelindexNachgereicht(string Artikel, string Index, string? Zeichnungsnummer = null) : IEreignis;

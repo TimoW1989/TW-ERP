@@ -117,7 +117,7 @@ test.describe('Vertrieb', () => {
       await page.getByRole('button', { name: 'Vorhandenen Artikel verwenden' }).click()
       await expect(page.getByLabel('Zeichnung, Zeile 1', { exact: true })).toHaveValue(`FL-${k}-10`)
       await expect(page.getByLabel('Index, Zeile 1', { exact: true })).toHaveValue('B')
-      await expect(page.locator('#an-uebernehmen')).toBeFocused()
+      await expect(page.locator('#an-sichern')).toBeFocused()
       await page.keyboard.press('Enter')
       await expect(page.getByRole('heading', { level: 1, name: /1\d{6}/ })).toBeVisible()
       mappe = Number(/1\d{6}/.exec(await page.getByRole('heading', { level: 1 }).innerText())?.[0])

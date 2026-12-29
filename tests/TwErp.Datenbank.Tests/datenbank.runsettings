@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Laufzeit des Testprozesses, gemessen in docs/welle16-pruefzeit.md. Rund sechzig Testhosts starten in einem Prozess, und jeder übersetzt seine
+  Laufzeit des Testprozesses, gemessen, siehe docs/ENTWICKLUNG.md „Datenbanktests“. Rund sechzig Testhosts starten in einem Prozess, und jeder übersetzt seine
   Abfragen neu: Drei Viertel der Rechenzeit waren Übersetzen und Optimieren von Code, der danach ein paar Mal läuft. Geprüft wird dasselbe.
   Die übrigen Testprojekte laufen mit den gewöhnlichen Einstellungen.
 -->

@@ -45,6 +45,7 @@ public sealed class DmsModule : IModule
         services.AddScoped<Schriftfeldvorlagen>();
         services.AddScoped<Zeichnungsauslesung>();
         services.AddScoped<IZeichnungsauslesung>(sp => sp.GetRequiredService<Zeichnungsauslesung>());
+        services.AddScoped<IMailauslesung>(sp => sp.GetRequiredService<Zeichnungsauslesung>());
         services.AddScoped<Dokumenteingang>();
         services.AddScoped<IDokumenteingang>(sp => sp.GetRequiredService<Dokumenteingang>());
         services.AddHostedService<Eingangsputz>();
@@ -90,6 +91,7 @@ public static class DmsBerechtigungen
         [Systemrollen.Kalkulator] = [Sehen, Ablegen, Entfernen],
         [Systemrollen.Arbeitsvorbereitung] = [Sehen, Ablegen, Entfernen],
         [Systemrollen.Vertrieb] = [Sehen, Ablegen],
+        [Systemrollen.Vertriebsleitung] = [Sehen, Ablegen],
         [Systemrollen.Werker] = [Sehen],
         [Systemrollen.NurLesen] = [Sehen],
     };

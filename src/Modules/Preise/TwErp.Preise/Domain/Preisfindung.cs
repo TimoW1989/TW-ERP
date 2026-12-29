@@ -27,8 +27,15 @@ public static class Preisfindung
         public string Stelle => Blatt.IstVereinbarung ? Blatt.Name : $"{Blatt.Name}, Zeile {Zeile.Nr}";
     }
 
+    /// <summary>Bezeichnung des Schritts im Rechenweg, der die Menge in Kilogramm umrechnet.</summary>
+    internal static string GewichtSchritt { get; } = $"Menge in {Einheiten.Anzeige("KG")}";
+
     /// <summary>So lange nach dem Ende einer Vereinbarung wird noch darauf hingewiesen.</summary>
     private const int VereinbarungErinnernTage = 365;
+
+    /// <param name="Listenanteil">Ungerundeter Preis ohne den Zuschlag im Preis.</param>
+    /// <param name="Genau">Mit dem Zuschlag im Preis, vor dem Runden.</param>
+    private sealed record Einzelpreis(Staffelstufe Stufe, decimal Basismenge, decimal Listenanteil, decimal Genau, decimal Betrag);
 
     /// <param name="Listenanteil">Ungerundeter Preis ohne den Zuschlag im Preis.</param>
     /// <param name="Warenwert">Gerundeter Preis × Menge; der Mindestpreis der Zeile kann den Positionswert darüber heben.</param>
@@ -137,7 +144,12 @@ public static class Preisfindung
     private static Treffer? Vereinbart(Preisfall fall, List<Preisblatt> vereinbarungen, List<Preishinweis> hinweise)
     {
         // Eine Vereinbarung gilt dem fertigen Teil, nicht einem Zuschnitt aus dieser Platte.
-        var eigene = fall.Artikel.NachMass ? [] : vereinbarungen.Where(b => b.Zeilen[0].Artikel == fall.Artikel.Nummer).ToList();
+        var alle = fall.Artikel.NachMass ? [] : vereinbarungen.Where(b => b.Zeilen[0].Artikel == fall.Artikel.Nummer).ToList();
+        if (alle.Find(b => b.Wartet && b.Zeilen[0].Index == fall.Artikel.Index && !Abgelaufen(b, fall.Stichtag)) is { } wartend)
+        {
+            hinweise.Add(new(Preishinweisart.VereinbarungGiltNicht, $"{wartend.Name} wartet auf die Freigabe und gilt noch nicht.", true));
+        }
+        var eigene = alle.Where(b => !b.Wartet).ToList();
         var passend = eigene.Where(b => b.Zeilen[0].Index == fall.Artikel.Index).ToList();
         var gueltig = passend.Where(b => !Abgelaufen(b, fall.Stichtag)).ToList();
         foreach (var b in gueltig)
@@ -220,17 +232,39 @@ public static class Preisfindung
 
     private static Ergebnis<Bewertung> Bewerte(Preisfall fall, Blattzeile zeile, Menge menge, Preisregeln regeln)
     {
-        var basis = Umrechner.Umrechnen(menge, zeile.Basis, fall.Artikel.Umrechnung, fall.Artikel.Nummer);
+        var preismenge = fall.Preismenge ?? (string.Equals(menge.Einheit, zeile.Basis, StringComparison.OrdinalIgnoreCase) ? zeile.Preismenge : 1m);
+        var einzeln = Einzeln(fall.Artikel, zeile, menge, preismenge, regeln);
+        if (!einzeln.Ok)
+        {
+            return Ergebnis.Schlecht<Bewertung>(einzeln.Fehler!);
+        }
+        var e = einzeln.Wert;
+        try
+        {
+            var wert = Geldrundung.Positionswert(e.Betrag, menge.Wert, preismenge);
+            return wert > 0
+                ? Ergebnis.Gut(new Bewertung(e.Stufe, e.Basismenge, e.Listenanteil, e.Genau, e.Betrag, preismenge, wert, Math.Max(wert, zeile.Mindestpreis ?? 0m)))
+                : Ergebnis.Schlecht<Bewertung>("Der Positionswert rundet auf 0; die Menge ist zu klein.");
+        }
+        catch (OverflowException)
+        {
+            return Ergebnis.Schlecht<Bewertung>("Die Menge ist zu groß.");
+        }
+    }
+
+    /// <summary>Preis je Preismenge in der Stufe dieser Menge; die Menge darf 0 sein, dann ist es die erste Stufe.</summary>
+    private static Ergebnis<Einzelpreis> Einzeln(Preisartikel artikel, Blattzeile zeile, Menge menge, decimal preismenge, Preisregeln regeln)
+    {
+        var basis = Umrechner.Umrechnen(menge, zeile.Basis, artikel.Umrechnung, artikel.Nummer);
         if (!basis.Ok)
         {
-            return Ergebnis.Schlecht<Bewertung>(basis.Fehler!);
+            return Ergebnis.Schlecht<Einzelpreis>(basis.Fehler!);
         }
         var stufe = Stufe(zeile.Staffel, basis.Wert.Wert);
-        var preismenge = fall.Preismenge ?? (string.Equals(menge.Einheit, zeile.Basis, StringComparison.OrdinalIgnoreCase) ? zeile.Preismenge : 1m);
-        var ungerundet = new Preis(stufe.Preis, zeile.Preismenge, zeile.Basis).Je(new Menge(preismenge, menge.Einheit), fall.Artikel.Umrechnung, fall.Artikel.Nummer);
+        var ungerundet = new Preis(stufe.Preis, zeile.Preismenge, zeile.Basis).Je(new Menge(preismenge, menge.Einheit), artikel.Umrechnung, artikel.Nummer);
         if (!ungerundet.Ok)
         {
-            return Ergebnis.Schlecht<Bewertung>(ungerundet.Fehler!);
+            return Ergebnis.Schlecht<Einzelpreis>(ungerundet.Fehler!);
         }
         var genau = ungerundet.Wert;
         if (regeln.ImPreis is { } zuschlag)
@@ -239,31 +273,35 @@ public static class Preisfindung
             {
                 genau += genau * zuschlag.Wert / 100m;
             }
-            else if (Umrechner.Umrechnen(new Menge(preismenge, menge.Einheit), "KG", fall.Artikel.Umrechnung, fall.Artikel.Nummer) is { Ok: true, Wert: var kg })
+            else if (Umrechner.Umrechnen(new Menge(preismenge, menge.Einheit), "KG", artikel.Umrechnung, artikel.Nummer) is { Ok: true, Wert: var kg })
             {
                 genau += zuschlag.Wert * kg.Wert;
             }
             else
             {
-                return Ergebnis.Schlecht<Bewertung>($"Der {zuschlag.Bezeichnung} gilt je kg, und das Gewicht ist nicht bekannt.");
+                return Ergebnis.Schlecht<Einzelpreis>($"Der {zuschlag.Bezeichnung} gilt je kg, und das Gewicht ist nicht bekannt.");
             }
         }
         var betrag = Geldrundung.Runden(genau, regeln.Rundung);
-        if (betrag <= 0)
+        return betrag > 0 ? Ergebnis.Gut(new Einzelpreis(stufe, basis.Wert.Wert, ungerundet.Wert, genau, betrag))
+            : Ergebnis.Schlecht<Einzelpreis>($"Der Preis je {Preistext.Je(preismenge, menge.Einheit)} rundet auf 0; bitte je {Preistext.Menge(preismenge * 100m, menge.Einheit)} oder mehr anfragen.");
+    }
+
+    /// <summary>
+    /// Standardpreis zum Vergleich mit einem anderen Preis: dieselbe Zeile, Stufe, Rundung und derselbe Zuschlag im Preis wie in <see cref="Finde"/>, aber ohne Positionswert, damit auch die Stufe ab 0
+    /// einen Wert hat. Ein Mindestpreis der Position zählt nicht, er ist kein Preis je Einheit.
+    /// </summary>
+    /// <param name="blaetter">Freigegebene Listen; Kundenblätter und Vereinbarungen zählen nicht.</param>
+    internal static Standardpreis Standard(Preisartikel artikel, DateOnly tag, Menge menge, decimal preismenge, IEnumerable<Preisblatt> blaetter, Rundungsstufe rundung, Zuschlagsregel? teuerung)
+    {
+        var gueltig = Wirksame(blaetter.Where(b => b is { Kunde: null, IstVereinbarung: false }), tag).Where(b => !Abgelaufen(b, tag));
+        if (Suche(artikel, gueltig, abgelaufen: false) is not { } t)
         {
-            return Ergebnis.Schlecht<Bewertung>($"Der Preis je {Preistext.Je(preismenge, menge.Einheit)} rundet auf 0; bitte je {Preistext.Menge(preismenge * 100m, menge.Einheit)} oder mehr anfragen.");
+            return Standardpreis.Keiner;
         }
-        try
-        {
-            var wert = Geldrundung.Positionswert(betrag, menge.Wert, preismenge);
-            return wert > 0
-                ? Ergebnis.Gut(new Bewertung(stufe, basis.Wert.Wert, ungerundet.Wert, genau, betrag, preismenge, wert, Math.Max(wert, zeile.Mindestpreis ?? 0m)))
-                : Ergebnis.Schlecht<Bewertung>("Der Positionswert rundet auf 0; die Menge ist zu klein.");
-        }
-        catch (OverflowException)
-        {
-            return Ergebnis.Schlecht<Bewertung>("Die Menge ist zu groß.");
-        }
+        var imPreis = teuerung is { ImBeleg: false, Wert: > 0 } && (teuerung.Bezug != Zuschlagsbezug.JeKg || t.Blatt.Waehrung == "EUR") ? teuerung : null;
+        var e = Einzeln(artikel, t.Zeile, menge, preismenge, new(rundung, imPreis));
+        return e.Ok ? new(e.Wert.Betrag, e.Wert.Genau, t.Blatt.Waehrung, t.Stelle, null) : new(null, null, t.Blatt.Waehrung, t.Stelle, e.Fehler);
     }
 
     /// <summary>Geltende Stufe: die letzte, deren Grenze erreicht ist.</summary>
@@ -380,4 +418,11 @@ public static class Preisfindung
     }
 
     private static Preisergebnis Kein(string grund) => new(null, grund, [], []);
+}
+
+/// <summary>Standardpreis je Preismenge einer Menge. Alles null: Es gibt keinen; <paramref name="Fehler"/>: Es gibt einen, er lässt sich aber nicht in die gefragte Einheit umrechnen.</summary>
+/// <param name="Betrag">Gerundet, wie ihn die Preisauskunft nennt.</param>
+internal sealed record Standardpreis(decimal? Betrag, decimal? Genau, string? Waehrung, string? Stelle, string? Fehler)
+{
+    public static Standardpreis Keiner { get; } = new(null, null, null, null, null);
 }

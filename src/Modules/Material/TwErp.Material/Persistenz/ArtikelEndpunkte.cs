@@ -302,6 +302,10 @@ internal static class ArtikelEndpunkte
         {
             fehler["zeichnungsindex"] = "„Index offen“ gibt es nur am Vorartikel (MM05 oder Anfrage); hier den Index der Zeichnung eintragen.";
         }
+        else if (Zeichnungsindex.IstOhne(eingabe.Zeichnungsindex))
+        {
+            fehler["zeichnungsindex"] = "„Ohne Zeichnung“ gibt es nur für Teile aus einer Anfrage; hier den Index der Zeichnung eintragen.";
+        }
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig(Was, fehler);

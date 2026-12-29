@@ -54,6 +54,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/dms/dokumente"] = "Dokumente an einem Objekt, höchstens Dokumente:MaxJeObjekt",
         ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/inhalt"] = "eine Datei, blockweise gesendet",
         ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/seite/{seite:int}"] = "ein Bild, höchstens 8 Millionen Punkte",
+        ["/api/dms/dokumente/{id:guid}/versionen/{nummer:int}/anhang/{anhang:int}"] = "ein Anhang, höchstens so groß wie die abgelegte Mail",
         ["/api/dms/dokumente/{id:guid}/aenderungen"] = Protokoll,
 
         ["/api/druck/stamm"] = Fest,
@@ -90,6 +91,10 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/auftrag/auftraege/{nummer}/vorschau"] = "ein PDF",
         ["/api/auftrag/auftraege/{nummer}/aenderungen"] = Protokoll,
         ["/api/auftrag/auftraege/{nummer}/aenderung/vorschau"] = "ein PDF",
+        ["/api/auftrag/auftraege/{nummer}/vorlage"] = "ein Objekt mit höchstens 600 Positionen",
+        ["/api/auftrag/termine/rueckstand"] = "Summen und höchstens zehn Kunden, der mit dem ältesten Termin zuerst",
+        ["/api/auftrag/kunden/{partner}"] = "Summen, höchstens fünf Lieferungen und drei unbestätigte Aufträge",
+        ["/api/auftrag/kunden/{partner}/zuletzt"] = "höchstens acht Teile, das jüngste zuerst",
         ["/api/auftrag/pruefliste"] = "offene Positionen mit einem Anlass zum Prüfen, höchstens 200",
         ["/api/auftrag/einstellung"] = EinObjekt,
 
@@ -196,6 +201,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/preise/listen/{id:guid}/aenderungen"] = Protokoll,
         ["/api/preise/kunden/{nummer}"] = "ein Kunde: seine wenigen Blätter und höchstens fünf Vereinbarungen",
         ["/api/preise/vereinbarungen/{id:guid}/aenderungen"] = Protokoll,
+        ["/api/preise/vereinbarungen/{id:guid}/freigabe"] = "eine Vereinbarung und ihre höchstens zehn Staffelstufen",
         ["/api/preise/sammelaenderung/auswahl"] = "höchstens 500 Listen zum Ankreuzen, ohne Zeilen",
         ["/api/preise/sammelaenderung/laeufe"] = "die letzten 20 Läufe",
         ["/api/preise/einsatz/{id:guid}/aenderungen"] = Protokoll,

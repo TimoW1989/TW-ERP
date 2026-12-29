@@ -168,8 +168,9 @@ internal sealed record Annahmevorbereitung(IReadOnlyList<Annahmewarnung> Warnung
 internal sealed record VereinbarungsstufeAusgabe(decimal AbMenge, decimal Preis);
 
 /// <param name="Vereinbarung">Nummer, sobald es sie gibt.</param>
+/// <param name="Freigabehinweis">Warum der Preis erst gilt, wenn eine zweite Person ihn freigibt.</param>
 internal sealed record VereinbarungszeileAusgabe(int Position, string Artikel, string? Index, string Bezeichnung, IReadOnlyList<VereinbarungsstufeAusgabe> Stufen, string Einheit, decimal Preismenge, Preise.Contracts.Vereinbarungsbefund Befund,
-    string? Vereinbarung, IReadOnlyList<string> Fehler, IReadOnlyList<string> Hinweise, IReadOnlyList<Preise.Contracts.Verdraengung> Bestehend);
+    string? Vereinbarung, IReadOnlyList<string> Fehler, IReadOnlyList<string> Hinweise, IReadOnlyList<Preise.Contracts.Verdraengung> Bestehend, string? Freigabehinweis, bool WartetAufFreigabe);
 
 internal sealed record VereinbarungsvorschlagAusgabe(DateOnly? GueltigAb, DateOnly? GueltigBis, IReadOnlyList<VereinbarungszeileAusgabe> Zeilen);
 
