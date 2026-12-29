@@ -80,6 +80,9 @@ public sealed record Aktionsauftrag(Positionsaktion Aktion, IReadOnlyList<Positi
 
 public sealed record Indexauftrag(string? Index);
 
+/// <summary>Zeichnung zu einem Teil ohne Zeichnung; ein leerer Index wird als Rückfrage angelegt.</summary>
+public sealed record Zeichnungsauftrag(string? Zeichnungsnummer, string? Index = null);
+
 /// <summary>Was beim Entfernen am Stamm geschieht; geprüft wird beim Entfernen noch einmal.</summary>
 /// <param name="Text">Klartext: „Der Vorartikel 5000… wird mit entfernt.“ oder warum er bleibt.</param>
 public sealed record Entfernungsfolge(int Position, string Artikel, bool Entfaellt, string Text);
@@ -122,6 +125,7 @@ internal static class AnfrageEndpunkte
         // Ein neuer Index entsteht am Artikel, über dieselbe zweite Verbindung wie beim Erfassen.
         g.MapPut("/{id:guid}/positionen/{position:guid}", PositionAendern).Berechtigung(KalkulationBerechtigungen.AnfrageAendern).ZweiVerbindungen(eigeneGrenze: true);
         g.MapPost("/{id:guid}/positionen/{position:guid}/index", IndexNachreichen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
+        g.MapPost("/{id:guid}/positionen/{position:guid}/zeichnung", ZeichnungNachreichen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
         // Stand und Übernehmen gehören der Kalkulation, Zuweisen, Antworten und Entfernen dem Vertrieb.
         g.MapPost("/{id:guid}/positionen/aktion", Aktion).Berechtigung(KalkulationBerechtigungen.AnfrageSehen).PrueftSelbst(KalkulationBerechtigungen.AnfrageAendern).PrueftSelbst(KalkulationBerechtigungen.Aendern).ZweiVerbindungen(eigeneGrenze: true);
         g.MapPost("/{id:guid}/positionen/entfernen/vorschau", EntfernenVorschau).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
@@ -316,7 +320,10 @@ internal static class AnfrageEndpunkte
 
     private static IResult? Dateigrenze(IReadOnlyList<Positionszeile> zeilen, IReadOnlyList<Zeilendatei>? dateien) =>
         dateien?.Count > Tabelleneinlesen.MaxZeilen ? AnfrageAntworten.Ungueltig("dateien", $"Höchstens {Tabelleneinlesen.MaxZeilen} Dateien auf einmal.")
-        : dateien?.Any(d => d is null || d.Zeile < 0 || d.Zeile >= zeilen.Count) == true ? AnfrageAntworten.Ungueltig("dateien", "Eine Datei gehört zu keiner Zeile.") : null;
+        : dateien?.Any(d => d is null || d.Zeile < 0 || d.Zeile >= zeilen.Count) == true ? AnfrageAntworten.Ungueltig("dateien", "Eine Datei gehört zu keiner Zeile.")
+        // Mit einer Datei gibt es eine Zeichnung, also auch ihre Nummer; „ohne Zeichnung“ ist nur ein Teil ohne Datei.
+        : dateien?.FirstOrDefault(d => Positionsleser.Saeubern(zeilen[d.Zeile]?.Zeichnungsnummer).Length == 0) is { } ohne ? AnfrageAntworten.Ungueltig($"zeilen[{ohne.Zeile}].zeichnungsnummer", $"Zeile {ohne.Zeile + 1}: Die Zeichnungsnummer fehlt.")
+        : null;
 
     internal static async Task<(AnfrageEintrag? Anfrage, IResult? Problem)> OffeneAsync(KalkulationDbContext db, Guid id, CancellationToken ct) =>
         await db.Anfragen.FirstOrDefaultAsync(a => a.Id == id, ct) switch
@@ -592,11 +599,26 @@ internal static class AnfrageEndpunkte
         }
         var g = gelesen.Angabe;
         await Nachkalkulationen.GrundlageSichernAsync(db, p, ct);
-        if (Materialstamm.Leer(e.Zeichnungsnummer) is { } nummer && nummer != p.Zeichnungsnummer && await NummerBerichtigenAsync(p, nummer, db, dienste, ct) is { } hindernis)
+        var ohneZeichnung = Zeichnungsindex.IstOhne(p.Zeichnungsindex);
+        if (ohneZeichnung)
+        {
+            if (Materialstamm.Leer(e.Zeichnungsnummer) is { } zeichnung && zeichnung != p.Zeichnungsnummer)
+            {
+                if (await ZeichnungEintragenAsync(p, zeichnung, e.Index, db, dienste, ct) is { } unmoeglich)
+                {
+                    return unmoeglich;
+                }
+            }
+            else if (Materialstamm.Leer(e.Index) is { } i && !Zeichnungsindex.IstOhne(i))
+            {
+                return AnfrageAntworten.Ungueltig("zeichnungsnummer", "Ein Index gehört zu einer Zeichnung: Die Zeichnungsnummer fehlt.");
+            }
+        }
+        else if (Materialstamm.Leer(e.Zeichnungsnummer) is { } nummer && nummer != p.Zeichnungsnummer && await NummerBerichtigenAsync(p, nummer, db, dienste, ct) is { } hindernis)
         {
             return hindernis;
         }
-        if (Materialstamm.Leer(e.Index) is { } index && !string.Equals(index, p.Zeichnungsindex, StringComparison.OrdinalIgnoreCase))
+        if (!ohneZeichnung && Materialstamm.Leer(e.Index) is { } index && !string.Equals(index, p.Zeichnungsindex, StringComparison.OrdinalIgnoreCase))
         {
             var (neuer, unpassend) = await NeuerIndexAsync(a, p, index, db, dienste, ct);
             if (unpassend is not null)
@@ -623,7 +645,7 @@ internal static class AnfrageEndpunkte
         {
             return Schlecht("Der Index ist noch offen; ihn unter „Index nachreichen“ eintragen.");
         }
-        if (Zeichnungsindex.IstOffen(index) || Positionsleser.Lesen(new(p.Zeichnungsnummer, index, p.Bezeichnung), Materialstamm.Heute()).Fehler.ContainsKey("index"))
+        if (Zeichnungsindex.IstOffen(index) || Zeichnungsindex.IstOhne(index) || Positionsleser.Lesen(new(p.Zeichnungsnummer, index, p.Bezeichnung), Materialstamm.Heute()).Fehler.ContainsKey("index"))
         {
             return Schlecht("Diesen Index gibt es so nicht; bitte wie auf der Zeichnung eintragen.");
         }
@@ -735,6 +757,54 @@ internal static class AnfrageEndpunkte
         var antwort = await SichernAsync(db, id, dienste, $"Position {p.Position}", ct);
         await KommentierenAsync(dienste, p.Anfrage, $"Pos. {p.Position}: Index {index}", ct);
         return antwort;
+    }
+
+    /// <summary>Zu einem Teil ohne Zeichnung kam die Zeichnung: Ihre Nummer ersetzt die Ersatzkennung am Artikel, an der Position und in der Kalkulation in Arbeit; kein zweiter Artikel.</summary>
+    private static async Task<IResult> ZeichnungNachreichen(Guid id, Guid position, Zeichnungsauftrag e, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        var (_, problem) = await OffeneAsync(db, id, ct);
+        if (problem is not null)
+        {
+            return problem;
+        }
+        if (await db.Anfragepositionen.FirstOrDefaultAsync(x => x.Id == position && x.AnfrageId == id, ct) is not { } p)
+        {
+            return AnfrageAntworten.NichtGefunden("Die Position");
+        }
+        if (!Zeichnungsindex.IstOhne(p.Zeichnungsindex))
+        {
+            return AnfrageAntworten.Gesperrt($"Position {p.Position} hat schon die Zeichnung {p.Zeichnungsnummer}.");
+        }
+        await Nachkalkulationen.GrundlageSichernAsync(db, p, ct);
+        if (await ZeichnungEintragenAsync(p, e.Zeichnungsnummer ?? "", e.Index, db, dienste, ct) is { } hindernis)
+        {
+            return hindernis;
+        }
+        var antwort = await SichernAsync(db, id, dienste, $"Position {p.Position}", ct);
+        await KommentierenAsync(dienste, p.Anfrage, $"Pos. {p.Position}: Zeichnung {p.Zeichnungsnummer}, Index {p.Zeichnungsindex}", ct);
+        return antwort;
+    }
+
+    /// <summary>Zeichnung am Artikel eintragen und in allen Positionen nachziehen (nicht gesichert).</summary>
+    private static async Task<IResult?> ZeichnungEintragenAsync(AnfragepositionEintrag p, string nummer, string? index, KalkulationDbContext db, IServiceProvider dienste, CancellationToken ct)
+    {
+        if (await new Listenuebernahme(db, dienste).HindernisAsync(ct) is { } hindernis)
+        {
+            return hindernis;
+        }
+        // Ohne Bezeichnung gelesen, damit eine leere Nummer hier fehlt und nicht wieder „ohne Zeichnung“ heißt.
+        var gelesen = Positionsleser.Lesen(new(nummer, index), Materialstamm.Heute());
+        if (gelesen.Fehler.Count > 0)
+        {
+            return AnfrageAntworten.Ungueltig(new Dictionary<string, string>(gelesen.Fehler), $"Position {p.Position} nicht gesichert");
+        }
+        var fehler = await dienste.GetRequiredService<IVorartikel>().ZeichnungNachreichenAsync(p.Artikel, gelesen.Angabe.Zeichnungsnummer, gelesen.Angabe.Index, ct);
+        if (fehler.Count > 0)
+        {
+            return AnfrageAntworten.Ungueltig(new Dictionary<string, string>(fehler), $"Position {p.Position} nicht gesichert");
+        }
+        await Kalkulationsbezug.IndexEintragenAsync(db, p.Artikel, gelesen.Angabe.Index, (await Kalkulationsbezug.IchAsync(dienste, ct)).Name, ct, gelesen.Angabe.Zeichnungsnummer);
+        return null;
     }
 
     /// <summary>Die Antwort steht auch am Vorgang, der beim Vertrieb liegt (F14). Ein Fehler dort macht die gesicherte Antwort nicht ungültig: Das Modul kann fehlen.</summary>

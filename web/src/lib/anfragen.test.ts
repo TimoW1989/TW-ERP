@@ -91,16 +91,19 @@ describe('Nachkalkulation', () => {
 
 describe('Was mit dem Sichern entsteht', () => {
   const p = (befund: string, artikel: string | null = null, bisherigerIndex: string | null = null) => ({ befund, artikel, index: 'C', bisherigerIndex }) as Zeilenpruefung
+  const ohne = { ...p('Neu'), index: 'ohne' } as Zeilenpruefung
   const zeilen = (...nummern: string[]) => nummern.map((zeichnungsnummer) => ({ werte: { zeichnungsnummer } })) as Parameters<typeof standText>[1]
   it.each<[string, Zeilenpruefung[], string[], string]>([
     ['eine neue Zeichnung', [p('Neu')], ['Z-1'], '1 Teil: 1 neu.'],
     ['dieselbe neue Zeichnung in zwei Schreibweisen ist ein Artikel', [p('Neu'), p('Neu')], ['Z-1', 'z 1'], '2 Teile: 1 neu, 1 mit neuem Index.'],
     ['neu, vorhanden und neuer Index', [p('Neu'), p('Neu', '50000001'), p('Neu', '50000002', 'B')], ['Z-1', 'Z-2', 'Z-3'], '3 Teile: 1 neu, 1 vorhanden, 1 mit neuem Index.'],
+    ['zwei Teile ohne Zeichnung sind zwei Teile', [ohne, ohne, p('Neu')], ['', '', 'Z-1'], '3 Teile: 1 neu, 2 neu ohne Zeichnung.'],
     ['was nichts anlegt, steht dabei', [p('Fehler'), p('Doppelt'), p('SchonInAnfrage', '50000001')], ['', 'Z-2', 'Z-3'], '3 Teile: 2 schon da, 1 unvollständig.'],
   ])('%s', (_name, pruefung, nummern, text) => expect(standText(pruefung, zeilen(...nummern))).toBe(text))
 
   it.each<[Zeilenpruefung, string, string | null]>([
     [p('Neu'), 'wird neu angelegt', null],
+    [ohne, 'wird neu angelegt, ohne Zeichnung', null],
     [p('Fehler'), '', null],
     [p('Neu', '50000001'), 'vorhanden', '50000001'],
     [p('Neu', '50000001', 'B'), 'neuer Index C (bisher B) an', '50000001'],

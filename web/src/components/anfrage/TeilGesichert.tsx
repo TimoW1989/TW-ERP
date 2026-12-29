@@ -4,10 +4,11 @@ import { formatDate } from '../../lib/datum'
 import { formatCurrency, formatNumber } from '../../lib/format'
 import { hrefFor } from '../../lib/router'
 import { fremdeAenderung, mengenText, teilwert, type Teilaenderung, type Teilfeld } from '../../lib/teile'
+import { istOhneZeichnung } from '../../lib/vorartikel'
 import { Menueknopf, type Menueeintrag } from '../Menueknopf'
 import { StatusBadge } from '../StatusBadge'
 
-export type Positionsbefehl = 'Kalkulieren' | 'Angaben' | 'Uebernehmen' | 'Rueckfrage' | 'Antwort' | 'Index' | 'Gesehen' | 'NichtMachbar' | 'Oeffnen' | 'KalkulationVerwenden' | 'NeueVersion' | 'Entfernen' | 'Nachkalkulieren' | 'NachkalkulationZurueck'
+export type Positionsbefehl = 'Kalkulieren' | 'Angaben' | 'Uebernehmen' | 'Rueckfrage' | 'Antwort' | 'Index' | 'Zeichnung' | 'Gesehen' | 'NichtMachbar' | 'Oeffnen' | 'KalkulationVerwenden' | 'NeueVersion' | 'Entfernen' | 'Nachkalkulieren' | 'NachkalkulationZurueck'
 
 /** Befehle, die zum Stand der Position und zu den Rechten passen; das Häufigste zuerst. */
 export function befehle(p: Position, { ich, kalkulieren, pflegen }: { ich: string | undefined; kalkulieren: boolean; pflegen: boolean }): Menueeintrag[] {
@@ -19,6 +20,7 @@ export function befehle(p: Position, { ich, kalkulieren, pflegen }: { ich: strin
     kalkulieren && !fertig && !fremd && p.kalkulation === null && p.bekannt !== null && { wert: 'NeueVersion', text: `Neue Version von ${p.bekannt.nummer}` },
     pflegen && p.nachkalkulation?.anfragbar === true && { wert: 'Nachkalkulieren', text: 'Nachkalkulieren lassen' },
     pflegen && p.nachkalkulation?.ruecknehmbar === true && { wert: 'NachkalkulationZurueck', text: 'Nachkalkulation zurücknehmen' },
+    pflegen && istOhneZeichnung(p.index) && { wert: 'Zeichnung', text: 'Zeichnung nachreichen' },
     pflegen && p.indexOffen && { wert: 'Index', text: 'Index nachreichen' },
     pflegen && p.rueckfrage?.offen === true && !p.indexOffen && { wert: 'Antwort', text: 'Rückfrage beantworten' },
     kalkulieren && p.rueckfrage?.antwortNeu === true && { wert: 'Gesehen', text: 'Antwort zur Kenntnis genommen' },
@@ -64,6 +66,7 @@ export const TeilGesichert = memo(function TeilGesichert({ anfrage, position: p,
 }) {
   const [nach, bisher] = [nachkalkulationstext(p), p.nachkalkulation?.bisher ?? null]
   const eigene = teilwert(p, 'menge')
+  const ohne = istOhneZeichnung(p.index)
   const zelle = (feld: Teilfeld, platzhalter?: string) => {
     if (!aenderbar) return null
     const id = `an-p${p.id}-${feld}`
@@ -86,8 +89,11 @@ export const TeilGesichert = memo(function TeilGesichert({ anfrage, position: p,
           ? <a className="tw-link tw-an-nummer" href={hrefFor({ page: 'anfrage-position', nummer: anfrage, position: p.position })} aria-label={`Position ${p.position} kalkulieren`} title="Kalkulation öffnen">{p.position}</a>
           : <button type="button" className="tw-link tw-an-nummer" aria-label={`Position ${p.position} öffnen`} title="Weitere Angaben" onClick={() => onOeffne(p)}>{p.position}</button>}
       </td>
-      <td className="tw-mono tw-cell-wrap">{(p.kalkulation === null ? zelle('zeichnungsnummer') : null) ?? p.zeichnungsnummer}</td>
-      <td>{zelle('index', 'offen') ?? (p.indexOffen ? null : <span className="tw-mono">{p.index}</span>)}{p.indexOffen ? <StatusBadge tone="warning">Index offen</StatusBadge> : null}</td>
+      <td className="tw-cell-wrap">
+        {(p.kalkulation === null || ohne ? zelle('zeichnungsnummer', ohne ? 'ohne Zeichnung' : undefined) : null) ?? (ohne ? 'ohne Zeichnung' : <span className="tw-mono">{p.zeichnungsnummer}</span>)}
+        {ohne ? <span className="tw-an-zusatz tw-mono">{p.zeichnungsnummer}</span> : null}
+      </td>
+      <td>{zelle('index', ohne ? undefined : 'offen') ?? (p.indexOffen || ohne ? null : <span className="tw-mono">{p.index}</span>)}{p.indexOffen ? <StatusBadge tone="warning">Index offen</StatusBadge> : null}</td>
       <td className="tw-cell-wrap">
         {zelle('bezeichnung') ?? p.bezeichnung}
         <span className="tw-an-zusatz">{[verfahren, p.beigestellt ? 'Material vom Kunden beigestellt' : null, p.oberflaeche ? `Oberfläche ${p.oberflaeche}` : null].filter(Boolean).join(' · ')}</span>

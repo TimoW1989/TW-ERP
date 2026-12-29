@@ -1,5 +1,6 @@
 // Karte „Teile“ der Anfrage: noch nicht gesicherte Zeilen, geänderte Zellen gesicherter Zeilen und ihre Texte. Reine Regeln ohne Oberfläche.
 import { ganz, mengenAus, type Kopfformular, type Position, type Positionsangaben, type Positionszeile, type Zeilenfeld, type Zeilenpruefung } from './anfragen'
+import { istOhneZeichnung } from './vorartikel'
 import type { Zeilenzusatz } from './zeichnungen'
 
 // ---------- Noch nicht gesicherte Zeilen ----------
@@ -70,7 +71,7 @@ export type Teilaenderungen = Readonly<Record<string, Teilaenderung>>
 
 /** Gesicherter Wert, wie ihn die Zelle zeigt. */
 export const teilwert = (p: Position, feld: Teilfeld): string =>
-  feld === 'index' ? (p.indexOffen ? '' : p.index) : feld === 'menge' ? eigeneMengen(p) : (p[feld] ?? '')
+  feld === 'zeichnungsnummer' && istOhneZeichnung(p.index) ? '' : feld === 'index' ? (p.indexOffen || istOhneZeichnung(p.index) ? '' : p.index) : feld === 'menge' ? eigeneMengen(p) : (p[feld] ?? '')
 
 /** Eingabe merken; steht wieder der gesicherte Wert da, ist nichts geändert. */
 export function merkeTeil(alle: Teilaenderungen, p: Position, feld: Teilfeld, neu: string): Teilaenderungen {
@@ -99,10 +100,12 @@ export function mischeKopf(form: Kopfformular, stand: Kopfformular, neu: Kopffor
 
 /** Was vor dem Senden auffällt, je Feld. */
 export function teilfehler(p: Position, a: Teilaenderung): Partial<Record<Teilfeld, string>> {
+  // Ein Index allein sagt nicht, zu welcher Zeichnung er gehört.
+  if (istOhneZeichnung(p.index) && a.index?.neu.trim() && !a.zeichnungsnummer?.neu.trim()) return { zeichnungsnummer: 'Die Zeichnungsnummer fehlt.' }
   return {
     ...(a.zeichnungsnummer && !a.zeichnungsnummer.neu.trim() ? { zeichnungsnummer: 'Die Zeichnungsnummer fehlt.' } : {}),
     ...(a.bezeichnung && !a.bezeichnung.neu.trim() ? { bezeichnung: 'Die Bezeichnung fehlt.' } : {}),
-    ...(a.index && !a.index.neu.trim() && !p.indexOffen ? { index: 'Der Index fehlt.' } : {}),
+    ...(a.index && !a.index.neu.trim() && !p.indexOffen && !istOhneZeichnung(p.index) ? { index: 'Der Index fehlt.' } : {}),
     ...(a.menge && mengenAus(a.menge.neu) === null ? { menge: 'Nur ganze Zahlen, z. B. 10 / 50 / 200.' } : {}),
   }
 }

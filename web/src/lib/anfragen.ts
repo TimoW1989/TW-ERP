@@ -5,7 +5,7 @@ import { anfrage as sende, type Aenderung, type GespeicherteKalkulation, type Sc
 import { formatDate, isoDate, parseIsoDate } from './datum'
 import { formatNumber, parseNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
-import { istIndexOffen, type AehnlicherArtikel } from './vorartikel'
+import { istIndexOffen, istOhneZeichnung, type AehnlicherArtikel } from './vorartikel'
 import type { Protokollnamen } from './protokoll'
 
 const N = '/api/kalkulation/anfragen'
@@ -157,7 +157,7 @@ export interface Zeilenpruefung {
 }
 /** Was mit dem Artikel der Zeile geschieht; leer, wenn die Zeile nichts anlegt oder noch Fehler hat. */
 export const artikelfolge = (p: Zeilenpruefung): { text: string; artikel: string | null } =>
-  p.artikel === null ? { text: p.befund === 'Neu' ? 'wird neu angelegt' : '', artikel: null }
+  p.artikel === null ? { text: p.befund === 'Neu' ? (istOhneZeichnung(p.index) ? 'wird neu angelegt, ohne Zeichnung' : 'wird neu angelegt') : '', artikel: null }
   : p.bisherigerIndex && !istIndexOffen(p.bisherigerIndex) ? { text: `neuer Index ${p.index} (bisher ${p.bisherigerIndex}) an`, artikel: p.artikel }
   : p.bisherigerIndex ? { text: `Index ${p.index} (bisher offen) an`, artikel: p.artikel }
   : { text: 'vorhanden', artikel: p.artikel }
@@ -172,16 +172,17 @@ export const eindeutigVorhanden = (p: Zeilenpruefung | undefined): AehnlicherArt
 /** Zähler unter der Tabelle: „3 Teile: 1 neu, 1 vorhanden, 1 mit neuem Index“. Dieselbe neue Zeichnung mit zweitem Index ist kein zweiter Artikel. */
 export function standText(pruefung: readonly Zeilenpruefung[], zeilen: readonly { werte: Positionszeile }[]): string {
   const neue = new Set<string>()
-  const zahl = { neu: 0, vorhanden: 0, index: 0, da: 0, fehler: 0 }
+  const zahl = { neu: 0, ohne: 0, vorhanden: 0, index: 0, da: 0, fehler: 0 }
   pruefung.forEach((p, i) => {
     const zeichnung = (zeilen[i]?.werte.zeichnungsnummer ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
     if (p.befund === 'Fehler') zahl.fehler++
     else if (p.befund === 'SchonInAnfrage' || p.befund === 'Doppelt') zahl.da++
     else if (p.artikel !== null) zahl[p.bisherigerIndex ? 'index' : 'vorhanden']++
+    else if (istOhneZeichnung(p.index)) zahl.ohne++
     else zahl[neue.has(zeichnung) ? 'index' : 'neu']++
-    if (p.artikel === null && p.befund === 'Neu') neue.add(zeichnung)
+    if (p.artikel === null && p.befund === 'Neu' && zeichnung) neue.add(zeichnung)
   })
-  const teile = [[zahl.neu, 'neu'], [zahl.vorhanden, 'vorhanden'], [zahl.index, 'mit neuem Index'], [zahl.da, 'schon da'], [zahl.fehler, 'unvollständig']] as const
+  const teile = [[zahl.neu, 'neu'], [zahl.ohne, 'neu ohne Zeichnung'], [zahl.vorhanden, 'vorhanden'], [zahl.index, 'mit neuem Index'], [zahl.da, 'schon da'], [zahl.fehler, 'unvollständig']] as const
   return `${pruefung.length} ${pruefung.length === 1 ? 'Teil' : 'Teile'}: ${teile.filter(([n]) => n > 0).map(([n, t]) => `${n} ${t}`).join(', ')}.`
 }
 export interface Listenpruefung { neu: number; nachgereicht: number; uebersprungen: number; fehler: number; zeilen: Zeilenpruefung[] }
@@ -258,6 +259,11 @@ export interface Positionsangaben {
   zeichnungsnummer?: string
 }
 export const updatePosition = (id: string, p: Position, e: Positionsangaben) => sende<Anfragemappe>('PUT', `${N}/${id}/positionen/${p.id}`, { version: p.version, ...e })
+/** Zu einem Teil ohne Zeichnung: Nummer und Index ersetzen die Ersatzkennung; ohne Index entsteht die Rückfrage danach. */
+export const reicheZeichnungNach = (id: string, p: Position, zeichnungsnummer: string, index: string) => sende<Anfragemappe>('POST', `${N}/${id}/positionen/${p.id}/zeichnung`, { zeichnungsnummer, index: index || null })
+/** „Z-2041 B“, „Z-2041, Index offen“ oder „ohne Zeichnung“. */
+export const zeichnungText = (p: Pick<Position, 'zeichnungsnummer' | 'index' | 'indexOffen'>): string =>
+  istOhneZeichnung(p.index) ? 'ohne Zeichnung' : p.indexOffen ? `${p.zeichnungsnummer}, Index offen` : `${p.zeichnungsnummer} ${p.index}`
 export const reicheIndexNach = (id: string, p: Position, index: string) => sende<Anfragemappe>('POST', `${N}/${id}/positionen/${p.id}/index`, { index })
 export type Positionsaktion = 'Uebernehmen' | 'Zuweisen' | 'Rueckfrage' | 'Antwort' | 'Gesehen' | 'NichtMachbar' | 'Kalkuliert' | 'Oeffnen' | 'KalkulationVerwenden' | 'Entfernen'
 export const positionsaktion = (id: string, aktion: Positionsaktion, positionen: readonly Position[], mehr: { person?: string | null; grund?: string; text?: string; kalkulation?: number } = {}) =>

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Mengen;
+using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 
 namespace TwErp.Material.Persistenz;
@@ -38,7 +39,7 @@ internal static class Dublettensuche
         return new(Enum.Parse<Artikelart>(a.Art), a.Vorlage, a.Bezeichnung, form, Artikelpruefung.Masse(a), a.WerkstoffId?.ToString(), Namen(werkstoff), a.Sorte, a.Farbe,
             Enum.Parse<Rezyklatart>(a.Rezyklat), a.Oberflaeche is null ? null : Enum.Parse<Oberflaeche>(a.Oberflaeche), a.Endstaerke,
             form == Halbzeugform.Profil && a.Einheiten.FirstOrDefault(x => x.Einheit == "M") is { Zaehler: > 0 } m ? decimal.Round(m.Nenner / m.Zaehler, 6) : null,
-            a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.Hersteller, a.HerstellerTeilenummer, a.Zeichnungsnummer, a.Partner, a.KundeSchluessel,
+            a.DickentoleranzMm, a.Kantenausfuehrung is null ? null : Enum.Parse<Kantenausfuehrung>(a.Kantenausfuehrung), a.Hersteller, a.HerstellerTeilenummer, Zeichnung(a), a.Partner, a.KundeSchluessel,
             [.. a.Indizes.Select(i => i.Index)], a.Zustand, a.Ausfuehrung);
     }
 
@@ -109,8 +110,11 @@ internal static class Dublettensuche
     {
         var archiviert = a.Status == nameof(Artikelstatus.Archiviert);
         return new(a.Nummer, a.Bezeichnung, a.Status, a.Gesperrt, archiviert ? u.Grund + "; archiviert, lässt sich wieder aufnehmen" : u.Grund,
-            archiviert ? Dublettenstufe.Wahrscheinlich : u.Stufe, u.NeuerIndex, nachfolger, mitKunden ? a.Kunde : null, a.Zeichnungsnummer, gleicherKunde);
+            archiviert ? Dublettenstufe.Wahrscheinlich : u.Stufe, u.NeuerIndex, nachfolger, mitKunden ? a.Kunde : null, Zeichnung(a), gleicherKunde);
     }
+
+    /// <summary>Eine Ersatzkennung ist keine Zeichnung: „OZ-1000012-3“ und „OZ-1000012-4“ haben nichts gemeinsam, verglichen wird die Bezeichnung.</summary>
+    private static string? Zeichnung(ArtikelEintrag a) => a.Indizes.Count > 0 && a.Indizes.All(i => Zeichnungsindex.IstOhne(i.Index)) ? null : a.Zeichnungsnummer;
 
     /// <summary>Je ersetztem Artikel das Ende der Kette; fehlt, wenn der Nachfolger selbst nicht verwendbar ist.</summary>
     private static async Task<Dictionary<Guid, Nachfolger>> NachfolgerAsync(MaterialDbContext db, IReadOnlyList<ArtikelEintrag> ersetzte, CancellationToken ct)

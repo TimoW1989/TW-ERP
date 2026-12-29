@@ -219,10 +219,11 @@ internal sealed class IndexNachgereichtBehandler(AuftragDbContext db) : Ereignis
     {
         foreach (var a in await Db.Auftraege.Include(a => a.Positionen).Where(a => a.Status == Auftragsstatus.Erfasst && a.Positionen.Any(p => p.Artikel == ereignis.Artikel)).ToListAsync(ct))
         {
-            var offen = a.Positionen.Where(p => p.Artikel == ereignis.Artikel && Zeichnungsindex.IstOffen(p.ArtikelIndex)).ToList();
+            var offen = a.Positionen.Where(p => p.Artikel == ereignis.Artikel && (Zeichnungsindex.IstOhne(p.ArtikelIndex) || Zeichnungsindex.IstOffen(p.ArtikelIndex))).ToList();
             foreach (var p in offen)
             {
                 p.ArtikelIndex = ereignis.Index;
+                p.Zeichnungsnummer = ereignis.Zeichnungsnummer ?? p.Zeichnungsnummer;
             }
             if (offen.Count > 0)
             {

@@ -153,6 +153,40 @@ test.describe('Vertrieb', () => {
     }
   })
 
+  test('Teil vom Telefon: ohne Zeichnung, keine Rückfrage; die Zeichnung kommt später an denselben Artikel', async ({ page, request }, info) => {
+    const kennung = testnummer(info)
+    let nummer = 0
+    try {
+      await page.goto('/#/anfrage-anlegen')
+      await page.locator('#an-kunde').fill(`Demokunde ${kennung}`)
+      await neu(page, 'Bezeichnung', 1).fill(`Griff ${kennung}`)
+      await neu(page, 'Mengen', 1).fill('5')
+      await expect(page.locator('.tw-an-neu')).toContainText('wird neu angelegt, ohne Zeichnung')
+      await expect(stand(page)).toContainText('1 Teil: 1 neu ohne Zeichnung.')
+      await page.keyboard.press('Control+s')
+      await expect(page.getByText('Eine Position angelegt.')).toBeVisible()
+      nummer = await nummerAus(page)
+      await expect(zelle(page, 'Zeichnung', 1)).toHaveAttribute('placeholder', 'ohne Zeichnung')
+      await expect(zeile(page, 1)).toContainText(`OZ-${nummer}-1`)
+      await expect(zeile(page, 1)).not.toContainText('Rückfrage')
+      const artikel = (await leseMappe(request, nummer)).positionen[0]!.artikel
+
+      await page.getByRole('button', { name: 'Befehle zu Position 1' }).click()
+      await page.getByRole('menuitem', { name: 'Zeichnung nachreichen' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Zeichnung zu Position 1' })
+      await expect(dialog.getByLabel('Zeichnungsnummer')).toBeFocused()
+      await page.keyboard.type(`${kennung}-7`)
+      await page.keyboard.press('Tab')
+      await page.keyboard.type('B')
+      await page.keyboard.press('Enter')
+      await expect(zelle(page, 'Zeichnung', 1)).toHaveValue(`${kennung}-7`)
+      const p = (await leseMappe(request, nummer)).positionen[0]!
+      expect([p.artikel, p.index]).toEqual([artikel, 'B'])
+    } finally {
+      if (nummer) await anfrageLoeschen(request, nummer)
+    }
+  })
+
   test('Zelle gleichzeitig geändert: das Getippte bleibt, der andere Wert steht daneben', async ({ page, request }, info) => {
     const m = await anfragePerApi(request, testnummer(info), {}, TEILE.slice(0, 1))
     try {

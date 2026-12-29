@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
-import { leererKopf, type Position } from './anfragen'
-import { aendereZeilen, fremdeAenderung, geaenderteTeile, gefuellt, istLeer, kopfmengen, merkeTeil, mischeKopf, mitLeerer, nurZahlen, positionsangaben, teilfehler, teilwert, teilzeilen } from './teile'
+import { leererKopf, type Listenpruefung, type Position } from './anfragen'
+import { aendereZeilen, fremdeAenderung, geaenderteTeile, gefuellt, istLeer, kopfmengen, merkeTeil, mischeKopf, mitLeerer, nurZahlen, positionsangaben, teilfehler, teilwert, teilzeilen, type Teilzeile } from './teile'
+import { mitDateien } from './teilpruefung'
 
 const position = (teil: Partial<Position> = {}): Position => ({
   id: 'p1', position: 1, version: 3, zeichnungsnummer: 'Z-1', index: 'A', indexOffen: false, bezeichnung: 'Buchse', werkstoff: 'C45', oberflaeche: 'verzinkt', gewichtKg: 1.5, kundenSachnummer: null, bemerkung: null,
@@ -57,6 +58,22 @@ describe('Geänderte Zellen gesicherter Positionen', () => {
     expect(fremdeAenderung(position({ werkstoff: '1.4301' }), 'werkstoff', a)).toBe('1.4301')
     expect(fremdeAenderung(position({ werkstoff: 'C60' }), 'werkstoff', a)).toBeNull()
     expect(fremdeAenderung(position({ bezeichnung: 'x' }), 'werkstoff', a)).toBeNull()
+  })
+
+  it('Teil ohne Zeichnung: Zellen sind leer; ein Index allein genügt nicht, mit der Nummer geht beides mit', () => {
+    const p = position({ zeichnungsnummer: 'OZ-1000012-1', index: 'ohne', indexOffen: false })
+    expect([teilwert(p, 'zeichnungsnummer'), teilwert(p, 'index')]).toEqual(['', ''])
+    const [nummer, index] = [{ alt: '', neu: 'Z-9' }, { alt: '', neu: 'B' }]
+    expect(teilfehler(p, { index })).toEqual({ zeichnungsnummer: 'Die Zeichnungsnummer fehlt.' })
+    expect(teilfehler(p, { zeichnungsnummer: nummer })).toEqual({})
+    expect(positionsangaben(p, { zeichnungsnummer: nummer, index })).toMatchObject({ zeichnungsnummer: 'Z-9', index: 'B' })
+  })
+
+  it('mit einer Datei fehlt die Zeichnungsnummer, ohne Datei ist es ein Teil ohne Zeichnung', () => {
+    const z = { befund: 'Neu', index: 'ohne', fehler: {} } as unknown as Listenpruefung['zeilen'][number]
+    const pruefung = { neu: 2, nachgereicht: 0, uebersprungen: 0, fehler: 0, zeilen: [z, z] }
+    const danach = mitDateien([{ key: 1, werte: { bezeichnung: 'Griff' }, schub: null }, { key: 2, werte: { bezeichnung: 'Griff' }, schub: null, dateien: ['d1'] }] as unknown as Teilzeile[], pruefung)
+    expect([danach.neu, danach.fehler, ...danach.zeilen.map((x) => x.befund)]).toEqual([1, 1, 'Neu', 'Fehler'])
   })
 
   it('schickt den gesicherten Stand mit den geänderten Zellen', () => {

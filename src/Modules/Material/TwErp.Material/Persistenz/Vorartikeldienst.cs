@@ -114,7 +114,7 @@ internal sealed partial class Vorartikeldienst(MaterialDbContext db, IZaehleinhe
         ArgumentNullException.ThrowIfNull(teile);
         var nummer = partner is null ? (await Partnerherkunft.ZumTextAsync(db, dienste.GetService<IAutomatiken>(), kunde, ct))?.Nummer : WerkstoffEndpunkte.Leer(partner);
         var merkmale = teile.Select(t => new Artikelmerkmale(Artikelvorlagen.Finde(t.Vorlage)?.Art ?? Artikelart.Fertigteil, t.Vorlage, t.Bezeichnung, Halbzeugform.Teil, new Masse(),
-            Zeichnungsnummer: t.Zeichnungsnummer, Partner: nummer, Kunde: Vorartikelregeln.Kundenschluessel(kunde), Indizes: string.IsNullOrWhiteSpace(t.Index) ? null : [t.Index.Trim()])).ToList();
+            Zeichnungsnummer: WerkstoffEndpunkte.Leer(t.Zeichnungsnummer), Partner: nummer, Kunde: Vorartikelregeln.Kundenschluessel(kunde), Indizes: string.IsNullOrWhiteSpace(t.Index) || Zeichnungsindex.IstOhne(t.Index) ? null : [t.Index.Trim()])).ToList();
         var mitKunden = await rechte.HatAsync(Dublettensuche.KundenRecht, ct);
         var treffer = await Dublettensuche.FindeAlleAsync(db, merkmale, null, mitKunden, ct);
         // Innerhalb der Liste genügt ein gemeinsamer Schlüssel zum Vergleich; bei 200 Zeilen ist jeder gegen jeden zu viel.
@@ -140,7 +140,7 @@ internal sealed partial class Vorartikeldienst(MaterialDbContext db, IZaehleinhe
     public async Task<string?> IndexNachreichenAsync(string artikel, string index, CancellationToken ct = default)
     {
         var neu = index?.Trim() ?? "";
-        if (neu.Length is 0 or > Indexregeln.IndexMaxLaenge || Zeichnungsindex.IstOffen(neu))
+        if (neu.Length is 0 or > Indexregeln.IndexMaxLaenge || Zeichnungsindex.IstOffen(neu) || Zeichnungsindex.IstOhne(neu))
         {
             return neu.Length > Indexregeln.IndexMaxLaenge ? $"Der Index darf höchstens {Indexregeln.IndexMaxLaenge} Zeichen haben." : "Den nachgereichten Index eintragen (z. B. B oder 02).";
         }
@@ -246,7 +246,13 @@ internal sealed partial class Vorartikeldienst(MaterialDbContext db, IZaehleinhe
     /// <returns>Schreibweise des Index am Artikel.</returns>
     internal static string IndexErsetzen(MaterialDbContext db, ArtikelEintrag a, string index, string grund, string? notiz = null, DateOnly? gueltigAb = null)
     {
-        var offen = a.Indizes.Single(i => Zeichnungsindex.IstOffen(i.Index));
+        index = IndexErsetzen(a, a.Indizes.Single(i => Zeichnungsindex.IstOffen(i.Index)), index, grund, notiz, gueltigAb);
+        db.Veroeffentlichen(new ArtikelindexNachgereicht(a.Nummer, index));
+        return index;
+    }
+
+    private static string IndexErsetzen(ArtikelEintrag a, ArtikelIndexEintrag offen, string index, string grund, string? notiz, DateOnly? gueltigAb)
+    {
         if (a.Indizes.FirstOrDefault(i => string.Equals(i.Index, index, StringComparison.OrdinalIgnoreCase)) is { } vorhanden)
         {
             a.Indizes.Remove(offen);
@@ -256,7 +262,6 @@ internal sealed partial class Vorartikeldienst(MaterialDbContext db, IZaehleinhe
         {
             (offen.Index, offen.Aenderungsgrund, offen.Aenderungsnotiz, offen.GueltigAb) = (index, grund, notiz ?? offen.Aenderungsnotiz, gueltigAb ?? offen.GueltigAb);
         }
-        db.Veroeffentlichen(new ArtikelindexNachgereicht(a.Nummer, index));
         return index;
     }
 
@@ -412,7 +417,7 @@ internal sealed partial class Vorartikeldienst(MaterialDbContext db, IZaehleinhe
     }
 
     /// <summary>„Offen“ in jeder Schreibweise ist das Kennzeichen.</summary>
-    private static string Index(Vorartikelauftrag a) => Zeichnungsindex.IstOffen(a.Index) ? Zeichnungsindex.Offen : a.Index.Trim();
+    private static string Index(Vorartikelauftrag a) => Zeichnungsindex.IstOffen(a.Index) ? Zeichnungsindex.Offen : Zeichnungsindex.IstOhne(a.Index) ? Zeichnungsindex.Ohne : a.Index.Trim();
 
     private async Task<Vorartikelergebnis> FindenAsync(ArtikelEintrag a, Vorartikelauftrag auftrag, List<string> hinweise, CancellationToken ct)
     {

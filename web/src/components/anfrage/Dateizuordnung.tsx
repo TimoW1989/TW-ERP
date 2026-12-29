@@ -1,4 +1,5 @@
 import type { Position } from '../../lib/anfragen'
+import { istOhneZeichnung } from '../../lib/vorartikel'
 import { groesseText } from '../../lib/dokumente'
 import { Auswahlliste } from '../Auswahlliste'
 import { Card } from '../Card'
@@ -19,7 +20,7 @@ export function Dateizuordnung({ dateien, positionen, laeuft, vorAnlegen, setDat
 }) {
   const offen = dateien.filter((d) => !d.ziel).length
   const eintraege = [
-    ...positionen.map((p) => ({ wert: p.id, text: `Pos. ${p.position}: ${p.zeichnungsnummer} ${p.bezeichnung}`, gruppe: 'Zeichnung zur Position' })),
+    ...positionen.map((p) => ({ wert: p.id, text: `Pos. ${p.position}: ${istOhneZeichnung(p.index) ? 'ohne Zeichnung' : p.zeichnungsnummer} ${p.bezeichnung}`, gruppe: 'Zeichnung zur Position' })),
     { wert: 'neu', text: 'Neue Position', gruppe: 'Sonst' }, { wert: 'anfrage', text: 'Allgemein zur Anfrage', gruppe: 'Sonst' },
   ]
   return (

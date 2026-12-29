@@ -14,11 +14,17 @@ public sealed record Positionszeile(
     string? Zeichnungsnummer = null, string? Index = null, string? Bezeichnung = null, string? Werkstoff = null, string? Oberflaeche = null, string? Gewicht = null,
     string? Menge = null, string? Staffel = null, string? Wunschtermin = null, string? Verfahren = null, string? KundenSachnummer = null, string? Bemerkung = null);
 
-/// <summary>Gelesene Zeile. <paramref name="Index"/> ist <see cref="Zeichnungsindex.Offen"/>, wenn er fehlt.</summary>
+/// <summary>
+/// Gelesene Zeile. <paramref name="Index"/> ist <see cref="Zeichnungsindex.Offen"/>, wenn er fehlt, und <see cref="Zeichnungsindex.Ohne"/>, wenn es keine Zeichnung gibt;
+/// dann ist <paramref name="Zeichnungsnummer"/> leer, bis die Übernahme die Ersatzkennung vergibt.
+/// </summary>
 /// <param name="VerfahrenVorgeschlagen">Das Verfahren stammt aus Bezeichnung und Werkstoff, nicht aus der Zeile.</param>
 public sealed record Positionsangabe(
     string Zeichnungsnummer, string Index, string Bezeichnung, string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, int? Menge, IReadOnlyList<int>? Staffelmengen,
-    DateOnly? Wunschtermin, string Verfahren, bool VerfahrenVorgeschlagen, string? KundenSachnummer, string? Bemerkung);
+    DateOnly? Wunschtermin, string Verfahren, bool VerfahrenVorgeschlagen, string? KundenSachnummer, string? Bemerkung)
+{
+    public bool OhneZeichnung => Zeichnungsnummer.Length == 0 && Index == Zeichnungsindex.Ohne;
+}
 
 /// <summary>Gelesene Zeile mit Meldungen je Feld (JSON-Name der <see cref="Positionszeile"/>) und Hinweisen, die nichts verhindern.</summary>
 public sealed record Leseergebnis(Positionsangabe Angabe, IReadOnlyDictionary<string, string> Fehler, IReadOnlyList<string> Hinweise);
@@ -66,9 +72,14 @@ public static partial class Positionsleser
         }
 
         var nummer = Kann("zeichnungsnummer", "Die Zeichnungsnummer", zeile.Zeichnungsnummer, ZeichnungsnummerMaxLaenge) ?? "";
+        // Keine Zeichnung, aber ein Name: ein Teil vom Telefon. Wer einen Index nennt, hat eine Zeichnung vor sich.
+        var ohneZeichnung = nummer.Length == 0 && OhneIndex.Contains(Saeubern(zeile.Index)) && Saeubern(zeile.Bezeichnung).Length > 0;
         if (nummer.Length == 0)
         {
-            fehler["zeichnungsnummer"] = "Die Zeichnungsnummer fehlt.";
+            if (!ohneZeichnung)
+            {
+                fehler["zeichnungsnummer"] = "Die Zeichnungsnummer fehlt.";
+            }
         }
         else if (Exponent().IsMatch(nummer))
         {
@@ -81,7 +92,7 @@ public static partial class Positionsleser
         var index = Saeubern(zeile.Index);
         if (OhneIndex.Contains(index))
         {
-            index = Zeichnungsindex.Offen;
+            index = ohneZeichnung ? Zeichnungsindex.Ohne : Zeichnungsindex.Offen;
         }
         else if (index.Length > IndexMaxLaenge)
         {

@@ -103,6 +103,8 @@ export const getAehnliche = (f: VorartikelFormular, signal?: AbortSignal) => anf
   { kunde: f.kunde, zeichnungsnummer: f.zeichnungsnummer, index: f.index, bezeichnung: f.bezeichnung, vorlage: f.vorlage, partner: f.partner }), undefined, signal)
 /** Kennzeichen am Artikel, wenn auf der Zeichnung kein Index steht (Vertrag des Moduls Material). */
 export const INDEX_OFFEN = 'offen'
+/** Index eines Teils ohne Zeichnung; als Zeichnungsnummer steht dann eine Ersatzkennung („OZ-1000012-3“). */
+export const istOhneZeichnung = (index: string | null | undefined): boolean => index?.trim().toLowerCase() === 'ohne'
 export const istIndexOffen = (index: string | null | undefined): boolean => index?.trim().toLowerCase() === INDEX_OFFEN
 /** Der Kunde hat den Index genannt: Er ersetzt „Index offen“, auch in Anfragen und Kalkulationen. */
 export const reicheIndexAmArtikelNach = (id: string, index: string) => anfrage<Artikel>('POST', `${MAT}/vorartikel/${id}/index`, { index })

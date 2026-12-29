@@ -12,7 +12,7 @@ import { Dateizuordnung, type Dateiziel } from '../components/anfrage/Dateizuord
 import { Fortschrittsbalken, fortschrittText } from '../components/anfrage/Fortschrittsbalken'
 import { Kopfkarte } from '../components/anfrage/Kopfkarte'
 import { Einfuegebilanz, type Einfuegung } from '../components/anfrage/Einfuegebilanz'
-import { Grunddialog, Positionsdialog, Textdialog } from '../components/anfrage/Positionsdialoge'
+import { Grunddialog, Positionsdialog, Textdialog, Zeichnungsdialog } from '../components/anfrage/Positionsdialoge'
 import { Nachkalkulationsdialog } from '../components/anfrage/Nachkalkulationsdialog'
 import { Sammeldialog } from '../components/anfrage/Sammeldialog'
 import { eindeutigVorhanden, umgestellt } from '../components/anfrage/TeilEntwurf'
@@ -46,7 +46,7 @@ import {
   positionsaktion,
   zeigeEntfernen,
   positionZuDatei,
-  reicheIndexNach,
+  reicheIndexNach, reicheZeichnungNach,
   schliesseAb,
   uebernimmZeilen,
   updateAnfrage,
@@ -75,6 +75,7 @@ import { neueVersion } from '../lib/kalkulationsteil'
 import { getArtikelvorlagen, getWerkstoffe } from '../lib/material'
 import { aendereZeilen, ersterFehler, geaenderteTeile, gefuellt, istLeer, kopfmengen, lueckentext, merkeTeil, mischeKopf, mitLeerer, positionsangaben, teilfehler, teilzeilen, type Teilaenderungen, type Teilfeld, type Teilzeile } from '../lib/teile'
 import { useTeilpruefung } from '../lib/teilpruefung'
+import { istOhneZeichnung } from '../lib/vorartikel'
 import { sucheKundenteile } from '../lib/auswahlsuche'
 import { useZeichnungslauf } from '../lib/zeichnungslauf'
 import { belege, istStep, istZeichnungsdatei, reiheEin, zeileZuDatei } from '../lib/zeichnungen'
@@ -86,7 +87,7 @@ import { meldeNachWechsel } from '../lib/seitenmeldung'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; liste?: string[]; neuLaden?: boolean }
-type Dialogart = { art: 'Zeile'; key: number } | { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel' | 'Nachkalkulation'; positionen: Position[] }
+type Dialogart = { art: 'Zeile'; key: number } | { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'Zeichnung' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel' | 'Nachkalkulation'; positionen: Position[] }
 
 const ZEILENFELDER = ['zeichnungsnummer', 'index', 'bezeichnung', 'werkstoff', 'gewicht', 'oberflaeche'] as const
 const DATEISTAND = { wartet: 'wartet', laedt: 'wird übertragen …', liest: 'wird gelesen …', fertig: '', fehler: '' } as const
@@ -579,7 +580,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (aenderungen[p.id] && b !== 'Kalkulieren') { haltAn(`Position ${p.position} hat geänderte Zellen. Erst mit Strg+S sichern.`, () => document.getElementById(`an-p${p.id}-${Object.keys(aenderungen[p.id] ?? {})[0] ?? ''}`)); return }
     switch (b) {
       case 'Kalkulieren': oeffnePosition(p); return
-      case 'Angaben': case 'Rueckfrage': case 'Antwort': case 'Index': case 'NichtMachbar': setDialog({ art: b, position: p }); return
+      case 'Angaben': case 'Rueckfrage': case 'Antwort': case 'Index': case 'Zeichnung': case 'NichtMachbar': setDialog({ art: b, position: p }); return
       case 'Nachkalkulieren': setDialog({ art: 'Nachkalkulation', positionen: [p] }); return
       case 'NachkalkulationZurueck':
         void bestaetige({ titel: `Nachkalkulation zu Position ${p.position} zurücknehmen?`, text: `Die kalkulierten Angaben gelten wieder. Verworfen wird: ${aenderungstext(p.nachkalkulation?.aenderungen ?? [])}.`, aktion: 'Zurücknehmen', ton: 'normal' })
@@ -601,7 +602,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (!mappe) return
     // Ohne Auskunft bleibt die Frage möglich: Was am Stamm geschieht, prüft der Server beim Entfernen selbst.
     const folge = await zeigeEntfernen(mappe.id, [p]).then((l) => l[0]?.text, () => undefined) ?? 'Der Vorartikel wird mit entfernt, wenn nichts daran hängt.'
-    if (await bestaetige({ titel: `Position ${p.position} entfernen?`, text: `${p.zeichnungsnummer} ${p.bezeichnung}. ${folge}`, aktion: 'Entfernen' })) {
+    if (await bestaetige({ titel: `Position ${p.position} entfernen?`, text: `${istOhneZeichnung(p.index) ? p.bezeichnung : `${p.zeichnungsnummer} ${p.bezeichnung}`}. ${folge}`, aktion: 'Entfernen' })) {
       await fuehreAus(() => positionsaktion(mappe.id, 'Entfernen', [p]), `Position ${p.position} entfernt.`)
       setDokumentzaehler((n) => n + 1)
     }
@@ -864,6 +865,9 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       {dialog?.art === 'Index' && mappe ? (
         <Textdialog titel={`Index zu Position ${dialog.position.position}`} text={`${dialog.position.zeichnungsnummer} ${dialog.position.bezeichnung}: Der Index ersetzt „offen“ am Artikel, in der Anfrage und in der Kalkulation.`} aktion="Index eintragen" feld="Index" hinweis="z. B. B oder 02" kurz
           onSichern={(index) => reicheIndexNach(mappe.id, dialog.position, index)} onFertig={(a) => { zeige(a, false); setDialog(null) }} onAbbruch={() => setDialog(null)} />
+      ) : null}
+      {dialog?.art === 'Zeichnung' && mappe ? (
+        <Zeichnungsdialog position={dialog.position} onSichern={(nummer, index) => reicheZeichnungNach(mappe.id, dialog.position, nummer, index)} onFertig={(a) => { zeige(a, false); setDialog(null) }} onAbbruch={() => setDialog(null)} />
       ) : null}
       {dialog?.art === 'NichtMachbar' && mappe ? (
         <Grunddialog titel={`Position ${dialog.position.position} ist nicht machbar`} text="Sie erscheint in der Staffelübersicht mit diesem Grund; der Vorartikel bleibt." aktion="Nicht machbar" negativ gruende={vorgaben?.ablehnungsgruende ?? []}

@@ -41,7 +41,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: [
       'Kunde, Kundenreferenz und Frist im Kopf eintragen.',
       'Mail, PDF, STEP oder Tabelle auf die Seite ziehen oder mit Strg+V einfügen.',
-      'Oder in der Tabelle „Teile“ eintippen: Tab ins nächste Feld, Enter ins nächste Teil. Unten steht immer eine leere Zeile.',
+      'Oder in „Teile“ eintippen: Tab nächstes Feld, Enter nächstes Teil. Ohne Zeichnung bleibt das Feld leer, der Name genügt.',
       'Mengen gelten für alle Teile. Mengen in einer Zeile gelten nur für dieses Teil.',
       'Mit Strg+S sichern. Bis dahin ist nichts angelegt, auch kein Artikel. Fehlt etwas, springt die Eingabe dorthin.',
     ],

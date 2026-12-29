@@ -11,6 +11,33 @@ namespace TwErp.Kalkulation.Tests;
 /// <summary>Teileliste einlesen: Trennzeichen, Kopfzeile, Spalten, deutsche Schreibweisen (Konzept Anfragebearbeitung 2, Paket A2).</summary>
 public class TabelleneinlesenTests
 {
+    [Theory]
+    [InlineData("", "", "Griff", null, "ohne")]
+    [InlineData(null, "-", "Griff", null, "ohne")]
+    [InlineData("", "B", "Griff", "zeichnungsnummer", "B")]
+    [InlineData("", "", "", "zeichnungsnummer", "offen")]
+    [InlineData("Z-1", "", "Griff", null, "offen")]
+    [InlineData("Z-1", "ohne", "Griff", null, "offen")]
+    public void Ohne_Zeichnung_ist_nur_ein_Teil_mit_Namen_und_ohne_Index(string? nummer, string index, string bezeichnung, string? fehler, string erwartet)
+    {
+        var r = Positionsleser.Lesen(new(nummer, index, bezeichnung), new DateOnly(2026, 12, 22));
+        Assert.Equal(fehler is null ? [] : [fehler], r.Fehler.Keys);
+        Assert.Equal((erwartet, erwartet == "ohne"), (r.Angabe.Index, r.Angabe.OhneZeichnung));
+    }
+
+    /// <summary>Beliebig viele gleich benannte Zeilen: jede ein eigener Schlüssel, und zweimal dieselbe Liste ergibt dieselben.</summary>
+    [Property]
+    public void Teile_ohne_Zeichnung_doppeln_sich_beim_zweiten_Einfuegen_nicht(byte[] art)
+    {
+        ArgumentNullException.ThrowIfNull(art);
+        var teile = art.Select(b => (Bezeichnung: $"Griff {b % 3}", Werkstoff: b % 2 == 0 ? "C45" : null)).ToList();
+        var schluessel = Ersatzkennung.Schluessel(teile);
+        Assert.Equal(teile.Count, schluessel.Distinct().Count());
+        Assert.All(Uebernahmeplan.Planen([], schluessel.Select(s => (Positionsschluessel?)s)), z => Assert.Equal(Zeilenbefund.Neu, z.Befund));
+        Assert.All(Uebernahmeplan.Planen(schluessel, Ersatzkennung.Schluessel(teile).Select(s => (Positionsschluessel?)s)), z => Assert.Equal(Zeilenbefund.SchonInAnfrage, z.Befund));
+        Assert.Equal(("OZ-1000012-3", "OZ-1000012-3B"), (Ersatzkennung.Fuer(1000012, 3), Ersatzkennung.Fuer(1000012, 3, 1)));
+    }
+
     private static readonly DateOnly Heute = new(2026, 12, 23);
 
     private static Positionsangabe Lies(Positionszeile z)
@@ -308,7 +335,7 @@ public class TabelleneinlesenTests
         foreach (var z in t.Zeilen)
         {
             var r = Positionsleser.Lesen(z, Heute);
-            Assert.True(r.Fehler.Count > 0 || r.Angabe.Zeichnungsnummer.Length is > 0 and <= Positionsleser.ZeichnungsnummerMaxLaenge);
+            Assert.True(r.Fehler.Count > 0 || (r.Angabe.OhneZeichnung ? r.Angabe.Bezeichnung.Length > 0 : r.Angabe.Zeichnungsnummer.Length is > 0 and <= Positionsleser.ZeichnungsnummerMaxLaenge));
             Assert.Contains(r.Angabe.Verfahren, Verfahrensvorschlag.Alle);
         }
     }

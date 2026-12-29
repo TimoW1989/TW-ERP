@@ -602,6 +602,91 @@ public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Contains("schon kalkuliert", (await Aendere(vertrieb, await Mappe(vertrieb, a), 1, new { zeichnungsnummer = "TF-12" }, HttpStatusCode.BadRequest)).ToJsonString(), StringComparison.Ordinal);
     }
 
+    /// <summary>Konzept 11.3: Ein Teil vom Telefon hat keine Zeichnung. Es fehlt nichts, es ist kalkulierbar und freigebbar.</summary>
+    [DatenbankFact]
+    public async Task Teil_ohne_Zeichnung_bekommt_eine_Ersatzkennung_und_keine_Rueckfrage()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        object[] zeilen = [Zeile("OZ-A"), Zeile("", null, "Griffstange"), Zeile("", null, "Griffstange"), Zeile("", null, "Deckel")];
+        var a = await Neu(vertrieb, "Telefon GmbH", zeilen);
+        var nr = I(a, "nummer");
+        Assert.Equal([$"OZ-{nr}-2", $"OZ-{nr}-3", $"OZ-{nr}-4"], Positionen(a).Skip(1).Select(p => T(p, "zeichnungsnummer")!));
+        Assert.Equal(4, Positionen(a).Select(p => T(p, "artikel")).Distinct().Count());
+        Assert.All(Positionen(a).Skip(1), p => Assert.Equal(("ohne", "Offen", null), (T(p, "index"), T(p, "status"), T(p, "rueckfrage"))));
+
+        // Dieselbe Liste noch einmal legt nichts an, ein weiteres Teil bekommt die nächste Kennung.
+        var noch = await Post(vertrieb, $"{N}/{T(a, "id")}/positionen", new { zeilen = zeilen.Append(Zeile("", null, "Knauf")) });
+        Assert.Equal((1, 4), (I(noch, "angelegt"), I(noch, "uebersprungen")));
+        Assert.Equal($"OZ-{nr}-5", T(Pos(noch["anfrage"]!, 5), "zeichnungsnummer"));
+        // Ähnlich klingt die Ersatzkennung keiner anderen: Die Vorschau warnt nur wegen der Bezeichnung.
+        var vorschau = await Post(vertrieb, $"{N}/pruefen", new { kunde = "Telefon GmbH", zeilen = new[] { Zeile("", null, "Schwenkarm") } });
+        Assert.Empty(vorschau["zeilen"]![0]!["aehnliche"]!.AsArray());
+
+        var k = await Kalkulieren(kalkulator, a, 2);
+        await Freigeben(kalkulator, k);
+        Assert.Equal("Freigegeben", T(Pos(await Mappe(vertrieb, a), 2), "status"));
+
+        // Ein Index ohne Nummer und eine Datei ohne Nummer nennen eine Zeichnung: Dann fehlt ihre Nummer.
+        Assert.Contains("zeilen[0].zeichnungsnummer", (await Post(vertrieb, $"{N}/{T(a, "id")}/positionen", new { zeilen = new[] { Zeile("", "B", "Hebel") } }, HttpStatusCode.BadRequest))["errors"]!.AsObject().Select(e => e.Key));
+        Assert.Contains("zeilen[0].zeichnungsnummer", (await Post(vertrieb, $"{N}/{T(a, "id")}/positionen",
+            new { zeilen = new[] { Zeile("", null, "Hebel") }, dateien = new[] { new { eingang = Guid.NewGuid(), zeile = 0 } } }, HttpStatusCode.BadRequest))["errors"]!.AsObject().Select(e => e.Key));
+    }
+
+    [DatenbankFact]
+    public async Task Gleichzeitig_verschiedene_Teile_ohne_Zeichnung_bekommen_je_einen_Artikel()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Neu(vertrieb, "Zuruf GmbH", Zeile("ZR-1"));
+        string[] namen = ["Griff", "Deckel", "Knauf", "Hebel"];
+        await Task.WhenAll(namen.Select(n => Post(vertrieb, $"{N}/{T(a, "id")}/positionen", new { zeilen = new[] { Zeile("", null, n) } })));
+        var danach = Positionen(await Mappe(vertrieb, a)).Skip(1).ToList();
+        Assert.Equal(namen.Order(), danach.Select(p => T(p, "bezeichnung")!).Order());
+        Assert.Equal(4, danach.Select(p => T(p, "artikel")).Distinct().Count());
+        foreach (var p in danach)
+        {
+            Assert.Equal(T(p, "bezeichnung"), T((await Get(vertrieb, $"{A}?nummern={T(p, "artikel")}&auswahl=Alle"))["zeilen"]![0], "bezeichnung"));
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Nachgereichte_Zeichnung_ersetzt_die_Ersatzkennung_am_selben_Artikel()
+    {
+        const string D = "/api/dms/dokumente";
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var a = await Neu(vertrieb, "Nachreichen GmbH", Zeile("NR-1"), Zeile("", null, "Hebel"), Zeile("", null, "Knauf"));
+        var artikel = T(Pos(a, 2), "artikel")!;
+        await Post(vertrieb, D, new { modul = "material", objektart = "Artikelindex", schluessel = $"{artikel}/ohne", dateiname = "Skizze.txt", bloecke = new[] { Convert.ToBase64String("Skizze"u8.ToArray()) } }, HttpStatusCode.Created);
+        var k = await Kalkulieren(kalkulator, a, 2);
+        a = await Mappe(vertrieb, a);
+        Task<JsonNode> Reiche(int position, object inhalt, HttpStatusCode erwartet = HttpStatusCode.OK) => Post(vertrieb, $"{N}/{T(a, "id")}/positionen/{T(Pos(a, position), "id")}/zeichnung", inhalt, erwartet);
+
+        // Die Zeichnung gehört schon zu einem anderen Teil dieses Kunden: Nichts ändert sich.
+        Assert.Contains(T(Pos(a, 1), "artikel")!, (await Reiche(2, new { zeichnungsnummer = "nr 1", index = "A" }, HttpStatusCode.BadRequest))["errors"]!["zeichnungsnummer"]![0]!.ToString(), StringComparison.Ordinal);
+        await Reiche(2, new { zeichnungsnummer = " " }, HttpStatusCode.BadRequest);
+
+        a = await Reiche(2, new { zeichnungsnummer = "NR-77", index = "B" });
+        var p = Pos(a, 2);
+        Assert.Equal(("NR-77", "B", artikel), (T(p, "zeichnungsnummer"), T(p, "index"), T(p, "artikel")));
+        // Wer schon rechnet, erfährt es.
+        Assert.Equal(("Zeichnung NR-77, Index B", "true"), (T(p["rueckfrage"], "antwort"), T(p["rueckfrage"], "antwortNeu")));
+        var stamm = (await Get(vertrieb, $"{A}?nummern={artikel}&auswahl=Alle"))["zeilen"]!.AsArray().Single()!;
+        Assert.Equal(("NR-77", "B"), (T(stamm, "zeichnungsnummer"), Assert.Single(stamm["indizes"]!.AsArray().Select(i => T(i, "index")))));
+        Assert.Equal(["Skizze.txt"], (await Get(vertrieb, $"{D}?modul=material&objektart=Artikelindex&schluessel={artikel}/B"))["dokumente"]!.AsArray().Select(d => T(d, "dateiname")!));
+        var teil = (await Get(kalkulator, $"{K}/{T(k, "id")}"))["auftrag"]!["teil"];
+        Assert.Equal(("NR-77", "B"), (T(teil, "zeichnungsnummer"), T(teil, "index")));
+        await Reiche(2, new { zeichnungsnummer = "NR-78" }, HttpStatusCode.Conflict);
+
+        // Ohne Index auf der Zeichnung entsteht die Rückfrage; in der Zeile geht es genauso.
+        a = await Aendere(vertrieb, a, 3, new { zeichnungsnummer = "NR-88" });
+        Assert.Equal(("NR-88", "offen", "Rueckfrage"), (T(Pos(a, 3), "zeichnungsnummer"), T(Pos(a, 3), "index"), T(Pos(a, 3), "status")));
+
+        // Danach greift die Dublettenprüfung: dieselbe Zeichnung in einer anderen Anfrage ist derselbe Artikel.
+        var b = await Neu(vertrieb, "Nachreichen GmbH", Zeile("nr77", "B", "Hebel"));
+        Assert.Equal(artikel, T(Pos(b, 1), "artikel"));
+    }
+
     /// <summary>Konzept 11.4: Eine Zahl in der Zeile gilt allein; ohne Zahl folgen die Zeilen den Mengen für alle.</summary>
     [DatenbankFact]
     public async Task Eine_Menge_in_der_Zeile_heisst_nur_diese_Menge()

@@ -161,7 +161,7 @@ internal sealed partial class Angebotsangaben(IServiceProvider dienste)
     private static Positionsstand OhneStamm(PositionEintrag p, bool en) => Positionsstand.Nur([.. new[]
     {
         Verbinde(p.Werkstoff, p.Oberflaeche),
-        Verbinde(p.Zeichnungsnummer is { } z ? $"{(en ? "Drawing" : "Zeichnung")} {z}{(p.ArtikelIndex is { } i ? $", {(en ? "revision" : "Index")} {i}" : "")}" : null,
+        Verbinde(p.Zeichnungsnummer is { } z && !Zeichnungsindex.IstOhne(p.ArtikelIndex) ? $"{(en ? "Drawing" : "Zeichnung")} {z}{(p.ArtikelIndex is { } i ? $", {(en ? "revision" : "Index")} {i}" : "")}" : null,
             p.KundenSachnummer is { } s ? $"{(en ? "Your part no." : "Ihre Sachnummer")} {s}" : null),
         p.GewichtKg is { } kg ? $"{(en ? kg.ToString("#,##0.######", CultureInfo.InvariantCulture) : Angebotstext.Zahl(kg))}\u00a0kg/{(en ? "pc" : "Stk")}" : null,
     }.OfType<string>()]);
