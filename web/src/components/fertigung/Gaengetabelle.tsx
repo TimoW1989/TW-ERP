@@ -73,7 +73,7 @@ export function Gaengetabelle({ a, gaenge, fehler, nurLesen, zeiten, klaeren, on
                       {nurLesen ? null : <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Arbeitsgang nach ${g.nummer || 'dem neuen'} einfügen`} title="Arbeitsgang danach einfügen" onClick={() => fuegeEin(i)}>+</button>}
                       {fest ? null : g.id === null || a.status === 'Angelegt'
                         ? <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" aria-label={`${name} löschen`} title="Löschen" onClick={() => onAendern((alt) => alt.filter((x) => x.key !== g.key))}>×</button>
-                        : <button type="button" className="tw-btn tw-btn-transparent" aria-label={g.entfaellt ? `${name} wieder aufnehmen` : `${name} entfallen lassen`} onClick={() => setze(g.key, { entfaellt: !g.entfaellt })}>{g.entfaellt ? 'Doch' : 'Entfällt'}</button>}
+                        : <button type="button" className="tw-btn tw-btn-transparent" aria-label={g.entfaellt ? `Doch nötig: ${name}` : `Entfällt: ${name}`} onClick={() => setze(g.key, { entfaellt: !g.entfaellt })}>{g.entfaellt ? 'Doch' : 'Entfällt'}</button>}
                     </td>
                   </tr>
                   {offen.has(g.key) ? (

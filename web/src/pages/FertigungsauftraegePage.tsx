@@ -77,6 +77,7 @@ export function FertigungsauftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
         </div>
         <div className="tw-objhead-actions">
           {freigeben ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || markiert.length === 0} onClick={() => void gibMarkierteFrei()}>{markiert.length === 0 ? 'Freigeben und Karten drucken' : `${markiert.length} freigeben und Karten drucken`}</button> : null}
+          {darf('fertigung.rueckmeldung.melden') && !nurAnzeigen ? <a className="tw-btn" href={hrefFor({ page: 'rueckmelden' })}>Rückmelden</a> : null}
           {darf('fertigung.auftrag.anlegen') && !nurAnzeigen ? <a className="tw-btn" href={hrefFor({ page: 'fertigungsauftrag-anlegen' })}>Anlegen</a> : null}
         </div>
         {meldung ? (

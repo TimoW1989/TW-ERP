@@ -53,11 +53,11 @@ internal static class Auftragsliste
         abfrage = Fertigungsregeln.Leer(gruppe) is { } g ? abfrage.Where(a => a.Arbeitsgaenge.Any(x => x.Gruppe == g && x.Status != Gangstatus.Fertig && x.Status != Gangstatus.Entfallen)) : abfrage;
         var kunde = await rechte.HatAsync(FertigungFeldrechte.KundeSehen, ct);
         Task<Listenseite<Guid>> SeiteAsync(IQueryable<FertigungsauftragEintrag> gesucht) => gesucht.SeiteAsync(auswahl, anfrage, Sortierung, q => q.Select(a => a.Id), ct);
-        var seite = await SeiteAsync(Gesucht(abfrage, db, anfrage.Suche, kunde));
-        var aehnlich = seite.Treffer == 0 && Aehnlichsuche.Moeglich(anfrage.Suche) && !await Gesucht(alle, db, anfrage.Suche, kunde).AnyAsync(ct);
+        var seite = await SeiteAsync(Gesucht(abfrage, anfrage.Suche, kunde));
+        var aehnlich = seite.Treffer == 0 && Aehnlichsuche.Moeglich(anfrage.Suche) && !await Gesucht(alle, anfrage.Suche, kunde).AnyAsync(ct);
         if (aehnlich)
         {
-            seite = await Aehnlichsuche.MitSchwelleAsync(db, () => SeiteAsync(Gesucht(abfrage, db, anfrage.Suche, kunde, aehnlich: true)), ct);
+            seite = await Aehnlichsuche.MitSchwelleAsync(db, () => SeiteAsync(Gesucht(abfrage, anfrage.Suche, kunde, aehnlich: true)), ct);
         }
         var ids = seite.Zeilen.ToList();
         var geladen = (await db.Voll.AsNoTracking().Where(a => ids.Contains(a.Id)).ToListAsync(ct)).ToDictionary(a => a.Id);
@@ -78,17 +78,14 @@ internal static class Auftragsliste
     }
 
     /// <summary>Jedes Wort steht im Auftrag oder, für den, der es sehen darf, beim Kunden.</summary>
-    public static IQueryable<FertigungsauftragEintrag> Gesucht(IQueryable<FertigungsauftragEintrag> abfrage, FertigungDbContext db, string? suche, bool kunde, bool aehnlich = false)
+    public static IQueryable<FertigungsauftragEintrag> Gesucht(IQueryable<FertigungsauftragEintrag> abfrage, string? suche, bool kunde, bool aehnlich = false)
     {
         Expression<Func<FertigungsauftragEintrag, bool>> In(string wort, Expression<Func<FertigungsauftragEintrag, string>> spalte) => aehnlich ? Aehnlichsuche.InSpalte(wort, spalte) : Suchfilter.MitNummern(wort, spalte);
         foreach (var wort in Suchtext.Woerter(suche))
         {
-            var treffer = db.Fertigungsauftraege.Where(In(wort, a => a.Suche)).Select(a => a.Id);
-            if (kunde)
-            {
-                treffer = treffer.Union(db.Fertigungsauftraege.Where(In(wort, a => a.Kundensuche)).Select(a => a.Id));
-            }
-            abfrage = abfrage.Where(a => treffer.Contains(a.Id));
+            // Alle Wörter als Bedingungen an derselben Zeile: So beginnt der Plan beim seltensten Wort. Je Wort eine Unterabfrage läse für „Buchse 4711“ erst jede Buchse.
+            var treffer = In(wort, a => a.Suche);
+            abfrage = abfrage.Where(kunde ? treffer.Oder(In(wort, a => a.Kundensuche)) : treffer);
         }
         return abfrage;
     }

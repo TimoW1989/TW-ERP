@@ -52,8 +52,7 @@ const GRUPPEN: Gruppe[] = [
     id: 'grp-bp',
     title: 'Geschäftspartner',
     kacheln: [
-      { title: 'Partner anlegen', sub: 'Interessent, Lieferant: ein Name genügt', tcode: 'BP01', route: { page: 'partner-anlegen' } },
-      // Zahlungs- und Lieferbedingungen (OBB8) über den T-Code und die Links am Partner.
+      // Anlegen (BP01) aus der Liste; Zahlungs- und Lieferbedingungen (OBB8) über den T-Code und die Links am Partner.
       { title: 'Partner', sub: 'Kunden und Lieferanten finden, Vorgaben und Sperren', tcode: 'BP03', route: { page: 'partnerliste', nurAnzeigen: true } },
     ],
   },
@@ -114,6 +113,8 @@ export function erlaubteGruppen(ich: Ich | null): Gruppe[] {
     if (k.route.page === 'arbeitsgangfolgen') return darf(ich, 'kalkulation.arbeitsgangfolge.aendern')
     // Ansehen darf die offenen Angebote, wer Angebote sieht; die Kachel ist für die, die nachfassen.
     if (k.route.page === 'angebote-nachfassen') return darf(ich, 'angebot.angebot.aendern')
+    // Die Kachel ist für die Werkstatt; wer Fertigungsaufträge plant, kommt aus der Liste (CO05) dorthin.
+    if (k.route.page === 'rueckmelden') return darf(ich, 'fertigung.rueckmeldung.melden') && !darf(ich, 'fertigung.auftrag.aendern')
     return noetig === null || darf(ich, noetig)
   }
   return [...GRUPPEN, { id: 'grp-sys', title: 'System', kacheln: SYSTEM }]

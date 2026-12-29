@@ -82,7 +82,7 @@ internal sealed class Fertigungsnummernsuche(FertigungDbContext db, IBerechtigun
             return [];
         }
         var transaktion = await TransaktionAsync(ct);
-        return [.. (await Auftragsliste.Gesucht(db.Fertigungsauftraege.AsNoTracking(), db, text, await rechte.HatAsync(FertigungFeldrechte.KundeSehen, ct)).OrderByDescending(a => a.Nummer).Take(INummernsuche.HoechstensTreffer)
+        return [.. (await Auftragsliste.Gesucht(db.Fertigungsauftraege.AsNoTracking(), text, await rechte.HatAsync(FertigungFeldrechte.KundeSehen, ct)).OrderByDescending(a => a.Nummer).Take(INummernsuche.HoechstensTreffer)
             .Select(a => new { a.Nummer, a.Bezeichnung }).ToListAsync(ct)).Select(a => new Nummerntreffer("Fertigungsauftrag", $"{a.Nummer} {a.Bezeichnung}", $"{transaktion} {a.Nummer}"))];
     }
 
