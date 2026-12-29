@@ -840,9 +840,18 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("erstellt_am");
 
+                    b.Property<string>("Fuehrung")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("fuehrung");
+
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("geaendert_am");
+
+                    b.Property<DateTimeOffset?>("GesperrtAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("gesperrt_am");
 
                     b.Property<DateOnly?>("HaltbarBis")
                         .HasColumnType("date")
@@ -960,6 +969,10 @@ namespace TwErp.Material.Persistenz.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Suche"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Suche"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("MandantNummer", "Fuehrung")
+                        .HasDatabaseName("ix_charge_mandant_nummer_fuehrung")
+                        .HasFilter("fuehrung IS NOT NULL");
 
                     b.HasIndex("MandantNummer", "Nummer")
                         .IsUnique()

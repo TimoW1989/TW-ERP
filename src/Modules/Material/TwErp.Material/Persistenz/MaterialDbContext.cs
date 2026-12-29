@@ -316,6 +316,8 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             c.Property(x => x.Status).HasMaxLength(12).IsRequired();
             c.Property(x => x.Sperrgrund).HasMaxLength(Chargenregeln.TextMaxLaenge);
             c.Property(x => x.Herkunftsbeleg).HasMaxLength(Chargenregeln.TextMaxLaenge);
+            c.Property(x => x.Fuehrung).HasMaxLength(Chargenregeln.TextMaxLaenge);
+            c.HasIndex(x => new { x.MandantNummer, x.Fuehrung }).HasFilter("fuehrung IS NOT NULL");
             c.Property(x => x.Version).IsConcurrencyToken();
             // Artikel mit Chargen lassen sich nicht löschen (409, sperren statt löschen).
             c.HasOne<ArtikelEintrag>().WithMany().HasForeignKey(x => x.ArtikelId).OnDelete(DeleteBehavior.Restrict);

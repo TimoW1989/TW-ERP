@@ -593,8 +593,15 @@ internal sealed class ChargeEintrag : IMandantEigen, IVersioniert
 
     public string? Sperrgrund { get; set; }
 
+    /// <summary>Seit wann gesperrt (Sperrkarte); null auch bei Sperren aus der Zeit davor.</summary>
+    [NichtProtokolliert]
+    public DateTimeOffset? GesperrtAm { get; set; }
+
     /// <summary>Freitext „Art Nummer“ (später Fertigungsauftrag, Wareneingang).</summary>
     public string? Herkunftsbeleg { get; set; }
+
+    /// <summary>Beleg, der diese Charge führt (Fertigungslos, Reststück aus einem Auftrag): Menge, Maße und Eltern kommen von dort. null = von Hand.</summary>
+    public string? Fuehrung { get; set; }
 
     public DateTimeOffset ErstelltAm { get; set; }
 

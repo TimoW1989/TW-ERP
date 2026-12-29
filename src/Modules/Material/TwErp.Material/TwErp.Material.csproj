@@ -6,6 +6,8 @@
     <ProjectReference Include="..\..\..\Kernel\TwErp.Kernel.Data\TwErp.Kernel.Data.csproj" />
     <!-- Dokumente am Zeichnungsindex (IDokumentobjekt); implementiert das Plattformmodul dms, wenn installiert. -->
     <ProjectReference Include="..\..\Dms\TwErp.Dms.Contracts\TwErp.Dms.Contracts.csproj" />
+    <!-- Aufkleber und Sperrkarte (IAufkleberdruck); wirkt nur, wenn das Modul Druck installiert ist. -->
+    <ProjectReference Include="..\..\Druck\TwErp.Druck.Contracts\TwErp.Druck.Contracts.csproj" />
     <ProjectReference Include="..\TwErp.Material.Contracts\TwErp.Material.Contracts.csproj" />
     <!-- Aufgaben aus Automatiken (IAufgabenquelle, IAufgabenanstoss); wirkt nur, wenn das Modul Vorgang installiert ist. -->
     <ProjectReference Include="..\..\Vorgang\TwErp.Vorgang.Contracts\TwErp.Vorgang.Contracts.csproj" />

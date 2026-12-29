@@ -11,6 +11,7 @@ using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
+using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 
 namespace TwErp.Material.Persistenz;
@@ -53,7 +54,7 @@ public sealed record ChargeAusgabe(
     string Status, string? Sperrgrund, string? Herkunftsbeleg,
     IReadOnlyList<BezugAusgabe> Eltern, IReadOnlyList<BezugAusgabe> Kinder, decimal VerwendetKg, IReadOnlyList<string> GesperrteVorfahren,
     IReadOnlyList<ChargenzeugnisAusgabe> Zeugnisse, int Version, DateTimeOffset GeaendertAm,
-    decimal NichtVerwendetKg, decimal NichtVerwendeteMenge, IReadOnlyList<string> Hinweise);
+    decimal NichtVerwendetKg, decimal NichtVerwendeteMenge, IReadOnlyList<string> Hinweise, string? Fuehrung);
 
 /// <summary>Rest einer Eltern-Charge ohne die Bezüge der bearbeiteten Charge; <paramref name="BezugKg"/> fehlt, solange er nicht rechenbar ist.</summary>
 public sealed record ElternRest(string Charge, Bezugsart Art, decimal NichtVerwendetKg, decimal NichtVerwendeteMenge, string Einheit, string EinheitAnzeige, decimal? BezugKg, bool Ueberbucht);
@@ -80,6 +81,8 @@ internal static class ChargenEndpunkte
         api.MapGet("/chargen/{id:guid}", Lesen).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapGet("/chargen/{id:guid}/verwendung", Verwendung).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapGet("/chargen/{id:guid}/aenderungen", Aenderungen).Berechtigung(MaterialBerechtigungen.ChargeSehen);
+        api.MapGet("/chargen/{id:guid}/aufkleber", ChargenDrucke.Aufkleber).Berechtigung(MaterialBerechtigungen.ChargeSehen);
+        api.MapGet("/chargen/{id:guid}/sperrkarte", ChargenDrucke.Sperrkarte).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapPost("/chargen/vorschau", Vorschau).Berechtigung(MaterialBerechtigungen.ChargeSehen);
         api.MapPost("/chargen", Anlegen).Berechtigung(MaterialBerechtigungen.ChargeAnlegen).ZweiVerbindungen();
         api.MapPut("/chargen/{id:guid}", Aendern).Berechtigung(MaterialBerechtigungen.ChargeAendern);
@@ -203,9 +206,11 @@ internal static class ChargenEndpunkte
     /// Sperrt die Zeilen der Eltern-Chargen (und der geänderten Charge) bis zum Ende der Transaktion: gleichzeitige
     /// Verwendungen derselben Charge warten aufeinander und sehen den Rest danach. Feste Reihenfolge verhindert Verklemmungen.
     /// </summary>
-    private static async Task SperrenAsync(MaterialDbContext db, ChargeEingabe eingabe, Guid? eigene, CancellationToken ct)
+    private static Task SperrenAsync(MaterialDbContext db, ChargeEingabe eingabe, Guid? eigene, CancellationToken ct) =>
+        SperrenAsync(db, [.. (eingabe.Eltern ?? []).Select(b => Leer(b.Charge)).OfType<string>().Distinct()], eigene, ct);
+
+    internal static async Task SperrenAsync(MaterialDbContext db, string[] nummern, Guid? eigene, CancellationToken ct)
     {
-        var nummern = (eingabe.Eltern ?? []).Select(b => Leer(b.Charge)).OfType<string>().Distinct().ToArray();
         if (nummern.Length == 0 && eigene is null)
         {
             return;
@@ -256,7 +261,7 @@ internal static class ChargenEndpunkte
         }
     }
 
-    private static async Task<IResult> Aendern(Guid id, ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, CancellationToken ct)
+    private static async Task<IResult> Aendern(Guid id, ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, IEnumerable<IChargenverwendung> verwendung, CancellationToken ct)
     {
         var c = await db.Chargen.Include(x => x.Eltern).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (c is null)
@@ -267,31 +272,102 @@ internal static class ChargenEndpunkte
         {
             return Antworten.Konflikt(Was, c.Version);
         }
+        // Vor der Transaktion: So hält die Anfrage nie zwei Verbindungen.
+        var belege = await BelegeAsync(verwendung, c.Nummer, ct);
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         await SperrenAsync(db, eingabe, id, ct);
+        var gesperrt = c.Status == nameof(Chargenstatus.Gesperrt);
         var (fehler, plan) = await PruefeAsync(db, zaehleinheiten, eingabe, c, ct);
+        if (c.Fuehrung is { } beleg)
+        {
+            // Sperren muss immer gehen, auch wenn der Artikel inzwischen gesperrt ist oder die Masse sich heute anders rechnete: Hier zählen nur die Felder, die hier änderbar sind.
+            var texte = fehler.Where(f => Texte.Contains(f.Key)).ToDictionary(f => f.Key, f => f.Value);
+            if (texte.Count > 0)
+            {
+                return Antworten.Ungueltig(Was, texte);
+            }
+            if (Weicht(c, eingabe))
+            {
+                return Antworten.InVerwendung(Was, $"Charge {c.Nummer} führt {beleg}: Artikel, Menge, Maße und Eltern kommen von dort. Status und Texte bleiben änderbar.", "kommt aus der Fertigung");
+            }
+            Texteintrag(c, eingabe, DateTimeOffset.UtcNow);
+            return await AbschliessenAsync();
+        }
+        // Regel 3: Eltern mit Kindern behalten Menge, Masse und Anteil, damit gespeicherte Werte der Kinder nie veralten.
+        var kinder = await db.Chargenbezuege.AsNoTracking().Where(b => b.ElternId == id).Join(db.Chargen, b => b.KindId, k => k.Id, (b, k) => k.Nummer).Distinct().ToListAsync(ct);
+        if (kinder.Count + belege.Count > 0 && !fehler.Keys.Any(Texte.Contains) && (plan is null || KernGeaendert(c, plan)) && !Weicht(c, eingabe) && !AngabeWeicht(c, eingabe))
+        {
+            // Niemand hat Festes geändert, nur der Artikel ist inzwischen ein anderer (gesperrt, Gewicht berichtigt): Sperren muss trotzdem gehen, gerechnet bleibt, was gespeichert ist.
+            Texteintrag(c, eingabe, DateTimeOffset.UtcNow);
+            return await AbschliessenAsync();
+        }
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig(Was, fehler);
         }
-        // Regel 3: Eltern mit Kindern behalten Menge, Masse und Anteil, damit gespeicherte Werte der Kinder nie veralten.
-        var kinder = await db.Chargenbezuege.AsNoTracking().Where(b => b.ElternId == id).Join(db.Chargen, b => b.KindId, k => k.Id, (b, k) => k.Nummer).Distinct().ToListAsync(ct);
         if (kinder.Count > 0 && KernGeaendert(c, plan!))
         {
             return Antworten.InVerwendung(Was,
                 $"Charge {c.Nummer} ist schon in {string.Join(", ", kinder.Order(StringComparer.Ordinal))} eingegangen: Artikel, Stufe, Menge, Maße, Masse, Eltern und Regeneratanteil sind fest. Status und Texte bleiben änderbar.");
         }
-        Uebernehmen(c, plan!, DateTimeOffset.UtcNow);
-        Antworten.NaechsteVersion(db, c, eingabe.Version);
-        if (await Antworten.SichernAsync(db, Was, "nummer", Doppelt(c.Nummer), ct) is { } problem)
+        if (belege.Count > 0 && KernGeaendert(c, plan!))
         {
-            return problem;
+            return Antworten.InVerwendung(Was, $"Charge {c.Nummer} ist schon eingesetzt ({string.Join(", ", belege)}): Artikel, Menge, Maße, Masse, Eltern und Regeneratanteil sind fest. Status und Texte bleiben änderbar.");
         }
-        await transaktion.CommitAsync(ct);
-        return Results.Ok(await AusgabeAsync(db, c.Id, ct));
+        Uebernehmen(c, plan!, DateTimeOffset.UtcNow);
+        return await AbschliessenAsync();
+
+        async Task<IResult> AbschliessenAsync()
+        {
+            if (gesperrt != (c.Status == nameof(Chargenstatus.Gesperrt)))
+            {
+                // Ausgangsbuch: in derselben Transaktion wie die Sperre. Laufende Aufträge halten an oder gehen weiter.
+                if (gesperrt)
+                {
+                    db.Veroeffentlichen(new ChargeFreigegeben(c.Nummer, c.ArtikelNummer));
+                }
+                else
+                {
+                    db.Veroeffentlichen(new ChargeGesperrt(c.Nummer, c.ArtikelNummer));
+                }
+            }
+            Antworten.NaechsteVersion(db, c, eingabe.Version);
+            if (await Antworten.SichernAsync(db, Was, "nummer", Doppelt(c.Nummer), ct) is { } problem)
+            {
+                return problem;
+            }
+            await transaktion.CommitAsync(ct);
+            return Results.Ok(await AusgabeAsync(db, c.Id, ct));
+        }
     }
 
-    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, CancellationToken ct)
+    /// <summary>Felder, die auch an einer geführten Charge hier geändert werden.</summary>
+    private static readonly HashSet<string> Texte = ["nummer", "lieferant", "lieferantenCharge", "schmelze", "herkunftsbeleg", "sperrgrund", "haltbarBis"];
+
+    /// <summary>Will die Eingabe etwas ändern, das der führende Beleg bestimmt? Die Masse rechnet niemand nach.</summary>
+    private static bool Weicht(ChargeEintrag c, ChargeEingabe e)
+    {
+        var eltern = e.Eltern ?? [];
+        return Leer(e.Artikel) != c.ArtikelNummer || (Leer(e.ArtikelIndex) is { } index && index != c.ArtikelIndex) || e.Stufe?.ToString() != c.Stufe || e.Menge != c.Menge || Kennung(e.Einheit) != c.Einheit
+            || e.LaengeMm != c.LaengeMm || e.BreiteMm != c.BreiteMm || e.DickeMm != c.DickeMm || (e.MasseKg is { } kg && kg != c.MasseKg)
+            || eltern.Count != c.Eltern.Count || eltern.Any(b => !c.Eltern.Any(x => x.ElternNummer == Leer(b.Charge) && x.Art == b.Art?.ToString() && x.Menge == b.Menge && x.Einheit == Kennung(b.Einheit ?? x.Einheit)));
+    }
+
+    /// <summary>Von Hand angegebene Masse oder Regeneratanteil geändert oder geleert.</summary>
+    private static bool AngabeWeicht(ChargeEintrag c, ChargeEingabe e) =>
+        (e.MasseKg is null && c.MasseHerkunft == "Eingegeben") || e.RezyklatAnteilProzent != c.RezyklatEingabe;
+
+    private static async Task<List<string>> BelegeAsync(IEnumerable<IChargenverwendung> verwendung, string charge, CancellationToken ct)
+    {
+        List<string> belege = [];
+        foreach (var v in verwendung)
+        {
+            belege.AddRange(await v.BelegeAsync(charge, ct));
+        }
+        return belege;
+    }
+
+    private static async Task<IResult> Loeschen(Guid id, int? version, MaterialDbContext db, IEnumerable<IChargenverwendung> verwendung, CancellationToken ct)
     {
         var c = await db.Chargen.Include(x => x.Eltern).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (c is null)
@@ -306,6 +382,14 @@ internal static class ChargenEndpunkte
         if (kinder.Count > 0)
         {
             return Antworten.InVerwendung(Was, $"Charge {c.Nummer} ist in {string.Join(", ", kinder.Order(StringComparer.Ordinal))} eingegangen und lässt sich nicht löschen; sperren statt löschen.");
+        }
+        if (c.Fuehrung is { } fuehrung)
+        {
+            return Antworten.InVerwendung(Was, $"Charge {c.Nummer} führt {fuehrung}; ein Reststück nimmt man dort zurück, ein Fertigungslos bleibt.");
+        }
+        if (await BelegeAsync(verwendung, c.Nummer, ct) is { Count: > 0 } belege)
+        {
+            return Antworten.InVerwendung(Was, $"Charge {c.Nummer} ist eingesetzt ({string.Join(", ", belege)}) und lässt sich nicht löschen; sperren statt löschen.");
         }
         db.Chargen.Remove(c);
         return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
@@ -576,6 +660,20 @@ internal static class ChargenEndpunkte
         || c.Eltern.Count != p.Bezuege.Count
         || p.Bezuege.Any(b => !c.Eltern.Any(x => x.ElternId == b.Eltern.Id && x.Art == b.Art.ToString() && x.Menge == b.Menge && x.Einheit == b.Einheit && x.MasseKg == b.MasseKg));
 
+    private static void Texteintrag(ChargeEintrag c, ChargeEingabe e, DateTimeOffset jetzt)
+    {
+        c.EntstandenAm = e.EntstandenAm ?? (c.EntstandenAm == default ? DateOnly.FromDateTime(jetzt.UtcDateTime) : c.EntstandenAm);
+        c.HaltbarBis = e.HaltbarBis;
+        c.Lieferant = Leer(e.Lieferant);
+        c.LieferantenCharge = Leer(e.LieferantenCharge);
+        c.Schmelze = Leer(e.Schmelze);
+        c.GesperrtAm = e.Status != Chargenstatus.Gesperrt ? null : c.Status == nameof(Chargenstatus.Gesperrt) ? c.GesperrtAm : jetzt;
+        c.Status = (e.Status ?? Chargenstatus.Frei).ToString();
+        c.Sperrgrund = e.Status == Chargenstatus.Gesperrt ? Leer(e.Sperrgrund) : null;
+        c.Herkunftsbeleg = Leer(e.Herkunftsbeleg);
+        c.GeaendertAm = jetzt;
+    }
+
     internal static void Uebernehmen(ChargeEintrag c, Plan p, DateTimeOffset jetzt)
     {
         var e = p.Werte;
@@ -591,15 +689,7 @@ internal static class ChargenEndpunkte
         c.MasseRechenweg = p.Masse.Rechenweg.Length > Chargenregeln.RechenwegMaxLaenge ? p.Masse.Rechenweg[..Chargenregeln.RechenwegMaxLaenge] : p.Masse.Rechenweg;
         c.RezyklatAnteilProzent = p.Anteil.AnteilProzent;
         c.RezyklatEingabe = p.Eingabe;
-        c.EntstandenAm = e.EntstandenAm ?? (c.EntstandenAm == default ? DateOnly.FromDateTime(jetzt.UtcDateTime) : c.EntstandenAm);
-        c.HaltbarBis = e.HaltbarBis;
-        c.Lieferant = Leer(e.Lieferant);
-        c.LieferantenCharge = Leer(e.LieferantenCharge);
-        c.Schmelze = Leer(e.Schmelze);
-        c.Status = (e.Status ?? Chargenstatus.Frei).ToString();
-        c.Sperrgrund = e.Status == Chargenstatus.Gesperrt ? Leer(e.Sperrgrund) : null;
-        c.Herkunftsbeleg = Leer(e.Herkunftsbeleg);
-        c.GeaendertAm = jetzt;
+        Texteintrag(c, e, jetzt);
         // Bezüge an Ort und Stelle abgleichen (eindeutiger Index Kind/Eltern/Art: erst löschen, dann anlegen wäre riskant).
         foreach (var alt in c.Eltern.Where(x => !p.Bezuege.Any(b => b.Eltern.Id == x.ElternId && b.Art.ToString() == x.Art)).ToList())
         {
@@ -695,6 +785,6 @@ internal static class ChargenEndpunkte
             [.. kinderBezuege.OrderBy(b => kurz[b.KindId].Nummer, StringComparer.Ordinal).Select(b => new BezugAusgabe(kurz[b.KindId], b.Art, b.Menge, b.Einheit, Einheiten.Anzeige(b.Einheit), b.MasseKg, b.Ueberbuchungsgrund))],
             rest.VerwendetKg,
             [.. verwandte.Where(x => vorfahren.Chargen.Contains(x.Id) && x.Status == nameof(Chargenstatus.Gesperrt)).Select(x => x.Nummer).Order(StringComparer.Ordinal)],
-            zeugnisAusgaben, c.Version, c.GeaendertAm, rest.NichtVerwendetKg, rest.NichtVerwendeteMenge, schwerer is null ? [] : [schwerer]);
+            zeugnisAusgaben, c.Version, c.GeaendertAm, rest.NichtVerwendetKg, rest.NichtVerwendeteMenge, schwerer is null ? [] : [schwerer], c.Fuehrung);
     }
 }
