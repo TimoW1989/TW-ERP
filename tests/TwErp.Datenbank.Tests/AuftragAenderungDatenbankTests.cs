@@ -324,7 +324,8 @@ public sealed partial class AuftragDatenbankTests
         a = await Aenderungsschritt(vertrieb, await Get(vertrieb, Pfad(a)), "bestaetigen");
         var teile = Liste(Position(a), "einteilungen");
         Assert.Equal([(1, 40m), (2, 60m)], teile.Select(t => (I(t, "nummer"), D(t, "menge"))));
-        Assert.All(teile.Zip([frueh, spaet]), x => Assert.InRange(DateOnly.Parse(T(x.First, "bestaetigterTermin")!, null).DayNumber - x.Second.DayNumber, 0, 10));
+        // Fällt der Wunsch auf einen freien Tag, gilt der letzte Arbeitstag davor.
+        Assert.All(teile.Zip([frueh, spaet]), x => Assert.InRange(x.Second.DayNumber - DateOnly.Parse(T(x.First, "bestaetigterTermin")!, null).DayNumber, 0, 14));
         Assert.NotEmpty(Liste(a, "terminhistorie"));
         Assert.Equal(484.20m, D(a, "netto"));
         var beleg = Liste(a, "bestaetigungen")[0]["beleg"]!;

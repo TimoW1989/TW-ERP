@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Modules\Auftrag\TwErp.Auftrag\TwErp.Auftrag.csproj" />
+    <ProjectReference Include="..\..\src\Modules\Ressourcen\TwErp.Ressourcen\TwErp.Ressourcen.csproj" />
   </ItemGroup>
 
 </Project>

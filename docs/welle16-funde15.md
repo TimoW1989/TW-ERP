@@ -24,48 +24,54 @@ Nachstellen: Bestätigter Auftrag, Drehteil 60 Stk, 15 Arbeitstage Lieferzeit un
 - Jetzt: Vorbelegt ist nie ein Tag vor dem frühesten Termin. Er steht neben dem Wunsch („gewünscht 22.01.2027, frühestens 25.01.2027“). Früher geht mit Grund; das Feld heißt dann „Grund für den frühen Termin“.
 - Früheste Tage: Bei mehr Stück, einem anderen Teil oder einer neuen Position zählt die Lieferzeit ab heute, sonst ab der ersten Bestätigung. Ohne Mehrmenge und anderes Teil bleibt der schon zugesagte Tag ohne Grund zulässig.
 
-### 2. Geänderte Auftragsbestätigung bleibt liegen (offen, Entscheidung nötig)
+### 2. Geänderte Auftragsbestätigung bleibt liegen (behoben)
 
-Bestätigt der Administrator einen Storno, entsteht die neue Version, aber der Vertrieb bekommt keine Aufgabe, sie zu versenden. Nur `VA05` nennt „Wartet auf: Vertrieb“; in der Aufgabenliste und auf der Startseite steht nichts. In der Testrunde
-blieben Version 2 und 3 „nicht versendet“, während schon geliefert wurde.
-Empfehlung: Aufgabe „Auftragsbestätigung versenden“ für den Betreuer, sobald eine Version ausgegeben und nicht versendet ist, erledigt durch „Versendet“.
+Vorher: Bestätigte der Administrator einen Storno, entstand die neue Version, aber der Vertrieb bekam keine Aufgabe, sie zu versenden. In der Testrunde blieben Version 2 und 3 „nicht versendet“, während schon geliefert wurde.
+Jetzt: Nach bestätigter Änderung oder bestätigtem Storno steht beim Betreuer „Auftragsbestätigung versenden“, bis „Versendet“ gemeldet ist. Je Version eine Aufgabe, eine neue löst die alte ab. Sie gehört zur Automatik „An unbestätigte Aufträge erinnern“.
+Die erste Bestätigung meldet sich nicht: Wer sie ausgibt, hat sie vor sich.
 
-### 3. Wunsch am Samstag wird Montag, obwohl Freitag ginge (offen, bewusste Regel)
+### 3. Wunsch am Samstag wird Montag, obwohl Freitag ginge (behoben)
 
-Wunsch 09.01.2027 (Samstag), möglich ab 08.01.: Vorgeschlagen wird Montag, 11.01. Der Kunde bekommt die Ware nach seinem Termin.
-Empfehlung: den Arbeitstag davor vorschlagen, wenn er nicht vor dem frühesten Termin liegt, sonst wie bisher den danach.
+Vorher: Wunsch 09.01.2027 (Samstag), möglich ab 08.01., vorgeschlagen Montag, 11.01., also nach dem Termin des Kunden.
+Jetzt: Fällt der Wunsch auf einen freien Tag, wird der letzte Arbeitstag davor vorgeschlagen, sonst der erste mögliche. Der Hinweis sagt es: „Wunsch 09.01.2027 ist kein Arbeitstag. Vorgeschlagen ist der letzte davor: 08.01.2027.“
+Geprüft mit Wochenende, Ostermontag, Betriebsruhe und Jahreswechsel. Folge: Im Abgleich zählt die frühere Zusage wie bisher als Abweichung (siehe Klein, „Abgleich“).
 
-### 4. `VK33` nennt am Preis ein Gewicht ohne Bezeichnung (offen)
+### 4. `VK33` nennt am Preis ein Gewicht ohne Bezeichnung (behoben)
 
-Neben dem Positionspreis steht „69,16224 kg“. Das ist das Gewicht vor dem Hobeln, nach dem der Preis rechnet; geliefert werden 62,25 kg. Wer am Telefon nach dem Gewicht gefragt wird, liest das falsche vor.
-Empfehlung: dort das Fertiggewicht mit zwei Nachkommastellen, das berechnete Gewicht nur in der Herkunft des Preises.
+Vorher stand neben dem Positionspreis „69,16224 kg“, das Gewicht vor dem Hobeln; geliefert werden 62,24 kg.
+Jetzt steht dort „Fertiggewicht 62,24 kg“, ohne Zuschnitt „Gewicht“. Das Gewicht vor dem Hobeln steht nur noch beim Zuschnitt und im Rechenweg, beide Male beschriftet.
 
-### 5. Suche der Arbeitsvorbereitung in `VA05` findet laufende Aufträge nicht (offen)
+### 5. Suche der Arbeitsvorbereitung in `VA05` findet laufende Aufträge nicht (behoben)
 
-Die Liste ist auf „Wartet auf: Arbeitsvorbereitung“ vorbelegt. Die Vertretung sucht die Bestellnummer am Telefon und liest „Kein Auftrag passt zu Suche und Filter“. „Filter zurücksetzen“ löscht auch das Suchwort, sie tippt es neu.
-Das Befehlsfeld findet den Auftrag sofort. Empfehlung: Trifft die Suche nur außerhalb der Vorbelegung, „1 Treffer in allen laufenden Aufträgen“ anbieten; „Filter zurücksetzen“ lässt das Suchwort stehen.
+Vorher suchte die Vertretung nur in der Vorbelegung „Wartet auf: Arbeitsvorbereitung“ und las „Kein Auftrag passt zu Suche und Filter“; „Filter zurücksetzen“ löschte auch das Suchwort.
+Jetzt übergeht eine Suche die Vorbelegung und sagt es über der Liste; „Nur diese durchsuchen“ schränkt wieder ein. Ein selbst gewählter Filter gilt auch für die Suche. „Filter zurücksetzen“ lässt das Suchwort stehen, „Suche leeren“ steht daneben.
 
-## Klein (nur notiert)
+## Klein
+
+Behoben, nur Wortlaut und Anzeige:
+
+- Rückfrage und Antwort am Auftrag brechen lange Wörter um.
+- Leer gemeldeter Stand der Fertigung heißt nach einer Teillieferung „Teilweise geliefert“.
+- Trefferzahl: „3 von 3 Aufträgen“, ebenso „Angeboten“ (Nachfassen) und „Materialpreisen“.
+- Menge „-3“ und „0“: „Die Menge muss größer als 0 sein.“
+- Auftragssperre nennt, wer sie wo aufheben kann.
+- Rücknahme einer Lieferung: „Position 30, 100 Stk“.
+- `VK33`: „2 mm Abtrag, zusammen auf beiden Seiten“.
+
+Offen, weil Fachfrage, Logik oder gerade im Umbau:
 
 | Wo | Was | Empfehlung |
 |---|---|---|
-| Auftrag, Rückfrage | Langes Wort ohne Leerzeichen wird abgeschnitten | umbrechen wie bei der Bezeichnung |
-| Stand der Fertigung | Leer gemeldet heißt „Noch nicht begonnen“, auch wenn schon geliefert ist | dann „Teilweise geliefert“ |
 | Storno bei Teillieferung | Ein Reststorno braucht Vertrieb, Arbeitsvorbereitung und Administrator | so gewollt; Dauer beobachten |
 | Preis nach Reststorno | Herkunft wechselt von „Angebot“ zu „Kundenblatt“, der Preis ist derselbe | Herkunft lassen, wenn der Preis gleich bleibt |
 | `VA05` | Lieferscheinnummer ist nicht suchbar | aufnehmen, sobald es Lieferscheine gibt |
-| `VA05` | „3 von 3 Aufträge“ | „Aufträgen“ |
-| Menge | „-3“ und „0“ melden „Die Menge fehlt“ | „Die Menge muss größer als 0 sein“ |
-| Auftragssperre | Sagt nicht, wer die Sperre aufheben kann | Zuständigkeit und Weg zum Kunden nennen |
 | Regenerat | Als passende Neuware wird die ganze Platte genannt, nicht der Zuschnitt | auf „Zuschnitt“ verweisen |
-| Rücknahme | „Position 30, 100:“ ohne Einheit | „100 Stk“ |
 | Protokoll | Technische Namen („Prüfsumme des PDF“); neue Lieferung nach einer Rücknahme liest sich wie eine Änderung der alten | verständliche Namen, Lieferungen getrennt zählen |
 | Abgleich | Frühere Zusage als gewünscht zählt als Abweichung und steht im Beleg; auch zu stornierten Positionen steht sie weiter am Auftrag | nur spätere nennen |
 | Auftragsbestätigung | Lieferanschrift ohne „Werk Süd“; Anlieferzeiten stehen nur am Partner | klären, ob die Bezeichnung auf den Beleg gehört |
 | Aufgabe „Preis weitergeben“ | Bleibt offen, obwohl angeboten und bestellt | mit dem Angebot erledigen |
 | Aufgabenliste | Geordnet nach Wunschtermin: „heute, 15:00“ steht unter „18.01.“ | Terminaufgaben sind im Bau, nur zur Kenntnis |
 | Angebot | „Vielen Dank für Ihre Anfrage Telefon Fr. Beispiel“ | Text für Anfragen am Telefon |
-| `VK33` | „2 mm Abtrag beidseitig“ lässt offen, ob je Seite oder zusammen | „zusammen 2 mm“ |
 
 Arbeitsvorbereitung und Preise: Am Auftrag, in der Änderung, in Liste, Suche und Schnittstelle stehen keine. Einen Klick weiter (Angebot, Kalkulation, Preisliste) sieht die Rolle sie; das ist bekannt und so eingerichtet.
 

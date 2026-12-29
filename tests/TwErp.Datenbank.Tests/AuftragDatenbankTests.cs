@@ -363,14 +363,14 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassF
         Assert.True(t["selbst"]!.GetValue<bool>());
         Assert.Equal(T(t, "fruehester"), T(t, "vorschlag"));
 
-        // Ein späterer Wunsch gilt, ein früherer nicht. Ein Samstag wird der nächste Arbeitstag.
+        // Ein späterer Wunsch gilt, ein früherer nicht. Ein Samstag wird der letzte Arbeitstag davor.
         var wunsch = Heute.AddDays(40);
         var e = a.DeepClone();
         Position(e)["wunschtermin"] = Tag(wunsch);
         Position(e, 20)["wunschtermin"] = Tag(Heute);
         a = await Put(vertrieb, Pfad(a), e);
         var (spaet, frueh) = (DateOnly.Parse(T(Position(a)["einteilung"], "vorschlag")!, null), Position(a, 20)["einteilung"]!);
-        Assert.InRange(spaet.DayNumber - wunsch.DayNumber, 0, 5);
+        Assert.InRange(wunsch.DayNumber - spaet.DayNumber, 0, 14);
         Assert.Equal(T(frueh, "fruehester"), T(frueh, "vorschlag"));
         Assert.Contains("früher als möglich", T(frueh, "hinweis"), StringComparison.Ordinal);
 
@@ -524,7 +524,7 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassF
 
     // ---- Vertrieb und Arbeitsvorbereitung zugleich, Beistellung ----
 
-    /// <summary>Der Wunsch fällt auf einen Samstag: Der Vorschlag ist der nächste Arbeitstag und lässt sich so zusagen. Die Lieferzeit des Angebots geht der des letzten Auftrags vor.</summary>
+    /// <summary>Der Wunsch fällt auf einen Samstag: Der Vorschlag ist der letzte Arbeitstag davor und lässt sich so zusagen. Die Lieferzeit des Angebots geht der des letzten Auftrags vor.</summary>
     [DatenbankFact]
     public async Task Vorschlag_ist_ein_Arbeitstag_und_nimmt_die_Lieferzeit_des_Angebots()
     {
@@ -539,8 +539,9 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassF
         var a = await Telefon(vertrieb, HttpStatusCode.Created, Teil(null, samstag));
         Assert.Equal(12, I(Position(a), "lieferzeitAt"));
         var t = Position(a)["einteilung"]!;
-        Assert.True(DateOnly.Parse(T(t, "vorschlag")!, null) > samstag, T(t, "vorschlag"));
-        Assert.EndsWith("ist kein Arbeitstag.", T(t, "hinweis"), StringComparison.Ordinal);
+        var vorschlag = DateOnly.Parse(T(t, "vorschlag")!, null);
+        Assert.True(vorschlag < samstag && vorschlag >= DateOnly.Parse(T(t, "fruehester")!, null), T(t, "vorschlag"));
+        Assert.Equal($"Wunsch {samstag:dd.MM.yyyy} ist kein Arbeitstag. Vorgeschlagen ist der letzte davor: {vorschlag:dd.MM.yyyy}.", T(t, "hinweis"));
         a = await Zusagen(av, a);
         Assert.Equal(T(t, "vorschlag"), T(Position(a)["einteilung"], "bestaetigterTermin"));
     }

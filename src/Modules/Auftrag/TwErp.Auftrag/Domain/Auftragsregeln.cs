@@ -122,7 +122,7 @@ public static class Auftragsregeln
 
     /// <summary>Menge am Feld: größer als 0, nicht zu groß, Zählbares nur ganz.</summary>
     public static string? Mengenfehler(decimal? menge, string einheit) =>
-        menge is not { } m || m <= 0 ? "Die Menge fehlt." : m > MengeMax ? "Die Menge ist zu groß." : Einheiten.Genauigkeit(new(m, einheit));
+        menge is not { } m ? "Die Menge fehlt." : m <= 0 ? "Die Menge muss größer als 0 sein." : m > MengeMax ? "Die Menge ist zu groß." : Einheiten.Genauigkeit(new(m, einheit));
 
     /// <summary>Name, Straße und Ort sind drei Zeilen; ohne Hausnummer und Postleitzahl fehlt etwas.</summary>
     public static bool AnschriftVollstaendig(string anschrift)

@@ -27,6 +27,9 @@ public static class Preisfindung
         public string Stelle => Blatt.IstVereinbarung ? Blatt.Name : $"{Blatt.Name}, Zeile {Zeile.Nr}";
     }
 
+    /// <summary>Bezeichnung des Schritts im Rechenweg, der die Menge in Kilogramm umrechnet.</summary>
+    internal static string GewichtSchritt { get; } = $"Menge in {Einheiten.Anzeige("KG")}";
+
     /// <summary>So lange nach dem Ende einer Vereinbarung wird noch darauf hingewiesen.</summary>
     private const int VereinbarungErinnernTage = 365;
 

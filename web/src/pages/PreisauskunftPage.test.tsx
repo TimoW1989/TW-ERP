@@ -31,6 +31,31 @@ beforeEach(() => {
 })
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 
+describe('Gewicht (VK33)', () => {
+  const mit = async (ergebnis: unknown) => {
+    vi.stubGlobal('fetch', vi.fn((url: string) => {
+      if (url.endsWith('/auskunft')) return json(ergebnis)
+      if (url.includes('/artikel?')) return json({ zeilen: [{ nummer: '30000001', bezeichnung: 'Platte', form: 'Platte', verkaufseinheit: 'STK', lagereinheit: 'STK', basiseinheit: 'STK', einheiten: [], indizes: [] }], treffer: 1 })
+      return json(url.includes('/stamm') ? { formen: [], einheiten: { feste: [{ kennung: 'STK', anzeige: 'Stk', nachkommastellen: 0 }], eigene: [] } } : [])
+    }))
+    render(mitRechten(['preise.liste.sehen'], <PreisauskunftPage onOpen={() => undefined} />))
+    fireEvent.change(screen.getByRole('combobox', { name: /^Artikel/ }), { target: { value: '30000001' } })
+    return (await screen.findByText(/^Position:/)).textContent?.replaceAll('\u00A0', ' ')
+  }
+  // 14 Zuschnitte: vor dem Hobeln 4,94016 kg je Stück, 69,16224 kg zusammen; fertig 4,446 kg, 62,244 kg.
+  const preis = { ...ERGEBNIS.preis, gewichtKg: 69.16224 }
+  it('nennt am Preis das Fertiggewicht und das Gewicht vor dem Hobeln nur beschriftet', async () => {
+    expect(await mit({ ...ERGEBNIS, preis, zuschnitt: { ...ERGEBNIS.zuschnitt, abtragMm: 2, staerkeMm: 18, zuschnitte: 14, kgJeZuschnitt: 4.94016, fertiggewichtKg: 62.244 } })).toMatch(/ · Fertiggewicht 62,24 kg$/)
+    expect(screen.getByText(/4,94016 kg je Zuschnitt vor dem Hobeln/)).toBeTruthy()
+    expect(document.body.textContent).not.toContain('69,16')
+  })
+  it('rechnet es beim gehobelten Zuschnittartikel aus der Ware, sonst steht „Gewicht“', async () => {
+    expect(await mit({ ...ERGEBNIS, preis, zuschnitt: null, ware: { ...ERGEBNIS.ware, stueck: 14, kgJeStueck: 4.446 } })).toMatch(/ · Fertiggewicht 62,24 kg$/)
+    cleanup()
+    expect(await mit({ ...ERGEBNIS, preis: { ...preis, gewichtKg: 0.0125 }, zuschnitt: null, ware: null })).toMatch(/ · Gewicht 0,013 kg$/)
+  })
+})
+
 describe('Menge (VK33)', () => {
   it('verlangt bei zählbaren Einheiten ganze Zahlen und fragt sonst nicht nach dem Preis', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {

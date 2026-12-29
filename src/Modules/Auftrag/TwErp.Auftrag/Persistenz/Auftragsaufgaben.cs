@@ -61,18 +61,18 @@ internal sealed class Klaerungsaufgabe(Auftragsdienst dienst, Klaerungsdienst kl
     }
 }
 
-/// <summary>Automatik „An unbestätigte Aufträge erinnern“: Der Betreuer erfährt, dass die Arbeitsvorbereitung fertig ist, etwas fragt oder ein Auftrag liegen bleibt.</summary>
+/// <summary>Automatik „An unbestätigte Aufträge erinnern“: Der Betreuer erfährt, dass die Arbeitsvorbereitung fertig ist, etwas fragt, ein Auftrag liegen bleibt oder der Kunde eine geänderte Bestätigung noch nicht hat.</summary>
 internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdienst klaerung, IServiceProvider dienste) : IAufgabenquelle
 {
     public static AutomatikDefinition Definition { get; } = new("auftrag.bestaetigung.erinnern", "An unbestätigte Aufträge erinnern",
-        "Legt dem Betreuer eine Aufgabe an, wenn die Arbeitsvorbereitung mit einem Auftrag fertig ist, etwas fragt, eine Freigabe zurückkommt oder ein Auftrag nach einem Arbeitstag noch nicht bestätigt ist. Bestätigt wird immer von einem Menschen.",
+        "Legt dem Betreuer eine Aufgabe an, wenn die Arbeitsvorbereitung mit einem Auftrag fertig ist, etwas fragt, eine Freigabe zurückkommt, ein Auftrag nach einem Arbeitstag noch nicht bestätigt ist oder die Auftragsbestätigung nach einer Änderung oder einem Storno noch nicht versendet ist. Bestätigt und versendet wird immer von einem Menschen.",
         Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; die Aufträge stehen weiter in VA05.");
 
     public static Vorgangstyp Vorgangstyp { get; } = new("auftrag.bestaetigung.offen", "Auftrag bestätigen", AuftragEintrag.Objektart, AuftragBerechtigungen.Bestaetigen, Systemrollen.Vertrieb)
     {
         FristStunden = 8,
         EskalationStunden = 0,
-        ErledigtSichSobald = "der Auftrag bestätigt ist oder woanders liegt",
+        ErledigtSichSobald = "der Auftrag bestätigt, die Auftragsbestätigung versendet ist oder der Auftrag woanders liegt",
     };
 
     public string Automatik => Definition.Kennung;
@@ -102,6 +102,10 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
         // Was der Vertrieb gerade erst eingetragen hat, muss ihm niemand melden; erst eine Antwort bringt den Antrag zurück.
         soll.AddRange((await dienst.MitAntragAsync(schluessel, ct)).Where(a => a.Antrag is { WartetAuf: Wartestelle.Vertrieb } x && (x.StandVon ?? x.FreigabeVon) is not null)
             .Select(a => new Aufgabensoll(a.Nummer, $"aenderung:{a.Antrag!.Nummer}", Auftragsaufgaben.Kurz($"{a.Kunde}. Die Rückmeldung zur Änderung ist da. Sie lässt sich prüfen und bestätigen."), Person: a.BetreuerId, Titel: "Änderung bestätigen", Bedarf: Auftragsaufgaben.Bedarf(a))));
+        // Je Version ein Anlass: Eine neue Fassung ist auch dann zu versenden, wenn jemand die Aufgabe zur alten von Hand erledigt hat.
+        soll.AddRange((await dienst.UnversendetGeaenderteAsync(schluessel, ct)).Select(a => (Auftrag: a, Version: a.Bestaetigungen.Max(b => b.Nummer)))
+            .Select(x => new Aufgabensoll(x.Auftrag.Nummer, $"versenden:{x.Version}", Auftragsaufgaben.Kurz($"{x.Auftrag.Kunde}. Version {x.Version} der Auftragsbestätigung ist ausgegeben, aber noch nicht versendet. Bitte dem Kunden schicken und am Auftrag „Versendet“ melden."),
+                Person: x.Auftrag.BetreuerId, Titel: "Auftragsbestätigung versenden", Bedarf: Auftragsaufgaben.Bedarf(x.Auftrag))));
         return soll;
     }
 

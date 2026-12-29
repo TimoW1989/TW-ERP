@@ -85,15 +85,18 @@ internal sealed class PreisAuskunft(PreiseDbContext db, IServiceProvider dienste
         decimal Stueck(Menge m) => alsZuschnitt && Umrechner.Umrechnen(m, "STK", basis.Artikel.Umrechnung) is { Ok: true, Wert: var stueck } ? stueck.Wert : 0m;
         var standard = Stueck(basis.Menge);
         var teile = anfrage.Menge.Wert;
+        var gehobelt = basis.Zuschnitt is { AbtragMm: > 0 } || (standard > 0 && info?.EndstaerkeMm is not null);
         return ergebnis with
         {
+            // Bezahlt wird das Gewicht vor dem Hobeln; geliefert wird weniger. Das muss dabeistehen.
+            Rechenweg = gehobelt ? [.. ergebnis.Rechenweg.Select(s => s.Bezeichnung == Preisfindung.GewichtSchritt ? s with { Bezeichnung = $"{s.Bezeichnung} vor dem Hobeln" } : s)] : ergebnis.Rechenweg,
             Hinweise = [.. basis.Hinweise, .. ergebnis.Hinweise],
             Ware = basis.Ware,
             Zuschnitt = basis.Zuschnitt is { } z ? z with { WertJeTeil = preis.Positionswert / teile } : null,
             Position = position with
             {
                 Zuschnitte = basis.Zuschnitt?.Zuschnitte ?? standard,
-                Gehobelt = basis.Zuschnitt is { AbtragMm: > 0 } || (standard > 0 && info?.EndstaerkeMm is not null),
+                Gehobelt = gehobelt,
                 // Die Preisfindung zählt Zuschnitte, gefragt sind Teile.
                 Groessere = basis.Zuschnitt is { TeileJeZuschnitt: var je }
                     ? [.. position.Groessere.Select(g => g with { Menge = Zuschnittregeln.KleinsteTeile(g.Menge, je), Zuschnitte = g.Menge }).Where(g => g.Menge <= Zuschnittregeln.StueckMax)]

@@ -23,6 +23,9 @@ internal static class AenderungEndpunkte
     /// <summary>Was die Arbeitsvorbereitung mit einem Klick meldet.</summary>
     public const string NochNichtBegonnen = "Noch nicht begonnen";
 
+    /// <summary>Dasselbe, wenn von einer betroffenen Position schon etwas geliefert ist.</summary>
+    public const string TeilweiseGeliefert = "Teilweise geliefert";
+
     public static void MapAenderung(this RouteGroupBuilder api)
     {
         var g = api.MapGroup("/auftraege/{nummer}/aenderung");
@@ -136,7 +139,7 @@ internal static class AenderungEndpunkte
     // ---- Stand der Fertigung ----
 
     /// <summary>
-    /// Die Arbeitsvorbereitung sagt, was schon gefertigt oder beschafft ist, und nennt die Termine. Ohne Angabe gilt „Noch nicht begonnen“ mit den gewünschten Terminen: ein Klick.
+    /// Die Arbeitsvorbereitung sagt, was schon gefertigt oder beschafft ist, und nennt die Termine. Ohne Angabe gilt „Noch nicht begonnen“ (nach einer Teillieferung „Teilweise geliefert“) mit den gewünschten Terminen: ein Klick.
     /// </summary>
     private static async Task<IResult> Stand(string nummer, StandEingabe e, AuftragDbContext db, Auftragsdienst dienst, Termindienst termine, Auftragspruefung pruefung, CancellationToken ct)
     {
@@ -198,7 +201,8 @@ internal static class AenderungEndpunkte
         {
             return Antworten.Ungueltig("Stand der Fertigung", fehler);
         }
-        (antrag.Fertigungsstand, antrag.StandVon, antrag.StandAm, antrag.Werte) = (text ?? NochNichtBegonnen, dienst.Benutzername, DateTimeOffset.UtcNow, werte.AlsJson());
+        var geliefert = werte.Positionen.Any(w => alt.Einteilungen.Any(t => t.PositionId == w.Position.Id && t.Geliefert > 0m));
+        (antrag.Fertigungsstand, antrag.StandVon, antrag.StandAm, antrag.Werte) = (text ?? (geliefert ? TeilweiseGeliefert : NochNichtBegonnen), dienst.Benutzername, DateTimeOffset.UtcNow, werte.AlsJson());
         antrag.Version++;
         return await AuftragEndpunkte.FertigAsync(db, a, e.Version, pruefung, ct);
     }

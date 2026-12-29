@@ -542,6 +542,14 @@ internal sealed partial class Auftragsdienst
         return await (nummern is null ? abfrage : abfrage.Where(a => nummern.Contains(a.Nummer))).OrderBy(a => a.Nummer).ToListAsync(ct);
     }
 
+    /// <summary>Aufträge, deren geänderte oder stornierte Fassung bestätigt, aber noch nicht als versendet gemeldet ist, für Aufgaben. Die erste Bestätigung versendet, wer sie gerade ausgibt.</summary>
+    public async Task<IReadOnlyList<AuftragEintrag>> UnversendetGeaenderteAsync(IReadOnlyCollection<string>? nummern, CancellationToken ct)
+    {
+        var abfrage = db.Auftraege.AsNoTracking().Include(a => a.Einteilungen).Include(a => a.Bestaetigungen).Include(a => a.Antraege.Where(x => x.Status == AenderungsantragEintrag.Offen)).AsSplitQuery()
+            .Where(a => a.Bestaetigungen.Any(b => b.Nummer > 1 && b.VersendetAm == null && !a.Bestaetigungen.Any(c => c.Nummer > b.Nummer)));
+        return await (nummern is null ? abfrage : abfrage.Where(a => nummern.Contains(a.Nummer))).OrderBy(a => a.Nummer).ToListAsync(ct);
+    }
+
     /// <summary>Über- und Unterlieferung und Teillieferung nach den Vorgaben des Kunden; ohne Vorgabe zählt die bestellte Menge genau.</summary>
     public async Task<Liefervorgabe> LiefervorgabeAsync(AuftragEintrag a, string? artikel, CancellationToken ct)
     {

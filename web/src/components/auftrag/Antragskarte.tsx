@@ -50,6 +50,7 @@ export function Antragskarte({ a, preise, aendern, verwerfen, zusagen, betont, o
   const fragtAv = zusagen && x.brauchtStand && !x.standVon
   const teile = x.positionen.filter((p) => !p.storno && p.position.art !== 'Einmalkosten' && p.position.art !== 'Text').flatMap((p) => teileVon(p.position).filter((t) => !t.erledigt).map((t) => ({ p: p.position, t, key: `${p.position.nummer}/${t.nummer}` })))
   const nenne = () => tu(() => meldeStand(a, stand, teile.flatMap(({ p, t, key }): Standtermin[] => { const e = termine[key]; const termin = e?.termin ?? (e?.grund ? t.bestaetigterTermin ?? t.vorschlag : null); return termin ? [{ position: p.nummer, einteilung: t.nummer, termin, grund: e?.grund?.trim() || null }] : [] })), 'Stand und Termine gemeldet.', 'Stand nicht gemeldet.', onGemeldet)
+  const geliefert = x.positionen.some((p) => teileVon(p.position).some((t) => t.geliefert > 0))
   const bestaetigeNun = async () => {
     if (x.storno && !(await bestaetige({ titel: 'Storno bestätigen?', text: 'Das lässt sich nicht zurücknehmen. Will der Kunde die Ware doch, ist es eine neue Position.', aktion: 'Stornieren' }))) return
     await tu(() => bestaetigeAenderung(a), 'Änderung bestätigt.', 'Änderung nicht bestätigt.')
@@ -69,7 +70,7 @@ export function Antragskarte({ a, preise, aendern, verwerfen, zusagen, betont, o
         {fehler ? <p className="tw-msg tw-msg-error" role="alert">{fehler}</p> : null}
         {fragtAv ? (
           <form className="tw-form tw-vo-stand" aria-label="Stand der Fertigung" noValidate onSubmit={(e) => { e.preventDefault(); void nenne() }}>
-            <Field id="vo-stand" label="Was ist schon gefertigt oder beschafft?" hint="Leer heißt: noch nicht begonnen"><input id="vo-stand" className="tw-input" maxLength={1000} autoComplete="off" value={stand} onChange={(e) => setStand(e.target.value)} {...fieldAria('vo-stand', undefined, 'h')} /></Field>
+            <Field id="vo-stand" label="Was ist schon gefertigt oder beschafft?" hint={`Leer heißt: ${geliefert ? 'teilweise geliefert' : 'noch nicht begonnen'}`}><input id="vo-stand" className="tw-input" maxLength={1000} autoComplete="off" value={stand} onChange={(e) => setStand(e.target.value)} {...fieldAria('vo-stand', undefined, 'h')} /></Field>
             {teile.map(({ p, t, key }) => {
               const wer = `Position ${p.nummer}${teileVon(p).length > 1 ? `, ${feldwert(t.menge)} ${p.einheitText}` : ''}`
               // Vor dem frühesten Termin geht es wie vor der ersten Bestätigung nur mit Grund.

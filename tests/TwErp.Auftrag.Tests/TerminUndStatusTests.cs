@@ -2,6 +2,7 @@ using FsCheck;
 using FsCheck.Fluent;
 using FsCheck.Xunit;
 using TwErp.Auftrag.Domain;
+using TwErp.Ressourcen.Domain;
 
 namespace TwErp.Auftrag.Tests;
 
@@ -51,6 +52,50 @@ public sealed class TerminUndStatusTests
         Assert.Equal(new DateOnly(2027, 2, 9), Terminregel.Selbstzusage(new(2027, 2, 2), new(2027, 2, 9)));
         Assert.Equal(new DateOnly(2027, 2, 2), Terminregel.Selbstzusage(new(2027, 2, 2), null));
     }
+
+    /// <summary>
+    /// Kalender: Karfreitag 26.03. und Ostermontag 29.03.2027, Betriebsruhe 24.12.2026 bis 01.01.2027 und 02. bis 13.08.2027. Der Wunsch auf einem freien Tag wird der letzte Arbeitstag davor, wenn er machbar ist, sonst der erste mögliche danach.
+    /// </summary>
+    [Theory]
+    [InlineData("2027-01-09", "2027-01-04", "2027-01-08", "Wunsch 09.01.2027 ist kein Arbeitstag. Vorgeschlagen ist der letzte davor: 08.01.2027.")] // Samstag
+    [InlineData("2027-01-10", "2027-01-08", "2027-01-08", "Wunsch 10.01.2027 ist kein Arbeitstag. Vorgeschlagen ist der letzte davor: 08.01.2027.")] // Sonntag, Freitag ist gerade noch möglich
+    [InlineData("2027-01-10", "2027-01-09", "2027-01-11", "Wunsch 10.01.2027 ist kein Arbeitstag. Der letzte davor ist nicht zu schaffen, frühestens geht der 11.01.2027.")]
+    [InlineData("2027-03-29", "2027-03-01", "2027-03-25", "Wunsch 29.03.2027 ist kein Arbeitstag. Vorgeschlagen ist der letzte davor: 25.03.2027.")] // Ostermontag
+    [InlineData("2027-03-29", "2027-03-30", "2027-03-30", null)] // früher als möglich, das sagt ein anderer Hinweis
+    [InlineData("2027-08-11", "2027-07-05", "2027-07-30", "Wunsch 11.08.2027 ist kein Arbeitstag. Vorgeschlagen ist der letzte davor: 30.07.2027.")] // Betriebsruhe
+    [InlineData("2027-08-11", "2027-08-02", "2027-08-16", "Wunsch 11.08.2027 ist kein Arbeitstag. Der letzte davor ist nicht zu schaffen, frühestens geht der 16.08.2027.")]
+    [InlineData("2027-01-01", "2026-12-14", "2026-12-23", "Wunsch 01.01.2027 ist kein Arbeitstag. Vorgeschlagen ist der letzte davor: 23.12.2026.")] // Jahreswechsel
+    [InlineData("2027-01-02", "2026-12-28", "2027-01-04", "Wunsch 02.01.2027 ist kein Arbeitstag. Der letzte davor ist nicht zu schaffen, frühestens geht der 04.01.2027.")]
+    [InlineData("2027-01-13", "2027-01-04", "2027-01-13", null)] // Arbeitstag
+    public async Task Wunsch_auf_einem_freien_Tag_wird_der_letzte_Arbeitstag_davor(string wunsch, string fruehester, string vorschlag, string? hinweis)
+    {
+        static DateOnly Tag(string t) => DateOnly.Parse(t, System.Globalization.CultureInfo.InvariantCulture);
+        static IEnumerable<DateOnly> Von(string a, int tage) => Enumerable.Range(0, tage).Select(Tag(a).AddDays);
+        HashSet<DateOnly> frei = [Tag("2027-03-26"), Tag("2027-03-29"), .. Von("2026-12-24", 9), .. Von("2027-08-02", 12)];
+        var tag = await Terminregel.VorschlagAsync(Tag(fruehester), Tag(wunsch), (ab, tage) => Task.FromResult(Arbeitstage.Verschieben(ab, tage, frei)));
+        Assert.Equal(Tag(vorschlag), tag);
+        if (Tag(wunsch) >= Tag(fruehester))
+        {
+            Assert.Equal(hinweis, Terminregel.Freihinweis(Tag(wunsch), tag));
+        }
+    }
+
+    /// <summary>Ohne Betriebskalender zählt nur das Wochenende, rückwärts wie vorwärts.</summary>
+    [Fact]
+    public async Task Ohne_Kalender_wird_der_Samstag_zum_Freitag()
+    {
+        static Task<DateOnly> Kalender(DateOnly ab, int tage) => Task.FromResult(Terminregel.MontagBisFreitag(ab, tage));
+        Assert.Equal(new DateOnly(2027, 1, 8), await Terminregel.VorschlagAsync(new(2027, 1, 4), new(2027, 1, 9), Kalender));
+        Assert.Equal(new DateOnly(2027, 1, 11), await Terminregel.VorschlagAsync(new(2027, 1, 9), new(2027, 1, 10), Kalender));
+        Assert.Equal(new DateOnly(2027, 1, 11), await Terminregel.VorschlagAsync(new(2027, 1, 9), null, Kalender));
+    }
+
+    [Theory]
+    [InlineData(null, "Die Menge fehlt.")]
+    [InlineData(0, "Die Menge muss größer als 0 sein.")]
+    [InlineData(-3, "Die Menge muss größer als 0 sein.")]
+    [InlineData(3, null)]
+    public void Menge_null_oder_negativ_sagt_was_falsch_ist(int? menge, string? meldung) => Assert.Equal(meldung, Auftragsregeln.Mengenfehler(menge, "STK"));
 
     [Property]
     public Property Fruehester_Termin_ist_monoton_und_ein_Arbeitstag(byte a, byte b, short versatz)

@@ -10,7 +10,7 @@ public static class Terminregel
     public static DateOnly? Starttag(DateOnly bestaetigung, bool beistellung, DateOnly? materialeingang) =>
         !beistellung ? bestaetigung : materialeingang is { } da ? (da > bestaetigung ? da : bestaetigung) : null;
 
-    /// <summary>Der Tag <paramref name="tage"/> Arbeitstage nach <paramref name="ab"/>, wenn es keinen Betriebskalender gibt: Montag bis Freitag.</summary>
+    /// <summary>Der Tag <paramref name="tage"/> Arbeitstage nach <paramref name="ab"/> (negativ: davor), wenn es keinen Betriebskalender gibt: Montag bis Freitag.</summary>
     public static DateOnly MontagBisFreitag(DateOnly ab, int tage)
     {
         static bool Frei(DateOnly t) => t.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday;
@@ -18,9 +18,9 @@ public static class Terminregel
         {
             ab = ab.AddDays(1);
         }
-        for (var rest = tage; rest > 0;)
+        for (var rest = Math.Abs(tage); rest > 0;)
         {
-            ab = ab.AddDays(1);
+            ab = ab.AddDays(Math.Sign(tage));
             rest -= Frei(ab) ? 0 : 1;
         }
         return ab;
@@ -37,6 +37,28 @@ public static class Terminregel
 
     /// <summary>Was der Vertrieb mit der Bestätigung selbst zusagt: den Wunsch des Kunden, aber nie früher als möglich.</summary>
     public static DateOnly Selbstzusage(DateOnly fruehester, DateOnly? wunsch) => wunsch is { } w && w > fruehester ? w : fruehester;
+
+    /// <summary>
+    /// Wunsch des Kunden, aber nie früher als möglich und immer ein Arbeitstag: Fällt er auf einen freien Tag, der letzte Arbeitstag davor, damit die Ware rechtzeitig kommt; geht der nicht mehr, der nächste danach.
+    /// </summary>
+    /// <param name="arbeitstag">Der Tag so viele Arbeitstage nach dem genannten; 0 = der Tag selbst oder der nächste Arbeitstag.</param>
+    public static async Task<DateOnly> VorschlagAsync(DateOnly fruehester, DateOnly? wunsch, Func<DateOnly, int, Task<DateOnly>> arbeitstag)
+    {
+        ArgumentNullException.ThrowIfNull(arbeitstag);
+        var tag = Selbstzusage(fruehester, wunsch);
+        var danach = await arbeitstag(tag, 0);
+        if (danach == tag || tag == fruehester)
+        {
+            return danach;
+        }
+        var davor = await arbeitstag(danach, -1);
+        return davor >= fruehester ? davor : danach;
+    }
+
+    /// <summary>Warum der Vorschlag nicht der Wunschtag ist; null, wenn beide gleich sind.</summary>
+    public static string? Freihinweis(DateOnly wunsch, DateOnly vorschlag) =>
+        vorschlag == wunsch ? null
+        : $"Wunsch {Auftragsregeln.Tag(wunsch)} ist kein Arbeitstag. " + (vorschlag < wunsch ? $"Vorgeschlagen ist der letzte davor: {Auftragsregeln.Tag(vorschlag)}." : $"Der letzte davor ist nicht zu schaffen, frühestens geht der {Auftragsregeln.Tag(vorschlag)}.");
 }
 
 /// <summary>Der Status des Kopfs folgt immer aus den Positionen und wird nie für sich gesetzt.</summary>

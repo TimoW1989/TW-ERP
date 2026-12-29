@@ -60,7 +60,7 @@ export function Lieferkarte({ a, melden, offen, onSchliessen, onFertig, onMelde 
     setLaeuft(false)
   }
   const nimmZurueck = async (l: Lieferung) => {
-    const grund = await frageText({ titel: `Lieferung ${l.lieferschein} zurücknehmen`, text: `Position ${l.position}, ${feldwert(l.menge)}: Die Menge gilt danach wieder als offen. Die Meldung bleibt durchgestrichen stehen.`, aktion: 'Zurücknehmen', feld: 'Grund', maxLength: 200 })
+    const grund = await frageText({ titel: `Lieferung ${l.lieferschein} zurücknehmen`, text: `Position ${l.position}, ${feldwert(l.menge)}\u00A0${einheit(l.position)}: Die Menge gilt danach wieder als offen. Die Meldung bleibt durchgestrichen stehen.`, aktion: 'Zurücknehmen', feld: 'Grund', maxLength: 200 })
     if (grund === null) return
     try { onFertig(await nimmLieferungZurueck(a.nummer, l.id, grund), 'Lieferung zurückgenommen.') } catch (e) { onMelde(e, 'Nicht zurückgenommen.') }
   }

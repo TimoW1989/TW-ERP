@@ -305,7 +305,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             : p is { Beistellung: true, Materialeingang: null } ? p.LieferzeitAt is null ? "Die Lieferzeit ab Materialeingang fehlt." : "Zählt ab Eingang des beigestellten Materials."
             : fruehester is null ? "Ohne Lieferzeit gibt es keinen Vorschlag."
             : t.Wunschtermin < (t.BestaetigterTermin ?? fruehester) ? $"Wunsch {Auftragsregeln.Tag(t.Wunschtermin!.Value)} ist früher als {(t.BestaetigterTermin is null ? "möglich" : "zugesagt")}."
-            : t.BestaetigterTermin is null && t.Wunschtermin is { } w && vorschlag > w ? $"Wunsch {Auftragsregeln.Tag(w)} ist kein Arbeitstag."
+            : t.BestaetigterTermin is null && t.Wunschtermin is { } w && vorschlag is { } v ? Terminregel.Freihinweis(w, v)
             : null;
         return new(t.Nummer, t.Menge, t.Wunschtermin, t.BestaetigterTermin, fruehester, vorschlag, hinweis, selbst.ContainsKey(t.Id), t.Hinweis, t.HinfaelligerTermin, t.ZugesagtVon, t.ZugesagtAm, t.Version, t.Geliefert, t.Erledigt);
     }

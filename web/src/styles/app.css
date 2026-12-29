@@ -1509,7 +1509,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-body .tw-control:has(textarea) { height: auto; }
 .tw-va-mehr > .tw-va-haken { align-self: end; white-space: normal; }
 .tw-va-belegzeilen { margin: 0 0 var(--space-1); }
-:is(.tw-va-belegzeilen, .tw-va-hinweis, .tw-va-vorschlag) { white-space: normal; }
+:is(.tw-va-belegzeilen, .tw-va-hinweis, .tw-va-vorschlag) { white-space: normal; overflow-wrap: break-word; }
 .tw-va-text { grid-column: span 2; grid-row: span 2; }
 .tw-va-hinweis { margin: 0 0 var(--space-1); color: var(--warning); }
 .tw-va-abweichung { display: block; color: var(--warning); white-space: normal; }
