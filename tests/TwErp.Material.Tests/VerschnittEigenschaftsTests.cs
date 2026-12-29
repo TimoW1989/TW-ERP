@@ -155,7 +155,7 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
         return soll == 0 ? e.Hindernis is not null : e.JePlatte == new Stueckzahl(soll, e.JePlatte!.Gerade, e.JePlatte.Gedreht, true);
     });
 
-    /// <summary>Auch ungünstige Eingaben bleiben im Rahmen: Die Schrittgrenze greift, bevor jemand wartet. Gemessen an <see cref="Einfach"/>, das gesund etwa halb so lange dauert.</summary>
+    /// <summary>Auch ungünstige Eingaben bleiben im Rahmen: Die Schrittgrenze greift, bevor jemand wartet. Gemessen an <see cref="Einfach"/>.</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
@@ -164,14 +164,14 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
     {
         var teile = Enumerable.Range(0, zeilen).Select(i => new Verschnittteil($"{i}", 120.5m + (i * 37m), 61.3m + (i * 19m), 40)).ToList();
         Verschnittergebnis? e = null;
-        Laufzeitvergleich.Hoechstens($"{zeilen} Maße", 8, () => Laufzeitvergleich.Mal(2, Einfach), () => e = Rechner.Rechnen(new(teile, new(12_250m, 2080m), 5m, 150m, 500m, new(Schnittstufen: 4))), ausgabe);
+        Laufzeitvergleich.Hoechstens($"{zeilen} Maße", 4, 40, Einfach, () => e = Rechner.Rechnen(new(teile, new(12_250m, 2080m), 5m, 150m, 500m, new(Schnittstufen: 4))), ausgabe);
         ausgabe.WriteLine($"{e!.Platten} Platten, mindestens {e.Mindestplatten}, {e.Flaechen.Teile / e.Flaechen.Einsatz:P1}, bewiesen {e.JePlatte?.Bewiesen}");
 
         Assert.Equal(0, e.Fehlmenge);
     }
 
-    /// <summary>Fünf Maße auf einer Lagerplatte als Maß für das Tempo des Rechners.</summary>
-    private static void Einfach() => Rechner.Rechnen(new([new("1", 1000m, 600m, 8), new("2", 400m, 300m, 20), new("3", 750m, 220m, 12), new("4", 180m, 180m, 10), new("5", 1500m, 90m, 10)], new(3050m, 1250m), 5m, 150m, 500m));
+    /// <summary>Ein Maß, das vollständig durchgerechnet ist, bevor eine Schrittgrenze greift: Maß für das Tempo des Rechners, das von der Grenze nicht abhängt.</summary>
+    private static void Einfach() => Rechner.Rechnen(new([new("1", 505m, 305m, 100)], new(6100m, 2080m), 5m, 150m, 500m));
 
     /// <summary>Lange Ketten aus kleinen Teilen verschachteln die Suche tief; ein Stapelüberlauf risse den ganzen Server mit.</summary>
     [Fact]
@@ -204,7 +204,7 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
         })
         {
             Verschnittergebnis? e = null;
-            Laufzeitvergleich.Hoechstens(name, 8, () => Laufzeitvergleich.Mal(3, Einfach), () => e = Rechner.Rechnen(a), ausgabe);
+            Laufzeitvergleich.Hoechstens(name, 4, 100, Einfach, () => e = Rechner.Rechnen(a), ausgabe);
             ausgabe.WriteLine($"{e!.Platten} Platten (mindestens {e.Mindestplatten}), {e.Flaechen.Teile / e.Flaechen.Einsatz:P1}");
         }
     }

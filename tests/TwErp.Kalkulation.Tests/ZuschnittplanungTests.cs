@@ -351,20 +351,20 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
         Handformat[] pressplatten = [.. formate.Select(f => f with { LaengeMm = f.LaengeMm + 4000m, Pressplatte = true })];
 
         Zuschnittplan? plan = null;
-        Laufzeitvergleich.Hoechstens("30 Zeilen, 10 Formate", 4,
-            () => Laufzeitvergleich.Mal(7, () => Plan(Frage(20m, zeilen[..10]) with { Formate = formate[..2] }, Stamm([]))),
+        Laufzeitvergleich.Hoechstens("30 Zeilen, 10 Formate", 4, 7,
+            () => Plan(Frage(20m, zeilen[..10]) with { Formate = formate[..2] }, Stamm([])),
             () => plan = Plan(Frage(20m, zeilen) with { Formate = formate }, Stamm([])), ausgabe);
         Assert.Equal(10, plan!.Wege.Count);
 
-        Laufzeitvergleich.Hoechstens("30 Zeilen, 10 Pressplatten mit Auffüllen", 4,
-            () => Laufzeitvergleich.Mal(5, () => Plan(Frage(20m, zeilen[..10]) with { Hobeln = true, Auffuellen = true, Formate = pressplatten[..2] }, Stamm(Presslager))),
+        Laufzeitvergleich.Hoechstens("30 Zeilen, 10 Pressplatten mit Auffüllen", 4, 5,
+            () => Plan(Frage(20m, zeilen[..10]) with { Hobeln = true, Auffuellen = true, Formate = pressplatten[..2] }, Stamm(Presslager)),
             () => plan = Plan(Frage(20m, zeilen) with { Hobeln = true, Auffuellen = true, Formate = pressplatten }, Stamm(Presslager)), ausgabe);
         Assert.Contains(plan.Wege, w => w.Lager.Count > 0);
 
         // Fertigteil 60 × 40, zwölf je Zuschnitt, drei Formate: gemessen an derselben kleinen Frage.
         var klein = Frage(20m, new Zuschnittzeile(60m, 40m, 5000, TeileJeZuschnitt: 12)) with { Nutzung = Zuschnittnutzung.Fertigteil, AufmassMm = 3m, TeileabstandMm = 8m };
-        Laufzeitvergleich.Hoechstens("Fertigteil, zwölf je Zuschnitt", 4,
-            () => Laufzeitvergleich.Mal(3, () => Plan(Frage(20m, zeilen[..10]) with { Formate = formate[..2] }, Stamm([]))), () => Plan(klein), ausgabe);
+        Laufzeitvergleich.Hoechstens("Fertigteil, zwölf je Zuschnitt", 4, 3,
+            () => Plan(Frage(20m, zeilen[..10]) with { Formate = formate[..2] }, Stamm([])), () => Plan(klein), ausgabe);
     }
 
     [Fact]

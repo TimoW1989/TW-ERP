@@ -456,6 +456,7 @@ public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db, ITestOutput
         async Task<Func<int, Task<TimeSpan>>> Bestand(string mandant, int artikel, int kalkulationen)
         {
             var c = await Mandant(mandant);
+            c.Timeout = TimeSpan.FromMinutes(10); // Der Vergleich soll entscheiden, nicht die Vorgabe von 100 s.
             var nummer = await Partner(c, "Muster Gross GmbH");
             await Vorartikel(c, "Gross alt", "GR-0", partner: "");
             await Post(c, K, Ueberschlag("Gross alt"), HttpStatusCode.Created);
@@ -605,6 +606,7 @@ public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db, ITestOutput
         async Task<(TimeSpan Vorschau, TimeSpan Import, TimeSpan Zweite)> Lauf(string mandant, int zeilen)
         {
             using var c = await Mandant(mandant);
+            c.Timeout = TimeSpan.FromMinutes(10);
             // Ziffern unterscheiden die Namen: lauter verschiedene Firmen.
             var text = "Name;Straße;PLZ;Ort;Telefon;E-Mail;Debitorennummer\r\n" + string.Concat(Enumerable.Range(1, zeilen).Select(i => $"Muster Firma {i} GmbH;Musterweg {i};{i % 90:00000};Musterstadt;+49 000 {70000 + i};info@firma{i}.example.com;D{i}\r\n"));
             var uhr = Stopwatch.StartNew();

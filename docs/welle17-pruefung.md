@@ -9,3 +9,43 @@ schreibgeschützten Programmordner, Rauchtest). Drei Tests endeten unter Linux s
 
 Einen Windows-Rechner vor Ort braucht weiterhin, was auch bisher nur von Hand geht: Dienste `TwErp-*` anlegen und neu starten, Rechte der Dienstkonten, `initdb` auf dem abgesicherten
 Ordner ([Teststrategie](TESTSTRATEGIE.md), „Nicht automatisch prüfbar“).
+
+## Bilder
+
+Der Browser läuft im Container von Playwright, über die Prüfsumme festgehalten; Host und Datenbank laufen daneben (`tools/bilder.mjs`). Gründe gegen einen Windows-Läufer: Dessen
+Abbild und Schriften wechseln ohne unser Zutun, und nur dort oder auf einem gleichen Windows ließen sich die Bilder nachstellen. Der Container bringt Browser und Schriften mit und
+läuft überall, wo es Docker gibt. Dass der Browser über eine Verbindung bedient wird, ändert kein Bild: Zehn Bilder entstanden so Bildpunkt für Bildpunkt wie die heutigen Vorlagen.
+
+Die Vorlagen in `e2e/visual/__screenshots__` sind noch die von Windows; umgestellt wird, wie in [Entwicklung](ENTWICKLUNG.md) „Bildvorlagen von GitHub“ beschrieben.
+
+## Uhr
+
+`uhr.yml` stellt nachts Host, Tests, Browser und Datenbank gemeinsam vor (`tools/uhr.mjs`). Bildvergleich und axe laufen dort nicht mit, sie hängen nicht am Datum. Der Leseprozess
+bekommt eine geleerte Umgebung und behält deshalb die echte Uhr; er rechnet mit keinem Datum.
+
+## Laufzeittests
+
+`tests/Laufzeitvergleich.cs` misst Bezug und Arbeit unmittelbar nacheinander und etwa gleich lang. Rot wird erst, was in drei Versuchen jedes Mal über der Grenze liegt. Jede Grenze ist
+enger als vorher (dort das Fünfzigfache des kleinen Laufs und eine Sekunde). Mit absichtlich langsamem Code gemessen, Vielfaches des Bezugs:
+
+| Test | erlaubt | gesund | mit Bremse |
+|---|---|---|---|
+| Beleg mit 200 Positionen | 4 | 0,4 | 6,8 (quadratisch in den Positionen) |
+| Zehn Belege zugleich | 2 | 0,3 | 5,4 (behindern sich) |
+| Zuschnitt, 30 Zeilen auf 10 Formaten | 4 | 1,5 | 7,1 (wächst mit der vierten Potenz der Zeilen) |
+| Zuschnitt mit Auffüllen | 4 | 0,8 | 7,9 |
+| Zuschnitt Fertigteil | 4 | 1,5 | 7,0 |
+| Verschnitt, fünf Maße | 4 | 0,4 | 218,6 (ohne Schrittgrenze) |
+| Übliche Verschnittaufgaben | 4 | 0,4 | 4,8 |
+| Zuordnen von 13.000 Objekten | 10 | 3,9 | folgt vom Läufer |
+| Import von 5.000 Zeilen | 4 | 1,3 | folgt vom Läufer |
+| Leseprozess nach der Frist, Anteil der Lesezeit | 0,15 | unter 0,15 | 0,6 (1,5 s später beendet) |
+
+## Vorschläge, noch nicht umgesetzt
+
+Sie ändern, was vor `main` und einem Release geprüft wird, und brauchen deshalb die Zustimmung des Inhabers:
+
+1. **Push-Hook:** Ist „Prüfung vollständig“ für den Commit grün, auch für `main` und Tags nur noch bauen. `tools/push-umfang.mjs` liefert dann `bauen` statt `windows`; ohne Nachweis und
+   bei jedem Zweifel bleibt es beim vollen Umfang. Vorher muss feststehen, dass der Nachweis den Windows-Teil verlangt.
+2. **`freigabe.ps1 -Nachweis github` und `test:all -- --github`:** Betrieb und Dms aus demselben Grund nicht noch einmal hier.
+3. **Regeln für `main`:** „Prüfung vollständig“ als verlangte Prüfung eintragen.

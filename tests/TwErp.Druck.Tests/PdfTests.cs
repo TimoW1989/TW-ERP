@@ -176,7 +176,7 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
     {
         var kopf = Belege.Absender with { Logo = DruckDemodaten.Demologo() };
         byte[] pdf = [];
-        Laufzeitvergleich.Hoechstens("200 Positionen", 4, () => Laufzeitvergleich.Mal(10, () => Belege.Pdf(Belege.Viele(20), kopf)), () => pdf = Belege.Pdf(Belege.Viele(200), kopf), ausgabe);
+        Laufzeitvergleich.Hoechstens("200 Positionen", 4, 10, () => Belege.Pdf(Belege.Viele(20), kopf), () => pdf = Belege.Pdf(Belege.Viele(200), kopf), ausgabe);
         var vorher = GC.GetAllocatedBytesForCurrentThread();
         Belege.Pdf(Belege.Viele(200), kopf);
         ausgabe.WriteLine($"{pdf.Length / 1024} KB, {Seiten(pdf).Count} Seiten, {(GC.GetAllocatedBytesForCurrentThread() - vorher) / 1048576} MB angefordert (mit Zurücklesen)");
@@ -194,7 +194,7 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
             }
         });
         byte[][] alle = [];
-        Laufzeitvergleich.Hoechstens("10 zugleich", 4, () => Laufzeitvergleich.Mal(10, () => Belege.Pdf(Belege.Viele(200), kopf)),
+        Laufzeitvergleich.Hoechstens("10 zugleich", 2, 10, () => Belege.Pdf(Belege.Viele(200), kopf),
             () => alle = Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(() => Belege.Pdf(Belege.Viele(200), kopf)))).GetAwaiter().GetResult(), ausgabe);
         await ende.CancelAsync();
         await wache;

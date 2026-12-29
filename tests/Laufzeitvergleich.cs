@@ -13,9 +13,15 @@ internal static class Laufzeitvergleich
     /// <summary>Ein einzelner Aussetzer des Rechners zählt nicht; ist der Code wirklich langsamer geworden, sind alle Vergleiche zu hoch.</summary>
     private const int Versuche = 3;
 
-    /// <summary><paramref name="arbeit"/> darf höchstens das <paramref name="grenze"/>-Fache von <paramref name="bezug"/> dauern.</summary>
-    public static void Hoechstens(string was, double grenze, Action bezug, Action arbeit, ITestOutputHelper ausgabe) =>
-        HoechstensAsync([was], grenze, _ => Task.FromResult(new[] { (Dauer(bezug), Dauer(arbeit)) }), ausgabe).GetAwaiter().GetResult();
+    /// <summary>
+    /// <paramref name="arbeit"/> darf höchstens das <paramref name="grenze"/>-Fache von <paramref name="mal"/> Durchgängen <paramref name="bezug"/> dauern;
+    /// so viele, dass beides gesund etwa gleich lang braucht. Der Bezug darf den geprüften Weg nicht selbst gehen, sonst wird er mit ihm langsamer.
+    /// </summary>
+    public static void Hoechstens(string was, double grenze, int mal, Action bezug, Action arbeit, ITestOutputHelper ausgabe)
+    {
+        bezug(); // Der erste Durchgang übersetzt den Code und zählte sonst zugunsten der Arbeit.
+        HoechstensAsync([was], grenze, _ => Task.FromResult(new[] { (Dauer(mal, bezug), Dauer(1, arbeit)) }), ausgabe).GetAwaiter().GetResult();
+    }
 
     /// <summary>Mehrere Messwerte je Versuch, gleiche Reihenfolge wie <paramref name="was"/>. Der Versuch bekommt seine Nummer, falls er jedes Mal frische Daten braucht.</summary>
     public static async Task HoechstensAsync(string[] was, double grenze, Func<int, Task<(TimeSpan Bezug, TimeSpan Arbeit)[]>> messen, ITestOutputHelper ausgabe)
@@ -36,19 +42,13 @@ internal static class Laufzeitvergleich
         }
     }
 
-    private static TimeSpan Dauer(Action arbeit)
+    private static TimeSpan Dauer(int mal, Action arbeit)
     {
         var uhr = Stopwatch.StartNew();
-        arbeit();
-        return uhr.Elapsed;
-    }
-
-    /// <summary>So oft nacheinander, dass der Bezug etwa so lange dauert wie das Gemessene.</summary>
-    public static void Mal(int anzahl, Action arbeit)
-    {
-        for (var i = 0; i < anzahl; i++)
+        for (var i = 0; i < mal; i++)
         {
             arbeit();
         }
+        return uhr.Elapsed;
     }
 }
