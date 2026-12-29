@@ -17,7 +17,7 @@ async function bestaetigt(page: Page, bestellnummer: string): Promise<string> {
   return a.nummer
 }
 
-test('Wiederholteil: am alten Auftrag 2 Felder und 2 Klicks, der Preis ist von heute', async ({ page }) => {
+test('Wiederholteil: am alten Auftrag 2 Felder und 2 Klicks, ohne Bestell-PDF eine Nachfrage; der Preis ist von heute', async ({ page }) => {
   const alt = await bestaetigt(page, kennung())
   await page.goto(`/#/auftraege/${alt}`)
   await page.getByRole('link', { name: 'Noch einmal bestellen' }).click()
@@ -28,6 +28,10 @@ test('Wiederholteil: am alten Auftrag 2 Felder und 2 Klicks, der Preis ist von h
   await page.getByLabel('Menge, neue Position 1', { exact: true }).fill('6')
   await expect(page.locator('.tw-vk-preis strong')).toHaveText(/^453,36\s€$/)
   await page.getByRole('button', { name: /^Anlegen und bestätigen/ }).click()
+  // Wie bei jeder schriftlichen Bestellung: Ohne abgelegte Bestellung fragt die Bestätigung nach.
+  const frage = page.getByRole('alertdialog', { name: /^Auftrag 3\d{6} bestätigen\?$/ })
+  await expect(frage.getByText('Die Bestellung des Kunden liegt noch nicht am Auftrag.')).toBeVisible()
+  await frage.getByRole('button', { name: 'Bestätigen', exact: true }).click()
   await page.waitForURL(/auftraege\/3\d{6}$/)
   await expect(page.getByText(/^Auftrag 3\d{6} angelegt und bestätigt\.$/)).toBeVisible()
   expect(page.url()).not.toContain(alt)

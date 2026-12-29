@@ -196,9 +196,9 @@ export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t
       { auftrag: '3000001', position: 20, artikel: '50000002', index: 'A', zeichnungsnummer: 'Z-2041-12', bezeichnung: 'Gleitleiste mit langer Bezeichnung für die Zuführung links', masse: null, menge: 60, einheitText: 'Stk', eingang: TAG }] }))
     await p.route('**/api/auftrag/auftraege/*/vorlage', async (r) => {
       const v = (await (await r.fetch()).json()) as { neu: Antwort }
-      return r.fulfill({ json: { ...v, eingang: '2026-06-10', neu: fest(v.neu), hinweise: [{ position: 10, text: 'Index B statt A.', warnung: true }, { position: 10, text: 'Der Text zur Position ist übernommen. Bitte prüfen, ob er noch gilt.', warnung: false }], preishinweise: [{ position: 10, text: 'Preis 75,56\u00A0€ je Stk statt 70,00\u00A0€ je Stk (+7,9\u00A0%, damals von Hand: Messepreis).', warnung: true }] } })
+      return r.fulfill({ json: { ...v, eingang: '2026-06-10', neu: fest(v.neu), hinweise: [{ position: 20, text: 'Werkstoff PE 1000 statt PE 500.', warnung: true }, { position: 10, text: 'Der Text zur Position ist übernommen. Bitte prüfen, ob er noch gilt.', warnung: false }] } })
     })
-    await oeffneAuftrag(p, t, 'auftrag-wiederholen/3000003')
+    await oeffneAuftrag(p, t, 'auftrag-wiederholen/3000002')
     await expect(p.getByRole('list', { name: 'Seitdem geändert' })).toBeVisible()
     await expect(p.locator('.tw-vk-preis strong')).toContainText('€')
     await expect(p.locator('.tw-vo-zeilen')).not.toHaveAttribute('aria-busy', 'true')

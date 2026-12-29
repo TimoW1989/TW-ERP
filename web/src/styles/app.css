@@ -1447,6 +1447,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vk-daten dd { margin: 0; }
 .tw-vk-kunde > ul { list-style: none; margin: 0 0 var(--space-3); padding: 0; }
 .tw-vk-kunde > ul > li { padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.tw-vk-kunde > ul:first-child > li:first-child { padding-top: 0; }
 .tw-vk-kunde li > .tw-caption { display: block; }
 .tw-vk-ende { display: flex; flex-direction: column; gap: var(--space-2); margin: 0; padding: 0; border: 0; }
 .tw-form-grid.tw-vk-sammel { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
@@ -1606,6 +1607,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-suche { flex: 0 1 360px; }
 /* Versandtermine (VA06), Aufträge am Kunden, Zuletzt bestellt */
 .tw-vo-unten { display: block; white-space: normal; }
+/* Lange Namen brechen um, damit „Lieferung melden“ auch bei 1280 px ohne Schieben erreichbar ist. */
+.tw-vt-liste td.tw-cell-wrap { white-space: normal; }
+.tw-vt-liste :is(td, th):last-child { white-space: nowrap; }
 .tw-vo-lage { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: baseline; margin: 0; }
 .tw-vo-kunden { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }
 .tw-vo-kunden .tw-caption { display: block; text-align: left; }

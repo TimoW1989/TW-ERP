@@ -566,4 +566,4 @@ Arbeitsvorbereitung 1, Administrator 2. Teilmenge melden: 2 Felder, 2 Klicks, ga
     steht im Protokoll, nicht als Feld. „Lieferzeit des letzten Auftrags“ gilt weiter über die Regel in Abschnitt 7.
 57. **Offen aus Paket 4:** Preisvereinbarung aus einem Auftrag heraus anlegen.
 
-**Gezählt:** Wiederholteil am alten Auftrag 2 Klicks und 1 Feld (Bestellnummer), mit anderer Menge 2 Felder; über `VA01` je Teil 1 Klick. Lieferung aus `VA06` melden: 1 Feld, 2 Klicks. Bisherige Wege kosten nichts zusätzlich.
+**Gezählt:** Wiederholteil am alten Auftrag 2 Klicks und 1 Feld (Bestellnummer), mit anderer Menge 2 Felder; ohne abgelegte Bestellung fragt die Bestätigung wie bisher nach (1 Klick mehr); über `VA01` je Teil 1 Klick. Lieferung aus `VA06` melden: 1 Feld, 2 Klicks. Bisherige Wege kosten nichts zusätzlich.

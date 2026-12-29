@@ -83,7 +83,7 @@ export function TerminePage({ onOpen }: { onOpen: (r: Route) => void }) {
         <section className="tw-card" aria-labelledby="vt-liste-titel">
           <h2 id="vt-liste-titel" className="tw-visually-hidden">Lieferungen</h2>
           <div className="tw-tabelle-region">
-            <table className="tw-table" aria-labelledby="vt-liste-titel" aria-busy={!aktuell}>
+            <table className="tw-table tw-vt-liste" aria-labelledby="vt-liste-titel" aria-busy={!aktuell}>
               <thead>
                 <tr>
                   <Sortierkopf feld="termin" sortierung={sortierung} onSortiere={sortiere}>Versand</Sortierkopf>
@@ -100,7 +100,7 @@ export function TerminePage({ onOpen }: { onOpen: (r: Route) => void }) {
               <tbody>
                 {zeilen.map((z) => (
                   <tr key={`${z.auftrag}/${z.position}/${z.einteilung}`} className="tw-row-link" onClick={() => onOpen(ziel(z))}>
-                    <td className="tw-nowrap" data-tag>{formatDate(z.termin)}{z.verzug > 0 ? <> <StatusBadge tone="negative">{seit(z.verzug)}</StatusBadge></> : null}</td>
+                    <td className="tw-nowrap" data-tag>{formatDate(z.termin)}{z.verzug > 0 ? <span className="tw-vo-unten"><StatusBadge tone="negative">{seit(z.verzug)}</StatusBadge></span> : null}</td>
                     <td className="tw-mono"><a className="tw-link" href={hrefFor(ziel(z))} onClick={(e) => e.stopPropagation()}>{z.auftrag}</a><span className="tw-caption tw-vo-unten">{`Pos. ${z.position}`}</span></td>
                     <td className="tw-cell-wrap">{z.kunde}{z.bestellnummer ? <span className="tw-caption tw-vo-unten">{z.bestellnummer}</span> : null}</td>
                     <td className="tw-cell-wrap">{z.bezeichnung}{z.halt ? <> <StatusBadge tone="negative">Halt</StatusBadge></> : null}{z.aenderung ? <> <StatusBadge tone="warning">Änderung offen</StatusBadge></> : null}
