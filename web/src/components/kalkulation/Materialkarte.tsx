@@ -19,6 +19,7 @@ import {
   type MatZeile,
   type Rohteilvorschlag,
 } from '../../lib/materialFormular'
+import { sucher } from '../../lib/suche'
 import { werkstoffeZu } from '../../lib/material'
 import { hrefFor } from '../../lib/router'
 import { feldInZeile, fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
@@ -242,10 +243,10 @@ function useMaterialsuche(werkstoffe: Materialauswahl['werkstoffe']) {
   useLayoutEffect(() => { stoffe.current = werkstoffe }, [werkstoffe])
   const [suche] = useState(() => async (text: string, signal: AbortSignal): Promise<Auswahltreffer> => {
     const teile = (await getTeile(text, signal)).filter((t) => !t.zeichnungsteil).slice(0, 20)
-    const worte = text.toLowerCase().split(/\s+/).filter(Boolean)
+    const trifft = sucher(text)
     // Wer genau den Werkstoff nennt („C45“), meint ihn und nicht den ersten Artikel daraus: Er steht vorn und wird mit Enter oder Tab übernommen.
     const genau = werkstoffeZu(stoffe.current, text)
-    const passend = stoffe.current.filter((w) => !genau.includes(w) && worte.every((x) => `${w.nummer} ${w.bezeichnung} ${w.kurzname ?? ''}`.toLowerCase().includes(x)))
+    const passend = stoffe.current.filter((w) => !genau.includes(w) && trifft(w.nummer, w.bezeichnung, w.kurzname))
     const eintrag = (w: Materialauswahl['werkstoffe'][number]) => ({ wert: w.nummer, text: w.nummer, gruppe: 'Werkstoff', zellen: [w.nummer, w.bezeichnung, `${formatNumber(w.dichteGcm3)} g/cm³`] })
     return { eintraege: [...genau.map(eintrag), ...teile.map((t) => ({ wert: t.nummer, text: t.nummer, gruppe: 'Artikel', zellen: [t.nummer, t.bezeichnung, t.werkstoffbezeichnung ?? '–'] })), ...passend.map(eintrag)], treffer: genau.length + teile.length + passend.length }
   })

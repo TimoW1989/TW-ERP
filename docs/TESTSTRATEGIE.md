@@ -532,6 +532,7 @@ PDF in der Ansicht: Der Testbrowser hat keinen PDF-Betrachter; geprüft von Hand
 | Kein GET-Endpunkt liefert unbegrenzt: seitenweise oder begründete Ausnahme; Sortierfelder sind Felder der Zeile | `ListenendpunktTests` (Architektur) |
 | Nach verborgenen Feldern sortiert niemand (403 mit Schlüssel), alle Rollen und Listen | `ListenDatenbankTests`, `e2e/listen.spec.ts` (Vertrieb) |
 | Kennzahlen der Kalkulationsliste = Schnappschuss, auch nach Ändern, im Altbestand und ohne Schnappschuss | `ListenDatenbankTests`, `KalkulationAltbestandDatenbankTests` |
+| Personen am Partner in beiden Schreibweisen, nur mit Feldrecht; Name vor Ort auch in anderer Schreibweise | `PartnerDatenbankTests` „Suche_findet…“, „Genaue_Nummer…“ |
 | Umlaut und Umschrift finden einander in allen Listen; wie getippt zuerst; 20.000 Artikel über den Index | `tests/suchfaelle.json`, `SuchtextTests`, `SucheDatenbankTests` „Umlaut_und_Umschrift…“, `suche.test.ts`, `Auswahlliste.test.tsx` |
 | Getipptes geht nicht verloren, wenn die Seite im selben Augenblick den Fokus setzt; kein neues Formular liest den Feldwert zu spät | `PartnerAnlegenPage.test.tsx`, Lint-Regel `twerp/ereigniswert` mit `tools/eslint-ereignis.test.mjs` |
 | Suchspalte findet wie Server und Browser (`tests/suchfaelle.json`, Umlaute), Trigramm-Index an allen drei Tabellen | `ListenDatenbankTests`, `SucheDatenbankTests` |
@@ -1019,6 +1020,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Zurücknehmen einmal und nur die eigene von heute | `WerkzeugeDatenbankTests` „Zuruecknehmen_einmal…“, `e2e/werkzeuge.spec.ts` |
 | Schon Bestelltes wird nicht noch einmal vorgeschlagen; zweiter Besteller bekommt 409 und behält seine Mengen | `WerkzeugeDatenbankTests`, `WerkzeugPages.test.tsx` |
 | Dieselbe Bestellnummer eines Herstellers gibt es einmal, auch zugleich angelegt; die Prüfung nutzt den Index | `WerkzeugeDatenbankTests` „Zugleich_angelegt…“, „Zwanzigtausend_Komponenten…“ |
+| Dieselbe Bestellnummer auch bei gleichzeitigem Ändern und Einlesen nur einmal; leer, gesperrt, gelöscht, Demodaten zurückgesetzt | `WerkzeugeDatenbankTests` „Zugleich_geaendert…“, „Bestellnummer_bei_Leeren…“ |
 | Rücknahme nach einer Zählung, auf einen gesperrten Platz und lange nach der Buchung; Sperre am Schrank gilt für die Fächer | `WerkzeugeDatenbankTests` „Nach_dem_Zaehlen…“, „Zuruecknehmen_legt…“, „Eine_spaete_Ruecknahme…“, „Sperre_am_Schrank…“ |
 | Freigegebene Werkzeugliste bleibt; im laufenden Auftrag lässt sie sich nicht sperren | `WerkzeugeDatenbankTests` „Werkzeugliste_…“ |
 | Tabelle zweimal eingefügt legt nichts doppelt an | `WerkzeugeDatenbankTests` „Tabelle_einlesen…“, `e2e/werkzeuge.spec.ts` |

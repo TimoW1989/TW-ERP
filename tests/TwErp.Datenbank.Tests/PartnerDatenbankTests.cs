@@ -220,6 +220,14 @@ public sealed class PartnerDatenbankTests(DatenbankFixture db) : IClassFixture<D
             Assert.Contains("100002", await Suche(av, suche));
             Assert.DoesNotContain("100002", await Suche(werker, suche));
         }
+        // Auch Personen in beiden Schreibweisen, mit demselben Feldrecht.
+        var person = S(await Neu(vertrieb, new { name = "Umlautprobe GmbH", ansprechpartner = "Jörg Größmüller" }), "nummer");
+        var umschrift = S(await Neu(vertrieb, new { name = "Umschriftprobe GmbH", ansprechpartner = "Joerg Groessmueller" }), "nummer");
+        foreach (var suche in new[] { "Größmüller", "groessmueller", "JOERG" })
+        {
+            Assert.Equal([person, umschrift], (await Suche(vertrieb, suche)).Order(StringComparer.Ordinal));
+            Assert.Empty(await Suche(werker, suche));
+        }
         // USt-IdNr. und Buchungsnummer: nur mit Konditionen.
         foreach (var suche in new[] { "DE000000206", "d10002" })
         {
@@ -261,6 +269,13 @@ public sealed class PartnerDatenbankTests(DatenbankFixture db) : IClassFixture<D
         var ort = await Neu(admin, new { name = "Aa Woanders", ort = "00009 Qqstadt" });
         var imNamen = await Neu(admin, new { name = "Zz Qqstadt Werke" });
         Assert.Equal([S(imNamen, "nummer"), S(ort, "nummer")], (await Zeilen(admin, "qqstadt")).Select(z => S(z, "nummer")));
+        // Auch in anderer Schreibweise.
+        var ortUmlaut = await Neu(admin, new { name = "Aa Anderswo", ort = "00009 Xüßstadt" });
+        var nameUmlaut = await Neu(admin, new { name = "Zz Xüßstadt Werke" });
+        foreach (var suche in new[] { "xuessstadt", "xüßstadt", "xüssstadt" })
+        {
+            Assert.Equal([S(nameUmlaut, "nummer"), S(ortUmlaut, "nummer")], (await Zeilen(admin, suche)).Select(z => S(z, "nummer")));
+        }
         Assert.StartsWith(nummer[..5], S((await Zeilen(admin, nummer[..5]))[0], "nummer"), StringComparison.Ordinal);
     }
 

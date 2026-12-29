@@ -41,12 +41,13 @@ internal static class Partnersuche
         Expression<Func<PartnerEintrag, bool>> kontakt = p => false;
         foreach (var wort in worte.Where(w => !Namensform.NurRechtsform(w)))
         {
-            name = name.Oder(Suchfilter.Passt<PartnerEintrag>(wort, p => p.Name, p => p.Name2, p => p.Kurzname));
+            var gefaltet = Namensform.Falten(wort);
+            // Andere Schreibweisen stehen gefaltet in den Suchbegriffen, die nur aus den Namen bestehen.
+            name = name.Oder(Suchfilter.PasstWieGetippt<PartnerEintrag>(wort, p => p.Name, p => p.Name2, p => p.Kurzname)).Oder(p => p.Suchbegriffe.Contains(gefaltet));
             if (Namensform.Schluessel(wort) is { Length: > 0 } schluessel)
             {
                 name = name.Oder(p => p.Namensschluessel.Contains(schluessel));
             }
-            var gefaltet = Namensform.Falten(wort);
             kontakt = kontakt.Oder(p => !p.Suche.Contains(wort) && !p.Suche.Contains(gefaltet));
         }
         var gesperrt = PartnerAuskunft.WirksameSperren(db).Where(s => s.Art == nameof(Sperrart.Stammsatzsperre));
@@ -78,8 +79,10 @@ internal static class Partnersuche
         }
         if (kontakte)
         {
+            // Der Name steht nur, wie er eingetragen ist: hier das Wort in allen Schreibweisen.
+            var namen = Umlaute.Schreibweisen(wort).Select(Suchtext.Muster).ToArray();
             bedingung = bedingung.Oder<PartnerEintrag>(p => EF.Functions.ILike(p.EMail!, muster, "\\")
-                || db.Ansprechpartner.Any(k => k.PartnerId == p.Id && (EF.Functions.ILike(k.Name, muster, "\\") || EF.Functions.ILike(k.EMail!, muster, "\\"))));
+                || db.Ansprechpartner.Any(k => k.PartnerId == p.Id && (namen.Any(n => EF.Functions.ILike(k.Name, n)) || EF.Functions.ILike(k.EMail!, muster, "\\"))));
             // „030/1234“ steht als 49301234 im Schlüssel: Vorwahlnull weg, ab drei Ziffern.
             var ziffern = string.Concat(wort.Where(char.IsAsciiDigit)).TrimStart('0');
             if (ziffern.Length >= 3 && Kontaktform.IstTelefon(wort))

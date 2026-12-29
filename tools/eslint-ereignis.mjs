@@ -29,20 +29,37 @@ export const ereigniswert = {
       const eigen = def.type === 'Parameter' ? def.node : funktion(def.node)
       return eigen && eigen !== funktion(id) ? def : undefined
     }
+    /** Unter welchem Namen zerlegt ein Muster die Variable heraus? „target“ bei ({ target }) und ({ target: feld }). */
+    const zerlegt = (def) => { const p = def.name.parent; return p?.type === 'Property' ? p.key.name : undefined }
+    /** Ist das ein Feld (e.target) eines Ereignisses, das der äußeren Funktion gehört? */
+    const spaet = (n) => {
+      const feld = kern(n)
+      if (istFeld(feld)) { const e = kern(feld.object); return e?.type === 'Identifier' && vonAussen(e) !== undefined }
+      if (feld?.type !== 'Identifier') return false
+      const def = variable(feld)?.defs[0]
+      if (def?.type === 'Parameter') return (FELD.has(zerlegt(def)) || FELD.has(feld.name)) && vonAussen(feld) !== undefined
+      if (def?.type !== 'Variable') return false
+      // „const feld = e.target“ und „const { target } = e“, außen oder erst in der inneren Funktion
+      const init = kern(def.node.init)
+      if (!istFeld(init) && !(def.node.id.type === 'ObjectPattern' && FELD.has(zerlegt(def)))) return false
+      return vonAussen(feld) !== undefined || (istFeld(init) ? spaet(init) : init?.type === 'Identifier' && vonAussen(init) !== undefined)
+    }
+    const melde = (node) => context.report({ node, messageId: 'vorher' })
     return {
       MemberExpression(node) {
         if (!WERT.has(name(node))) return
         // Zuweisung wie „e.target.value = ''“ schreibt nur.
         if (node.parent.type === 'AssignmentExpression' && node.parent.left === node && node.parent.operator === '=') return
-        const feld = kern(node.object)
-        if (istFeld(feld)) {
-          const e = kern(feld.object)
-          if (e?.type === 'Identifier' && vonAussen(e)) context.report({ node, messageId: 'vorher' })
-        } else if (feld?.type === 'Identifier') {
-          // „const feld = e.target“ und „({ target }) =>“
-          const def = vonAussen(feld)
-          const ziel = def?.type === 'Variable' && (istFeld(kern(def.node.init)) || (def.node.id.type === 'ObjectPattern' && FELD.has(feld.name)))
-          if (ziel || (def?.type === 'Parameter' && FELD.has(feld.name))) context.report({ node, messageId: 'vorher' })
+        if (spaet(node.object)) melde(node)
+      },
+      // „const { value } = e.target“ und „const { target: { value } } = e“
+      VariableDeclarator(node) {
+        if (node.id.type !== 'ObjectPattern') return
+        const init = kern(node.init)
+        for (const p of node.id.properties) {
+          if (p.type !== 'Property') continue
+          if (WERT.has(p.key.name) && spaet(init)) melde(p)
+          if (FELD.has(p.key.name) && p.value.type === 'ObjectPattern' && init?.type === 'Identifier' && vonAussen(init) && p.value.properties.some((q) => WERT.has(q.key?.name))) melde(p)
         }
       },
     }

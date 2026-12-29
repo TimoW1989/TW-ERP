@@ -53,6 +53,13 @@ describe('Kurzname eines Werkstoffs', () => {
     expect(tippe(text).value).toBe(nummer)
     expect(screen.getByDisplayValue(nummer === '1.0503' ? 'C45' : 'S235JR')).toBeTruthy()
   })
+  it.each(['verguetungsstahl', 'VERGÜTUNG stahl', 'c45 vergue'])('schlägt den Werkstoff auch zu „%s“ vor', async (text) => {
+    render(<Probe />)
+    const feld = screen.getByRole<HTMLInputElement>('combobox', { name: 'Artikel oder Werkstoff, Material 1' })
+    fireEvent.focus(feld)
+    fireEvent.change(feld, { target: { value: text } })
+    expect(await screen.findByRole('option', { name: /1\.0503/ }, { timeout: 2000 })).toBeTruthy()
+  })
   it('meldet am Feld, was es nicht gibt oder was mehrdeutig ist', async () => {
     const feld = tippe('C99')
     await waitFor(() => expect(screen.getByText('„C99“ ist weder Artikel noch Werkstoff: aus der Liste wählen oder das Feld leeren.')).toBeTruthy(), { timeout: 2000 })

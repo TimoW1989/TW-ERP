@@ -16,6 +16,7 @@ import {
 } from '../lib/preispflege'
 import { hrefFor } from '../lib/router'
 import { bestaetige } from '../lib/rueckfrage'
+import { sucher } from '../lib/suche'
 
 const ARTEN = [{ wert: 'Prozent', text: 'um Prozent' }, { wert: 'Betrag', text: 'um einen Betrag' }]
 const listen = (n: number) => (n === 1 ? 'eine Liste' : `${n} Listen`)
@@ -47,7 +48,8 @@ export function PreiseAendernPage() {
   const setze = (teil: Partial<typeof f>) => { setF((x) => ({ ...x, ...teil })); setVorschau(null); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !(k in teil)))) }
   const waehle = (nummern: ReadonlySet<string>) => { setGewaehlt(nummern); setVorschau(null); setFehler((x) => ({ ...x, listen: undefined })) }
   const waehlbar = (kandidaten ?? []).filter((k) => k.entwurf === null)
-  const gezeigt = (kandidaten ?? []).filter((k) => `${k.nummer} ${k.bezeichnung} ${gilt(k.kunde, k.kundenname)}`.toLowerCase().includes(suche.trim().toLowerCase()))
+  const trifft = sucher(suche)
+  const gezeigt = (kandidaten ?? []).filter((k) => trifft(k.nummer, k.bezeichnung, gilt(k.kunde, k.kundenname)))
   const alle = gezeigt.filter((k) => k.entwurf === null)
   const alleAn = alle.length > 0 && alle.every((k) => gewaehlt.has(k.nummer))
   const einmal = async (titel: string, tu: () => Promise<void>) => {

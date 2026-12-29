@@ -15,24 +15,33 @@ export function suchwoerter(eingabe: string): string[] {
 const GLEICHBEDEUTEND = [['rezyklat', 'regenerat'], ['regenerat', 'rezyklat']] as const
 
 const UMSCHRIFT: Record<string, string> = { ä: 'ae', ö: 'oe', ü: 'ue', ß: 'ss' }
-const UMLAUT = Object.fromEntries(Object.entries(UMSCHRIFT).map(([u, s]) => [s, u]))
-/** „ue“ ist in „bauer“, „neue“ und „quer“ kein ü; ein ß steht nur nach einem Vokal. */
-const UMLAUTSTELLE = /[äöüß]|ae|oe|(?<![aeq])ue|(?<=[aeiouyäöü])ss/g
+const UMLAUT: Record<string, string> = { ...Object.fromEntries(Object.entries(UMSCHRIFT).map(([u, s]) => [s, u])), 'a\u0308': 'ä', 'o\u0308': 'ö', 'u\u0308': 'ü' }
+/** „ue“ ist in „bauer“, „neue“ und „quer“ kein ü, vor einem b aber doch („geuebt“, „Teileuebersicht“); ein ß steht nur nach einem Vokal. */
+const UMLAUTSTELLE = /[äöüß]|[aou]\u0308|ae|oe|(?<![aeq])ue|(?<=[ae])ue(?=b)|(?<=[aeiouyäöü]|\u0308)ss/g
+const HOECHSTENS_FORMEN = 8
 
-/** Das Suchwort, wie es getippt ist, dahinter seine anderen Schreibweisen: „fraeser“ sucht auch „fräser“. Bis drei Fundstellen jede Mischung, darüber jede Art einheitlich. */
+/**
+ * Das Suchwort, wie es getippt ist, dahinter seine anderen Schreibweisen: „fraeser“ sucht auch „fräser“. Bis drei Fundstellen jede Mischung, darüber Umlaute
+ * einheitlich, das ß auch nur an der ersten oder letzten Stelle („Großflächenschlüssel“, „Schlüsselgröße“); die wahrscheinlichste Form steht vorn.
+ */
 export function schreibweisen(wort: string): string[] {
-  const anzahl = wort.match(UMLAUTSTELLE)?.length ?? 0
-  if (anzahl === 0) return [wort]
-  const mischen = anzahl <= 3
-  const formen = Array.from({ length: mischen ? 2 ** anzahl : 4 }, (_, auswahl) => {
+  const stellen = (wort.match(UMLAUTSTELLE) ?? []).map((s) => UMLAUT[s] ?? s)
+  if (stellen.length === 0) return [wort]
+  const form = (alsUmlaut: (kurz: string, i: number, scharfes: number) => boolean) => {
     let i = 0
+    let scharfe = 0
     return wort.replace(UMLAUTSTELLE, (stelle) => {
       const kurz = UMLAUT[stelle] ?? stelle
-      const bit = mischen ? i++ : kurz === 'ß' ? 0 : 1
-      return auswahl & (1 << bit) ? kurz : (UMSCHRIFT[kurz] ?? kurz)
+      return alsUmlaut(kurz, i++, kurz === 'ß' ? scharfe++ : -1) ? kurz : (UMSCHRIFT[kurz] ?? kurz)
     })
-  })
-  return [...new Set([wort, ...formen])]
+  }
+  const letztes = stellen.filter((s) => s === 'ß').length - 1
+  const [erstes, hinten, keines, jedes] = [(n: number) => n === 0, (n: number) => n === letztes, () => false, () => true]
+  const formen = stellen.length <= 3
+    ? Array.from({ length: 2 ** stellen.length }, (_, auswahl) => form((_kurz, i) => (auswahl & (1 << i)) !== 0))
+    : [...[erstes, hinten, keines, jedes].map((s) => form((kurz, _i, n) => (kurz === 'ß' ? s(n) : true))), ...[keines, jedes, erstes, hinten].map((s) => form((kurz, _i, n) => kurz === 'ß' && s(n)))]
+  // Ein getippter zusammengesetzter Umlaut (u und Trema, etwa aus einem Dateinamen) ist eine weitere Schreibweise.
+  return [...new Set([wort, ...formen])].slice(0, wort.includes('\u0308') ? HOECHSTENS_FORMEN + 1 : HOECHSTENS_FORMEN)
 }
 
 /** Das Suchwort und alles, was dasselbe bedeutet; Fachwörter auch angefangen ab vier Buchstaben („rege“ sucht auch „rezyklat“). */

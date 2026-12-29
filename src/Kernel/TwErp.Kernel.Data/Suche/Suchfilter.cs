@@ -28,11 +28,15 @@ public static class Suchfilter
     }
 
     /// <summary>Bedingung „ein Feld enthält das Wort“; <paramref name="wort"/> kommt aus <see cref="Suchtext.Woerter"/>.</summary>
-    public static Expression<Func<T, bool>> Passt<T>(string wort, params Expression<Func<T, string?>>[] felder)
+    public static Expression<Func<T, bool>> Passt<T>(string wort, params Expression<Func<T, string?>>[] felder) => Passt(Muster(wort), felder);
+
+    /// <summary>Wie <see cref="Passt{T}(string, Expression{Func{T, string}}[])"/>, aber nur wie getippt: zum Ordnen vieler Treffer, wo jede weitere Schreibweise je Zeile kostet.</summary>
+    public static Expression<Func<T, bool>> PasstWieGetippt<T>(string wort, params Expression<Func<T, string?>>[] felder) => Passt([Parameter(wort)], felder);
+
+    private static Expression<Func<T, bool>> Passt<T>(List<Expression> muster, Expression<Func<T, string?>>[] felder)
     {
         ArgumentNullException.ThrowIfNull(felder);
         var zeile = Expression.Parameter(typeof(T), "x");
-        var muster = Muster(wort);
         Expression? alle = null;
         foreach (var feld in felder)
         {

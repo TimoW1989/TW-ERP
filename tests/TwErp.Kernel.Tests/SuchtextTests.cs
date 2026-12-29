@@ -65,6 +65,10 @@ public class SuchtextTests
         Assert.Equal(["bauer"], Umlaute.Schreibweisen("bauer"));
         // Viele Fundstellen: höchstens acht Muster, je Art einheitlich.
         Assert.Equal(["schluesselfuehrungsgehaeuse", "schlueßelfuehrungsgehaeuse", "schlüsselführungsgehäuse", "schlüßelführungsgehäuse"], Umlaute.Schreibweisen("schluesselfuehrungsgehaeuse").Order(StringComparer.Ordinal));
+        // Mehrere ss: Das ß steht oft nur an einer Stelle; die wahrscheinlichsten Formen zuerst.
+        Assert.Equal(["schluesselgroesse", "schlüßelgrösse", "schlüsselgröße", "schlüsselgrösse", "schlüßelgröße", "schlueßelgroeße", "schlueßelgroesse", "schluesselgroeße"], Umlaute.Schreibweisen("schluesselgroesse"));
+        Assert.Equal(["schlüsselgroesse", "schlüßelgrösse", "schlüsselgröße", "schlüsselgrösse", "schlüßelgröße", "schluesselgroesse", "schlueßelgroeße", "schlueßelgroesse"], Umlaute.Schreibweisen("schlüsselgroesse"));
+        Assert.Equal(["fra\u0308ser", "fraeser", "fräser"], Umlaute.Schreibweisen("fra\u0308ser"));
         Assert.Equal(["regenerat", "rezyklat"], Fachbegriffe.Suchformen("regenerat"));
     }
 
