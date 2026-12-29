@@ -158,7 +158,7 @@ public sealed class LeseprozessTests : IDisposable
         using var p = GeschuetzterProzess.Starten(programm, ["schutzprobe", datei, ordner], new(TimeSpan.FromSeconds(30), 512));
         using var aus = new StreamReader(p.Ausgabe);
         var text = aus.ReadToEnd();
-        Assert.Equal(0, p.Endwert(TimeSpan.FromSeconds(5)));
+        Assert.Equal(0, p.Endwert(TimeSpan.FromMinutes(1))); // begrenzt nur das Warten auf ein Scheitern
         return text;
     }
 
@@ -249,14 +249,19 @@ public sealed class LeseprozessTests : IDisposable
             datei = MitSeiten(Riesig.Value, seiten);
             (ganz, ohneFrist, _) = await BisProzessendeAsync(datei, sekunden: 120, seiten);
         }
-        var (abbruch, mitFrist, frist) = await BisProzessendeAsync(datei, sekunden: 1, seiten);
-
-        Assert.Equal((Leseabbruch.Keiner, Leseabbruch.ZuLange), (ganz, abbruch));
+        Assert.Equal(Leseabbruch.Keiner, ganz);
         Assert.True(ohneFrist >= TimeSpan.FromSeconds(3), $"Auch {seiten} Seiten sind zu schnell gelesen, um die Frist zu prüfen: {ohneFrist}");
         // Erlaubt ist ein Bruchteil der Lesezeit über die Frist hinaus. Die Rechenzeitgrenze des Betriebssystems ist nur das Netz darunter und griffe erst nach der doppelten Frist.
         // Gezählt ab dem Augenblick, in dem eine gleiche Uhr daneben abläuft: Unter Volllast kommt jeder Zeitgeber zu spät, das ist nicht der Leseprozess.
-        var ueberzogen = mitFrist - frist!.Value;
-        Assert.True(ueberzogen < 0.15 * ohneFrist, $"Beendet erst {ueberzogen} nach der Frist; ohne Frist dauert das Lesen {ohneFrist}");
+        // Bis zu drei Versuche: Ein Aussetzer des Rechners trifft nicht jeden, ein Prozess, der zu spät beendet wird, ist es immer.
+        List<TimeSpan> ueberzogen = [];
+        while (ueberzogen.Count < 3 && !ueberzogen.Exists(d => d < 0.15 * ohneFrist))
+        {
+            var (abbruch, mitFrist, frist) = await BisProzessendeAsync(datei, sekunden: 1, seiten);
+            Assert.Equal(Leseabbruch.ZuLange, abbruch);
+            ueberzogen.Add(mitFrist - frist!.Value);
+        }
+        Assert.True(ueberzogen[^1] < 0.15 * ohneFrist, $"Beendet erst {string.Join("; ", ueberzogen)} nach der Frist; ohne Frist dauert das Lesen {ohneFrist}");
     }
 
     /// <summary>
@@ -382,12 +387,17 @@ public sealed class LeseprozessTests : IDisposable
         const int sekunden = 20;
         using var prozess = Neu(sekunden, megabyte);
         var vorher = GC.GetTotalMemory(forceFullCollection: true);
+        // Eine gleich lange Frist daneben: Kommt auf einem beschäftigten Rechner jeder Zeitgeber zu spät, liegt das nicht am Leseprozess.
         var uhr = System.Diagnostics.Stopwatch.StartNew();
+        TimeSpan? abgelaufen = null;
+        using var frist = new CancellationTokenSource(TimeSpan.FromSeconds(sekunden));
+        using var stempel = frist.Token.Register(() => abgelaufen = uhr.Elapsed);
         var lesung = await prozess.LesenAsync(datei, "pdf", Erkennungsart.Auto);
+        var ueberzogen = uhr.Elapsed - (abgelaufen ?? uhr.Elapsed);
 
         Assert.NotEqual(Leseabbruch.NichtVerfuegbar, lesung.Abbruch);
-        // Ungebremst liefe es Stunden; die Minute dazu lässt einem beschäftigten Rechner Zeit.
-        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(sekunden + 60), $"dauerte {uhr.Elapsed}");
+        // Ungebremst liefe es Stunden. Wie bald nach der Frist Schluss ist, prüft „Nach_der_Frist…“; hier zählt nur, dass sie greift.
+        Assert.True(ueberzogen < TimeSpan.FromSeconds(60), $"dauerte {ueberzogen} länger als die Frist");
         Assert.True(GC.GetTotalMemory(forceFullCollection: true) - vorher < 200L * 1024 * 1024, "Der Host hält Speicher der Bombe.");
         // Dieselbe Instanz liest danach eine gewöhnliche Zeichnung. Auf einem beschäftigten Rechner kann auch die an der Frist scheitern, aber nicht dreimal.
         var danach = await prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Auto);

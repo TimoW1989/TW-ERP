@@ -36,7 +36,8 @@ unter Windows die Testprojekte Betrieb und Dms, das Paket win-x64 und den Raucht
 
 Den Rest am Arbeitsplatz erledigen `npm run test:all -- --github` und `freigabe.ps1 -Nachweis github`. Beide verlangen einen grünen Lauf für genau diesen Commit bei unverändertem Arbeitsordner.
 
-**Laufzeit:** Kein Test darf an feste Sekunden oder das Tempo des Rechners gebunden sein. Wer Aufwand prüft, misst im selben Lauf eine kleinere Menge mit und vergleicht das Verhältnis.
+**Laufzeit:** Kein Test darf an feste Sekunden oder das Tempo des Rechners gebunden sein. Wer Aufwand prüft, misst im selben Lauf eine kleinere Menge mit, so oft, dass beides etwa gleich lang
+dauert, und vergleicht das Verhältnis; bei Rot bis zu dreimal (`tests/Laufzeitvergleich.cs`).
 
 **Datum:** Kein Test darf an einem bestimmten Tag ausfallen. Wer ein festes Datum braucht, stellt auch die Uhr fest (`TimeProvider`, `page.clock`) und gibt jedes Datum an, das der Server sonst von heute nähme, etwa den Eingang
 zu einer festen Frist. Sonst rechnet er von heute aus. Der Workflow „Uhrentests“ (`uhr.yml`, nachts und von Hand) lässt dafür

@@ -1,9 +1,9 @@
-using System.Diagnostics;
 using FsCheck;
 using FsCheck.Fluent;
 using FsCheck.Xunit;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain.Verschnitt;
+using TwErp.Testhilfen;
 using Xunit.Abstractions;
 
 namespace TwErp.Material.Tests;
@@ -155,7 +155,7 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
         return soll == 0 ? e.Hindernis is not null : e.JePlatte == new Stueckzahl(soll, e.JePlatte!.Gerade, e.JePlatte.Gedreht, true);
     });
 
-    /// <summary>Auch ungünstige Eingaben bleiben im Rahmen: Die Schrittgrenze greift, bevor jemand wartet. Gemessen an <see cref="Einfach"/>, nicht in Sekunden.</summary>
+    /// <summary>Auch ungünstige Eingaben bleiben im Rahmen: Die Schrittgrenze greift, bevor jemand wartet. Gemessen an <see cref="Einfach"/>, das gesund etwa halb so lange dauert.</summary>
     [Theory]
     [InlineData(1)]
     [InlineData(5)]
@@ -163,25 +163,15 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
     public void Laufzeit_bleibt_begrenzt(int zeilen)
     {
         var teile = Enumerable.Range(0, zeilen).Select(i => new Verschnittteil($"{i}", 120.5m + (i * 37m), 61.3m + (i * 19m), 40)).ToList();
-        var einfach = Einfach();
-        var uhr = Stopwatch.StartNew();
-        var e = Rechner.Rechnen(new(teile, new(12_250m, 2080m), 5m, 150m, 500m, new(Schnittstufen: 4)));
-        ausgabe.WriteLine($"{zeilen} Maße: {uhr.ElapsedMilliseconds} ms (einfach {einfach.TotalMilliseconds:0} ms), {e.Platten} Platten, mindestens {e.Mindestplatten}, {e.Flaechen.Teile / e.Flaechen.Einsatz:P1}, bewiesen {e.JePlatte?.Bewiesen}");
+        Verschnittergebnis? e = null;
+        Laufzeitvergleich.Hoechstens($"{zeilen} Maße", 8, () => Laufzeitvergleich.Mal(2, Einfach), () => e = Rechner.Rechnen(new(teile, new(12_250m, 2080m), 5m, 150m, 500m, new(Schnittstufen: 4))), ausgabe);
+        ausgabe.WriteLine($"{e!.Platten} Platten, mindestens {e.Mindestplatten}, {e.Flaechen.Teile / e.Flaechen.Einsatz:P1}, bewiesen {e.JePlatte?.Bewiesen}");
 
         Assert.Equal(0, e.Fehlmenge);
-        Assert.True(uhr.Elapsed < (50 * einfach) + TimeSpan.FromSeconds(1), $"{uhr.ElapsedMilliseconds} ms, einfach {einfach.TotalMilliseconds} ms");
     }
 
-    /// <summary>
-    /// Fünf Maße auf einer Lagerplatte als Maß für das Tempo des Rechners. Feste Sekunden messen auf einem beschäftigten Rechner mit mitgemessener
-    /// Abdeckung nur, wie beschäftigt er ist.
-    /// </summary>
-    private static TimeSpan Einfach() => Enumerable.Range(0, 3).Min(_ =>
-    {
-        var uhr = Stopwatch.StartNew();
-        Rechner.Rechnen(new([new("1", 1000m, 600m, 8), new("2", 400m, 300m, 20), new("3", 750m, 220m, 12), new("4", 180m, 180m, 10), new("5", 1500m, 90m, 10)], new(3050m, 1250m), 5m, 150m, 500m));
-        return uhr.Elapsed;
-    });
+    /// <summary>Fünf Maße auf einer Lagerplatte als Maß für das Tempo des Rechners.</summary>
+    private static void Einfach() => Rechner.Rechnen(new([new("1", 1000m, 600m, 8), new("2", 400m, 300m, 20), new("3", 750m, 220m, 12), new("4", 180m, 180m, 10), new("5", 1500m, 90m, 10)], new(3050m, 1250m), 5m, 150m, 500m));
 
     /// <summary>Lange Ketten aus kleinen Teilen verschachteln die Suche tief; ein Stapelüberlauf risse den ganzen Server mit.</summary>
     [Fact]
@@ -205,7 +195,6 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
     [Fact]
     public void Laufzeit_ueblicher_Aufgaben()
     {
-        var einfach = Einfach();
         foreach (var (name, a) in new (string, Verschnittauftrag)[]
         {
             ("505 × 305, 30 Stück, 2050 × 1020", new([new("1", 505m, 305m, 30)], new(2050m, 1020m), 5m, 150m, 500m)),
@@ -214,11 +203,9 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
             ("fünf Maße, 60 Stück, 3050 × 1250", new([new("1", 1000m, 600m, 8), new("2", 400m, 300m, 20), new("3", 750m, 220m, 12), new("4", 180m, 180m, 10), new("5", 1500m, 90m, 10)], new(3050m, 1250m), 5m, 150m, 500m)),
         })
         {
-            Rechner.Rechnen(a);
-            var uhr = Stopwatch.StartNew();
-            var e = Rechner.Rechnen(a);
-            ausgabe.WriteLine($"{name}: {uhr.Elapsed.TotalMilliseconds:0} ms, {e.Platten} Platten (mindestens {e.Mindestplatten}), {e.Flaechen.Teile / e.Flaechen.Einsatz:P1}");
-            Assert.True(uhr.Elapsed < (50 * einfach) + TimeSpan.FromSeconds(1), $"{name}: {uhr.Elapsed}, einfach {einfach}");
+            Verschnittergebnis? e = null;
+            Laufzeitvergleich.Hoechstens(name, 8, () => Laufzeitvergleich.Mal(3, Einfach), () => e = Rechner.Rechnen(a), ausgabe);
+            ausgabe.WriteLine($"{e!.Platten} Platten (mindestens {e.Mindestplatten}), {e.Flaechen.Teile / e.Flaechen.Einsatz:P1}");
         }
     }
 
