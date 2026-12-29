@@ -99,6 +99,23 @@ describe('Vorartikel (MM05)', () => {
     expect([feld('zeichnungsnummer').value, feld('index').value]).toEqual(['FL-1', 'B'])
   })
 
+  it('ein selbst gewähltes Verfahren bleibt, auch wenn die Zeichnung erst danach erkannt wird', async () => {
+    let erkannt: (r: Response) => void = () => undefined
+    const vorher = window.fetch
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => (url.includes('/vorartikel/bekannt') ? new Promise<Response>((r) => { erkannt = r }) : vorher(url, init))))
+    await oeffne(VERTRIEB)
+    fireEvent.click(screen.getByRole('button', { name: /^Vorartikel erfassen/ }))
+    const feld = (name: string) => document.getElementById(`ve-${name}`) as HTMLInputElement
+    fireEvent.change(feld('kunde'), { target: { value: 'Kunde A' } })
+    fireEvent.change(feld('zeichnungsnummer'), { target: { value: 'FL-1' } })
+    await waitFor(() => expect(vi.mocked(window.fetch).mock.calls.some(([u]) => String(u).includes('/vorartikel/bekannt'))).toBe(true))
+    fireEvent.click(feld('vorlage'))
+    fireEvent.click(await waitFor(() => document.querySelector('[role="option"][data-wert="fraesteil"]') as HTMLElement))
+    erkannt(new Response(JSON.stringify({ artikel: '50000007', bezeichnung: 'Flansch', vorlage: 'drehteil', indizes: [] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    await waitFor(() => expect(feld('bezeichnung').value).toBe('Flansch'))
+    expect(feld('vorlage').textContent + feld('vorlage').value).toContain('Frästeil')
+  })
+
   /** Zeichnung ablegen und Strg+S drücken, während sie noch gelesen wird; `fertig` beendet das Lesen. */
   const sichereBeimLesen = async () => {
     let fertig: (r: Ausleseergebnis) => void = () => undefined
