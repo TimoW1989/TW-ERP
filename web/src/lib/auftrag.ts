@@ -388,6 +388,8 @@ export interface AuftragEingabe {
   eingangsgrund: string | null
   kopftext: string | null
   fusstext: string | null
+  /** Früherer Auftrag, aus dem Positionen übernommen sind. */
+  vorlage?: string
   positionen: PositionEingabe[]
 }
 export interface Terminzusage { position: number; version: number; termin: string | null; materialeingang: string | null; grund: string | null; einteilung?: number }

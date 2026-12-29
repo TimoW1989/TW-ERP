@@ -191,10 +191,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VA01: {
     titel: 'Auftrag anlegen',
     wozu: 'Aus der Bestellung eines Kunden einen Auftrag machen.',
-    schritte: ['Gibt es ein angenommenes Angebot, daneben „Auftrag anlegen“: Preise, Mengen und Bestellung kommen von selbst.', 'Ohne Angebot den Kunden wählen, dann Bestellnummer, Artikel, Menge und Wunschtermin eintragen. Der Preis erscheint gleich.', 'Am Telefon „Bestellt“ auf „am Telefon“ stellen und den Namen des Bestellers notieren.', 'Die Bestellung als PDF auf die Seite ziehen.', '„Anlegen“, oder „Anlegen und bestätigen“, wenn nichts mehr offen ist.'],
+    schritte: ['Gibt es ein angenommenes Angebot, daneben „Auftrag anlegen“: Preise, Mengen und Bestellung kommen von selbst.', 'Ohne Angebot den Kunden wählen, dann Bestellnummer, Artikel, Menge und Wunschtermin eintragen. Der Preis erscheint gleich.', 'Wiederholteil: rechts „Zuletzt bestellt“, oder am alten Auftrag „Noch einmal bestellen“. Preis und Index sind von heute.', 'Am Telefon „Bestellt“ auf „am Telefon“ stellen und den Namen des Bestellers notieren.', 'Die Bestellung als PDF auf die Seite ziehen, dann „Anlegen“ oder, wenn nichts mehr offen ist, „Anlegen und bestätigen“.'],
     tasten: [SICHERN, ['Strg+Enter', 'Anlegen und bestätigen'], ['Einfg', 'Artikel einfügen'], ['F2', 'Mehr Angaben zur Position'], ZUR_LISTE],
     verwandt: ['VA05', 'VA02', 'VA22', 'VK33'],
-    suche: ['Bestellung erfassen', 'Kunde hat bestellt', 'telefonische Bestellung', 'Wiederholteil', 'Kundenauftrag', 'Bestelleingang'],
+    suche: ['Bestellung erfassen', 'Kunde hat bestellt', 'telefonische Bestellung', 'Wiederholteil', 'noch einmal bestellen', 'Auftrag kopieren', 'Kundenauftrag', 'Bestelleingang'],
   },
   VA02: {
     titel: 'Auftrag bearbeiten',
@@ -217,8 +217,16 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     wozu: 'Sehen, welche Aufträge laufen und bei wem sie gerade liegen.',
     schritte: ['„Wartet auf“ grenzt ein: Vertrieb, Arbeitsvorbereitung oder Freigabe.', '„nur meine“ zeigt die eigenen Aufträge.', 'Ein Klick auf die Zeile öffnet den Auftrag.', '„Zu prüfen“ oben: Eine Sperre oder Kundenvorgabe ist seit der Bestätigung anders. Je Position entscheiden.'],
     tasten: [BLAETTERN],
-    verwandt: ['VA01', 'VA02', 'VA03', 'OVA1'],
+    verwandt: ['VA01', 'VA02', 'VA06', 'OVA1'],
     suche: ['Auftragsliste', 'Aufträge ohne Termin', 'nicht bestätigte Aufträge', 'Auftragsbestand', 'Arbeitsvorrat Aufträge'],
+  },
+  VA06: {
+    titel: 'Versandtermine',
+    wozu: 'Sehen, was als Nächstes hinausgehen muss und was überfällig ist.',
+    schritte: ['Überfälliges steht oben, danach nach Versandtag. „Versand“ wählt den Zeitraum.', 'Unter „Rückstand“ auf einen Kunden klicken: Die Liste zeigt nur seine überfälligen Lieferungen.', 'Ist die Ware hinaus, in der Zeile „Lieferung melden“.', 'Lässt sich ein Tag nicht halten, den Auftrag öffnen, „Ändern“ und einen neuen Termin vereinbaren.'],
+    tasten: [BLAETTERN],
+    verwandt: ['VA05', 'VA02', 'VA01'],
+    suche: ['überfällige Aufträge', 'Rückstand', 'Lieferrückstand', 'Termintreue', 'was muss heute raus', 'Versandliste', 'Terminübersicht', 'offene Lieferungen'],
   },
   OVA1: {
     titel: 'Aufträge einstellen',

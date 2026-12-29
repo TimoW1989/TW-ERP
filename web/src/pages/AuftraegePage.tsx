@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Kundenfilter } from '../components/auftrag/Kundenfilter'
 import { Pruefzeilen } from '../components/auftrag/Pruefliste'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
@@ -57,7 +58,7 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
   const darf = useDarf()
   const nurTermine = sagtNurZu(darf) && !nurAnzeigen
   const preise = darf('auftrag.preis.sehen')
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '', wartetAuf: nurTermine ? 'Arbeitsvorbereitung' : '', meine: '', von: '', bis: '' }, '-nummer')
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '', wartetAuf: nurTermine ? 'Arbeitsvorbereitung' : '', meine: '', kunde: '', von: '', bis: '' }, '-nummer')
   const { liste, aktuell, fehler } = useListe<Listenseite<AuftragZeile> & { aehnlich?: boolean }>(auftraegeUrl({ ...filter, sortierung, seite }), blaettere)
   const oeffne = useCallback((a: AuftragZeile): Route => ({ page: 'auftrag', nummer: a.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) }), [nurAnzeigen])
   const zeilen = liste?.zeilen ?? []
@@ -95,6 +96,7 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
             <div className="tw-control"><input id="vo-bis" className="tw-input" type="date" min={filter.von || undefined} value={filter.bis} onChange={(e) => setze({ bis: e.target.value })} /></div>
           </div>
           {darf('auftrag.auftrag.aendern') ? <label className="tw-check"><input type="checkbox" checked={filter.meine === 'true'} onChange={(e) => setze({ meine: e.target.checked ? 'true' : '' })} />nur meine</label> : null}
+          <Kundenfilter kunde={filter.kunde} name={zeilen[0]?.kunde} onAufheben={() => setze({ kunde: '' })} />
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Aufträge" einzahl="Auftrag" />
         </div>
         {aktuell && liste?.aehnlich ? <AehnlicheTreffer suche={filter.suche} /> : null}

@@ -50,6 +50,11 @@ public sealed class AuftragHostTests(OhneDatenbankFactory factory) : IClassFixtu
     [InlineData("POST", $"{Eins}/lieferung/00000000-0000-0000-0000-000000000001/zurueck", "x - x - - - -", """{ "grund": "x" }""")]
     [InlineData("GET", "/api/auftrag/pruefliste", "x x x x x - x")]
     [InlineData("POST", "/api/auftrag/pruefliste", "x x x x x - x", """{ "anlass": "Vorgabe", "entscheidung": "Weiter" }""")] // je Anlass ein anderes Recht, siehe AuftragDatenbankTests
+    [InlineData("GET", "/api/auftrag/termine", "x x x x x - x")]
+    [InlineData("GET", "/api/auftrag/termine/rueckstand", "x x x x x - x")]
+    [InlineData("GET", "/api/auftrag/kunden/100001", "x x x x x - x")]
+    [InlineData("GET", "/api/auftrag/kunden/100001/zuletzt", "x - - x x - -")]
+    [InlineData("GET", $"{Eins}/vorlage", "x - - x x - -")]
     [InlineData("GET", "/api/auftrag/einstellung", "x x x x x - x")]
     [InlineData("PUT", "/api/auftrag/einstellung", "x - - - - - -")]
     public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet, string inhalt = "{}")

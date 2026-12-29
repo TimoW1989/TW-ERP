@@ -90,6 +90,10 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/auftrag/auftraege/{nummer}/vorschau"] = "ein PDF",
         ["/api/auftrag/auftraege/{nummer}/aenderungen"] = Protokoll,
         ["/api/auftrag/auftraege/{nummer}/aenderung/vorschau"] = "ein PDF",
+        ["/api/auftrag/auftraege/{nummer}/vorlage"] = "ein Objekt mit höchstens 600 Positionen",
+        ["/api/auftrag/termine/rueckstand"] = "Summen und höchstens zehn Kunden, der mit dem ältesten Termin zuerst",
+        ["/api/auftrag/kunden/{partner}"] = "Summen, höchstens fünf Lieferungen und drei unbestätigte Aufträge",
+        ["/api/auftrag/kunden/{partner}/zuletzt"] = "höchstens acht Teile, das jüngste zuerst",
         ["/api/auftrag/pruefliste"] = "offene Positionen mit einem Anlass zum Prüfen, höchstens 200",
         ["/api/auftrag/einstellung"] = EinObjekt,
 

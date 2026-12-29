@@ -239,7 +239,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **partner** (Pakete 1 bis 3 gebaut) – Kundenblatt, Lieferantenbewertung ([Konzept](konzepte/partner.md)).
 - **preise** (Pakete 1 bis 4 gebaut) – offen: Freigabe vereinbarter Preise (VK19), kundenbezogene Preise für Einsatzmaterial, Einlesen aus CSV für VK16 ([Konzept](konzepte/preise.md)).
 - **angebot** (Paket 1 bis 3 gebaut) – offen ist Paket 4 ([Konzept](konzepte/angebot.md)).
-- **auftrag** (Pakete 1 bis 3 gebaut) – offen sind Kennzahlen für die Leitung, Wiederholteil, Rahmen ([Konzept](konzepte/auftrag.md)). Der Lieferschein gehört zu `versand`.
+- **auftrag** (Pakete 1 bis 4 gebaut) – offen sind Auftragsbestand und Auftragseingang für die Leitung, Rahmen ([Konzept](konzepte/auftrag.md)). Der Lieferschein gehört zu `versand`.
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).
 - **plantafel** – Belegung der Arbeitsplätze nach Bereichen; übernimmt dann den Kapazitätsabgleich `CM01` aus `ressourcen`.
 - **Chargen, Zeugnisse, Regeneratprüfung** – Ausbau des Moduls Material ([Konzept](konzepte/kern-datenmodell.md), Paket B).

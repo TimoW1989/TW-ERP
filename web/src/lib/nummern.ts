@@ -16,9 +16,12 @@ const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Aufträge', 
  * die Eingabe etwas anderes ist.
  */
 export function listensuche(eingabe: string): { route: Route; href: string } | null {
-  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA22|VA23)\s+(\S.*)$/i.exec(eingabe.trim())
-  if (!t?.[1] || !t[2] || /^\d{7}(\/\d+)?$/.test(t[2].trim())) return null
+  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA06|VA22|VA23)\s+(\S.*)$/i.exec(eingabe.trim())
+  // VA06 zeigt zu einer Auftragsnummer die offenen Lieferungen, die anderen öffnen den Beleg.
+  if (!t?.[1] || !t[2]) return null
   const code = t[1].toUpperCase()
+  if (code !== 'VA06' && /^\d{7}(\/\d+)?$/.test(t[2].trim())) return null
+  if (code === 'VA06') return { route: { page: 'termine' }, href: listenUrl(hrefFor({ page: 'termine' }), { suche: t[2], zeitraum: 'Alle' }) }
   const route: Route = { page: code.startsWith('VA0') ? 'auftraege' : 'angebote', ...(code.endsWith('3') ? { nurAnzeigen: true } : {}) }
   return { route, href: listenUrl(hrefFor(route), { suche: t[2] }) }
 }

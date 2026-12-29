@@ -40,6 +40,7 @@ import { AngebotePage } from './pages/AngebotePage'
 import { AngebotPage } from './pages/AngebotPage'
 import { AngebotseinstellungPage } from './pages/AngebotseinstellungPage'
 import { AuftraegePage } from './pages/AuftraegePage'
+import { TerminePage } from './pages/TerminePage'
 import { AuftragAnlegenPage } from './pages/AuftragAnlegenPage'
 import { AuftragPage } from './pages/AuftragPage'
 import { AuftragseinstellungPage } from './pages/AuftragseinstellungPage'
@@ -491,8 +492,9 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'angebote-einstellen': return <AngebotseinstellungPage onOpen={navigate} />
     case 'angebot-anlegen': return <AngebotAnlegenPage onOpen={navigate} />
     case 'auftraege': return <AuftraegePage key={route.nurAnzeigen ? 'va03' : 'va05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
-    case 'auftrag': return <AuftragPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
-    case 'auftrag-anlegen': return route.partner ? <AuftragPage key={`neu-${route.partner}`} partner={route.partner} onOpen={navigate} /> : <AuftragAnlegenPage onOpen={navigate} />
+    case 'termine': return <TerminePage onOpen={navigate} />
+    case 'auftrag': return <AuftragPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : route.liefern ? 'l' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} liefern={route.liefern} onOpen={navigate} />
+    case 'auftrag-anlegen': return route.partner || route.vorlage ? <AuftragPage key={`neu-${route.partner ?? ''}-${route.vorlage ?? ''}`} partner={route.partner} vorlage={route.vorlage} onOpen={navigate} /> : <AuftragAnlegenPage onOpen={navigate} />
     case 'auftraege-einstellen': return <AuftragseinstellungPage onOpen={navigate} />
     case 'partnerliste': return <PartnerlistePage key={route.nurAnzeigen ? 'bp03' : 'bp02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'partner': return <PartnerPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

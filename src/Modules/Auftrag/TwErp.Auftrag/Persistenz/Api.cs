@@ -30,9 +30,10 @@ internal sealed record EinteilungEingabe(int? Nummer = null, decimal? Menge = nu
 /// <param name="Eingangsgrund">Pflicht, wenn nur ein Eingang vor dem Erfassungstag ein abgelaufenes Angebot wieder gelten lässt.</param>
 /// <param name="Rechnungsanschrift">null = aus dem Kundenstamm; ebenso Ansprechpartner und Bedingungen beim Anlegen.</param>
 /// <param name="Kopftext">null = Textbaustein.</param>
+/// <param name="Vorlage">Früherer Auftrag, aus dem Positionen übernommen sind; steht danach im Protokoll.</param>
 internal sealed record AuftragEingabe(int Version = 0, string? Angebot = null, string? Partner = null, Bestellart Bestellart = Bestellart.Schriftlich, string? Bestellnummer = null, DateOnly? Bestelldatum = null, DateOnly? Eingang = null,
     string? Besteller = null, string? Doppelgrund = null, string? Rechnungsanschrift = null, string? Lieferanschrift = null, string? Ansprechpartner = null, string? AnsprechpartnerEMail = null, string? Zahlungsbedingung = null,
-    string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null, int? Angebotsbestellung = null, string? Eingangsgrund = null);
+    string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null, int? Angebotsbestellung = null, string? Eingangsgrund = null, string? Vorlage = null);
 
 internal sealed record Versionseingabe(int Version);
 

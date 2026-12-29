@@ -339,7 +339,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    22. ~~**Welle 15**~~ (umgesetzt 28.12., Release v2026.12.34): `auftrag` Paket 3 (Änderung nach der Bestätigung, Storno, Teillieferung, Halt, Prüfliste, [Auftrag](konzepte/auftrag.md) Abschnitt 17), Funde der Testrunde mit
        einer gemeinsamen Freigaberegel, Tippen in der Sammelerfassung. Offenes steht unter „Aus der Nutzung“.
    23. **Nächster Schritt**, Reihenfolge am 29.12. aus den freigegebenen Konzepten zusammengeführt:
-       1. `auftrag` Paket 4 (Terminübersicht `VA06`, überfällige Termine, Kundenblatt, Wiederholteil; **Freigabe vereinbarter Preise** und Rolle **Vertriebsleitung** sind gebaut, [Auftrag](konzepte/auftrag.md)) und
+       1. ~~`auftrag` Paket 4~~ (gebaut: `VA06`, Aufgaben zu überschrittenen Terminen, Aufträge am Kunden, Wiederholteil, Freigabe vereinbarter Preise, Rolle Vertriebsleitung; offen: Auftragsbestand, Auftragseingang und
+          Terminverschiebungen für die Leitung, Preisvereinbarung aus dem Auftrag, [Auftrag](konzepte/auftrag.md) Abschnitt 17) und
           **Anfragemodul** (Umbau der Anfrageseite, läuft daneben).
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
        3. `pruefmittel` Stufe 1 ([Prüfmittel](konzepte/pruefmittel.md)), dann `werkzeuge` Stufe 1.

@@ -77,6 +77,29 @@ const antrag = (a: Antwort, teil: Json = {}): Json => {
   }
 }
 
+const lieferung = (teil: Json): Json => ({
+  position: 10, einteilung: 1, verzug: 0, kunde: 'Demokunde 10001', partner: '100001', bestellnummer: '4500-0815', artikel: '50000001', index: 'A', zeichnungsnummer: 'Z-2041-07', bezeichnung: 'Lagerbuchse', menge: 300, geliefert: 0, offen: 300, einheitText: 'Stk',
+  wunschtermin: null, halt: false, aenderung: false, betreuer: 'Demo Vertrieb', wert: 4140, waehrung: 'EUR', ...teil,
+})
+const LIEFERUNGEN = [
+  lieferung({ auftrag: '3000003', termin: '2027-01-06', verzug: 4, geliefert: 250, offen: 50, wert: 690 }),
+  lieferung({ auftrag: '3000004', termin: '2027-01-11', verzug: 1, kunde: 'Demokunde 10003 mit einem langen Namen für den Umbruch', partner: '100003', bestellnummer: null, bezeichnung: 'Gleitleiste mit langer Bezeichnung für die Zuführung links', halt: true }),
+  lieferung({ auftrag: '3000005', termin: '2027-01-14', wunschtermin: '2027-01-13', aenderung: true, position: 20, artikel: null, index: null, zeichnungsnummer: null, bezeichnung: 'Zuschnitt PE 1000', menge: 4, offen: 4, wert: 302.24 }),
+]
+/** Der Server lässt Beträge ohne Preisrecht weg; hier entscheidet die Ansicht. */
+const rueckstand = (preise: boolean): Json => {
+  const wert = (betrag: number) => (preise ? { wert: [{ waehrung: 'EUR', betrag }] } : {})
+  const kunde = (partner: string, name: string, verzug: number, betrag: number) => ({ partner, kunde: name, lieferungen: 1, auftraege: 1, aeltester: '2027-01-06', verzug, ...wert(betrag) })
+  return { stichtag: TAG, lieferungen: 2, verzug: 4, ...wert(4830), kunden: [kunde('100001', 'Demokunde 10001', 4, 690), kunde('100003', 'Demokunde 10003 mit einem langen Namen für den Umbruch', 1, 4140)], kundenGesamt: 2, termintreue: 88, treueAlle: 41, treueTage: 90 }
+}
+export async function oeffneVersandtermine(p: Page, t: Thema, preise = true) {
+  await p.route((u) => u.pathname === '/api/auftrag/termine', (r) => r.fulfill({ json: { zeilen: LIEFERUNGEN.map((z) => (preise ? z : { ...z, wert: undefined })), treffer: 3, gesamt: 3, seite: 1, groesse: 50 } }))
+  await p.route('**/api/auftrag/termine/rueckstand', (r) => r.fulfill({ json: rueckstand(preise) }))
+  await oeffneAuftrag(p, t, 'versandtermine')
+  await expect(p.getByRole('list', { name: 'Rückstand je Kunde' })).toBeVisible()
+  await expect(p.getByRole('link', { name: '3000005', exact: true })).toBeVisible()
+}
+
 export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [
   { name: 'liste', titel: 'Offene Aufträge (VA05)', open: async (p, t) => { await oeffneAuftrag(p, t, 'auftraege?suche=100001'); await expect(p.getByRole('link', { name: '3000002', exact: true })).toBeVisible() } },
   { name: 'anlegen', titel: 'Auftrag anlegen (VA01)', open: async (p, t) => {
@@ -165,6 +188,29 @@ export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t
     await p.getByText('Geändert gegenüber Version 1').click()
     await p.getByRole('button', { name: 'Lieferung melden' }).click()
     await expect(p.getByLabel('Lieferschein')).toBeFocused()
+  } },
+  { name: 'versandtermine', titel: 'Versandtermine und Rückstand (VA06)', open: (p, t) => oeffneVersandtermine(p, t) },
+  { name: 'wiederholen', titel: 'Auftrag noch einmal bestellen, mit Hinweisen (VA01)', open: async (p, t) => {
+    await p.route('**/api/auftrag/kunden/100001/zuletzt', (r) => r.fulfill({ json: [
+      { auftrag: '3000003', position: 10, artikel: null, index: null, zeichnungsnummer: null, bezeichnung: 'Zuschnitt PE 1000', masse: 'PE1000 REIN 1000 × 625 × 20 mm', menge: 4, einheitText: 'Stk', eingang: TAG },
+      { auftrag: '3000001', position: 20, artikel: '50000002', index: 'A', zeichnungsnummer: 'Z-2041-12', bezeichnung: 'Gleitleiste mit langer Bezeichnung für die Zuführung links', masse: null, menge: 60, einheitText: 'Stk', eingang: TAG }] }))
+    await p.route('**/api/auftrag/auftraege/*/vorlage', async (r) => {
+      const v = (await (await r.fetch()).json()) as { neu: Antwort }
+      return r.fulfill({ json: { ...v, eingang: '2026-06-10', neu: fest(v.neu), hinweise: [{ position: 10, text: 'Index B statt A.', warnung: true }, { position: 10, text: 'Der Text zur Position ist übernommen. Bitte prüfen, ob er noch gilt.', warnung: false }], preishinweise: [{ position: 10, text: 'Preis 75,56\u00A0€ je Stk statt 70,00\u00A0€ je Stk (+7,9\u00A0%, damals von Hand: Messepreis).', warnung: true }] } })
+    })
+    await oeffneAuftrag(p, t, 'auftrag-wiederholen/3000003')
+    await expect(p.getByRole('list', { name: 'Seitdem geändert' })).toBeVisible()
+    await expect(p.locator('.tw-vk-preis strong')).toContainText('€')
+    await expect(p.locator('.tw-vo-zeilen')).not.toHaveAttribute('aria-busy', 'true')
+  } },
+  { name: 'kunde', titel: 'Aufträge am Kunden (BP03)', open: async (p, t) => {
+    await p.route((u) => u.pathname === '/api/auftrag/kunden/100001', (r) => r.fulfill({ json: {
+      auftraege: 12, offen: 7, ueberfaellig: 1, lieferungen: LIEFERUNGEN, unbestaetigtGesamt: 4, unbestaetigt: [{ nummer: '3000009', bestellnummer: '4500-0920', eingang: '2027-01-11', wunschtermin: '2027-02-16' }],
+      umsatz: [{ waehrung: 'EUR', jahr: 2027, offen: 5132.24, geliefert: 6210, geliefertVorjahr: 48250.5 }] } }))
+    await oeffneAuftrag(p, t, 'partner-anzeigen/100001')
+    const karte = p.getByRole('region', { name: 'Aufträge' })
+    await expect(karte.getByText('Geliefert 2026')).toBeVisible()
+    await karte.scrollIntoViewIfNeeded()
   } },
   { name: 'einstellen', titel: 'Aufträge einstellen (OVA1)', open: async (p, t) => { await oeffneAuftrag(p, t, 'auftraege-einstellen'); await expect(p.getByLabel('Zuschnitte', { exact: true })).toHaveValue('5') } },
 ]

@@ -1102,6 +1102,9 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
 | POST | `/auftraege/{nummer}/halt` | `{ version, halt, grund?, position? }` (`auftrag.auftrag.aendern`) |
 | POST | `/auftraege/{nummer}/lieferung`, `/lieferung/{id}/zurueck` | `{ datum, lieferschein, vermerk?, zeilen: [{ position, menge }] }`; Rücknahme mit `grund` (`auftrag.lieferung.melden`) |
 | GET, POST | `/pruefliste` | bestätigte Positionen mit neuer Sperre oder Vorgabe; Entscheidung je Zeile |
+| GET | `/termine?zeitraum=&kunde=&meine=&suche=`, `/termine/rueckstand` | VA06: bestätigte offene Teillieferungen, seitenweise; `zeitraum` `Ueberfaellig`, `DieseWoche`, `NaechsteWoche` (ohne Angabe) oder `Alle`; Rückstand gesamt und je Kunde, Termintreue |
+| GET | `/kunden/{partner}`, `/kunden/{partner}/zuletzt` | Karte „Aufträge“ am Kunden; zuletzt bestellte Teile ohne Preis (`auftrag.auftrag.anlegen`) |
+| GET | `/auftraege/{nummer}/vorlage?position=` | Wiederholteil: `{ auftrag, eingang, neu, hinweise, preishinweise }`, gerechnet wie ein neuer Auftrag, nichts gesichert (`auftrag.auftrag.anlegen`); beim Anlegen nennt `vorlage` den früheren Auftrag |
 | GET | `/angebote`, `/angebote/{nummer}`, `/bestellnummer?partner=&nummer=&auftrag=`, `/terminlast`, `/stamm` | angenommene Angebote ohne Auftrag; Stand eines Angebots; dieselbe Bestellnummer in anderen Aufträgen; Zusagen je Woche; Einheiten |
 | GET, PUT | `/einstellung` | Seite OVA1: übliche Lieferzeiten, wer zusagt, Endbetrag, Freigabegrenzen (nur mit Preisrecht; `auftrag.einstellung.aendern`) |
 
@@ -1117,7 +1120,9 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
   alte Freigabe für ein anderes Geschäft. Die Änderung gibt zusätzlich den bestätigten Stand mit (`Auftragsdienst.Freigabefall`): Entschiedenes fragt niemand noch einmal, gemessen wird an `position.vereinbart`. Diesen Preis setzen nur die
   erste Bestätigung und eine neue Position.
 - **Werkstoffe** vergleicht nur `Artikelvergleich.GleicherWerkstoff`, und zwar genau. Kein `Contains`: PA6 steckt in PA66.
-- **Aufgaben** entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`, auch für Änderung und Storno. Ihr Text nennt nie einen Preis. `Aufgabensoll.Titel` nennt den Anlass („Termin zusagen“, „Storno bestätigen“), `Bedarf` den frühesten
+- **Überfällig, Verzug, Termintreue** stehen in `Rueckstandsregel` und `Termindienst.StichtagAsync`/`VerzugAsync`; nirgends sonst mit `< heute` vergleichen. Viele Tage zählt `IBetriebskalender.ArbeitstageNachAsync` mit einer Abfrage.
+- **Terminaufgaben:** `Terminwaechter` entscheidet für beide Automatiken zugleich, wer dran ist. Eine dritte Stelle gehört dorthin, sonst gibt es Doppelte.
+- **Aufgaben** zu Klärung, Bestätigung und Freigabe entstehen aus drei `IAufgabenquelle` in `Auftragsaufgaben`, auch für Änderung und Storno. Ihr Text nennt nie einen Preis. `Aufgabensoll.Titel` nennt den Anlass („Termin zusagen“, „Storno bestätigen“), `Bedarf` den frühesten
   Wunschtermin; nach ihm, sonst nach der Frist, ordnet SBWP; eine überschrittene Frist geht vor.
 - **Bestätigt heißt fest:** Der Auftrag ändert sich erst mit `/aenderung/bestaetigen`, in einer Transaktion mit der neuen Version des Belegs. Der Antrag speichert seine Werte getrennt (`aenderungsantrag.werte`);
   `Auftragsdienst.Anwenden` legt sie über eine frisch geladene Kopie, nie über den verfolgten Auftrag.

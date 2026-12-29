@@ -29,6 +29,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
 
     public DbSet<PruefzeileEintrag> Pruefzeilen => Set<PruefzeileEintrag>();
 
+    public DbSet<LiefermeldungEintrag> Lieferungen => Set<LiefermeldungEintrag>();
+
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
     /// <summary>
@@ -73,6 +75,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             aufgaben.Anstossen(mandant, Klaerungsaufgabe.Definition.Kennung, nummern);
             aufgaben.Anstossen(mandant, Bestaetigungsaufgabe.Definition.Kennung, nummern);
             aufgaben.Anstossen(mandant, Preisfreigabeaufgabe.Definition.Kennung, nummern);
+            aufgaben.Anstossen(mandant, Lieferaufgabe.Definition.Kennung, nummern);
+            aufgaben.Anstossen(mandant, Terminaufgabe.Definition.Kennung, nummern);
             aufgaben.Anstossen(mandant, Freigabemeldung, artikel);
         }
     }
@@ -217,7 +221,9 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
             e.HasIndex(x => new { x.PositionId, x.Nummer }).IsUnique();
-            e.HasIndex(x => new { x.MandantNummer, x.BestaetigterTermin }).HasFilter("NOT erledigt");
+            e.HasIndex(x => new { x.MandantNummer, x.BestaetigterTermin }, "ix_einteilung_offen").HasFilter("NOT erledigt").HasDatabaseName("ix_einteilung_mandant_nummer_bestaetigter_termin");
+            // Termintreue: Dafür zählen auch die erledigten.
+            e.HasIndex(x => new { x.MandantNummer, x.BestaetigterTermin }, "ix_einteilung_termin").HasDatabaseName("ix_einteilung_termin");
             e.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);
             e.Ignore(x => x.Kurztext);
             e.Property(x => x.Menge).HasPrecision(18, 6);

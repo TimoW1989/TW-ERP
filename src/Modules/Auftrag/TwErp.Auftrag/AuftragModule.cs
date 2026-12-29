@@ -37,8 +37,8 @@ public sealed class AuftragModule : IModule
         Nutzt = ["angebot", "dms", "druck", "material", "partner", "preise", "vorgang"],
         Veroeffentlicht = [typeof(AuftragAngelegt), typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert), typeof(AuftragAbgeschlossen)],
         Abonniert = [typeof(ArtikelFreigegeben), typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(KundeGesperrt), typeof(KundeEntsperrt), typeof(VorgabeGeaendert)],
-        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp],
-        Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition],
+        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp, Lieferaufgabe.Vorgangstyp, Terminaufgabe.Vorgangstyp],
+        Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition, Lieferaufgabe.Definition, Terminaufgabe.Definition],
         Nummernkreise = [new(Auftragsregeln.Nummernkreis, "Aufträge", Auftragsregeln.Nummernformat, Auftragsregeln.NummerVon, Auftragsregeln.NummerBis)],
         Transaktionscodes =
         [
@@ -46,6 +46,7 @@ public sealed class AuftragModule : IModule
             new("VA02", "Auftrag ändern", AuftragBerechtigungen.Sehen),
             new("VA03", "Auftrag anzeigen", AuftragBerechtigungen.Sehen),
             new("VA05", "Offene Aufträge", AuftragBerechtigungen.Sehen),
+            new("VA06", "Versandtermine und Rückstand", AuftragBerechtigungen.Sehen),
             new("OVA1", "Aufträge einstellen", AuftragBerechtigungen.Sehen),
         ],
     };
@@ -64,6 +65,12 @@ public sealed class AuftragModule : IModule
         services.AddScoped<IAufgabenquelle, Klaerungsaufgabe>();
         services.AddScoped<IAufgabenquelle, Bestaetigungsaufgabe>();
         services.AddScoped<IAufgabenquelle, Preisfreigabeaufgabe>();
+        services.AddScoped<IAufgabenquelle, Lieferaufgabe>();
+        services.AddScoped<IAufgabenquelle, Terminaufgabe>();
+        services.AddScoped<Terminuebersicht>();
+        services.AddScoped<Terminwaechter>();
+        services.AddScoped<Kundenblatt>();
+        services.AddScoped<Wiederholung>();
         services.AddScoped<IFreigabeuebernahme, Freigabeuebernahme>();
         services.AddScoped<IEreignisbehandler<ArtikelFreigegeben>, ArtikelFreigegebenBehandler>();
         services.AddScoped<IEreignisbehandler<ArtikelindexFreigegeben>, IndexFreigegebenBehandler>();
@@ -90,6 +97,7 @@ public sealed class AuftragModule : IModule
         gespeichert.MapAbgleich();
         gespeichert.MapAenderung();
         gespeichert.MapLieferung();
+        gespeichert.MapUebersicht();
         gespeichert.MapEinstellung();
     }
 }
@@ -153,6 +161,6 @@ public static class Preisfelder
     [
         "preis", "preiseinheit", "wert", "fundpreis", "abweichungProzent", "preisquelle", "vonHand", "preisgrund", "herkunft", "keinPreis", "preishinweise", "zuschlaege", "warenwert", "netto", "steuer", "endbetrag",
         "zahlungsbedingung", "zahlungsvorgabe", "freigabegruende", "beleg",
-        "betragsdifferenz", "prozentDifferenz", "abweichungsgrund", "rueckgabegrund", "freigabeProzent", "freigabeFreiEuro",
+        "betragsdifferenz", "prozentDifferenz", "abweichungsgrund", "rueckgabegrund", "freigabeProzent", "freigabeFreiEuro", "umsatz",
     ];
 }

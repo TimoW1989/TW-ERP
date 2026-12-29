@@ -899,13 +899,16 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                     b.HasIndex("MandantNummer")
                         .HasDatabaseName("ix_einteilung_mandant_nummer");
 
-                    b.HasIndex("MandantNummer", "BestaetigterTermin")
-                        .HasDatabaseName("ix_einteilung_mandant_nummer_bestaetigter_termin")
-                        .HasFilter("NOT erledigt");
-
                     b.HasIndex("PositionId", "Nummer")
                         .IsUnique()
                         .HasDatabaseName("ix_einteilung_position_id_nummer");
+
+                    b.HasIndex(new[] { "MandantNummer", "BestaetigterTermin" }, "ix_einteilung_offen")
+                        .HasDatabaseName("ix_einteilung_mandant_nummer_bestaetigter_termin")
+                        .HasFilter("NOT erledigt");
+
+                    b.HasIndex(new[] { "MandantNummer", "BestaetigterTermin" }, "ix_einteilung_termin")
+                        .HasDatabaseName("ix_einteilung_termin");
 
                     b.ToTable("einteilung", "auftrag");
                 });

@@ -252,7 +252,7 @@ Alle fremden Verträge werden optional aufgelöst (T4): ohne `angebot` Wege B un
 | `auftrag.auftrag.freigeben` | Freigabe bei Grenzüberschreitung (Vier-Augen) | x | – | – | – | x | – | – |
 | `auftrag.auftrag.stornieren` | Storno bestätigen | x | – | – | – | x | – | – |
 | `auftrag.lieferung.melden` | Liefermeldung von Hand (bis `versand`) | x | – | x | – | – | – | – |
-| `auftrag.auswertung.sehen` | `VA06` Rückstand und Auftragsbestand (Werte nur mit Preisrecht) | x | – | x | x | x | – | – |
+| `auftrag.auswertung.sehen` | nicht gebaut: `VA06` sieht, wer Aufträge sieht (Abschnitt 17, 51); kommt mit Bestand und Eingang für die Leitung | x | – | x | x | x | – | – |
 | `auftrag.einstellung.aendern` | `OVA1` | x | – | – | – | – | – | – |
 
 - **Kosten nur mit Kostenrecht:** `auftrag` speichert keine Kosten. Deckungsbeitrag und Soll-Ist zeigt später die Nachkalkulation unter dem Kostenrecht von `kalkulation`; bis dahin
@@ -272,7 +272,7 @@ Alle fremden Verträge werden optional aufgelöst (T4): ohne `angebot` Wege B un
 | `VA01` | Auftrag anlegen: ein Feld „Angebot, Rahmen, Kunde oder Artikel“, darunter die Treffer; danach die Auftragsseite |
 | `VA02` / `VA03` | Auftrag ändern / anzeigen |
 | `VA05` | Offene Aufträge: Arbeitsliste mit Filter Status, Betreuer, Kunde, Termin, „wartet auf“ (Vertrieb, AV, Kunde, Freigabe) |
-| `VA06` | Rückstand und Auftragsbestand für die Leitung |
+| `VA06` | Versandtermine und Rückstand |
 | `VA41` / `VA42` / `VA43` | Rahmen anlegen / ändern / anzeigen, mit Abrufen und Restmenge |
 | `OVA1` | Einstellungen: Lieferzeiten je Positionsart, Fristen, Freigabegrenzen, Stornogründe, wer welche Art selbst terminiert |
 
@@ -300,7 +300,7 @@ Dazu als vierter Messfall: Fall 1 mit einer Preisabweichung und einem Vorartikel
 **`VA05` Offene Aufträge:** eine Zeile je Auftrag (umschaltbar je Position): Nummer, Kunde, Bestellnummer, Eingang, nächster Termin, Status, „wartet auf“, Alter in Arbeitstagen,
 Marken. Vorgabe-Filter „meine“ für den Vertrieb, „wartet auf AV“ für die AV. Seitenweise vom Server.
 
-**`VA06` Rückstand für die Leitung**, alle Kennzahlen mit Sprung in die Liste dahinter:
+**`VA06` Versandtermine und Rückstand** (gebaut: Rückstand und Termintreue, siehe Abschnitt 17, 51), alle Kennzahlen mit Sprung in die Liste dahinter:
 
 | Kennzahl | Regel |
 |---|---|
@@ -544,7 +544,26 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 48. **`abgeschlossen`** kommt, wenn alles geliefert oder storniert ist, nach einer Rücknahme erneut. Mit `faktura` gehört das Berechnen dazu.
 49. **Prüfliste** über `VA05` und am Auftrag: gesperrter Artikel oder Index, gesperrter Kunde, geänderte Vorgabe. Je Zeile „weiter wie bestätigt“ oder anhalten. Grenze: Wird derselbe Index nach einer Freigabe noch einmal aus demselben
     Grund gesperrt, erscheint er nicht erneut.
-50. **Noch nicht gebaut:** `IAuftragsbindung` (Paket 6), Aufgabe „Termin überschritten“ (Paket 4).
+50. **Noch nicht gebaut:** `IAuftragsbindung` (Paket 6).
 
 **Gezählt:** andere Menge oder anderer Termin, vom Vertrieb selbst zugesagt: 1 Feld, 3 Klicks samt „Versendet“; mit Arbeitsvorbereitung 1 Feld, 4 Klicks und dort 1 Klick; wechselt die Staffel, 1 Klick mehr. Storno einer Position: 4 Klicks,
 Arbeitsvorbereitung 1, Administrator 2. Teilmenge melden: 2 Felder, 2 Klicks, ganze Restmenge 1 Feld, 2 Klicks. Der Weg ohne Änderung kostet nichts zusätzlich.
+
+**Paket 4** (29.12.2026):
+
+51. **`VA06`** zeigt jede Teillieferung, die bestätigt und nicht erledigt ist, nach Versandtag, das Überfällige zuerst; vorgegeben ist „bis Ende nächster Woche“. Unbestätigtes steht in `VA05`. Sehen darf sie jeder, der Aufträge sieht, Beträge nur
+    mit Preisrecht. Der Wert ist nicht sortierbar. Darüber stehen Rückstand gesamt und je Kunde (höchstens zehn, der älteste zuerst) und die Termintreue der letzten 90 Tage.
+    Offen: Auftragsbestand nach Monat, Auftragseingang, Terminverschiebungen und „unbestätigt älter als die Frist“.
+52. **Überfällig** ist ein Versandtag, sobald danach ein Arbeitstag begonnen hat (Betriebskalender, ohne ihn Montag bis Freitag). Der Verzug zählt die Arbeitstage nach dem zugesagten Tag bis heute.
+53. **Termintreue:** pünktlich ist eine Teillieferung, die erledigt ist (nach Unterlieferung) und deren letzte Lieferung spätestens am bestätigten Tag hinausging. Storniertes zählt nicht. Gemessen wird am zuletzt bestätigten Tag.
+54. **Aufgaben zum Termin:** Am ersten Arbeitstag Verzug fragt „Lieferung melden“ die Arbeitsvorbereitung, denn meist fehlt nur die Meldung. Ab dem zweiten bekommt der Betreuer „Termin überschritten“. Bei Halt, Kundensperre oder offener Änderung
+    geht es sofort an ihn, und in den drei Arbeitstagen davor als „Termin in Gefahr“. Ohne ein solches Hindernis warnt vor dem Tag niemand; den Stand der Fertigung kennt erst `fertigung`. Je Auftrag gibt es höchstens eine dieser
+    Aufgaben und keine, solange die offene Änderung schon bei jemandem liegt. Lieferung oder neuer Termin erledigen sie.
+55. **Kunde (`BP03`):** Karte „Aufträge“ mit den nächsten fünf Lieferungen, Zahl der offenen und überfälligen, unbestätigten Aufträgen und Umsatz (noch zu liefern, geliefert in diesem und im vorigen Jahr) aus den Liefermeldungen, ohne
+    Zuschläge und Einmalkosten. Mit `faktura` zählt die Rechnung. Frühere Kundennummern zählen mit.
+56. **Wiederholteil:** „Noch einmal bestellen“ am Auftrag oder „Übernehmen“ unter „Zuletzt bestellt“ in `VA01`. Übernommen werden Teil, Maß, Menge, Sachnummer, Text, Beistellung und Zeugnis; Preis, Index, Lieferzeit und Bedingungen
+    gelten von heute, Bestellnummer und Wunschtermin bleiben leer. Ein Preis von Hand kommt nicht mit. Ein Hinweis nennt jeden Unterschied: Preis, Index, Werkstoff, Zeichnung, Zeugnis, Sperre mit Nachfolger, Anschrift und Bedingungen. Der Bezug
+    steht im Protokoll, nicht als Feld. „Lieferzeit des letzten Auftrags“ gilt weiter über die Regel in Abschnitt 7.
+57. **Offen aus Paket 4:** Preisvereinbarung aus einem Auftrag heraus anlegen.
+
+**Gezählt:** Wiederholteil am alten Auftrag 2 Klicks und 1 Feld (Bestellnummer), mit anderer Menge 2 Felder; über `VA01` je Teil 1 Klick. Lieferung aus `VA06` melden: 1 Feld, 2 Klicks. Bisherige Wege kosten nichts zusätzlich.

@@ -1604,6 +1604,17 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-vo-offen > li > .tw-caption { display: block; }
 .tw-vo-offen .tw-link { text-align: left; }
 .tw-vo-suche { flex: 0 1 360px; }
+/* Versandtermine (VA06), Aufträge am Kunden, Zuletzt bestellt */
+.tw-vo-unten { display: block; white-space: normal; }
+.tw-vo-lage { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-4); align-items: baseline; margin: 0; }
+.tw-vo-kunden { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: var(--space-2) var(--space-4); margin-top: var(--space-3); }
+.tw-vo-kunden .tw-caption { display: block; text-align: left; }
+.tw-vo-kunden .tw-link { text-align: left; }
+.tw-vo-kunden .tw-link[aria-pressed="true"] { font-weight: 700; }
+.tw-vo-umsatz { display: grid; grid-template-columns: 1fr auto; gap: var(--space-1) var(--space-3); margin: 0 0 var(--space-3); }
+.tw-vo-umsatz dd { margin: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.tw-vo-zuletzt > li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); padding: var(--space-2) 0; border-bottom: 1px solid var(--line); }
+.tw-vo-zuletzt > li:last-child { border-bottom: 0; }
 .tw-vo-offen + .tw-label { margin-top: var(--space-3); }
 .tw-vo-teile { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
 .tw-vo-teil { display: grid; grid-template-columns: 24px 120px 148px auto; align-items: center; gap: var(--space-2); }

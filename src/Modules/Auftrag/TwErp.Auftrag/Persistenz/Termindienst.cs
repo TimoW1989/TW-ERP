@@ -79,6 +79,29 @@ internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste
         (t.BestaetigterTermin, t.ZugesagtVon, t.ZugesagtAm) = (termin, termin is null ? null : von, termin is null ? null : jetzt);
     }
 
+    /// <summary>Der letzte Arbeitstag bis heute: Was davor zugesagt war und offen ist, ist überfällig (<see cref="Rueckstandsregel"/>).</summary>
+    public async Task<DateOnly> StichtagAsync(DateOnly heute, CancellationToken ct)
+    {
+        if (Kalender is { } k)
+        {
+            return await k.ArbeitstagAsync(heute.AddDays(1), -1, ct);
+        }
+        while (Terminregel.MontagBisFreitag(heute, 0) != heute)
+        {
+            heute = heute.AddDays(-1);
+        }
+        return heute;
+    }
+
+    public async Task<DateOnly> ArbeitstagAsync(DateOnly ab, int tage, CancellationToken ct) => Kalender is { } k ? await k.ArbeitstagAsync(ab, tage, ct) : Terminregel.MontagBisFreitag(ab, tage);
+
+    /// <summary>Verzug in Arbeitstagen je zugesagtem Tag; 0, wenn er noch nicht überschritten ist.</summary>
+    public async Task<IReadOnlyDictionary<DateOnly, int>> VerzugAsync(IEnumerable<DateOnly> termine, DateOnly heute, CancellationToken ct)
+    {
+        var vorbei = termine.Where(t => t < heute).Distinct().ToList();
+        return vorbei.Count == 0 ? new Dictionary<DateOnly, int>() : Kalender is { } k ? await k.ArbeitstageNachAsync(vorbei, heute, ct) : vorbei.ToDictionary(t => t, t => Terminregel.ArbeitstageMontagBisFreitag(t.AddDays(1), heute));
+    }
+
     /// <summary>Zugesagte, noch nicht erledigte Lieferungen je Kalenderwoche: ein Anhaltspunkt, keine Auslastung.</summary>
     public async Task<IReadOnlyList<Wochenlast>> LastAsync(DateOnly ab, int wochen, CancellationToken ct)
     {

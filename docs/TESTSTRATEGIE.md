@@ -771,6 +771,18 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Migration lässt bestätigte Aufträge und Belege unverändert | `AuftragAenderungDatenbankTests` „Migration_laesst…“ |
 | Klicks je Weg: andere Menge 1 Feld und 3 Klicks, früherer Termin 1 Feld und 4 + 1 Klicks, Storno 4 + 1 + 2, Teilmenge 2 Felder und 2 Klicks | `e2e/auftrag-aenderung.spec.ts`, `e2e/auftrag.spec.ts` |
 
+## Versandtermine, Kunde und Wiederholteil (Auftrag Paket 4)
+
+| Kriterium | Test |
+|---|---|
+| Handrechnung 11: 50 Stück offen, 690,00 €, 4 Arbeitstage, Termintreue 1 von 2; Handrechnung 12: 280 von 300 bei 10 % Unterlieferung erledigt | `RueckstandTests`, `AuftragTermineDatenbankTests` „Handrechnung_11…“ |
+| Zeitraum, Kunde, Suche, Reihenfolge; Wert nicht sortierbar; anderer Mandant sieht nichts | `AuftragTermineDatenbankTests` „Zeitraum_…“ |
+| Je Auftrag höchstens eine Terminaufgabe: Lieferung melden, dann Betreuer; droht nur mit Hindernis; weg nach Lieferung | `RueckstandTests`, `AuftragTermineDatenbankTests` „Ueberschrittener_…“, „Gefaehrdeter_…“ |
+| 100.000 offene Teillieferungen: wenige angefasste Zeilen je Abfrage, keine Sekunden | `AuftragTermineDatenbankTests` „Versandtermine_lesen…“ |
+| Wiederholteil: 75,56 statt 70,00 € (+7,9 %), neuer Index, anderer Werkstoff, Einmalkosten bleiben weg | `AuftragTermineDatenbankTests` „Wiederholteil_…“, `TerminePage.test.tsx` |
+| Arbeitsvorbereitung sieht nirgends einen Betrag | `AuftragTermineDatenbankTests`, `AuftragHostTests`, `e2e/auftrag-termine.spec.ts` |
+| Klicks: Wiederholteil 2, Lieferung aus VA06 2 | `e2e/auftrag-termine.spec.ts` |
+
 ## Funde der Testrunde (Welle 14)
 
 | Kriterium | Test |

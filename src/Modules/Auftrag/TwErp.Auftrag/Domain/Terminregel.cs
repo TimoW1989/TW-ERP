@@ -26,6 +26,17 @@ public static class Terminregel
         return ab;
     }
 
+    /// <summary>Arbeitstage von Montag bis Freitag, beide Tage eingeschlossen, wenn es keinen Betriebskalender gibt; 0, wenn bis vor von.</summary>
+    public static int ArbeitstageMontagBisFreitag(DateOnly von, DateOnly bis)
+    {
+        if (bis < von)
+        {
+            return 0;
+        }
+        var tage = bis.DayNumber - von.DayNumber + 1;
+        return tage / 7 * 5 + Enumerable.Range(0, tage % 7).Count(i => von.AddDays(i).DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday));
+    }
+
     /// <summary>Prüft eine Zusage der Arbeitsvorbereitung; null = zulässig.</summary>
     /// <param name="fruehester">null = lässt sich nicht rechnen (Lieferzeit oder Material fehlt).</param>
     public static string? Fehler(DateOnly termin, DateOnly heute, DateOnly? fruehester, bool arbeitstag, string? grund) =>
