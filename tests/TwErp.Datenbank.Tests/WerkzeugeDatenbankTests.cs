@@ -601,6 +601,28 @@ public sealed class WerkzeugeDatenbankTests(DatenbankFixture db) : IClassFixture
     }
 
     [DatenbankFact]
+    public async Task Zugleich_angelegt_gibt_es_dieselbe_Bestellnummer_nur_einmal()
+    {
+        using var c = Verwalter();
+        for (var runde = 0; runde < 5; runde++)
+        {
+            var x = "Gl" + Guid.NewGuid().ToString("N")[..8];
+            var antworten = await Task.WhenAll(Enumerable.Range(0, 6).Select(i => c.PostAsJsonAsync(U(K), Neu(i % 2 == 0 ? x : x.ToUpperInvariant()))));
+            Assert.Single(antworten, a => a.StatusCode == HttpStatusCode.Created);
+            foreach (var a in antworten.Where(a => a.StatusCode != HttpStatusCode.Created))
+            {
+                Assert.Contains("gibt es schon", Fehler(await Lies(a, HttpStatusCode.BadRequest), "bestellnummer"), StringComparison.Ordinal);
+            }
+        }
+        // Ein anderer Hersteller darf dieselbe Nummer haben, ohne Bestellnummer gilt nichts als doppelt.
+        var y = "Gl" + Guid.NewGuid().ToString("N")[..8];
+        await Komponente(c, aendern: e => e["bestellnummer"] = y);
+        await Komponente(c, aendern: e => (e["bestellnummer"], e["hersteller"]) = (y, "Anderer"));
+        await Komponente(c, aendern: e => e["bestellnummer"] = null);
+        await Komponente(c, aendern: e => e["bestellnummer"] = null);
+    }
+
+    [DatenbankFact]
     public async Task Bestellnummer_in_anderer_Schreibweise_ist_dieselbe()
     {
         using var c = Verwalter();
@@ -792,6 +814,12 @@ public sealed class WerkzeugeDatenbankTests(DatenbankFixture db) : IClassFixture
                 var aufwand = await Abfragemesser.MessenAsync(db, c, x => Get(x, pfad));
                 Assert.All(aufwand.Plaene.Where(x => !x.Sql.Contains("count(*)", StringComparison.OrdinalIgnoreCase)), x => Assert.True(x.Angefasst < 5_000, $"{pfad}: {x.Angefasst} Zeilen angefasst\n{x.Sql}\n{x.Plan}"));
             }
+            // Die Vorprüfung auf doppelte Bestellnummern läuft bei jedem Anlegen (hier abgelehnt, weil der Name fehlt).
+            var ohneNamen = Neu("MB4131");
+            ohneNamen["bezeichnung"] = "";
+            var doppelt = await Abfragemesser.MessenAsync(db, c, async x => (await x.PostAsJsonAsync(U(K), ohneNamen)).Dispose());
+            Assert.Contains(doppelt.Plaene, x => x.Sql.Contains("bestellkennung", StringComparison.Ordinal));
+            Assert.All(doppelt.Plaene.Where(x => x.Sql.Contains("bestellkennung", StringComparison.Ordinal)), x => Assert.True(x.Angefasst < 50, $"{x.Angefasst} Zeilen angefasst\n{x.Plan}"));
         }
         finally
         {

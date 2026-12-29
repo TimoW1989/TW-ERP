@@ -69,9 +69,17 @@ internal static class Einlesen
             dienst.MeldebestandMelden(k, 0);
             angelegt.Add(k.Nummer);
         }
-        if (await Antworten.SichernAsync(db, "Tabelle", ct) is { } problem)
+        try
         {
-            return problem;
+            if (await Antworten.SichernAsync(db, "Tabelle", ct) is { } problem)
+            {
+                return problem;
+            }
+        }
+        catch (DbUpdateException ex) when (KomponentenEndpunkte.Bestellnummerdoppelt(ex))
+        {
+            // Beim nächsten Mal steht die Zeile als „gibt es schon“ in der Vorschau.
+            return Antworten.Ungueltig("Tabelle", "text", "Jemand hat gerade ein Werkzeug aus dieser Tabelle angelegt. Es ist noch nichts übernommen, bitte noch einmal anlegen.");
         }
         await transaktion.CommitAsync(ct);
         return Results.Ok(new Einleseergebnis(angelegt, zeilen.Count(z => z.Anzeige.Vorhanden is not null) + neu.Count - angelegt.Count, fehlerhaft));

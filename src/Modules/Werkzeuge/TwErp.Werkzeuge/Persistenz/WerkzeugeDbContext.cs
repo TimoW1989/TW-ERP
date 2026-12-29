@@ -86,6 +86,9 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
         return zeilen;
     }
 
+    /// <summary>Eindeutig je Mandant: Hersteller und Bestellnummer.</summary>
+    internal const string Bestellindex = "ix_komponente_bestellkennung";
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<KomponenteEintrag>(k =>
@@ -95,7 +98,8 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
             k.Property(x => x.Id).ValueGeneratedNever();
             k.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
             k.HasIndex(x => new { x.MandantNummer, x.Klasse }).HasDatabaseName("ix_komponente_klasse");
-            k.HasIndex(x => new { x.MandantNummer, x.Bestellnummer }).HasFilter("bestellnummer IS NOT NULL").HasDatabaseName("ix_komponente_bestellnummer");
+            // Dasselbe Teil gibt es einmal, auch wenn zwei es zugleich anlegen.
+            k.HasIndex(x => new { x.MandantNummer, x.Bestellkennung }).IsUnique().HasFilter("bestellkennung IS NOT NULL").HasDatabaseName(Bestellindex);
             // Bestellvorschläge: nur was einen Meldebestand hat.
             k.HasIndex(x => x.MandantNummer).HasFilter("NOT gesperrt AND meldebestand IS NOT NULL AND bestand_neu + bestellt <= meldebestand").HasDatabaseName("ix_komponente_melden");
             k.HasIndex(x => new { x.MandantNummer, x.Partner }).HasFilter("partner IS NOT NULL").HasDatabaseName("ix_komponente_partner");
@@ -115,6 +119,7 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
             k.Property(x => x.ErstelltVon).HasMaxLength(Werkzeugregeln.BezeichnungMaxLaenge).IsRequired();
             k.Property(x => x.BestelltVon).HasMaxLength(Werkzeugregeln.BezeichnungMaxLaenge);
             k.Property(x => x.Version).IsConcurrencyToken();
+            k.Property(x => x.Bestellkennung).HasComputedColumnSql("lower(bestellnummer || E'\\n' || coalesce(hersteller, ''))", stored: true);
             k.HatSuchspalte(x => x.Suche, "nummer", "bezeichnung", "hersteller", "bestellnummer", "schneidstoff", "kurztext");
             k.HatSuchspalte(x => x.SucheEinkauf, "nummer", "bezeichnung", "hersteller", "bestellnummer", "schneidstoff", "lieferant", "kurztext");
             k.HasMany(x => x.Merkmale).WithOne().HasForeignKey(m => m.KomponenteId).OnDelete(DeleteBehavior.Cascade);

@@ -1012,6 +1012,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Doppelt gesendet bucht einmal, gleichzeitig geht nichts verloren, nie unter null | `WerkzeugeDatenbankTests` „Doppelt_gesendet…“, `WerkzeugPages.test.tsx` |
 | Zurücknehmen einmal und nur die eigene von heute | `WerkzeugeDatenbankTests` „Zuruecknehmen_einmal…“, `e2e/werkzeuge.spec.ts` |
 | Schon Bestelltes wird nicht noch einmal vorgeschlagen; zweiter Besteller bekommt 409 und behält seine Mengen | `WerkzeugeDatenbankTests`, `WerkzeugPages.test.tsx` |
+| Dieselbe Bestellnummer eines Herstellers gibt es einmal, auch zugleich angelegt; die Prüfung nutzt den Index | `WerkzeugeDatenbankTests` „Zugleich_angelegt…“, „Zwanzigtausend_Komponenten…“ |
 | Rücknahme nach einer Zählung, auf einen gesperrten Platz und lange nach der Buchung; Sperre am Schrank gilt für die Fächer | `WerkzeugeDatenbankTests` „Nach_dem_Zaehlen…“, „Zuruecknehmen_legt…“, „Eine_spaete_Ruecknahme…“, „Sperre_am_Schrank…“ |
 | Freigegebene Werkzeugliste bleibt; im laufenden Auftrag lässt sie sich nicht sperren | `WerkzeugeDatenbankTests` „Werkzeugliste_…“ |
 | Tabelle zweimal eingefügt legt nichts doppelt an | `WerkzeugeDatenbankTests` „Tabelle_einlesen…“, `e2e/werkzeuge.spec.ts` |

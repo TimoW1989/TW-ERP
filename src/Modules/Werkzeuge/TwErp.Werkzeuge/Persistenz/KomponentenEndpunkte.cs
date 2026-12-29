@@ -83,7 +83,14 @@ internal static class KomponentenEndpunkte
             dienst.Anfangsbestand(k, lagerort, menge);
         }
         dienst.MeldebestandMelden(k, 0);
-        return await Antworten.SichernAsync(db, Was, ct) ?? Results.Created($"/api/werkzeuge/komponenten/{k.Nummer}", await dienst.AusgabeAsync(k, ct));
+        try
+        {
+            return await Antworten.SichernAsync(db, Was, ct) ?? Results.Created($"/api/werkzeuge/komponenten/{k.Nummer}", await dienst.AusgabeAsync(k, ct));
+        }
+        catch (DbUpdateException ex) when (Bestellnummerdoppelt(ex))
+        {
+            return await DoppeltAntwortAsync(db, e, null, ct);
+        }
     }
 
     private static async Task<IResult> Aendern(string nummer, Komponenteneingabe e, WerkzeugeDbContext db, Werkzeugdienst dienst, IBerechtigungen rechte, CancellationToken ct)
@@ -113,16 +120,23 @@ internal static class KomponentenEndpunkte
             return Antworten.Ungueltig(Was, fehler);
         }
         var preis = await rechte.HatAsync(WerkzeugeFeldrechte.PreisSehen, ct);
-        var (problem, k) = await dienst.SchreibenAsync(nummer, e.Version, k =>
+        try
         {
-            Uebernehmen(k, e, lieferant, preis, klassen);
-            foreach (var m in k.Merkmale.Where(m => db.Entry(m).State == EntityState.Detached))
+            var (problem, k) = await dienst.SchreibenAsync(nummer, e.Version, k =>
             {
-                db.Add(m);
-            }
-            return null;
-        }, ct);
-        return problem ?? Results.Ok(await dienst.AusgabeAsync(k!, ct));
+                Uebernehmen(k, e, lieferant, preis, klassen);
+                foreach (var m in k.Merkmale.Where(m => db.Entry(m).State == EntityState.Detached))
+                {
+                    db.Add(m);
+                }
+                return null;
+            }, ct);
+            return problem ?? Results.Ok(await dienst.AusgabeAsync(k!, ct));
+        }
+        catch (DbUpdateException ex) when (Bestellnummerdoppelt(ex))
+        {
+            return await DoppeltAntwortAsync(db, e, nummer, ct);
+        }
     }
 
     /// <summary>Nur was nie gebucht und nirgends verbaut ist; alles andere lässt sich sperren.</summary>
@@ -173,13 +187,15 @@ internal static class KomponentenEndpunkte
         {
             return null;
         }
-        var hersteller = Werkzeugregeln.Leer(e.Hersteller);
-        var klein = nummer.ToLowerInvariant();
-#pragma warning disable CA1304, CA1311, CA1862 // Übersetzt sich in lower() der Datenbank.
-        return (await db.Komponenten.AsNoTracking().Where(k => k.Bestellnummer != null && k.Bestellnummer.ToLower() == klein && k.Nummer != eigene).Select(k => new { k.Nummer, k.Hersteller }).ToListAsync(ct))
-#pragma warning restore CA1304, CA1311, CA1862
-            .Find(k => string.Equals(k.Hersteller, hersteller, StringComparison.OrdinalIgnoreCase))?.Nummer;
+        var kennung = $"{nummer}\n{Werkzeugregeln.Leer(e.Hersteller)}".ToLowerInvariant();
+        return await db.Komponenten.AsNoTracking().Where(k => k.Bestellkennung == kennung && k.Nummer != eigene).Select(k => k.Nummer).FirstOrDefaultAsync(ct);
     }
+
+    /// <summary>Hat jemand dasselbe Teil im selben Augenblick angelegt? Dann die Meldung der Vorprüfung statt eines Fehlers.</summary>
+    internal static bool Bestellnummerdoppelt(DbUpdateException ex) => Antworten.DoppelterSchluessel(ex) == WerkzeugeDbContext.Bestellindex;
+
+    private static async Task<IResult> DoppeltAntwortAsync(WerkzeugeDbContext db, Komponenteneingabe e, string? eigene, CancellationToken ct) =>
+        Antworten.Ungueltig(Was, "bestellnummer", $"Diese Bestellnummer gibt es schon{(await DoppeltAsync(db, e, eigene, ct) is { } nummer ? $" als {nummer}" : "")}.");
 
     internal static void Uebernehmen(KomponenteEintrag k, Komponenteneingabe e, Partnerangabe lieferant, bool einkauf, IReadOnlyList<Werkzeugklasse> klassen)
     {

@@ -158,6 +158,7 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
                     geaendert_am = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     version = table.Column<int>(type: "integer", nullable: false),
                     suche = table.Column<string>(type: "text", nullable: false, computedColumnSql: "lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(hersteller, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(schneidstoff, '') || E'\\n' || coalesce(kurztext, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", stored: true),
+                    bestellkennung = table.Column<string>(type: "text", nullable: true, computedColumnSql: "lower(bestellnummer || E'\\n' || coalesce(hersteller, ''))", stored: true),
                     suche_einkauf = table.Column<string>(type: "text", nullable: false, computedColumnSql: "lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(hersteller, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(schneidstoff, '') || E'\\n' || coalesce(lieferant, '') || E'\\n' || coalesce(kurztext, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", stored: true)
                 },
                 constraints: table =>
@@ -617,11 +618,12 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
                 .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
 
             migrationBuilder.CreateIndex(
-                name: "ix_komponente_bestellnummer",
+                name: "ix_komponente_bestellkennung",
                 schema: "werkzeuge",
                 table: "komponente",
-                columns: new[] { "mandant_nummer", "bestellnummer" },
-                filter: "bestellnummer IS NOT NULL");
+                columns: new[] { "mandant_nummer", "bestellkennung" },
+                unique: true,
+                filter: "bestellkennung IS NOT NULL");
 
             migrationBuilder.CreateIndex(
                 name: "ix_komponente_klasse",

@@ -612,6 +612,12 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("bestellmenge");
 
+                    b.Property<string>("Bestellkennung")
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("bestellkennung")
+                        .HasComputedColumnSql("lower(bestellnummer || E'\\n' || coalesce(hersteller, ''))", true);
+
                     b.Property<string>("Bestellnummer")
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
@@ -774,9 +780,10 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SucheEinkauf"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("SucheEinkauf"), new[] { "gin_trgm_ops" });
 
-                    b.HasIndex("MandantNummer", "Bestellnummer")
-                        .HasDatabaseName("ix_komponente_bestellnummer")
-                        .HasFilter("bestellnummer IS NOT NULL");
+                    b.HasIndex("MandantNummer", "Bestellkennung")
+                        .IsUnique()
+                        .HasDatabaseName("ix_komponente_bestellkennung")
+                        .HasFilter("bestellkennung IS NOT NULL");
 
                     b.HasIndex("MandantNummer", "Klasse")
                         .HasDatabaseName("ix_komponente_klasse");
