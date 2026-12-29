@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
-import { ABBILD, gegenueber, umgestellt, unterschied } from './bilder.mjs'
+import { ABBILD, gegenueber, kurzfassung, umgestellt, umstellen, unterschied } from './bilder.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const { PNG } = createRequire(import.meta.url)('playwright-core/lib/utilsBundle')
@@ -55,6 +55,29 @@ describe('Bilder', () => {
     schreibe('beide/x-win32.png', [[1, 0]])
     schreibe('eins/x-container.png')
     expect(gegenueber(path.join(ordner, 'beide'), path.join(ordner, 'eins'), path.join(ordner, 'aus2'))).toMatchObject([{ punkte: 0 }])
+  })
+
+  it('Umstellen: ganzer Satz oder gar nichts', () => {
+    const ziel = path.join(ordner, 'ziel')
+    schreibe('ziel/x-win32.png')
+    schreibe('ziel/y-win32.png')
+    expect(() => umstellen(path.join(ordner, 'eins'), ziel)).toThrow('fehlen: y')
+    expect(() => umstellen(path.join(ordner, 'alt'), ziel)).toThrow('nur Bilder aus dem Container')
+    expect(fs.readdirSync(ziel)).toEqual(['x-win32.png', 'y-win32.png'])
+    schreibe('satz/x-container.png')
+    schreibe('satz/y-container.png')
+    schreibe('satz/z-container.png')
+    expect(umstellen(path.join(ordner, 'satz'), ziel)).toBe(3)
+    expect(fs.readdirSync(ziel)).toEqual(['x-container.png', 'y-container.png', 'z-container.png'])
+  })
+
+  it('Kurzfassung: Zahlen und die zehn größten', () => {
+    const z = [{ name: 'fehlt', alt: 'a', fehlt: true }, { name: 'gleich', punkte: 0, gezaehlt: 0 }, ...Array.from({ length: 12 }, (_, i) => ({ name: `b${i}`, punkte: i + 1, gezaehlt: i > 9 ? i : 0 }))]
+    const text = kurzfassung(z)
+    expect(text[0]).toBe('14 Bilder: 1 Bildpunkt für Bildpunkt gleich, 10 nur unter der Farbschwelle anders, 2 sichtbar anders, 1 nur auf einer Seite.')
+    expect(text.slice(1, 5).map((t) => t.split(':')[0])).toEqual(['fehlt', 'b11', 'b10', 'b9'])
+    expect(text).toHaveLength(12)
+    expect(text.at(-1)).toBe('… und 3 weitere, siehe uebersicht.html')
   })
 
   it('Abbild und Playwright haben dieselbe Fassung', () => {

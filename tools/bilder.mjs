@@ -2,7 +2,8 @@
 // Arbeitsplatz. Im Container läuft nur der Browser; Host, Datenbank und Tests laufen wie sonst auch. Gebraucht wird ein laufendes Docker.
 //   node tools/bilder.mjs vergleichen [Angaben für Playwright]   gegen die Vorlagen *-container.png
 //   node tools/bilder.mjs erneuern [Angaben für Playwright]      Vorlagen neu schreiben
-//   node tools/bilder.mjs gegenueber <alt> <neu> <ausgabe>       zwei Ordner mit Bildern vergleichen, mit Übersicht zum Ansehen; Endwert 1 bei Unterschieden
+//   node tools/bilder.mjs gegenueber <alt> <neu> <ausgabe>       zwei Ordner mit Bildern vergleichen, mit Übersicht zum Ansehen; Endwert 1 bei sichtbaren Unterschieden
+//   node tools/bilder.mjs umstellen <Ordner>                     Vorlagen von GitHub nach e2e/visual/__screenshots__ übernehmen; alte Fassungen desselben Bilds gehen weg
 //   node tools/bilder.mjs umgestellt                             Zeile „ja=true“, sobald es Vorlagen aus dem Container gibt (für den Workflow „Prüfung“)
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -64,6 +65,17 @@ export function unterschied(alt, neu) {
 const ohneHerkunft = (d) => d.replace(/-(win32|linux|darwin|container)\.png$/, '')
 /** Name ohne Herkunft und Datei; gibt es ein Bild in beiden Fassungen, zählt die aus dem Container. */
 const bilder = (ordner) => new Map(fs.readdirSync(ordner).filter((d) => d.endsWith('.png')).sort().reverse().map((d) => [ohneHerkunft(d), path.join(ordner, d)]))
+/** Übernimmt einen ganzen Satz aus dem Container. Fehlt darin ein Bild, das es schon gibt, geschieht nichts: Der Vergleich dazu fiele sonst still weg. */
+export function umstellen(quelle, ziel = VORLAGEN) {
+  const [neu, alt] = [bilder(quelle), bilder(ziel)]
+  const fremd = [...neu.values()].filter((d) => !d.endsWith('-container.png'))
+  if (!neu.size || fremd.length) throw new Error(`${quelle}: erwartet werden nur Bilder aus dem Container (*-container.png).`)
+  const fehlt = [...alt.keys()].filter((n) => !neu.has(n))
+  if (fehlt.length) throw new Error(`Nichts geändert, im neuen Satz fehlen: ${fehlt.join(', ')}. Entweder passt der Stand nicht zum Lauf, oder das Bild gibt es nicht mehr; dann zuerst löschen.`)
+  for (const d of fs.readdirSync(ziel)) if (d.endsWith('.png')) fs.rmSync(path.join(ziel, d))
+  for (const d of neu.values()) fs.copyFileSync(d, path.join(ziel, path.basename(d)))
+  return neu.size
+}
 const html = (s) => s.replace(/[&<>"]/g, (z) => `&#${z.charCodeAt(0)};`)
 
 /** Vergleicht alle Bilder zweier Ordner und legt in `ausgabe` eine Seite ab, die sich ohne Server öffnen lässt. */
@@ -86,6 +98,18 @@ export function gegenueber(alt, neu, ausgabe) {
 }
 const befund = (z) => (z.fehlt ? (z.alt ? 'fehlt neu' : 'neu hinzugekommen') : z.punkte === Infinity ? 'andere Größe' : z.punkte ? `${z.punkte} Bildpunkte anders, davon zählen ${z.gezaehlt}` : 'gleich')
 
+const ZEILEN = 10
+/** Zahlen und die größten Abweichungen; alle stehen in der Übersicht. */
+export function kurzfassung(zeilen) {
+  const zahl = (f) => zeilen.filter(f).length
+  const anders = zeilen.filter((z) => z.fehlt || z.punkte).sort((a, b) => Number(b.fehlt ?? 0) - Number(a.fehlt ?? 0) || (b.gezaehlt ?? 0) - (a.gezaehlt ?? 0) || (b.punkte ?? 0) - (a.punkte ?? 0))
+  return [
+    `${zeilen.length} Bilder: ${zeilen.length - anders.length} Bildpunkt für Bildpunkt gleich, ${zahl((z) => !z.fehlt && z.punkte && !z.gezaehlt)} nur unter der Farbschwelle anders, ${zahl((z) => z.gezaehlt)} sichtbar anders, ${zahl((z) => z.fehlt)} nur auf einer Seite.`,
+    ...anders.slice(0, ZEILEN).map((z) => `${z.name}: ${befund(z)}`),
+    ...(anders.length > ZEILEN ? [`… und ${anders.length - ZEILEN} weitere, siehe uebersicht.html`] : []),
+  ]
+}
+
 const playwright = (args, env) => spawnSync(process.execPath, ['node_modules/@playwright/test/cli.js', 'test', '-c', KONFIGURATION, ...args], { cwd: wurzel, stdio: 'inherit', env: { ...process.env, ...env } }).status ?? 1
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -94,13 +118,15 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (art === 'umgestellt') console.log(`ja=${umgestellt()}`)
     else if (art === 'gegenueber' && rest.length === 3) {
       const zeilen = gegenueber(...rest.map((o) => path.resolve(o)))
-      const anders = zeilen.filter((z) => z.fehlt || z.punkte)
-      const text = [`${zeilen.length} Bilder, ${zeilen.length - anders.length} Bildpunkt für Bildpunkt gleich.`, ...anders.map((z) => `${z.name}: ${befund(z)}`)]
+      const text = kurzfassung(zeilen)
       console.log(text.join('\n'))
       if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text.map((z) => `- ${z}`).join('\n')}\n`)
-      process.exitCode = anders.length ? 1 : 0
+      // Kein einziger zählender Bildpunkt; die Toleranz des Vergleichs (200) gilt hier nicht. Kantenglättung schwankt darunter um einzelne Bildpunkte.
+      process.exitCode = zeilen.some((z) => z.fehlt || z.gezaehlt) ? 1 : 0
+    } else if (art === 'umstellen' && rest.length === 1) {
+      console.log(`${umstellen(path.resolve(rest[0]))} Vorlagen übernommen.`)
     } else if (art === 'vergleichen' || art === 'erneuern') process.exitCode = mitBrowser((env) => playwright([...(art === 'erneuern' ? ['--update-snapshots=all'] : []), ...rest], env))
-    else throw new Error('Aufruf: node tools/bilder.mjs vergleichen|erneuern|gegenueber <alt> <neu> <ausgabe>|umgestellt')
+    else throw new Error('Aufruf: node tools/bilder.mjs vergleichen|erneuern|gegenueber <alt> <neu> <ausgabe>|umstellen <Ordner>|umgestellt')
   } catch (e) {
     console.error(e.message)
     process.exitCode = 2

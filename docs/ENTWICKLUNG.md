@@ -1268,9 +1268,10 @@ Der Bildvergleich benutzt auf GitHub einen Browser aus einem festen Container (`
 
 Vorlagen erneuern, ohne dass ein Workflow schreiben darf:
 
-1. Workflow „Bildvorlagen“ von Hand starten oder den Stand nach `pruefung/bilder-<name>` pushen. Er erzeugt alle Bilder zweimal und ist nur grün, wenn beide Male dieselben herauskommen.
+1. Workflow „Bildvorlagen“ von Hand starten oder den Stand nach `pruefung/bilder-<name>` pushen. Er erzeugt alle Bilder zweimal und ist nur grün, wenn sich die beiden Sätze in keinem Bildpunkt sichtbar unterscheiden (Farbschwelle des Vergleichs, ohne die 200 erlaubten Bildpunkte).
 2. Artefakt `bildvorlagen` herunterladen (`gh run download <Lauf> -n bildvorlagen -D <Ordner>`) und `uebersicht/uebersicht.html` ansehen: vorher, neu, Unterschied.
-3. `vorlagen/*.png` nach `e2e/visual/__screenshots__` kopieren und einchecken. Beim ersten Mal zugleich `git rm "e2e/visual/__screenshots__/*-win32.png"`; ab da vergleicht der Workflow „Prüfung“.
+3. `node tools/bilder.mjs umstellen <Ordner>/vorlagen`, `git add -A e2e/visual/__screenshots__`, einchecken. Der Befehl ersetzt den ganzen Satz oder gar nichts. Mit den ersten Vorlagen aus dem Container gehen die von Windows weg; ab da vergleicht der Workflow „Prüfung“.
+4. Der Lauf muss zu genau dem Stand gehören, in den die Bilder eingecheckt werden: erst alle Zweige zusammenführen, dann erzeugen.
 
 Neue Fassung von Playwright: Name und Prüfsumme des Abbilds in `tools/bilder.mjs` mit ändern, danach die Vorlagen erneuern.
 

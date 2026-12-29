@@ -166,7 +166,7 @@ jobs:
           path: ergebnis/
           retention-days: 7
 
-      - name: Zweiter Lauf Bildpunkt für Bildpunkt gleich
+      - name: Zweiter Lauf ohne sichtbaren Unterschied
         run: node tools/bilder.mjs gegenueber ergebnis/vorlagen lauf-b wiederholung
 
       - name: Unterschiede der beiden Läufe ablegen

@@ -37,7 +37,12 @@ läuft überall, wo es Docker gibt. Dass der Browser über eine Verbindung bedie
 Gemessen auf dem Windows-Läufer: Zwei Läufe hintereinander ergaben 385 von 400 Bildern gleich, die übrigen 15 wichen um 1 bis 20 Bildpunkte ab, alle unter der Farbschwelle.
 Gegen die eingecheckten Vorlagen waren 371 gleich, höchstens 199 zählende Bildpunkte anders (erlaubt sind 200). Ein Lauf mit allen Bildern dauerte dort rund 13 Minuten.
 
-Die Vorlagen in `e2e/visual/__screenshots__` sind noch die von Windows; umgestellt wird, wie in [Entwicklung](ENTWICKLUNG.md) „Bildvorlagen von GitHub“ beschrieben.
+Im Container gemessen (Lauf 52473694852, verschieden aufgeteilt): Alle Bilder entstanden in 5 bis 6 Minuten je Teil. Zwischen den beiden Läufen unterschieden sich rund 28 von 382 Bildern um einzelne Bildpunkte
+unter der Farbschwelle und zwei sichtbar. Diese zwei waren kein Fehler des Containers: Kamen die Artikelvorlagen nach dem Artikel an, verlor die Artikelseite ihren Startfokus. Das ist
+auf der Seite behoben, mit Test (`rahmen.spec.ts`, „Startfokus bleibt …“). Verlangt wird vom zweiten Lauf, dass kein Bildpunkt sichtbar anders ist; die 200 erlaubten Bildpunkte des Vergleichs gelten dafür nicht.
+
+Die Vorlagen in `e2e/visual/__screenshots__` sind noch die von Windows; umgestellt wird, wie in [Entwicklung](ENTWICKLUNG.md) „Bildvorlagen von GitHub“ beschrieben:
+erst alle Zweige zusammenführen, dann auf genau diesem Stand erzeugen und mit `node tools/bilder.mjs umstellen` in einem Zug übernehmen.
 
 ## Uhr
 
