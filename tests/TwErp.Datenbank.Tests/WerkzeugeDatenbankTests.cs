@@ -623,6 +623,93 @@ public sealed class WerkzeugeDatenbankTests(DatenbankFixture db) : IClassFixture
     }
 
     [DatenbankFact]
+    public async Task Zugleich_geaendert_oder_eingelesen_gibt_es_dieselbe_Bestellnummer_nur_einmal()
+    {
+        using var c = Verwalter();
+        async Task<int> Anzahl(string nummer) => Liste(await Get(c, $"{K}?gesperrte=true&suche={nummer}"), "zeilen").Count(z => string.Equals(S(z, "bestellnummer"), nummer, StringComparison.OrdinalIgnoreCase));
+        for (var runde = 0; runde < 5; runde++)
+        {
+            // Vier verschiedene Werkzeuge bekommen zugleich dieselbe Bestellnummer.
+            var x = "Ga" + Guid.NewGuid().ToString("N")[..8];
+            var vier = new List<JsonNode>();
+            for (var i = 0; i < 4; i++)
+            {
+                vier.Add(await Komponente(c));
+            }
+            var geaendert = await Task.WhenAll(vier.Select((k, i) =>
+            {
+                var e = Neu(i % 2 == 0 ? x : x.ToUpperInvariant());
+                e["version"] = V(k);
+                return c.PutAsJsonAsync(U($"{K}/{S(k, "nummer")}"), e);
+            }));
+            Assert.Single(geaendert, a => a.StatusCode == HttpStatusCode.OK);
+            foreach (var a in geaendert.Where(a => a.StatusCode != HttpStatusCode.OK))
+            {
+                Assert.Contains("gibt es schon", Fehler(await Lies(a, HttpStatusCode.BadRequest), "bestellnummer"), StringComparison.Ordinal);
+            }
+            Assert.Equal(1, await Anzahl(x));
+
+            // Einlesen, Anlegen und Ändern zugleich: Es bleibt bei einem, und nichts ist halb übernommen.
+            var y = "Ge" + Guid.NewGuid().ToString("N")[..8];
+            var text = $"Klasse;Bezeichnung;Hersteller;Bestellnummer\nBohrer;Erste Zeile;Testhersteller;{y}-1\nBohrer;Zweite Zeile;Testhersteller;{y}";
+            var aendern = Neu(y);
+            var anderes = await Komponente(c);
+            aendern["version"] = V(anderes);
+            var alle = await Task.WhenAll(c.PostAsJsonAsync(U($"{K}/uebernehmen"), new { text }), c.PostAsJsonAsync(U(K), Neu(y)), c.PutAsJsonAsync(U($"{K}/{S(anderes, "nummer")}"), aendern));
+            Assert.All(alle, a => Assert.True(a.StatusCode is HttpStatusCode.OK or HttpStatusCode.Created or HttpStatusCode.BadRequest, a.StatusCode.ToString()));
+            Assert.Equal(1, await Anzahl(y));
+            Assert.Equal(alle[0].StatusCode == HttpStatusCode.OK ? 1 : 0, await Anzahl(y + "-1"));
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Bestellnummer_bei_Leeren_Sperren_Loeschen_und_nach_dem_Zuruecksetzen()
+    {
+        using var c = Verwalter();
+        var x = "Le" + Guid.NewGuid().ToString("N")[..8];
+        var k = await Komponente(c, aendern: e => e["bestellnummer"] = x);
+        var url = $"{K}/{S(k, "nummer")}";
+        // Gesperrt gibt es das Teil weiterhin: entsperren statt noch einmal anlegen.
+        var gesperrt = Neu(x);
+        (gesperrt["version"], gesperrt["gesperrt"]) = (V(k), true);
+        k = await Put(c, url, gesperrt);
+        Assert.Contains(S(k, "nummer")!, Fehler(await Post(c, K, Neu(x), HttpStatusCode.BadRequest), "bestellnummer"), StringComparison.Ordinal);
+        // Leerzeichen sind keine Bestellnummer: Danach ist die alte frei.
+        var leer = Neu("   ");
+        leer["version"] = V(k);
+        k = await Put(c, url, leer);
+        Assert.Null(S(k, "bestellnummer"));
+        var zweite = await Komponente(c, aendern: e => e["bestellnummer"] = $" {x} ");
+        Assert.Equal(x, S(zweite, "bestellnummer"));
+        // Gelöscht gibt sie ebenfalls frei; ohne Hersteller ist sie eine andere als mit.
+        await Delete(c, $"{K}/{S(zweite, "nummer")}?version={V(zweite)}");
+        await Komponente(c, aendern: e => e["bestellnummer"] = x);
+        await Komponente(c, aendern: e => (e["bestellnummer"], e["hersteller"]) = (x, null));
+        Assert.Contains("gibt es schon", Fehler(await Lies(await c.PostAsJsonAsync(U(K), Ohne(x)), HttpStatusCode.BadRequest), "bestellnummer"), StringComparison.Ordinal);
+
+        // Zweimal zurücksetzen, auch wenn ein eigenes Teil inzwischen die Bestellnummer aus den Demodaten trägt.
+        var demo = await Get(c, $"{K}/WK-000010");
+        var frei = JsonNode.Parse(demo.ToJsonString())!.AsObject();
+        (frei["bestellnummer"], frei["bestand"]) = ("Eigene-1", null);
+        await Put(c, $"{K}/WK-000010", frei);
+        await Komponente(c, aendern: e => (e["bestellnummer"], e["hersteller"]) = ("ML-D15", "Muster Lasertechnik"));
+        using var admin = db.Client();
+        for (var i = 0; i < 2; i++)
+        {
+            using var antwort = await admin.PostAsync(U("/api/system/demo/zuruecksetzen"), null);
+            Assert.True(antwort.IsSuccessStatusCode, await antwort.Content.ReadAsStringAsync());
+        }
+        Assert.Equal("ML-D15", S(await Get(c, $"{K}/WK-000010"), "bestellnummer"));
+
+        static JsonObject Ohne(string nummer)
+        {
+            var e = Neu(nummer.ToUpperInvariant());
+            e["hersteller"] = " ";
+            return e;
+        }
+    }
+
+    [DatenbankFact]
     public async Task Bestellnummer_in_anderer_Schreibweise_ist_dieselbe()
     {
         using var c = Verwalter();

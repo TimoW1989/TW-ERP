@@ -222,7 +222,7 @@ public sealed class SucheDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
             Assert.Equal(["UML-00009", "UML-00007"], await Reihe("fraesdorn"));
             Assert.Equal(["UML-00007", "UML-00009"], await Reihe("fräsdorn"));
             Assert.Equal(["UML-00009", "UML-00007"], await Reihe("fraesdorn strasse"));
-            Assert.Equal(["UML-00007", "UML-00009"], await Reihe("FRÄSDORN STRAßE"));
+            Assert.Equal(["UML-00007", "UML-00009"], await Reihe("FRÄSDORN STRAẞE"));
             await using var scope = db.Factory.Services.CreateAsyncScope();
             scope.ServiceProvider.GetRequiredService<MandantKontext>().Setze("900");
             Assert.Equal(["UML-00009", "UML-00007"], (await scope.ServiceProvider.GetRequiredService<IArtikelAuskunft>().SucheAsync("fraesdorn", 50)).Select(a => a.Nummer));

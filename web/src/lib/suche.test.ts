@@ -13,7 +13,7 @@ describe('Suche', () => {
   it('zerlegt in Wörter, Maße bleiben zusammen', () => {
     expect(suchwoerter('Rund  Ø 40 x 60,3; C45, rund')).toEqual(['rund', '40x60.3', 'c45'])
   })
-  it.each([['fraeser', 2], ['muellerstrasse', 4], ['stahl', 1], ['oelfuellstueck', 8], ['schluesselfuehrungsgehaeuse', 4]])('Schreibweisen von %s: %i, wie getippt zuerst', (wort, anzahl) => {
+  it.each([['fraeser', 2], ['muellerstrasse', 4], ['stahl', 1], ['oelfuellstueck', 8], ['schluesselfuehrungsgehaeuse', 4], ['schluesselgroesse', 8], ['schlüsselgroesse', 8], ['ssaesseuesseoessaess', 8]])('Schreibweisen von %s: %i, wie getippt zuerst', (wort, anzahl) => {
     const formen = schreibweisen(wort)
     expect([formen[0], formen.length]).toEqual([wort, anzahl])
   })

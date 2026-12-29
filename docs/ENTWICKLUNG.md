@@ -272,7 +272,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Suche in Listen:** überall dieselben Regeln, neue Fälle in `tests/suchfaelle.json` prüfen alle Umsetzungen. Kleiner Stamm im Browser:
   `sucher(eingabe)(feld1, feld2, …)` aus `web/src/lib/suche.ts`. Server: `Suchtext` (Kern), kleine Tabellen `abfrage.Suche(eingabe, x => x.Feld, …)`
   (`TwErp.Kernel.Data/Suche/Suchfilter.cs`), große Tabellen eine Suchspalte mit Trigramm-Index ([So baut man eine Liste](#so-baut-man-eine-liste)).
-  Umlaut und Umschrift sind dasselbe („fraeser“ = „Fräser“, „strasse“ = „Straße“): `Umlaute.Schreibweisen` fächert das Suchwort auf (höchstens acht Formen), gespeicherte
+  Umlaut und Umschrift sind dasselbe („fraeser“ = „Fräser“, „strasse“ = „Straße“): `Umlaute.Schreibweisen` fächert das Suchwort auf (höchstens acht Formen; ab vier Fundstellen steht das ß überall, nirgends, nur zuerst oder nur zuletzt), gespeicherte
   Texte und Suchspalten bleiben unverändert. Wie getippt steht zuerst, wo die Liste selbst ordnet (`Suchfilter.WieGetippt`, Auswahllisten); eine Sortierung nach Spalte gilt unverändert.
 - **Feldwert zuerst lesen:** `onChange={(e) => { const wert = e.target.value; setForm((x) => ({ ...x, name: wert })) }}`, nie `e.target.value` in der inneren Funktion. React rechnet sie
   manchmal erst später aus; setzt die Seite dazwischen den Fokus, steht im Feld wieder der alte Wert und das Getippte ist weg. Prüft ESLint (`twerp/ereigniswert`, `tools/eslint-ereignis.mjs`).

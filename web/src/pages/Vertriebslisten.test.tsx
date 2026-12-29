@@ -187,10 +187,17 @@ describe('Preispflege', () => {
   })
   it('VK15 zeigt in der Vorschau gleich alte und neue Preise, auch bei mehreren Listen', async () => {
     const liste = (nummer: string) => ({ nummer, version: 1, bezeichnung: `Liste ${nummer}`, kunde: null, kundenname: null, waehrung: 'EUR', gueltigAb: '2027-01-01', gueltigBis: null, gueltigBisNeu: null, zeilen: 1, betroffen: 1, gleich: 0, hindernis: null })
-    server((url) => url.endsWith('/auswahl') ? ['500000', '500001'].map((n) => ({ ...liste(n), seit: '2027-01-01', entwurf: null }))
+    server((url) => url.endsWith('/auswahl') ? ['500000', '500001'].map((n) => ({ ...liste(n), bezeichnung: n === '500000' ? 'Frästeile' : 'Drehkörper', seit: '2027-01-01', entwurf: null }))
       : url.endsWith('/laeufe') ? [] : url.endsWith('/vorschau') ? [liste('500000'), liste('500001')]
       : [{ nr: 1, text: 'PE1000', basis: 'KG', preismenge: 1, alt: [{ abMenge: 0, preis: 6.8 }], neu: [{ abMenge: 0, preis: 7.07 }], betroffen: true, fehler: null }])
     zeige(<PreiseAendernPage />)
+    // Gesucht wird wie in jeder Liste: Umschrift und Wörter in beliebiger Reihenfolge.
+    const suche = await screen.findByLabelText('Suchen')
+    for (const [getippt, da] of [['fraesteile 500000', true], ['FRÄSTEILE', true], ['kunden alle', true], ['drehteile', false]] as const) {
+      fireEvent.change(suche, { target: { value: getippt } })
+      expect(screen.queryByText('Frästeile') !== null, getippt).toBe(da)
+    }
+    fireEvent.change(suche, { target: { value: '' } })
     fireEvent.click(await screen.findByLabelText('Alle angezeigten wählen'))
     fireEvent.change(screen.getByLabelText(/^Wert/), { target: { value: '4' } })
     fireEvent.change(screen.getByLabelText(/^Gültig ab/), { target: { value: '2099-01-01' } })
