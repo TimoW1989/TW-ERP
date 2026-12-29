@@ -65,7 +65,7 @@ public sealed class ReststueckeTests
     [Fact]
     public void Jede_Halbzeugform_hat_ihre_Restmasse()
     {
-        var arten = Enum.GetNames<Halbzeugform>().ToDictionary(f => f, Restmass.Art);
+        var arten = Enum.GetNames<Halbzeugform>().ToDictionary(f => f, Chargenlage.Restart);
         Assert.Equal(["Blech", "Platte"], arten.Where(a => a.Value == Restmass.Platte).Select(a => a.Key).Order());
         Assert.Equal(["Granulat", "Pulver", "Teil"], arten.Where(a => a.Value == Restmass.Menge).Select(a => a.Key).Order());
     }
