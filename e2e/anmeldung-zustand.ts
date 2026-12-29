@@ -13,5 +13,4 @@ export const ROLLEN = {
 } as const
 export type Rollenname = keyof typeof ROLLEN
 
-/** Je Port eigene Dateien: Zwei Läufe nebeneinander (tools/bilder.mjs) haben verschiedene Hosts und Sitzungen. */
-export const authDatei = (rolle: Rollenname) => path.join('test-results', `.auth${process.env.TW_E2E_PORT ? `-${process.env.TW_E2E_PORT}` : ''}`, `${rolle}.json`)
+export const authDatei = (rolle: Rollenname) => path.join('test-results', '.auth', `${rolle}.json`)

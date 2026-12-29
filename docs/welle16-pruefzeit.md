@@ -21,6 +21,12 @@ Verworfen:
   weiter alle den echten Weg über die Migrationen.
 - **`synchronous_commit=off`:** kein messbarer Unterschied (104 s gegen 105 s).
 
+Der ganze Lauf der Datenbanktests, allein auf demselben Rechner: vorher 12 min 25 s (607 Tests), danach 7 min 1 s (631 Tests).
+
+## Bildvergleich
+
+Bleibt ein Lauf mit einem Worker am Arbeitsplatz. Zwei Hälften mit eigenem Host waren vorbereitet, dass sie dieselben Ergebnisse liefern, ist aber nicht belegt; deshalb nicht übernommen.
+
 ## Speicher
 
 Der Testprozess wächst weiterhin auf über 5 GB. Zwei Annahmen sind geprüft:
