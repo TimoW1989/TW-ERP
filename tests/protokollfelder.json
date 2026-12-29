@@ -756,7 +756,8 @@
   },
   "Einstellung": {
     "MitPerson": [],
-    "NurFertig": []
+    "NurFertig": [],
+    "OhneChargeBis": []
   },
   "Energiepreis": {
     "Energieart": [],

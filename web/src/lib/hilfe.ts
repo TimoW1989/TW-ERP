@@ -277,9 +277,9 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   OCO1: {
     titel: 'Fertigung einstellen',
     wozu: 'Festlegen, wie an den Arbeitsplätzen gemeldet wird und welche Gründe zur Wahl stehen.',
-    schritte: ['Je Arbeitsplatzgruppe wählen, ob Start und Ende oder nur „Fertig“ gemeldet wird.', '„Name erfassen“ nur, wo ein Nachweis die Person verlangt. Es gilt für Aufträge, die danach entstehen.', 'Gründe umbenennen, ergänzen oder sperren. Gesperrte stehen in alten Meldungen weiter da.'],
+    schritte: ['Je Arbeitsplatzgruppe wählen, ob Start und Ende oder nur „Fertig“ gemeldet wird.', '„Name erfassen“ nur, wo ein Nachweis die Person verlangt. Es gilt für Aufträge, die danach entstehen.', 'Gründe umbenennen, ergänzen oder sperren. Gesperrte stehen in alten Meldungen weiter da.', 'Klebt noch nicht an jedem Material ein Aufkleber: Tag eintragen, bis zu dem ohne Charge gemeldet werden darf.'],
     verwandt: ['CO11', 'CO05', 'OP4A'],
-    suche: ['Ausschussgründe', 'Störgründe', 'Betriebsart', 'nur Fertig melden'],
+    suche: ['Ausschussgründe', 'Störgründe', 'Betriebsart', 'nur Fertig melden', 'ohne Charge melden', 'Chargenpflicht'],
   },
   VA25: {
     titel: 'Angebote nachfassen',

@@ -3,6 +3,7 @@ using System.Text.Json.Serialization;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Data;
+using TwErp.Material.Contracts;
 
 namespace TwErp.Fertigung.Persistenz;
 
@@ -204,6 +205,10 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
 
     /// <summary>Zugeordnet aus dieser Charge, ohne was davon zurückgelegt ist.</summary>
     public decimal NettoKg(string charge) => Gebucht.Where(e => e.Charge == charge).Sum(e => e.Art == Materialbuchung.Einsatz ? e.MasseKg : -e.AbzugKg);
+
+    /// <summary>Kunde oder Teil schließen Regenerat aus.</summary>
+    public bool NurNeuware(IReadOnlyDictionary<string, ArtikelInfo> artikel) => (Fertigungsjson.Lies<List<Kundenforderung>>(Forderungen) ?? []).Exists(f => f is { Art: "Rezyklat", Wert: "Gesperrt" })
+        || (Artikel is { } teil && artikel.GetValueOrDefault(teil)?.Rezyklat == "Neuware");
 
     /// <summary>Reststücke, die noch ohne Aufkleber daliegen.</summary>
     public IReadOnlyList<string> OhneAufkleber => [.. Gebucht.Where(e => e is { Restcharge: not null, GedrucktAm: null }).Select(e => e.Restcharge!)];
@@ -715,6 +720,9 @@ internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
 
     /// <summary>Arbeitsplatzgruppen, deren Rückmeldung eine Person verlangt.</summary>
     public string[] MitPerson { get; set; } = [];
+
+    /// <summary>Übergang nach der Einführung: Bis zu diesem Tag (einschließlich) lassen sich Stück auch ohne Charge melden. null = Chargenpflicht gilt.</summary>
+    public DateOnly? OhneChargeBis { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }
 

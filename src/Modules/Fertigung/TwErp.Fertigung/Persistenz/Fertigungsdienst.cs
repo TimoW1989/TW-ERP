@@ -5,6 +5,7 @@ using TwErp.Auftrag.Contracts;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kalkulation.Contracts;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
@@ -29,6 +30,9 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
     public DateTimeOffset Jetzt => zeit.GetUtcNow();
 
     public async Task<EinstellungEintrag> EinstellungAsync(CancellationToken ct) => _einstellung ??= await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new();
+
+    /// <summary>Letzter Tag des Übergangs ohne Chargenpflicht, solange er läuft; sonst null.</summary>
+    public async Task<DateOnly?> UebergangAsync(CancellationToken ct) => (await EinstellungAsync(ct)).OhneChargeBis is { } bis && Zeitgrenzen.Zu(Jetzt).Heute <= bis ? bis : null;
 
     /// <summary>Gründe aus dem gemeinsamen Fehlerkatalog, sonst aus OCO1.</summary>
     public async Task<IReadOnlyList<Grund>> GruendeAsync(CancellationToken ct) => dienste.GetService<IGrundkatalog>() is { } katalog
@@ -223,7 +227,9 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
     private static Pruefzeile Material(FertigungsauftragEintrag a, Dictionary<string, ArtikelInfo>? artikel)
     {
         var gesperrt = a.Material.Find(m => m.Artikel is { } nummer && artikel is not null && (!artikel.TryGetValue(nummer, out var info) || info.Gesperrt));
+        var regenerat = artikel is null ? null : a.Material.Find(m => m.Artikel is { } nummer && artikel.GetValueOrDefault(nummer)?.Rezyklat is "Rezyklat" or "Mahlgut" && a.NurNeuware(artikel));
         return new("Material", a.Material.Count == 0 ? "Es ist kein Material genannt."
+            : regenerat is not null ? $"{regenerat.Bezeichnung} ist Regenerat, für diesen Auftrag ist nur Neuware erlaubt."
             : gesperrt is not null ? $"Materialartikel {gesperrt.Artikel} ist gesperrt oder fehlt im Stamm."
             : a.Material.Exists(m => m.Artikel is null && m.Unterteil is null && !m.Beigestellt) ? "Einem Material ist noch kein Artikel zugeordnet." : null, false);
     }

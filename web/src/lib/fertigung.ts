@@ -236,7 +236,8 @@ export interface Vorratszeile { nummer: string; gang: string; gangnummer: string
 export interface Vorrat { plaetze: { nummer: string; bezeichnung: string; offen: number }[]; zeilen: Vorratszeile[] }
 export interface Grund { schluessel: string; art: Grundart; bezeichnung: string; gesperrt: boolean; version: number }
 export interface Gruppenzeile { gruppe: string; arbeitsplaetze: string[]; nurFertig: boolean; mitPerson: boolean }
-export interface Einstellung { version: number; gruppen: Gruppenzeile[] }
+/** `ohneChargeBis`: Übergang nach der Einführung; `null` = Chargenpflicht gilt. */
+export interface Einstellung { version: number; ohneChargeBis: string | null; gruppen: Gruppenzeile[] }
 /** `rest`: was der Position noch an Fertigungsaufträgen fehlt, wie in CO05. */
 export interface Kundenposition { rest: number; position: number; bezeichnung: string; artikel: string | null; index: string | null; menge: number; einheit: string; termin: string | null; fertigbar: boolean; ohne: boolean; fertigungsauftraege: string[] }
 export interface Kundenauftrag { nummer: string; kunde?: string; positionen: Kundenposition[] }
@@ -304,7 +305,7 @@ export const getVerfolgung = (charge: string, signal?: AbortSignal) => anfrage<V
 export const getGruende = (signal?: AbortSignal) => anfrage<Grund[]>('GET', `${F}/gruende`, undefined, signal)
 export const pflegeGrund = (g: Grund) => anfrage<Grund[]>('PUT', `${F}/gruende/${encodeURIComponent(g.schluessel)}`, { version: g.version, art: g.art, bezeichnung: g.bezeichnung, gesperrt: g.gesperrt })
 export const getEinstellung = (signal?: AbortSignal) => anfrage<Einstellung>('GET', `${F}/einstellung`, undefined, signal)
-export const aendereEinstellung = (e: { version: number; nurFertig: string[]; mitPerson: string[] }) => anfrage<Einstellung>('PUT', `${F}/einstellung`, e)
+export const aendereEinstellung = (e: { version: number; nurFertig: string[]; mitPerson: string[]; ohneChargeBis: string | null }) => anfrage<Einstellung>('PUT', `${F}/einstellung`, e)
 
 // ---- Anzeige ----
 

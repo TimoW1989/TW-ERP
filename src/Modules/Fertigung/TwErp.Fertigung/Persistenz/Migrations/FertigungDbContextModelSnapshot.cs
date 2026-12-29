@@ -222,6 +222,10 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("nur_fertig");
 
+                    b.Property<DateOnly?>("OhneChargeBis")
+                        .HasColumnType("date")
+                        .HasColumnName("ohne_charge_bis");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")

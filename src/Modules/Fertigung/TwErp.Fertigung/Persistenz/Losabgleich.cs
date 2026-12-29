@@ -15,7 +15,7 @@ namespace TwErp.Fertigung.Persistenz;
 /// <summary>
 /// Bringt Fertigungslos und Reststücke im Modul Material auf den Stand des Auftrags. Der Auftrag führt; Material bekommt immer den ganzen Stand und kommt so auch nach einem Abbruch dazwischen auf dasselbe Ergebnis.
 /// </summary>
-internal sealed partial class Losabgleich(FertigungDbContext db, IServiceProvider dienste, ILogger<Losabgleich> log)
+internal sealed partial class Losabgleich(FertigungDbContext db, Sperrabgleich sperren, IServiceProvider dienste, ILogger<Losabgleich> log)
 {
     /// <summary>Beleg, unter dem Material die Chargen führt.</summary>
     public static string Fuehrung(string nummer) => $"Fertigungsauftrag {nummer}";
@@ -36,25 +36,40 @@ internal sealed partial class Losabgleich(FertigungDbContext db, IServiceProvide
         }
     }
 
-    /// <summary>Hält den Auftrag gesperrt, bis Material fertig ist: So überholt kein älterer Stand einen neueren.</summary>
+    /// <summary>Halte, Los und Reste, dann die Aufträge, in denen das Los schon steckt. Erst wenn alles durch ist, gilt der Abgleich als erledigt; hat inzwischen jemand gebucht, bleibt er offen.</summary>
     public async Task AbgleichenAsync(Guid auftrag, CancellationToken ct)
     {
-        if (dienste.GetService<IChargen>() is not { } chargen || !await db.Fertigungsauftraege.AsNoTracking().AnyAsync(a => a.Id == auftrag && a.AbgleichOffen, ct))
+        if (!await db.Fertigungsauftraege.AsNoTracking().AnyAsync(a => a.Id == auftrag && a.AbgleichOffen, ct))
         {
             return;
         }
-        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
-        if (await db.SperrenAsync(auftrag, ct) is not { AbgleichOffen: true } a)
+        await sperren.NachlesenAsync(auftrag, ct);
+        db.ChangeTracker.Clear();
+        int stand;
+        string? los;
+        // Hält den Auftrag gesperrt, bis Material fertig ist: So überholt kein älterer Stand einen neueren.
+        await using (var transaktion = await db.Database.BeginTransactionAsync(ct))
         {
-            return;
+            if (await db.SperrenAsync(auftrag, ct) is not { AbgleichOffen: true } a)
+            {
+                return;
+            }
+            var vorgabe = Vorgabe(a);
+            if (dienste.GetService<IChargen>() is { } chargen)
+            {
+                foreach (var hindernis in await chargen.AbgleichenAsync(vorgabe, ct))
+                {
+                    Hindernis(log, a.Nummer, hindernis);
+                }
+            }
+            (stand, los) = (a.Version, a.Fertigungslos);
         }
-        foreach (var hindernis in await chargen.AbgleichenAsync(Vorgabe(a), ct))
+        db.ChangeTracker.Clear();
+        if (los is not null)
         {
-            Hindernis(log, a.Nummer, hindernis);
+            await sperren.FolgeauftraegeAsync(auftrag, los, ct);
         }
-        a.AbgleichOffen = false;
-        await db.SaveChangesAsync(ct);
-        await transaktion.CommitAsync(ct);
+        await db.Fertigungsauftraege.Where(a => a.Id == auftrag && a.Version == stand).ExecuteUpdateAsync(s => s.SetProperty(a => a.AbgleichOffen, false), ct);
     }
 
     internal static Losvorgabe Vorgabe(FertigungsauftragEintrag a)

@@ -22,8 +22,8 @@ const ungewiss = (e: unknown) => e instanceof ApiError && [0, 502, 503, 504].inc
 
 /** Der Code einer Karte oder eines Aufklebers am Ende eines Textes: gescannt, während der Fokus in einem Textfeld stand. */
 const scanIn = (text: string) => /(FA\d{4,}-\d{2,}|CH\d{2}-\d{6})$/i.exec(text.trim())?.[0]
-/** Aufkleber am Material; Karten beginnen mit FA, getippte Auftragsnummern mit einer Ziffer. */
-const MATERIAL = /^CH./i
+/** Aufkleber am Material; Karten beginnen mit FA. „26-000013“ steht so auf dem Aufkleber und ist getippt keine Auftragsnummer. */
+const MATERIAL = /^(CH.|\d{2}-\d{6}$)/i
 
 type Schritt = 'haupt' | 'abweichung' | 'unterbrechen' | 'stoerung' | 'material' | 'rest'
 type Materialbuchung = { art: 'zuordnen'; nummer: string; z: Zuordnung } | { art: 'rest'; nummer: string; r: Restmeldung } | { art: 'zurueck'; nummer: string; id: string; k: { schluessel: string; grund?: string } }

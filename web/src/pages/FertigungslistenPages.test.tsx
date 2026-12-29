@@ -124,7 +124,7 @@ describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
 })
 
 describe('Fertigung einstellen (OCO1)', () => {
-  const einstellung = { version: 2, gruppen: [{ gruppe: '2100', arbeitsplaetze: ['2101'], nurFertig: false, mitPerson: false }] }
+  const einstellung = { version: 2, ohneChargeBis: null, gruppen: [{ gruppe: '2100', arbeitsplaetze: ['2101'], nurFertig: false, mitPerson: false }] }
 
   it('sichert die Betriebsart je Gruppe und legt einen Grund mit eigenem Schlüssel an', async () => {
     const rufe = server((u) => (u.includes('/gruende') ? GRUENDE : einstellung))
@@ -132,13 +132,24 @@ describe('Fertigung einstellen (OCO1)', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Nur „Fertig“ melden, Gruppe 2100' }))
     fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
     await screen.findByText('Einstellungen gesichert.')
-    expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toEqual({ version: 2, nurFertig: ['2100'], mitPerson: [] })
+    expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toEqual({ version: 2, nurFertig: ['2100'], mitPerson: [], ohneChargeBis: null })
     fireEvent.change(screen.getByLabelText('Neuer Grund'), { target: { value: 'Späne in der Bohrung' } })
     fireEvent.click(screen.getByRole('button', { name: 'Hinzufügen' }))
     await screen.findByText('„Späne in der Bohrung“ steht jetzt zur Wahl.')
     const neu = rufe.filter((r) => r.methode === 'PUT').at(-1)
     expect(neu?.url).toMatch(/\/gruende\/E_SPAENE_IN_DER_BOHRUNG$/)
     expect(neu?.inhalt).toEqual({ version: 0, art: 'Ausschuss', bezeichnung: 'Späne in der Bohrung', gesperrt: false })
+  })
+
+  it('Übergang ohne Charge: Frist setzen und wieder aufheben', async () => {
+    const rufe = server((u) => (u.includes('/gruende') ? GRUENDE : { ...einstellung, ohneChargeBis: '2027-01-31' }))
+    zeige(<FertigungseinstellungPage />, [SEHEN, 'fertigung.einstellung.aendern'])
+    const feld = await screen.findByLabelText<HTMLInputElement>('Erlaubt bis einschließlich')
+    await waitFor(() => expect(feld.value).toBe('2027-01-31'))
+    fireEvent.change(feld, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Übergang sichern' }))
+    await screen.findByText('Einstellungen gesichert.')
+    expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ ohneChargeBis: null })
   })
 
   it('nur Lesen: keine Eingabe', async () => {

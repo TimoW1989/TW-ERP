@@ -115,18 +115,21 @@ internal sealed class Ausgabedienst(Fertigungsdienst dienst, IServiceProvider di
             [.. a.Halte.OrderBy(h => h.Seit).Select(h => new Haltausgabe(h.Grund, h.Seit, h is { Modul: FertigungModule.Kennung, Objektart: FertigungsauftragEintrag.Objektart }))],
             [.. a.Karten.OrderBy(k => k.Nummer).Select(k => new Kartenausgabe(k.Nummer, k.Behaelter, k.Von, k.Stand, k.GedrucktAm, k.ErsetztAm is null))],
             pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin), a.Stand.Angerechnet ?? [],
-            a.Fertigungslos, a.NeuerIndex, a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex }), a.Folge.Select(g => g.Mengen.Summe).DefaultIfEmpty().Max(), Materialhinweis(a, artikel));
+            a.Fertigungslos, a.NeuerIndex, a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex }), a.Folge.Select(g => g.Mengen.Summe).DefaultIfEmpty().Max(), Materialhinweis(a, artikel, await dienst.UebergangAsync(ct)));
     }
 
-    /// <summary>Nur, solange es noch etwas zu tun gibt: Wer später scannt, braucht den Hinweis nicht.</summary>
-    private static string? Materialhinweis(FertigungsauftragEintrag a, IReadOnlyDictionary<string, ArtikelInfo> artikel)
+    /// <summary>Welchem Material die Charge fehlt. Wer ohne sie melden durfte, sieht es bis zuletzt: Dann ist die Herkunft der Teile nicht nachgewiesen.</summary>
+    private static string? Materialhinweis(FertigungsauftragEintrag a, IReadOnlyDictionary<string, ArtikelInfo> artikel, DateOnly? uebergang)
     {
-        if (!Fertigungsregeln.Meldbar(a.Status) || a.Status == Fertigungsstatus.Fertig || (a.Einsaetze.Count == 0 && a.Arbeitsgaenge.Exists(g => g.Mengen.Summe > 0)))
+        if (a.Status is Fertigungsstatus.Angelegt or Fertigungsstatus.Abgebrochen)
         {
             return null;
         }
         var ohne = Rueckmeldedienst.OhneCharge(a, artikel.Values.Where(x => x.Chargenpflichtig).Select(x => x.Nummer).ToHashSet(StringComparer.Ordinal));
-        return ohne.Count == 0 ? null : $"Noch keine Charge zugeordnet: {string.Join(", ", ohne.Select(m => m.Bezeichnung))}. Bitte den Aufkleber am Material scannen.";
+        var was = string.Join(", ", ohne.Select(m => m.Bezeichnung));
+        return ohne.Count == 0 ? null
+            : a.Arbeitsgaenge.Exists(g => g.Mengen.Summe > 0) ? $"Es sind Teile ohne Charge gemeldet: {was}. Woraus sie sind, ist nicht nachgewiesen.{(Fertigungsregeln.Meldbar(a.Status) ? " Klebt am Material ein Aufkleber, bitte scannen." : "")}"
+            : $"Noch keine Charge zugeordnet: {was}. Bitte den Aufkleber am Material scannen.{(uebergang is { } bis ? $" Hat es noch keinen, geht es bis {bis:dd.MM.yyyy} auch ohne." : "")}";
     }
 
     private static Gangausgabe Gang(FertigungsauftragEintrag a, ArbeitsgangEintrag g, string? platz, EinstellungEintrag einstellung)

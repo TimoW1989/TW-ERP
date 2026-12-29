@@ -69,6 +69,23 @@ public sealed class AufkleberTests
         Assert.Equal("Sperrkarte-Charge-26-000417.pdf", Aufkleberdruck.Erzeugen(Karte, demo: false).Dateiname);
     }
 
+    /// <summary>Lange Nummer des Lieferanten, lange Schmelze, langer Name: Nichts überdeckt sich, nichts ist kleiner als 7 Punkt, Gekürztes endet mit „…“.</summary>
+    [Fact]
+    public void Lange_Texte_bleiben_lesbar()
+    {
+        var lang = Rest with { Nummer = "LIEFERANT-2026-0004711-A/38-XL-0042", Code = "CHLIEFERANT-2026-0004711-A/38-XL-0042", Schmelze = "Schmelze 48213-XYZ-0815-CHARGE-2026", Bezeichnung = string.Join(" ", Enumerable.Repeat("Platte POM-C schwarz", 10)) };
+        var sperre = Karte with { Was = $"Charge {lang.Nummer}", Code = lang.Code, Bezeichnung = lang.Bezeichnung, Grund = string.Join(" ", Enumerable.Repeat("Rückfrage beim Werk läuft.", 20)) };
+        foreach (var pdf in new[] { Aufkleberdruck.Erzeugen([lang], demo: true).Pdf, Aufkleberdruck.Erzeugen(sperre, demo: true).Pdf })
+        {
+            using var dokument = PdfDocument.Open(pdf);
+            var worte = dokument.GetPage(1).GetWords().ToList();
+            Assert.Contains(worte, w => w.Text.EndsWith('…'));
+            // Die Nummer steht groß daneben; nur ihre Wiederholung unter dem Code darf kleiner sein.
+            Assert.All(worte.Where(w => !w.Text.StartsWith("CHLIEF", StringComparison.Ordinal)), w => Assert.True(w.Letters[0].PointSize >= 6.99, $"{w.Text}: {w.Letters[0].PointSize:0.0} Punkt"));
+            Assert.All(worte, w => Assert.DoesNotContain(worte, x => x != w && x.BoundingBox.Left < w.BoundingBox.Right - 1 && w.BoundingBox.Left < x.BoundingBox.Right - 1 && x.BoundingBox.Bottom < w.BoundingBox.Top - 1 && w.BoundingBox.Bottom < x.BoundingBox.Top - 1));
+        }
+    }
+
     [Fact]
     public void Code_ist_mindestens_25_mm_gross() => Assert.True(Aufkleberaufbau.Codekante >= 25);
 }

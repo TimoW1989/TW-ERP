@@ -43,6 +43,13 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                 maxLength: 20,
                 nullable: true);
 
+            migrationBuilder.AddColumn<DateOnly>(
+                name: "ohne_charge_bis",
+                schema: "fertigung",
+                table: "einstellung",
+                type: "date",
+                nullable: true);
+
             migrationBuilder.CreateTable(
                 name: "materialeinsatz",
                 schema: "fertigung",
@@ -156,6 +163,11 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                 name: "ix_fertigungsauftrag_fertigungslos",
                 schema: "fertigung",
                 table: "fertigungsauftrag");
+
+            migrationBuilder.DropColumn(
+                name: "ohne_charge_bis",
+                schema: "fertigung",
+                table: "einstellung");
 
             migrationBuilder.DropColumn(
                 name: "chargen",

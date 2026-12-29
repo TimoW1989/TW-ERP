@@ -16,7 +16,7 @@ namespace TwErp.Datenbank.Tests;
 /// Material am Fertigungsauftrag gegen PostgreSQL: Charge scannen, Rest zurück, Fertigungslos, Sperren, neuer Index und die Verfolgung in beide Richtungen, auch auf Umwegen.
 /// Rechengrundlage: 27 Achsen, je ein Zuschnitt zu 2,85 kg = 76,95 kg (Konzept Fertigung 13 Nr. 9); eine Achse wiegt laut Stamm 1,05 kg, 1200 mm Rundstahl Ø 40 wiegen 11,8375 kg.
 /// </summary>
-public sealed class FertigungMaterialDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+public sealed partial class FertigungMaterialDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
 {
     private const string F = "/api/fertigung";
     private const string A = F + "/auftraege";

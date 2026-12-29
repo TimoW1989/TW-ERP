@@ -192,6 +192,15 @@ describe('Rückmelden (CO11)', () => {
       expect(document.querySelector('details .tw-rm-knoepfe')?.closest('details')?.open).toBe(false)
     })
 
+    it('beschädigter Code: die getippte Nummer ist Material, kein Auftrag', async () => {
+      const meldungen = server(() => scan(auftrag()), [gebucht('Charge 26-000013 zugeordnet: 27 Zuschnitte, 76,95 kg.')])
+      zeige()
+      await scanne()
+      klebe('26-000013')
+      await screen.findByText('4000001: Charge 26-000013 zugeordnet: 27 Zuschnitte, 76,95 kg.')
+      expect(meldungen[0]).toMatchObject({ charge: '26-000013', karte: 1 })
+    })
+
     it('ohne Auftragskarte bucht der Aufkleber nichts', async () => {
       const meldungen = server(() => scan(auftrag()))
       zeige()

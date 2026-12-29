@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Ressourcen.Contracts;
 
@@ -17,6 +18,9 @@ internal static partial class EinstellungEndpunkte
     private const string Was = "Einstellung";
     private const string Grund = "Grund";
     private const int GruppenMax = 500;
+
+    /// <summary>Länger soll ein Übergang ohne Chargenpflicht nicht laufen; verlängern lässt er sich.</summary>
+    private const int UebergangMaxTage = 180;
 
     private sealed record Gruppenzeile(string Gruppe, IReadOnlyList<string> Arbeitsplaetze, bool NurFertig, bool MitPerson);
 
@@ -37,12 +41,13 @@ internal static partial class EinstellungEndpunkte
         return Results.Ok(new
         {
             e.Version,
+            e.OhneChargeBis,
             Gruppen = plaetze.GroupBy(p => p.Gruppe).OrderBy(g => g.Key, StringComparer.Ordinal).Select(g => new Gruppenzeile(g.Key, [.. g.OrderBy(p => p.Nummer, StringComparer.Ordinal).Select(p => $"{p.Nummer} {p.Bezeichnung}")], e.NurFertig.Contains(g.Key), e.MitPerson.Contains(g.Key))),
         });
     }
 
     /// <summary>Die Betriebsart gilt sofort, die Person für Aufträge, die danach entstehen.</summary>
-    private static async Task<IResult> Aendern(Einstellungseingabe e, FertigungDbContext db, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Aendern(Einstellungseingabe e, FertigungDbContext db, IServiceProvider dienste, TimeProvider zeit, CancellationToken ct)
     {
         var satz = await db.Einstellungen.FirstOrDefaultAsync(ct);
         if ((satz?.Version ?? 0) != e.Version)
@@ -53,6 +58,11 @@ internal static partial class EinstellungEndpunkte
         {
             return Antworten.Ungueltig(Was, "nurFertig", "Diese Arbeitsplatzgruppen gibt es nicht.");
         }
+        var heute = Zeitgrenzen.Zu(zeit.GetUtcNow()).Heute;
+        if (e.OhneChargeBis is { } bis && bis != satz?.OhneChargeBis && (bis < heute || bis > heute.AddDays(UebergangMaxTage)))
+        {
+            return Antworten.Ungueltig(Was, "ohneChargeBis", $"Ein Tag von heute bis {heute.AddDays(UebergangMaxTage):dd.MM.yyyy}.");
+        }
         if (satz is null)
         {
             db.Einstellungen.Add(satz = new() { Id = Guid.CreateVersion7(), Version = 1 });
@@ -61,7 +71,7 @@ internal static partial class EinstellungEndpunkte
         {
             Antworten.NaechsteVersion(db, satz, e.Version);
         }
-        (satz.NurFertig, satz.MitPerson, satz.GeaendertAm) = ([.. e.NurFertig.Distinct().Order(StringComparer.Ordinal)], [.. e.MitPerson.Distinct().Order(StringComparer.Ordinal)], DateTimeOffset.UtcNow);
+        (satz.OhneChargeBis, satz.NurFertig, satz.MitPerson, satz.GeaendertAm) = (e.OhneChargeBis, [.. e.NurFertig.Distinct().Order(StringComparer.Ordinal)], [.. e.MitPerson.Distinct().Order(StringComparer.Ordinal)], DateTimeOffset.UtcNow);
         return await Antworten.SichernOderKonfliktAsync(db, Was, ct) ?? await Lesen(db, dienste, ct);
     }
 

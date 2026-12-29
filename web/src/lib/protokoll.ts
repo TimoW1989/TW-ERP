@@ -466,7 +466,7 @@ const FERTIGUNGSPROTOKOLL: Protokollnamen = {
     Fremd: 'Außer Haus', Beigestellt: 'Vom Kunden beigestellt', Beistellung: 'Material des Kunden', Fertigungsmenge: 'Zu fertigen', FreigegebenAm: 'Freigegeben am', FreigegebenVon: 'Freigegeben von', Forderungen: 'Forderungen des Kunden', ErsetztAm: 'Ungültig seit',
     KgJeZuschnitt: 'Gewicht je Zuschnitt', TeileJeZuschnitt: 'Teile je Zuschnitt', VerschnittProzent: 'Verschnitt in Prozent', Masse: 'Maße', Oberflaeche: 'Oberfläche', RuestzeitMin: 'Rüstzeit in Minuten', StueckzeitMin: 'Stückzeit in Minuten', Zeugnis: 'Zeugnis',
     Grund: 'Grund', Abbruchgrund: 'Grund für den Abbruch', Einteilung: 'Teillieferung', Endtermin: 'Endtermin', Erstmuster: 'Erstmuster', NeuerIndex: 'Neuer Zeichnungsindex',
-    MitPerson: 'Name der Person erfassen', NurFertig: 'Nur „Fertig“ melden',
+    MitPerson: 'Name der Person erfassen', NurFertig: 'Nur „Fertig“ melden', OhneChargeBis: 'Melden ohne Charge erlaubt bis',
   },
   werte: { Art: { Kunde: 'Kundenauftrag', Lager: 'Lager', Muster: 'Muster', Ausschuss: 'Ausschuss', Nacharbeit: 'Nacharbeit', Klaerung: 'Klärung', Unterbrechung: 'Unterbrechung', Stoerung: 'Störung' } },
 }

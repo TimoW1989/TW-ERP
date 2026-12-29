@@ -13,7 +13,24 @@ internal static class Aufkleberaufbau
     /// <summary>Kantenlänge des Codes in mm; nie unter 25 mm (Konzept 4.1).</summary>
     internal const double Codekante = 28;
 
+    /// <summary>Kleiner liest es in der Werkstatt niemand; dann lieber gekürzt.</summary>
+    private const double Kleinste = 7;
+
     public static Blatt Format { get; } = new(100 * Mm, 50 * Mm);
+
+    private static string Gekuerzt(string? text, double breite, bool fett)
+    {
+        var t = Kartenaufbau.Sauber(text);
+        if (Kartenaufbau.Passend(t, Kleinste, breite, fett) >= Kleinste)
+        {
+            return t;
+        }
+        while (t.Length > 1 && Kartenaufbau.Passend(t + "…", Kleinste, breite, fett) < Kleinste)
+        {
+            t = t[..^1].TrimEnd();
+        }
+        return t + "…";
+    }
 
     public static IReadOnlyList<Element> Anordnen(Materialaufkleber a, bool demo)
     {
@@ -21,7 +38,7 @@ internal static class Aufkleberaufbau
         var links = a.Code is null ? Rand : Rand + ((Codekante + 4) * Mm);
         void Text(string? text, double mm, double groesse, bool fett = false, double? x = null)
         {
-            if (Kartenaufbau.Sauber(text) is { Length: > 0 } t)
+            if (Gekuerzt(text, Rechts - (x ?? links), fett) is { Length: > 0 } t)
             {
                 e.Add(new Textelement(x ?? links, mm * Mm, Kartenaufbau.Passend(t, groesse, Rechts - (x ?? links), fett), t, fett));
             }
@@ -30,7 +47,9 @@ internal static class Aufkleberaufbau
         if (a.Code is { } code)
         {
             e.AddRange(Kartenaufbau.Code(code, Rand, 4 * Mm, Codekante * Mm));
-            Text(code, 37, 10, true, Rand);
+            // Bleibt unter dem Code; eine lange Nummer steht ohnehin groß daneben.
+            var unter = Kartenaufbau.Sauber(code);
+            e.Add(new Textelement(Rand, 37 * Mm, Kartenaufbau.Passend(unter, 10, Codekante * Mm), unter, true));
         }
         Text(a.Gesperrt ? $"{a.Titel} · GESPERRT" : a.Titel, 7, 11, a.Gesperrt);
         Text(a.Nummer, 14, 19, true);
@@ -51,7 +70,7 @@ internal static class Aufkleberaufbau
         List<Element> e = [];
         void Text(string? text, double mm, double groesse, bool fett = false, double x = rand)
         {
-            if (Kartenaufbau.Sauber(text) is { Length: > 0 } t)
+            if (Gekuerzt(text, rand + breite - x, fett) is { Length: > 0 } t)
             {
                 e.Add(new Textelement(x, mm * Mm, Kartenaufbau.Passend(t, groesse, rand + breite - x, fett), t, fett));
             }
@@ -68,9 +87,10 @@ internal static class Aufkleberaufbau
         Text(k.Bezeichnung, 60.5, 12);
         Text("Grund", 70, 11);
         var y = 77.0;
-        foreach (var zeile in Belegsatz.Umbrechen(Kartenaufbau.Sauber(k.Grund), Schrift.Fett, 15, breite).Take(4))
+        var grund = Belegsatz.Umbrechen(Kartenaufbau.Sauber(k.Grund), Schrift.Fett, 15, breite);
+        foreach (var (n, zeile) in grund.Take(4).Index())
         {
-            Text(zeile, y, 15, true);
+            Text(n == 3 && grund.Count > 4 ? zeile + " …" : zeile, y, 15, true);
             y += 6.5;
         }
         if (k.Code is { } code)

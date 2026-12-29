@@ -222,12 +222,14 @@ internal static class FertigungEndpunkte
             }
             await transaktion.CommitAsync(ct);
         }
-        var antwort = Results.Ok(await ausgabe.AusgabeAsync(a, ct));
         if (a.AbgleichOffen)
         {
+            // Zuerst abgleichen: Ein Halt, der dabei entsteht, gehört schon in die Antwort. Ab hier ist gesichert, auch wenn die Verbindung abbricht.
             await dienst.ChargenAbgleichenAsync(a.Id);
+            db.ChangeTracker.Clear();
+            a = await db.Voll.AsNoTracking().FirstAsync(x => x.Id == id, ct);
         }
-        return antwort;
+        return Results.Ok(await ausgabe.AusgabeAsync(a, ct));
     }
 
     /// <summary>Danach zieht der selbsttätige Rest derselben Position nach, wenn ein von Hand angelegter weniger beiträgt.</summary>
@@ -266,6 +268,8 @@ internal static class FertigungEndpunkte
                 return Task.FromResult<IResult?>(Antworten.Ungueltig(Was, fehler));
             }
             a.Status = Fertigungsregeln.Status(a.Status, a.Folge.Select(g => g.Status));
+            // Entfällt der letzte Arbeitsgang oder kommt einer dazu, zählt das Los die guten Stück eines anderen.
+            a.AbgleichOffen |= a.Fertigungslos is not null;
             if (a.Fertigungsmenge > bisher)
             {
                 a.Weiterfertigen();
@@ -445,7 +449,8 @@ internal static class FertigungEndpunkte
             Haltdienst.Aendern(db, a, new(h.Modul, h.Objektart, h.Schluessel), null, dienst.Jetzt);
         }
         a.NeuerIndex = a.NeuerIndex == a.ArtikelIndex ? null : a.NeuerIndex;
-        a.AbgleichOffen |= a.Fertigungslos is not null;
+        // Auch der neue Index kann gesperrt sein, und die Forderungen eines anderen Teils können Regenerat ausschließen.
+        a.AbgleichOffen = true;
         if (Fertigungsregeln.Meldbar(a.Status))
         {
             Haltdienst.Aendern(db, a, Haltdienst.NeueKarte(a.Nummer), $"Umgestellt auf Index {a.ArtikelIndex ?? "–"}. Bitte neue Karten drucken und die alten einsammeln.", dienst.Jetzt);

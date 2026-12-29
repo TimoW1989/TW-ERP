@@ -41,7 +41,8 @@ Grundlage: `docs/konzepte/fertigung.md` (Abschnitt 14, Paket 2; dazu 4.1 bis 4.4
 | Wer führt | `fertigung` führt die Zuordnung, `material` bekommt immer den ganzen Stand des Auftrags. Deshalb stimmen Los und Verfolgung auch nach Storno, Rest und Chargenwechsel. Scheitert der Abgleich, holt ihn ein Lauf im Hintergrund alle zwei Minuten nach |
 | Kein Lager | Es heißt „zugeordnet“, nicht „entnommen“. „Frei“ ist Gewicht der Charge minus Zugeordnetes, kein Bestand. Mehr als frei geht nur mit Grund |
 | Menge beim Scan | der offene Bedarf, höchstens was frei ist, nur ganze Zuschnitte. Dieselbe Charge noch einmal gescannt bucht nichts. Ist der Bedarf gedeckt, fragt das Gerät nach der Menge |
-| Wann Material nötig ist | nur bei chargenpflichtigem Material, vor der ersten Stückmeldung; „Start“ und „Rüsten fertig“ gehen vorher. Aufträge, an denen vor dem Update schon Stück gemeldet waren, laufen ohne weiter |
+| Wann Material nötig ist | nur bei chargenpflichtigem Material, vor der ersten Stückmeldung; „Start“ und „Rüsten fertig“ gehen vorher. Aufträge, an denen vor dem Update schon Stück gemeldet waren, laufen ohne weiter. Sind nach den Meldungen alle Zuordnungen zurückgenommen, geht der Auftrag erst mit neuer Charge zu |
+| Einführung ohne Aufkleber | `OCO1` „Melden ohne Charge, erlaubt bis“: höchstens 180 Tage voraus, im Änderungsprotokoll, leer ab Werk. Bis dahin weist das Gerät nur hin. Ein so begonnener Auftrag läuft auch nach der Frist zu Ende; an ihm steht dauerhaft, dass die Herkunft nicht nachgewiesen ist |
 | Teile ohne Chargenpflicht | bekommen kein Fertigungslos. Welche Charge in ihnen steckt, zeigt `MB56` trotzdem unter „In der Fertigung“ |
 | Zeitpunkt des Loses | erste Rückmeldung, auch „Start“; die Menge ist die Gutmenge des letzten Arbeitsgangs. Lücken in den Chargennummern sind möglich und unschädlich |
 | Rest | je Stück eine Charge und ein Aufkleber. Er mindert den Einsatz nur so weit, wie Stück und Ausschuss es zulassen |
@@ -51,8 +52,8 @@ Grundlage: `docs/konzepte/fertigung.md` (Abschnitt 14, Paket 2; dazu 4.1 bis 4.4
 | Nach Abbruch, nach Abschluss | Nach einem Abbruch sind Rest und Zurücknehmen noch möglich, nach dem Abschluss nicht |
 | Karte und Charge | Die Karte bleibt bei der ersten Zuordnung gültig. Steht eine Charge darauf und ändert sie sich, gilt sie nicht mehr |
 | Neuer Index | Bis zur Entscheidung läuft die Fertigung weiter. Fertig gemeldeten Aufträgen wird er nicht vorgelegt. Ist der alte gesperrt, gibt es kein „Bleiben“. Während ein Arbeitsgang läuft, lässt sich nicht umstellen |
-| Halt aus einer Sperre | feste Sperre, nicht abschaltbar und nicht von Hand aufzuheben |
-| Regenerat | geprüft wird die Vorgabe am Auftrag. Die Meldung am Gerät nennt keinen Kunden |
+| Halt aus einer Sperre | feste Sperre, nicht abschaltbar und nicht von Hand aufzuheben. Im Halt werden auch über Klärung und Korrektur keine Stück gut |
+| Regenerat | geprüft wird die Vorgabe am Auftrag, beim Scan und bei jedem Abgleich. Kommt Regenerat erst später in ein Los, das schon weiterverwendet ist, stehen die Folgeaufträge, die nur Neuware nehmen; ebenso nach dem Umstellen auf ein anderes Teil. Die Meldung am Gerät nennt keinen Kunden |
 | Wer hat gescannt | steht an der Buchung unter dem Recht „Melder sehen“, nicht im Änderungsprotokoll |
 | Sperrkarte | schwarz gedruckt; das Rot kommt vom Etikettenmaterial. Kein Personenkürzel |
 | Verlorene Antwort | „Noch einmal senden“ wie bei der Rückmeldung; derselbe Scan bucht einmal |
@@ -66,11 +67,15 @@ Grundlage: `docs/konzepte/fertigung.md` (Abschnitt 14, Paket 2; dazu 4.1 bis 4.4
 5. **Material ohne Artikel** wird nach Werkstoff und Abmessung geprüft, nicht nach Artikel.
 6. **Folgecharge von Hand** (`MSC1`) prüft beim Überbuchen das Zugeordnete aus Aufträgen ohne Fertigungslos nicht mit. Empfehlung: mit dem Lager.
 7. **Lagerplatz des Rests** fehlt, das kommt mit dem Lager.
+8. **Charge tauschen, wenn schon Stück gemeldet sind:** Wer die gesperrte Charge zurücknimmt, nimmt sie dem ganzen Los weg, auch den Teilen, die schon daraus sind. Richtig ist, nur die nicht verbrauchte Menge zurückzugeben (Rest zurück). Empfehlung: mit Paket 3 beim Zurücknehmen nach gemeldeten Stück fragen, wie viele daraus sind.
+9. **Umstellen mitten im Los:** Das ganze Los trägt danach den neuen Index, auch schon gemeldete Teile. Wer Teile mit altem Index behalten will, schließt den Auftrag ab und legt für den Rest einen neuen an.
+10. **Zu wenig zugeordnet** (Material für 10 von 30 Teilen) sperrt nicht; der offene Bedarf steht am Auftrag.
 
 ## Für die Release-Notizen
 
 - **Was ist nach dem Update zu tun?** (Arbeitsvorbereitung)
   - Material mit Chargenpflicht braucht vor der ersten Stückmeldung eine Charge. Legen Sie vorhandenes Material in `MSC1` an und drucken Sie dort den Aufkleber.
+  - Noch nicht alles beklebt? In `OCO1` lässt sich das Melden ohne Charge bis zu einem Tag erlauben. Woraus diese Teile sind, ist später nicht nachweisbar.
   - Für die Aufkleber wird eine Etikettenrolle 100 × 50 mm gebraucht, für Sperrkarten am besten rote Etiketten 100 × 150 mm.
 - **Material scannen (`CO11`):** Nach der Karte den Aufkleber am Material scannen, fertig. Falsches, gesperrtes oder zu kleines Material weist das Gerät mit Grund ab.
 - **Rest zurück:** Maß eintragen, Aufkleber drucken. Der Rest behält Schmelze und Zeugnis.

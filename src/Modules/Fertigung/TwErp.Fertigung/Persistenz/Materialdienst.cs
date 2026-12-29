@@ -28,7 +28,7 @@ internal sealed record Ruecknahmeeingabe(Guid Schluessel, string? Grund = null);
 /// Chargen zuordnen, Reste zurücklegen und beides zurücknehmen. Wie bei der Rückmeldung sperrt jede Buchung zuerst den Auftrag und dann die Charge; doppelt Gescanntes und erneut Gesendetes bucht einmal.
 /// Was daraus im Modul Material entsteht (Fertigungslos, Reststück), gleicht <see cref="Losabgleich"/> danach ab.
 /// </summary>
-internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst dienst, Losabgleich abgleich, Sperrabgleich sperren, IAktuellerBenutzer benutzer, IBerechtigungen rechte, IServiceProvider dienste)
+internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst dienst, Losabgleich abgleich, IAktuellerBenutzer benutzer, IBerechtigungen rechte, IServiceProvider dienste)
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
     private static readonly IReadOnlyDictionary<string, string> KeineFehler = new Dictionary<string, string>();
@@ -102,6 +102,10 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
             {
                 return Falsch("charge", $"{m.Bezeichnung} ist chargenpflichtig. Bitte den Aufkleber am Material scannen.");
             }
+            if (lage is null && m.Artikel is { } sorte && artikel.GetValueOrDefault(sorte)?.Rezyklat is "Rezyklat" or "Mahlgut" && a.NurNeuware(artikel))
+            {
+                return Gesperrt($"{m.Bezeichnung} ist Regenerat. Für diesen Auftrag ist nur Neuware erlaubt.");
+            }
             if (einwand is not null)
             {
                 return Gesperrt(einwand);
@@ -135,7 +139,7 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
                 {
                     return e.Menge is not null ? Falsch("menge", $"{soll.Einheit} lässt sich hier nicht in kg rechnen. Bitte ohne Menge zuordnen; dann gehört die ganze Charge zum Auftrag.")
                         : schonDa is not null ? new(Meldebefund.Schongebucht, schonDa.Id, null, $"Charge {c.Nummer} ist diesem Auftrag schon zugeordnet.", KeineFehler)
-                        : frei <= Materialregel.RundungKg ? Falsch("menge", $"Charge {c.Nummer} ist rechnerisch aufgebraucht. Ist noch etwas da, bitte Menge und Grund angeben.")
+                        : frei <= Materialregel.RundungKg ? Falsch("menge", $"Charge {c.Nummer} ist rechnerisch aufgebraucht. {await AbgebrochenAsync(c.Nummer, ct)}Ist noch etwas da, bitte Menge und Grund angeben.")
                         : soll.SollKg is { } kg && NettoKg(a, m.Id) + Materialregel.RundungKg >= kg ? Falsch("menge", "Der Bedarf ist schon zugeordnet. Wie viel wird aus dieser Charge zusätzlich gebraucht?")
                         : Falsch("menge", $"Rechnerisch sind von Charge {c.Nummer} noch {Zahl(frei)} kg frei; das reicht für keinen Zuschnitt. Ist mehr da, bitte Menge und Grund angeben.");
                 }
@@ -148,7 +152,6 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
                     return Falsch("grund", $"Rechnerisch sind von Charge {c.Nummer} noch {Zahl(Math.Max(0m, frei))} kg frei. Bitte kurz angeben, warum es mehr ist.");
                 }
                 (buchung.Charge, buchung.Menge, buchung.Einheit, buchung.MasseKg) = (c.Nummer, was.Menge, was.Einheit, was.MasseKg);
-                a.AbgleichOffen |= a.Fertigungslos is not null;
             }
             var text = buchung.Charge is { } gewaehlt ? $"Charge {gewaehlt} zugeordnet: {Menge(buchung, soll.Zuschnitte)}." : $"{m.Bezeichnung} zugeordnet: {Menge(buchung, soll.Zuschnitte)}.";
             Buche(a, buchung);
@@ -234,11 +237,11 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
                 {
                     return Falsch(Chargenlage.Restart(lage.Form) == Restmass.Menge ? "menge" : "laengeMm", $"Der Rest wiegt {Zahl(befund.MasseKg)} kg; von Charge {c} können höchstens {Zahl(Math.Max(0m, frei) + einsatzKg)} kg übrig sein.");
                 }
-                var m = a.Gebucht.Last(x => x.Charge == c && x.Art == Materialbuchung.Einsatz);
+                // Steckt die Charge in mehreren Positionen, kommt der Rest von der mit dem größten Einsatz.
+                var m = a.Gebucht.Where(x => x.Charge == c && x.Art == Materialbuchung.Einsatz).OrderByDescending(x => a.Gebucht.Where(y => y.Charge == c && y.MaterialId == x.MaterialId).Sum(y => y.Art == Materialbuchung.Einsatz ? y.MasseKg : -y.AbzugKg)).First();
                 buchung = Neu(a, e.Schluessel, Materialbuchung.Rest, m.MaterialId, m.Material);
                 (buchung.Charge, buchung.Restcharge, buchung.Menge, buchung.Einheit, buchung.MasseKg, buchung.AbzugKg) = (c, restnummer, befund.Menge, befund.Einheit, befund.MasseKg, abzug);
                 (buchung.LaengeMm, buchung.BreiteMm, buchung.DickeMm, buchung.Masse) = (e.LaengeMm, e.BreiteMm, e.DickeMm, Fertigungsregeln.Leer(befund.Text));
-                a.AbgleichOffen = true;
             }
             Buche(a, buchung);
             ergebnis = await SichernAsync(a, buchung, restnummer is null ? $"Rest zurückgelegt: {Zahl(buchung.Menge)} {Einheiten.Anzeige(buchung.Einheit)}." : $"Reststück {restnummer} angelegt. Bitte den Aufkleber drucken und anbringen.", transaktion, ct);
@@ -294,7 +297,7 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
             {
                 await db.ChargeSperrenAsync(quelle, ct);
             }
-            if (alt.Art == Materialbuchung.Einsatz && a.Gebucht.FirstOrDefault(x => x.Art == Materialbuchung.Rest && x.Charge == alt.Charge && x.MaterialId == alt.MaterialId) is { } davon)
+            if (alt.Art == Materialbuchung.Einsatz && a.Gebucht.FirstOrDefault(x => x.Art == Materialbuchung.Rest && x.Charge == alt.Charge && (alt.Charge is not null || x.MaterialId == alt.MaterialId)) is { } davon)
             {
                 return Gesperrt($"Davon ist schon ein Rest zurückgelegt{(davon.Restcharge is { } n ? $" ({n})" : "")}. Bitte zuerst den Rest zurücknehmen.");
             }
@@ -309,7 +312,6 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
             var gegen = Neu(a, e.Schluessel, Materialbuchung.Storno, alt.MaterialId, alt.Material);
             (gegen.Storniert, gegen.Grund, gegen.Charge, gegen.Restcharge) = (alt.Id, Fertigungsregeln.Leer(e.Grund), alt.Charge, alt.Restcharge);
             (gegen.Menge, gegen.Einheit, gegen.MasseKg, gegen.AbzugKg) = (-alt.Menge, alt.Einheit, -alt.MasseKg, -alt.AbzugKg);
-            a.AbgleichOffen |= alt.Restcharge is not null || (a.Fertigungslos is not null && alt.Charge is not null);
             Buche(a, gegen);
             ergebnis = await SichernAsync(a, gegen, "Zurückgenommen.", transaktion, ct);
         }
@@ -336,11 +338,10 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
         var forderungen = Fertigungsjson.Lies<List<Kundenforderung>>(a.Forderungen) ?? [];
         if (c.RezyklatAnteilProzent > 0m)
         {
-            var neuware = forderungen.Exists(f => f is { Art: nameof(Vorgabeart.Rezyklat), Wert: "Gesperrt" }) || (a.Artikel is { } teil && artikel.GetValueOrDefault(teil)?.Rezyklat == "Neuware")
-                || (a.Partner is { } kunde && dienste.GetService<IKundenRezyklatpruefung>() is { } pruefung && !(await pruefung.PruefeChargeAsync(new(kunde, Artikel: a.Artikel), c.Nummer, ct)).Zulaessig);
+            var neuware = a.NurNeuware(artikel) || (a.Partner is { } kunde && dienste.GetService<IKundenRezyklatpruefung>() is { } pruefung && !(await pruefung.PruefeChargeAsync(new(kunde, Artikel: a.Artikel), c.Nummer, ct)).Zulaessig);
             if (neuware)
             {
-                return $"Charge {c.Nummer} enthält {Zahl(Math.Round(c.RezyklatAnteilProzent, 1, MidpointRounding.AwayFromZero))} % Regenerat. Für diesen Auftrag ist nur Neuware erlaubt.";
+                return Sperrabgleich.Regenerattext(c);
             }
         }
         return Materialregel.VerlangtesZeugnis(forderungen, a.Zeugnis) is { } verlangt && !Materialregel.ZeugnisGenuegt(verlangt, lage.Zeugnisse.Select(z => z.Art))
@@ -389,6 +390,11 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
         return lage.Charge.MasseKg - lage.VonHandVerwendetKg - gebucht.Sum(g => g.Kg - g.Abzug);
     }
 
+    /// <summary>Material eines abgebrochenen Auftrags bleibt ihm zugeordnet, bis es jemand zurücknimmt; das zuerst, statt die Charge zu überbuchen.</summary>
+    private async Task<string> AbgebrochenAsync(string charge, CancellationToken ct) =>
+        await (from e in db.GebuchteEinsaetze.AsNoTracking() where e.Charge == charge && e.Art == Materialbuchung.Einsatz join a in db.Fertigungsauftraege on e.FertigungsauftragId equals a.Id where a.Status == Fertigungsstatus.Abgebrochen orderby a.Nummer select a.Nummer).FirstOrDefaultAsync(ct) is { } nummer
+            ? $"Sie ist noch dem abgebrochenen Auftrag {nummer} zugeordnet: dort zurücknehmen, wenn das Material frei ist. " : "";
+
     public static Materialsoll Soll(MaterialEintrag m, int fertigungsmenge) => m.Bedarf(fertigungsmenge) is var b ? new(b.Menge, b.Kg, m.TeileJeZuschnitt is null ? m.Einheit : "STK", m.TeileJeZuschnitt is not null) : null!;
 
     public static decimal NettoKg(FertigungsauftragEintrag a, Guid material) => a.Gebucht.Where(x => x.MaterialId == material).Sum(x => x.Art == Materialbuchung.Einsatz ? x.MasseKg : -x.AbzugKg);
@@ -422,6 +428,8 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
         db.Einsaetze.Add(e);
         a.Version++;
         a.GeaendertAm = e.Zeit;
+        // Los, Reste und Sperren gleicht der Lauf danach ab; stirbt der Server vorher, holt es der Nachholer nach.
+        a.AbgleichOffen |= e.Charge is not null;
         // Steht auf der Karte schon eine Charge, muss sie stimmen; eine Karte ohne Charge bleibt gültig.
         var chargen = Fertigungsdienst.Kartenchargen(a);
         if (a.Karten.Exists(k => k is { ErsetztAm: null, Chargen: not null } && k.Chargen != chargen))
@@ -451,9 +459,8 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
     /// <summary>Ab hier ist gebucht: Bricht die Verbindung ab, läuft der Rest trotzdem zu Ende.</summary>
     private async Task<Rueckmeldeergebnis> NacharbeitAsync(Guid auftrag, Rueckmeldeergebnis ergebnis)
     {
+        // Hat jemand die Charge zwischen Prüfung und Buchung gesperrt, hält der Auftrag dabei an.
         await abgleich.VersuchenAsync(auftrag);
-        // Hat jemand die Charge zwischen Prüfung und Buchung gesperrt, hält der Auftrag jetzt an.
-        await sperren.VersuchenAsync(auftrag);
         return ergebnis;
     }
 

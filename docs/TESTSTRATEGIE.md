@@ -1007,6 +1007,10 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Charge zwischen Scan und Buchung gesperrt: Halt; Freigabe oder Tausch löst ihn | `FertigungMaterialDatenbankTests`, `e2e/fertigung.spec.ts` „gesperrte Charge…“ |
 | Neuer Index: weiter bis zur Entscheidung, Umstellen hält an bis zur neuen Karte, gesperrter Index lässt kein Bleiben zu | `FertigungMaterialDatenbankTests` „Neuer_Index…“, `FertigungsauftragPage.test.tsx` |
 | Fehlt das Los nach einem Abbruch des Servers, holt es der Lauf nach; ein zweiter ändert nichts | `FertigungMaterialDatenbankTests` „Nachholer…“, `LosdienstDatenbankTests` |
+| Zufällige Folgen mit festen Startwerten gegen eine eigene Nachrechnung: frei, eingesetzt und Reste ergeben nach jedem Schritt das Gewicht der Charge, Verfolgung vorwärts und rückwärts gleich | `FertigungMaterialDatenbankTests` „Zufallsfolge…“ |
+| Umwege: zwei Positionen aus einer Charge, Teile zuerst am zweiten Arbeitsgang, Herkunft nach dem Melden weg, letzter Arbeitsgang entfällt, Umstellen auf gesperrten Index, Regenerat kommt erst später ins Los, Klärung und Korrektur im Halt, Charge steckt im abgebrochenen Auftrag | `FertigungMaterialUmwegeDatenbankTests.cs` |
+| Einführung: ohne Charge melden nur bis zum Tag aus `OCO1`, danach nur begonnene Aufträge | „Uebergang…“, `FertigungslistenPages.test.tsx` |
+| Lange Nummern, Namen und Gründe überdecken sich auf Aufkleber und Sperrkarte nicht und bleiben lesbar | `AufkleberTests` „Lange_Texte…“ |
 | Anderer Mandant sieht und bucht nichts; wer gescannt hat, steht nicht im Änderungsprotokoll | `FertigungMaterialDatenbankTests` |
 | Scan bucht nie in ein Mengenfeld, ohne Karte gar nicht; Eingaben überstehen Fehler, Rest und Netzabbruch | `RueckmeldenPage.test.tsx`, `e2e/fertigung.spec.ts` „der Scan bucht nie…“ |
 | Klicks: Material 0, mit Ausschuss und Rest 5 und zwei Zahlen | `e2e/fertigung.spec.ts` „Material scannen…“ |

@@ -1,6 +1,5 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
-using Microsoft.Extensions.Logging;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Data.Ereignisse;
@@ -11,13 +10,14 @@ using TwErp.Material.Contracts;
 namespace TwErp.Fertigung.Persistenz;
 
 /// <summary>
-/// Halte, die aus dem Modul Material kommen: gesperrte Charge und gesperrter Zeichnungsindex. Sie folgen immer dem Zustand dort, nie einem einzelnen Ereignis; aufheben kann sie nur, wer die Sperre löst.
+/// Halte, die aus dem Modul Material kommen: gesperrte Charge, gesperrter Zeichnungsindex und Regenerat, wo nur Neuware erlaubt ist. Sie folgen immer dem Zustand dort, nie einem einzelnen Ereignis; aufheben kann sie nur, wer die Sperre löst.
 /// </summary>
-internal sealed partial class Sperrabgleich(FertigungDbContext db, Fertigungsdienst dienst, IServiceProvider dienste, ILogger<Sperrabgleich> log)
+internal sealed class Sperrabgleich(FertigungDbContext db, Fertigungsdienst dienst, IServiceProvider dienste)
 {
     public const string Modul = "material";
     public const string Charge = "Charge";
     public const string Artikelindex = "Artikelindex";
+    public const string Regenerat = "Regenerat";
 
     /// <summary>Halte, die ein Auftrag haben soll; je Auslöser einer.</summary>
     internal sealed record Haltsoll(string Objektart, string Schluessel, string Grund);
@@ -27,9 +27,13 @@ internal sealed partial class Sperrabgleich(FertigungDbContext db, Fertigungsdie
         lage.Charge.Status == "Gesperrt" ? $"Charge {lage.Charge.Nummer} ist gesperrt{(Fertigungsregeln.Leer(lage.Sperrgrund) is { } g ? $": {g}" : ".")}"
         : lage.GesperrteVorfahren.Count > 0 ? $"Charge {lage.GesperrteVorfahren[0]} ist gesperrt; {lage.Charge.Nummer} ist daraus entstanden." : null;
 
+    public static string Regenerattext(ChargeInfo c) =>
+        $"Charge {c.Nummer} enthält {Chargenverfolgung.Zahl(Math.Max(0.1m, Math.Round(c.RezyklatAnteilProzent, 1, MidpointRounding.AwayFromZero)))} % Regenerat. Für diesen Auftrag ist nur Neuware erlaubt.";
+
     public async Task<IReadOnlyList<Haltsoll>> SollAsync(FertigungsauftragEintrag a, CancellationToken ct)
     {
         List<Haltsoll> soll = [];
+        IReadOnlyDictionary<string, ArtikelInfo>? artikel = null;
         if (!Fertigungsregeln.Offen(a.Status))
         {
             return soll;
@@ -47,12 +51,16 @@ internal sealed partial class Sperrabgleich(FertigungDbContext db, Fertigungsdie
                     var was = nummer == a.Fertigungslos ? "Fertigungslos" : "Charge";
                     soll.Add(new(Charge, nummer, Fertigungsdienst.Kurz($"{was} {nummer} ist gesperrt{(Fertigungsregeln.Leer(lage.Sperrgrund) is { } g ? $": {g}" : ".")}", Fertigungsregeln.GrundMaxLaenge)));
                 }
+                if (nummer != a.Fertigungslos && lage.Charge.RezyklatAnteilProzent > 0m && a.NurNeuware(artikel ??= await dienst.ArtikelAsync(a, ct)))
+                {
+                    soll.Add(new(Regenerat, nummer, Regenerattext(lage.Charge)));
+                }
                 soll.AddRange(lage.GesperrteVorfahren.Where(v => nummer != a.Fertigungslos || !a.Chargen.Contains(v)).Select(v => new Haltsoll(Charge, v, $"Charge {v} ist gesperrt; {nummer} ist daraus entstanden.")));
             }
         }
-        if (a is { Artikel: { } artikel, ArtikelIndex: { } index } && (await dienst.ArtikelAsync(artikel, ct))?.Indizes?.Any(i => i.Index == index && i.Status == "Gesperrt") == true)
+        if (a is { Artikel: { } teil, ArtikelIndex: { } index } && (await dienst.ArtikelAsync(teil, ct))?.Indizes?.Any(i => i.Index == index && i.Status == "Gesperrt") == true)
         {
-            soll.Add(new(Artikelindex, $"{artikel}/{index}", $"Zeichnungsindex {index} ist gesperrt."));
+            soll.Add(new(Artikelindex, $"{teil}/{index}", $"Zeichnungsindex {index} ist gesperrt."));
         }
         return [.. soll.DistinctBy(s => (s.Objektart, s.Schluessel))];
     }
@@ -76,23 +84,23 @@ internal sealed partial class Sperrabgleich(FertigungDbContext db, Fertigungsdie
         return geaendert;
     }
 
-    /// <summary>Nach dem Zuordnen und Zurücknehmen. Klappt es nicht, bleibt die Buchung; das nächste Ereignis oder die nächste Buchung holt es nach.</summary>
-    public async Task VersuchenAsync(Guid auftrag)
+    /// <summary>Aufträge, in denen das Los oder etwas daraus steckt: Bekam es nachträglich Regenerat, steht der, der nur Neuware nimmt.</summary>
+    public async Task FolgeauftraegeAsync(Guid eigener, string los, CancellationToken ct)
     {
-        try
+        List<string> betroffen = [los];
+        if (dienste.GetService<IChargenAuskunft>() is { } auskunft)
         {
-            await NachlesenAsync(auftrag, CancellationToken.None);
+            betroffen.AddRange((await auskunft.NachfahrenAsync(los, ct)).Select(n => n.Charge.Nummer));
         }
-#pragma warning disable CA1031 // Die Buchung ist gesichert; ein Fehler hier darf sie nicht als gescheitert melden.
-        catch (Exception ex)
-#pragma warning restore CA1031
+        foreach (var id in await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Id != eigener && a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen
+            && a.Einsaetze.Any(e => e.Charge != null && betroffen.Contains(e.Charge))).OrderBy(a => a.Nummer).Select(a => a.Id).ToListAsync(ct))
         {
-            db.ChangeTracker.Clear();
-            Gescheitert(log, ex, auftrag);
+            await NachlesenAsync(id, ct);
         }
     }
 
-    private async Task NachlesenAsync(Guid id, CancellationToken ct)
+    /// <summary>Halte eines Auftrags nach dem Zuordnen, Zurücknehmen und Umstellen.</summary>
+    public async Task NachlesenAsync(Guid id, CancellationToken ct)
     {
         // Ändert jemand dazwischen Charge oder Index, gilt die Auskunft nicht mehr: noch einmal.
         for (var versuch = 0; versuch < 3; versuch++)
@@ -170,9 +178,6 @@ internal sealed partial class Sperrabgleich(FertigungDbContext db, Fertigungsdie
             }
         }
     }
-
-    [LoggerMessage(Level = LogLevel.Error, Message = "Sperren zum Fertigungsauftrag {Auftrag} ließen sich nicht nachlesen.")]
-    private static partial void Gescheitert(ILogger logger, Exception ex, Guid auftrag);
 }
 
 internal sealed class ChargeGesperrtBehandler(FertigungDbContext db, Sperrabgleich sperren) : Ereignisbehandler<ChargeGesperrt, FertigungDbContext>(db)

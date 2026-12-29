@@ -54,6 +54,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         var gruende = (await dienst.GruendeAsync(ct)).Where(g => !g.Gesperrt).ToDictionary(g => g.Schluessel, StringComparer.Ordinal);
         var einstellung = await dienst.EinstellungAsync(ct);
         var (losnummer, pflichtig) = await ChargenpflichtAsync(ort.FertigungsauftragId, ct);
+        var uebergang = await dienst.UebergangAsync(ct) is not null;
 
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         var a = await db.SperrenAsync(ort.FertigungsauftragId, ct);
@@ -87,7 +88,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         {
             return new(Meldebefund.Ungueltig, null, g.Version, null, alle);
         }
-        if (Materialsperre(a, g, meldung.Art, buchung.Gebucht, pflichtig) is { } material)
+        if (Materialsperre(a, meldung.Art, buchung.Gebucht, uebergang ? new HashSet<string>() : pflichtig) is { } material)
         {
             return new(Meldebefund.Gesperrt, null, g.Version, material, KeineFehler);
         }
@@ -191,7 +192,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
             }
         }
         var neu = ersetzt ? ohne.Plus(Rueckmelderegel.Stand(richtig)) : ohne;
-        if (Verbraucht(a, g, neu.Gut) is { } verbraucht)
+        if ((MehrImHalt(a, g, neu.Gut) ?? Verbraucht(a, g, neu.Gut)) is { } verbraucht)
         {
             return new(Meldebefund.Gesperrt, null, g.Version, verbraucht, KeineFehler);
         }
@@ -219,6 +220,10 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         (g.Status, g.Phase, g.LaeuftSeit, g.Geruestet) = (danach.Status, danach.Phase, danach.LaeuftSeit, danach.Geruestet);
         return await BuchenAsync(a, g, n, gruende, transaktion, null, ct);
     }
+
+    /// <summary>Im Halt wird nichts gut gemeldet, auch nicht auf dem Umweg über Klärung oder Korrektur; aussortieren und zurücknehmen geht.</summary>
+    private static string? MehrImHalt(FertigungsauftragEintrag a, ArbeitsgangEintrag g, int gut) =>
+        a.Halte.Count > 0 && gut > g.Gut ? $"Der Auftrag ist angehalten: {string.Join(" ", a.Halte.Select(h => h.Grund))} Gute Stück lassen sich erst danach buchen." : null;
 
     /// <summary>Verschiebt Stück zwischen „in Klärung“ und den anderen Töpfen.</summary>
     /// <param name="von">Topf, aus dem die Stück kommen.</param>
@@ -280,7 +285,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
             zeilen.Add(new(von, -nach.Menge));
         }
         var neu = g.Mengen.Plus(Rueckmelderegel.Stand(zeilen));
-        if (Verbraucht(a, g, neu.Gut) is { } verbraucht)
+        if ((MehrImHalt(a, g, neu.Gut) ?? Verbraucht(a, g, neu.Gut)) is { } verbraucht)
         {
             return new(Meldebefund.Gesperrt, null, g.Version, verbraucht, KeineFehler);
         }
@@ -323,16 +328,19 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         [.. a.Material.Where(m => m.Artikel is { } nummer && pflichtig.Contains(nummer) && Materialdienst.NettoKg(a, m.Id) <= Materialregel.RundungKg).OrderBy(m => m.Zeile)];
 
     /// <summary>
-    /// Stück gibt es am ersten Arbeitsgang erst, wenn feststeht, woraus sie sind; starten darf man schon. „Fertig“ wartet auf die Aufkleber der Reste. Ein Auftrag, an dem schon Stück gemeldet waren, bevor es die Zuordnung gab, läuft ohne sie weiter.
+    /// Stück gibt es, gleich an welchem Arbeitsgang, erst, wenn feststeht, woraus sie sind; starten darf man schon. „Fertig“ wartet auf die Aufkleber der Reste. Ein Auftrag, an dem schon Stück gemeldet waren, bevor es die Zuordnung gab oder im Übergang (OCO1), läuft ohne sie weiter.
     /// </summary>
-    private static string? Materialsperre(FertigungsauftragEintrag a, ArbeitsgangEintrag g, Meldungsart art, Mengenstand gebucht, IReadOnlySet<string> pflichtig)
+    private static string? Materialsperre(FertigungsauftragEintrag a, Meldungsart art, Mengenstand gebucht, IReadOnlySet<string> pflichtig)
     {
-        if (gebucht.Summe > 0 && a.Vorher(g) is null && !(a.Einsaetze.Count == 0 && g.Mengen.Summe > 0) && OhneCharge(a, pflichtig) is [var m, ..])
+        if (gebucht.Summe > 0 && !OhneChargeBegonnen(a) && OhneCharge(a, pflichtig) is [var m, ..])
         {
-            return $"Welche Charge ist im Einsatz? {m.Bezeichnung} ist chargenpflichtig. Bitte zuerst den Aufkleber am Material scannen.";
+            return $"Welche Charge ist im Einsatz? {m.Bezeichnung} ist chargenpflichtig. Bitte zuerst den Aufkleber am Material scannen. Hat es noch keinen, bitte der Arbeitsvorbereitung melden: Charge in MSC1 anlegen, in der Einführung geht es befristet ohne (OCO1).";
         }
         return art == Meldungsart.Fertig ? OhneAufkleber(a) : null;
     }
+
+    /// <summary>Stück gemeldet, bevor irgendein Material zugeordnet war: aus der Zeit vor der Zuordnung oder aus dem Übergang.</summary>
+    public static bool OhneChargeBegonnen(FertigungsauftragEintrag a) => a.Einsaetze.Count == 0 && a.Arbeitsgaenge.Exists(g => g.Mengen.Summe > 0);
 
     private static string? OhneAufkleber(FertigungsauftragEintrag a) => a.OhneAufkleber is [var rest, ..] ? $"Reststück {rest} hat noch keinen Aufkleber. Bitte drucken und anbringen." : null;
 
@@ -435,8 +443,13 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         return null;
     }
 
-    /// <summary>Fehlt noch ein Aufkleber, oder hat ein anderes Modul etwas gegen den Abschluss?</summary>
-    public async Task<string?> AbschlusssperreAsync(FertigungsauftragEintrag a, CancellationToken ct) => OhneAufkleber(a) ?? (a.Letzter is { } g ? await SperreAsync([Sperrpunkt.VorAbschluss], Lage(a, g, 0), ct) : null);
+    /// <summary>Fehlt noch ein Aufkleber oder, weil die Zuordnung zurückgenommen wurde, die Charge, oder hat ein anderes Modul etwas gegen den Abschluss?</summary>
+    public async Task<string?> AbschlusssperreAsync(FertigungsauftragEintrag a, CancellationToken ct) => OhneAufkleber(a) ?? await HerkunftFehltAsync(a, ct) ?? (a.Letzter is { } g ? await SperreAsync([Sperrpunkt.VorAbschluss], Lage(a, g, 0), ct) : null);
+
+    private async Task<string?> HerkunftFehltAsync(FertigungsauftragEintrag a, CancellationToken ct) =>
+        !OhneChargeBegonnen(a) && a.Arbeitsgaenge.Exists(g => g.Mengen.Summe > 0) && await dienst.UebergangAsync(ct) is null
+        && OhneCharge(a, (await dienst.ArtikelAsync(a, ct)).Values.Where(x => x.Chargenpflichtig).Select(x => x.Nummer).ToHashSet(StringComparer.Ordinal)) is [var m, ..]
+            ? $"Aus welcher Charge sind die Teile? {m.Bezeichnung} ist chargenpflichtig und keiner Charge zugeordnet. Bitte in CO11 zuordnen." : null;
 
     /// <summary>Zusätzliche Felder der anderen Module für die nächste Meldung.</summary>
     public async Task<IReadOnlyList<Maskenfeld>> MaskenfelderAsync(FertigungsauftragEintrag a, ArbeitsgangEintrag g, Meldungsart art, CancellationToken ct)
