@@ -1728,6 +1728,8 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-fa-mehr .tw-input-cell { font-weight: 400; }
 .tw-fa-haken { margin-top: var(--space-2); white-space: normal; }
 .tw-fa-material { min-width: 720px; }
+/* Mit Tabelle verliert die Karte ihren Innenabstand; das Suchfeld darüber behält ihn. */
+.tw-card-body:has(> .tw-tabelle-region) > .tw-fa-suche { padding: var(--space-4); }
 .tw-fa-material td { vertical-align: baseline; }
 
 /* Rückmelden (CO11): mit Handschuhen und aus einem Meter Abstand; Ziele mindestens 15 mm. */

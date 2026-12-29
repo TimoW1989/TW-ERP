@@ -164,10 +164,15 @@ internal static class Auftragsaenderung
                 fehler[feld + "bezeichnung"] = "Bitte das Material benennen.";
                 continue;
             }
-            if (e.TeileJeZuschnitt is < 1 || e.MengeJeTeil is < 0m or > Fertigungsregeln.MengeMax || e.VerschnittProzent is < 0m or > 100m || e.KgJeZuschnitt is < 0m
+            if (e.TeileJeZuschnitt is < 1)
+            {
+                fehler[feld + "teileJeZuschnitt"] = "Teile je Zuschnitt ab 1.";
+                continue;
+            }
+            if (e.MengeJeTeil is < 0m or > Fertigungsregeln.MengeMax || e.VerschnittProzent is < 0m or > 100m || e.KgJeZuschnitt is < 0m
                 || e.Artikel?.Length > Fertigungsregeln.SchluesselMaxLaenge || e.Werkstoff?.Length > Fertigungsregeln.ReferenzMaxLaenge || e.Masse?.Length > Fertigungsregeln.ReferenzMaxLaenge || e.Einheit?.Length > 10)
             {
-                fehler[feld + "mengeJeTeil"] = "Menge ab 0, Teile je Zuschnitt ab 1, Verschnitt zwischen 0 und 100 %.";
+                fehler[feld + "mengeJeTeil"] = "Menge ab 0, Verschnitt zwischen 0 und 100 %.";
                 continue;
             }
             var m = e.Id is { } id ? a.Material.Find(x => x.Id == id)! : new MaterialEintrag { Id = Guid.CreateVersion7(), FertigungsauftragId = a.Id, Zeile = ++zeile };

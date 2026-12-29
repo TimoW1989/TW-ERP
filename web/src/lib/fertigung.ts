@@ -242,7 +242,7 @@ export function dauer(min: number): string {
   return `${min < 0 ? '-' : ''}${formatNumber(Math.floor(ganz / 60), 0)}\u00A0h${rest ? ` ${rest}\u00A0min` : ''}`
 }
 export const stueck = (n: number): string => `${formatNumber(n, 0)}\u00A0St`
-export const mitIndex = (artikel: string | null, index: string | null): string => (artikel ? `${artikel}${index ? `/${index}` : ''}` : '–')
+export const mitIndex = (artikel: string | null, index: string | null): string => (artikel ? `${artikel}${index ? `/${index}` : ''}` : '')
 /** Nur, was gemeldet ist: „98 gut, 2 Ausschuss“. */
 export const mengentext = (m: Mengenstand): string =>
   ([['gut', m.gut], ['Ausschuss', m.ausschuss], ['Nacharbeit', m.nacharbeit], ['in Klärung', m.klaerung]] as const).filter(([, n]) => n !== 0).map(([t, n]) => `${formatNumber(n, 0)} ${t}`).join(', ')
@@ -286,7 +286,7 @@ export interface Gangform {
   personErfassen: boolean
   entfaellt: boolean
 }
-export interface Materialform { key: string; id: string | null; bezeichnung: string; artikel: string; werkstoff: string; masse: string; teileJeZuschnitt: number | null; kgJeZuschnitt: number | null; mengeJeTeil: string; einheit: string; verschnittProzent: string; beigestellt: boolean }
+export interface Materialform { key: string; id: string | null; bezeichnung: string; artikel: string; werkstoff: string; masse: string; /** null: kein Zuschnitt, dann gilt die Menge je Teil. */ teileJeZuschnitt: string | null; kgJeZuschnitt: number | null; mengeJeTeil: string; einheit: string; verschnittProzent: string; beigestellt: boolean }
 export interface Auftragsform { menge: string; einstellteile: string; ausschussProzent: string; endtermin: string; bemerkung: string; gaenge: Gangform[]; material: Materialform[] }
 
 export const neuerGang = (key: string): Gangform => ({
@@ -301,7 +301,7 @@ export const formularZu = (a: Fertigungsauftrag): Auftragsform => ({
     mannlos: g.bedienanteil === 0 && !g.fremd, bedienanteil: g.bedienanteil, fremd: g.fremd, lieferzeitAt: feldwert(g.lieferzeitAt), programm: g.programm ?? '', werkzeugliste: g.werkzeugliste ?? '', werkzeuglistenversion: g.werkzeuglistenversion, pruefmitteltyp: g.pruefmitteltyp ?? '',
     personErfassen: g.personErfassen, entfaellt: g.status === 'Entfallen',
   })),
-  material: a.material.map((m) => ({ key: m.id, id: m.id, bezeichnung: m.bezeichnung, artikel: m.artikel ?? '', werkstoff: m.werkstoff ?? '', masse: m.masse ?? '', teileJeZuschnitt: m.teileJeZuschnitt, kgJeZuschnitt: m.kgJeZuschnitt, mengeJeTeil: feldwert(m.mengeJeTeil), einheit: m.einheit, verschnittProzent: feldwert(m.verschnittProzent), beigestellt: m.beigestellt })),
+  material: a.material.map((m) => ({ key: m.id, id: m.id, bezeichnung: m.bezeichnung, artikel: m.artikel ?? '', werkstoff: m.werkstoff ?? '', masse: m.masse ?? '', teileJeZuschnitt: m.teileJeZuschnitt === null ? null : feldwert(m.teileJeZuschnitt), kgJeZuschnitt: m.kgJeZuschnitt, mengeJeTeil: feldwert(m.mengeJeTeil), einheit: m.einheit, verschnittProzent: feldwert(m.verschnittProzent), beigestellt: m.beigestellt })),
 })
 
 /** Eingabe für den Server; Felder, die keine Zahl enthalten, stehen in `fehler`. `zeiten`: Der Benutzer sieht die Vorgabezeiten, sonst bleiben sie unberührt. */
@@ -326,7 +326,7 @@ export function eingabeZu(f: Auftragsform, a: Fertigungsauftrag, grund: string, 
       programm: g.programm.trim() || null, werkzeugliste: g.werkzeugliste.trim() || null, werkzeuglistenversion: g.werkzeuglistenversion, pruefmitteltyp: g.pruefmitteltyp.trim() || null, personErfassen: g.personErfassen, entfaellt: g.entfaellt,
     })),
     material: f.material.map((m, i) => ({
-      id: m.id, bezeichnung: m.bezeichnung.trim(), artikel: m.artikel.trim() || null, werkstoff: m.werkstoff.trim() || null, masse: m.masse.trim() || null, teileJeZuschnitt: m.teileJeZuschnitt, kgJeZuschnitt: m.kgJeZuschnitt,
+      id: m.id, bezeichnung: m.bezeichnung.trim(), artikel: m.artikel.trim() || null, werkstoff: m.werkstoff.trim() || null, masse: m.masse.trim() || null, teileJeZuschnitt: m.teileJeZuschnitt === null ? null : ganz(`material[${i}].teileJeZuschnitt`, m.teileJeZuschnitt, 1), kgJeZuschnitt: m.kgJeZuschnitt,
       mengeJeTeil: lies(`material[${i}].mengeJeTeil`, m.mengeJeTeil, 0), einheit: m.einheit.trim() || null, verschnittProzent: lies(`material[${i}].verschnittProzent`, m.verschnittProzent, 0), beigestellt: m.beigestellt,
     })),
   }

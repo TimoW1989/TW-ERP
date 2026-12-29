@@ -103,13 +103,13 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
         </Card>
         {auftraege ? (
           <Card title="Für einen Kundenauftrag" id="fn-auftrag">
-            <form className="tw-form-row" aria-label="Kundenauftrag suchen" noValidate onSubmit={(e) => { e.preventDefault(); void suche() }}>
+            <form className="tw-form-row tw-fa-suche" aria-label="Kundenauftrag suchen" noValidate onSubmit={(e) => { e.preventDefault(); void suche() }}>
               <Field id="fn-nummer" label="Nummer des Kundenauftrags"><input id="fn-nummer" className="tw-input" autoComplete="off" maxLength={20} value={nummer} onChange={(e) => { setNummer(e.target.value); setAuftrag(null) }} /></Field>
               <button type="submit" className="tw-btn" disabled={laeuft || !nummer.trim()}>Positionen zeigen</button>
               {auftrag && fehlt ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void alle(auftrag)}>Alle fehlenden anlegen</button> : null}
             </form>
             {auftrag ? (
-              <div className="tw-tabelle-region tw-card-note">
+              <div className="tw-tabelle-region">
                 <table className="tw-table" aria-label={`Positionen des Auftrags ${auftrag.nummer}`}>
                   <thead><tr><th scope="col">Pos.</th><th scope="col">Teil</th><th scope="col" className="tw-end">Menge</th><th scope="col">Termin</th><th scope="col">Fertigungsauftrag</th><th scope="col"><span className="tw-visually-hidden">Aktion</span></th></tr></thead>
                   <tbody>

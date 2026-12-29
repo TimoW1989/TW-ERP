@@ -116,7 +116,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
   const setze = (teil: Partial<Auftragsform>) => { setForm((f) => ({ ...f, ...teil })); setFehler((f) => Object.fromEntries(Object.entries(f).filter(([k]) => !(k in teil)))) }
   const feld = (name: 'menge' | 'einstellteile' | 'ausschussProzent' | 'endtermin' | 'bemerkung', label: string, x: { einheit?: string; type?: string; max?: number; hint?: string; wide?: boolean } = {}) => (
     <Field id={`fa-${name}`} label={label} unit={x.einheit} number={Boolean(x.einheit)} error={fehler[name]} hint={x.hint} wide={x.wide}>
-      <input id={`fa-${name}`} className={x.einheit ? 'tw-input tw-input-end' : 'tw-input'} type={x.type} inputMode={x.einheit ? 'decimal' : undefined} autoComplete="off" maxLength={x.max} readOnly={nurLesen} value={form[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`fa-${name}`, fehler[name], x.hint)} />
+      <input id={`fa-${name}`} className={x.einheit ? 'tw-input tw-input-end' : 'tw-input'} type={x.type} inputMode={x.einheit ? 'decimal' : undefined} autoComplete="off" maxLength={x.max} readOnly={nurLesen} data-startfeld={name === 'menge' || undefined} value={form[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`fa-${name}`, fehler[name], x.hint)} />
     </Field>
   )
   const fehlt = a?.pruefung.filter((p) => p.text) ?? []
@@ -133,7 +133,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
             {a ? <StatusBadge tone={FERTIGUNGSSTATUS[a.status].tone}>{FERTIGUNGSSTATUS[a.status].text}</StatusBadge> : null}
             {a && a.halte.length > 0 ? <StatusBadge tone="negative">Halt</StatusBadge> : null}
           </div>
-          {a ? <p className="tw-objhead-sub">{a.bezeichnung} · {a.artikel && recht('material.artikel.sehen') ? <a className="tw-link" href={hrefFor({ page: 'artikel', nummer: a.artikel, nurAnzeigen: true })}>{mitIndex(a.artikel, a.index)}</a> : mitIndex(a.artikel, a.index)}
+          {a ? <p className="tw-objhead-sub">{a.bezeichnung}{a.artikel ? ' · ' : ''}{a.artikel && recht('material.artikel.sehen') ? <a className="tw-link" href={hrefFor({ page: 'artikel', nummer: a.artikel, nurAnzeigen: true })}>{mitIndex(a.artikel, a.index)}</a> : mitIndex(a.artikel, a.index)}
             {a.auftrag ? <> · {recht('auftrag.auftrag.sehen') ? <a className="tw-link" href={hrefFor({ page: 'auftrag', nummer: a.auftrag, nurAnzeigen: true })}>{`Auftrag ${a.auftrag}, Position ${a.auftragsposition ?? ''}`}</a> : `Auftrag ${a.auftrag}`}</> : ` · ${FERTIGUNGSART[a.art]}`}{a.kunde ? ` · ${a.kunde}` : ''}</p> : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {a?.status === 'Angelegt' && darf('fertigung.auftrag.freigeben') && a.halte.length === 0 ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={freigeben}>Freigeben und Karte drucken</button> : null}

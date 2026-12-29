@@ -14,12 +14,12 @@ export function Materialtabelle({ a, material, fehler, nurLesen, onAendern }: { 
             {material.map((m, i) => {
               const s = m.id ? stand.get(m.id) : undefined
               const meldung = Object.entries(fehler).filter(([k]) => k.startsWith(`material[${i}].`)).map(([, t]) => t).join(' ')
-              const text = (feld: 'bezeichnung' | 'werkstoff' | 'masse' | 'mengeJeTeil' | 'einheit', label: string, max: number, zahl = false) => (nurLesen ? m[feld] || '–'
-                : <input className={`tw-input-cell${zahl ? ' tw-input-end' : ''}`} aria-label={`${label}, Zeile ${i + 1}`} aria-invalid={`material[${i}].${feld}` in fehler || undefined} inputMode={zahl ? 'decimal' : undefined} autoComplete="off" maxLength={max} value={m[feld]} onChange={(e) => setze(m.key, { [feld]: e.target.value })} />)
+              const text = (feld: 'bezeichnung' | 'werkstoff' | 'masse' | 'mengeJeTeil' | 'teileJeZuschnitt' | 'einheit', label: string, max: number, zahl = false) => (nurLesen ? m[feld] || '–'
+                : <input className={`tw-input-cell${zahl ? ' tw-input-end' : ''}`} aria-label={`${label}, Zeile ${i + 1}`} aria-invalid={`material[${i}].${feld}` in fehler || undefined} inputMode={zahl ? 'decimal' : undefined} autoComplete="off" maxLength={max} value={m[feld] ?? ''} onChange={(e) => setze(m.key, { [feld]: e.target.value })} />)
               return (
                 <tr key={m.key}>
                   <td className="tw-cell-wrap">{text('bezeichnung', 'Material', 200)}{m.artikel ? <span className="tw-caption tw-vo-unten">{m.artikel}</span> : null}{meldung ? <span className="tw-cell-msg" role="alert">{meldung}</span> : null}</td>
-                  <td>{text('werkstoff', 'Werkstoff', 100)}</td><td>{text('masse', 'Maße', 100)}</td><td className="tw-end">{text('mengeJeTeil', 'Menge je Teil', 12, true)}</td><td>{text('einheit', 'Einheit', 10)}</td>
+                  <td>{text('werkstoff', 'Werkstoff', 100)}</td><td>{text('masse', 'Maße', 100)}</td><td className="tw-end">{m.teileJeZuschnitt === null ? text('mengeJeTeil', 'Menge je Teil', 12, true) : <>{text('teileJeZuschnitt', 'Teile je Zuschnitt', 6, true)}<span className="tw-caption tw-vo-unten">Teile je Zuschnitt</span></>}</td><td>{text('einheit', 'Einheit', 10)}</td>
                   <td className="tw-end tw-nowrap">{s ? `${formatNumber(s.bedarf, Number.isInteger(s.bedarf) ? 0 : 2)} ${s.einheit}` : '–'}{s?.bedarfKg ? <span className="tw-caption tw-vo-unten">{`${formatNumber(s.bedarfKg, 1)} kg`}</span> : null}</td>
                   <td><input type="checkbox" aria-label={`Vom Kunden beigestellt, Zeile ${i + 1}`} disabled={nurLesen} checked={m.beigestellt} onChange={(e) => setze(m.key, { beigestellt: e.target.checked })} /></td>
                   {nurLesen ? null : <td className="tw-end"><button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" aria-label={`Material Zeile ${i + 1} löschen`} title="Löschen" onClick={() => onAendern((alt) => alt.filter((x) => x.key !== m.key))}>×</button></td>}
