@@ -38,6 +38,16 @@ public enum Anfragestatus
     Abgelehnt,
 }
 
+/// <summary>Was eine Position beim Sichern am Stamm angelegt hat; nur das entfällt mit ihr, und nur, wenn nichts daran hängt.</summary>
+public enum Stammanteil
+{
+    /// <summary>Den Vorartikel samt Index.</summary>
+    Artikel,
+
+    /// <summary>Nur den Index an einem Artikel, den es schon gab.</summary>
+    Index,
+}
+
 /// <summary>Auswahlgrund mit Klartext; mit <paramref name="TextPflicht"/> verlangt er eine Erläuterung.</summary>
 public sealed record Grund(string Kennung, string Text, bool TextPflicht = false);
 

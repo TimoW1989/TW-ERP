@@ -33,7 +33,8 @@ public class TabelleneinlesenTests
         Assert.Equal(("MA-4711-01", "B", "Distanzbuchse", "C45 (1.0503)", 0.150m, "brüniert"), (a.Zeichnungsnummer, a.Index, a.Bezeichnung, a.Werkstoff, a.GewichtKg, a.Oberflaeche));
         Assert.Equal([10, 50], a.Staffelmengen);
         var b = Lies(t.Zeilen[1]);
-        Assert.Equal(("03", 1000, null), (b.Index, b.Menge, b.Staffelmengen));
+        Assert.Equal(("03", null), (b.Index, b.Menge));
+        Assert.Equal([1000], b.Staffelmengen);
         Assert.Equal([2, 3], t.Quellzeilen);
     }
 
@@ -155,15 +156,15 @@ public class TabelleneinlesenTests
         var (a, b) = ((null0 ? "0" : "") + (erste % 2000), (zweite % 1000).ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft((stellen % 4) + 1, '0'));
         var echt = a.Length <= 3 && a[0] != '0' && b.Length == 3;
         var r = Positionsleser.Lesen(new("1", "A", "x", Menge: $"{a}.{b}"), Heute);
-        return echt ? r.Angabe.Menge == int.Parse(a + b, System.Globalization.CultureInfo.InvariantCulture) : r.Angabe.Menge is null && r.Fehler.ContainsKey("menge");
+        return echt ? r.Angabe.Staffelmengen is [var n] && n == int.Parse(a + b, System.Globalization.CultureInfo.InvariantCulture) : r.Angabe.Staffelmengen is null && r.Fehler.ContainsKey("menge");
     }
 
     [Theory]
-    [InlineData("50", 50, null)]
-    [InlineData("1.000 Stk", 1000, null)]
-    [InlineData("1 000", 1000, null)]
-    [InlineData("50,00", 50, null)]
-    [InlineData("1.000,00", 1000, null)]
+    [InlineData("50", null, "50")]
+    [InlineData("1.000 Stk", null, "1000")]
+    [InlineData("1 000", null, "1000")]
+    [InlineData("50,00", null, "50")]
+    [InlineData("1.000,00", null, "1000")]
     [InlineData("50 200 500", null, "50 200 500")]
     [InlineData("200/50 / 10", null, "10 50 200")]
     [InlineData("10; 50 Stück", null, "10 50")]
@@ -418,6 +419,20 @@ public class AnfrageregelnTests
         Assert.Equal((500, 100, true), (eigen.Hauptmenge, eigen.Preiseinheit, eigen.Abweichend));
         // Eigene Hauptmenge kommt zur Staffel der Anfrage dazu.
         Assert.Equal([10, 50, 75, 200], Positionsregeln.Vorgabe([10, 50, 200], 50, 1, null, null, 75, null, null).Staffelmengen);
+    }
+
+    /// <summary>Konzept 11.4: Eine Zahl in der Zeile heißt „nur diese Menge“, gleich welche Mengen für alle gelten; mehrere ersetzen sie ganz.</summary>
+    [FsCheck.Xunit.Property]
+    public bool Eigene_Mengen_gelten_allein(FsCheck.PositiveInt[] eigene, FsCheck.PositiveInt[] kopf, FsCheck.PositiveInt haupt)
+    {
+        ArgumentNullException.ThrowIfNull(eigene);
+        ArgumentNullException.ThrowIfNull(kopf);
+        ArgumentNullException.ThrowIfNull(haupt);
+        int[] mengen = [.. eigene.Take(5).Select(m => m.Get).Distinct().Order()];
+        int[] alle = [.. kopf.Take(5).Select(m => m.Get).Append(haupt.Get).Distinct().Order()];
+        var a = Positionsleser.Lesen(new("1", "A", "x", Menge: string.Join(" / ", mengen)), new DateOnly(2026, 12, 22)).Angabe;
+        var v = Positionsregeln.Vorgabe(alle, haupt.Get, 1, null, a.Staffelmengen, a.Menge, null, null);
+        return mengen.Length == 0 ? !v.Abweichend && v.Staffelmengen.SequenceEqual(alle) : v.Staffelmengen.SequenceEqual(mengen) && mengen.Contains(v.Hauptmenge);
     }
 
     [Fact]

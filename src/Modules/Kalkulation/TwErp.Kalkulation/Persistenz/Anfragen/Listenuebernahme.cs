@@ -134,6 +134,8 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         AnfrageEintrag kopf, bool neu, IReadOnlyList<Positionszeile> zeilen, CancellationToken ct)
     {
         var wer = (await Kalkulationsbezug.IchAsync(dienste, ct)).Name;
+        // Beim zweiten Versuch gibt es die Vorartikel des ersten schon; entstanden sind sie trotzdem durch diese Zeilen.
+        var angelegt = new Dictionary<(string Artikel, string Index), Stammanteil>();
         for (var versuch = 1; ; versuch++)
         {
             var vorhanden = neu ? [] : await VorhandeneAsync(kopf.Id, ct);
@@ -159,6 +161,13 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
                 return (null, Fehler(je) ?? AnfrageAntworten.Ungueltig("zeilen", "Die Teile lassen sich nicht anlegen."));
             }
 
+            foreach (var e in ergebnisse)
+            {
+                if (Anteil(e) is { } anteil)
+                {
+                    angelegt.TryAdd((e.Artikel!, e.Index!), anteil);
+                }
+            }
             var hinweise = new List<Uebernahmehinweis>();
             var jetzt = DateTimeOffset.UtcNow;
             if (neu)
@@ -177,6 +186,7 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
                 else
                 {
                     p = Position(kopf, ++position, plan.Angaben[i], plan.Zeilen[i], e, jetzt, wer);
+                    p.Angelegt = angelegt.TryGetValue((p.Artikel, p.Zeichnungsindex), out var anteil) ? anteil : null;
                     db.Anfragepositionen.Add(p);
                 }
                 hinweise.AddRange(Hinweise(p.Position, e));
@@ -252,6 +262,13 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         return werte.Where(w => !string.IsNullOrWhiteSpace(w.Wert)).ToDictionary(w => w.Feld, w => w.Wert!);
     }
 
+    internal static Stammanteil? Anteil(Vorartikelergebnis e) => e.Befund switch
+    {
+        Vorartikelbefund.Angelegt => Stammanteil.Artikel,
+        Vorartikelbefund.IndexErgaenzt => Stammanteil.Index,
+        _ => null,
+    };
+
     private static Vorartikelauftrag Auftrag(AnfrageEintrag kopf, Plan plan, int i)
     {
         var a = plan.Angaben[i];
@@ -278,8 +295,9 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
             Verfahren = z.Verfahren,
             KundenSachnummer = a.KundenSachnummer,
             Bemerkung = a.Bemerkung,
-            Staffelmengen = a.Staffelmengen is null ? null : AnfrageEintrag.MengenText(a.Staffelmengen),
-            Hauptmenge = a.Menge == kopf.Hauptmenge && a.Staffelmengen is null ? null : a.Menge,
+            // Eine einzelne Zahl, die genau der Menge für alle entspricht, ist keine eigene.
+            Staffelmengen = a.Staffelmengen is null || (a.Staffelmengen.Count == 1 && AnfrageEintrag.MengenText(a.Staffelmengen) == kopf.Staffelmengen) ? null : AnfrageEintrag.MengenText(a.Staffelmengen),
+            Hauptmenge = a.Menge,
             Wunschtermin = a.Wunschtermin == kopf.Wunschtermin ? null : a.Wunschtermin,
             RueckfrageOffen = offen,
             Rueckfragegrund = offen ? Positionsregeln.IndexOffen : null,

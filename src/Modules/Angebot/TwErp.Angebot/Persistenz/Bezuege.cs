@@ -46,8 +46,15 @@ internal sealed class Partnerbezug(AngebotDbContext db) : IPartnerbezug
 }
 
 /// <summary>Angebotene Artikel: Ein laufendes Angebot hindert das Archivieren, jede Version das Löschen. Mit den Angaben des Artikels rechnet das Angebot nicht.</summary>
-internal sealed class Artikelverwendung(AngebotDbContext db) : IArtikelverwendung
+internal sealed class Artikelverwendung(AngebotDbContext db) : IArtikelverwendung, IIndexverwendung
 {
+    /// <summary>Welche Kalkulation hinter der Position steht, meldet schon das Modul Kalkulation; ein Angebot arbeitet nicht mit der Zeichnung.</summary>
+    public Task<IReadOnlyList<Indexverwendung>> OffeneAsync(string artikel, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Indexverwendung>>([]);
+
+    public async Task<IReadOnlyList<string>> BelegeAsync(string artikel, string index, CancellationToken ct = default) =>
+        [.. (await db.Angebote.AsNoTracking().Where(a => a.Positionen.Any(p => p.Artikel == artikel && p.ArtikelIndex == index)).OrderBy(a => a.Nummer).ThenBy(a => a.Versionsnummer).Select(a => new { a.Nummer, a.Versionsnummer }).ToListAsync(ct))
+            .Select(a => $"Angebot {Angebotsregeln.Kennung(a.Nummer, a.Versionsnummer)}")];
+
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) =>
         LesenAsync(db.Angebote.AsNoTracking().Where(a => a.Status == Angebotsstatus.Entwurf || a.Status == Angebotsstatus.Freigegeben || a.Status == Angebotsstatus.Versendet), artikelnummern, ct);
 

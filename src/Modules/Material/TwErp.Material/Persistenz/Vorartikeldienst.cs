@@ -15,7 +15,7 @@ namespace TwErp.Material.Persistenz;
 /// laufen über eine Sperre nacheinander (eine Nummer, kein zweiter Artikel); der eindeutige Index in der Datenbank ist das
 /// zweite Netz, falls jemand denselben Schlüssel gerade in MM02 einträgt.
 /// </summary>
-internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat, IBerechtigungen rechte, IServiceProvider dienste) : IVorartikel
+internal sealed partial class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IAktuellerBenutzer benutzer, Verbindungsvorrat vorrat, IBerechtigungen rechte, IServiceProvider dienste) : IVorartikel
 {
     private static readonly TimeSpan Geduld = TimeSpan.FromSeconds(30);
 
@@ -343,9 +343,11 @@ internal sealed class Vorartikeldienst(MaterialDbContext db, IZaehleinheiten zae
     private static Vorartikelergebnis Abgelehnt(IReadOnlyDictionary<string, string> fehler) => new(Vorartikelbefund.Abgelehnt, null, null, null, [], fehler);
 
     /// <summary>Alle Zeichnungen sperren (ohne Kunde: ein Name und eine Partnernummer können denselben meinen) oder keine: Fehlt eine, gibt das Ende der Transaktion die übrigen wieder frei.</summary>
-    private async Task<bool> SperreAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct)
+    private Task<bool> SperreAsync(IReadOnlyList<Vorartikelauftrag> auftraege, CancellationToken ct) => SperreAsync(auftraege.Select(a => Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer)), ct);
+
+    private async Task<bool> SperreAsync(IEnumerable<string?> zeichnungen, CancellationToken ct)
     {
-        var schluessel = auftraege.Select(a => string.Join('|', db.Schema, "vorartikel", db.MandantFuerFilter, Vorartikelregeln.Zeichnungsschluessel(a.Zeichnungsnummer)))
+        var schluessel = zeichnungen.Select(z => string.Join('|', db.Schema, "vorartikel", db.MandantFuerFilter, z))
             .Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToArray();
         return await db.Database.SqlQuery<bool>($"SELECT bool_and(pg_try_advisory_xact_lock(hashtextextended(k, 0))) AS \"Value\" FROM unnest({schluessel}) AS k").SingleAsync(ct);
     }

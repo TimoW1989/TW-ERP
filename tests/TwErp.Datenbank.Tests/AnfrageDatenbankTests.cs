@@ -495,6 +495,124 @@ public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal("Freigegeben", T(Pos(await Mappe(kalkulator, zweite), 1), "status"));
     }
 
+    private static Task<JsonNode> Folge(HttpClient c, JsonNode mappe, int position) =>
+        Post(c, $"{N}/{T(mappe, "id")}/positionen/entfernen/vorschau", new { aktion = "Entfernen", positionen = new[] { new { id = T(Pos(mappe, position), "id"), version = 0 } } });
+
+    private static Task<JsonNode> Aendere(HttpClient c, JsonNode mappe, int position, object mehr, HttpStatusCode erwartet = HttpStatusCode.OK)
+    {
+        var p = Pos(mappe, position);
+        var e = JsonSerializer.SerializeToNode(mehr)!.AsObject();
+        e["version"] = I(p, "version");
+        e["bezeichnung"] ??= T(p, "bezeichnung");
+        return Put(c, $"{N}/{T(mappe, "id")}/positionen/{T(p, "id")}", e, erwartet);
+    }
+
+    private async Task<long> Artikelzahl(string nummer) => await db.ZaehleAsync($"select count(*) from {{p}}material.artikel where nummer = '{nummer}'");
+
+    /// <summary>Konzept 11.3: Mit der Position geht der Vorartikel, der durch sie entstand und an dem nichts hängt; seine Zeichnung liegt danach an der Anfrage.</summary>
+    [DatenbankFact]
+    public async Task Entfernen_nimmt_den_unbenutzten_Vorartikel_mit()
+    {
+        const string D = "/api/dms/dokumente";
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var a = await Neu(vertrieb, "Weg GmbH", Zeile("WG-1"), Zeile("WG-2"), Zeile("WG-3"), Zeile("WG-4"));
+        var b = await Neu(vertrieb, "Weg GmbH", Zeile("WG-2"), Zeile("WG-3", "B"));
+        var (eins, zwei, drei) = (T(Pos(a, 1), "artikel")!, T(Pos(a, 2), "artikel")!, T(Pos(a, 3), "artikel")!);
+        await Post(vertrieb, D, new { modul = "material", objektart = "Artikelindex", schluessel = $"{eins}/A", dateiname = "WG-1.txt", bloecke = new[] { Convert.ToBase64String("Zeichnung"u8.ToArray()) } }, HttpStatusCode.Created);
+
+        // Vorher steht da, was geschieht; geändert ist dabei nichts.
+        var folge = (await Folge(vertrieb, a, 1)).AsArray().Single()!;
+        Assert.Equal((true, $"Der Vorartikel {eins} wird mit entfernt."), (folge["entfaellt"]!.GetValue<bool>(), T(folge, "text")));
+        Assert.Equal(1, await Artikelzahl(eins));
+        a = await Aktion(vertrieb, a, "Entfernen", 1);
+        Assert.Equal([2, 3, 4], Positionen(a).Select(p => I(p, "position")));
+        Assert.Equal(0, await Artikelzahl(eins));
+        Assert.Equal(["WG-1.txt"], (await Get(vertrieb, $"{D}?modul=kalkulation&objektart=Anfrage&schluessel={I(a, "nummer")}"))["dokumente"]!.AsArray().Select(d => T(d, "dateiname")!));
+        Assert.True(await db.ZaehleAsync($"select count(*) from {{p}}material.aenderung where objektart = 'Artikel' and objektschluessel = '{eins}' and aktion ilike 'gel%'") > 0);
+
+        // Steht er in einer zweiten Anfrage, bleibt er; deren Position hat ihn nicht angelegt und nimmt ihn auch nicht mit.
+        Assert.Equal($"Der Vorartikel {zwei} bleibt: Er steht in Anfrage {I(b, "nummer")}/1.", T((await Folge(vertrieb, a, 2))[0], "text"));
+        a = await Aktion(vertrieb, a, "Entfernen", 2);
+        Assert.Contains("schon vor dieser Position", T((await Folge(vertrieb, b, 1))[0], "text"), StringComparison.Ordinal);
+        b = await Aktion(vertrieb, b, "Entfernen", 1);
+        Assert.Equal(1, await Artikelzahl(zwei));
+
+        // Der Artikel ist älter als die Position: Nur ihre Indexzeile entfällt.
+        Assert.Equal($"Index B am Artikel {drei} wird mit entfernt, der Artikel bleibt.", T((await Folge(vertrieb, b, 2))[0], "text"));
+        b = await Aktion(vertrieb, b, "Entfernen", 2);
+        Assert.Empty(Positionen(b));
+        Assert.Equal((1, 1), (await Artikelzahl(drei), await db.ZaehleAsync($"select count(*) from {{p}}material.artikel_index i join {{p}}material.artikel a on a.id = i.artikel_id where a.nummer = '{drei}'")));
+
+        // Eine Kalkulation hält beides, auch eine verworfene.
+        var k = await Kalkulieren(kalkulator, a, 4);
+        await Aktion(vertrieb, await Mappe(vertrieb, a), "Entfernen", 4, erwartet: HttpStatusCode.Conflict);
+        await Post(kalkulator, $"{K}/{T(k, "id")}/verwerfen", new { version = I(k, "version"), grund = "Test" });
+        Assert.Equal(1, await Artikelzahl(T(Pos(a, 4), "artikel")!));
+    }
+
+    [DatenbankFact]
+    public async Task Freigegebener_oder_gesperrter_Vorartikel_ueberlebt_seine_Position()
+    {
+        using var vertrieb = await Vertrieb();
+        using var av = await Av();
+        var a = await Neu(vertrieb, "Bleibt GmbH", Zeile("BL-1"), Zeile("BL-2"));
+        var artikel = T(Pos(a, 1), "artikel")!;
+        var stamm = (await Get(av, $"{A}?nummern={artikel}&auswahl=Alle"))["zeilen"]!.AsArray().Single()!;
+        await Post(av, $"{A}/{T(stamm, "id")}/indizes/{T(stamm["indizes"]![0], "id")}/freigeben", new { version = I(stamm, "version") });
+
+        Assert.Equal($"Der Vorartikel {artikel} bleibt: Index A ist freigegeben.", T((await Folge(vertrieb, a, 1))[0], "text"));
+        await Aktion(vertrieb, a, "Entfernen", 1);
+        Assert.Equal(1, await Artikelzahl(artikel));
+    }
+
+    /// <summary>Gleichzeitig entfernt und in einer zweiten Anfrage wieder aufgenommen: Keine Position steht ohne ihren Artikel da.</summary>
+    [DatenbankFact]
+    public async Task Entfernen_und_gleichzeitig_anfragen_laesst_keine_Position_ohne_Artikel()
+    {
+        using var vertrieb = await Vertrieb();
+        for (var i = 0; i < 6; i++)
+        {
+            var a = await Neu(vertrieb, "Wettlauf GmbH", Zeile($"WL-{i}"));
+            await Task.WhenAll(Aktion(vertrieb, a, "Entfernen", 1), Neu(vertrieb, "Wettlauf GmbH", Zeile($"WL-{i}")));
+        }
+        Assert.Equal(0, await db.ZaehleAsync("select count(*) from {p}kalkulation.anfrageposition p join {p}kalkulation.anfrage a on a.id = p.anfrage_id where a.kunde = 'Wettlauf GmbH' and not exists (select 1 from {p}material.artikel x where x.nummer = p.artikel)"));
+        Assert.Equal(6, await db.ZaehleAsync("select count(*) from {p}kalkulation.anfrageposition p join {p}kalkulation.anfrage a on a.id = p.anfrage_id where a.kunde = 'Wettlauf GmbH'"));
+    }
+
+    [DatenbankFact]
+    public async Task Zeichnungsnummer_berichtigt_der_Erfasser_in_der_Zeile_bis_zur_Kalkulation()
+    {
+        using var vertrieb = await Vertrieb();
+        using var kalkulator = await Kalkulator();
+        var a = await Neu(vertrieb, "Tippfehler GmbH", Zeile("TF-10"), Zeile("TF-20"));
+        var artikel = T(Pos(a, 1), "artikel")!;
+        // Die Nummer gehört schon zu einem anderen Teil des Kunden: Nichts ändert sich.
+        var doppelt = await Aendere(vertrieb, a, 1, new { zeichnungsnummer = "tf 20" }, HttpStatusCode.BadRequest);
+        Assert.Contains(T(Pos(a, 2), "artikel")!, doppelt["errors"]!["zeichnungsnummer"]![0]!.ToString(), StringComparison.Ordinal);
+
+        a = await Aendere(vertrieb, a, 1, new { zeichnungsnummer = "TF-11" });
+        Assert.Equal(("TF-11", artikel), (T(Pos(a, 1), "zeichnungsnummer"), T(Pos(a, 1), "artikel")));
+        Assert.Equal("TF-11", T((await Get(vertrieb, $"{A}?nummern={artikel}&auswahl=Alle"))["zeilen"]![0], "zeichnungsnummer"));
+        // Der neue Index danach findet denselben Artikel.
+        a = await Aendere(vertrieb, a, 1, new { index = "B" });
+        Assert.Equal(("B", artikel), (T(Pos(a, 1), "index"), T(Pos(a, 1), "artikel")));
+
+        await Kalkulieren(kalkulator, a, 1);
+        Assert.Contains("schon kalkuliert", (await Aendere(vertrieb, await Mappe(vertrieb, a), 1, new { zeichnungsnummer = "TF-12" }, HttpStatusCode.BadRequest)).ToJsonString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Konzept 11.4: Eine Zahl in der Zeile gilt allein; ohne Zahl folgen die Zeilen den Mengen für alle.</summary>
+    [DatenbankFact]
+    public async Task Eine_Menge_in_der_Zeile_heisst_nur_diese_Menge()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Neu(vertrieb, "Menge GmbH", Zeile("MG-1", menge: "5"), Zeile("MG-2"));
+        Assert.Equal(("[5]", 5), (Pos(a, 1)["vorgabe"]!["staffelmengen"]!.ToJsonString(), I(Pos(a, 1)["vorgabe"]!, "hauptmenge")));
+        a = await Put(vertrieb, $"{N}/{T(a, "id")}", new { version = I(a, "version"), kopf = new { kunde = "Menge GmbH", eingang = T(a, "eingang"), staffelmengen = Fuenf, hauptmenge = 25 } });
+        Assert.Equal("[5] [5,25]", $"{Pos(a, 1)["vorgabe"]!["staffelmengen"]!.ToJsonString()} {Pos(a, 2)["vorgabe"]!["staffelmengen"]!.ToJsonString()}");
+    }
+
     [DatenbankFact]
     public async Task Abschluss_mit_Grund_schuetzt_die_Anfrage_und_laesst_die_Vorartikel_stehen()
     {

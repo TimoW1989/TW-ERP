@@ -7,7 +7,7 @@ import { BLAETTER, mitFesterLesung } from './zeichnungsdateien'
 // Anfragemappe für E2E, axe und Visual: Mappen über die Schnittstelle anlegen, in jeden Stand bringen, wegräumen.
 
 export const AN = `${KA}/anfragen`
-export interface Position { id: string; position: number; version: number; artikel: string; index: string; status: string; kalkulation: number | null; vorgabe: { staffelmengen: number[]; hauptmenge: number; preiseinheit: number } ; bezeichnung: string; werkstoff: string | null }
+export interface Position { id: string; position: number; version: number; artikel: string; zeichnungsnummer: string; index: string; status: string; kalkulation: number | null; vorgabe: { staffelmengen: number[]; hauptmenge: number; preiseinheit: number } ; bezeichnung: string; werkstoff: string | null }
 export interface Mappe { id: string; nummer: number; version: number; status: string; positionen: Position[] }
 
 /** Teileliste wie aus einer Tabelle: Überschriften, Tabulator, ein Teil ohne Index. */

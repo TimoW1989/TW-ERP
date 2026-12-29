@@ -55,7 +55,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: [
       'In der Liste eine Anfrage öffnen; „nur meine“ zeigt Ihre eigenen, „Fällig“ was drängt.',
       '„Kalkulieren ab nächster offener“ führt Teil für Teil weiter. Ein Klick auf die Positionsnummer öffnet ein einzelnes Teil.',
-      'Angaben direkt in der Zeile ändern und mit Strg+S sichern; weitere Angaben öffnet F2.',
+      'Angaben direkt in der Zeile ändern, sichern mit Strg+S. F2 öffnet weitere Angaben, Strg+Entf entfernt die Position.',
       'Fehlt eine Angabe, an der Position eine Rückfrage stellen. Der Vertrieb bekommt sie als Aufgabe.',
       'Sind Teile freigegeben, „Angebot anlegen“; zum Schluss über „Abschließen“ festhalten, wie es ausging.',
     ],

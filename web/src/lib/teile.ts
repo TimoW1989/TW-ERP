@@ -100,6 +100,7 @@ export function mischeKopf(form: Kopfformular, stand: Kopfformular, neu: Kopffor
 /** Was vor dem Senden auffällt, je Feld. */
 export function teilfehler(p: Position, a: Teilaenderung): Partial<Record<Teilfeld, string>> {
   return {
+    ...(a.zeichnungsnummer && !a.zeichnungsnummer.neu.trim() ? { zeichnungsnummer: 'Die Zeichnungsnummer fehlt.' } : {}),
     ...(a.bezeichnung && !a.bezeichnung.neu.trim() ? { bezeichnung: 'Die Bezeichnung fehlt.' } : {}),
     ...(a.index && !a.index.neu.trim() && !p.indexOffen ? { index: 'Der Index fehlt.' } : {}),
     ...(a.menge && mengenAus(a.menge.neu) === null ? { menge: 'Nur ganze Zahlen, z. B. 10 / 50 / 200.' } : {}),
@@ -117,6 +118,7 @@ export function positionsangaben(p: Position, a: Teilaenderung): Positionsangabe
   return {
     bezeichnung: (a.bezeichnung?.neu ?? p.bezeichnung).trim(), werkstoff: (a.werkstoff?.neu ?? p.werkstoff ?? '').trim() || null, oberflaeche: p.oberflaeche, gewichtKg: p.gewichtKg, kundenSachnummer: p.kundenSachnummer, bemerkung: p.bemerkung,
     eigen: eigen && Object.values(eigen).some((x) => x !== null) ? eigen : null, wunschtermin: p.wunschtermin, lieferzeitAt: p.lieferzeitAt, beigestellt: p.beigestellt,
+    ...(a.zeichnungsnummer ? { zeichnungsnummer: a.zeichnungsnummer.neu.trim() } : {}),
     ...(a.index && !p.indexOffen ? { index: a.index.neu.trim() } : {}),
   }
 }

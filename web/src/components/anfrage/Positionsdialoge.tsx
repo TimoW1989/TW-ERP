@@ -179,8 +179,8 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
         <label className="tw-check"><input type="checkbox" checked={beigestellt} onChange={(e) => setBeigestellt(e.target.checked)} />Material wird vom Kunden beigestellt</label>
         {feld('gewicht', 'Gewicht laut Zeichnung', fehler, { unit: 'kg', ende: true, schluessel: 'gewichtKg' })}
         {feld('kundenSachnummer', 'Kunden-Sachnummer', fehler, { max: 40, mono: true })}
-        {feld('staffel', 'Eigene Staffelmengen', fehler, { unit: 'Stk', schluessel: 'staffelmengen', hint: `Leer: ${v.staffelmengen.join(' / ')} aus der Anfrage` })}
-        {feld('hauptmenge', 'Eigene Hauptmenge', fehler, { unit: 'Stk', ende: true, hint: `Leer: ${formatNumber(v.hauptmenge, 0)}` })}
+        {feld('staffel', 'Eigene Mengen', fehler, { unit: 'Stk', schluessel: 'staffelmengen', hint: `Eine Zahl: nur diese Menge. Leer: wie alle (${v.staffelmengen.join(' / ')})` })}
+        {feld('hauptmenge', 'Preis in der Liste bei', fehler, { unit: 'Stk', ende: true, hint: `Leer: ${formatNumber(v.hauptmenge, 0)}` })}
         <Field id={`${ids}-pe`} label="Eigene Preiseinheit" unit="Stk" error={fehler.preiseinheit}>
           <Auswahlliste id={`${ids}-pe`} leer={`Wie Anfrage (${v.preiseinheit})`} value={f.preiseinheit} onChange={(e) => setF((alt) => ({ ...alt, preiseinheit: e.target.value }))} eintraege={preiseinheiten.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} />
         </Field>

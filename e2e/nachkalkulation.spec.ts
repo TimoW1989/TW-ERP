@@ -36,8 +36,8 @@ test('Neue Mengen: ein Klick im Vertrieb, zwei beim Kalkulator, Ergebnis an der 
     await expect(page.getByRole('dialog')).toHaveCount(0)
 
     await befehl(page, 'Weitere Angaben (F2)')
-    await page.getByRole('dialog').getByRole('textbox', { name: 'Eigene Staffelmengen' }).fill('80 200')
-    await page.getByRole('dialog').getByRole('textbox', { name: 'Eigene Hauptmenge' }).fill('80')
+    await page.getByRole('dialog').getByRole('textbox', { name: 'Eigene Mengen' }).fill('80 200')
+    await page.getByRole('dialog').getByRole('textbox', { name: 'Preis in der Liste bei' }).fill('80')
     await page.keyboard.press('Enter')
     const frage = page.getByRole('dialog', { name: 'Nachkalkulieren lassen?' })
     await expect(frage).toContainText('Mengen 10 / 50 / 200 Stk → 80 / 200 Stk')
@@ -97,8 +97,8 @@ test('Später und Rücknahme; hat der Kalkulator begonnen, sagt die Seite es', a
     expect((await leseMappe(request, m.nummer)).positionen[0]?.vorgabe.staffelmengen).toEqual([10, 50, 200])
 
     await befehl(page, 'Weitere Angaben (F2)')
-    await page.getByRole('dialog').getByRole('textbox', { name: 'Eigene Staffelmengen' }).fill('80')
-    await page.getByRole('dialog').getByRole('textbox', { name: 'Eigene Hauptmenge' }).fill('80')
+    await page.getByRole('dialog').getByRole('textbox', { name: 'Eigene Mengen' }).fill('80')
+    await page.getByRole('dialog').getByRole('textbox', { name: 'Preis in der Liste bei' }).fill('80')
     await page.keyboard.press('Enter')
     await page.getByRole('dialog', { name: 'Nachkalkulieren lassen?' }).getByRole('button', { name: 'Nachkalkulieren lassen' }).click()
     await expect(zeile(page)).toContainText('Nachkalkulation angefragt')

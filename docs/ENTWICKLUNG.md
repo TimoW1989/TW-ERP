@@ -582,6 +582,7 @@ löscht nur Text.
 | POST | `/pruefen` | Zeilen → Befund, Fehler je Feld, bekannter Artikel und letzte Kalkulation; sichert nichts |
 | POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette; `dateien` (`{ eingang, zeile }`) hängen danach am Index ihres Teils, auch bei übersprungenen Zeilen; was sich nicht ablegen lässt, steht in `nichtAbgelegt` |
 | POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index nachreichen; Abschluss mit Grund |
+| POST | `/{id}/positionen/entfernen/vorschau` | je Position, ob ihr Vorartikel oder Index mit entfällt oder warum er bleibt; ändert nichts |
 | PUT, DELETE | `/{id}`, `/{id}/positionen/{pid}` | Kopf bzw. Angaben der Position (je eigene Zeilenversion); Löschen nur ohne Positionen |
 | POST | `/{id}/nachkalkulation`, `/{id}/nachkalkulation/ruecknahme` | Geänderte Angaben nachkalkulieren lassen bzw. zurücknehmen |
 | GET, POST | `/{id}/positionen/{pid}/nachkalkulation`, `…/uebernehmen` | Bisher gegen neu; neue Angaben in die nächste Fassung (Regeln in `docs/konzepte/anfragebearbeitung.md` Abschnitt 10) |
@@ -604,6 +605,11 @@ eine leere (`TeilEntwurf`). Tippen, Einfügen und Auslesen ändern nur Zeilen im
 - Was mit dem Artikel geschieht, sagt die Spalte Artikel vorher (`artikelfolge`, Zähler `standText`): neu, vorhanden oder neuer Index. `Zeilenpruefung.BisherigerIndex` nennt den Index, dem er folgt.
 - Ein PDF ohne Schriftfeld (`OhneAngaben`) wird keine Zeile, sondern steht unter „Dateien zuordnen“ mit dem Ziel „Allgemein zur Anfrage“; Strg+S legt es dort ab.
 - Bis 1400 px steht das Zeichnungsblatt unter der aktiven Zeile. Nach einem Mausklick wandert es erst, wenn der Klick angekommen ist.
+- **Entfernen nimmt mit, was die Position angelegt hat:** `Angelegt` (`Stammanteil`) an der Position sagt, ob der ganze Vorartikel oder nur sein Index durch sie entstand; ältere Positionen haben
+  nichts, ihr Artikel bleibt. `IVorartikel.VerwerfenAsync` prüft unter der Sperre der Zeichnung: Vorartikel, nicht gesperrt, kein Index freigegeben, keine Charge, kein Zuschnitt, kein Beleg
+  (`IArtikelverwendung`, für einen Index `IIndexverwendung.BelegeAsync`). Dokumente ziehen vorher zur Anfrage um. Wer gerade noch einmal angefragt ist, bleibt: Dessen Position wird vielleicht eben gesichert.
+- **Zeichnungsnummer berichtigen** geht in der Zelle bis zur ersten Kalkulation, mit den Rechten von „Berichtigen“ in MM05 (`ZeichnungsnummerBerichtigenAsync`), und gilt für alle offenen Positionen des Artikels.
+- **Mengen:** Eine Zahl in der Zeile heißt „nur diese Menge“, mehrere ersetzen die Mengen für alle, leer heißt „wie alle“. Die Hauptmenge heißt in der Oberfläche „Preis in der Liste bei“.
 - `Auswahlliste` mit `zeilentasten`: ↑ ↓ Enter und F4 gehören der Tabelle, solange kein Treffer gewählt ist.
 
 **Oberfläche:** `pages/AnfragePage.tsx` mit Bausteinen in `components/anfrage/`; `pages/AnfragepositionPage.tsx` legt die `Positionsleiste` über die `KalkulationPage` (Eigenschaft

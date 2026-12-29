@@ -116,6 +116,10 @@ internal sealed class AnfragepositionEintrag : IMandantEigen
 
     public string Artikel { get; set; } = "";
 
+    /// <summary>Was diese Position am Stamm angelegt hat; null = nichts (Artikel und Index gab es schon) oder von früher, dann bleibt er beim Entfernen.</summary>
+    [NichtProtokolliert]
+    public Stammanteil? Angelegt { get; set; }
+
     /// <summary>Zeichnungsnummer in der Schreibweise der Anfrage; die geltende steht am Artikel.</summary>
     [AuchBeimAnlegen]
     public string Zeichnungsnummer { get; set; } = "";
@@ -311,6 +315,7 @@ internal static class AnfrageModell
             p.HasIndex(x => new { x.MandantNummer, x.Anfrage });
             p.Property(x => x.Kennung).HasMaxLength(20).IsRequired();
             p.Property(x => x.Artikel).HasMaxLength(KalkulationEintrag.ArtikelMaxLaenge).IsRequired();
+            p.Property(x => x.Angelegt).HasConversion<string>().HasMaxLength(10);
             p.Property(x => x.Zeichnungsnummer).HasMaxLength(Positionsleser.ZeichnungsnummerMaxLaenge).IsRequired();
             p.Property(x => x.Zeichnungsindex).HasMaxLength(KalkulationEintrag.IndexMaxLaenge).IsRequired();
             p.Property(x => x.Bezeichnung).HasMaxLength(Positionsleser.BezeichnungMaxLaenge).IsRequired();

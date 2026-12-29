@@ -49,6 +49,19 @@ internal sealed class ArtikelindexDokumente(MaterialDbContext db, IBerechtigunge
     public static Task NachgereichtAsync(IServiceProvider dienste, string artikel, string index, CancellationToken ct) =>
         dienste.GetService<IDokumentablage>()?.UmhaengenAsync(Bezug(artikel, Zeichnungsindex.Offen), Bezug(artikel, index), ct) ?? Task.CompletedTask;
 
+    /// <summary>Der Index entfällt mit seiner Anfrageposition: Was daran hing, geht nicht verloren, sondern liegt danach an <paramref name="nach"/>.</summary>
+    public static async Task UmziehenAsync(IServiceProvider dienste, string artikel, IEnumerable<string> indizes, Objektbezug nach, CancellationToken ct)
+    {
+        if (dienste.GetService<IDokumentablage>() is not { } ablage)
+        {
+            return;
+        }
+        foreach (var index in indizes)
+        {
+            await ablage.UmhaengenAsync(Bezug(artikel, index), nach, ct);
+        }
+    }
+
     /// <summary>Nach dem Löschen eines Index: seine Dokumente dürfen an einem neuen Index gleichen Namens nicht wieder auftauchen.</summary>
     public static async Task GeloeschtAsync(IServiceProvider dienste, string artikel, IEnumerable<string> indizes, CancellationToken ct)
     {

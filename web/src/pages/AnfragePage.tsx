@@ -44,6 +44,7 @@ import {
   neuNachzukalkulieren,
   nimmNachkalkulationZurueck,
   positionsaktion,
+  zeigeEntfernen,
   positionZuDatei,
   reicheIndexNach,
   schliesseAb,
@@ -591,9 +592,18 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         if (p.bekannt) void neueVersion(p.bekannt.id, 0, `Anfrage ${mappe.nummer}, Index ${p.index}`, { index: p.index, heute: true, anfrageposition: p.id }).then(() => onOpen({ page: 'anfrage-position', nummer: mappe.nummer, position: p.position }), (e: unknown) => gescheitert('Keine neue Version angelegt.', e))
         return
       case 'Entfernen':
-        void bestaetige({ titel: `Position ${p.position} entfernen?`, text: `${p.zeichnungsnummer} ${p.bezeichnung}. Der Vorartikel ${p.artikel} bleibt.`, aktion: 'Entfernen' }).then((ja) => { if (ja) void fuehreAus(() => positionsaktion(mappe.id, b, [p]), `Position ${p.position} entfernt.`) })
+        void entferne(p)
         return
       default: void fuehreAus(() => positionsaktion(mappe.id, b, [p]))
+    }
+  }
+  const entferne = async (p: Position) => {
+    if (!mappe) return
+    // Ohne Auskunft bleibt die Frage möglich: Was am Stamm geschieht, prüft der Server beim Entfernen selbst.
+    const folge = await zeigeEntfernen(mappe.id, [p]).then((l) => l[0]?.text, () => undefined) ?? 'Der Vorartikel wird mit entfernt, wenn nichts daran hängt.'
+    if (await bestaetige({ titel: `Position ${p.position} entfernen?`, text: `${p.zeichnungsnummer} ${p.bezeichnung}. ${folge}`, aktion: 'Entfernen' })) {
+      await fuehreAus(() => positionsaktion(mappe.id, 'Entfernen', [p]), `Position ${p.position} entfernt.`)
+      setDokumentzaehler((n) => n + 1)
     }
   }
   const naechste = mappe && kalkulieren && offen ? naechsteOffene(mappe.positionen, ich) : null
@@ -729,7 +739,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
             <Figure label="Positionen" value={formatNumber(f.gesamt, 0)} />
             <Figure label="Kalkuliert" value={`${f.fertig} / ${f.gesamt}`} />
             <Figure label="Offene Rückfragen" value={formatNumber(f.rueckfragen, 0)} />
-            <Figure label="Wert bei Hauptmenge" value={f.fertig > 0 ? formatNumber(mappe.wertHauptmenge) : '–'} unit={f.fertig > 0 ? '€' : undefined} emphasized />
+            <Figure label="Wert laut Liste" value={f.fertig > 0 ? formatNumber(mappe.wertHauptmenge) : '–'} unit={f.fertig > 0 ? '€' : undefined} emphasized />
           </div>
         ) : null}
         {meldung ? (

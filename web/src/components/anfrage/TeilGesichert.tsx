@@ -86,7 +86,7 @@ export const TeilGesichert = memo(function TeilGesichert({ anfrage, position: p,
           ? <a className="tw-link tw-an-nummer" href={hrefFor({ page: 'anfrage-position', nummer: anfrage, position: p.position })} aria-label={`Position ${p.position} kalkulieren`} title="Kalkulation öffnen">{p.position}</a>
           : <button type="button" className="tw-link tw-an-nummer" aria-label={`Position ${p.position} öffnen`} title="Weitere Angaben" onClick={() => onOeffne(p)}>{p.position}</button>}
       </td>
-      <td className="tw-mono tw-cell-wrap">{p.zeichnungsnummer}</td>
+      <td className="tw-mono tw-cell-wrap">{(p.kalkulation === null ? zelle('zeichnungsnummer') : null) ?? p.zeichnungsnummer}</td>
       <td>{zelle('index', 'offen') ?? (p.indexOffen ? null : <span className="tw-mono">{p.index}</span>)}{p.indexOffen ? <StatusBadge tone="warning">Index offen</StatusBadge> : null}</td>
       <td className="tw-cell-wrap">
         {zelle('bezeichnung') ?? p.bezeichnung}

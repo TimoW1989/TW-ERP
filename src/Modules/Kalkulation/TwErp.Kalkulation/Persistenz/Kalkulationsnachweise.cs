@@ -62,6 +62,11 @@ internal sealed class KalkulationIndexverwendung(KalkulationDbContext db) : IInd
             // Positionen mit Kalkulation stehen schon oben; hier fehlen nur die noch nicht begonnenen.
             .. (await db.Anfragepositionen.AsNoTracking().Where(p => p.Artikel == artikel && p.Kalkulation == null && p.Stand != Positionsstand.NichtMachbar && db.Anfragen.Any(a => a.Id == p.AnfrageId && a.Status == Anfragestatus.Offen))
                 .OrderBy(p => p.Anfrage).ThenBy(p => p.Position).ToListAsync(ct)).Select(p => new Indexverwendung($"Anfrage {p.Kennung}", p.Zeichnungsindex, Positionsregeln.Text(p.Status), $"KA22 {p.Anfrage}"))];
+
+    public async Task<IReadOnlyList<string>> BelegeAsync(string artikel, string index, CancellationToken ct = default) =>
+        [.. (await db.Kalkulationen.AsNoTracking().Where(k => k.Artikel == artikel && k.Zeichnungsindex == index).OrderBy(k => k.Nummer).ThenBy(k => k.Versionsnummer).Select(k => new { k.Nummer, k.Versionsnummer }).ToListAsync(ct))
+            .Select(k => $"Kalkulation {k.Nummer}/{k.Versionsnummer}"),
+            .. (await db.Anfragepositionen.AsNoTracking().Where(p => p.Artikel == artikel && p.Zeichnungsindex == index).OrderBy(p => p.Anfrage).ThenBy(p => p.Position).Select(p => p.Kennung).ToListAsync(ct)).Select(k => $"Anfrage {k}")];
 }
 
 /// <summary>Vertrag <see cref="IKalkulationAuskunft"/>: nur freigegebene und abgelöste Versionen, alles aus dem Schnappschuss der Freigabe.</summary>

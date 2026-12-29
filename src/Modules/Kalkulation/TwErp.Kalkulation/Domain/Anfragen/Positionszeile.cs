@@ -182,7 +182,10 @@ public static partial class Positionsleser
             && decimal.TryParse($"{(ganz.Length == 0 ? "0" : ganz)}.{(bruch.Length == 0 ? "0" : bruch)}", NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var wert) ? wert : null;
     }
 
-    /// <summary>Eine Zahl ist die Hauptmenge der Position, mehrere sind ihre Staffel.</summary>
+    /// <summary>
+    /// Eigene Mengen der Position. Eine Zahl heißt „nur diese Menge“, mehrere sind ihre Staffel; nur wer Menge und Staffel getrennt angibt, nennt damit die
+    /// Menge, deren Preis in der Liste steht.
+    /// </summary>
     private static (int? Menge, IReadOnlyList<int>? Staffel) Mengen(string menge, string staffel, Dictionary<string, string> fehler)
     {
         var eigene = Liste(menge, "menge", fehler);
@@ -196,7 +199,7 @@ public static partial class Positionsleser
         {
             fehler[staffel.Length > 0 ? "staffel" : "menge"] = zuViele;
         }
-        return haupt is null && liste is { Count: 1 } ? (liste[0], null) : (haupt, liste);
+        return liste is null ? (null, eigene) : (haupt, liste);
     }
 
     /// <summary>1 bis 3 Ziffern, die erste nicht 0, dann Gruppen zu genau drei mit immer demselben Trenner; dieselbe Regel wie in der Oberfläche (parseNumber).</summary>

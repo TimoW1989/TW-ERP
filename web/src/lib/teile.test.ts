@@ -65,6 +65,11 @@ describe('Geänderte Zellen gesicherter Positionen', () => {
     const a = positionsangaben(p, { menge: { alt: '10 / 50', neu: '20/100' }, bezeichnung: { alt: 'Buchse', neu: ' Bolzen ' } })
     expect(a).toMatchObject({ bezeichnung: 'Bolzen', werkstoff: 'C45', oberflaeche: 'verzinkt', gewichtKg: 1.5, eigen: { staffelmengen: [20, 100], hauptmenge: null, preiseinheit: 100 } })
     expect(a).not.toHaveProperty('index')
+    // Eine Zahl heißt „nur diese Menge“, die Zeichnungsnummer geht nur mit, wenn sie berichtigt ist.
+    expect(positionsangaben(p, { menge: { alt: '10 / 50', neu: '25' } }).eigen).toMatchObject({ staffelmengen: [25], hauptmenge: null })
+    expect(positionsangaben(p, { zeichnungsnummer: { alt: 'Z-1', neu: ' Z-2 ' } }).zeichnungsnummer).toBe('Z-2')
+    expect(positionsangaben(p, {})).not.toHaveProperty('zeichnungsnummer')
+    expect(teilfehler(p, { zeichnungsnummer: { alt: 'Z-1', neu: ' ' } })).toEqual({ zeichnungsnummer: 'Die Zeichnungsnummer fehlt.' })
     // Mengen geleert: wieder wie alle, die eigene Preiseinheit bleibt.
     expect(positionsangaben(p, { menge: { alt: '10 / 50', neu: '' } }).eigen).toEqual({ staffelmengen: null, hauptmenge: null, preiseinheit: 100, kalkulationsschema: null })
     expect(positionsangaben(position(), { index: { alt: 'A', neu: 'B' } }).index).toBe('B')

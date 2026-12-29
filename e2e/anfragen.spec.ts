@@ -127,6 +127,32 @@ test.describe('Vertrieb', () => {
     }
   })
 
+  test('Zeichnungsnummer in der Zeile berichtigen, eine Zahl heißt nur diese Menge; Strg+Entf nimmt den Vorartikel mit', async ({ page, request }, info) => {
+    const kennung = testnummer(info)
+    const m = await anfragePerApi(request, kennung, { staffelmengen: [10, 50], hauptmenge: 50 }, TEILE.slice(0, 2))
+    try {
+      const artikel = m.positionen[0]!.artikel
+      await page.goto(`/#/anfragen/${m.nummer}`)
+      await zelle(page, 'Zeichnung', 1).fill(`${kennung}-99`)
+      await zelle(page, 'Mengen', 1).fill('5')
+      await page.keyboard.press('Control+s')
+      await expect(page.getByText('Anfrage gesichert.')).toBeVisible()
+      const p = (await leseMappe(request, m.nummer)).positionen[0]!
+      expect([p.zeichnungsnummer, p.artikel, p.vorgabe.staffelmengen]).toEqual([`${kennung}-99`, artikel, [5]])
+
+      await zelle(page, 'Bezeichnung', 1).click()
+      await page.keyboard.press('Control+Delete')
+      const frage = page.getByRole('alertdialog')
+      await expect(frage).toContainText(`Der Vorartikel ${artikel} wird mit entfernt.`)
+      await frage.getByRole('button', { name: 'Entfernen' }).click()
+      await expect(page.getByText('Position 1 entfernt.')).toBeVisible()
+      expect((await leseMappe(request, m.nummer)).positionen.map((x) => x.position)).toEqual([2])
+      expect(((await (await request.get(`/api/material/artikel?nummern=${artikel}&auswahl=Alle`)).json()) as { zeilen: unknown[] }).zeilen).toEqual([])
+    } finally {
+      await anfrageLoeschen(request, m.nummer)
+    }
+  })
+
   test('Zelle gleichzeitig geändert: das Getippte bleibt, der andere Wert steht daneben', async ({ page, request }, info) => {
     const m = await anfragePerApi(request, testnummer(info), {}, TEILE.slice(0, 1))
     try {
@@ -371,7 +397,7 @@ test.describe('Vertrieb', () => {
       await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'Position 5 öffnen' }).click()
       const dialog = page.getByRole('dialog', { name: /^Position 5:/ })
-      await dialog.getByLabel('Eigene Staffelmengen').fill('25 100')
+      await dialog.getByRole('textbox', { name: 'Eigene Mengen' }).fill('25 100')
       await dialog.getByLabel('Unsere Lieferzeit').fill('15')
       await dialog.getByRole('button', { name: 'Sichern' }).click()
       await expect(zeile(page, 5)).toContainText('(eigene)')

@@ -37,7 +37,7 @@ const FELDER: Readonly<Record<string, Feldtext>> = {
   Kundenreferenz: f('Kundenreferenz'),
   Angebotsfrist: f('Angebotsfrist'),
   Wunschtermin: f('Wunschtermin'),
-  Hauptmenge: f('Hauptmenge', 'Stk'),
+  Hauptmenge: f('Preis in der Liste bei', 'Stk'),
   LieferzeitAt: f('Lieferzeit', 'Arbeitstage'),
   GewichtKg: f('Gewicht laut Zeichnung', 'kg'),
   GewichtZeichnungKg: f('Gewicht laut Zeichnung', 'kg'),

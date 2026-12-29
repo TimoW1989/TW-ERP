@@ -70,6 +70,7 @@ public sealed class AngebotModule : IModule
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<INummernsuche, Angebotsnummernsuche>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
+        services.AddScoped<IIndexverwendung, Artikelverwendung>();
         services.AddScoped<IEinheitenverwendung, Einheitenverwendung>();
     }
 

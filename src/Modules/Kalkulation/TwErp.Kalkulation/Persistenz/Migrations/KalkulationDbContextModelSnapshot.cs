@@ -201,6 +201,11 @@ namespace TwErp.Kalkulation.Persistenz.Migrations
                         .HasColumnType("uuid")
                         .HasColumnName("anfrage_id");
 
+                    b.Property<string>("Angelegt")
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("angelegt");
+
                     b.Property<string>("Antwort")
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")

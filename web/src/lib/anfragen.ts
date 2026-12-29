@@ -254,12 +254,19 @@ export interface Positionsangaben {
   beigestellt?: boolean
   /** Nur mitgeben, wenn er sich ändert. */
   index?: string
+  /** Berichtigt, nur solange nicht kalkuliert ist; ändert auch den Vorartikel. */
+  zeichnungsnummer?: string
 }
 export const updatePosition = (id: string, p: Position, e: Positionsangaben) => sende<Anfragemappe>('PUT', `${N}/${id}/positionen/${p.id}`, { version: p.version, ...e })
 export const reicheIndexNach = (id: string, p: Position, index: string) => sende<Anfragemappe>('POST', `${N}/${id}/positionen/${p.id}/index`, { index })
 export type Positionsaktion = 'Uebernehmen' | 'Zuweisen' | 'Rueckfrage' | 'Antwort' | 'Gesehen' | 'NichtMachbar' | 'Kalkuliert' | 'Oeffnen' | 'KalkulationVerwenden' | 'Entfernen'
 export const positionsaktion = (id: string, aktion: Positionsaktion, positionen: readonly Position[], mehr: { person?: string | null; grund?: string; text?: string; kalkulation?: number } = {}) =>
   sende<Anfragemappe>('POST', `${N}/${id}/positionen/aktion`, { aktion, positionen: positionen.map((p) => ({ id: p.id, version: p.version })), ...mehr })
+
+/** Was beim Entfernen mit dem Vorartikel geschieht. */
+export interface Entfernungsfolge { position: number; artikel: string; entfaellt: boolean; text: string }
+export const zeigeEntfernen = (id: string, positionen: readonly Position[]) =>
+  sende<Entfernungsfolge[]>('POST', `${N}/${id}/positionen/entfernen/vorschau`, { aktion: 'Entfernen', positionen: positionen.map((p) => ({ id: p.id, version: p.version })) })
 
 // ---------- Nachkalkulation ----------
 

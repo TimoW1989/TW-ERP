@@ -34,8 +34,14 @@ internal sealed class Partnerbezug(PreiseDbContext db) : IPartnerbezug
 /// Artikel mit eigener Preiszeile lassen sich nicht löschen, auch wenn die Version nicht mehr gilt. Archivieren und Berichtigen hindert ein Preis nicht: Er
 /// ist kein offener Vorgang.
 /// </summary>
-internal sealed class Artikelverwendung(PreiseDbContext db) : IArtikelverwendung
+internal sealed class Artikelverwendung(PreiseDbContext db) : IArtikelverwendung, IIndexverwendung
 {
+    public Task<IReadOnlyList<Indexverwendung>> OffeneAsync(string artikel, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Indexverwendung>>([]);
+
+    public async Task<IReadOnlyList<string>> BelegeAsync(string artikel, string index, CancellationToken ct = default) =>
+        [.. (await db.Preislisten.AsNoTracking().Where(l => l.Zeilen.Any(z => z.Artikel == artikel && z.ArtikelIndex == index)).Select(l => l.Nummer).Distinct().OrderBy(n => n).ToListAsync(ct)).Select(n => $"Preisliste {n}"),
+            .. (await db.Vereinbarungen.AsNoTracking().Where(v => v.Artikel == artikel && v.ArtikelIndex == index).Select(v => v.Nummer).OrderBy(n => n).ToListAsync(ct)).Select(n => $"Preisvereinbarung {n}")];
+
     private static readonly IReadOnlyDictionary<string, IReadOnlyList<string>> Keine = new Dictionary<string, IReadOnlyList<string>>();
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) => Task.FromResult(Keine);
