@@ -103,6 +103,14 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
     if (uebernehmen && x.wunsch?.storno && !(await bestaetige({ titel: `Fertigungsauftrag ${x.nummer} abbrechen?`, text: 'Was schon gemeldet ist, bleibt sichtbar. Weitergefertigt wird nicht.', aktion: 'Fertigung abbrechen' }))) return
     await schritt('kundenaenderung', { uebernehmen }, uebernehmen ? 'Kundenänderung übernommen.' : 'Der Auftrag läuft weiter wie bisher.', 'Kundenänderung nicht entschieden.')
   }
+  const schliesseAb = async (x: Fertigungsauftrag) => {
+    const letzter = x.arbeitsgaenge.filter((g) => g.status !== 'Entfallen').at(-1)
+    const gut = letzter?.mengen.gut ?? 0
+    const nacharbeit = x.arbeitsgaenge.reduce((n, g) => n + g.mengen.nacharbeit, 0)
+    const text = [gut < x.menge ? `Gut sind ${stueck(gut)} von ${stueck(x.menge)}.` : '', nacharbeit > 0 ? `${stueck(nacharbeit)} sind noch in Nacharbeit.` : ''].filter(Boolean).join(' ')
+    if (text && !(await bestaetige({ titel: `Fertigungsauftrag ${x.nummer} abschließen?`, text: `${text} Danach lässt sich nichts mehr melden, und für den Rest entsteht kein neuer Fertigungsauftrag.`, aktion: 'Trotzdem abschließen' }))) return
+    await schritt('abschliessen', {}, 'Abgeschlossen.', 'Nicht abgeschlossen.')
+  }
   const liste: Route = { page: 'fertigungsauftraege', ...(nurAnzeigen ? { nurAnzeigen } : {}) }
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (geaendert && !nurLesen) void sichern() }
@@ -138,7 +146,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {a?.status === 'Angelegt' && darf('fertigung.auftrag.freigeben') && a.halte.length === 0 ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={freigeben}>Freigeben und Karte drucken</button> : null}
             {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || !geaendert} onClick={() => void sichern()}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
-            {a?.status === 'Fertig' && darf('fertigung.auftrag.aendern') ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void schritt('abschliessen', {}, 'Abgeschlossen.', 'Nicht abgeschlossen.')}>Abschließen</button> : null}
+            {a?.status === 'Fertig' && darf('fertigung.auftrag.aendern') ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void schliesseAb(a)}>Abschließen</button> : null}
             {a && haelt && !vonHand ? <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void mitGrund('halt', `Fertigungsauftrag ${a.nummer} anhalten`, 'Bis zum Aufheben lässt sich nichts starten oder fertig melden. Der Grund steht an jedem Gerät.', 'Anhalten', 'Angehalten.', 'Nicht angehalten.')}>Anhalten …</button> : null}
             {a?.zeichnung ? <a className="tw-btn" href={inhaltUrl(a.zeichnung.dokument, a.zeichnung.version, true)} target="_blank" rel="noreferrer">Zeichnung</a> : null}
             {nurAnzeigen && recht('fertigung.auftrag.aendern') && a && !zu ? <a className="tw-btn" href={hrefFor({ page: 'fertigungsauftrag', nummer })}>Ändern</a> : null}
@@ -152,7 +160,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
         <div className="tw-objbody tw-va-body">
           <div className="tw-col-main">
             {a.halte.map((h, i) => <MessageStrip key={i} tone="warning" title="Der Auftrag ist angehalten." actions={h.vonHand && haelt ? <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void schritt('halt/aufheben', {}, 'Halt aufgehoben.', 'Halt nicht aufgehoben.')}>Halt aufheben</button> : undefined}>{h.grund}{h.vonHand ? '' : ' Er löst sich dort, wo er gesetzt ist.'}</MessageStrip>)}
-            {a.wunsch ? <MessageStrip tone="warning" title={wunschtext(a.wunsch)} actions={darf('fertigung.auftrag.aendern') ? <><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void entscheide(a, true)}>{a.wunsch.storno ? 'Fertigung abbrechen' : 'Übernehmen'}</button><button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void entscheide(a, false)}>Weiter wie bisher</button></> : undefined}>{a.wunsch.storno ? 'Bis zur Entscheidung läuft die Fertigung weiter.' : 'Übernehmen macht gedruckte Karten ungültig.'}</MessageStrip> : null}
+            {a.wunsch ? <MessageStrip tone="warning" title={wunschtext(a.wunsch)} actions={darf('fertigung.auftrag.aendern') ? <><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void entscheide(a, true)}>{a.wunsch.storno ? 'Fertigung abbrechen' : 'Übernehmen'}</button><button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void entscheide(a, false)}>Weiter wie bisher</button></> : undefined}>{a.wunsch.storno ? 'Bis zur Entscheidung läuft die Fertigung weiter.' : darf('fertigung.auftrag.aendern') ? 'Übernehmen macht gedruckte Karten ungültig.' : 'Das entscheidet die Arbeitsvorbereitung. Bis dahin gilt die bisherige Karte.'}</MessageStrip> : null}
             {a.abbruchgrund ? <MessageStrip tone="information" title="Abgebrochen.">{a.abbruchgrund}</MessageStrip> : null}
             {geaendert && a.status !== 'Angelegt' && !nurLesen ? (
               <Card title="Grund der Änderung" id="card-fa-grund"><Field id="fa-grund" label="Warum ändert sich der freigegebene Auftrag?" required error={fehler.grund}><input id="fa-grund" className="tw-input" autoComplete="off" maxLength={500} aria-required value={grund} onChange={(e) => { setGrund(e.target.value); setFehler((f) => Object.fromEntries(Object.entries(f).filter(([k]) => k !== 'grund'))) }} {...fieldAria('fa-grund', fehler.grund)} /></Field></Card>
