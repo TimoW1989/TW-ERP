@@ -23,7 +23,7 @@ export function Adressenkarte({ partner: p, stamm, nurLesen, onPartner }: { part
   return (
     <Card title="Adressen" id="card-bp-adressen" actions={nurLesen ? undefined : <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setOffen('neu')}>Adresse hinzufügen</button>}>
       <div className="tw-tabelle-region">
-        <table className="tw-table" aria-labelledby="card-bp-adressen">
+        <table className="tw-table tw-table-umbruch" aria-labelledby="card-bp-adressen">
           <thead><tr><th scope="col">Nr.</th><th scope="col">Art</th><th scope="col">Adresse</th><th scope="col">Anlieferung</th>{nurLesen ? null : <th scope="col"><span className="tw-visually-hidden">Aktion</span></th>}</tr></thead>
           <tbody>
             {p.adressen.map((a) => (

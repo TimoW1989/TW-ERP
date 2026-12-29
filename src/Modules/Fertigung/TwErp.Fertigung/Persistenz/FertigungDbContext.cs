@@ -31,6 +31,8 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
 
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
+    public DbSet<OhneAuftragEintrag> OhneAuftrag => Set<OhneAuftragEintrag>();
+
     /// <summary>Mit allem, was zum Auftrag gehört, außer den Rückmeldungen.</summary>
     public IQueryable<FertigungsauftragEintrag> Voll => Fertigungsauftraege.Include(a => a.Arbeitsgaenge).ThenInclude(g => g.Pruefpflichten).Include(a => a.Material).Include(a => a.Halte).Include(a => a.Karten).AsSplitQuery();
 
@@ -78,8 +80,8 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             a.HasKey(x => x.Id);
             a.Property(x => x.Id).ValueGeneratedNever();
             a.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
-            // Ein Ereignis darf doppelt ankommen: Je Teillieferung läuft selbsttätig nur ein Fertigungsauftrag; nach dem Abschluss darf für mehr ein weiterer entstehen.
-            a.HasIndex(x => new { x.MandantNummer, x.Auftrag, x.Auftragsposition, x.Einteilung }).IsUnique().HasFilter("selbsttaetig AND status <> 'Abgeschlossen'").HasDatabaseName("ix_fertigungsauftrag_einteilung");
+            // Ein Ereignis darf doppelt ankommen: Je Teillieferung läuft selbsttätig nur ein Fertigungsauftrag; nach dem Abschluss darf für mehr ein weiterer entstehen, nach einem Abbruch ein neuer.
+            a.HasIndex(x => new { x.MandantNummer, x.Auftrag, x.Auftragsposition, x.Einteilung }).IsUnique().HasFilter("selbsttaetig AND " + Offen).HasDatabaseName("ix_fertigungsauftrag_einteilung");
             a.HasIndex(x => new { x.MandantNummer, x.Auftrag }).HasFilter("auftrag IS NOT NULL").HasDatabaseName("ix_fertigungsauftrag_kundenauftrag");
             a.HasIndex(x => new { x.MandantNummer, x.Status, x.Endtermin }).HasFilter(Offen).HasDatabaseName("ix_fertigungsauftrag_offen");
             a.HasIndex(x => new { x.MandantNummer, x.Artikel, x.ArtikelIndex }).HasFilter("artikel IS NOT NULL").HasDatabaseName("ix_fertigungsauftrag_artikel");
@@ -242,6 +244,17 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             g.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
             g.Property(x => x.Bezeichnung).HasMaxLength(Fertigungsregeln.ReferenzMaxLaenge).IsRequired();
             g.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<OhneAuftragEintrag>(o =>
+        {
+            o.ToTable("ohne_auftrag");
+            o.HasKey(x => x.Id);
+            o.Property(x => x.Id).ValueGeneratedNever();
+            o.HasIndex(x => new { x.MandantNummer, x.Auftrag, x.Auftragsposition }).IsUnique();
+            o.Property(x => x.Auftrag).HasMaxLength(Fertigungsregeln.NummerMaxLaenge).IsRequired();
+            o.Property(x => x.Von).HasMaxLength(Fertigungsregeln.NameMaxLaenge).IsRequired();
+            o.Ignore(x => x.Bezug);
         });
 
         modelBuilder.Entity<EinstellungEintrag>(e =>

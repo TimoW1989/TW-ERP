@@ -192,6 +192,19 @@ describe('Workflow', () => {
     expect([...projekte().keys()]).toContain('TwErp.Datenbank.Tests')
     expect(yml).toMatch(/needs: \[bau, web, dotnet, windows, datenbank, e2e, vorlagen, bilder\]/)
   })
+  it('jede Datenbank sortiert wie im Betrieb', () => {
+    // Sonst stehen Listen auf GitHub in anderer Reihenfolge als beim Nutzer, und kein Test sieht es.
+    const quelle = fs.readFileSync(path.join(wurzel, 'src', 'Betrieb', 'TwErp.Betrieb', 'Plattform', 'Postgres.cs'), 'utf8')
+    const betrieb = [...quelle.matchAll(/"(--(?:locale|icu)[^"]*)"/g)].map((m) => m[1])
+    expect(betrieb).toHaveLength(3)
+    const erwartet = ['--encoding=UTF8', ...betrieb].join(' ')
+    for (const name of ['pruefung.yml', 'bilder.yml']) {
+      const text = fs.readFileSync(path.join(wurzel, '.github', 'workflows', name), 'utf8')
+      const angaben = [...text.matchAll(/POSTGRES_INITDB_ARGS: (.*?)\r?$/gm)].map((m) => m[1])
+      expect(angaben, name).toEqual([...text.matchAll(/image: postgres:/g)].map(() => erwartet))
+    }
+    expect(fs.readFileSync(path.join(wurzel, 'tools', 'uhr.mjs'), 'utf8')).toContain(`POSTGRES_INITDB_ARGS: '${erwartet}'`)
+  })
   it('jeder Auftrag außer der Zählung wird mitgezählt', () => {
     const namen = [...yml.slice(yml.indexOf('\njobs:')).matchAll(/^ {2}(\w+):$/gm)].map((m) => m[1])
     expect(/needs: \[(.*)\]/.exec(yml)[1].split(', ').concat('vollstaendig').sort()).toEqual(namen.sort())

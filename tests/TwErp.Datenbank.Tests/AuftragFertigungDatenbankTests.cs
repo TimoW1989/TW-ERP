@@ -240,13 +240,39 @@ public sealed partial class AuftragDatenbankTests
         {
             await Automatik(admin, true);
         }
+    }
 
-        static async Task Automatik(HttpClient c, bool aktiv)
+    /// <summary>
+    /// Meldet die Arbeitsvorbereitung den Stand mit einem Klick, ohne etwas einzutippen, gilt, was die Werkstatt gemeldet hat: Der Vertrieb liest nicht „Noch nicht begonnen“, während die Teile laufen.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Stand_ohne_Eingabe_nennt_was_die_Werkstatt_gemeldet_hat()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = await Bestaetigt("FA-9");
+        await Freigabe(av, Assert.Single(await Fertigungsauftraege(a)));
+        async Task<string?> Leer(decimal menge)
         {
-            const string Alle = "/api/system/automatiken";
-            var stand = (await Get(c, Alle)).AsArray().Single(x => T(x!, "kennung") == "fertigung.auftrag.anlegen")!;
-            await Put(c, Alle + "/fertigung.auftrag.anlegen", new { aktiv, version = I(stand, "version") });
+            var x = await Aenderungsschritt(av, await Beantragen(admin, await Get(admin, Pfad(a)), new { id = Id(a), menge, preisBleibt = true }), "stand");
+            return T(x["aenderung"], "fertigungsstand");
         }
+        Assert.Equal("Noch nicht begonnen", await Leer(120));
+
+        await Melde(admin, Assert.Single(await Fertigungsauftraege(a)), "Start");
+        Assert.Equal("Position 10: 0 von 100 gefertigt, in Arbeit", await Leer(130));
+        await Melde(admin, Assert.Single(await Fertigungsauftraege(a)), "Teilmenge", 40);
+        Assert.Equal("Position 10: 40 von 100 gefertigt", await Leer(140));
+        await Liefern(av, a, "LS-FA9", 30);
+        Assert.Equal("Teilweise geliefert. Position 10: 40 von 100 gefertigt", await Leer(150));
+    }
+
+    /// <summary>Schaltet „Fertigungsaufträge aus Aufträgen anlegen“.</summary>
+    private static async Task Automatik(HttpClient c, bool aktiv)
+    {
+        const string Alle = "/api/system/automatiken";
+        var stand = (await Get(c, Alle)).AsArray().Single(x => T(x!, "kennung") == "fertigung.auftrag.anlegen")!;
+        await Put(c, Alle + "/fertigung.auftrag.anlegen", new { aktiv, version = I(stand, "version") });
     }
 
     /// <summary>Ein neuer Index mit eigenem Arbeitsplan ersetzt die Arbeitsgänge nur, solange keine Meldung daran hängt: Auch zurückgenommene Rückmeldungen bleiben stehen.</summary>

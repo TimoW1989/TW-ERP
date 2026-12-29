@@ -83,6 +83,7 @@ public sealed class FertigungModule : IModule
     {
         var api = endpoints.MapGroup("/api/fertigung").WithTags("Fertigung").MapGroup("").ErfordertDatenbankUndMandant();
         api.MapFertigungsauftraege();
+        api.MapOhneAuftrag();
         api.MapRueckmeldungen();
         api.MapEinstellung();
     }

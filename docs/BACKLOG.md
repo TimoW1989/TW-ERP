@@ -429,6 +429,16 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
+
+- [ ] **Vertrieb sieht Papieraufträge nicht:** Steht eine Position auf „Kein Fertigungsauftrag nötig“, sagt der Kundenauftrag nichts darüber. Ändert der Kunde, weiß der Vertrieb nicht, dass in der
+  Werkstatt schon mit Papier gearbeitet wird. Empfehlung: Zeile „läuft ohne Fertigungsauftrag“ unter „Stand der Fertigung“.
+- [ ] **Teilmenge von Hand und Automatik:** Legt jemand von Hand 60 von 100 an, bevor das Ereignis des Kundenauftrags ankommt, legt die Automatik zusätzlich 100 an. Empfehlung: nur den Rest.
+- [ ] **Lieferung melden** schlägt die ganze offene Menge vor, auch wenn erst ein Teil gut gemeldet ist. Empfehlung: auf die Gutmenge hinweisen, nicht sperren.
+- [ ] **Zuschnitte** bekommen keinen Arbeitsplatz und stehen so in keinem Arbeitsvorrat, bis ihn die Arbeitsvorbereitung einträgt. Empfehlung: Vorgabe je Mandant in `OCO1`.
+- [ ] **Ungültige Karte am Gerät:** „Bitte neu drucken“ kann der Werker nicht befolgen. Empfehlung: „Die Arbeitsvorbereitung druckt eine neue.“
+- [ ] **`CO05`, Knopf „Ohne Fertigungsauftrag“** ohne Zahl. Empfehlung: Zahl wie an den Schaltern, wenn sie ohne zweite Abfrage zu haben ist.
+
 - Offen aus den Paketen der Welle 16 (29.12.):
   - **Angebot, Erinnerung vor dem Ablauf:** Gilt ein Angebot bis zu einem freien Tag, kommt die Erinnerung einen Arbeitstag früher als gezählt: gültig bis Samstag, drei Arbeitstage vorher ergibt
     Dienstag statt Mittwoch. Ohne Betriebskalender rechnet das Programm Mittwoch. Ursache wie beim Rückstand in `VA06` (v2026.12.36): Der Kalender geht von einem freien Tag erst auf den letzten
@@ -1035,6 +1045,29 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
 ## Erledigt
+
+- 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Meister“ und „Prüfmittelbeauftragter“. Wer in der Werkstatt zurückmeldet, braucht „Werker“ oder „Meister“.
+      Bis jemand „Prüfmittelbeauftragter“ ist, gehen Aufgaben zur Kalibrierung an die Arbeitsvorbereitung.
+    - **Laufende Kundenaufträge (Arbeitsvorbereitung):** Neu bestätigte Kundenaufträge bekommen ihren Fertigungsauftrag von selbst. Ältere nicht, damit nichts doppelt gefertigt wird, was schon mit
+      Papier läuft. Öffnen Sie einmal `CO05` und dort „Ohne Fertigungsauftrag“. Dort stehen sie, die dringendsten zuerst.
+      - **Läuft schon mit Papier?** Ankreuzen und „Kein Fertigungsauftrag nötig“. Unter „Ausgeblendet“ steht, wer das wann entschieden hat; dort nehmen Sie es zurück. Erledigen Sie das bald: Ändert
+        sich der Kundenauftrag vorher, legt das Programm den Fertigungsauftrag an.
+      - **Noch nicht begonnen?** Ankreuzen und „Fertigungsaufträge anlegen“. Danach steht je Position die neue Nummer da oder der Grund, warum es nicht ging. Schon Geliefertes wird abgezogen.
+      - **Freie Teile ohne Artikel** stehen unter einem eigenen Schalter, denn das Programm weiß nicht, ob Sie sie fertigen oder zukaufen. Zugekauftes ankreuzen und „Kein Fertigungsauftrag nötig“.
+    - **Prüfmittel (`PM05`):** Ihre Prüfmittel sind aus den Betriebsmitteln umgezogen, mit Nummer, Status und Frist. Tragen Sie unter „Angaben fehlen“ Typ, Intervall und Seriennummer nach und
+      prüfen Sie in `OPM1` die Richtwerte je Typ. Was vorher in Wartung war, steht jetzt auf „Gesperrt“.
+  - **Fertigungsauftrag (`CO01` bis `CO05`):** Aus dem bestätigten Kundenauftrag entsteht je Teil und Teillieferung ein Fertigungsauftrag mit dem Arbeitsplan der Kalkulation. Sie prüfen ihn und geben
+    ihn frei; dabei werden die Karten für die Werkstatt gedruckt. Für Lager und Muster legen Sie ihn von Hand an.
+  - **Rückmelden (`CO11`):** Karte scannen, Start, Fertig. Ausschuss, Nacharbeit, Unterbrechung und Störung gehen mit einem Grund zum Antippen. Das geht auch am Handy und Tablet.
+  - **Der Kunde ändert, während gefertigt wird:** Vor der Freigabe folgt der Fertigungsauftrag von selbst. Danach fragt er die Arbeitsvorbereitung. Übernimmt sie die Änderung, gelten die alten Karten
+    nicht mehr, und das Gerät weist sie ab.
+  - **Stand für den Vertrieb:** Am Kundenauftrag steht, wie viel schon gefertigt ist. Meldet die Arbeitsvorbereitung den Stand ohne eigenen Text, gilt, was die Werkstatt gemeldet hat.
+  - **Abschließen:** Fehlen gute Teile oder sind welche in Nacharbeit, fragt das Programm vorher nach.
+  - **Prüfmittel sperren und kalibrieren:** Jeder in der Werkstatt sperrt ein heruntergefallenes Messmittel mit zwei Klicks. Der Prüfmittelbeauftragte bekommt eine Aufgabe, trägt die Kalibrierung ein und
+    druckt das neue Etikett. Liegt die Abweichung über der Grenze, lässt sich „bestanden“ nicht abschließen.
+  - **Kleinigkeiten:** Auf schmalen Bildschirmen ragen Tabellen am Partner und in den Preisregeln nicht mehr aus der Karte. Suchfelder, AG-Nummern und Maße in den Skizzen sind ganz zu lesen.
 
 - 2026-12-29 Korrektur: Release v2026.12.36. Für Anwender:
   - **Was ist nach dem Update zu tun?** Nichts einzustellen. Sehen Sie in `VA06` einmal unter „nur überfällig“ nach: Vor einem Wochenende oder Feiertag können dort jetzt Lieferungen stehen, die bisher fehlten.

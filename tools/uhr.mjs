@@ -92,7 +92,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     if (art === 'versatz') console.log(`TW_UHR_VERSATZ=${versatz(rest[0])}`)
     else if (art === 'datenbank') {
       // Die Uhr der Datenbank läuft im Container; dieselbe Zeitzone wie der Host, wie bei einer Installation auf einem Rechner.
-      const angaben = Object.entries({ ...umgebung(eingestellt()), TZ: process.env.TZ ?? 'Europe/Berlin', POSTGRES_PASSWORD: 'ci-wegwerf' }).flatMap(([n, w]) => ['--env', `${n}=${w}`])
+      const angaben = Object.entries({ ...umgebung(eingestellt()), TZ: process.env.TZ ?? 'Europe/Berlin', POSTGRES_PASSWORD: 'ci-wegwerf', POSTGRES_INITDB_ARGS: '--encoding=UTF8 --locale-provider=icu --icu-locale=de-DE --locale=C' }).flatMap(([n, w]) => ['--env', `${n}=${w}`])
       // Von Anfang an als postgres: Der Wechsel des Benutzers beim Start ließe sich mit älteren Fassungen von libfaketime nicht überstehen.
       console.log(hole('docker', ['run', '--detach', '--name', 'uhr-datenbank', '--user', 'postgres', '--publish', '127.0.0.1:5432:5432', ...angaben, rest[0]]))
     } else if (art === 'pruefen') process.exitCode = pruefen(rest[0] === '--browser')

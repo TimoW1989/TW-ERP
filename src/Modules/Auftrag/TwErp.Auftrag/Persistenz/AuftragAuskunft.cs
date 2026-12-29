@@ -16,19 +16,37 @@ internal sealed class AuftragAuskunft(AuftragDbContext db) : IAuftragAuskunft
             ? new(a.Nummer, a.Partner, a.Kunde, a.Bestellnummer, [.. a.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art)).Select(p => Position(a, p))])
             : null;
 
+    public async Task<IReadOnlyList<OffenePosition>> OffeneAsync(CancellationToken ct = default)
+    {
+        // Von den offenen Teillieferungen aus: Erledigtes sammelt sich über Jahre an, Offenes nicht.
+        var teile = await (from t in db.Einteilungen.AsNoTracking().Where(t => !t.Erledigt && t.Geliefert < t.Menge)
+                           join p in db.Positionen on t.PositionId equals p.Id
+                           join a in db.Auftraege on p.AuftragId equals a.Id
+                           where a.Status != Auftragsstatus.Erfasst && p.Status != Positionsstatus.Geliefert && p.Status != Positionsstatus.Berechnet && p.Status != Positionsstatus.Storniert
+                               && p.Art != Auftragspositionsart.Einmalkosten && p.Art != Auftragspositionsart.Text
+                           select new { p.Id, a.Nummer, a.Kunde, Position = p.Nummer, p.Art, p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, Halt = a.Halt || p.Halt, Teil = t.Nummer, Teilmenge = t.Menge, t.Geliefert, Termin = t.BestaetigterTermin }).ToListAsync(ct);
+        return [.. teile.GroupBy(t => t.Id).Select(g =>
+        {
+            var p = g.First();
+            return new OffenePosition(p.Nummer, p.Kunde, p.Position, Inhalt(p.Art), p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, p.Halt, [.. g.OrderBy(t => t.Teil).Select(t => new Auftragsteilmenge(t.Teil, t.Teilmenge, t.Geliefert, t.Termin, false))]);
+        })];
+    }
+
+    private static Positionsinhalt Inhalt(Auftragspositionsart art) => art switch
+    {
+        Auftragspositionsart.Fertigteil => Positionsinhalt.Fertigteil,
+        Auftragspositionsart.Zuschnitt => Positionsinhalt.Zuschnitt,
+        Auftragspositionsart.Artikel => Positionsinhalt.Handelsware,
+        _ => Positionsinhalt.Frei,
+    };
+
     private static AuftragspositionInfo Position(AuftragEintrag a, PositionEintrag p)
     {
         var zuschnitt = p.Art == Auftragspositionsart.Zuschnitt ? Auftragsjson.Lies<Zuschnittdaten>(p.Zuschnitt) : null;
         var masse = zuschnitt is null ? "" : string.Join(" × ", new[] { zuschnitt.LaengeMm, zuschnitt.BreiteMm, zuschnitt.StaerkeMm ?? zuschnitt.AusgangsdickeMm }.OfType<decimal>().Select(m => m.ToString("0.###", De)));
-        return new(p.Nummer, p.Art switch
-        {
-            Auftragspositionsart.Fertigteil => Positionsinhalt.Fertigteil,
-            Auftragspositionsart.Zuschnitt => Positionsinhalt.Zuschnitt,
-            Auftragspositionsart.Artikel => Positionsinhalt.Handelsware,
-            _ => Positionsinhalt.Frei,
-        }, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.Bezeichnung, p.Werkstoff ?? zuschnitt?.Werkstoff, masse.Length == 0 ? null : $"{masse} mm", p.Oberflaeche ?? zuschnitt?.Oberflaeche, p.Menge, p.Einheit, p.Beistellung, p.Erstmuster, p.Zeugnis,
+        return new(p.Nummer, Inhalt(p.Art), p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.Bezeichnung, p.Werkstoff ?? zuschnitt?.Werkstoff, masse.Length == 0 ? null : $"{masse} mm", p.Oberflaeche ?? zuschnitt?.Oberflaeche, p.Menge, p.Einheit, p.Beistellung, p.Erstmuster, p.Zeugnis,
             p.Kalkulation, p.Kalkulationsversion, a.Halt || p.Halt, a.Halt ? a.Haltgrund : p.Haltgrund, p.Status == Positionsstatus.Storniert, p.Status is Positionsstatus.Geliefert or Positionsstatus.Berechnet,
-            [.. a.Zu(p).Select(t => new Auftragsteilmenge(t.Nummer, t.Menge, t.Geliefert, t.BestaetigterTermin))]);
+            [.. a.Zu(p).Select(t => new Auftragsteilmenge(t.Nummer, t.Menge, t.Geliefert, t.BestaetigterTermin, t.Erledigt))]);
     }
 
     /// <summary>Was Fertigung und andere Module zum Auftrag schon getan haben; der Vertrieb sieht es, bevor er ändert oder storniert.</summary>

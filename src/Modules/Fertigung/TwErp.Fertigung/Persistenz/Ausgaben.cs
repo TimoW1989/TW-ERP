@@ -21,6 +21,20 @@ internal sealed record Auftragszeile(string Nummer, int Version, Fertigungsart A
 /// <summary>Treffer der Liste; <c>Aehnlich</c>: nichts passte genau, gezeigt sind ähnliche.</summary>
 internal sealed record Fertigungsseite(IReadOnlyList<Auftragszeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich, IReadOnlyDictionary<string, int> Zahlen) : Listenseite<Auftragszeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
+/// <summary>Position eines Kundenauftrags, zu der ein Fertigungsauftrag fehlt.</summary>
+/// <param name="Rest">Menge ohne Fertigungsauftrag und ohne Geliefertes.</param>
+/// <param name="Termin">Frühester zugesagter Versandtag des Rests; null, solange keiner zugesagt ist.</param>
+/// <param name="Frei">Steht ohne Artikel im Auftrag: Ob es gefertigt oder zugekauft wird, weiß nur ein Mensch.</param>
+/// <param name="Halt">Position oder Kundenauftrag ruht.</param>
+/// <param name="AusgeblendetVon">Wer entschieden hat, dass sie keinen Fertigungsauftrag braucht.</param>
+internal sealed record Fehlzeile(string Auftrag, int Auftragsposition, string? Kunde, string? Artikel, string? Index, string Bezeichnung, decimal Menge, decimal Rest, string Einheit, DateOnly? Termin, bool Halt, bool Frei,
+    string? AusgeblendetVon, DateTimeOffset? AusgeblendetAm);
+
+/// <param name="Offen">Alle, die noch fehlen, gleich was gesucht ist; freie Teile zählen nicht mit.</param>
+/// <param name="Frei">Alle freien Teile, über die noch niemand entschieden hat.</param>
+/// <param name="Ausgeblendet">Alle, die keinen Fertigungsauftrag brauchen.</param>
+internal sealed record Fehlseite(IReadOnlyList<Fehlzeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, int Offen, int Frei, int Ausgeblendet) : Listenseite<Fehlzeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
+
 /// <param name="Offen">Stück, die der Arbeitsgang noch zu melden hat; Vorbelegung der Rückmeldung.</param>
 /// <param name="SollMin">Bei der Fertigungsmenge.</param>
 /// <param name="SollGemeldetMin">Bei der gemeldeten Menge; daran misst sich die Abweichung.</param>

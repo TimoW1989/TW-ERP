@@ -1,5 +1,6 @@
 import { ANFRAGEANSICHTEN, bunteAnfrage, festeAnfragetexte, type Mappe } from '../anfrage-ansichten'
 import { expect, mitDatenbank, OHNE_DB, test } from '../fixtures'
+import { verdecke } from './verdecken'
 
 // Visuelle Regression Anfragemappe (KA21–KA23) in Hell und Dunkel. Demomandant vorher und nachher zurückgesetzt; laufende Nummern und Tage stehen
 // als feste Platzhalter gleicher Länge im Bild.
@@ -21,7 +22,8 @@ for (const theme of ['light', 'dark'] as const) {
       await page.waitForLoadState('networkidle')
       await festeAnfragetexte(page)
       await page.mouse.move(0, 0)
-      await expect(page).toHaveScreenshot(`${a.datei}-${theme}.png`, { mask: [page.locator('input[type=date]'), page.locator('#ka-artikel:visible')] })
+      await verdecke(page, 'input[type=date]')
+      await expect(page).toHaveScreenshot(`${a.datei}-${theme}.png`, { mask: [page.locator('#ka-artikel:visible')] })
     })
   }
 }

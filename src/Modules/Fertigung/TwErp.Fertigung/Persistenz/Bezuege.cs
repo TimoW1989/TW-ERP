@@ -35,7 +35,7 @@ internal sealed class Auftragsbindungen(FertigungDbContext db, IBerechtigungen r
     {
         var auftraege = await db.Fertigungsauftraege.AsNoTracking().Include(a => a.Arbeitsgaenge).Where(a => a.Auftrag == auftrag && a.Status != Fertigungsstatus.Abgebrochen).OrderBy(a => a.Nummer).ToListAsync(ct);
         var oeffnen = await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct);
-        return [.. auftraege.Select(a => new Auftragsbindung(a.Auftragsposition ?? 0, Text(a), oeffnen ? $"CO03 {a.Nummer}" : null))];
+        return [.. auftraege.Select(a => new Auftragsbindung(a.Auftragsposition ?? 0, Text(a), oeffnen ? $"CO03 {a.Nummer}" : null, a.Status is not (Fertigungsstatus.Angelegt or Fertigungsstatus.Freigegeben)))];
     }
 
     internal static string Text(FertigungsauftragEintrag a) => a.Status switch

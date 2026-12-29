@@ -90,6 +90,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Kriterium | Test |
 | --- | --- |
 | Kein waagerechtes Scrollen, nichts abgeschnitten (Seite, Tabellen, Bezeichnungen) bei 1024, 1280, 1500, 1707 px in Hell und Dunkel, drei Demokalkulationen und KS01; darunter scrollt nur die Tabelle | `e2e/kalkulationsseite.spec.ts` „kein Überlauf …“, „Schmaler als die Tabelle …“ |
+| Bei 1280 px: Tabellen am Partner und in den Preisregeln passen in ihre Karte, Platzhalter der Suche, AG-Nummer mit Buchstabe und Maße der Skizzen sind ganz zu lesen | `e2e/abgeschnitten.spec.ts`, `Elementskizze.test.tsx` |
 | Zahlen stehen unter ihrem Kopf (rechte Textkante höchstens 1,5 px versetzt) | `e2e/kalkulationsseite.spec.ts` (gemessen je Spalte) |
 | „Weitere Angaben“: abweichende Werte in der Zusammenfassung, Fehler klappt auf (auch „braucht das Fertiggewicht“ vom Server) | `Kalkulationskopf.test.tsx`, `kalkulationFormular.test.ts`, `e2e/kalkulationsseite.spec.ts` „fehlende Angabe“ |
 | Nebenwerte je Zeile aufklappbar, abweichende von selbst offen bzw. als Text, Fehler klappt auf | `Arbeitsgaenge.test.tsx`, `kalkulationFormular.test.ts`, `e2e/kalkulationsseite.spec.ts` „Aufklappen“ |
@@ -974,6 +975,14 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Eigene Menge und eigener Termin der Arbeitsvorbereitung überstehen Halt und Lieferung; mit offener Kundenänderung keine Freigabe; Abgelehntes fragt erst nach einer neuen Änderung wieder | `AuftragFertigungDatenbankTests` „Eigene_Menge…“ |
 | Mehrmenge nach „Fertig“ lässt sich melden; ein neuer Index löscht keine Rückmeldungen | `AuftragFertigungDatenbankTests` „Mehrmenge…“, „Neuer_Index…“ |
 | Mehrmenge nach dem Abschluss wird ein neuer Auftrag über den Rest, einmal; kein Abschluss mit offener Kundenänderung | `AuftragFertigungDatenbankTests` „Mehrmenge_nach_dem…“, „Kein_Abschluss…“ |
+| Fertigung bleibt im eigenen Mandanten, auch bei gleicher Auftragsnummer (Lesen, Ändern, Karte, Scan, Meldung) | `FertigungDatenbankTests` „Andere_Mandanten…“ |
+| Kundenaufträge ohne Fertigungsauftrag: Rest nach Teillieferung, Storniertes fehlt, Gehaltenes mit Halt, ohne Arbeitsplan entsteht nichts, Abgebrochenes nur durch einen Menschen neu | `AuftragOhneFertigungDatenbankTests` „Ohne_…“, „Bewusst_…“, „Abgeschlossene_…“ |
+| Achtmal zugleich angelegt entsteht jeder Fertigungsauftrag einmal; zugleich angelegt und ausgeblendet gilt nur eines; Ausgeblendetes bleibt auch für die Automatik ohne; zweiter Mandant sieht und ändert nichts | `AuftragOhneFertigungDatenbankTests` „Gleichzeitig_…“, „Zugleich_…“, „Ausgeblendet_…“ |
+| Bricht jemand den Fertigungsauftrag einer von mehreren Teillieferungen ab, fehlt genau ihre Menge; ein Ersatz von Hand deckt sie, ein älterer Zusatz nicht | `DeckungsregelTests`, `AuftragOhneFertigungDatenbankTests` „Abbruch_einer_Teillieferung…“ |
+| Freie Teile zählen nicht als fehlend und stehen für sich | `AuftragOhneFertigungDatenbankTests` „Ohne_Arbeitsplan…“, `FertigungslistenPages.test.tsx` |
+| Abschließen mit Fehlmenge oder Nacharbeit fragt zuerst; ohne Recht steht da, wer über die Kundenänderung entscheidet | `FertigungsauftragPage.test.tsx` |
+| Stand der Fertigung ohne Eingabe nennt, was die Werkstatt gemeldet hat | `AuftragFertigungDatenbankTests` „Stand_ohne_Eingabe…“ |
+| 20.000 Kundenaufträge, 2.000 offen: vier Abfragen, gleich wie viele Zeilen; Klicks: anlegen 3 | `AuftragOhneFertigungDatenbankTests` „…liest_bei_20000…“, `FertigungslistenPages.test.tsx`, `e2e/fertigung.spec.ts` |
 | Arbeitsgänge am Tablet hochkant lesbar | `e2e/fertigung.spec.ts` |
 | Von Hand Angelegtes wird nicht verdoppelt und folgt dem Storno; Geliefertes wird nicht noch einmal gefertigt | `AuftragFertigungDatenbankTests` „Von_Hand…“ |
 | Gemeinsames Gerät: Name gilt nur für eine Karte, ein Scan ins Textfeld bucht nichts | `RueckmeldenPage.test.tsx` |

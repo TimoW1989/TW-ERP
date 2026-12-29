@@ -1,4 +1,6 @@
+import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
+import { VO } from './auftrag-ansichten'
 import { laeuft, festeFertigung, scanne } from './fertigung-ansichten'
 import { alsAdmin, expect, mitDatenbank, OHNE_DB, test } from './fixtures'
 
@@ -22,6 +24,17 @@ const freigegeben = async (bezeichnung: string, menge = 10) => {
   await alsAdmin(async (r) => { expect((await r.post(`${F}/auftraege/freigeben`, { data: { auftraege: [{ nummer: a.nummer, version: a.version }] } })).ok()).toBe(true) })
   return a.nummer
 }
+/** Bestätigter Kundenauftrag, dessen Fertigungsaufträge abgebrochen sind: Er steht wie einer von vor dem Update in der Liste „Ohne Fertigungsauftrag“. */
+const ohneFertigungsauftrag = (stueck: number[]) => alsAdmin(async (r) => {
+  const positionen = stueck.map((menge) => ({ art: 'Zuschnitt', werkstoff: 'PE1000', sorte: 'REIN', oberflaeche: 'Gehobelt', laengeMm: 1000, breiteMm: 625, staerkeMm: 20, menge, einheit: 'STK' }))
+  const a = (await (await r.post(VO, { data: { partner: '100001', bestellnummer: kennung(), positionen } })).json()) as { nummer: string; version: number }
+  const b = await r.post(`${VO}/${a.nummer}/bestaetigen`, { data: { version: a.version, entspricht: true } })
+  expect(b.ok(), await b.text()).toBe(true)
+  const da = async () => ((await (await r.get(`${F}/kundenauftraege/${a.nummer}`)).json()) as { positionen: { fertigungsauftraege: string[] }[] }).positionen.flatMap((p) => p.fertigungsauftraege)
+  await expect.poll(async () => (await da()).length, { timeout: 30_000 }).toBe(stueck.length)
+  for (const n of await da()) expect((await r.post(`${F}/auftraege/${n}/abbrechen`, { data: { version: (await lies(r, n)).version, grund: 'Test' } })).ok()).toBe(true)
+  return a.nummer
+})
 /** Zählt Klicks auf der Seite. */
 async function klickzaehler(page: Page) {
   await page.evaluate(() => { const w = window as unknown as { klicks: number }; w.klicks = 0; window.addEventListener('pointerdown', () => { w.klicks++ }, true) })
@@ -47,6 +60,44 @@ test.describe('Arbeitsvorbereitung', () => {
     expect(pdf.headers()['content-type']).toContain('pdf')
     expect((await pdf.body()).subarray(0, 4).toString()).toBe('%PDF')
     await expect(page.locator('main')).not.toContainText('€')
+  })
+
+  test('Kundenaufträge ohne Fertigungsauftrag: alle eines Auftrags anlegen in 3 Klicks, ausblenden und zurück in 5', async ({ page }) => {
+    const [nummer, papier] = [await ohneFertigungsauftrag([4, 6, 8]), await ohneFertigungsauftrag([2])]
+    await page.goto('/#/fertigungsauftraege')
+    const klicks = await klickzaehler(page)
+    await page.getByRole('link', { name: 'Ohne Fertigungsauftrag' }).click()
+    await expect(page.getByRole('heading', { name: 'Kundenaufträge ohne Fertigungsauftrag' })).toBeVisible()
+    const suche = page.getByPlaceholder('Teil, Kunde oder Kundenauftrag')
+    const waehlbar = page.getByRole('checkbox', { name: /^Position \d+\/\d+ auswählen$/ })
+    await suche.fill(nummer)
+    await expect(waehlbar).toHaveCount(3)
+    await page.getByRole('checkbox', { name: 'Alle auf dieser Seite auswählen' }).click()
+    await page.getByRole('button', { name: 'Fertigungsaufträge anlegen (3)' }).click()
+    await expect(page.getByText('3 Fertigungsaufträge angelegt.')).toBeVisible()
+    expect(await klicks()).toBe(3)
+    const ergebnis = page.getByRole('status').filter({ hasText: 'Fertigungsaufträge angelegt' })
+    await expect(ergebnis.getByRole('link', { name: /^\d{7}$/ })).toHaveCount(3)
+    await expect(waehlbar).toHaveCount(0)
+    expect((await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()).violations.map((v) => v.id)).toEqual([])
+
+    // Läuft mit Papier: ausblenden, nachsehen, zurücknehmen.
+    await suche.fill(papier)
+    await waehlbar.click()
+    await page.getByRole('button', { name: 'Kein Fertigungsauftrag nötig' }).click()
+    await expect(page.getByText('1 Position ausgeblendet.')).toBeVisible()
+    await expect(waehlbar).toHaveCount(0)
+    await page.getByRole('button', { name: /^Ausgeblendet/ }).click()
+    await expect(page.getByRole('row', { name: new RegExp(papier) })).toContainText('Demo')
+    await waehlbar.click()
+    await page.getByRole('button', { name: 'Wieder in die Liste' }).click()
+    await expect(page.getByText('1 Position wieder in der Liste.')).toBeVisible()
+    expect(await klicks()).toBe(8)
+    await page.getByRole('button', { name: /^Fehlt/ }).click()
+    await expect(waehlbar).toHaveCount(1)
+    // Der Weg zurück führt in die Aufträge.
+    await page.getByRole('link', { name: 'Fertigungsaufträge', exact: true }).click()
+    await expect(page.getByRole('heading', { name: 'Fertigungsaufträge', exact: true })).toBeVisible()
   })
 
   test('ändern nach der Freigabe macht die Karte ungültig, der Grund steht im Protokoll', async ({ page }) => {

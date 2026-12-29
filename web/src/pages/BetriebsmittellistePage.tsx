@@ -81,7 +81,7 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
           </MessageStrip>
         ) : null}
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="cf-suche" placeholder="Nummer, Bezeichnung, Kunde, Arbeitsplatz …" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(b) => onOpen(ziel(b))} />
+          <Suchfeld id="cf-suche" placeholder="Nummer, Bezeichnung, Kunde …" value={suche} onChange={setSuche} treffer={sichtbar} onOeffne={(b) => onOpen(ziel(b))} />
           <div className="tw-field">
             <label htmlFor="cf-art" className="tw-label">Art</label>
             <div className="tw-control tw-control-select">

@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { ANGEBOTSANSICHTEN } from '../angebot-ansichten'
 import { expect, mitDatenbank, OHNE_DB, test } from '../fixtures'
+import { verdecke } from './verdecken'
 
 // Visuelle Regression Angebote in Hell und Dunkel, Bearbeiten und Anzeigen auch bei 1280 px; vorher Demomandant zurücksetzen. Alles mit dem Tagesdatum ist maskiert.
 test.beforeAll(async ({ request }) => {
@@ -43,6 +44,7 @@ for (const { a, theme, breite, datei } of FAELLE) {
     if (a.name === 'toleranz') await expect(page.getByLabel('Text nach den Positionen')).toHaveValue(/gültig bis 23\.01\.2027/)
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
-    await expect(page).toHaveScreenshot(`${datei}.png`, { mask: [page.locator('[data-geaendert]'), page.locator('[data-tag]'), page.locator('.tw-objhead-sub'), page.locator('input[type="date"]'), page.locator('#card-aenderungen')] })
+    await verdecke(page, '[data-geaendert], [data-tag], .tw-objhead-sub, input[type=date], #card-aenderungen')
+    await expect(page).toHaveScreenshot(`${datei}.png`)
   })
 }

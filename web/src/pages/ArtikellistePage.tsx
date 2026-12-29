@@ -69,7 +69,7 @@ export function ArtikellistePage({ onOpen }: { onOpen: (r: Route) => void }) {
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Artikel nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="mm-suche" placeholder="Nummer, Bezeichnung, Werkstoff, Farbe …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(ziel(a))} />
+          <Suchfeld id="mm-suche" placeholder="Nummer, Bezeichnung, Werkstoff …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(a) => onOpen(ziel(a))} />
           <div className="tw-field">
             <label htmlFor="mm-artfilter" className="tw-label">Artikelart</label>
             <div className="tw-control tw-control-select">

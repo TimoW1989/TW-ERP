@@ -581,6 +581,29 @@ internal sealed class GrundEintrag : IMandantEigen, IVersioniert
     public int Version { get; set; } = 1;
 }
 
+/// <summary>Tabelle <c>fertigung.ohne_auftrag</c>: Position eines Kundenauftrags, die ohne Fertigungsauftrag gefertigt wird, etwa mit Papier von vor der Einführung. Zurücknehmen löscht die Zeile; das Protokoll behält beides.</summary>
+[Protokolliert("Position ohne Fertigungsauftrag", Schluessel = nameof(Bezug))]
+internal sealed class OhneAuftragEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    [NichtProtokolliert]
+    public string Auftrag { get; set; } = "";
+
+    [NichtProtokolliert]
+    public int Auftragsposition { get; set; }
+
+    public string Bezug => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"{Auftrag}/{Auftragsposition}");
+
+    [NichtProtokolliert]
+    public string Von { get; set; } = "";
+
+    [NichtProtokolliert]
+    public DateTimeOffset Am { get; set; }
+}
+
 /// <summary>Tabelle <c>fertigung.einstellung</c>: höchstens eine Zeile je Mandant; ohne sie gelten die Werte ab Werk.</summary>
 [Protokolliert("Einstellung")]
 internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
