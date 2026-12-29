@@ -52,7 +52,8 @@ internal static class FertigungEndpunkte
             ? Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter(Was, nummer, Von: seit), rechte, ct)) : Antworten.NichtGefunden(Was, nummer);
 
     /// <param name="Ohne">Braucht keinen Fertigungsauftrag; „Alle fehlenden anlegen“ lässt sie aus.</param>
-    private sealed record Positionswahl(int Position, string Bezeichnung, string? Artikel, string? Index, decimal Menge, string Einheit, DateOnly? Termin, bool Fertigbar, bool Ohne, IReadOnlyList<string> Fertigungsauftraege);
+    /// <param name="Rest">Was der Position noch fehlt, wie in CO05; so viel schlägt CO01 für einen weiteren vor.</param>
+    private sealed record Positionswahl(int Position, string Bezeichnung, string? Artikel, string? Index, decimal Menge, decimal Rest, string Einheit, DateOnly? Termin, bool Fertigbar, bool Ohne, IReadOnlyList<string> Fertigungsauftraege);
 
     /// <summary>Positionen eines bestätigten Kundenauftrags mit den Fertigungsaufträgen, die es dazu gibt.</summary>
     private static async Task<IResult> Kundenauftrag(string nummer, FertigungDbContext db, IServiceProvider dienste, CancellationToken ct)
@@ -61,13 +62,15 @@ internal static class FertigungEndpunkte
         {
             return Results.Problem(title: "Auftrag nicht gefunden", detail: $"Einen bestätigten Auftrag {nummer} gibt es nicht.", statusCode: StatusCodes.Status404NotFound);
         }
-        var da = (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag == auftrag.Nummer && a.Status != Fertigungsstatus.Abgebrochen).OrderBy(a => a.Nummer).Select(a => new { a.Auftragsposition, a.Nummer }).ToListAsync(ct)).ToLookup(a => a.Auftragsposition, a => a.Nummer);
+        var da = (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag == auftrag.Nummer && a.Status != Fertigungsstatus.Abgebrochen).OrderBy(a => a.Nummer)
+            .Select(a => new { a.Auftragsposition, a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, a.Kundenstand }).ToListAsync(ct))
+            .ToLookup(a => a.Auftragsposition, a => Auftragsabgleich.Deckung(a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, Fertigungsjson.Lies<Kundenstand>(a.Kundenstand)));
         var ohne = (await db.OhneAuftrag.AsNoTracking().Where(o => o.Auftrag == auftrag.Nummer).Select(o => o.Auftragsposition).ToListAsync(ct)).ToHashSet();
         return Results.Ok(new
         {
             auftrag.Nummer,
             auftrag.Kunde,
-            Positionen = auftrag.Positionen.Where(p => !p.Storniert).Select(p => new Positionswahl(p.Position, p.Bezeichnung, p.Artikel, p.Index, p.Menge, p.Einheit, p.Teilmengen.Min(t => t.Termin), p.Inhalt != Positionsinhalt.Handelsware && !p.Erledigt, ohne.Contains(p.Position), [.. da[p.Position]])),
+            Positionen = auftrag.Positionen.Where(p => !p.Storniert).Select(p => new Positionswahl(p.Position, p.Bezeichnung, p.Artikel, p.Index, p.Menge, new Deckungsrechnung(p.Teilmengen.Select(Auftragsabgleich.Bedarf), da[p.Position]).Fehlend.Sum(f => f.Rest), p.Einheit, p.Teilmengen.Min(t => t.Termin), p.Inhalt != Positionsinhalt.Handelsware && !p.Erledigt, ohne.Contains(p.Position), [.. da[p.Position].Select(a => a.Nummer)])),
         });
     }
 

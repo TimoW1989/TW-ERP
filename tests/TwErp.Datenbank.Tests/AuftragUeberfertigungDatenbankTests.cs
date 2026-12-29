@@ -56,6 +56,26 @@ public sealed partial class AuftragDatenbankTests
         Assert.Equal(60m, D(Assert.Single(Liste(e, "angerechnet")), "menge"));
     }
 
+    private static async Task<JsonNode> Vorschlag(HttpClient av, JsonNode a) => Liste(await Get(av, $"/api/fertigung/kundenauftraege/{T(a, "nummer")}"), "positionen").Single();
+
+    /// <summary>CO01 schlägt vor, was noch fehlt: ohne Geliefertes, ohne von Hand Angelegtes, null bei gedeckter Position.</summary>
+    [DatenbankFact]
+    public async Task Vorschlag_fuer_einen_weiteren_ist_der_offene_Rest()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = (await Altauftraege(admin, () => Bestaetigt("UE-30")))[0];
+        Assert.Equal(100m, D(await Vorschlag(av, a), "rest"));
+        await Liefern(av, a, "LS-UE30", 30);
+        Assert.Equal(70m, D(await Vorschlag(av, a), "rest"));
+        await VonHand(av, a, 45);
+        Assert.Equal(25m, D(await Vorschlag(av, a), "rest"));
+        await VonHand(av, a, 25);
+        var p = await Vorschlag(av, a);
+        Assert.Equal(0m, D(p, "rest"));
+        Assert.Equal(2, Liste(p, "fertigungsauftraege").Count);
+    }
+
     /// <summary>100 → 130 → 70 → 50 bei 60 von Hand: Der Rest folgt mit 70, 10 und gar nicht mehr. Nach der Freigabe steht die Änderung als Frage da, ebenfalls nur über den Rest.</summary>
     [DatenbankFact]
     public async Task Kundenaenderung_trifft_nur_den_Rest()

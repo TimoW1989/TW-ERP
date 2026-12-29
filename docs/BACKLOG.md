@@ -433,10 +433,11 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 - [ ] **Vertrieb sieht Papieraufträge nicht:** Steht eine Position auf „Kein Fertigungsauftrag nötig“, sagt der Kundenauftrag nichts darüber. Ändert der Kunde, weiß der Vertrieb nicht, dass in der
   Werkstatt schon mit Papier gearbeitet wird. Empfehlung: Zeile „läuft ohne Fertigungsauftrag“ unter „Stand der Fertigung“.
-- [ ] **`CO01`, „Weiteren anlegen“** nimmt immer die ganze Menge der Position, auch wenn sie schon gedeckt ist. Empfehlung: den offenen Rest vorschlagen, sonst nach der Menge fragen.
 - [ ] **Lieferung melden** schlägt die ganze offene Menge vor, auch wenn erst ein Teil gut gemeldet ist. Empfehlung: auf die Gutmenge hinweisen, nicht sperren.
 - [ ] **Zuschnitte** bekommen keinen Arbeitsplatz und stehen so in keinem Arbeitsvorrat, bis ihn die Arbeitsvorbereitung einträgt. Empfehlung: Vorgabe je Mandant in `OCO1`.
 - [ ] **Ungültige Karte am Gerät:** „Bitte neu drucken“ kann der Werker nicht befolgen. Empfehlung: „Die Arbeitsvorbereitung druckt eine neue.“
+- [ ] **Getipptes geht verloren, wenn die Seite gleichzeitig den Fokus setzt:** `setX((x) => ({ ...x, feld: e.target.value }))` liest das Feld zu spät. In Fertigung und Prüfmittel behoben,
+  auf 35 älteren Seiten und Bausteinen steht das Muster noch 71-mal. Bekannt ist dort kein Fall. Empfehlung: alle umstellen und mit einer eigenen ESLint-Regel verbieten.
 - [ ] **`CO05`, Knopf „Ohne Fertigungsauftrag“** ohne Zahl. Empfehlung: Zahl wie an den Schaltern, wenn sie ohne zweite Abfrage zu haben ist.
 
 - Offen aus den Paketen der Welle 16 (29.12.):

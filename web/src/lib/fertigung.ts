@@ -195,7 +195,8 @@ export interface Vorrat { plaetze: { nummer: string; bezeichnung: string; offen:
 export interface Grund { schluessel: string; art: Grundart; bezeichnung: string; gesperrt: boolean; version: number }
 export interface Gruppenzeile { gruppe: string; arbeitsplaetze: string[]; nurFertig: boolean; mitPerson: boolean }
 export interface Einstellung { version: number; gruppen: Gruppenzeile[] }
-export interface Kundenposition { position: number; bezeichnung: string; artikel: string | null; index: string | null; menge: number; einheit: string; termin: string | null; fertigbar: boolean; ohne: boolean; fertigungsauftraege: string[] }
+/** `rest`: was der Position noch an Fertigungsaufträgen fehlt, wie in CO05. */
+export interface Kundenposition { rest: number; position: number; bezeichnung: string; artikel: string | null; index: string | null; menge: number; einheit: string; termin: string | null; fertigbar: boolean; ohne: boolean; fertigungsauftraege: string[] }
 export interface Kundenauftrag { nummer: string; kunde?: string; positionen: Kundenposition[] }
 /** Position, der ein Fertigungsauftrag fehlt, mit der Menge ohne einen; ohne das Recht auf den Kunden fehlen Auftrag, Position und Kunde. */
 export interface Fehlzeile { auftrag?: string; auftragsposition?: number; kunde?: string; artikel: string | null; index: string | null; bezeichnung: string; menge: number; rest: number; einheit: string; termin: string | null; halt: boolean; frei: boolean; ausgeblendetVon: string | null; ausgeblendetAm: string | null }
