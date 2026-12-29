@@ -32,8 +32,11 @@ export function beginn(name, jetzt = new Date()) {
 export const versatz = (name, jetzt = new Date()) => Math.round((beginn(name, jetzt) - jetzt) / 1000)
 
 const BIBLIOTHEK = '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1'
-/** Die laufende Zeit (Fristen, Warten) bleibt echt, nur Datum und Uhrzeit gehen vor. */
-export const umgebung = (sekunden) => ({ LD_PRELOAD: BIBLIOTHEK, FAKETIME: `+${sekunden}`, FAKETIME_DONT_FAKE_MONOTONIC: '1' })
+/**
+ * Die laufende Zeit (Fristen, Warten) bleibt echt, nur Datum und Uhrzeit gehen vor. Ohne gemeinsamen Speicher: Den legt libfaketime für den ersten Benutzer an,
+ * und jedes Programm eines anderen bricht dann beim Start ab. Gebraucht wird er nur für Uhren, die je Aufruf weiterzählen.
+ */
+export const umgebung = (sekunden) => ({ LD_PRELOAD: BIBLIOTHEK, FAKETIME: `+${sekunden}`, FAKETIME_DONT_FAKE_MONOTONIC: '1', FAKETIME_DISABLE_SHM: '1' })
 
 const eingestellt = () => {
   const s = process.env.TW_UHR_VERSATZ
@@ -75,7 +78,8 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     else if (art === 'datenbank') {
       // Die Uhr der Datenbank läuft im Container; dieselbe Zeitzone wie der Host, wie bei einer Installation auf einem Rechner.
       const angaben = Object.entries({ ...umgebung(eingestellt()), TZ: process.env.TZ ?? 'Europe/Berlin', POSTGRES_PASSWORD: 'ci-wegwerf' }).flatMap(([n, w]) => ['--env', `${n}=${w}`])
-      console.log(hole('docker', ['run', '--detach', '--name', 'uhr-datenbank', '--publish', '127.0.0.1:5432:5432', ...angaben, rest[0]]))
+      // Von Anfang an als postgres: Der Wechsel des Benutzers beim Start ließe sich mit älteren Fassungen von libfaketime nicht überstehen.
+      console.log(hole('docker', ['run', '--detach', '--name', 'uhr-datenbank', '--user', 'postgres', '--publish', '127.0.0.1:5432:5432', ...angaben, rest[0]]))
     } else if (art === 'pruefen') process.exitCode = pruefen(rest[0] === '--browser')
     else if (art === 'laufen' && rest.length) process.exitCode = spawnSync(rest[0], rest.slice(1), { stdio: 'inherit', env: { ...process.env, ...umgebung(eingestellt()) } }).status ?? 1
     else throw new Error('Aufruf: node tools/uhr.mjs versatz <tag>|datenbank <abbild>|pruefen [--browser]|laufen <befehl …>')

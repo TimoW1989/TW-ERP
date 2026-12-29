@@ -42,7 +42,13 @@ runs:
         export "$(tail -1 "$GITHUB_ENV")"
         node tools/uhr.mjs datenbank uhr-postgres
         # Beim ersten Start läuft kurz ein vorläufiger Dienst ohne Netz; erst der endgültige nimmt Verbindungen an.
-        for i in $(seq 60); do docker exec uhr-datenbank pg_isready -q -h localhost -U postgres && break; sleep 1; done
+        bereit=
+        for i in $(seq 60); do
+          docker exec uhr-datenbank pg_isready -q -h localhost -U postgres && bereit=ja && break
+          [ "$(docker inspect -f '{{.State.Running}}' uhr-datenbank)" = true ] || break
+          sleep 1
+        done
+        [ "$bereit" ] || { echo "::error::Die Datenbank mit verstellter Uhr startet nicht."; exit 1; }
         docker exec uhr-datenbank psql -U postgres -v ON_ERROR_STOP=1 \
           -c "CREATE ROLE twerp LOGIN PASSWORD 'ci-wegwerf'" -c "CREATE DATABASE twerp OWNER twerp"
 
@@ -58,6 +64,11 @@ runs:
           datenbank*) node tools/uhr.mjs laufen node tools/pruefung.mjs datenbank "${TEIL#datenbank }" 2 pruefung ;;
           *) env -u TWERP_TEST_DB -u ConnectionStrings__TwErp node tools/uhr.mjs laufen dotnet test TwErp.slnx -c Release --no-build -m:2 ;;
         esac
+
+    - name: Protokoll der Datenbank
+      if: failure()
+      shell: bash
+      run: docker inspect -f '{{json .State}}' uhr-datenbank && docker logs --tail 80 uhr-datenbank
 
     - name: Spuren roter Tests hochladen
       if: failure()
