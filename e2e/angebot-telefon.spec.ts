@@ -18,8 +18,10 @@ const nummerAus = async (page: Page) => {
 }
 const zuschlag = (page: Page, text: string) => page.locator('.tw-va-zuschlaege > div').filter({ hasText: text }).locator('dd')
 
-async function verwirf(request: APIRequestContext, nummer: string) {
+/** Erst die Seite verlassen: Sie rechnet kurz nach jeder Eingabe nach, und auf ein schon verworfenes Angebot käme 409. */
+async function verwirf(page: Page, request: APIRequestContext, nummer: string) {
   if (!nummer) return
+  await page.goto('about:blank')
   const a = (await (await request.get(`${VA}/nummer/${nummer}`)).json()) as { id: string; version: number; status: string }
   if (a.status === 'Entwurf') await request.post(`${VA}/${a.id}/verwerfen`, { data: { version: a.version, grund: 'Testende' } })
 }
@@ -64,7 +66,7 @@ test('VK33 → VA22: Zuschnitt am Telefon in acht Eingaben und vier Klicks bis z
     await expect(page.getByText(`Angebot ${nummer}/1 ausgegeben.`)).toBeVisible()
     await expect(summe(page)).toHaveText(/^150,00\s€$/)
     expect(z).toEqual({ felder: 8, klicks: 4 })
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('VK33 → VA22: andere Dickentoleranz verlangt die Wahl der Platte, beide Preise stehen da', async ({ page, request }) => {
@@ -98,7 +100,7 @@ test('VK33 → VA22: andere Dickentoleranz verlangt die Wahl der Platte, beide P
     await page.keyboard.press('Control+s')
     await expect(page.getByText(`Entwurf ${nummer}/1 gesichert.`)).toBeVisible()
     await expect(page.getByText(/Dicke der Platte \(andere Toleranz/)).toHaveCount(0)
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('VA22: Dickentoleranz einer ganzen Platte ändern, der Beleg nennt sie', async ({ page, request }) => {
@@ -117,7 +119,7 @@ test('VA22: Dickentoleranz einer ganzen Platte ändern, der Beleg nennt sie', as
     await page.reload()
     await page.getByRole('button', { name: 'Mehr Angaben, Position 10' }).click()
     await expect(feld).toHaveValue('−0/+1')
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('VA22: Lagerplatte bleibt in Stück; m² und zurück rechnet die Menge sichtbar um', async ({ page, request }) => {
@@ -142,7 +144,7 @@ test('VA22: Lagerplatte bleibt in Stück; m² und zurück rechnet die Menge sich
     await expect(page.getByText('1 Stk = 3,8125 m²')).toBeVisible()
     await waehle(einheit, 'STK')
     await expect(menge).toHaveValue('1')
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('VA23 bei 1280 px: Eine lange Bezeichnung bricht um und läuft nicht in die Menge', async ({ page, request }) => {
@@ -156,7 +158,7 @@ test('VA23 bei 1280 px: Eine lange Bezeichnung bricht um und läuft nicht in die
     const zelle = page.getByRole('cell', { name: bezeichnung })
     await expect(zelle).toBeVisible()
     expect(await zelle.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('Preis je 1.000 ist bei 1280 px ganz zu lesen (VA22), die Abweichung verschwindet nicht hinter dem Nachbarfeld', async ({ page, request }) => {
@@ -173,7 +175,7 @@ test('Preis je 1.000 ist bei 1280 px ganz zu lesen (VA22), die Abweichung versch
     const abweichung = page.getByRole('cell').filter({ hasText: /% Aufschlag/ })
     await expect(abweichung).toBeVisible()
     expect(await ueberstand(abweichung)).toBeLessThanOrEqual(0)
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('VA22: Preise bis 999.999,99 € sind bei 1280 px im Feld ganz zu lesen', async ({ page, request }) => {
@@ -188,7 +190,7 @@ test('VA22: Preise bis 999.999,99 € sind bei 1280 px im Feld ganz zu lesen', a
     expect(await preis.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
     const wert = page.getByRole('cell').filter({ hasText: /^987\.654,32$/ })
     expect(await wert.evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('VK33: ohne Kunden fragt der Knopf nur nach dem Namen; VA22 ordnet den Stammsatz zu und holt dessen Preise', async ({ page, request }) => {
@@ -210,7 +212,7 @@ test('VK33: ohne Kunden fragt der Knopf nur nach dem Namen; VA22 ordnet den Stam
     // 10 × 14,50 = 145,00, auf 150,00 aufgefüllt.
     await expect(summe(page)).toHaveText(/^150,00\s€$/)
     await expect(page.getByLabel('Kunde zuordnen')).toHaveCount(0)
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('VA21 → VA22: ohne Anfrage, Mengenhinweis mit einem Klick, ein Nachlass für alle Mengen', async ({ page, request }) => {
@@ -260,7 +262,7 @@ test('VA21 → VA22: ohne Anfrage, Mengenhinweis mit einem Klick, ein Nachlass f
     await page.keyboard.press('Control+s')
     await expect(page.getByText(`Entwurf ${nummer}/1 gesichert.`)).toBeVisible()
     await expect(page.getByLabel('Nachlass in Prozent, Position 10, Menge 2')).toHaveValue('10')
-  } finally { await verwirf(request, nummer) }
+  } finally { await verwirf(page, request, nummer) }
 })
 
 test('VA22: Zeichnungsteil, Zuschnitt und Alternative; Bildschirm, Server und PDF nennen dieselbe Summe', async ({ page, request }) => {

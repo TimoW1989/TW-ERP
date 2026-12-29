@@ -51,7 +51,7 @@ internal sealed class Freigabeaufgabe(FertigungDbContext db, Fertigungsdienst di
 internal sealed class Kundenaenderungsaufgabe(FertigungDbContext db) : IAufgabenquelle
 {
     public static AutomatikDefinition Definition { get; } = new("fertigung.kundenaenderung.melden", "Änderungen am Kundenauftrag melden",
-        "Legt der Arbeitsvorbereitung eine Aufgabe an, wenn ein Kundenauftrag nach der Freigabe eine andere Menge oder einen anderen Index verlangt oder storniert ist. Was in der Halle geschieht, entscheidet ein Mensch.",
+        "Legt der Arbeitsvorbereitung eine Aufgabe an, wenn ein Kundenauftrag eine andere Menge oder einen anderen Index verlangt oder storniert ist und sich das nicht von selbst übernehmen lässt. Was in der Halle geschieht, entscheidet ein Mensch.",
         Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; am Fertigungsauftrag und in CO05 steht die Änderung weiter.");
 
     public static Vorgangstyp Vorgangstyp { get; } = new("fertigung.kundenaenderung.offen", "Kundenänderung entscheiden", FertigungsauftragEintrag.Objektart, FertigungBerechtigungen.Aendern, Systemrollen.Arbeitsvorbereitung)

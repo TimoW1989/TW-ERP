@@ -83,7 +83,8 @@ test.describe('Teillieferung', () => {
       await av.getByLabel('Gelieferte Menge, Position 10').fill('2')
       await av.getByRole('form', { name: 'Lieferung melden' }).getByRole('button', { name: 'Lieferung melden' }).click()
       await expect(av.getByText('Lieferung gemeldet.')).toBeVisible()
-      await expect(av.getByText('teilweise geliefert')).toBeVisible()
+      // Nur der Stand im Kopf: Dieselben Worte stehen auch im Protokoll, das etwas später nachlädt.
+      await expect(av.locator('.tw-badge').filter({ hasText: 'teilweise geliefert' })).toBeVisible()
       await expect(av.getByText(/2\sStk geliefert, 3 offen/)).toBeVisible()
       await page.reload()
       await knopf(page, 'Ändern').click()

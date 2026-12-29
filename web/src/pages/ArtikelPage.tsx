@@ -97,6 +97,7 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
   const [nichtGefunden, setNichtGefunden] = useState(false)
   const [geladen, setGeladen] = useState<string | null>(null)
   const [laedt, setLaedt] = useState(true)
+  const [ohneListen, setOhneListen] = useState(false)
 
   const [adresse, setAdresse] = useState(nummer)
   if (adresse !== nummer) {
@@ -110,7 +111,11 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
 
   useEffect(() => {
     const ctrl = new AbortController()
-    const fehlt = (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: fehlertext(e) }) }
+    const fehlt = (e: unknown) => {
+      if (ctrl.signal.aborted) return
+      setOhneListen(true)
+      setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: fehlertext(e) })
+    }
     getArtikelStamm(ctrl.signal).then(setStamm, fehlt)
     getArtikelvorlagen(ctrl.signal).then(setVorlagen, fehlt)
     if (werkstoffSehen) getWerkstoffe('', ctrl.signal).then(setWerkstoffe, fehlt)
@@ -346,7 +351,8 @@ export function ArtikelPage({ nummer, nurAnzeigen = false, onOpen }: { nummer: s
           {dubletten.length ? <Dublettenhinweis dubletten={dubletten} grund={haeltAn(dubletten, '') ? { wert: grund, onChange: (w) => { setGrund(w); setFeldfehler((ff) => ({ ...ff, dublettengrund: undefined })) }, fehler: feldfehler.dublettengrund } : undefined} /> : null}
 
           <form className="tw-form" aria-label="Artikel" onSubmit={(e) => { e.preventDefault(); void sichern(a?.gesperrt ?? false, 'gesichert') }}>
-            <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt}>
+            {/* Erst die Vorlage sagt, welche Felder es gibt; vorher ginge der Startfokus in ein Feld, das gleich wieder verschwindet. */}
+            <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen || laedt || (vorlagen === null && !ohneListen)}>
               {a ? <Artikelartkarte vorlagen={vorlagen} form={form} setForm={(aendern) => { setForm(aendern); setFeldfehler({}) }} fehler={feldfehler} artikel={a} /> : null}
               {zuschnitt || zeigt('form') || zeigt('werkstoff') || zeigt('beschichtung') ? (
                 <Card title={zuschnitt ? 'Zuschnitt' : zeigt('form') ? 'Halbzeug' : 'Material'} id="card-mm-halbzeug">

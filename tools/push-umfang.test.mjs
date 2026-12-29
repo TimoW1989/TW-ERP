@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { umfang } from './push-umfang.mjs'
+import fs from 'node:fs'
+import { umfang, verlangtWindows } from './push-umfang.mjs'
 
 const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
 const NULL = '0'.repeat(40)
 const zeile = (ziel, commit = A) => `refs/x ${commit} ${ziel} ${NULL}`
-const gruen = { commit: (c) => (c === NULL ? null : c), jetzt: () => ({ commit: A, sauber: true }), nachweis: () => 'grün auf GitHub' }
+const gruen = { commit: (c) => (c === NULL ? null : c), jetzt: () => ({ commit: A, sauber: true }), nachweis: () => 'grün auf GitHub', windows: () => true, betrieb: () => false }
 const art = (eingabe, dazu = {}) => umfang(eingabe, { ...gruen, ...dazu })[0]
 const rot = { nachweis: () => { throw new Error('nicht grün') } }
 
@@ -20,10 +21,25 @@ describe('Umfang der Prüfung vor dem Push', () => {
   it('testet voll, sobald ein anderes Ziel dabei ist', () => {
     expect(art([zeile('refs/heads/pruefung/x'), zeile('refs/heads/main')].join('\n'), rot)).toBe('voll')
   })
-  it('testet main und Tag nur mit den Windows-Tests, wenn genau dieser Commit auf GitHub grün war', () => {
-    expect(art([zeile('refs/heads/main'), zeile('refs/tags/v1')].join('\n'))).toBe('windows')
+  it('baut main und Tag nur, wenn genau dieser Commit auf GitHub grün war', () => {
+    expect(art([zeile('refs/heads/main'), zeile('refs/tags/v1')].join('\n'))).toBe('bauen')
     expect(art([zeile('refs/heads/main'), zeile('refs/tags/v1', B)].join('\n'))).toBe('voll')
-    expect(art([zeile('refs/heads/main'), zeile('refs/tags/v1', B)].join('\n'), { commit: () => A })).toBe('windows')
+    expect(art([zeile('refs/heads/main'), zeile('refs/tags/v1', B)].join('\n'), { commit: () => A })).toBe('bauen')
+  })
+  it('verlangt die Windows-Tests, wenn die Prüfung des Commits sie nicht enthält', () => {
+    expect(art(zeile('refs/heads/main'), { windows: () => false })).toBe('windows')
+    expect(art(zeile('refs/heads/main'), { windows: () => { throw new Error('nicht lesbar') } })).toBe('voll')
+  })
+  it('verlangt nach Änderungen am Betriebswerkzeug dessen Tests mit PostgreSQL 18', () => {
+    expect(art(zeile('refs/heads/main'), { betrieb: () => true })).toBe('betrieb')
+    expect(fs.readFileSync('.githooks/pre-push', 'utf8')).toContain('~PostgresEchtTests')
+    expect(fs.readdirSync('tests/TwErp.Betrieb.Tests').some((d) => d.endsWith('.cs') && fs.readFileSync(`tests/TwErp.Betrieb.Tests/${d}`, 'utf8').includes('class PostgresEchtTests'))).toBe(true)
+  })
+  it('erkennt, ob der Workflow den Windows-Teil verlangt', () => {
+    const echt = fs.readFileSync('.github/workflows/pruefung.yml', 'utf8').replaceAll('\r\n', '\n')
+    expect(verlangtWindows(echt)).toBe(true)
+    expect(verlangtWindows(echt.replace(/(needs: \[[^\]]*)windows, /, '$1'))).toBe(false)
+    expect(verlangtWindows('')).toBe(false)
   })
   it('testet bei jedem Zweifel voll', () => {
     expect(art('')).toBe('voll')

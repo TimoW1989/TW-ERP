@@ -40,8 +40,12 @@ Neu bei den Nachbarn: `IArbeitsplanAuskunft` (kalkulation, ohne Sätze und Koste
 | Gleichzeitige Meldung | Auftragszeile wird gesperrt; gleicher Meldeschlüssel gibt dieselbe Antwort; veralteter Stand gibt 409 mit dem aktuellen Stand |
 | Rüsten und Fertigen | „Rüsten fertig“ trennt die Phasen; wer es auslässt, meldet „ungetrennt“, damit es bei zwei Klicks bleibt |
 | Ist-Zeit | Pausen und Lücken zwischen Schichten zählen nicht, mannlose Läufe laufen durch |
-| Kundenänderung | Termin wirkt sofort; Menge nur vor der Freigabe, danach entscheidet die Arbeitsvorbereitung |
-| Kundenwunsch | steht am Auftrag, bis die Arbeitsvorbereitung ihn übernimmt oder ablehnt; Abgelehntes fragt nicht noch einmal |
+| Kundenänderung | Termin wirkt sofort; Menge nur vor der Freigabe und nur ohne eigene Menge der Arbeitsvorbereitung, sonst entscheidet sie |
+| Kundenwunsch | steht am Auftrag, bis die Arbeitsvorbereitung ihn übernimmt oder ablehnt; so lange keine Freigabe. Verglichen wird mit dem zuletzt berücksichtigten Kundenstand (`kundenstand`), deshalb überstehen eigene Mengen und Termine jedes Ereignis, und Abgelehntes fragt erst nach einer neuen Änderung wieder |
+| Mehrmenge nach „Fertig“ | fertige Arbeitsgänge gehen als „Unterbrochen“ weiter, wenn am ersten Stück fehlen |
+| Mehrmenge nach dem Abschluss | wird selbsttätig ein neuer Fertigungsauftrag über den Rest; mit offener Kundenänderung lässt sich nicht abschließen |
+| Neuer Index | ersetzt den Arbeitsplan nur, solange keine Rückmeldung daran hängt, auch keine zurückgenommene |
+| Von Hand angelegt | deckt die Position, solange es nur solche gibt; ein Storno des Kunden erreicht auch sie |
 | Umleiten am Gerät | Tippt der Scanner, während „Fertig“ den Fokus hat, landet der Code im Scanfeld; ein Enter bucht nie den vorigen Auftrag |
 | Scancode | eigener kleiner QR-Erzeuger statt neuer Bibliothek; ein Format für alle Objektarten im Kern |
 

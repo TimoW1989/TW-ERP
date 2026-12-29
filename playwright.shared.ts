@@ -14,8 +14,12 @@ if (schema) {
   if (!process.env.TW_E2E_PORT) throw new Error('TW_E2E_SCHEMA braucht einen eigenen Port: TW_E2E_PORT setzen (z. B. 5082).')
 }
 
+// Unter verstellter Uhr (tools/uhr.mjs) startet das vorab Gebaute ohne MSBuild, im selben Ordner wie bei „dotnet run“.
+const host = process.env.TW_OHNE_MSBUILD
+  ? { command: 'dotnet bin/Debug/net10.0/TwErp.Host.dll', cwd: 'src/Host/TwErp.Host' }
+  : { command: 'dotnet run --project src/Host/TwErp.Host --no-launch-profile' }
 export const webServer = {
-  command: 'dotnet run --project src/Host/TwErp.Host --no-launch-profile',
+  ...host,
   url: `${BASE_URL}/health`,
   reuseExistingServer: !process.env.CI,
   timeout: 180_000,

@@ -6,14 +6,14 @@ using TwErp.Betrieb.Vertrag;
 
 namespace TwErp.Betrieb.Tests;
 
-/// <summary>Nur unter Windows (Dateirechte); braucht keine Administratorrechte.</summary>
+/// <summary>Nur unter Windows (Dateirechte, Verknüpfungen); braucht keine Administratorrechte.</summary>
 public sealed class WindowsFactAttribute : FactAttribute
 {
     public WindowsFactAttribute()
     {
         if (!OperatingSystem.IsWindows())
         {
-            Skip = "Dateirechte gibt es so nur unter Windows.";
+            Skip = "Dateirechte und Verknüpfungen dieser Art gibt es nur unter Windows.";
         }
     }
 }

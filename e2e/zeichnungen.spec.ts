@@ -2,17 +2,13 @@ import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { AN, anfrageLoeschen, anfragePerApi, leseMappe, type Position } from './anfrage-ansichten'
 import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, test, testnummer, waehle } from './fixtures'
-import { datei, schriftfeld, STEP } from './zeichnungsdateien'
+import { datei, leserFehlt, schriftfeld, STEP } from './zeichnungsdateien'
 
 // Zeichnungen auslesen (Paket A5) mit dem echten Leseprozess: Anfrage nur aus Dateien, Bestätigen mit wenigen Tasten, Fehler je Datei, MM05.
 let nichtHier: string | null = null
 test.beforeAll(async ({ request }) => {
   if (!(await mitDatenbank(request))) { nichtHier = OHNE_DB; return }
-  // Unter Linux kann der Schutz des Leseprozesses fehlen; dann ist hier nichts zu prüfen, und das soll im Bericht stehen.
-  const r = await request.post('/api/dms/dokumente', { data: { modul: 'dms', objektart: 'Eingang', schluessel: crypto.randomUUID(), dateiname: 'probe.pdf', bloecke: [schriftfeld({ Zeichnungsnummer: 'P-1' }).toString('base64')] } })
-  const { id } = (await r.json()) as { id: string }
-  const lesung = (await (await request.post(`/api/dms/dokumente/${id}/versionen/1/auslesen`, { data: {} })).json()) as { stand: string; meldung: string }
-  if (lesung.stand === 'NichtVerfuegbar') nichtHier = `Auslesen auf diesem System: ${lesung.meldung}`
+  nichtHier = leserFehlt()
 })
 test.beforeEach(() => { test.skip(nichtHier !== null, nichtHier ?? '') })
 
@@ -203,7 +199,10 @@ test('eine Zeichnung, die während des Übernehmens dazukommt, bleibt zum Übern
     await waehleDateien(page, [await datei('02-lagerbolzen.pdf')])
     // Während des Lesens hält das Sichern an.
     await expect(feld(page, 'Index', 1)).toHaveValue('A')
+    const gesendet = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/anfragen/${m.id}/positionen`))
     await page.locator('#an-sichern').click()
+    // Erst wenn das Sichern unterwegs ist, kommt die zweite Zeichnung „währenddessen“.
+    await gesendet
     await waehleDateien(page, [await datei('03-halteplatte.pdf')])
     await expect(feld(page, 'Zeichnung', 2)).toHaveValue('10023456')
     weiter()
@@ -211,7 +210,8 @@ test('eine Zeichnung, die während des Übernehmens dazukommt, bleibt zum Übern
     await expect(feld(page, 'Zeichnung', 2)).toHaveValue('10023456')
     await page.keyboard.press('Control+Enter')
     await expect.poll(async () => (await leseMappe(request, m.nummer)).positionen.length).toBe(2)
-    expect(await amIndex(request, (await leseMappe(request, m.nummer)).positionen[1])).toEqual(['03-halteplatte.pdf'])
+    // Die Position steht einen Augenblick früher da als ihre Datei.
+    await expect.poll(async () => amIndex(request, (await leseMappe(request, m.nummer)).positionen[1])).toEqual(['03-halteplatte.pdf'])
   } finally {
     await anfrageLoeschen(request, m.nummer)
   }

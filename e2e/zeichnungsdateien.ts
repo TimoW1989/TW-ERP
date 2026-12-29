@@ -1,5 +1,5 @@
 import { readFile } from 'node:fs/promises'
-import type { Page } from '@playwright/test'
+import type { APIRequestContext, Page } from '@playwright/test'
 
 // Erfundene Zeichnungen für die Tests des Auslesens: kleine PDF mit Schriftfeld aus Beschriftung und Wert, STEP mit einem Produktnamen.
 
@@ -20,6 +20,22 @@ export function schriftfeld(angaben: Record<string, string>): Buffer {
   })
   return pdf(842, 595, ['1 w 40 40 760 515 re S', '2 w 180 250 200 160 re S', ...zeilen].join('\n'))
 }
+
+/**
+ * Liest einmal vor allen Tests (global-setup.ts) mit eigener Frist: Der erste Leseprozess nach dem Start lädt alles frisch. Taten das vier Worker zugleich in ihrem
+ * ersten Test, riss dessen Grenze von 10 s zufällig. Unter Linux kann außerdem der Schutz des Leseprozesses fehlen; dann überspringen sich die Tests mit Grund.
+ */
+export async function leserVorbereiten(request: APIRequestContext) {
+  const schluessel = crypto.randomUUID()
+  const r = await request.post('/api/dms/dokumente', { data: { modul: 'dms', objektart: 'Eingang', schluessel, dateiname: 'probe.pdf', bloecke: [schriftfeld({ Zeichnungsnummer: 'P-1' }).toString('base64')] } })
+  if (!r.ok()) throw new Error(`Probe für das Auslesen: ${r.status()} ${await r.text()}`)
+  const { id } = (await r.json()) as { id: string }
+  const lesung = (await (await request.post(`/api/dms/dokumente/${id}/versionen/1/auslesen`, { data: {}, timeout: 90_000 })).json()) as { stand: string; meldung: string }
+  process.env.TW_E2E_OHNE_LESER = lesung.stand === 'NichtVerfuegbar' ? `Auslesen auf diesem System: ${lesung.meldung}` : ''
+  await request.delete(`/api/dms/eingang/${schluessel}`)
+}
+/** Warum hier nichts ausgelesen werden kann; null, wenn es geht. */
+export const leserFehlt = () => process.env.TW_E2E_OHNE_LESER || null
 
 const SPALTEN = [40, 80, 190, 240, 400, 500]
 /** Brief (A4 hoch) mit Text und einer Tabelle ohne Linien darunter. */

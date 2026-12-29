@@ -200,6 +200,7 @@ internal static class FertigungEndpunkte
             {
                 return Task.FromResult<IResult?>(Geht($"Der Auftrag ist {Fertigungsregeln.Text(a.Status)}."));
             }
+            var bisher = a.Fertigungsmenge;
             var fehler = Auftragsaenderung.Anwenden(a, e, plaetze, dienst.Jetzt);
             if (a.Status != Fertigungsstatus.Angelegt && Grund(e.Grund) is null)
             {
@@ -210,6 +211,10 @@ internal static class FertigungEndpunkte
                 return Task.FromResult<IResult?>(Antworten.Ungueltig(Was, fehler));
             }
             a.Status = Fertigungsregeln.Status(a.Status, a.Folge.Select(g => g.Status));
+            if (a.Fertigungsmenge > bisher)
+            {
+                a.Weiterfertigen();
+            }
             if (Grund(e.Grund) is { } grund)
             {
                 Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, grund);
@@ -241,6 +246,7 @@ internal static class FertigungEndpunkte
             }
             var einwand = a.Version != w.Version ? "Der Auftrag hat sich inzwischen geändert. Bitte neu laden."
                 : a.Status != Fertigungsstatus.Angelegt ? $"Der Auftrag ist schon {Fertigungsregeln.Text(a.Status)}."
+                : a.Offen is { } w1 ? $"Der Kunde {Kundenaenderungsaufgabe.Text(w1)}. Bitte zuerst in CO02 entscheiden."
                 : a.Halte.Count > 0 ? $"Der Auftrag ist angehalten: {a.Halte[0].Grund}"
                 : pruefung[a.Id].FirstOrDefault(p => p is { Sperrt: true, Text: not null })?.Text;
             if (einwand is not null)
@@ -277,6 +283,10 @@ internal static class FertigungEndpunkte
         {
             return Geht(Fertigungsregeln.Offen(a.Status) ? "Der letzte Arbeitsgang ist noch nicht fertig gemeldet." : $"Der Auftrag ist schon {Fertigungsregeln.Text(a.Status)}.");
         }
+        if (a.Offen is { } w)
+        {
+            return Geht($"Der Kunde {Kundenaenderungsaufgabe.Text(w)}. Bitte zuerst darüber entscheiden.");
+        }
         if (a.Folge.FirstOrDefault(g => g.Klaerung > 0) is { } g)
         {
             return Geht($"Am Arbeitsgang {g.Nummer} sind noch {g.Klaerung} Stück in Klärung.");
@@ -295,9 +305,11 @@ internal static class FertigungEndpunkte
     }, ct);
 
     /// <summary>Was der Kunde jetzt will, übernehmen oder den Auftrag lassen, wie er ist.</summary>
-    private static async Task<IResult> Entscheiden(string nummer, Entscheidung e, FertigungDbContext db, Fertigungsdienst dienst, Ausgabedienst ausgabe, CancellationToken ct)
+    private static async Task<IResult> Entscheiden(string nummer, Entscheidung e, FertigungDbContext db, Fertigungsdienst dienst, Ausgabedienst ausgabe, IServiceProvider dienste, CancellationToken ct)
     {
-        var wunsch = Fertigungsjson.Lies<Kundenwunsch>(await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Nummer == nummer).Select(a => a.Wunsch).FirstOrDefaultAsync(ct));
+        var vorher = await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Nummer == nummer).Select(a => new { a.Wunsch, a.Auftrag, a.Auftragsposition }).FirstOrDefaultAsync(ct);
+        var wunsch = Fertigungsjson.Lies<Kundenwunsch>(vorher?.Wunsch);
+        var auftrag = wunsch?.Artikel is not null && vorher?.Auftrag is { } von && dienste.GetService<IAuftragAuskunft>() is { } auskunft ? await auskunft.LesenAsync(von, ct) : null;
         var plan = wunsch?.Artikel is not null ? await dienst.PlanAsync(wunsch.Kalkulation, wunsch.Kalkulationsversion, wunsch.Artikel, wunsch.Index, ct) : null;
         return await SchreibenAsync(nummer, e.Version, db, dienst, ausgabe, async a =>
         {
@@ -309,11 +321,13 @@ internal static class FertigungEndpunkte
             {
                 return Antworten.Ungueltig(Was, "uebernehmen", "Bitte wählen.");
             }
+            var stand = a.Stand;
+            stand = stand with { Menge = w.Menge ?? stand.Menge, Storno = stand.Storno || w.Storno };
+            a.Stand = w.Artikel is null ? stand : stand with { Artikel = w.Artikel, Index = w.Index };
             a.Wunsch = null;
             var text = Kundenaenderungsaufgabe.Text(w);
             if (!ja)
             {
-                a.Abgelehnt = Fertigungsjson.Schreibe(w);
                 Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Kundenänderung nicht übernommen (der Kunde {text})");
                 return null;
             }
@@ -329,16 +343,23 @@ internal static class FertigungEndpunkte
             }
             if (w.Artikel is not null)
             {
-                (a.Artikel, a.ArtikelIndex) = (w.Artikel, w.Index);
-                if (!a.Begonnen && plan is not null)
+                if (a.Artikel != w.Artikel && auftrag?.Positionen.FirstOrDefault(p => p.Position == a.Auftragsposition && p.Artikel == w.Artikel) is { } p)
                 {
-                    a.Zeichnungsnummer = null;
+                    // Ein anderes Teil hat auch andere Bezeichnung, Zeichnung und Werkstoff; sie stehen auf der Karte.
+                    await dienst.AusAuftragAsync(a, auftrag, p, ct);
+                }
+                (a.Artikel, a.ArtikelIndex) = (w.Artikel, w.Index);
+                var gaenge = a.Arbeitsgaenge.ConvertAll(g => g.Id);
+                // Gilt derselbe Plan weiter, bleiben die Anpassungen der Arbeitsvorbereitung; an gemeldeten Arbeitsgängen hängen Rückmeldungen, auch zurückgenommene.
+                if (plan is not null && (plan.Kalkulation, plan.Version) != (a.Kalkulation, a.Kalkulationsversion) && !await db.Rueckmeldungen.AnyAsync(r => gaenge.Contains(r.ArbeitsgangId), ct))
+                {
                     await dienst.UebernehmenAsync(a, plan, w.Menge ?? a.Menge, ct);
                 }
             }
             if (w.Menge is { } menge)
             {
                 a.Mengen(menge, a.Einstellteile, a.AusschussProzent);
+                a.Weiterfertigen();
             }
             a.KartenUngueltig(dienst.Jetzt);
             dienst.GeaendertMelden(a);

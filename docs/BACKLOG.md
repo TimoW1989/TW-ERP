@@ -430,6 +430,10 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 ## Aus der Nutzung
 
 - Offen aus den Paketen der Welle 16 (29.12.):
+  - **Angebot, Erinnerung vor dem Ablauf:** Gilt ein Angebot bis zu einem freien Tag, kommt die Erinnerung einen Arbeitstag früher als gezählt: gültig bis Samstag, drei Arbeitstage vorher ergibt
+    Dienstag statt Mittwoch. Ohne Betriebskalender rechnet das Programm Mittwoch. Ursache wie beim Rückstand in `VA06` (v2026.12.36): Der Kalender geht von einem freien Tag erst auf den letzten
+    Arbeitstag zurück und zählt dann. Es geht nichts verloren, deshalb ohne Eile. Empfehlung: endet die Gültigkeit an einem freien Tag, den letzten Arbeitstag davor als ersten zählen; den Kalender selbst nicht ändern,
+    weil andere Fristen darauf bauen; dazu ein Test mit festen Tagen für Samstag, Sonntag und Feiertag.
   - **Auftrag, noch zu bauen:** Auftragseingang und Auftragsbestand je Monat; Auswertung verschobener Termine; Erinnerung an unbestätigte Aufträge nach einer Frist; Preisvereinbarung direkt aus dem Auftrag.
   - **Anfrage lesen:**
     - In freiem Text bleibt gut ein Drittel der Werte leer, vor allem Teile ohne Zeichnungsnummer und Teilenummern mit nur zwei Ziffern.
@@ -438,6 +442,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
     - Ein Wert mit „bitte prüfen“ lässt sich sichern, ohne dass ihn jemand bestätigt (so entschieden, Konzept 11.6).
   - **Anfrage:** Der Text beim Entfernen nennt Belegnummern anderer Module auch dem Vertrieb. Entsteht an einer Position ein neuer Index und danach noch einer, kann der erste ungenutzt stehen bleiben.
   - **Termine:** Steht eine andere Position desselben Auftrags auf Halt, zählt der Wächter das auch bei den übrigen als Hindernis.
+  - **Rahmen:** Auf langen Seiten rollt am Seitenende das ganze Fenster weiter: Die Kopfleiste verschwindet, unten bleibt ein leerer Streifen (gesehen beim Anlegen einer Anfrage). Unsichtbare Hinweise (`.tw-visually-hidden`) ragen aus `.tw-main` heraus, weil es kein Bezugsrahmen ist; vermutlich genügt dort `position: relative`, danach alle Bilder vergleichen. War schon in v2026.12.34 so.
   - **Prüfung:** Ein Commit, der den Workflow „Prüfung“ selbst kürzt, weist sich mit dem gekürzten Lauf aus; Änderungen an `pruefung.yml`, `tools/pruefung.mjs` und `tools/pruefnachweis.sh` deshalb immer gegenlesen.
     Die Läufer rechnen in UTC, Fehler um Mitternacht deutscher Zeit fallen dort nicht auf.
   - **Aus der Testrunde (Vertrieb am Telefon, Vertretung in der Arbeitsvorbereitung):**
@@ -610,6 +615,15 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   Gleich behoben: Staffel zeigte die Herstellkosten der
   ganzen Staffelmenge statt je Stück; eine unvollständige Fremdzeile ließ die Live-Rechnung stumm (jetzt „Noch nicht
   rechenbar: …“).
+- Abnahme `fertigung` Paket 1 (29.12.), AV, Meister, Werkstatt, Vertrieb. Behoben: eigene Menge und eigener Termin der AV gingen mit jedem Ereignis des Kundenauftrags verloren; Freigabe trotz
+  offener Kundenänderung; Mehrmenge nach „Fertig“ nicht meldbar; neuer Index löschte Rückmeldungen; von Hand Angelegtes wurde verdoppelt und vom Storno nicht erreicht; Mehrmenge nach dem Abschluss blieb liegen, Abschließen verwarf eine offene Kundenänderung; Arbeitsgänge am Tablet hochkant unlesbar. Offen:
+  - SM01 nennt unter „Weitere Module“ noch „Werker-Terminal, noch nicht installiert“, obwohl CO11 rückmeldet; gemeint sind Ausweis und Terminalkopplung.
+  - Teilt der Kunde eine freigegebene Menge (100 → 60 + 40), entsteht für die 40 ein neuer Auftrag. Lehnt die AV die 60 ab, sind 140 in Arbeit: Der Hinweis soll den neuen Auftrag nennen.
+  - Start nach Schichtende und über Nacht vergessen: Die ganze Nacht zählt als Ist-Zeit, bis der Meister berichtigt. Vorschlag: Hinweis ab einer Grenze.
+  - Neuer Index bei schon Gemeldetem: Der alte Arbeitsplan bleibt, ohne dass CO02 es sagt.
+  - Eingetragener Ausschuss geht verloren, wenn danach „Unterbrechen“ statt „Fertig“ oder „Teilmenge“ gedrückt wird.
+  - Der Werker sieht, wer den Auftrag angelegt und freigegeben hat.
+  - Felder aus `IRueckmeldemaske` zeigt CO11 noch nicht; `ArbeitsgangInfo` nennt die Prüfpflichten noch nicht. Beides ergänzt das erste Modul, das sie braucht.
 
 ## Annahmen
 
@@ -1022,6 +1036,13 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-29 Korrektur: Release v2026.12.36. Für Anwender:
+  - **Was ist nach dem Update zu tun?** Nichts einzustellen. Sehen Sie in `VA06` einmal unter „nur überfällig“ nach: Vor einem Wochenende oder Feiertag können dort jetzt Lieferungen stehen, die bisher fehlten.
+  - **Überfällige Lieferungen (`VA06`):** War der nächste Tag frei, also jeden Freitag und vor Feiertagen, fehlten die Lieferungen vom Arbeitstag davor unter „nur überfällig“, im Rückstand und beim Kunden. Am
+    Samstag und an Feiertagen war es ebenso. Jetzt stehen sie an jedem Tag dort.
+  - **Aufgabe „Lieferung melden“:** War eine Lieferung am Donnerstag fällig, bekam die Arbeitsvorbereitung diese Aufgabe nicht; am Montag ging es gleich an den Betreuer. Jetzt wird am Freitag zuerst die
+    Arbeitsvorbereitung gefragt.
+  - Zugesagte Termine, Liefermeldungen und Belege waren nicht betroffen.
 - 2026-12-29 Welle 16: Release v2026.12.35. Für Anwender:
   - **Was ist nach dem Update zu tun?** (Administrator)
     - **Wer gibt Preise frei?** Mindestens zwei Personen brauchen das Recht. Neu ist dafür die Rolle „Vertriebsleitung“; vergeben Sie sie in `SU01`. Arbeitet nur eine Person mit Preisen, stellen Sie die Grenze in `OVK1` auf 100 %.

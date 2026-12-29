@@ -1,0 +1,88 @@
+name: Uhrentests
+
+# Dieselben Tests an Tagen, an denen Datumsfehler auffallen: Jahreswechsel, 29.02., Samstag, Umstellung auf Sommerzeit. Host, Datenbank und Browser
+# gehen gleich weit vor (tools/uhr.mjs). Nachts und von Hand; ohne axe und Bilder, die hängen nicht am Datum.
+on:
+  schedule:
+    - cron: "47 0 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - "pruefung/uhr-**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: uhr-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  TZ: Europe/Berlin
+
+jobs:
+  # Von jeder Art zuerst: Stimmt etwas am Aufbau nicht, scheitern vier statt aller.
+  zuerst:
+    name: silvester, ${{ matrix.teil }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [dotnet, datenbank 1, datenbank 2, e2e 1]
+    env:
+      TEIL: ${{ matrix.teil }}
+      # Wegwerf-Dienst; das Passwort gilt nur für diesen kurzlebigen Container.
+      TWERP_TEST_DB: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: ./.github/actions/uhrentest
+        with:
+          tag: silvester
+          teil: ${{ matrix.teil }}
+
+  uhr:
+    name: ${{ matrix.tag }}, ${{ matrix.teil }}
+    needs: zuerst
+    # Nachts laufen die übrigen auch nach einem roten: Dann zählt, an welchen Tagen etwas rot ist.
+    if: ${{ !cancelled() && (needs.zuerst.result == 'success' || github.event_name == 'schedule') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        tag: [silvester, neujahr, schalttag, samstag, sommerzeit]
+        teil: [dotnet, datenbank 1, datenbank 2, e2e 1, e2e 2]
+        exclude:
+          - { tag: silvester, teil: dotnet }
+          - { tag: silvester, teil: datenbank 1 }
+          - { tag: silvester, teil: datenbank 2 }
+          - { tag: silvester, teil: e2e 1 }
+    env:
+      TEIL: ${{ matrix.teil }}
+      # Wegwerf-Dienst; das Passwort gilt nur für diesen kurzlebigen Container.
+      TWERP_TEST_DB: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: ./.github/actions/uhrentest
+        with:
+          tag: ${{ matrix.tag }}
+          teil: ${{ matrix.teil }}

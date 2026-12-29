@@ -1,13 +1,19 @@
 name: Prüfung
 
-# Vollständige Prüfung auf Läufern von GitHub, in Teilen nebeneinander: von Hand oder bei Push auf pruefung/**.
-# Aufteilung und Zählung: tools/pruefung.mjs. Nicht enthalten sind Bildvergleich (Schriften wie unter Windows), Paket und Rauchtest für
-# Windows sowie die Tests, die Windows brauchen; siehe docs/TESTSTRATEGIE.md „Prüfung in Teilen“.
+# Vollständige Prüfung auf Läufern von GitHub, in Teilen nebeneinander: nachts auf main, von Hand oder bei Push auf pruefung/**.
+# Den Code holt jeder Teil mit kurzer Frist und einem Neuversuch: Selten bleibt das Holen einfach stehen.
+# Aufteilung und Zählung: tools/pruefung.mjs. Der Bildvergleich läuft mit, sobald es Vorlagen aus dem Container gibt;
+# siehe docs/TESTSTRATEGIE.md „Prüfung in Teilen“.
 on:
+  schedule:
+    - cron: "17 2 * * *"
   workflow_dispatch:
   push:
     branches:
       - "pruefung/**"
+      # Die haben eigene Workflows: bilder.yml und uhr.yml.
+      - "!pruefung/bilder-**"
+      - "!pruefung/uhr-**"
 
 permissions:
   contents: read
@@ -27,6 +33,12 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -46,13 +58,19 @@ jobs:
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
       - uses: actions/setup-node@v7
         with:
           node-version: 24
           cache: npm
 
-      - run: npm ci
+      - run: bash tools/netz.sh 90 npm ci
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run contrast
@@ -68,6 +86,12 @@ jobs:
         teil: [1, 2]
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -86,6 +110,43 @@ jobs:
           name: teil-dotnet-${{ matrix.teil }}
           path: pruefung/
           retention-days: 3
+
+  # Dateirechte, Leseprozess und Paket unter Windows. Dieselben Testprojekte laufen auch in „dotnet“; gezählt wird je System.
+  windows:
+    name: Windows (Tests, Paket, Rauchtest)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: node tools/pruefung.mjs windows 1 1 pruefung
+
+      - name: Ergebnis ablegen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: teil-windows
+          path: pruefung/
+          retention-days: 3
+
+      - name: Paket win-x64 und Rauchtest
+        if: always()
+        shell: powershell
+        run: ./tools-dotnet/freigabe.ps1 -NurPaket
 
   datenbank:
     name: Datenbanktests ${{ matrix.teil }}/4
@@ -112,6 +173,12 @@ jobs:
       TWERP_TEST_DB: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
       - uses: actions/setup-dotnet@v6
         with:
@@ -141,13 +208,13 @@ jobs:
           retention-days: 3
 
   e2e:
-    name: E2E und axe ${{ matrix.teil }}/4
+    name: E2E und axe ${{ matrix.teil }}/6
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4]
+        teil: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: postgres:18
@@ -166,22 +233,16 @@ jobs:
       ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
-      - uses: actions/setup-dotnet@v6
-        with:
-          global-json-file: global.json
+      - uses: ./.github/actions/aufbau
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run build
-      # Vorab bauen: Der Start des Hosts hat eine Frist.
-      - run: dotnet build src/Host/TwErp.Host
-      - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 4 pruefung
+      - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 6 pruefung
 
       - name: Ergebnis ablegen
         if: always()
@@ -191,8 +252,9 @@ jobs:
           path: pruefung/
           retention-days: 3
 
-      - name: Spuren roter Tests hochladen
-        if: failure()
+      # Auch wenn alles grün ist: Was erst im Neuversuch grün wurde, hinterlässt hier die Spur des ersten.
+      - name: Spuren roter Versuche hochladen
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: spuren-e2e-${{ matrix.teil }}
@@ -200,15 +262,98 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Nur dieses Ergebnis zählt: Es ist grün, wenn alle Teile grün sind und jeder Test genau einmal gelaufen ist.
+  # Solange nur Vorlagen von Windows eingecheckt sind, gibt es nichts zu vergleichen. „bilder“ steht dann als übersprungen da, nicht als grün.
+  vorlagen:
+    name: Vorlagen für den Bildvergleich suchen
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    outputs:
+      ja: ${{ steps.vorlagen.outputs.ja }}
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - id: vorlagen
+        run: node tools/bilder.mjs umgestellt | tee -a "$GITHUB_OUTPUT"
+
+  bilder:
+    name: Bildvergleich ${{ matrix.teil }}/3
+    needs: vorlagen
+    if: needs.vorlagen.outputs.ja == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: twerp
+          POSTGRES_PASSWORD: ci-wegwerf
+          POSTGRES_DB: twerp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twerp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: ./.github/actions/aufbau
+        with:
+          browser: "false"
+
+      - run: node tools/pruefung.mjs bilder ${{ matrix.teil }} 3 pruefung
+
+      - name: Ergebnis ablegen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: teil-bilder-${{ matrix.teil }}
+          path: pruefung/
+          retention-days: 3
+
+      - name: Abweichende Bilder hochladen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: abweichungen-bilder-${{ matrix.teil }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  # Nur dieses Ergebnis zählt: Es ist grün, wenn alle Teile grün sind und jeder Test je System genau einmal gelaufen ist.
   vollstaendig:
     name: Prüfung vollständig
-    needs: [bau, web, dotnet, datenbank, e2e]
+    needs: [bau, web, dotnet, windows, datenbank, e2e, vorlagen, bilder]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
 
       - uses: actions/setup-node@v7
         with:
@@ -225,7 +370,5 @@ jobs:
       - name: Alle Teile grün
         if: always()
         env:
-          ERGEBNISSE: ${{ join(needs.*.result, ' ') }}
-        run: |
-          echo "$ERGEBNISSE"
-          for e in $ERGEBNISSE; do [ "$e" = success ] || exit 1; done
+          TEILE: ${{ toJSON(needs) }}
+        run: node tools/pruefung.mjs teile

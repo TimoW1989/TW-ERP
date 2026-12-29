@@ -1,0 +1,87 @@
+name: Uhrentest
+description: Baut einen Teil, stellt Datenbank, Host, Tests und Browser gemeinsam auf den genannten Tag und führt ihn aus.
+inputs:
+  tag:
+    description: Name des Tages in tools/uhr.mjs
+    required: true
+  teil:
+    description: dotnet, "datenbank 1", "datenbank 2", "e2e 1" oder "e2e 2"
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/setup-dotnet@v6
+      with:
+        global-json-file: global.json
+
+    - uses: actions/setup-node@v7
+      with:
+        node-version: 24
+        cache: npm
+
+    - run: bash tools/netz.sh 90 npm ci
+      shell: bash
+
+    # Alles, was das Netz oder den Compiler braucht, noch mit der richtigen Uhr.
+    - name: Bauen
+      shell: bash
+      run: |
+        case "$TEIL" in
+          e2e*) bash tools/netz.sh 60 npx playwright install --only-shell chromium; npm run build; dotnet build src/Host/TwErp.Host ;;
+          datenbank*) dotnet build tests/TwErp.Datenbank.Tests -c Release ;;
+          *) dotnet build TwErp.slnx -c Release ;;
+        esac
+
+    - name: Datenbank mit verstellter Uhr
+      shell: bash
+      run: |
+        bash tools/netz.sh 60 sudo apt-get install -y --no-install-recommends libfaketime
+        printf 'FROM postgres:18\nRUN apt-get update && apt-get install -y --no-install-recommends libfaketime\n' > uhr.Dockerfile
+        bash tools/netz.sh 90 docker build -q -t uhr-postgres -f uhr.Dockerfile .github
+        node tools/uhr.mjs versatz ${{ inputs.tag }} >> "$GITHUB_ENV"
+        export "$(tail -1 "$GITHUB_ENV")"
+        node tools/uhr.mjs datenbank uhr-postgres
+        # Beim ersten Start läuft kurz ein vorläufiger Dienst ohne Netz; erst der endgültige nimmt Verbindungen an.
+        bereit=
+        for i in $(seq 60); do
+          docker exec uhr-datenbank pg_isready -q -h localhost -U postgres && bereit=ja && break
+          [ "$(docker inspect -f '{{.State.Running}}' uhr-datenbank)" = true ] || break
+          sleep 1
+        done
+        [ "$bereit" ] || { echo "::error::Die Datenbank mit verstellter Uhr startet nicht."; exit 1; }
+        docker exec uhr-datenbank psql -U postgres -v ON_ERROR_STOP=1 \
+          -c "CREATE ROLE twerp LOGIN PASSWORD 'ci-wegwerf'" -c "CREATE DATABASE twerp OWNER twerp"
+
+    - name: Warten mit Frist unter verstellter Uhr berichtigen
+      shell: bash
+      run: mkdir -p pruefung-uhr && cc -shared -fPIC -O2 -Wall -Werror -o pruefung-uhr/libuhrwarten.so tools/uhr-warten.c
+
+    - name: Alle Uhren gehen gleich
+      shell: bash
+      run: node tools/uhr.mjs pruefen ${{ startsWith(inputs.teil, 'e2e') && '--browser' || '' }}
+
+    # Unter verstellter Uhr wird nichts gebaut und kein MSBuild gestartet: „laufen“ setzt dafür TW_OHNE_MSBUILD.
+    - name: Tests
+      shell: bash
+      run: |
+        case "$TEIL" in
+          e2e*) node tools/uhr.mjs laufen npx playwright test --shard="${TEIL#e2e }/2" '^(?!.*a11y)' ;;
+          datenbank*) node tools/uhr.mjs laufen node tools/pruefung.mjs datenbank "${TEIL#datenbank }" 2 pruefung ;;
+          *) env -u TWERP_TEST_DB -u ConnectionStrings__TwErp node tools/uhr.mjs laufen node tools/pruefung.mjs dotnet 1 1 pruefung ;;
+        esac
+
+    - name: Protokoll der Datenbank
+      if: failure()
+      shell: bash
+      run: docker inspect -f '{{json .State}}' uhr-datenbank && docker logs --tail 80 uhr-datenbank
+
+    - name: Spuren roter Tests hochladen
+      if: failure()
+      uses: actions/upload-artifact@v7
+      with:
+        name: spuren-${{ inputs.tag }}-${{ inputs.teil }}
+        path: |
+          test-results/
+          pruefung/
+        if-no-files-found: ignore
+        retention-days: 7

@@ -1335,12 +1335,29 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
 
 - `.github/workflows/ci.yml` bei Push und Pull Request: Job `dotnet` (Restore, Format, Build,
   Tests mit Coverage-Artefakt, Schwachstellen) und Job `web` (Typen, Lint, Kontrast, Unit-Tests).
-- `.github/workflows/pruefung.yml` von Hand und bei Push auf `pruefung/**`: vollständige Prüfung in Teilen (TESTSTRATEGIE „Prüfung in Teilen“). Die CI läuft auf diesen Zweigen nicht
+- `.github/workflows/pruefung.yml` nachts auf `main`, von Hand und bei Push auf `pruefung/**`: vollständige Prüfung in Teilen (TESTSTRATEGIE „Prüfung in Teilen“). Die CI läuft auf diesen Zweigen nicht
   zusätzlich. Von Hand starten lässt sich der Workflow erst, wenn er auf `main` liegt.
-- `.github/workflows/e2e.yml` nachts und manuell: Playwright gegen den echten Host mit PostgreSQL 18 als
-  Service-Container (Wegwerfpasswort nur für den CI-Lauf, Verbindung als Umgebungsvariable
+  Paket und Rauchtest allein: `freigabe.ps1 -NurPaket`.
+  E2E läuft darin gegen PostgreSQL 18 als Service-Container (Wegwerfpasswort nur für den Lauf, Verbindung als Umgebungsvariable
   `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die
   Arbeitsplatz-Tests. Ist Port 5080 belegt: `$env:TW_E2E_PORT = 5081`.
+- `.github/workflows/bilder.yml` von Hand und bei Push auf `pruefung/bilder-**`: siehe [unten](#bildvorlagen-von-github).
+- `.github/workflows/uhr.yml` nachts und manuell: Tests mit verstellter Uhr (TESTSTRATEGIE „Prüfung in Teilen“, Datum). Rot nachstellen: das Datum im Test festhalten, nicht die Uhr des Rechners verstellen.
+
+### Bildvorlagen von GitHub
+
+Der Bildvergleich benutzt auf GitHub einen Browser aus einem festen Container (`tools/bilder.mjs`, Abbild mit Prüfsumme). Host, Datenbank und Tests laufen wie sonst; der Browser erreicht sie
+über die Verbindung zu Playwright. Damit hängen die Bilder weder am Betriebssystem noch an dessen Schriften, und am Arbeitsplatz entstehen mit Docker dieselben:
+`node tools/bilder.mjs vergleichen` oder `erneuern`.
+
+Vorlagen erneuern, ohne dass ein Workflow schreiben darf:
+
+1. Workflow „Bildvorlagen“ von Hand starten oder den Stand nach `pruefung/bilder-<name>` pushen. Er erzeugt alle Bilder zweimal und ist nur grün, wenn sich die beiden Sätze in keinem Bildpunkt sichtbar unterscheiden (Farbschwelle des Vergleichs, ohne die 200 erlaubten Bildpunkte).
+2. Artefakt `bildvorlagen` herunterladen (`gh run download <Lauf> -n bildvorlagen -D <Ordner>`) und `uebersicht/uebersicht.html` ansehen: vorher, neu, Unterschied.
+3. `node tools/bilder.mjs umstellen <Ordner>/vorlagen`, `git add -A e2e/visual/__screenshots__`, einchecken. Der Befehl ersetzt den ganzen Satz oder gar nichts. Mit den ersten Vorlagen aus dem Container gehen die von Windows weg; ab da vergleicht der Workflow „Prüfung“.
+4. Der Lauf muss zu genau dem Stand gehören, in den die Bilder eingecheckt werden: erst alle Zweige zusammenführen, dann erzeugen.
+
+Neue Fassung von Playwright: Name und Prüfsumme des Abbilds in `tools/bilder.mjs` mit ändern, danach die Vorlagen erneuern.
 
 **Läufer:** Stand der offiziellen Seiten, Dezember 2026: Für öffentliche Repositories sind die Standardläufer kostenlos und nicht begrenzt, mit 4 Kernen und 16 GB
 ([Läufer](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). Im freien Konto laufen höchstens 20 Aufträge nebeneinander, jeder höchstens 6 Stunden
@@ -1353,8 +1370,8 @@ Bilder und Rauchtest laufen nur am Arbeitsplatz; das prüft auf GitHub niemand n
 
 `.githooks/pre-push` baut und testet die Solution und bricht den Push bei Fehlern ab.
 Wie viel er testet, entscheidet `tools/push-umfang.mjs`: Zweige unter `pruefung/` nur bauen (die Tests laufen gleich danach auf GitHub);
-`main` und Tags nur mit den Tests, die Windows brauchen, wenn genau dieser Commit im Workflow „Prüfung“ schon grün war; sonst und bei
-jedem Zweifel alles.
+ebenso `main` und Tags, wenn genau dieser Commit dort schon vollständig grün ist und die Prüfung den Windows-Teil verlangt. Ist `src/Betrieb` seit dem
+letzten Release geändert, laufen dazu die `PostgresEchtTests` hier, weil der Windows-Läufer PostgreSQL 18 nicht hat. Alles andere und jeder Zweifel: voll.
 Aktivieren, einmal je Klon: `git config core.hooksPath .githooks`
 
 ## Stand (20.12.2026)

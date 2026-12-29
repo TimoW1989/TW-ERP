@@ -1,17 +1,14 @@
 import type { Page } from '@playwright/test'
 import { anfrageLoeschen, fuegeEin, leseMappe, MAILTEXT } from './anfrage-ansichten'
 import { expect, mitDatenbank, OHNE_DB, test, testnummer } from './fixtures'
-import { brief, datei, schriftfeld } from './zeichnungsdateien'
+import { brief, datei, leserFehlt, schriftfeld } from './zeichnungsdateien'
 
 // Anfrage aus Mail, Anschreiben und eingefügtem Text mit dem echten Leseprozess. Gezählt werden Handgriffe (Datei wählen, Befehlstaste) und getippte Felder
 // wie in Abschnitt 11.1 des Konzepts; Tab zählt nicht.
 let ohneLeser: string | null = null
 test.beforeAll(async ({ request }) => {
   if (!(await mitDatenbank(request))) { ohneLeser = OHNE_DB; return }
-  const r = await request.post('/api/dms/dokumente', { data: { modul: 'dms', objektart: 'Eingang', schluessel: crypto.randomUUID(), dateiname: 'probe.pdf', bloecke: [schriftfeld({ Zeichnungsnummer: 'P-2' }).toString('base64')] } })
-  const { id } = (await r.json()) as { id: string }
-  const lesung = (await (await request.post(`/api/dms/dokumente/${id}/versionen/1/auslesen`, { data: {} })).json()) as { stand: string; meldung: string }
-  if (lesung.stand === 'NichtVerfuegbar') ohneLeser = `Auslesen auf diesem System: ${lesung.meldung}`
+  ohneLeser = leserFehlt()
 })
 test.use({ rolle: 'vertrieb' })
 

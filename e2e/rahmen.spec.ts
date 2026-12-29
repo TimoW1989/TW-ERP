@@ -246,6 +246,15 @@ test.describe('Fokus und Tasten', () => {
     await expect(page.locator('#mm-form')).toBeFocused()
   })
 
+  test('Startfokus bleibt, wenn die Vorlagen nach dem Artikel kommen', async ({ page }) => {
+    await page.route('**/api/material/artikelvorlagen', async (r) => {
+      await expect(page.getByRole('heading', { level: 1, name: /^50000001/ })).toBeVisible()
+      await r.continue()
+    })
+    await page.goto('/#/artikel/50000001')
+    await expect(page.locator('#mm-werkstoff')).toBeFocused()
+  })
+
   test('CR02 per Transaktionscode: Fokus im Feld, keine Fehlermeldung', async ({ page }) => {
     await openLaunchpad(page)
     await tcodeFeld(page).fill('/nCR02')

@@ -11,7 +11,7 @@ import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
-import { aendere, dauer, eingabeZu, FERTIGUNGSART, FERTIGUNGSSTATUS, formularZu, fuehreAus, getFertigungsaenderungen, getFertigungsauftrag, getGruende, gibFrei, kartenUrl, mitIndex, stueck, wunschtext, type Auftragsform, type Fertigungsauftrag, type Gang, type Grund, type Schritt } from '../lib/fertigung'
+import { aendere, dauer, eingabeZu, FERTIGUNGSART, FORDERUNG, FERTIGUNGSSTATUS, formularZu, fuehreAus, getFertigungsaenderungen, getFertigungsauftrag, getGruende, gibFrei, kartenUrl, mitIndex, stueck, wunschtext, type Auftragsform, type Fertigungsauftrag, type Gang, type Grund, type Schritt } from '../lib/fertigung'
 import { mitFehlerfokus } from '../lib/fokus'
 import { formatNumber, parseNumber } from '../lib/format'
 import { zeitpunkt } from '../lib/protokoll'
@@ -199,7 +199,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
                   .map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={label === 'Freigegeben' || undefined}>{wert}</dd></div> : null))}
               </dl>
               {a.erstmuster || a.beistellung ? <p>{a.erstmuster ? <StatusBadge tone="warning">Erstmuster</StatusBadge> : null} {a.beistellung ? <StatusBadge tone="warning">Material vom Kunden</StatusBadge> : null}</p> : null}
-              {a.forderungen.length > 0 ? <><h3 className="tw-label">Forderungen des Kunden</h3><ul className="tw-list-plain">{a.forderungen.map((f) => <li key={f.art}>{f.text}</li>)}</ul></> : null}
+              {a.forderungen.length > 0 ? <><h3 className="tw-label">Forderungen des Kunden</h3><ul className="tw-list-plain">{a.forderungen.map((f) => <li key={f.art}>{`${FORDERUNG[f.art] ?? f.art}: ${f.text}`}</li>)}</ul></> : null}
             </Card>
             {a.sollGesamtMin === undefined || a.istGesamtMin === 0 ? null : (
               <Card title="Zeit gesamt" id="card-fa-zeit"><dl className="tw-va-angaben"><div><dt className="tw-label">{`Soll für ${formatNumber(a.fertigungsmenge, 0)} St`}</dt><dd>{dauer(a.sollGesamtMin)}</dd></div><div><dt className="tw-label">Ist bisher</dt><dd>{dauer(a.istGesamtMin)}</dd></div></dl></Card>

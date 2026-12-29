@@ -1712,9 +1712,13 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-fa-wahl { width: 32px; }
 .tw-fa-pruefung { gap: var(--space-1); }
 .tw-fa-nummer + .tw-fa-nummer { margin-left: var(--space-2); }
-.tw-fa-gaenge { min-width: 760px; table-layout: fixed; }
+.tw-fa-gaenge { min-width: 900px; table-layout: fixed; }
 .tw-fa-gaenge :is(td, th) { vertical-align: baseline; }
 .tw-fa-gaenge td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
+/* Nur lesen (Meister am Tablet): Die Spalten richten sich nach dem Text, statt ihn zu zerlegen. */
+.tw-fa-lesen { min-width: 0; table-layout: auto; }
+.tw-fa-lesen td.tw-cell-wrap { overflow-wrap: break-word; }
+.tw-fa-lesen .tw-fa-aktion { width: 88px; }
 .tw-fa-nr { width: 44px; }
 .tw-fa-platz { width: 132px; }
 .tw-fa-zeit { width: 84px; }

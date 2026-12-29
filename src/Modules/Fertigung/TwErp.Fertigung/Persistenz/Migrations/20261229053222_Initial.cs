@@ -125,7 +125,7 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                     zeugnis = table.Column<string>(type: "character varying(100)", maxLength: 100, nullable: true),
                     forderungen = table.Column<string>(type: "jsonb", nullable: false),
                     wunsch = table.Column<string>(type: "jsonb", nullable: true),
-                    abgelehnt = table.Column<string>(type: "jsonb", nullable: true),
+                    kundenstand = table.Column<string>(type: "jsonb", nullable: true),
                     bemerkung = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
                     kartenstand = table.Column<int>(type: "integer", nullable: false),
                     freigegeben_von = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
@@ -465,7 +465,7 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                 table: "fertigungsauftrag",
                 columns: new[] { "mandant_nummer", "auftrag", "auftragsposition", "einteilung" },
                 unique: true,
-                filter: "selbsttaetig");
+                filter: "selbsttaetig AND status <> 'Abgeschlossen'");
 
             migrationBuilder.CreateIndex(
                 name: "ix_fertigungsauftrag_kundenauftrag",

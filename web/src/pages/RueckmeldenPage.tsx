@@ -17,11 +17,14 @@ const seit = (iso: string) => { const d = new Date(iso); return d.toDateString()
 /** Ob die Meldung ankam, ist unbekannt: Sie bleibt liegen und geht unverändert noch einmal hinaus. */
 const ungewiss = (e: unknown) => e instanceof ApiError && [0, 502, 503, 504].includes(e.status)
 
+/** Der Code einer Karte am Ende eines Textes: gescannt, während der Fokus in einem Textfeld stand. */
+const scanIn = (text: string) => /FA\d{4,}-\d{2,}$/i.exec(text.trim())?.[0]
+
 type Schritt = 'haupt' | 'abweichung' | 'unterbrechen' | 'stoerung'
 interface Meldung { tone: Tone; title: string; text?: string }
 interface Eingabe { gut: string | null; weitere: Mengenzeile[]; mehrgrund: string; dauer: string }
 const LEER: Eingabe = { gut: null, weitere: [], mehrgrund: '', dauer: '' }
-const GEMELDET: Partial<Record<Meldungsart, string>> = { Start: 'Gestartet.', RuestenFertig: 'Rüsten fertig, jetzt läuft die Fertigung.', Teilmenge: 'Teilmenge gebucht.', Unterbrechung: 'Unterbrochen.', Stoerung: 'Störung gemeldet. Die Arbeitsvorbereitung sieht sie als Aufgabe.' }
+const GEMELDET: Partial<Record<Meldungsart, string>> = { Start: 'Gestartet.', RuestenFertig: 'Rüsten fertig, jetzt läuft die Fertigung.', Teilmenge: 'Teilmenge gebucht.', Unterbrechung: 'Unterbrochen.', Stoerung: 'Störung gemeldet. Der Meister sieht sie als Aufgabe.' }
 
 function Gruende({ gruende, art, onWahl, laeuft }: { gruende: readonly Grund[]; art: Grundart; onWahl: (schluessel: string) => void; laeuft: boolean }) {
   return <>{gruende.filter((g) => g.art === art && !g.gesperrt).map((g) => <button key={g.schluessel} type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} onClick={() => onWahl(g.schluessel)}>{g.bezeichnung}</button>)}</>
@@ -81,7 +84,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
       return false
     }
   }
-  const scanne1 = (was: string) => { if (was.trim()) { setMeldung(null); setCode(''); void oeffne(was.trim()) } }
+  const scanne1 = (was: string) => { if (was.trim()) { setMeldung(null); setCode(''); setPerson(''); void oeffne(was.trim()) } }
   const vonRoute = useEffectEvent((was: string) => scanne1(was))
   useEffect(() => {
     if (!vonAussen) return
@@ -127,7 +130,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     setMeldung({ tone: m.art === 'Unterbrechung' || m.art === 'Stoerung' ? 'information' : 'positive', title: nummer ? `${nummer}: ${text}` : text, text: schon ? 'Die Meldung war schon angekommen und zählt nur einmal.' : undefined })
     // Der Fokus geht zurück zum Scannen: Ein zweites Enter meldet nichts.
     if (bleibt && nummer) await oeffne(nummer, 'scan')
-    else { folge.current++; zeige(null); richte('scan') }
+    else { folge.current++; zeige(null); setPerson(''); richte('scan') }
   }
   const schicke = async (m: Rueckmeldung) => {
     if (laeuft) return
@@ -233,7 +236,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                   <p><StatusBadge tone={GANGSTATUS[g.status].tone}>{misst && g.phase ? `${PHASE[g.phase]} seit ${g.laeuftSeit ? seit(g.laeuftSeit) : ''}` : GANGSTATUS[g.status].text}</StatusBadge></p>
                 </div>
                 {schritt === 'haupt' ? (
-                  <form className="tw-rm-form" noValidate onSubmit={(e) => { e.preventDefault(); if (mengen && !halt) sendeMenge('Fertig') }}>
+                  <form className="tw-rm-form" noValidate onSubmit={(e) => { e.preventDefault(); const naechste = scanIn(person) ?? scanIn(eingabe.mehrgrund); if (naechste) scanne1(naechste); else if (mengen && !halt) sendeMenge('Fertig') }}>
                     {mengen ? (
                       <div className="tw-rm-mengen">
                         <label className="tw-rm-feld">Gut<input ref={mengenfeld} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={9} aria-invalid={fehler.gut ? true : undefined} value={gutText} onChange={(e) => setEingabe((x) => ({ ...x, gut: e.target.value }))} />{fehler.gut ? <span className="tw-msg-error" role="alert">{fehler.gut}</span> : null}</label>
@@ -285,7 +288,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
               <ul className="tw-list-plain tw-rm-vorrat">
                 {vorrat.zeilen.map((z) => (
                   <li key={z.gang}>
-                    <button type="button" className="tw-rm-zeile" onClick={() => { setMeldung(null); void oeffne(z.nummer) }}>
+                    <button type="button" className="tw-rm-zeile" onClick={() => scanne1(z.nummer)}>
                       <span className="tw-rm-zeilentitel"><strong>{z.bezeichnung}</strong><span>{[z.nummer, mitIndex(z.artikel, z.index), `${z.gangnummer} ${z.gangbezeichnung}`].filter(Boolean).join(' · ')}</span></span>
                       <span className="tw-rm-zeilenende">{stueck(z.offen)}<span>{z.endtermin ? `bis ${formatDate(z.endtermin)}` : 'ohne Termin'}</span></span>
                       {z.halt ? <StatusBadge tone="negative">Halt</StatusBadge> : z.status === 'Offen' ? null : <StatusBadge tone={GANGSTATUS[z.status].tone}>{z.laeuftSeit ? `Läuft seit ${seit(z.laeuftSeit)}` : GANGSTATUS[z.status].text}</StatusBadge>}

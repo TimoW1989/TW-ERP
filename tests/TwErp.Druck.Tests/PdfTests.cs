@@ -1,9 +1,9 @@
-using System.Diagnostics;
 using System.Text;
 using TwErp.Druck.Contracts;
 using TwErp.Druck.Domain;
 using TwErp.Druck.Persistenz;
 using UglyToad.PdfPig;
+using TwErp.Testhilfen;
 using Xunit.Abstractions;
 
 namespace TwErp.Druck.Tests;
@@ -167,24 +167,19 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
         Assert.Equal(seiten, e.Seiten);
     }
 
-    /// <summary>Großzügige Grenze, gemessen an einem Zehntel des Belegs statt in Sekunden: hält nur einen groben Rückschritt auf; die gemessenen Werte stehen in docs/ENTWICKLUNG.md „Belegdruck“.</summary>
+    /// <summary>
+    /// Ein langer Beleg dauert etwa so lange wie zehn mit einem Zehntel der Positionen, zehn zugleich höchstens so lange wie zehn nacheinander. Die Grenze ist
+    /// großzügig; die gemessenen Werte stehen in docs/ENTWICKLUNG.md „Belegdruck“.
+    /// </summary>
     [Fact]
     public async Task Zweihundert_Positionen_auch_zehnmal_zugleich()
     {
         var kopf = Belege.Absender with { Logo = DruckDemodaten.Demologo() };
-        Belege.Pdf(Belege.Viele(5), kopf);
-        var uhr = Stopwatch.StartNew();
-        var klein = Enumerable.Range(0, 3).Min(_ =>
-        {
-            uhr.Restart();
-            Belege.Pdf(Belege.Viele(20), kopf);
-            return uhr.Elapsed;
-        });
+        byte[] pdf = [];
+        Laufzeitvergleich.Hoechstens("200 Positionen", 4, 10, () => Belege.Pdf(Belege.Viele(20), kopf), () => pdf = Belege.Pdf(Belege.Viele(200), kopf), ausgabe);
         var vorher = GC.GetAllocatedBytesForCurrentThread();
-        uhr.Restart();
-        var pdf = Belege.Pdf(Belege.Viele(200), kopf);
-        ausgabe.WriteLine($"200 Positionen: {uhr.ElapsedMilliseconds} ms (20 Positionen {klein.TotalMilliseconds:0} ms), {pdf.Length / 1024} KB, {Seiten(pdf).Count} Seiten, {(GC.GetAllocatedBytesForCurrentThread() - vorher) / 1048576} MB angefordert (mit Zurücklesen)");
-        Assert.True(uhr.Elapsed < (100 * klein) + TimeSpan.FromSeconds(1), $"{uhr.Elapsed}, ein Zehntel davon {klein}");
+        Belege.Pdf(Belege.Viele(200), kopf);
+        ausgabe.WriteLine($"{pdf.Length / 1024} KB, {Seiten(pdf).Count} Seiten, {(GC.GetAllocatedBytesForCurrentThread() - vorher) / 1048576} MB angefordert (mit Zurücklesen)");
 
         GC.Collect();
         var belegt = GC.GetTotalMemory(true);
@@ -198,12 +193,13 @@ public sealed class PdfTests(ITestOutputHelper ausgabe)
                 await Task.Delay(2);
             }
         });
-        uhr.Restart();
-        var alle = await Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(() => Belege.Pdf(Belege.Viele(200), kopf))));
-        ausgabe.WriteLine($"10 zugleich: {uhr.ElapsedMilliseconds} ms, Spitze {(spitze - belegt) / 1048576} MB über Ruhe");
+        byte[][] alle = [];
+        Laufzeitvergleich.Hoechstens("10 zugleich", 2, 10, () => Belege.Pdf(Belege.Viele(200), kopf),
+            () => alle = Task.WhenAll(Enumerable.Range(0, 10).Select(_ => Task.Run(() => Belege.Pdf(Belege.Viele(200), kopf)))).GetAwaiter().GetResult(), ausgabe);
         await ende.CancelAsync();
         await wache;
-        Assert.True(uhr.Elapsed < (1000 * klein) + TimeSpan.FromSeconds(1), $"{uhr.Elapsed}, ein Hundertstel davon {klein}");
+        ausgabe.WriteLine($"Spitze {(spitze - belegt) / 1048576} MB über Ruhe");
+        Assert.Equal(10, alle.Length);
         Assert.All(alle, p => Assert.Equal(pdf, p));
     }
 }

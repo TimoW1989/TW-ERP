@@ -20,6 +20,7 @@ using TwErp.Material.Contracts;
 using TwErp.Partner;
 using TwErp.Ressourcen;
 using TwErp.Testhilfen;
+using Xunit.Abstractions;
 
 namespace TwErp.Datenbank.Tests;
 
@@ -28,7 +29,7 @@ namespace TwErp.Datenbank.Tests;
 /// Partnernummer bei neuen Erfassungen, CSV-Import ganz oder gar nicht, gleichzeitige Zugriffe, Migration vom Stand v2026.12.19.
 /// Jeder Test arbeitet in seinem eigenen Mandanten.
 /// </summary>
-public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db, ITestOutputHelper ausgabe) : IClassFixture<DatenbankFixture>
 {
     private const string P = "/api/partner";
     private const string Z = P + "/zuordnung";
@@ -440,36 +441,45 @@ public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db) : IClassFix
     }
 
     /// <summary>
-    /// Grenze für die zehnfache Menge, gemessen am kleinen Lauf davor: Gleichmäßiger Aufwand braucht das Zehnfache, jede Zeile mit jeder
-    /// verglichen das Hundertfache. Feste Sekunden messen nur, wie beschäftigt der Rechner ist.
+    /// 10.000 Artikel und 3.000 Kalkulationen eines Namens: ein Lauf hin und zurück ist vollständig und dauert etwa zehnmal so lange
+    /// wie einer über ein Zehntel; jede Zeile mit jeder verglichen, wäre es das Hundertfache.
     /// </summary>
-    private static TimeSpan Grenze(TimeSpan klein) => (50 * klein) + TimeSpan.FromSeconds(1);
-
-    /// <summary>10.000 Artikel und 3.000 Kalkulationen eines Namens: ein Lauf hin und zurück bleibt flott und vollständig.</summary>
     [DatenbankFact]
     public async Task Grosse_Bestaende_lassen_sich_in_einem_Lauf_zuordnen_und_zuruecknehmen()
     {
-        var klein = await Lauf("981", 1_000, 300);
-        var gross = await Lauf("980", 10_000, 3_000);
-        Assert.True(gross < Grenze(klein), $"{gross}, ein Zehntel davon {klein}");
+        var klein = await Bestand("981", 1_000, 300);
+        var gross = await Bestand("980", 10_000, 3_000);
+        await klein(1);
+        // Vier kleine Läufe statt zehn, sonst dauerte der Bezug eine Minute; die Grenze ist deshalb 10 statt 4.
+        await Laufzeitvergleich.HoechstensAsync(["10.000 Artikel und 3.000 Kalkulationen"], 10, async _ => [(await klein(4), await gross(1))], ausgabe);
 
-        async Task<TimeSpan> Lauf(string mandant, int artikel, int kalkulationen)
+        async Task<Func<int, Task<TimeSpan>>> Bestand(string mandant, int artikel, int kalkulationen)
         {
-            using var c = await Mandant(mandant);
+            var c = await Mandant(mandant);
+            c.Timeout = TimeSpan.FromMinutes(10); // Der Vergleich soll entscheiden, nicht die Vorgabe von 100 s.
             var nummer = await Partner(c, "Muster Gross GmbH");
             await Vorartikel(c, "Gross alt", "GR-0", partner: "");
             await Post(c, K, Ueberschlag("Gross alt"), HttpStatusCode.Created);
             await Vervielfachen("material", "artikel", mandant, artikel - 1, "'id', gen_random_uuid(), 'nummer', 'G' || i, 'zeichnungsnummer', 'GR-' || i, 'zeichnung_schluessel', 'GR' || i");
             await Vervielfachen("kalkulation", "kalkulation", mandant, kalkulationen - 1, "'id', gen_random_uuid(), 'nummer', 1000 + i");
-            var uhr = Stopwatch.StartNew();
-            Assert.Equal(artikel + kalkulationen, N(await Get(c, Z), "objekte"));
-            Assert.Equal(artikel + kalkulationen, N(await Post(c, Z, Wahl(("Gross alt", nummer))), "objekte"));
-            var l = (await Get(c, $"{Z}/laeufe"))[0]!;
-            await Post(c, $"{Z}/laeufe/{T(l, "id")}/zuruecknehmen", new { version = N(l, "version") }, HttpStatusCode.NoContent);
-            Assert.Equal(artikel + kalkulationen, N(await Get(c, Z), "objekte"));
-            uhr.Stop();
-            Assert.Equal(2 * artikel, await db.ZaehleAsync($"select count(*) from \"{{p}}material\".aenderung where mandant_nummer = '{mandant}' and aktion = 'Geändert'"));
-            return uhr.Elapsed;
+            var laeufe = 0;
+            // Jeder Lauf endet, wo er begann; deshalb geht es beliebig oft.
+            return async anzahl =>
+            {
+                var uhr = Stopwatch.StartNew();
+                for (var i = 0; i < anzahl; i++)
+                {
+                    Assert.Equal(artikel + kalkulationen, N(await Get(c, Z), "objekte"));
+                    Assert.Equal(artikel + kalkulationen, N(await Post(c, Z, Wahl(("Gross alt", nummer))), "objekte"));
+                    var l = (await Get(c, $"{Z}/laeufe"))[0]!;
+                    await Post(c, $"{Z}/laeufe/{T(l, "id")}/zuruecknehmen", new { version = N(l, "version") }, HttpStatusCode.NoContent);
+                    Assert.Equal(artikel + kalkulationen, N(await Get(c, Z), "objekte"));
+                }
+                uhr.Stop();
+                laeufe += anzahl;
+                Assert.Equal(2 * artikel * laeufe, await db.ZaehleAsync($"select count(*) from \"{{p}}material\".aenderung where mandant_nummer = '{mandant}' and aktion = 'Geändert'"));
+                return uhr.Elapsed;
+            };
         }
     }
 
@@ -579,15 +589,24 @@ public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db) : IClassFix
     [DatenbankFact]
     public async Task Import_von_5000_Zeilen_ist_flott_und_gleichzeitig_nur_einmal_wirksam()
     {
-        var klein = await Lauf("982", 500);
-        var gross = await Lauf("978", 5000);
-        Assert.True(gross.Vorschau < Grenze(klein.Vorschau), $"Vorschau {gross.Vorschau}, ein Zehntel davon {klein.Vorschau}");
-        Assert.True(gross.Import < Grenze(klein.Import), $"Lauf {gross.Import}, ein Zehntel davon {klein.Import}");
-        Assert.True(gross.Zweite < Grenze(klein.Zweite), $"Zweite Vorschau {gross.Zweite}, ein Zehntel davon {klein.Zweite}");
+        // Verglichen wird mit zehn Dateien über je ein Zehntel. Jede geht in einen eigenen, leeren Mandanten: Sonst wüchse der Bestand auch beim Bezug.
+        await Lauf("982", 500);
+        await Laufzeitvergleich.HoechstensAsync(["Vorschau", "Import", "Zweite Vorschau"], 4, async versuch =>
+        {
+            var klein = new List<(TimeSpan Vorschau, TimeSpan Import, TimeSpan Zweite)>();
+            for (var i = 0; i < 10; i++)
+            {
+                klein.Add(await Lauf($"8{versuch}{i}", 500));
+            }
+            var gross = await Lauf($"83{versuch}", 5000);
+            TimeSpan Summe(Func<(TimeSpan Vorschau, TimeSpan Import, TimeSpan Zweite), TimeSpan> teil) => klein.Aggregate(TimeSpan.Zero, (s, k) => s + teil(k));
+            return [(Summe(k => k.Vorschau), gross.Vorschau), (Summe(k => k.Import), gross.Import), (Summe(k => k.Zweite), gross.Zweite)];
+        }, ausgabe);
 
         async Task<(TimeSpan Vorschau, TimeSpan Import, TimeSpan Zweite)> Lauf(string mandant, int zeilen)
         {
             using var c = await Mandant(mandant);
+            c.Timeout = TimeSpan.FromMinutes(10);
             // Ziffern unterscheiden die Namen: lauter verschiedene Firmen.
             var text = "Name;Straße;PLZ;Ort;Telefon;E-Mail;Debitorennummer\r\n" + string.Concat(Enumerable.Range(1, zeilen).Select(i => $"Muster Firma {i} GmbH;Musterweg {i};{i % 90:00000};Musterstadt;+49 000 {70000 + i};info@firma{i}.example.com;D{i}\r\n"));
             var uhr = Stopwatch.StartNew();

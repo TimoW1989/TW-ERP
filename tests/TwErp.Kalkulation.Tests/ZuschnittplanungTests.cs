@@ -5,6 +5,7 @@ using TwErp.Kalkulation.Domain.Zuschnitt;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
 using TwErp.Material.Domain.Verschnitt;
+using TwErp.Testhilfen;
 using Xunit.Abstractions;
 
 namespace TwErp.Kalkulation.Tests;
@@ -338,9 +339,9 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
         Assert.Equal(2050m, Plan(a with { Zeilen = [new(505m, 305m, 12)] }, Stamm([Platte(20m, 2050m, 1020m)])).Wege.Single(w => w.Empfohlen).LaengeMm);
     }
 
-    /// <summary>Größte zulässige Eingabe: 30 Zeilen auf zehn Formaten, dazu die Gegenrechnung mit der anderen Fuge. 
-    /// Verglichen wird mit einem Drittel der Zeilen auf zwei Formaten im selben Lauf: Mit mitgemessener Abdeckung rechnet ein beschäftigter Rechner mehr als
-    /// zwanzigmal so lange, feste Sekunden messen dann nur ihn.
+    /// <summary>
+    /// Größte zulässige Eingabe: 30 Zeilen auf zehn Formaten, dazu die Gegenrechnung mit der anderen Fuge. Verglichen wird mit einem Drittel der Zeilen auf
+    /// zwei Formaten, so oft nacheinander, dass beides gesund etwa gleich lang dauert.
     /// </summary>
     [Fact]
     public void Groesste_Eingabe_bleibt_begrenzt()
@@ -348,36 +349,22 @@ public sealed class ZuschnittplanungTests(ITestOutputHelper ausgabe)
         var zeilen = Enumerable.Range(0, 30).Select(i => new Zuschnittzeile(180m + (i * 23m), 90m + (i * 11m), 10 + i)).ToArray();
         var formate = Enumerable.Range(0, 10).Select(i => new Handformat(2000m + (i * 450m), 1000m + (i * 110m))).ToArray();
         Handformat[] pressplatten = [.. formate.Select(f => f with { LaengeMm = f.LaengeMm + 4000m, Pressplatte = true })];
-        var uhr = System.Diagnostics.Stopwatch.StartNew();
-        TimeSpan Klein(Func<Zuschnittplan> rechnen) => Enumerable.Range(0, 3).Min(_ =>
-        {
-            uhr.Restart();
-            rechnen();
-            return uhr.Elapsed;
-        });
-        var klein1 = Klein(() => Plan(Frage(20m, zeilen[..10]) with { Formate = formate[..2] }, Stamm([])));
-        var klein2 = Klein(() => Plan(Frage(20m, zeilen[..10]) with { Hobeln = true, Auffuellen = true, Formate = pressplatten[..2] }, Stamm(Presslager)));
 
-        uhr.Restart();
-        var plan = Plan(Frage(20m, zeilen) with { Formate = formate }, Stamm([]));
+        Zuschnittplan? plan = null;
+        Laufzeitvergleich.Hoechstens("30 Zeilen, 10 Formate", 4, 7,
+            () => Plan(Frage(20m, zeilen[..10]) with { Formate = formate[..2] }, Stamm([])),
+            () => plan = Plan(Frage(20m, zeilen) with { Formate = formate }, Stamm([])), ausgabe);
+        Assert.Equal(10, plan!.Wege.Count);
 
-        uhr.Stop();
-        ausgabe.WriteLine($"30 Zeilen, 10 Formate: {uhr.ElapsedMilliseconds} ms, 10 Zeilen, 2 Formate: {klein1.TotalMilliseconds:0} ms");
-        Assert.Equal(10, plan.Wege.Count);
-        Assert.True(uhr.Elapsed < Grenze(klein1), $"{uhr.Elapsed}, klein {klein1}");
+        Laufzeitvergleich.Hoechstens("30 Zeilen, 10 Pressplatten mit Auffüllen", 4, 5,
+            () => Plan(Frage(20m, zeilen[..10]) with { Hobeln = true, Auffuellen = true, Formate = pressplatten[..2] }, Stamm(Presslager)),
+            () => plan = Plan(Frage(20m, zeilen) with { Hobeln = true, Auffuellen = true, Formate = pressplatten }, Stamm(Presslager)), ausgabe);
+        Assert.Contains(plan.Wege, w => w.Lager.Count > 0);
 
-        uhr.Restart();
-        var gefuellt = Plan(Frage(20m, zeilen) with { Hobeln = true, Auffuellen = true, Formate = pressplatten }, Stamm(Presslager));
-        ausgabe.WriteLine($"30 Zeilen, 10 Pressplatten mit Auffüllen: {uhr.ElapsedMilliseconds} ms, klein {klein2.TotalMilliseconds:0} ms");
-        Assert.Contains(gefuellt.Wege, w => w.Lager.Count > 0);
-        Assert.True(uhr.Elapsed < Grenze(klein2), $"{uhr.Elapsed}, klein {klein2}");
-
-        uhr.Restart();
+        // Fertigteil 60 × 40, zwölf je Zuschnitt, drei Formate: gemessen an derselben kleinen Frage.
         var klein = Frage(20m, new Zuschnittzeile(60m, 40m, 5000, TeileJeZuschnitt: 12)) with { Nutzung = Zuschnittnutzung.Fertigteil, AufmassMm = 3m, TeileabstandMm = 8m };
-        Plan(klein);
-        ausgabe.WriteLine($"Fertigteil 60 × 40, zwölf je Zuschnitt, drei Formate: {uhr.ElapsedMilliseconds} ms");
-
-        static TimeSpan Grenze(TimeSpan klein) => (50 * klein) + TimeSpan.FromSeconds(1);
+        Laufzeitvergleich.Hoechstens("Fertigteil, zwölf je Zuschnitt", 4, 3,
+            () => Plan(Frage(20m, zeilen[..10]) with { Formate = formate[..2] }, Stamm([])), () => Plan(klein), ausgabe);
     }
 
     [Fact]

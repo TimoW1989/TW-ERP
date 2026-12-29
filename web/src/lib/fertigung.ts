@@ -24,6 +24,10 @@ export const FERTIGUNGSSTATUS: Readonly<Record<Fertigungsstatus, { text: string;
 export const GANGSTATUS: Readonly<Record<Gangstatus, { text: string; tone: BadgeTone }>> = {
   Offen: { text: 'Offen', tone: 'neutral' }, Laeuft: { text: 'Läuft', tone: 'warning' }, Unterbrochen: { text: 'Unterbrochen', tone: 'warning' }, Fertig: { text: 'Fertig', tone: 'positive' }, Entfallen: { text: 'Entfällt', tone: 'neutral' },
 }
+/** Forderungen des Kunden nach ihrer Art; „5 %“ allein sagt nichts. */
+export const FORDERUNG: Readonly<Record<string, string>> = {
+  Rezyklat: 'Regenerat', Zeugnis: 'Zeugnis', Verpackung: 'Verpackung', Ueberlieferung: 'Überlieferung bis', Unterlieferung: 'Unterlieferung bis', Teillieferung: 'Teillieferung', Erstmuster: 'Erstmuster', Begleitpapiere: 'Begleitpapiere',
+}
 export const TOPF: Readonly<Record<Topf, string>> = { Gut: 'Gut', Ausschuss: 'Ausschuss', Nacharbeit: 'Nacharbeit', Klaerung: 'In Klärung' }
 export const GRUNDART: Readonly<Record<Grundart, string>> = { Ausschuss: 'Ausschuss', Nacharbeit: 'Nacharbeit', Klaerung: 'Klärung', Unterbrechung: 'Unterbrechung', Stoerung: 'Störung' }
 export const MELDUNGSART: Readonly<Record<Meldungsart, string>> = {

@@ -82,11 +82,7 @@ internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste
     /// <summary>Der letzte Arbeitstag bis heute: Was davor zugesagt war und offen ist, ist überfällig (<see cref="Rueckstandsregel"/>).</summary>
     public async Task<DateOnly> StichtagAsync(DateOnly heute, CancellationToken ct)
     {
-        if (Kalender is { } k)
-        {
-            return await k.ArbeitstagAsync(heute.AddDays(1), -1, ct);
-        }
-        while (Terminregel.MontagBisFreitag(heute, 0) != heute)
+        while (!await ArbeitstagAsync(heute, ct))
         {
             heute = heute.AddDays(-1);
         }

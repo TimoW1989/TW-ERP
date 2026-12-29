@@ -51,6 +51,18 @@ public class AnfragetextTests
         Assert.Equal(("22.01.2027", "Eingefügter Text, Zeile 4"), (lesung.Kopf["angebotsfrist"][0].Wert, lesung.Kopf["angebotsfrist"][0].Quelle));
     }
 
+    /// <summary>Am letzten Tag gilt die Frist noch, danach wird sie nicht mehr vorgeschlagen; der Rest wird gelesen wie sonst.</summary>
+    [Theory]
+    [InlineData("2027-01-20", true)]
+    [InlineData("2027-01-21", false)]
+    public void Verstrichene_Frist_wird_nicht_vorgeschlagen(string heute, bool frist)
+    {
+        var lesung = Anfragetext.Lesen("bitte bieten Sie an, Anfrage-Nr. BR-77, Angebot bis 20.01.2027:", DateOnly.Parse(heute, System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("BR-77", lesung.Kopf["kundenreferenz"][0].Wert);
+        Assert.Equal(frist ? "20.01.2027" : null, lesung.Kopf.TryGetValue("angebotsfrist", out var werte) ? werte[0].Wert : null);
+        Assert.Equal(!frist, lesung.Hinweise.Any(h => h.Contains("kein künftiges Datum", StringComparison.Ordinal)));
+    }
+
     [Fact]
     public void Mehrdeutiges_wird_angeboten_und_nicht_entschieden()
     {

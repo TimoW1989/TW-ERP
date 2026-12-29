@@ -18,6 +18,7 @@
 
   <ItemGroup>
     <Using Include="Xunit" />
+    <Compile Include="..\Laufzeitvergleich.cs" />
   </ItemGroup>
 
   <!-- Gemeinsame Suchfälle für Server, Datenbank und Browser (web/src/lib/suche.test.ts). -->
