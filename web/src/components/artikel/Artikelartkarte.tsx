@@ -25,7 +25,7 @@ export function Artikelartkarte({ vorlagen, form, setForm, fehler, artikel }: {
         <Field id="mm-vorlage" label="Vorlage" error={fehler.vorlage} hint={hinweis}>
           {vorlageFest ? <input id="mm-vorlage" className="tw-input" readOnly value={artikel.vorlageBezeichnung ?? ''} {...fieldAria('mm-vorlage', fehler.vorlage, 'hint')} />
             // Am bestehenden Artikel wechselt nur die Vorlage, die Eingaben bleiben.
-            : <Auswahlliste id="mm-vorlage" value={form.vorlage} placeholder="Wählen …" onChange={(e) => setForm((f) => ({ ...f, vorlage: e.target.value }))}
+            : <Auswahlliste id="mm-vorlage" value={form.vorlage} placeholder="Wählen …" onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, vorlage: wert })) }}
               eintraege={vorlagen?.vorlagen.filter((v) => v.art === artikel.art).map((v) => ({ wert: v.kennung, text: v.bezeichnung })) ?? []} {...fieldAria('mm-vorlage', fehler.vorlage, 'hint')} />}
         </Field>
       </div>

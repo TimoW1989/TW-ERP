@@ -40,29 +40,29 @@ export function Einmalkostenkarte({ zeilen, aendern, verrechnung, separat, feldf
               return (
                 <tr key={z.key}>
                   <td>
-                    <Auswahlliste zelle aria-label={`Art Einmalkosten Zeile ${i + 1}`} value={z.art} onChange={(e) => aendereEk(z.key, (x) => setzeEinmalkostenart(x, e.target.value as Einmalkostenart, verrechnung))} eintraege={EINMALKOSTENARTEN.map((a) => ({ wert: a, text: ART_TEXT[a] }))} />
+                    <Auswahlliste zelle aria-label={`Art Einmalkosten Zeile ${i + 1}`} value={z.art} onChange={(e) => { const wert = e.target.value; aendereEk(z.key, (x) => setzeEinmalkostenart(x, wert as Einmalkostenart, verrechnung)) }} eintraege={EINMALKOSTENARTEN.map((a) => ({ wert: a, text: ART_TEXT[a] }))} />
                   </td>
                   <td>
-                    <input className="tw-input-cell" aria-label={`Bezeichnung Einmalkosten Zeile ${i + 1}`} value={z.bezeichnung} maxLength={200} aria-invalid={f('bezeichnung')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, bezeichnung: e.target.value }))} />
+                    <input className="tw-input-cell" aria-label={`Bezeichnung Einmalkosten Zeile ${i + 1}`} value={z.bezeichnung} maxLength={200} aria-invalid={f('bezeichnung')} onChange={(e) => { const wert = e.target.value; aendereEk(z.key, (x) => ({ ...x, bezeichnung: wert })) }} />
                   </td>
                   {details ? <td>
-                    <input className="tw-input-cell tw-input-end" inputMode="decimal" aria-label={`Betrag Einmalkosten Zeile ${i + 1}`} value={z.betrag} aria-invalid={f('betrag')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, betrag: e.target.value }))} />
+                    <input className="tw-input-cell tw-input-end" inputMode="decimal" aria-label={`Betrag Einmalkosten Zeile ${i + 1}`} value={z.betrag} aria-invalid={f('betrag')} onChange={(e) => { const wert = e.target.value; aendereEk(z.key, (x) => ({ ...x, betrag: wert })) }} />
                   </td> : null}
                   <td>
-                    <Auswahlliste zelle aria-label={`Verrechnung Einmalkosten Zeile ${i + 1}`} value={z.verrechnung} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, verrechnung: e.target.value as Verrechnung }))} eintraege={(['Separat', 'Umlegen', 'Amortisation'] as const).map((v) => ({ wert: v, text: VERRECHNUNG_TEXT[v] }))} />
+                    <Auswahlliste zelle aria-label={`Verrechnung Einmalkosten Zeile ${i + 1}`} value={z.verrechnung} onChange={(e) => { const wert = e.target.value; aendereEk(z.key, (x) => ({ ...x, verrechnung: wert as Verrechnung })) }} eintraege={(['Separat', 'Umlegen', 'Amortisation'] as const).map((v) => ({ wert: v, text: VERRECHNUNG_TEXT[v] }))} />
                   </td>
                   <td>
                     {z.verrechnung === 'Amortisation' ? (
-                      <input className="tw-input-cell tw-input-short tw-input-end" inputMode="numeric" data-gruppiert aria-label={`Amortisationsmenge Einmalkosten Zeile ${i + 1}`} placeholder="Stk" value={z.amortisation} aria-invalid={f('amortisation')} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, amortisation: e.target.value }))} />
+                      <input className="tw-input-cell tw-input-short tw-input-end" inputMode="numeric" data-gruppiert aria-label={`Amortisationsmenge Einmalkosten Zeile ${i + 1}`} placeholder="Stk" value={z.amortisation} aria-invalid={f('amortisation')} onChange={(e) => { const wert = e.target.value; aendereEk(z.key, (x) => ({ ...x, amortisation: wert })) }} />
                     ) : z.verrechnung === 'Umlegen' ? (
                       <label className="tw-check">
-                        <input type="checkbox" checked={z.jeLos} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, jeLos: e.target.checked }))} />
+                        <input type="checkbox" checked={z.jeLos} onChange={(e) => { const angehakt = e.target.checked; aendereEk(z.key, (x) => ({ ...x, jeLos: angehakt })) }} />
                         je Los
                       </label>
                     ) : <span className="tw-muted">–</span>}
                   </td>
                   <td>
-                    <Auswahlliste zelle aria-label={`Eigentum Einmalkosten Zeile ${i + 1}`} value={z.eigentum} onChange={(e) => aendereEk(z.key, (x) => ({ ...x, eigentum: e.target.value as Eigentum }))} eintraege={[{ wert: 'Eigen', text: 'eigen' }, { wert: 'Kunde', text: 'Kunde' }]} />
+                    <Auswahlliste zelle aria-label={`Eigentum Einmalkosten Zeile ${i + 1}`} value={z.eigentum} onChange={(e) => { const wert = e.target.value; aendereEk(z.key, (x) => ({ ...x, eigentum: wert as Eigentum })) }} eintraege={[{ wert: 'Eigen', text: 'eigen' }, { wert: 'Kunde', text: 'Kunde' }]} />
                   </td>
                   {nurLesen ? null : <td>
                     <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Einmalkosten Zeile ${i + 1} entfernen`} onClick={() => aendern((alle) => alle.filter((y) => y.key !== z.key))}>×</button>

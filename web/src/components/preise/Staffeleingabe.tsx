@@ -4,7 +4,7 @@ import { jeEingabe, neueStufe, PREISBASIS, STUFEN_MAX, type StufeFormular, type 
 export function Preiseingabe({ z, stufe, label, spalte, fehler, onAendern }: { z: ZeileFormular; stufe: StufeFormular; label: string; spalte: string; fehler: boolean; onAendern: (teil: Partial<ZeileFormular>) => void }) {
   return (
     <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" data-spalte={spalte} aria-label={label} aria-invalid={fehler || undefined} value={stufe.preis}
-      onChange={(e) => onAendern({ staffel: z.staffel.map((x) => (x.key === stufe.key ? { ...x, preis: e.target.value } : x)) })} />
+      onChange={(e) => { const wert = e.target.value; onAendern({ staffel: z.staffel.map((x) => (x.key === stufe.key ? { ...x, preis: wert } : x)) }) }} />
   )
 }
 
@@ -20,7 +20,7 @@ export function Staffeleingabe({ z, ort, fehler, onAendern, onNeu }: { z: ZeileF
             {n === 0 ? <span className="tw-fl-ab">ab 0 {PREISBASIS[z.basis]}: {s.preis || '–'}</span> : (
               <>
                 <label className="tw-fl-ab">ab{' '}<input className="tw-input-cell tw-input-end tw-input-xs" inputMode="decimal" autoComplete="off" data-spalte={`ab${s.key}`} aria-label={`Stufe ${n + 1} ab Menge, ${ort}`} aria-invalid={fehler || undefined} value={s.ab}
-                  onChange={(e) => onAendern({ staffel: z.staffel.map((x) => (x.key === s.key ? { ...x, ab: e.target.value } : x)) })} />{` ${PREISBASIS[z.basis]}`}</label>
+                  onChange={(e) => { const wert = e.target.value; onAendern({ staffel: z.staffel.map((x) => (x.key === s.key ? { ...x, ab: wert } : x)) }) }} />{` ${PREISBASIS[z.basis]}`}</label>
                 <span className="tw-vk-stufenpreis"><Preiseingabe z={z} stufe={s} label={`Preis Stufe ${n + 1}, ${ort}`} spalte={`preis${n}`} fehler={fehler} onAendern={onAendern} /></span>
                 <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Stufe ${n + 1} entfernen, ${ort}`} onClick={() => onAendern({ staffel: z.staffel.filter((x) => x.key !== s.key) })}>×</button>
               </>

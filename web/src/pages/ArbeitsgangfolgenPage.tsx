@@ -155,10 +155,10 @@ export function ArbeitsgangfolgenPage() {
                   <Card title="Folge" id="card-folge" actions={folge && pflegen ? <button type="button" className="tw-btn tw-btn-transparent" onClick={() => void loesche()}>Löschen</button> : null}>
                     <div className="tw-form-grid">
                       <Field id="fo-bezeichnung" label="Bezeichnung" required error={fehler.bezeichnung}>
-                        <input id="fo-bezeichnung" className="tw-input" maxLength={80} autoComplete="off" value={form.bezeichnung} onChange={(e) => setForm((f) => ({ ...f, bezeichnung: e.target.value }))} {...fieldAria('fo-bezeichnung', fehler.bezeichnung)} />
+                        <input id="fo-bezeichnung" className="tw-input" maxLength={80} autoComplete="off" value={form.bezeichnung} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, bezeichnung: wert })) }} {...fieldAria('fo-bezeichnung', fehler.bezeichnung)} />
                       </Field>
                       <Field id="fo-verfahren" label="Vorschlagen für" error={fehler.verfahren} hint="Verfahren des Teils">
-                        <Auswahlliste id="fo-verfahren" leer="Nicht vorschlagen" value={form.verfahren} onChange={(e) => setForm((f) => ({ ...f, verfahren: e.target.value }))} eintraege={verfahren.map((v) => ({ wert: v, text: verfahrenText(v) }))} {...fieldAria('fo-verfahren', fehler.verfahren, 'hint')} />
+                        <Auswahlliste id="fo-verfahren" leer="Nicht vorschlagen" value={form.verfahren} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, verfahren: wert })) }} eintraege={verfahren.map((v) => ({ wert: v, text: verfahrenText(v) }))} {...fieldAria('fo-verfahren', fehler.verfahren, 'hint')} />
                       </Field>
                     </div>
                   </Card>

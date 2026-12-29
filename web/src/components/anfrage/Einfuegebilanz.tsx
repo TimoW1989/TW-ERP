@@ -43,7 +43,7 @@ export function Einfuegebilanz({ einfuegung: { id, tabelle }, pruefung, zeilen, 
               <label className="tw-label" htmlFor={`an-spalte-${i}`}>{s.titel ?? `Spalte ${i + 1}`}</label>
               <div className="tw-control">
                 <Auswahlliste id={`an-spalte-${i}`} value={s.feld} eintraege={Object.entries(SPALTEN).map(([wert, text]) => ({ wert, text }))} disabled={laeuft}
-                  onChange={(e) => onZuordnung(tabelle.spalten.map((x, j) => (j === i ? e.target.value as Anfragespalte : x.feld === e.target.value && x.feld !== 'Menge' ? 'Ignorieren' : x.feld)), tabelle.mitKopf)} />
+                  onChange={(e) => { const wert = e.target.value; onZuordnung(tabelle.spalten.map((x, j) => (j === i ? wert as Anfragespalte : x.feld === wert && x.feld !== 'Menge' ? 'Ignorieren' : x.feld)), tabelle.mitKopf) }} />
               </div>
               <p className="tw-msg tw-an-beispiel">{s.beispiele.length ? s.beispiele.join(' · ') : 'leer'}</p>
             </div>

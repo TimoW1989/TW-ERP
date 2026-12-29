@@ -422,10 +422,11 @@ function Erfassen({ vorartikel, vorgabe, kunden, onSchliessen, onMeldung }: { vo
 
   const verfahren = useMemo(() => vorlagen.map((v) => ({ wert: v.kennung, text: v.bezeichnung })), [vorlagen])
   const setze = (feld: keyof VorartikelFormular) => (e: { target: { value: string } }) => {
+    const wert = e.target.value
     if (feld === 'vorlage') verfahrenGewaehlt.current = true
-    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    setForm((f) => ({ ...f, [feld]: wert }))
     // Wer weiterschreibt, ist noch nicht fertig: Angelegt wird erst beim nächsten Strg+S.
-    if (form[feld] !== e.target.value) { setWartet(null); setHalt(null) }
+    if (form[feld] !== wert) { setWartet(null); setHalt(null) }
     if (fehler[feld]) setFehler((alt) => Object.fromEntries(Object.entries(alt).filter(([k]) => k !== feld)))
   }
   const laeuft = lauf.dateien.filter((d) => d.stand !== 'fertig' && d.stand !== 'fehler')

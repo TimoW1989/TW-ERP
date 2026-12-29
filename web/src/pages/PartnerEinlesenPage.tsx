@@ -128,14 +128,14 @@ export function PartnerEinlesenPage() {
             <div className="tw-filterbar">
               <div className="tw-field">
                 <label htmlFor="im-rolle" className="tw-label">Rolle ohne eigene Angabe</label>
-                <div className="tw-control tw-control-select"><Auswahlliste id="im-rolle" value={wahl.rolle} onChange={(e) => setWahl((w) => ({ ...w, rolle: e.target.value as Partnerrolle }))} eintraege={PARTNERROLLEN.map((r) => ({ wert: r, text: r }))} /></div>
+                <div className="tw-control tw-control-select"><Auswahlliste id="im-rolle" value={wahl.rolle} onChange={(e) => { const wert = e.target.value; setWahl((w) => ({ ...w, rolle: wert as Partnerrolle })) }} eintraege={PARTNERROLLEN.map((r) => ({ wert: r, text: r }))} /></div>
               </div>
               <div className="tw-field">
                 <label htmlFor="im-satz" className="tw-label">Zeichensatz</label>
-                <div className="tw-control tw-control-select"><Auswahlliste id="im-satz" value={wahl.zeichensatz ?? v.zeichensatz} onChange={(e) => setWahl((w) => ({ ...w, zeichensatz: e.target.value }))} eintraege={stamm?.zeichensaetze ?? []} /></div>
+                <div className="tw-control tw-control-select"><Auswahlliste id="im-satz" value={wahl.zeichensatz ?? v.zeichensatz} onChange={(e) => { const wert = e.target.value; setWahl((w) => ({ ...w, zeichensatz: wert })) }} eintraege={stamm?.zeichensaetze ?? []} /></div>
               </div>
-              <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={v.mitKopf} onChange={(e) => setWahl((w) => ({ ...w, mitKopf: e.target.checked, spalten: null }))} />erste Zeile sind Überschriften</label>
-              <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={wahl.aktivWennVollstaendig} onChange={(e) => setWahl((w) => ({ ...w, aktivWennVollstaendig: e.target.checked }))} />vollständige gleich aktiv anlegen (Bestandskunden)</label>
+              <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={v.mitKopf} onChange={(e) => { const angehakt = e.target.checked; setWahl((w) => ({ ...w, mitKopf: angehakt, spalten: null })) }} />erste Zeile sind Überschriften</label>
+              <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={wahl.aktivWennVollstaendig} onChange={(e) => { const angehakt = e.target.checked; setWahl((w) => ({ ...w, aktivWennVollstaendig: angehakt })) }} />vollständige gleich aktiv anlegen (Bestandskunden)</label>
             </div>
           ) : null}
           {datei && v?.hinweise.map((h) => <p key={h} className="tw-card-note tw-caption">{h}</p>)}
@@ -185,8 +185,8 @@ function Zeilen({ v, wahl, setWahl, hindernis, zeilenJeArt }: { v: Importvorscha
         <div className="tw-form-row" role="group" aria-label="Zeilen anzeigen">
           {REIHENFOLGE.map((b) => <button key={b} type="button" className="tw-btn" aria-pressed={ansicht === b} disabled={anzahl[b] === 0} onClick={() => setAnsicht(b)}>{`${BEFUND[b].text} (${n(anzahl[b])})`}</button>)}
         </div>
-        {v.fehler > 0 ? <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={wahl.fehlerAuslassen} onChange={(e) => setWahl((w) => ({ ...w, fehlerAuslassen: e.target.checked }))} />Fehlerhafte Zeilen auslassen</label> : null}
-        {v.pruefen > 0 ? <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={wahl.alleAnlegen} onChange={(e) => setWahl((w) => ({ ...w, alleAnlegen: e.target.checked }))} />alle Prüffälle anlegen</label> : null}
+        {v.fehler > 0 ? <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={wahl.fehlerAuslassen} onChange={(e) => { const angehakt = e.target.checked; setWahl((w) => ({ ...w, fehlerAuslassen: angehakt })) }} />Fehlerhafte Zeilen auslassen</label> : null}
+        {v.pruefen > 0 ? <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={wahl.alleAnlegen} onChange={(e) => { const angehakt = e.target.checked; setWahl((w) => ({ ...w, alleAnlegen: angehakt })) }} />alle Prüffälle anlegen</label> : null}
       </div>
       <p className="tw-card-note tw-caption" role="status">{hindernis ?? (v.pruefen > 0 && !wahl.alleAnlegen ? 'Prüffälle ohne Haken bleiben aus; gibt es die Firma schon, ist das richtig.' : 'Bereit zum Anlegen.')}</p>
       <div className="tw-tabelle-region tw-im-region">

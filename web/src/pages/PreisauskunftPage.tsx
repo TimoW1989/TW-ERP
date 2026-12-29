@@ -169,8 +169,9 @@ export function PreisauskunftPage({ absender, onOpen }: { absender?: string; onO
                   <>
                     <Field id="pa-werkstoff" label="Werkstoff" required>
                       <Auswahlliste id="pa-werkstoff" filter eintraege={werkstoffe.filter((w) => !w.gesperrt).map((w) => ({ wert: w.nummer, text: w.nummer, suche: `${w.bezeichnung} ${w.kurzname ?? ''}` }))} value={z.werkstoff} onChange={(e) => {
-                        const neu = werkstoffe.find((w) => w.nummer === e.target.value)?.sorten.filter((s) => !s.gesperrt) ?? []
-                        setzeZ({ werkstoff: e.target.value, sorte: neu.length === 1 ? (neu[0]?.bezeichnung ?? '') : '', farbe: '' })
+                        const wert = e.target.value
+                        const neu = werkstoffe.find((w) => w.nummer === wert)?.sorten.filter((s) => !s.gesperrt) ?? []
+                        setzeZ({ werkstoff: wert, sorte: neu.length === 1 ? (neu[0]?.bezeichnung ?? '') : '', farbe: '' })
                       }} {...fieldAria('pa-werkstoff')} />
                     </Field>
                     <Field id="pa-sorte" label="Sorte">

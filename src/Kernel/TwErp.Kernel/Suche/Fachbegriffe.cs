@@ -18,8 +18,10 @@ public static class Fachbegriffe
     /// <summary>Text zum Schlüsselwert „Rezyklat“; andere Werte (Neuware, Mahlgut) heißen, wie sie gespeichert sind.</summary>
     public static string? Anzeige(string? wert) => wert == Schluessel ? Wort : wert;
 
-    /// <summary>Das Suchwort (aus <see cref="Suchtext.Woerter"/>) und sein gleichbedeutendes: „rezyklatanteil“ sucht auch „regeneratanteil“, „rege“ auch „rezyklat“.</summary>
-    public static IReadOnlyList<string> Suchformen(string wort)
+    /// <summary>Das Suchwort (aus <see cref="Suchtext.Woerter"/>) und alles, was dasselbe bedeutet: „rezyklatanteil“ sucht auch „regeneratanteil“, „rege“ auch „rezyklat“, „fraeser“ auch „fräser“ (<see cref="Umlaute"/>).</summary>
+    public static IReadOnlyList<string> Suchformen(string wort) => [.. MitAnderemWort(wort).SelectMany(Umlaute.Schreibweisen)];
+
+    private static IReadOnlyList<string> MitAnderemWort(string wort)
     {
         ArgumentNullException.ThrowIfNull(wort);
         foreach (var (a, b) in Gleichbedeutend)

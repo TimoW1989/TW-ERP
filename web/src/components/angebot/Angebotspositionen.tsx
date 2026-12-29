@@ -200,7 +200,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
                     <tr className="tw-va-weitere">
                       <td colSpan={5} className="tw-end"><span className="tw-caption">Nachlass für alle Mengen</span></td>
                       <td><input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" aria-label={`Nachlass in Prozent für alle Mengen, ${name}`} placeholder={nachlass === null ? 'versch.' : undefined} value={nachlass ?? ''}
-                        onChange={(e) => wandle(p.key, (alt) => mitNachlass(alt, e.target.value, (z) => gerechnet[p.mengen.findIndex((x) => x.key === z.key)]?.ausgangspreis != null))} /></td>
+                        onChange={(e) => { const wert = e.target.value; wandle(p.key, (alt) => mitNachlass(alt, wert, (z) => gerechnet[p.mengen.findIndex((x) => x.key === z.key)]?.ausgangspreis != null)) }} /></td>
                       <td colSpan={4} />
                     </tr>
                   ) : null}
@@ -295,11 +295,11 @@ function Zaehlwahl({ p, name, alle, nurLesen, falsch, onAendern }: { p: Position
   return (
     <>
       <div className="tw-label">Zählt
-        <Auswahlliste zelle value={p.zaehlweise} aria-label={`Zählt, ${name}`} aria-invalid={falsch} eintraege={Object.entries(ZAEHLWEISE).map(([wert, text]) => ({ wert, text }))} onChange={(e) => onAendern((alt) => mitZaehlweise(alt, e.target.value as Zaehlweise, alle))} />
+        <Auswahlliste zelle value={p.zaehlweise} aria-label={`Zählt, ${name}`} aria-invalid={falsch} eintraege={Object.entries(ZAEHLWEISE).map(([wert, text]) => ({ wert, text }))} onChange={(e) => { const wert = e.target.value; onAendern((alt) => mitZaehlweise(alt, wert as Zaehlweise, alle)) }} />
       </div>
       {p.zaehlweise === 'Normal' ? null : (
         <div className="tw-label">Gehört zu
-          <Auswahlliste zelle leer={p.zaehlweise === 'Optional' ? 'dem ganzen Angebot' : undefined} value={p.haupt === null ? '' : String(p.haupt)} aria-label={`Gehört zu, ${name}`} aria-invalid={falsch} eintraege={ziele} onChange={(e) => onAendern((alt) => ({ ...alt, haupt: e.target.value ? Number(e.target.value) : null }))} />
+          <Auswahlliste zelle leer={p.zaehlweise === 'Optional' ? 'dem ganzen Angebot' : undefined} value={p.haupt === null ? '' : String(p.haupt)} aria-label={`Gehört zu, ${name}`} aria-invalid={falsch} eintraege={ziele} onChange={(e) => { const wert = e.target.value; onAendern((alt) => ({ ...alt, haupt: wert ? Number(wert) : null })) }} />
         </div>
       )}
     </>

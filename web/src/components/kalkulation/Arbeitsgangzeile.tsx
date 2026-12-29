@@ -126,7 +126,7 @@ export function Arbeitsgangzeile(p: Eigenschaften) {
         {z.fremd ? <Fremdart {...p} fr={z.fremd} /> : (
           <td>
             <Auswahlliste zelle freitext className="tw-auswahl-key" data-spalte="platz" aria-label={`Arbeitsplatz ${nr}`} placeholder="Suche" keineTreffer="Kein Arbeitsplatz gefunden." value={z.arbeitsplatz} maxLength={20}
-              onChange={(e) => aendere((x) => waehleArbeitsplatz(x, e.target.value, p.stamm))} spalten={p.platzwahl.spalten} eintraege={p.platzwahl.eintraege} />
+              onChange={(e) => { const wert = e.target.value; aendere((x) => waehleArbeitsplatz(x, wert, p.stamm)) }} spalten={p.platzwahl.spalten} eintraege={p.platzwahl.eintraege} />
             {hinweis.art === 'gesperrt' ? <p className="tw-caption tw-msg-error">gesperrt</p> : hinweis.art === 'unbekannt' ? <p className="tw-caption tw-msg-error tw-cell-wrap">nicht im Stamm</p> : null}
           </td>
         )}
@@ -316,7 +316,7 @@ function Fremdnebenwerte(p: Fremdangaben) {
       {/* Kein label um die Auswahlliste: ein Klick auf einen Vorschlag öffnete sie gleich wieder. */}
       <span className="tw-subfield tw-ag-lieferant">
         Lieferant
-        <Kundenname zelle rolle="Fremdbearbeiter" data-spalte="lieferant" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e, nummer) => aendere((x) => { const n = setzeFremdfeld(x, 'lieferant', e.target.value); return n.fremd ? { ...n, fremd: { ...n.fremd, lieferantennummer: nummer } } : n })} />
+        <Kundenname zelle rolle="Fremdbearbeiter" data-spalte="lieferant" aria-label={`Lieferant ${z.nummer}`} maxLength={200} value={fr.lieferant} onChange={(e, nummer) => { const wert = e.target.value; aendere((x) => { const n = setzeFremdfeld(x, 'lieferant', wert); return n.fremd ? { ...n, fremd: { ...n.fremd, lieferantennummer: nummer } } : n }) }} />
         {fr.lieferantennummer
           ? partnerSehen ? <a className="tw-link tw-mono" href={hrefFor({ page: 'partner', nummer: fr.lieferantennummer, nurAnzeigen: true })} target="_blank" rel="noreferrer" aria-label={`Partner ${fr.lieferantennummer} anzeigen`}>{fr.lieferantennummer}</a> : <span className="tw-mono">{fr.lieferantennummer}</span>
           : fr.lieferant.trim() ? <span title="Name ohne Nummer aus dem Partnerstamm">ohne Partnernummer</span> : null}

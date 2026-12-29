@@ -168,7 +168,7 @@ function Aufgabenvorgaben({ onMeldung }: { onMeldung: (m: Meldung | null) => voi
   if (!einstellung) return null
   const rollen = einstellung.eskalation.map((g) => ({ wert: g.rolle, text: g.rolle }))
   const setzeTyp = (typ: string, feld: 'rolle' | 'fristStunden' | 'eskalationStunden') => (e: { target: { value: string } }) =>
-    setForm((f) => ({ ...f, typen: f.typen.map((t) => (t.typ === typ ? { ...t, [feld]: e.target.value } : t)) }))
+    { const wert = e.target.value; setForm((f) => ({ ...f, typen: f.typen.map((t) => (t.typ === typ ? { ...t, [feld]: wert } : t)) })) }
   const stundenfeld = (typ: string, name: string, feld: 'fristStunden' | 'eskalationStunden', wert: string, was: string) => {
     const meldung = fehler[`${typ}.${feld}`]
     return (
@@ -211,10 +211,10 @@ function Aufgabenvorgaben({ onMeldung }: { onMeldung: (m: Meldung | null) => voi
           </div>
           <div className="tw-form-row">
             <Field id="sm-beginn" label="Arbeitsbeginn" short error={fehler.arbeitsbeginn}>
-              <input id="sm-beginn" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" maxLength={5} placeholder="07:00" value={form.arbeitsbeginn} onChange={(e) => setForm((f) => ({ ...f, arbeitsbeginn: e.target.value }))} {...fieldAria('sm-beginn', fehler.arbeitsbeginn)} />
+              <input id="sm-beginn" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" maxLength={5} placeholder="07:00" value={form.arbeitsbeginn} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, arbeitsbeginn: wert })) }} {...fieldAria('sm-beginn', fehler.arbeitsbeginn)} />
             </Field>
             <Field id="sm-ende" label="Arbeitsende" short error={fehler.arbeitsende}>
-              <input id="sm-ende" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" maxLength={5} placeholder="15:00" value={form.arbeitsende} onChange={(e) => setForm((f) => ({ ...f, arbeitsende: e.target.value }))} {...fieldAria('sm-ende', fehler.arbeitsende)} />
+              <input id="sm-ende" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" maxLength={5} placeholder="15:00" value={form.arbeitsende} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, arbeitsende: wert })) }} {...fieldAria('sm-ende', fehler.arbeitsende)} />
             </Field>
           </div>
           <p className="tw-caption tw-muted">In dieser Zeit laufen die Fristen, an Arbeitstagen des Betriebskalenders (SCAL). Feste Termine wie ein Prüfdatum gelten zum Arbeitsende ihres Tages.</p>
@@ -227,7 +227,7 @@ function Aufgabenvorgaben({ onMeldung }: { onMeldung: (m: Meldung | null) => voi
                     <td>{g.rolle}</td>
                     <td>
                       <Auswahlliste zelle leer="Niemand" aria-label={`Eskalation von ${g.rolle}`} value={g.naechste} eintraege={rollen.filter((r) => r.wert !== g.rolle)}
-                        onChange={(e) => setForm((f) => ({ ...f, eskalation: f.eskalation.map((x) => (x.rolle === g.rolle ? { ...x, naechste: e.target.value } : x)) }))} />
+                        onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, eskalation: f.eskalation.map((x) => (x.rolle === g.rolle ? { ...x, naechste: wert } : x)) })) }} />
                     </td>
                   </tr>
                 ))}

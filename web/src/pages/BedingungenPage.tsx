@@ -169,7 +169,7 @@ function Bedingungsdialog({ art, b, onFertig, onAbbruch }: { art: Bedingung['art
   const feld = (name: Feld, label: string, max: number, mehr: { unit?: string; wide?: boolean; required?: boolean; start?: boolean; fest?: boolean } = {}) => (
     <Field id={`bd-${name}`} label={label} unit={mehr.unit} number={mehr.unit !== undefined} wide={mehr.wide} required={mehr.required} error={fehler[name]}>
       <input id={`bd-${name}`} className={mehr.unit ? 'tw-input tw-input-end' : 'tw-input'} inputMode={mehr.unit ? 'decimal' : undefined} value={f[name]} maxLength={max} readOnly={mehr.fest} autoComplete="off" data-startfokus={mehr.start || undefined} aria-required={mehr.required || undefined}
-        onChange={(e) => setF((x) => ({ ...x, [name]: e.target.value }))} {...fieldAria(`bd-${name}`, fehler[name])} />
+        onChange={(e) => { const wert = e.target.value; setF((x) => ({ ...x, [name]: wert })) }} {...fieldAria(`bd-${name}`, fehler[name])} />
     </Field>
   )
   return (
@@ -186,8 +186,8 @@ function Bedingungsdialog({ art, b, onFertig, onAbbruch }: { art: Bedingung['art
           {feld('belegtextEn', 'Text auf dem Beleg (Englisch)', 200, { wide: true })}
         </div>
         <div className="tw-checks">
-          <label className="tw-check"><input type="checkbox" checked={f.vorgabe} onChange={(e) => setF((x) => ({ ...x, vorgabe: e.target.checked }))} />Vorgabe für neue Kunden</label>
-          <label className="tw-check"><input type="checkbox" checked={f.gesperrt} onChange={(e) => setF((x) => ({ ...x, gesperrt: e.target.checked }))} />gesperrt (nicht mehr wählbar)</label>
+          <label className="tw-check"><input type="checkbox" checked={f.vorgabe} onChange={(e) => { const angehakt = e.target.checked; setF((x) => ({ ...x, vorgabe: angehakt })) }} />Vorgabe für neue Kunden</label>
+          <label className="tw-check"><input type="checkbox" checked={f.gesperrt} onChange={(e) => { const angehakt = e.target.checked; setF((x) => ({ ...x, gesperrt: angehakt })) }} />gesperrt (nicht mehr wählbar)</label>
         </div>
         {fehler.vorgabe ? <p className="tw-msg tw-msg-error" role="alert">{fehler.vorgabe}</p> : null}
         <div className="tw-frage-aktionen">

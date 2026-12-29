@@ -161,7 +161,7 @@ function Schemazeile({ z, index: i, letzte, offen: aufgeklappt, bearbeitbar, sat
           {meldungen.length > 0 ? <span className="tw-caption tw-cell-msg" role="note">{meldungen.join(' ')}</span> : null}
         </td>
         <td>
-          <Auswahlliste zelle aria-label={`Art Zeile ${n}`} value={z.typ} onChange={(e) => aendere((x) => setzeTyp(x, e.target.value as Zeilentyp))} eintraege={ZEILENTYPEN.map((t) => ({ wert: t, text: ZEILENTYP_TEXT[t] }))} />
+          <Auswahlliste zelle aria-label={`Art Zeile ${n}`} value={z.typ} onChange={(e) => { const wert = e.target.value; aendere((x) => setzeTyp(x, wert as Zeilentyp)) }} eintraege={ZEILENTYPEN.map((t) => ({ wert: t, text: ZEILENTYP_TEXT[t] }))} />
         </td>
         <td className="tw-cell-wrap">
           {mitBasis(z.typ) ? (
@@ -209,12 +209,12 @@ function Schemazeile({ z, index: i, letzte, offen: aufgeklappt, bearbeitbar, sat
               {z.typ === 'Festbetrag' ? (
                 <span className="tw-subfield">
                   Bezug
-                  <Auswahlliste zelle aria-label={`Bezug Festbetrag Zeile ${n}`} value={z.bezug} onChange={(e) => aendere((x) => ({ ...x, bezug: e.target.value as Festbetragsbezug }))} eintraege={(Object.keys(BEZUG_TEXT) as Festbetragsbezug[]).map((b) => ({ wert: b, text: BEZUG_TEXT[b] }))} />
+                  <Auswahlliste zelle aria-label={`Bezug Festbetrag Zeile ${n}`} value={z.bezug} onChange={(e) => { const wert = e.target.value; aendere((x) => ({ ...x, bezug: wert as Festbetragsbezug })) }} eintraege={(Object.keys(BEZUG_TEXT) as Festbetragsbezug[]).map((b) => ({ wert: b, text: BEZUG_TEXT[b] }))} />
                 </span>
               ) : null}
               <span className="tw-subfield">
                 Rolle
-                <Auswahlliste zelle aria-label={`Rolle Zeile ${n}`} value={z.rolle} aria-invalid={f('rolle')} onChange={(e) => aendere((x) => ({ ...x, rolle: e.target.value as Schemarolle }))} eintraege={ROLLEN.map((r) => ({ wert: r, text: ROLLE_TEXT[r] }))} />
+                <Auswahlliste zelle aria-label={`Rolle Zeile ${n}`} value={z.rolle} aria-invalid={f('rolle')} onChange={(e) => { const wert = e.target.value; aendere((x) => ({ ...x, rolle: wert as Schemarolle })) }} eintraege={ROLLEN.map((r) => ({ wert: r, text: ROLLE_TEXT[r] }))} />
               </span>
               {z.typ === 'Summe' ? (
                 <label className="tw-check tw-caption"><input type="checkbox" checked={z.zwischensumme} onChange={(e) => { const an = e.target.checked; aendere((x) => ({ ...x, zwischensumme: an })) }} />Zwischensumme</label>

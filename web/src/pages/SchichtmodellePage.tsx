@@ -277,7 +277,7 @@ export function SchichtmodellePage({ onOpen }: { onOpen: (r: Route) => void }) {
                 <div className="tw-checks">
                   {WOCHENTAGE.map((t, i) => (
                     <label key={t} className="tw-check">
-                      <input type="checkbox" checked={tage.includes(i + 1)} onChange={(e) => setTage((ts) => (e.target.checked ? [...ts, i + 1] : ts.filter((x) => x !== i + 1)))} />
+                      <input type="checkbox" checked={tage.includes(i + 1)} onChange={(e) => { const angehakt = e.target.checked; setTage((ts) => (angehakt ? [...ts, i + 1] : ts.filter((x) => x !== i + 1))) }} />
                       {t}
                     </label>
                   ))}

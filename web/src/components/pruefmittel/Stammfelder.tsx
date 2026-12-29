@@ -35,7 +35,8 @@ export function Stammfelder({ form, setForm, fehler, setFehler, typen, einheiten
   }, [])
   const setze = (feld: Stammfeld) => (e: { target: { value: string } }) => { const w = e.target.value; setForm((f) => ({ ...f, [feld]: w })); setFehler((f) => ({ ...f, [feld]: undefined })) }
   const waehleTyp = (e: { target: { value: string } }) => {
-    const neu = typen.find((t) => t.schluessel === e.target.value)
+    const wert = e.target.value
+    const neu = typen.find((t) => t.schluessel === wert)
     setForm((f) => {
       const mit = mitTyp(f, neu, typen.find((t) => t.schluessel === f.typ))
       // Wer die Klasse nicht ändern darf, bekommt sie auch nicht über den Typ.

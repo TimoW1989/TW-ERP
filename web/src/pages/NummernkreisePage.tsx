@@ -108,13 +108,13 @@ export function NummernkreisePage() {
           <Card title={`${kreis.bezeichnung}: Bereich ändern`} id="card-kreis">
             <form className="tw-form-row" onSubmit={(e) => { e.preventDefault(); void sichern() }}>
               <Field id="nr-von" label="Von" number error={fehler.von} hint={kreis.benutzt ? 'Fest: der Kreis ist in Benutzung.' : 'Erste Nummer'}>
-                <input id="nr-von" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.von} readOnly={kreis.benutzt} onChange={(e) => setForm((f) => ({ ...f, von: e.target.value }))} {...fieldAria('nr-von', fehler.von, 'hint')} />
+                <input id="nr-von" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.von} readOnly={kreis.benutzt} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, von: wert })) }} {...fieldAria('nr-von', fehler.von, 'hint')} />
               </Field>
               <Field id="nr-bis" label="Bis" number error={fehler.bis} hint={kreis.letzteNummer ? `Mindestens ${kreis.letzteNummer}` : 'Letzte Nummer'}>
-                <input id="nr-bis" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.bis} onChange={(e) => setForm((f) => ({ ...f, bis: e.target.value }))} {...fieldAria('nr-bis', fehler.bis, 'hint')} />
+                <input id="nr-bis" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.bis} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, bis: wert })) }} {...fieldAria('nr-bis', fehler.bis, 'hint')} />
               </Field>
               <Field id="nr-warnschwelle" label="Warnung ab" unit="%" number error={fehler.warnschwelleProzent} hint="50 bis 99 % vergeben">
-                <input id="nr-warnschwelle" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.warnschwelle} onChange={(e) => setForm((f) => ({ ...f, warnschwelle: e.target.value }))} {...fieldAria('nr-warnschwelle', fehler.warnschwelleProzent, 'hint')} />
+                <input id="nr-warnschwelle" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" value={form.warnschwelle} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, warnschwelle: wert })) }} {...fieldAria('nr-warnschwelle', fehler.warnschwelleProzent, 'hint')} />
               </Field>
               <div className="tw-form-row tw-form-row-feld">
                 <button type="submit" className="tw-btn tw-btn-emphasized" disabled={arbeitet}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button>

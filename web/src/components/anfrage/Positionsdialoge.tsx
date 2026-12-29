@@ -192,7 +192,7 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
     return (
       <Field id={id} label={label} unit={mehr.unit} hint={mehr.hint} error={e} required={name === 'bezeichnung'}>
         <input id={id} className={['tw-input', mehr.ende ? 'tw-input-end' : '', mehr.mono ? 'tw-mono' : ''].filter(Boolean).join(' ')} type={mehr.type} maxLength={mehr.max} autoComplete="off" value={f[name]} data-startfokus={name === 'bezeichnung' ? true : undefined}
-          onChange={(x) => setF((alt) => ({ ...alt, [name]: x.target.value }))} {...fieldAria(id, e, mehr.hint)} />
+          onChange={(x) => { const wert = x.target.value; setF((alt) => ({ ...alt, [name]: wert })) }} {...fieldAria(id, e, mehr.hint)} />
       </Field>
     )
   }
@@ -209,10 +209,10 @@ export function Positionsdialog({ mappe, position: p, schemata, preiseinheiten, 
         {feld('staffel', 'Eigene Mengen', fehler, { unit: 'Stk', schluessel: 'staffelmengen', hint: `Eine Zahl: nur diese Menge. Leer: wie alle (${v.staffelmengen.join(' / ')})` })}
         {feld('hauptmenge', 'Preis in der Liste bei', fehler, { unit: 'Stk', ende: true, hint: `Leer: ${formatNumber(v.hauptmenge, 0)}` })}
         <Field id={`${ids}-pe`} label="Eigene Preiseinheit" unit="Stk" error={fehler.preiseinheit}>
-          <Auswahlliste id={`${ids}-pe`} leer={`Wie Anfrage (${v.preiseinheit})`} value={f.preiseinheit} onChange={(e) => setF((alt) => ({ ...alt, preiseinheit: e.target.value }))} eintraege={preiseinheiten.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} />
+          <Auswahlliste id={`${ids}-pe`} leer={`Wie Anfrage (${v.preiseinheit})`} value={f.preiseinheit} onChange={(e) => { const wert = e.target.value; setF((alt) => ({ ...alt, preiseinheit: wert })) }} eintraege={preiseinheiten.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} />
         </Field>
         <Field id={`${ids}-schema`} label="Eigenes Kalkulationsschema" error={fehler.kalkulationsschema}>
-          <Auswahlliste id={`${ids}-schema`} leer="Wie Anfrage" value={f.schema} onChange={(e) => setF((alt) => ({ ...alt, schema: e.target.value }))} eintraege={schemata.map((s) => ({ wert: `${s.kennung}/${s.schemaVersion}`, text: `${s.kennung} ${s.schemaVersion}` }))} />
+          <Auswahlliste id={`${ids}-schema`} leer="Wie Anfrage" value={f.schema} onChange={(e) => { const wert = e.target.value; setF((alt) => ({ ...alt, schema: wert })) }} eintraege={schemata.map((s) => ({ wert: `${s.kennung}/${s.schemaVersion}`, text: `${s.kennung} ${s.schemaVersion}` }))} />
         </Field>
         {feld('wunschtermin', 'Wunschtermin', fehler, { type: 'date', hint: mappe.wunschtermin ? `Leer: ${formatDate(mappe.wunschtermin)} aus der Anfrage` : undefined })}
         {feld('lieferzeit', 'Unsere Lieferzeit', fehler, { unit: 'Arbeitstage', ende: true, schluessel: 'lieferzeitAt' })}

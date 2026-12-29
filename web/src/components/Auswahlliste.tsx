@@ -3,7 +3,7 @@ import { flushSync } from 'react-dom'
 import { formatNumber } from '../lib/format'
 import { TIPPPAUSE_MS as SUCHPAUSE_MS } from '../lib/listen'
 import { Feldmeldung, useOffeneEingabe, wiederholer } from '../lib/offeneEingabe'
-import { normalisiere, sucher } from '../lib/suche'
+import { normalisiere, sucher, wieGetippt } from '../lib/suche'
 import { Klappe, zeigeZeile } from './Klappe'
 
 export interface Auswahleintrag {
@@ -79,11 +79,14 @@ interface Eigenschaften {
   'data-spalte'?: string
 }
 
-/** Treffer der Eingabe mit der gemeinsamen Suchlogik (lib/suche) über Wert, Text, Spalten und Suchbegriffe. */
+/** Treffer der Eingabe mit der gemeinsamen Suchlogik (lib/suche) über Wert, Text, Spalten und Suchbegriffe; wie getippt zuerst, außer in gegliederten Listen. */
 export function filtereEintraege(eintraege: readonly Auswahleintrag[], eingabe: string): readonly Auswahleintrag[] {
   if (!eingabe.trim()) return eintraege
   const trifft = sucher(eingabe)
-  return eintraege.filter((e) => trifft(e.wert, e.text, e.suche, ...(e.zellen ?? [])))
+  const felder = (e: Auswahleintrag) => [e.wert, e.text, e.suche, ...(e.zellen ?? [])]
+  const treffer = eintraege.filter((e) => trifft(...felder(e)))
+  const genau = treffer.some((e) => e.gruppe !== undefined) ? null : wieGetippt(eingabe)
+  return genau ? [...treffer.filter((e) => genau(...felder(e))), ...treffer.filter((e) => !genau(...felder(e)))] : treffer
 }
 
 /** Index des nächsten wählbaren Eintrags ab `von` in Richtung `schritt`; -1, wenn es keinen gibt. */

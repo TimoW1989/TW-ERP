@@ -104,7 +104,7 @@ export function WerkzeugeEinlesenPage({ onOpen }: { onOpen: (r: Route) => void }
               {v.spalten.map((s, i) => (
                 <div key={i} className="tw-field">
                   <label htmlFor={`we-sp-${i}`} className="tw-label">{s.titel || `Spalte ${i + 1}`}</label>
-                  <div className="tw-control tw-control-select"><Auswahlliste id={`we-sp-${i}`} filter wirktSofort keineTreffer="Kein Feld gefunden." value={s.feld} eintraege={v.felder.map((f) => ({ wert: f.feld, text: f.text }))} onChange={(e) => setSpalten(v.spalten.map((x, j) => (j === i ? e.target.value : x.feld === e.target.value ? IGNORIEREN : x.feld)))} /></div>
+                  <div className="tw-control tw-control-select"><Auswahlliste id={`we-sp-${i}`} filter wirktSofort keineTreffer="Kein Feld gefunden." value={s.feld} eintraege={v.felder.map((f) => ({ wert: f.feld, text: f.text }))} onChange={(e) => { const wert = e.target.value; setSpalten(v.spalten.map((x, j) => (j === i ? wert : x.feld === wert ? IGNORIEREN : x.feld))) }} /></div>
                   <span className="tw-caption tw-an-beispiel" title={s.beispiele.join(', ')}>{s.beispiele.join(', ') || 'leer'}</span>
                 </div>
               ))}

@@ -223,11 +223,13 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
   }, [])
 
   const setze = (feld: keyof Omit<ChargeFormular, 'eltern'>) => (e: { target: { value: string } }) => {
-    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((f) => ({ ...f, [feld]: wert }))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
   const setzeBezug = (i: number, feld: keyof BezugFormular) => (e: { target: { value: string } }) => {
-    setForm((f) => ({ ...f, eltern: f.eltern.map((b, j) => (j === i ? { ...b, [feld]: e.target.value } : b)) }))
+    const wert = e.target.value
+    setForm((f) => ({ ...f, eltern: f.eltern.map((b, j) => (j === i ? { ...b, [feld]: wert } : b)) }))
   }
   const f = (feld: string) => ({ id: `msc-${feld}`, error: feldfehler[feld] })
   const cId = c?.id
@@ -583,7 +585,7 @@ function Zeugnisse({ charge, eigene, geerbt, aendern, nurAnzeigen, onGeaendert }
       {loesbar ? <> <button type="button" className="tw-btn tw-btn-transparent tw-btn-negative" onClick={() => void loesen(z)}>Lösen</button></> : null}
     </li>
   )
-  const setze = (feld: keyof ZeugnisFormular) => (e: { target: { value: string } }) => setNeu((x) => (x ? { ...x, [feld]: e.target.value } : x))
+  const setze = (feld: keyof ZeugnisFormular) => (e: { target: { value: string } }) => { const wert = e.target.value; setNeu((x) => (x ? { ...x, [feld]: wert } : x)) }
 
   return (
     <Card title="Zeugnisse" id="card-msc-zeugnisse"

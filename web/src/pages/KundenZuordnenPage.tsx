@@ -123,7 +123,7 @@ function Gruppe({ g, wahl, setWahl, onWahl, onNeu }: { g: Freitextgruppe; wahl: 
           return (
             <li key={k}>
               {partner && g.texte.length > 1
-                ? <label className="tw-check"><input type="checkbox" checked={wahl[k] === partner} onChange={(e) => setWahl((w) => ({ ...w, [k]: e.target.checked ? partner : '' }))} /><span>{angaben}</span></label>
+                ? <label className="tw-check"><input type="checkbox" checked={wahl[k] === partner} onChange={(e) => { const angehakt = e.target.checked; setWahl((w) => ({ ...w, [k]: angehakt ? partner : '' })) }} /><span>{angaben}</span></label>
                 : <div>{angaben}</div>}
             </li>
           )

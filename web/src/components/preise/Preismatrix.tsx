@@ -223,8 +223,9 @@ export function Preismatrix({ zeilen, fehler, waehrung, basis, werkstoffe, onAen
       {neu ? (
         <div className="tw-vk-neu" role="group" aria-label="Neues Material" data-zeile="neu">
           <div className="tw-vk-neufeld"><Auswahlliste zelle filter eintraege={werkstoffwahl} value={neu.werkstoff} data-spalte="werkstoff" aria-label="Werkstoff des neuen Materials" placeholder="Werkstoff" onChange={(e) => {
-            const sorten = werkstoffe.find((w) => w.nummer === e.target.value)?.sorten.filter((x) => !x.gesperrt) ?? []
-            setNeu({ ...neu, werkstoff: e.target.value, sorte: sorten.length === 1 ? (sorten[0]?.bezeichnung ?? '') : '' })
+            const wert = e.target.value
+            const sorten = werkstoffe.find((w) => w.nummer === wert)?.sorten.filter((x) => !x.gesperrt) ?? []
+            setNeu({ ...neu, werkstoff: wert, sorte: sorten.length === 1 ? (sorten[0]?.bezeichnung ?? '') : '' })
           }} /></div>
           <div className="tw-vk-neufeld"><Auswahlliste zelle leer="ohne Sorte" eintraege={sortenZu(neu)} value={neu.sorte} aria-label="Sorte des neuen Materials" onChange={(e) => setNeu({ ...neu, sorte: e.target.value })} /></div>
           <button type="button" className="tw-btn" disabled={!neu.werkstoff} onClick={() => fuegeReiheAn(neu)}>Übernehmen</button>

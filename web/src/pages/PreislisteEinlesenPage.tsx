@@ -128,7 +128,7 @@ export function PreislisteEinlesenPage({ nummer, onOpen }: { nummer?: string; on
                 {v.spalten.map((s, i) => (
                   <div key={`${i}-${s.kopf}`} className="tw-field">
                     <label htmlFor={`ve-sp-${i}`} className="tw-label">{s.kopf || `Spalte ${i + 1}`}</label>
-                    <div className="tw-control tw-control-select"><Auswahlliste id={`ve-sp-${i}`} leer="nicht einlesen" value={s.feld === 'Ignorieren' ? '' : s.feld} eintraege={SPALTENWAHL} onChange={(e) => setSpalten(v.spalten.map((x, j) => (j === i ? ((e.target.value || 'Ignorieren') as Preisspalte) : x.feld)))} /></div>
+                    <div className="tw-control tw-control-select"><Auswahlliste id={`ve-sp-${i}`} leer="nicht einlesen" value={s.feld === 'Ignorieren' ? '' : s.feld} eintraege={SPALTENWAHL} onChange={(e) => { const wert = e.target.value; setSpalten(v.spalten.map((x, j) => (j === i ? ((wert || 'Ignorieren') as Preisspalte) : x.feld))) }} /></div>
                     <span className="tw-caption tw-an-beispiel" title={s.beispiele.join(', ')}>{s.beispiele.join(', ') || 'leer'}</span>
                   </div>
                 ))}

@@ -6,7 +6,7 @@ namespace TwErp.Kernel.Suche;
 /// <summary>
 /// Gemeinsame Suchlogik aller Listen: die Eingabe zerfällt in Wörter, jedes Wort muss in irgendeinem Feld vorkommen (UND).
 /// Groß-/Kleinschreibung, Durchmesserzeichen, Leerzeichen, <c>×</c> gegen <c>x</c> und Dezimalkomma gegen -punkt sind
-/// egal, Regenerat und Rezyklat dasselbe (<see cref="Fachbegriffe"/>): „rundstahl 40“, „Ø40“ und „Ø 40 rund“ finden „Rundstahl Ø 40 C45“. Dieselben Regeln im Browser:
+/// egal, Regenerat und Rezyklat dasselbe (<see cref="Fachbegriffe"/>), ebenso ä und ae, ß und ss (<see cref="Umlaute"/>): „rundstahl 40“, „Ø40“ und „Ø 40 rund“ finden „Rundstahl Ø 40 C45“. Dieselben Regeln im Browser:
 /// <c>web/src/lib/suche.ts</c>; beide prüfen <c>tests/suchfaelle.json</c>. Datenbank: <c>Suchfilter</c> (Kernel.Data).
 /// </summary>
 public static partial class Suchtext

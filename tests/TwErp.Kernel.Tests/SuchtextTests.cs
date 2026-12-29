@@ -57,6 +57,18 @@ public class SuchtextTests
     public void Ohne_Trennzeichen_nur_bei_Nummern(string wort, string? erwartet) => Assert.Equal(erwartet, Suchtext.OhneTrennzeichen(wort));
 
     [Fact]
+    public void Umlaut_und_Umschrift_sind_dasselbe_Wort()
+    {
+        Assert.Equal(["fraeser", "fräser"], Umlaute.Schreibweisen("fraeser"));
+        Assert.Equal(["müllerstrasse", "muellerstrasse", "muellerstraße", "müllerstraße"], Umlaute.Schreibweisen("müllerstrasse"));
+        Assert.Equal(["stahl"], Umlaute.Schreibweisen("stahl"));
+        Assert.Equal(["bauer"], Umlaute.Schreibweisen("bauer"));
+        // Viele Fundstellen: höchstens acht Muster, je Art einheitlich.
+        Assert.Equal(["schluesselfuehrungsgehaeuse", "schlueßelfuehrungsgehaeuse", "schlüsselführungsgehäuse", "schlüßelführungsgehäuse"], Umlaute.Schreibweisen("schluesselfuehrungsgehaeuse").Order(StringComparer.Ordinal));
+        Assert.Equal(["regenerat", "rezyklat"], Fachbegriffe.Suchformen("regenerat"));
+    }
+
+    [Fact]
     public void Muster_maskiert_LIKE_Sonderzeichen() => Assert.Equal("%50\\%\\_a\\\\b%", Suchtext.Muster("50%_a\\b"));
 
     [Theory]

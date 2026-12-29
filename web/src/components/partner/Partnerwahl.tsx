@@ -112,7 +112,7 @@ export function Schnellanlage({ name: vorgabe, rolle, onAbbruch, onFertig }: { n
   const [fehler, setFehler] = useState<Record<string, string>>({})
   const [meldung, setMeldung] = useState<string | null>(null)
   const [laeuft, setLaeuft] = useState(false)
-  const setze = (feld: keyof typeof f) => (e: { target: { value: string } }) => { setF((x) => ({ ...x, [feld]: e.target.value })); setFehler((x) => ({ ...x, [feld]: '' })) }
+  const setze = (feld: keyof typeof f) => (e: { target: { value: string } }) => { const wert = e.target.value; setF((x) => ({ ...x, [feld]: wert })); setFehler((x) => ({ ...x, [feld]: '' })) }
   const sichern = async () => {
     if (laeuft) return
     if (!f.name.trim()) { setFehler({ name: 'Der Name fehlt.' }); return }

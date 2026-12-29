@@ -40,7 +40,7 @@ export function Dateizuordnung({ dateien, positionen, laeuft, vorAnlegen, setDat
                 <td className="tw-cell-wrap">{d.datei.name} <span className="tw-muted">{groesseText(d.datei.size)}</span></td>
                 <td>
                   <Auswahlliste zelle filter aria-label={`Ziel für ${d.datei.name}`} value={d.ziel} placeholder="Position wählen …" eintraege={eintraege} aria-invalid={!d.ziel}
-                    onChange={(e) => setDateien(dateien.map((x, j) => (j === i ? { ...x, ziel: e.target.value, erkannt: false } : x)))} />
+                    onChange={(e) => { const wert = e.target.value; setDateien(dateien.map((x, j) => (j === i ? { ...x, ziel: wert, erkannt: false } : x))) }} />
                   {d.keineZeichnung ? <span className="tw-caption">Das ist keine Zeichnung. Als Unterlage zur Anfrage ablegen? Mit „Neue Position“ wird doch ein Teil daraus.</span> : null}
                   {d.erkannt ? <span className="tw-caption">aus dem Dateinamen erkannt</span> : null}
                 </td>

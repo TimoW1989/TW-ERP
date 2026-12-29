@@ -68,7 +68,8 @@ export function PartnerAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   }, [])
 
   const setze = (feld: keyof ReturnType<typeof leer>) => (e: { target: { value: string } }) => {
-    setForm((x) => ({ ...x, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((x) => ({ ...x, [feld]: wert }))
     if (fehler[feld]) setFehler((x) => ({ ...x, [feld]: undefined }))
   }
   const feld = (name: 'name' | 'ort' | 'telefon' | 'eMail' | 'ansprechpartner' | 'ustIdNr' | 'dublettengrund', label: string, max: number, mehr: { hint?: string; wide?: boolean; required?: boolean } = {}) => (

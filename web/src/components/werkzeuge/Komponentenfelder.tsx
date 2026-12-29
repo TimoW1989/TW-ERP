@@ -41,7 +41,7 @@ export function Komponentenfelder({ form, setForm, fehler, setFehler, klassen, o
         <div className="tw-form-grid">
           <Field id="wz-klasse" label="Klasse" required error={fehler.klasse} hint={klasse ? undefined : 'Bestimmt, welche Maße gefragt werden'}>
             <Auswahlliste id="wz-klasse" filter leer={form.klasse ? undefined : 'Bitte wählen'} keineTreffer="Keine Klasse gefunden." aria-required="true" value={form.klasse}
-              onChange={(e) => { const neu = klassen.find((x) => x.schluessel === e.target.value); setForm((f) => mitKlasse(f, neu, klassen.find((x) => x.schluessel === f.klasse))); setFehler(() => ({})) }}
+              onChange={(e) => { const wert = e.target.value; const neu = klassen.find((x) => x.schluessel === wert); setForm((f) => mitKlasse(f, neu, klassen.find((x) => x.schluessel === f.klasse))); setFehler(() => ({})) }}
               eintraege={klassen.filter((x) => !x.gesperrt || x.schluessel === form.klasse).map((x) => ({ wert: x.schluessel, text: x.bezeichnung }))} {...fieldAria('wz-klasse', fehler.klasse, klasse ? undefined : 'hint')} />
           </Field>
           {feld('bezeichnung', 'Bezeichnung', { required: true, max: 200, hint: 'Die Maße stehen von selbst dabei' })}

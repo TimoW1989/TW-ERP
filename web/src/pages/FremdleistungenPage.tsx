@@ -156,12 +156,12 @@ export function FremdleistungenPage() {
                   <fieldset className={pflegen ? 'tw-fieldset-plain' : 'tw-fieldset-plain tw-nur-lesen'} disabled={!pflegen}>
                     <div className="tw-fl-kopf">
                       <Field id="fl-bezeichnung" label="Bezeichnung" required error={fehler.bezeichnung}>
-                        <input id="fl-bezeichnung" className="tw-input" maxLength={60} autoComplete="off" value={form.bezeichnung} onChange={(e) => setForm((f) => ({ ...f, bezeichnung: e.target.value }))} {...fieldAria('fl-bezeichnung', fehler.bezeichnung)} />
+                        <input id="fl-bezeichnung" className="tw-input" maxLength={60} autoComplete="off" value={form.bezeichnung} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, bezeichnung: wert })) }} {...fieldAria('fl-bezeichnung', fehler.bezeichnung)} />
                       </Field>
                       <Field id="fl-suchbegriffe" label="Erkennen an" error={fehler.suchbegriffe} hint="Wortanfänge aus der Oberfläche laut Zeichnung, mit Komma getrennt">
-                        <input id="fl-suchbegriffe" className="tw-input" maxLength={500} autoComplete="off" value={form.suchbegriffe} onChange={(e) => setForm((f) => ({ ...f, suchbegriffe: e.target.value }))} {...fieldAria('fl-suchbegriffe', fehler.suchbegriffe, 'hint')} />
+                        <input id="fl-suchbegriffe" className="tw-input" maxLength={500} autoComplete="off" value={form.suchbegriffe} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, suchbegriffe: wert })) }} {...fieldAria('fl-suchbegriffe', fehler.suchbegriffe, 'hint')} />
                       </Field>
-                      <label className="tw-check"><input type="checkbox" checked={form.gesperrt} onChange={(e) => setForm((f) => ({ ...f, gesperrt: e.target.checked }))} />Gesperrt, nicht mehr vorschlagen</label>
+                      <label className="tw-check"><input type="checkbox" checked={form.gesperrt} onChange={(e) => { const angehakt = e.target.checked; setForm((f) => ({ ...f, gesperrt: angehakt })) }} />Gesperrt, nicht mehr vorschlagen</label>
                     </div>
                   </fieldset>
                 </Card>

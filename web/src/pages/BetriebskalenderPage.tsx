@@ -176,10 +176,10 @@ export function BetriebskalenderPage({ onOpen }: { onOpen: (r: Route) => void })
           <Card title={`Feiertage ${jahr}`} id="card-feiertage">
             <div className="tw-form-grid tw-form-grid-1 tw-card-section">
               <Field id="kal-land" label="Bundesland" hint="Wird in diesem Browser gemerkt">
-                <Auswahlliste id="kal-land" filter leer="Nur bundesweite Feiertage" keineTreffer="Kein Bundesland gefunden." value={auswahl.bundesland} onChange={(e) => setAuswahl((a) => ({ ...a, bundesland: e.target.value }))} eintraege={laender.map((l) => ({ wert: l.kuerzel, text: l.name }))} {...fieldAria('kal-land', null, 'hint')} />
+                <Auswahlliste id="kal-land" filter leer="Nur bundesweite Feiertage" keineTreffer="Kein Bundesland gefunden." value={auswahl.bundesland} onChange={(e) => { const wert = e.target.value; setAuswahl((a) => ({ ...a, bundesland: wert })) }} eintraege={laender.map((l) => ({ wert: l.kuerzel, text: l.name }))} {...fieldAria('kal-land', null, 'hint')} />
               </Field>
               <label className="tw-check">
-                <input type="checkbox" checked={auswahl.heiligabendSilvester} onChange={(e) => setAuswahl((a) => ({ ...a, heiligabendSilvester: e.target.checked }))} />
+                <input type="checkbox" checked={auswahl.heiligabendSilvester} onChange={(e) => { const angehakt = e.target.checked; setAuswahl((a) => ({ ...a, heiligabendSilvester: angehakt })) }} />
                 24.12. und 31.12. ohne Kapazität (betriebsfrei)
               </label>
             </div>

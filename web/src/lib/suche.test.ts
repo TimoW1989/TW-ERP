@@ -1,7 +1,7 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
 import suchfaelle from '../../../tests/suchfaelle.json'
-import { normalisiere, sucher, suchwoerter } from './suche'
+import { normalisiere, schreibweisen, sucher, suchwoerter } from './suche'
 
 // Dieselben Fälle prüft der Server (SuchtextTests, SucheDatenbankTests).
 const faelle = suchfaelle as { suche: string; felder: (string | null)[]; trifft: boolean }[]
@@ -12,6 +12,10 @@ describe('Suche', () => {
   })
   it('zerlegt in Wörter, Maße bleiben zusammen', () => {
     expect(suchwoerter('Rund  Ø 40 x 60,3; C45, rund')).toEqual(['rund', '40x60.3', 'c45'])
+  })
+  it.each([['fraeser', 2], ['muellerstrasse', 4], ['stahl', 1], ['oelfuellstueck', 8], ['schluesselfuehrungsgehaeuse', 4]])('Schreibweisen von %s: %i, wie getippt zuerst', (wort, anzahl) => {
+    const formen = schreibweisen(wort)
+    expect([formen[0], formen.length]).toEqual([wort, anzahl])
   })
   it('jeder Text findet sich selbst, in jeder Schreibung und Wortreihenfolge', async () => {
     // Ohne x: „1 x 2“ ist ein Maß und bleibt absichtlich in dieser Reihenfolge ein Wort.

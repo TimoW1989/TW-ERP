@@ -21,7 +21,7 @@ export function Zeilendialog({ nr, werte, pruefung, verfahren, onUebernehmen, on
       <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); onUebernehmen(f) }}>
         <div className="tw-form-grid">
           <Field id="an-zd-verfahren" label="Verfahren">
-            <Auswahlliste id="an-zd-verfahren" value={(f.verfahren && verfahren.some((v) => v.wert === f.verfahren) ? f.verfahren : pruefung?.verfahren) ?? ''} placeholder="Aus der Bezeichnung" eintraege={verfahren} onChange={(e) => setF((alt) => ({ ...alt, verfahren: e.target.value }))} />
+            <Auswahlliste id="an-zd-verfahren" value={(f.verfahren && verfahren.some((v) => v.wert === f.verfahren) ? f.verfahren : pruefung?.verfahren) ?? ''} placeholder="Aus der Bezeichnung" eintraege={verfahren} onChange={(e) => { const wert = e.target.value; setF((alt) => ({ ...alt, verfahren: wert })) }} />
           </Field>
           {ZUSATZFELDER.filter((z) => z.feld !== 'staffel' || werte.staffel?.trim()).map(({ feld, text, max, mono }) => {
             const [id, fehler] = [`an-zd-${feld}`, f[feld] === werte[feld] ? pruefung?.fehler[feld] : undefined]
@@ -29,7 +29,7 @@ export function Zeilendialog({ nr, werte, pruefung, verfahren, onUebernehmen, on
               <div key={feld} className={feld === 'bemerkung' ? 'tw-field-wide' : undefined}>
                 <Field id={id} label={text} error={fehler}>
                   <input id={id} className={`tw-input${mono ? ' tw-mono' : ''}`} maxLength={max} autoComplete="off" value={f[feld] ?? ''} data-startfokus={feld === 'oberflaeche' ? true : undefined} placeholder={feld === 'wunschtermin' ? 'TT.MM.JJJJ oder KW 5' : feld === 'gewicht' ? 'z. B. 1,41 kg' : undefined}
-                    onChange={(e) => setF((alt) => ({ ...alt, [feld]: e.target.value }))} {...fieldAria(id, fehler)} />
+                    onChange={(e) => { const wert = e.target.value; setF((alt) => ({ ...alt, [feld]: wert })) }} {...fieldAria(id, fehler)} />
                 </Field>
               </div>
             )

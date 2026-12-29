@@ -198,4 +198,45 @@ public sealed class SucheDatenbankTests(DatenbankFixture db) : IClassFixture<Dat
             await db.AusfuehrenAsync("delete from {p}material.artikel where nummer like 'LAST-%'");
         }
     }
+
+    /// <summary>„fraeser“ findet „Fräser“ und umgekehrt, in jeder Liste mit Suchspalte; wie getippt steht zuerst, wo die Liste selbst ordnet. Der Index hilft weiter.</summary>
+    [DatenbankFact]
+    public async Task Umlaut_und_Umschrift_finden_einander_wie_getippt_zuerst()
+    {
+        await db.AusfuehrenAsync("""
+            do $$
+            declare spalten text; werte text;
+            begin
+              select string_agg(quote_ident(column_name), ','), string_agg(case column_name when 'id' then 'gen_random_uuid()' when 'nummer' then '''UML-'' || lpad(g::text, 5, ''0'')'
+                when 'bezeichnung' then 'case g when 7 then ''Fräsdorn Straße'' when 9 then ''Fraesdorn Strasse'' else ''Halter '' || g end' else 'a.' || quote_ident(column_name) end, ',') into spalten, werte
+              from information_schema.columns where table_schema = '{p}material' and table_name = 'artikel' and is_generated = 'NEVER';
+              execute 'insert into {p}material.artikel(' || spalten || ') select ' || werte || ' from generate_series(1, 20000) g, {p}material.artikel a where a.nummer = ''40000001''';
+            end $$;
+            """);
+        await db.AusfuehrenAsync("vacuum analyze {p}material.artikel");
+        try
+        {
+            using var client = db.Client();
+            async Task<string[]> Reihe(string suche) =>
+                [.. (await Json(await client.GetAsync(U($"/api/material/artikel?suche={Uri.EscapeDataString(suche)}")))).Zeilen().Select(z => z.GetProperty("nummer").GetString()!)];
+            Assert.Equal(["UML-00009", "UML-00007"], await Reihe("fraesdorn"));
+            Assert.Equal(["UML-00007", "UML-00009"], await Reihe("fräsdorn"));
+            Assert.Equal(["UML-00009", "UML-00007"], await Reihe("fraesdorn strasse"));
+            Assert.Equal(["UML-00007", "UML-00009"], await Reihe("FRÄSDORN STRAßE"));
+            await using var scope = db.Factory.Services.CreateAsyncScope();
+            scope.ServiceProvider.GetRequiredService<MandantKontext>().Setze("900");
+            Assert.Equal(["UML-00009", "UML-00007"], (await scope.ServiceProvider.GetRequiredService<IArtikelAuskunft>().SucheAsync("fraesdorn", 50)).Select(a => a.Nummer));
+
+            var tabelle = await db.ZaehleAsync("select pg_relation_size('{p}material.artikel') / 8192");
+            foreach (var suche in new[] { "fraesdorn", "fraesdorn strasse" })
+            {
+                var plan = (await Abfragemesser.MessenAsync(db, client, c => Treffer(c, "artikel", suche))).Plaene.Where(p => p.Sql.Contains(".suche", StringComparison.Ordinal)).MaxBy(p => p.Seiten)!;
+                Assert.True(plan.Seiten * 2 < tabelle && plan.Plan.Contains("Bitmap Index Scan", StringComparison.Ordinal), $"{suche}: {plan.Seiten} von {tabelle} Seiten\n{plan.Plan}");
+            }
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("delete from {p}material.artikel where nummer like 'UML-%'");
+        }
+    }
 }

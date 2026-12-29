@@ -171,7 +171,8 @@ export function WerkstoffPage({ nummer, vorlage, onOpen }: { nummer: string | nu
   }, [])
 
   const setze = (feld: keyof WerkstoffFormular) => (e: { target: { value: string } }) => {
-    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((f) => ({ ...f, [feld]: wert }))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
   const f = (feld: keyof WerkstoffFormular) => ({ id: `mw-${feld}`, error: feldfehler[feld] })

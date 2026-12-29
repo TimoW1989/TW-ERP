@@ -123,7 +123,7 @@ export function BelegangabenPage() {
                         return (
                           <td key={art} className={abweichend ? 'tw-ob-geaendert' : undefined} title={abweichend ? `Vorgabe: ${STUFE[r.vorgabe[i] ?? 'Entfaellt']}` : undefined}>
                             {!aendern || r.fest[i] ? <span className={s === 'Entfaellt' || s === 'Intern' ? 'tw-muted' : undefined}>{STUFE[s]}{r.fest[i] && s === 'Pflicht' ? ' (fest)' : ''}</span> : (
-                              <Auswahlliste zelle value={s} aria-label={`${r.beschriftung}, ${BELEGZWECK[art] ?? art}`} eintraege={WAEHLBAR.map((x) => ({ wert: x, text: STUFE[x] }))} onChange={(e) => setRegeln((alt) => mitStufe(alt, r.angabe, i, e.target.value as Stufe))} />
+                              <Auswahlliste zelle value={s} aria-label={`${r.beschriftung}, ${BELEGZWECK[art] ?? art}`} eintraege={WAEHLBAR.map((x) => ({ wert: x, text: STUFE[x] }))} onChange={(e) => { const wert = e.target.value; setRegeln((alt) => mitStufe(alt, r.angabe, i, wert as Stufe)) }} />
                             )}
                           </td>
                         )
@@ -184,7 +184,7 @@ function Toleranzen({ aendern, onGesichert }: { aendern: boolean; onGesichert: (
   }
   const feld = (name: keyof typeof form, label: string, fehler: string | null, unit?: string) => (
     <Field id={`ob-tol-${name}`} label={label} unit={unit} required error={vorgaben ? fehler : null}>
-      <input id={`ob-tol-${name}`} className="tw-input" autoComplete="off" maxLength={name === 'laengeBreite' ? 40 : 16} readOnly={!aendern} value={form[name]} onChange={(e) => setForm((alt) => ({ ...alt, [name]: e.target.value }))} {...fieldAria(`ob-tol-${name}`, vorgaben ? fehler : null)} />
+      <input id={`ob-tol-${name}`} className="tw-input" autoComplete="off" maxLength={name === 'laengeBreite' ? 40 : 16} readOnly={!aendern} value={form[name]} onChange={(e) => { const wert = e.target.value; setForm((alt) => ({ ...alt, [name]: wert })) }} {...fieldAria(`ob-tol-${name}`, vorgaben ? fehler : null)} />
     </Field>
   )
   return (

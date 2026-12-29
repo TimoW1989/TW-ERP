@@ -229,7 +229,7 @@ export function DetailEditor({ titel, untertitel, technologie, technologiezeile,
   const meldungenAufspannung = (nr: number) => aktuell?.meldungen.filter((m) => m.aufspannung === nr) ?? []
   const kopfMeldungen = aktuell?.meldungen.filter((m) => m.position === null && m.aufspannung === null) ?? []
   const elementErgebnis = element ? ergebnisVon(element.key) : undefined
-  const setzeKopf = (teil: keyof DetailFormular['kopf'], name: string) => (e: { target: { value: string } }) => setForm((x) => ({ ...x, kopf: { ...x.kopf, [teil]: { ...x.kopf[teil], [name]: e.target.value } } }))
+  const setzeKopf = (teil: keyof DetailFormular['kopf'], name: string) => (e: { target: { value: string } }) => { const wert = e.target.value; setForm((x) => ({ ...x, kopf: { ...x.kopf, [teil]: { ...x.kopf[teil], [name]: wert } } })) }
   /** Meldung des Servers am Kopffeld; „fehlt“ wird erst rot, wenn es Elemente gibt, die den Wert brauchen. */
   const kopffehler = (name: string, leer: boolean) =>
     live.fehler[`kopf-${name}`] ?? (leer && form.aufspannungen.every((a) => a.elemente.length === 0) ? undefined : kopfMeldungen.find((m) => m.parameter === name && m.schwere === 'Fehler')?.text)
@@ -298,7 +298,7 @@ export function DetailEditor({ titel, untertitel, technologie, technologiezeile,
                     return (
                       <li key={e.key} className="tw-elist-row">
                         {nurLesen ? null : <input type="checkbox" className="tw-elist-mark" aria-label={`Element ${positionVon(e.key)} für Baustein markieren`} checked={markiert.has(e.key)}
-                          onChange={(x) => setMarkiert((m) => { const n = new Set(m); if (x.target.checked) n.add(e.key); else n.delete(e.key); return n })} />}
+                          onChange={(x) => { const angehakt = x.target.checked; setMarkiert((m) => { const n = new Set(m); if (angehakt) n.add(e.key); else n.delete(e.key); return n }) }} />}
                         <button type="button" className={`tw-elist-item${fehler ? ' tw-elist-error' : ''}`} aria-current={auswahl.e === e.key ? 'true' : undefined} onClick={() => setAuswahl({ a: a.key, e: e.key })}>
                           <span className="tw-elist-kuerzel tw-mono">{info?.kuerzel ?? '?'}</span>
                           <span className="tw-elist-name">{e.bezeichnung.trim() || info?.bezeichnung || e.typ}</span>
@@ -361,7 +361,7 @@ export function DetailEditor({ titel, untertitel, technologie, technologiezeile,
               <h3 id="dk-maske" className="tw-detail-section">{`${gliederung.bezeichnung} ${nummerAufspannung}`}</h3>
               <div className="tw-detail-grid">
                 <Field id="dk-a-bez" label="Bezeichnung" wide>
-                  <input id="dk-a-bez" className="tw-input" maxLength={100} value={aufspannung.bezeichnung} onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, bezeichnung: e.target.value }))} />
+                  <input id="dk-a-bez" className="tw-input" maxLength={100} value={aufspannung.bezeichnung} onChange={(e) => { const wert = e.target.value; aendereAufspannung(aufspannung.key, (a) => ({ ...a, bezeichnung: wert })) }} />
                 </Field>
                 <Zahlfeld id="dk-a-wechsel" label={nummerAufspannung === 1 ? gliederung.wechsel : gliederung.weitererWechsel} unit="s" required={wechselVorgabe === null} value={aufspannung.wechsel}
                   placeholder={wechselVorgabe !== null ? kurz(wechselVorgabe) : undefined}
@@ -369,9 +369,9 @@ export function DetailEditor({ titel, untertitel, technologie, technologiezeile,
                     ? `Vorgabe ${wechsel?.vorgabeHerkunft ?? ''}`
                     : nummerAufspannung === 1 ? gliederung.wechselhinweis : gliederung.weitererWechselhinweis}
                   error={live.fehler[`a-${aufspannung.key}-wechsel`] ?? meldungenAufspannung(nummerAufspannung).find((m) => m.parameter === 'werkstueckwechselS' && m.schwere === 'Fehler')?.text}
-                  onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, wechsel: e.target.value }))} />
+                  onChange={(e) => { const wert = e.target.value; aendereAufspannung(aufspannung.key, (a) => ({ ...a, wechsel: wert })) }} />
                 <Zahlfeld id="dk-a-ruest" label="Rüstanteil je Los" unit="min" hint={gliederung.ruesthinweis} value={aufspannung.ruest}
-                  error={live.fehler[`a-${aufspannung.key}-ruest`]} onChange={(e) => aendereAufspannung(aufspannung.key, (a) => ({ ...a, ruest: e.target.value }))} />
+                  error={live.fehler[`a-${aufspannung.key}-ruest`]} onChange={(e) => { const wert = e.target.value; aendereAufspannung(aufspannung.key, (a) => ({ ...a, ruest: wert })) }} />
               </div>
               <Meldungen liste={meldungenAufspannung(nummerAufspannung).filter((m) => m.schwere === 'Warnung')} />
               <p className="tw-caption tw-muted">Element hinzufügen mit Einfg oder über den Knopf links; ein Baustein fügt mehrere Elemente ein.</p>
@@ -547,10 +547,10 @@ function ElementMaske({ position, zeile, info, ergebnis, fehler, fokusFeld, onFo
       <div className="tw-detail-maskhead">
         <div className="tw-detail-grid">
           <Field id="dk-e-bez" label="Bezeichnung" wide>
-            <input id="dk-e-bez" className="tw-input" maxLength={100} placeholder={info.bezeichnung} value={zeile.bezeichnung} onChange={(e) => onChange((x) => ({ ...x, bezeichnung: e.target.value }))} />
+            <input id="dk-e-bez" className="tw-input" maxLength={100} placeholder={info.bezeichnung} value={zeile.bezeichnung} onChange={(e) => { const wert = e.target.value; onChange((x) => ({ ...x, bezeichnung: wert })) }} />
           </Field>
           <Field id="dk-e-wz" label="Werkzeug" hint="leer = Vorschlag; gleiche Werkzeuge rüsten einmal" wide>
-            <input id="dk-e-wz" className="tw-input" maxLength={100} placeholder={ergebnis?.werkzeug ?? ''} value={zeile.werkzeug} onChange={(e) => onChange((x) => ({ ...x, werkzeug: e.target.value }))} {...fieldAria('dk-e-wz', null, 'hint')} />
+            <input id="dk-e-wz" className="tw-input" maxLength={100} placeholder={ergebnis?.werkzeug ?? ''} value={zeile.werkzeug} onChange={(e) => { const wert = e.target.value; onChange((x) => ({ ...x, werkzeug: wert })) }} {...fieldAria('dk-e-wz', null, 'hint')} />
           </Field>
         </div>
         <Elementskizze typ={info.typ} aktiv={fokusFeld} />

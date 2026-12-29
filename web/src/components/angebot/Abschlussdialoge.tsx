@@ -134,7 +134,7 @@ export function Absagedialog({ a, onAbbruch, onFertig }: { a: Angebot } & Ende) 
       {wahl.length > 1 ? (
         <fieldset className="tw-va-wahl">
           <legend className="tw-label">Abgesagte Positionen</legend>
-          {wahl.map((p) => <label key={p.id} className="tw-check"><input type="checkbox" checked={positionen.includes(p.nummer)} onChange={(e) => setPositionen((x) => (e.target.checked ? [...x, p.nummer] : x.filter((n) => n !== p.nummer)))} />{positionstext(p)}</label>)}
+          {wahl.map((p) => <label key={p.id} className="tw-check"><input type="checkbox" checked={positionen.includes(p.nummer)} onChange={(e) => { const angehakt = e.target.checked; setPositionen((x) => (angehakt ? [...x, p.nummer] : x.filter((n) => n !== p.nummer))) }} />{positionstext(p)}</label>)}
           {fehler.positionen ? <p className="tw-msg tw-msg-error" role="alert">{fehler.positionen}</p> : null}
         </fieldset>
       ) : null}
@@ -366,7 +366,7 @@ export function Vereinbarungsdialog({ a, onAbbruch, onFertig }: { a: Angebot; on
         <legend className="tw-label">Bestellte Teile</legend>
         {v?.zeilen.map((z) => (
           <div key={z.position}>
-            <label className="tw-check"><input type="checkbox" disabled={z.befund !== 'Moeglich'} checked={positionen.includes(z.position)} onChange={(e) => setPositionen((x) => (e.target.checked ? [...x, z.position] : x.filter((n) => n !== z.position)))} />{`${z.position} ${z.bezeichnung}, Artikel ${z.artikel}${z.index ? ` Index ${z.index}` : ''}`}</label>
+            <label className="tw-check"><input type="checkbox" disabled={z.befund !== 'Moeglich'} checked={positionen.includes(z.position)} onChange={(e) => { const angehakt = e.target.checked; setPositionen((x) => (angehakt ? [...x, z.position] : x.filter((n) => n !== z.position))) }} />{`${z.position} ${z.bezeichnung}, Artikel ${z.artikel}${z.index ? ` Index ${z.index}` : ''}`}</label>
             <p className="tw-caption">{z.stufen.map((s) => `ab ${feldwert(s.abMenge)}: ${formatNumber(s.preis)}`).join(', ')}{z.preismenge === 1 ? '' : ` je ${jeText(z.preismenge, z.einheit)}`}</p>
             {z.vereinbarung ? <p className="tw-caption">Schon vereinbart: <a className="tw-link" href={hrefFor({ page: 'vereinbarung', nummer: z.vereinbarung })}>{z.vereinbarung}</a></p> : null}
             {(z.bestehend ?? []).map((b) => <Bestehend key={b.nummer} b={b} position={z.position} je={z.preismenge} />)}
