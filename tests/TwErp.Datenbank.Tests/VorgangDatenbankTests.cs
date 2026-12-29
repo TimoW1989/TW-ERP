@@ -607,8 +607,8 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
         var waechter = Waechter(fixture.Db.Factory);
         await waechter.LaufAsync(abgleichen: true);
         var vorher = (await Aufgaben(admin, "&sicht=Alle")).Select(a => S(a, "schluessel")).Order().ToList();
-        // 3000001 wartet auf den Termin der Arbeitsvorbereitung, 500002 ist das abgelaufene Kundenblatt aus den Demodaten der Preise. Fertigungsauftrag 4000002 wartet auf die Freigabe.
-        Assert.Equal(["3000001", "4000002", "50000001", "50000005", "500002", "BM-00006", "PM-00001", "PM-00002", "PM-00004", "PM-00008"], vorher);
+        // 3000001 wartet auf den Termin der Arbeitsvorbereitung, 500002 ist das abgelaufene Kundenblatt aus den Demodaten der Preise. Fertigungsauftrag 4000002 wartet auf die Freigabe, WK-000001 und WK-000010 haben den Meldebestand erreicht.
+        Assert.Equal(["3000001", "4000002", "50000001", "50000005", "500002", "BM-00006", "PM-00001", "PM-00002", "PM-00004", "PM-00008", "WK-000001", "WK-000010"], vorher);
         await Betriebsmittel(admin, InTagen(1));
         await waechter.LaufAsync(abgleichen: true);
         await Post(admin, "/api/system/demo/zuruecksetzen", new { });
