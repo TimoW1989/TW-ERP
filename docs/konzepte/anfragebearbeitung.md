@@ -407,8 +407,10 @@ Sichern je `Enter` wäre bequemer, legte aber mit jedem halb überlegten Teil so
   durch diese Position entstanden, keine Kalkulation, keine andere Anfrageposition, kein Beleg, nicht freigegeben (Auskunft über `IArtikelverwendung`). Zeichnungsdateien wandern zu den
   Unterlagen der Anfrage, sie gehen nicht verloren. Das erweitert die Regel „Löschen nur bei Irrtum“ (3.5) um diesen einen, geprüften Fall; die Nummer bleibt verbraucht (F13).
 - **Zeichnungsnummer berichtigen** geht in der Zeile, solange die Position nicht kalkuliert ist (9 Nr. 4); dahinter steht das vorhandene „Berichtigen“ aus `MM05`.
-- **Gesicherte Zeilen** bleiben in den Zellen änderbar, die der Dialog heute erlaubt. Kalkulierte Positionen fragen wie bisher „Nachkalkulieren lassen?“ (10); fremde und abgeschlossene sind
-  schreibgeschützt; jede Position behält ihre Zeilenversion (B9).
+- **Gesicherte Zeilen** bleiben in den Zellen änderbar, die der Dialog heute erlaubt. Kalkulierte Positionen fragen wie bisher „Nachkalkulieren lassen?“ (10). Schreibgeschützt sind
+  abgeschlossene Anfragen. Ein Bearbeiter hält die Kalkulation einer Position, nicht die Angaben des Kunden: Wer Anfragen ändern darf, ändert sie auch dann,
+  sonst käme eine Kundenänderung nicht mehr zur Nachkalkulation. Hat der Kalkulator die Position gerade offen, bekommt er beim Sichern die Meldung „inzwischen geändert“;
+  jede Position behält ihre Zeilenversion (B9).
 - **Halb ausgefüllte Zeile:** Die leere letzte Zeile zählt nie. Fehlt in einer begonnenen Zeile etwas, sichert `Strg+S` nichts und setzt den Fokus auf das erste fehlende Feld
   („Zeile 3: Bezeichnung fehlt. Ausfüllen oder Zeile mit Strg+Entf herausnehmen“). Ganz oder gar nicht bleibt.
 - **Teil ohne Zeichnung** (Telefon, Muster): Zeichnung leer und Bezeichnung gefüllt ergibt „ohne Zeichnung“; das System vergibt eine Ersatzkennung aus Anfrage und Position, der Index
