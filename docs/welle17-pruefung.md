@@ -49,6 +49,19 @@ erst alle Zweige zusammenführen, dann auf genau diesem Stand erzeugen und mit `
 `uhr.yml` stellt nachts Host, Tests, Browser und Datenbank gemeinsam vor (`tools/uhr.mjs`). Bildvergleich und axe laufen dort nicht mit, sie hängen nicht am Datum. Der Leseprozess
 bekommt eine geleerte Umgebung und behält deshalb die echte Uhr; er rechnet mit keinem Datum.
 
+Bei Push und von Hand läuft zuerst ein einziger Auftrag (Silvester, E2E 1), die übrigen 24 nur, wenn er grün ist. Nachts laufen alle: Dann zählt, an welchen Tagen etwas rot ist.
+
+## Wackler
+
+| Test | Ursache | Stand |
+|---|---|---|
+| `auftrag-aenderung`, `angebot-kalkulation` | Suche traf zwei Elemente, je nach Ladezustand | Suche eindeutig |
+| `zeichnungen` „während des Übernehmens“, Datei fehlt am Artikel | Der Test fragte nach der Datei, sobald die Position da war; sie folgt einen Augenblick später. Mit gedrosseltem Browser und verzögerten Antworten 1 von 80 | wartet auf die Datei |
+| derselbe, Meldung bleibt aus (Lauf 52454232967) | nicht nachgestellt in 98 Läufen unter Last. Der Test wartete nicht ab, ob das Sichern überhaupt losging; jetzt tut er das und wird sonst genau dort rot | offen |
+| `zeichnungen` „Anfrage nur aus Dateien“, Fokus nach F7 (Lauf 52447058292) | entstand auf der früheren Seite, deren Tabelle es nicht mehr gibt; auf der heutigen in 98 Läufen unter Last nicht nachgestellt | offen, beobachten |
+
+Zu den beiden offenen gibt es keine Spur, weil der Lauf am Ende grün war. Seit dieser Welle werden Spuren auch dann abgelegt.
+
 ## Laufzeittests
 
 `tests/Laufzeitvergleich.cs` misst Bezug und Arbeit unmittelbar nacheinander und etwa gleich lang. Rot wird erst, was in drei Versuchen jedes Mal über der Grenze liegt. Jede Grenze ist

@@ -203,7 +203,10 @@ test('eine Zeichnung, die während des Übernehmens dazukommt, bleibt zum Übern
     await waehleDateien(page, [await datei('02-lagerbolzen.pdf')])
     // Während des Lesens hält das Sichern an.
     await expect(feld(page, 'Index', 1)).toHaveValue('A')
+    const gesendet = page.waitForRequest((r) => r.method() === 'POST' && r.url().endsWith(`/anfragen/${m.id}/positionen`))
     await page.locator('#an-sichern').click()
+    // Erst wenn das Sichern unterwegs ist, kommt die zweite Zeichnung „währenddessen“.
+    await gesendet
     await waehleDateien(page, [await datei('03-halteplatte.pdf')])
     await expect(feld(page, 'Zeichnung', 2)).toHaveValue('10023456')
     weiter()
@@ -211,7 +214,8 @@ test('eine Zeichnung, die während des Übernehmens dazukommt, bleibt zum Übern
     await expect(feld(page, 'Zeichnung', 2)).toHaveValue('10023456')
     await page.keyboard.press('Control+Enter')
     await expect.poll(async () => (await leseMappe(request, m.nummer)).positionen.length).toBe(2)
-    expect(await amIndex(request, (await leseMappe(request, m.nummer)).positionen[1])).toEqual(['03-halteplatte.pdf'])
+    // Die Position steht einen Augenblick früher da als ihre Datei.
+    await expect.poll(async () => amIndex(request, (await leseMappe(request, m.nummer)).positionen[1])).toEqual(['03-halteplatte.pdf'])
   } finally {
     await anfrageLoeschen(request, m.nummer)
   }
