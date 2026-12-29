@@ -35,7 +35,9 @@ internal sealed class HtmlZeilen
 
     private readonly Becken _grund = new();
     private readonly Stack<Tabelle> _tabellen = new();
-    private int _zitat, _nummer, _zeilen, _ueberzaehlig, _offeneZitate;
+    private const int MaxZellenZusammen = Rohgrenzen.MaxZeilen * Rohgrenzen.MaxZellen;
+
+    private int _zitat, _nummer, _zeilen, _ueberzaehlig, _offeneZitate, _zellen;
 
     /// <summary>Unsichtbares Element: Name und wie oft es darin noch einmal geöffnet ist.</summary>
     private (string Name, int Tiefe)? _verborgen;
@@ -61,7 +63,7 @@ internal sealed class HtmlZeilen
     private void Laufen(string h)
     {
         var i = 0;
-        while (i < h.Length && !(_zeilen >= Rohgrenzen.MaxZeilen))
+        while (i < h.Length && _zeilen < Rohgrenzen.MaxZeilen && _zellen < MaxZellenZusammen)
         {
             var auf = h.IndexOf('<', i);
             if (auf < 0)
@@ -89,7 +91,7 @@ internal sealed class HtmlZeilen
             Marke(h.AsSpan(auf + 1, Math.Max(0, ende - auf - 1)), h, ref ende);
             i = ende + 1;
         }
-        Gekuerzt |= _zeilen >= Rohgrenzen.MaxZeilen;
+        Gekuerzt |= _zeilen >= Rohgrenzen.MaxZeilen || _zellen >= MaxZellenZusammen;
         while (_tabellen.Count > 0)
         {
             TabelleZu();
@@ -197,7 +199,10 @@ internal sealed class HtmlZeilen
                 ZelleZu(t);
                 if (!schliesst)
                 {
+                    var vorher = t.Zeilen.Count > 0 ? t.Zeilen[^1].Count : 0;
                     ZelleAuf(t, rest);
+                    // Auch leere Zellen kosten Platz: Hunderttausend Zeilen mit breiten Zellen brächten den Prozess sonst an seine Speichergrenze.
+                    _zellen += t.Zeilen[^1].Count - vorher;
                 }
                 break;
             case "blockquote":

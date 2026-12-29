@@ -1031,7 +1031,7 @@ public static partial class Anfragetext
             var vergeben = _teile.Count > 0 && _teile.TrueForAll(t => t.Felder.ContainsKey(FeldMenge));
             foreach (var (m, ort) in alle)
             {
-                var klar = m.Je || _teile.Count <= 1;
+                var klar = m.Je || _teile.Count == 1;
                 Kopf("mengen", Wert(m.Wert, verschieden > 1 || vergeben || m.Grund?.StartsWith("Das Komma", StringComparison.Ordinal) == true ? Verlaesslichkeit.Unsicher : klar && m.Grund is null ? Verlaesslichkeit.Sicher : Verlaesslichkeit.Wahrscheinlich, ort.Zu(m.Ab), ort.Text.Replace("¤", "", StringComparison.Ordinal),
                     verschieden > 1 ? "Mehrere verschiedene Mengen ohne Teil genannt." : vergeben ? "Die Teile haben schon eigene Mengen; diese steht zusätzlich in der Nachricht." : m.Grund ?? (klar ? null : "Nicht ausdrücklich für jedes Teil genannt.")));
             }
@@ -1046,6 +1046,7 @@ public static partial class Anfragetext
         {
             var daten = Textdaten.Finden(a.Text, _bezug);
             var ab = 0;
+            string? voriges = null;
             for (var i = 0; i < daten.Count; i++)
             {
                 var d = daten[i];
@@ -1053,10 +1054,14 @@ public static partial class Anfragetext
                 var vorn = a.Text[Math.Max(ab, d.Ab - 160)..d.Ab];
                 var hinten = a.Text[(d.Ab + d.Laenge)..Math.Min(ende, d.Ab + d.Laenge + 90)];
                 ab = d.Ab + d.Laenge;
-                if (Feld(vorn, hinten) is not { } feld)
+                var (feld, nah) = Feld(vorn, hinten);
+                // „… Muster bis 10.01., das für die Serie bis 31.01.“: Das zweite Datum meint dasselbe wie das erste.
+                feld ??= voriges is not null && Bis().IsMatch(vorn) && !Vergangen().IsMatch(vorn) ? voriges : null;
+                if (feld is null)
                 {
                     continue;
                 }
+                voriges = feld;
                 var z = a.Zu(d.Ab);
                 var zitat = a.Text.Replace("¤", "", StringComparison.Ordinal);
                 if (d.Tag is not { } tag || tag < _bezug)
@@ -1064,8 +1069,8 @@ public static partial class Anfragetext
                     _hinweise.Add($"„{d.Zitat}“ ({Quelle(z)}) ist kein künftiges Datum und nicht als Termin übernommen.");
                     continue;
                 }
-                var stufe = d.Anderer is not null ? Verlaesslichkeit.Unsicher : d.Grund is not null || vorn.Contains("ca.", StringComparison.OrdinalIgnoreCase) ? Verlaesslichkeit.Wahrscheinlich : Verlaesslichkeit.Sicher;
-                Kopf(feld, Wert(Tag(tag), stufe, z, zitat, d.Grund));
+                var stufe = d.Anderer is not null ? Verlaesslichkeit.Unsicher : d.Grund is not null || !nah || vorn.Contains("ca.", StringComparison.OrdinalIgnoreCase) ? Verlaesslichkeit.Wahrscheinlich : Verlaesslichkeit.Sicher;
+                Kopf(feld, Wert(Tag(tag), stufe, z, zitat, d.Grund ?? (nah ? null : "Wofür der Tag steht, ist aus dem Satz geschlossen.")));
                 if (d.Anderer is { } anderer && anderer >= _bezug)
                 {
                     Kopf(feld, Wert(Tag(anderer), Verlaesslichkeit.Unsicher, z, zitat, d.Grund));
@@ -1073,28 +1078,33 @@ public static partial class Anfragetext
             }
         }
 
-        /// <summary>Wofür das Datum steht: Es zählt das nächste erklärende Wort davor, sonst das erste danach. Ohne ein solches Wort bleibt es liegen.</summary>
-        private static string? Feld(string vorn, string hinten)
+        /// <summary>Wofür das Datum steht: Es zählt das nächste erklärende Wort davor, sonst das erste danach. Ohne ein solches Wort bleibt es liegen. Nah heißt: im selben Satzteil, sonst muss ein Mensch hinsehen.</summary>
+        private static (string? Feld, bool Nah) Feld(string vorn, string hinten)
         {
             if (Vergangen().IsMatch(vorn[^Math.Min(40, vorn.Length)..]))
             {
-                return null;
+                return (null, false);
             }
             static int Letzte(Regex r, string t) => r.Matches(t) is { Count: > 0 } m ? m[^1].Index : -1;
             static int Erste(Regex r, string t) => r.Match(t) is { Success: true } m ? m.Index : int.MaxValue;
             var (frist, liefer) = (Letzte(Fristwort(), vorn), Letzte(Lieferwort(), vorn));
             if (frist >= 0 || liefer >= 0)
             {
-                return frist > liefer ? "angebotsfrist" : "wunschtermin";
+                return (frist > liefer ? "angebotsfrist" : "wunschtermin", Nah(vorn[Math.Max(frist, liefer)..]));
             }
-            if (Bedarfswort().IsMatch(vorn))
+            if (Letzte(Bedarfswort(), vorn) is >= 0 and var bedarf)
             {
-                return Fristwort().IsMatch(hinten) ? "angebotsfrist" : "wunschtermin";
+                return (Fristwort().IsMatch(hinten) ? "angebotsfrist" : "wunschtermin", Nah(vorn[bedarf..]));
             }
             // „Bis 15.01. bitte anbieten“: Das Wort folgt; ohne „bis“ wäre es nur irgendein Tag.
             var (f, l) = (Erste(Fristwort(), hinten), Erste(Lieferwort(), hinten));
-            return f == int.MaxValue && l == int.MaxValue || !Bis().IsMatch(vorn) ? null : f < l ? "angebotsfrist" : "wunschtermin";
+            return f == int.MaxValue && l == int.MaxValue || !Bis().IsMatch(vorn) ? (null, false) : f < l ? ("angebotsfrist", Nah(hinten[..f])) : ("wunschtermin", Nah(hinten[..l]));
         }
+
+        private static bool Nah(string dazwischen) => dazwischen.Length <= 90 && !Nebensatz().IsMatch(dazwischen);
+
+        [GeneratedRegex(@"[,;–]\s*(?:damit|weil|da|dass|denn|sodass|so dass|obwohl|während|because|since|while|so that)\b", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+        private static partial Regex Nebensatz();
 
         // ---------- Betreff ----------
 
@@ -1224,7 +1234,7 @@ public static partial class Anfragetext
     [GeneratedRegex(@"(\bangebot\w*|offerte\w*|anbiet\w*|anzubieten|preis\w*|rückmeldung|rückantwort|antwort\w*|zurückmelden|abgabe\w*|einreich\w*|kalkulier\w*|quot\w*|\boffers?\b|pricing|prices?|submi\w+|reply|respond|response|feedback|bid|closing date|\bfrist\b|angebotsfrist)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Fristwort();
 
-    [GeneratedRegex(@"((?<!\w)(?:an)?liefer(?!zeit|ant|umfang|schein|programm|bar)\w*|geliefert|wunschtermin|bedarfstermin|termin\s*:|eintreffen|bei uns|deliver\w*|ship\w*|requested date|on site|in house|arriv\w*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"((?<!\w)(?:an)?liefer(?!zeit|ant|umfang|schein|programm|bar)\w*|geliefert|wunschtermin|bedarfstermin|(?<!\w)termin\s*:|eintreffen|bei uns|deliver\w*|ship\w*|requested date|on site|in house|arriv\w*)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Lieferwort();
 
     /// <summary>Sagt nur, dass etwas gebraucht wird; zählt, wenn kein deutlicheres Wort dabeisteht („Offer needed until …“).</summary>

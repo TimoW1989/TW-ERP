@@ -91,6 +91,10 @@ public sealed class MailTests : IDisposable
         { "offene Anführung", "Content-Type: text/html\r\n\r\n" + string.Concat(Enumerable.Repeat("<a b=\"", 200_000)) },
         { "tiefe Tabellen", "Content-Type: text/html\r\n\r\n" + string.Concat(Enumerable.Repeat("<table><tr><td>", 60_000)) + "x" },
         { "riesiger colspan", "Content-Type: text/html\r\n\r\n<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=999999999 rowspan=999999999>a<td>b", 3000)) },
+        { "leere breite Zellen", "Content-Type: text/html\r\n\r\n<table>" + string.Concat(Enumerable.Repeat("<tr><td colspan=40>", 400_000)) },
+        { "leere Tabellen", "Content-Type: text/html\r\n\r\n" + string.Concat(Enumerable.Repeat("<table><td colspan=40>", 300_000)) },
+        { "Gleichheitszeichen", "Content-Type: text/plain\r\nContent-Transfer-Encoding: quoted-printable\r\n\r\n" + string.Concat(Enumerable.Repeat("= ", 2_000_000)) },
+        { "Fast-Grenzen", "Content-Type: multipart/mixed; boundary=b\r\n\r\n" + string.Concat(Enumerable.Repeat("--bx", 1_500_000)) },
         { "Entitäten", "Content-Type: text/html\r\n\r\n" + string.Concat(Enumerable.Repeat("&#99999999999999999999;&", 100_000)) },
         { "ohne Zeilenumbruch", "Content-Type: text/plain\r\n\r\n" + new string('9', 5_000_000) },
     };

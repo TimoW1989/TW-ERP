@@ -75,7 +75,7 @@ import { neueVersion } from '../lib/kalkulationsteil'
 import { getArtikelvorlagen, getWerkstoffe } from '../lib/material'
 import { aendereZeilen, ersterFehler, geaenderteTeile, gefuellt, istLeer, kopfmengen, lueckentext, merkeTeil, mischeKopf, mitLeerer, positionsangaben, teilfehler, teilzeilen, type Teilaenderungen, type Teilfeld, type Teilzeile } from '../lib/teile'
 import { useTeilpruefung } from '../lib/teilpruefung'
-import { istOhneZeichnung } from '../lib/vorartikel'
+import { INDEX_OFFEN, istOhneZeichnung } from '../lib/vorartikel'
 import { istMail, istNachricht, kopfAusText, liesText, teileAusText, type Kopflagen, type Textantwort } from '../lib/anfragetext'
 import { useNachrichtenlauf, type Nachricht } from '../lib/nachrichtenlauf'
 import { sucheKundenteile } from '../lib/auswahlsuche'
@@ -285,12 +285,15 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     }
     return neu.partner ?? neu.kunde.trim()
   }
+  /** Mit dem Stand, der beim Eintreffen der Antwort gilt: Was inzwischen getippt wurde, bleibt. */
+  const uebernimmJetzt = useRef(uebernimmText)
+  useEffect(() => { uebernimmJetzt.current = uebernimmText })
   /** Eingefügte Nachricht; steht darin nichts oder ist das Lesen ausgeschaltet, bleibt der Weg als Liste. */
   const liesNachricht = async (text: string) => {
     setLiest(true)
     try {
       const a = await liesText(text)
-      if (a.stand === 'Gelesen') uebernimmText(a, 'Eingefügter Text')
+      if (a.stand === 'Gelesen') uebernimmJetzt.current(a, 'Eingefügter Text')
       else if (/[\t;]/.test(text)) await lies(text)
       else setMeldung({ tone: 'warning', title: 'Nichts übernommen.', text: a.meldung ?? 'In dem Text stehen keine Angaben zu einer Anfrage.' })
     } catch (e) {
@@ -340,6 +343,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       return false
     }
     if (lesend > 0) { haltAn(`${lesend === 1 ? 'Eine Datei wird' : `${lesend} Dateien werden`} noch gelesen.`, () => null); return false }
+    if (liest) { haltAn('Der eingefügte Text wird noch gelesen.', () => null); return false }
     if (volle.length === 0) return true
     const p = pruefung.aktuell ?? await pruefung.pruefeJetzt(volle)
     const i = volle.findIndex((z, n) => p.zeilen[n]?.befund === 'Fehler' || (indexOffen(z) && !z.werte.index?.trim()))
@@ -347,7 +351,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (!zeile) return true
     const nr = ersteNr + zeilen.indexOf(zeile)
     // Aus einer Zeichnung ohne Index wird nur mit einer Entscheidung „Index offen“, nie nebenbei.
-    const luecke = ersterFehler(p.zeilen[i]) ?? { feld: 'index' as const, text: zeile.lage?.index?.angebote.some((a) => a.wert !== 'offen')
+    const luecke = ersterFehler(p.zeilen[i]) ?? { feld: 'index' as const, text: zeile.lage?.index?.angebote.some((a) => a.wert !== INDEX_OFFEN)
       ? 'Der Index ist nicht eindeutig. Mit F4 einen der gelesenen Werte übernehmen oder eintragen.'
       : 'Auf der Zeichnung steht kein Index. Eintragen oder mit F4 „offen“ bestätigen; dann entsteht eine Rückfrage.' }
     setGemahnt(new Set(volle.map((z) => z.key)))
@@ -762,7 +766,9 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const schubzeilen = letzte ? volle.filter((z) => z.schub === letzte.id) : []
   const vorhandene = aktuell ? volle.filter((z) => eindeutigVorhanden(je.get(z.key)) !== null).length : 0
   /** Aus einer Zeichnung ohne Index wird nur mit einer Entscheidung „Index offen“, nie nebenbei. */
-  const ohneIndex = lesend > 0 ? 0 : volle.filter((z) => indexOffen(z) && !z.werte.index?.trim()).length
+  const indexluecken = lesend > 0 ? [] : volle.filter((z) => indexOffen(z) && !z.werte.index?.trim())
+  const uneindeutig = indexluecken.filter((z) => z.lage?.index?.angebote.some((a) => a.wert !== INDEX_OFFEN)).length
+  const ohneIndex = indexluecken.length - uneindeutig
   const unterwegs = lauf.dateien.filter((d) => d.stand !== 'fertig')
   const standtext = aktuell ? standText(aktuell.zeilen, volle) : volle.length > 0 ? 'Wird geprüft …' : null
   const dialogzeile = dialog?.art === 'Zeile' ? zeilen.find((z) => z.key === dialog.key) : undefined
@@ -852,13 +858,14 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                 {kalkulieren ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog({ art: 'Sammel', positionen: auswahl })}>Mengen, Schema, Preisstand ändern …</button> : null}
               </div>
             ) : null}
-            {bearbeitbar && (letzte || unterwegs.length > 0 || nachrichten.offen.length > 0 || vorhandene > 0 || ohneIndex > 0 || pruefung.fehler) ? (
+            {bearbeitbar && (letzte || unterwegs.length > 0 || nachrichten.offen.length > 0 || vorhandene > 0 || indexluecken.length > 0 || pruefung.fehler) ? (
               <div className="tw-an-hinweisblock">
                 {pruefung.fehler ? <MessageStrip tone="negative" title="Nicht geprüft.">{pruefung.fehler}</MessageStrip> : null}
                 {letzte && schubzeilen.length > 0 ? (
                   <Einfuegebilanz einfuegung={letzte} zeilen={schubzeilen.length} pruefung={schubzeilen.map((z) => (aktuell ? je.get(z.key) : undefined))} laeuft={laeuft} onZuordnung={(felder, mitKopf) => void lies(letzte.text, { einfuegung: letzte, felder, mitKopf })}
                     onFehlerhafte={() => setZeilen((alle) => aendereZeilen(alle, (v) => v.filter((z) => z.schub !== letzte.id || je.get(z.key)?.befund !== 'Fehler')))} onZurueck={() => void nimmZurueck(letzte)} />
                 ) : null}
+                {uneindeutig > 0 ? <MessageStrip tone="warning" title={uneindeutig === 1 ? 'Bei einem Teil ist der Index nicht eindeutig.' : `Bei ${uneindeutig} Teilen ist der Index nicht eindeutig.`}>Mit F4 einen der gelesenen Werte übernehmen oder den Index eintragen.</MessageStrip> : null}
                 {ohneIndex > 0 ? <MessageStrip tone="warning" title={ohneIndex === 1 ? 'Ein Teil hat keinen Index.' : `${ohneIndex} Teile haben keinen Index.`}>Index eintragen oder mit F4 „offen“ bestätigen; dann entsteht eine Rückfrage an den Kunden.</MessageStrip> : null}
                 {vorhandene > 0 ? (
                   <MessageStrip tone="warning" title={vorhandene === 1 ? 'Ein Teil gibt es vermutlich schon.' : `${vorhandene} Teile gibt es vermutlich schon.`}
@@ -886,7 +893,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                 ) : null}
               </div>
             ) : null}
-            {bearbeitbar && positionen.length === 0 && !teileOffen ? <p className="tw-an-leertext tw-muted">Noch kein Teil. Unterlagen oben hineinziehen oder hier die erste Zeile eintippen: Zeichnung, Index, Bezeichnung, Werkstoff, Mengen. Zuschnitte ohne Zeichnung gehören ins Angebot: <a className="tw-link" href={hrefFor({ page: 'angebot-anlegen' })}>VA21</a></p> : null}
+            {liest && !teileOffen ? <p className="tw-an-leertext tw-muted" role="status">Der Text wird gelesen …</p> : null}
+            {bearbeitbar && positionen.length === 0 && !teileOffen && !liest ? <p className="tw-an-leertext tw-muted">Noch kein Teil. Unterlagen oben hineinziehen oder hier die erste Zeile eintippen: Zeichnung, Index, Bezeichnung, Werkstoff, Mengen. Zuschnitte ohne Zeichnung gehören ins Angebot: <a className="tw-link" href={hrefFor({ page: 'angebot-anlegen' })}>VA21</a></p> : null}
             {sichtbar.length > 0 || bearbeitbar ? (
               <Teiletabelle anfrage={mappe?.nummer ?? 0} positionen={sichtbar} verfahrenstexte={verfahrenstexte} ich={ich} kalkulieren={kalkulieren} pflegen={pflegen} gesperrt={!offen || (!pflegen && !kalkulieren)} gewaehlt={gewaehlt} onWahl={setGewaehlt}
                 onOeffne={stabilOeffne} onBefehl={stabilBefehl} aenderungen={aenderungen} onAendere={aendereTeil} teilfehler={zellfehler} bearbeitbar={bearbeitbar} zeilen={zeilen} setZeilen={setZeilen} ersteNr={ersteNr} pruefung={je} gemahnt={gemahnt} gesendet={gesendet}

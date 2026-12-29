@@ -76,7 +76,7 @@ internal static partial class Teileangaben
 
     // ---------- Werkstoff und Oberfläche ----------
 
-    private const string Metall = @"1\.\d{4}(?:\.\d{2})?|[SEPL]\d{3}[A-Z]{0,4}\d{0,2}(?:\+[A-Z]{1,2})?|C\d{2}[ER]?(?:\+[A-Z]{1,2})?|\d{2}(?:Cr|Mn|Ni|Si|Mo)[A-Za-z0-9]*(?:-\d+)*(?:\+[A-Z]{1,3})?|\d{1,2}S(?:Mn|MnPb|Pb)?\d{1,2}|X\d+Cr[A-Za-z0-9]*(?:-\d+)*|EN[ -]?(?:AW|AC)[ -]?\d{4}(?:[ -]?T\d{1,4})?|EN[ -]?GJ[LSM][ -]?\d{3}(?:-\d+)?|Al(?:Mg|Cu|Zn|Si)[A-Za-z0-9.]*|St ?\d{2}(?:-\d)?|CuZn\w*|CuSn\w*|Ms ?\d{2}|V[24]A|AISI ?\d{3}[A-Z]{0,2}|[2567]\d{3}-T\d{1,4}|3(?:04|16)(?:L|Ti)";
+    private const string Metall = @"1\.\d{4}(?:\.\d{2})?|[SEPL]\d{3}[A-Z]{0,4}\d{0,2}(?:\+[A-Z]{1,2})?|C\d{2}[ER]?(?:\+[A-Z]{1,2})?|\d{2,3}(?:Cr|Mn|Ni|Si|Mo)[A-Za-z0-9]*(?:-\d+)*(?:\+[A-Z]{1,3})?|\d{1,2}S(?:Mn|MnPb|Pb)?\d{1,2}|X\d+Cr[A-Za-z0-9]*(?:-\d+)*|EN[ -]?(?:AW|AC)[ -]?\d{4}(?:[ -]?T\d{1,4})?|(?:EN[ -]?)?GJ[LSM][ -]?\d{3}(?:-\d+)?|Al(?:Mg|Cu|Zn|Si)[A-Za-z0-9.]*|St ?\d{2}(?:-\d)?|CuZn\w*|CuSn\w*|Ms ?\d{2}|V[24]A|AISI ?\d{3}[A-Z]{0,2}|[2567]\d{3}-T\d{1,4}|3(?:04|16)(?:L|Ti)";
     private const string Kunststoff = @"(?:PE-?(?:UHMW|HD|HMW)?|POM(?:-[CH])?|PA ?6(?:\.?6)?|PA ?1[12]|PP(?:-H)?|PTFE|PEEK|PVC(?:-U)?|PMMA|PET(?:-?P)?|PVDF|ABS)(?:[ -]?(?:GF|CF) ?\d{2})?(?: ?\d{3,4}\b)?";
 
     [GeneratedRegex(@"(?<![\w\-./])(?:" + Metall + "|" + Kunststoff + @")(?![\w\-])", RegexOptions.CultureInvariant)]
@@ -111,7 +111,7 @@ internal static partial class Teileangaben
     }
 
     /// <summary>Nur die Gruppe („aus Messing“): zählt mit einem Wort davor oder in Klammern, nie allein im Satz.</summary>
-    [GeneratedRegex(@"(?:(?<!\w)(?:aus|in|made (?:of|from)|Material|Werkstoff|material is)\s*:?\s+|\()(?<w>Messing|Aluminium|Edelstahl|Stahl|Kupfer|Bronze|Rotguss|Titan|Kunststoff|brass|aluminium|aluminum|stainless steel|steel|copper|titanium|plastic)(?!\w|-)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(?:(?<!\w)(?:aus|in|made (?:of|from)|Material|Werkstoff|material is)\s*:?\s+|\()(?<w>(?:Messing|Aluminium|Edelstahl|Stahl|Kupfer|Bronze|Rotguss|Titan|Kunststoff|brass|aluminium|aluminum|stainless steel|steel|copper|titanium|plastic)(?:\s\d{4}(?!\d|\s*(?:Stück|Stk|pcs|pieces)))?)(?!\w|-)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Werkstoffgruppe();
 
     [GeneratedRegex(@"(?<!\w)(?:(?:Oberfläche|surface(?: finish| treatment)?|finish)\s*:\s*(?<o>[^,;|\t]{2,60})|(?<o>(?:(?:galvanisch|galv\.|blau|schwarz|farblos|natur|hart|chemisch|chem\.|feuer|pulver|clear|black|hard|zinc|powder|nickel)[ \-]?)*(?:verzinkt|eloxiert|harteloxiert|brüniert|vernickelt|verchromt|phosphatiert|lackiert|pulverbeschichtet|beschichtet|passiviert|gebeizt|sandgestrahlt|glasperlengestrahlt|anodi[sz]ed|plated|coated|galvani[sz]ed|passivated|black oxide|painted)(?: (?:in )?RAL ?\d{4})?))(?!\w)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]

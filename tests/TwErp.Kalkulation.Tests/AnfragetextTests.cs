@@ -61,6 +61,47 @@ public class AnfragetextTests
         Assert.All(index, i => Assert.Equal(Verlaesslichkeit.Unsicher, i.Stufe));
     }
 
+    /// <summary>Was ohne „bitte prüfen“ im Kopf steht, muss stimmen; im Zweifel wird gefragt.</summary>
+    [Theory]
+    [InlineData("Guten Tag,\nhiermit bestätigen wir den Eingang Ihrer Ware (Lieferschein 88231, 120 Stück Buchse).", "mengen", "88231")]
+    [InlineData("Guten Tag,\nwir haben mit Rechnung Nr. 4711 und 50 Stück bekommen.", "mengen", "4711")]
+    [InlineData("Hallo,\nim letzten Jahr hatten wir 1200 Stück verbraucht. Zeichnung ZB-100 und Zeichnung ZB-200 bitte anbieten.", "mengen", "1200")]
+    [InlineData("Position 1\nZeichnungsnummer: 7100-22-05\nMenge: 5 Stück\n\nAbgabetermin: 19.02.2027", "wunschtermin", "19.02.2027")]
+    public void Falsch_verstandene_Zahlen_stehen_nicht_im_Kopf(string text, string feld, string falsch) =>
+        Assert.DoesNotContain(Lesen(text).Kopf.GetValueOrDefault(feld) ?? [], w => w.Stufe != Verlaesslichkeit.Unsicher && w.Wert.Split('/').Contains(falsch));
+
+    [Fact]
+    public void Abgabetermin_ist_die_Frist_fuer_das_Angebot() =>
+        Assert.Equal("19.02.2027", Wert(Lesen("Guten Tag,\n\nAbgabetermin: 19.02.2027").Kopf, "angebotsfrist"));
+
+    [Fact]
+    public void Zwei_Fristen_in_einem_Satz_stehen_beide_zur_Wahl()
+    {
+        var frist = Lesen("Das Angebot für die Muster brauchen wir bis 10.02.2027, das für die Serie bis 28.02.2027.").Kopf["angebotsfrist"];
+        Assert.Equal(["10.02.2027", "28.02.2027"], frist.Select(f => f.Wert).Order());
+        Assert.All(frist, f => Assert.Equal(Verlaesslichkeit.Unsicher, f.Stufe));
+    }
+
+    [Theory]
+    [InlineData("Hiervon benötigen wir lediglich zwei Prototypen, damit unsere Versuchsabteilung bis zum 28.02.2027 Ergebnisse hat.", Verlaesslichkeit.Wahrscheinlich)]
+    [InlineData("Liefertermin: 28.02.2027", Verlaesslichkeit.Sicher)]
+    [InlineData("Die Lieferung sollte spätestens am 28.02.2027 erfolgen.", Verlaesslichkeit.Sicher)]
+    public void Ein_Datum_weit_weg_vom_erklaerenden_Wort_ist_zu_pruefen(string text, Verlaesslichkeit stufe) =>
+        Assert.Equal(("28.02.2027", stufe), Lesen(text).Kopf["wunschtermin"] is [{ } w] ? (w.Wert, w.Stufe) : default);
+
+    [Theory]
+    [InlineData("100Cr6")]
+    [InlineData("GJS-400-15")]
+    public void Ein_Werkstoff_wird_nicht_zur_Zeichnungsnummer(string werkstoff)
+    {
+        var teil = Assert.Single(Lesen($"Bitte anbieten: Zeichnung PS-0412 in {werkstoff}, 1000 Stück.").Positionen).Felder;
+        Assert.Equal(("PS-0412", werkstoff, "1000"), (Wert(teil, "zeichnungsnummer"), Wert(teil, "werkstoff"), Wert(teil, "menge")));
+    }
+
+    [Fact]
+    public void Werkstoffgruppe_nimmt_die_Legierung_mit() =>
+        Assert.Equal("aluminium 6061", Wert(Assert.Single(Lesen("Please quote drawing CP-771 rev B in aluminium 6061, quantity 150 pcs.").Positionen).Felder, "werkstoff"));
+
     [Fact]
     public void Aus_einem_Bild_gelesen_ist_nichts_sicher_und_schwache_Woerter_stehen_nur_zur_Wahl()
     {

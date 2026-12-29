@@ -30,7 +30,7 @@ internal static partial class Textmengen
     [GeneratedRegex(Zahl, RegexOptions.CultureInvariant)]
     private static partial Regex Einzeln();
 
-    [GeneratedRegex(@"(jahres\w*|pro jahr|je jahr|im jahr|p\.\s?a\.|/\s?jahr|/\s?a\b|jährlich|per (year|annum)|a year|annual\w*|yearly|\bEAU\b|rahmen\w*|gesamtbedarf|abruf\w*|laufzeit)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    [GeneratedRegex(@"(jahres\w*|pro jahr|je jahr|im jahr|p\.\s?a\.|/\s?jahr|/\s?a\b|jährlich|letzte[nms]? jahr|vergangene[nms]? jahr|vorjahr\w*|verbraucht|bezogen|last year|per (year|annum)|a year|annual\w*|yearly|\bEAU\b|rahmen\w*|gesamtbedarf|abruf\w*|laufzeit)", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Zeitraum();
 
     /// <param name="englisch">Dann ist „1,000“ tausend.</param>
@@ -50,7 +50,14 @@ internal static partial class Textmengen
             }
             string? grund = m.Groups["ca"].Success ? "Die Menge ist nur ungefähr genannt." : null;
             var mengen = new List<int>();
-            foreach (var roh in Einzeln().Matches(liste).Select(z => z.Value))
+            var zahlen = Einzeln().Matches(liste).Select(z => z.Value).ToList();
+            // „Lieferschein 88231, 120 Stück“: Die erste Zahl ist eine Belegnummer.
+            if (zahlen.Count > 1 && !m.Groups["wort"].Success && Belegwort().IsMatch(text[Math.Max(0, m.Groups["liste"].Index - 40)..m.Groups["liste"].Index]))
+            {
+                zahlen.RemoveAt(0);
+                grund = "Davor steht eine Belegnummer.";
+            }
+            foreach (var roh in zahlen)
             {
                 if (!roh.Contains(',', StringComparison.Ordinal))
                 {
@@ -75,6 +82,10 @@ internal static partial class Textmengen
                     grund = "Das Komma kann eine Aufzählung oder Tausender trennen.";
                 }
             }
+            if (mengen.Zip(mengen.Skip(1)).Any(p => p.First > p.Second))
+            {
+                grund ??= "Die Zahlen stehen nicht der Größe nach; vielleicht gehören sie nicht zusammen.";
+            }
             mengen = [.. mengen.Where(n => n > 0).Distinct().Order()];
             var (ab, bis) = (Math.Max(0, m.Index - 45), Math.Min(text.Length, m.Index + m.Length + 25));
             var umfeld = text[ab..m.Index].Split([',', ';', '.', '(']).Last() + " " + m.Value + " " + text[(m.Index + m.Length)..bis].Split([',', ';', '(']).First();
@@ -87,6 +98,9 @@ internal static partial class Textmengen
         }
         return funde;
     }
+
+    [GeneratedRegex(@"(?:\b(?:Lieferschein|Rechnung|Bestellung|Auftrag|Angebot|Anfrage|Beleg|Zeichnung|Artikel|Charge|Kunde|delivery note|invoice|order)\w*|\b(?:Nr|No|Nummer|number)\b\.?|#)(?:\s*(?:Nr|No|Nummer|number)\b\.?)?\s*:?\s*$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Belegwort();
 
     private static int Ganz(string text) => int.TryParse(new string([.. text.Where(char.IsAsciiDigit)]), NumberStyles.None, CultureInfo.InvariantCulture, out var n) ? n : 0;
 

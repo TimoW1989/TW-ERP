@@ -224,6 +224,26 @@ describe('Anfrage aus einer Nachricht', () => {
     fireEvent.keyDown(referenz, { key: 'F4' })
     expect(referenz.value).toBe('AF-1')
   })
+  it('was getippt wird, während der Text gelesen wird, bleibt stehen', async () => {
+    seite({ nachricht })
+    const weiter = vi.mocked(fetch).getMockImplementation()!
+    let antworte: () => void = () => undefined
+    vi.mocked(fetch).mockImplementation((url, init) => (String(url).endsWith('/text') ? new Promise((fertig) => { antworte = () => fertig(weiter(url, init)) }) : weiter(url, init)))
+    fuegeEin('Guten Tag,\nbitte ZB-1 anbieten.')
+    await screen.findByText(/Der Text wird gelesen/)
+    const referenz = screen.getByLabelText<HTMLInputElement>('Kundenreferenz')
+    fireEvent.change(referenz, { target: { value: 'MEINE' } })
+    antworte()
+    await screen.findByRole('button', { name: /^Kundenreferenz: AF-1 übernehmen/ })
+    expect(referenz.value).toBe('MEINE')
+  })
+  it('nennt einen widersprüchlichen Index nicht fehlend, sondern nicht eindeutig', async () => {
+    const [p] = nachricht.positionen
+    seite({ nachricht: { ...nachricht, positionen: [{ felder: { ...p!.felder, index: [...w('B', 'Unsicher'), ...w('C', 'Unsicher')] } }] } as never })
+    fuegeEin('Guten Tag,\nbitte ZB-1 anbieten.')
+    await screen.findByText('Bei einem Teil ist der Index nicht eindeutig.')
+    expect(screen.queryByText('Ein Teil hat keinen Index.')).toBeNull()
+  })
   it('steht nichts darin, bleibt alles, wie es war', async () => {
     seite()
     fuegeEin('Guten Tag,\ndanke für das Gespräch.')
