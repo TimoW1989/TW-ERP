@@ -133,8 +133,7 @@ h1, h2, p { margin: 0; }
 .tw-strip { padding: var(--space-2) var(--space-4); border-left: 4px solid var(--negative); }
 .tw-strip-negative { background: var(--negative-soft); color: var(--ink); }
 
-/* Launchpad */
-.tw-launchpad { padding: var(--space-4) var(--space-6); display: flex; flex-direction: column; gap: var(--space-3); }
+/* Überschriften und Kacheln */
 .tw-group-title {
   font-size: var(--text-title-m-size);
   line-height: var(--text-title-m-line);
@@ -145,7 +144,6 @@ h1, h2, p { margin: 0; }
 .tw-tile {
   font: inherit;
   text-align: left;
-  /* Acht nebeneinander bei 1707 px; so bleibt die Startseite auch mit Fristen und eigenen Aufgaben ohne Scrollen. */
   width: 194px;
   height: 104px;
   box-sizing: border-box;
@@ -173,26 +171,128 @@ button.tw-tile:hover { border-color: var(--accent); }
 }
 .tw-tile-tcode { font-family: var(--font-mono); }
 .tw-tile-planned { cursor: default; background: var(--surface-alt); box-shadow: none; border-style: dashed; }
-/* Zuletzt bearbeitet: eine Zeile über den Kacheln. */
-.tw-zuletzt { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); min-height: var(--control-compact); }
-.tw-zuletzt ul { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); list-style: none; margin: 0; padding: 0; min-width: 0; }
-.tw-zuletzt li { min-width: 0; }
-.tw-zuletzt .tw-btn { max-width: 340px; }
 .tw-zuletzt-text { overflow: hidden; text-overflow: ellipsis; }
-/* Meine Aufgaben auf der Startseite: gleiche Zeile, die Frist vorn; „überfällig“ auch als Wort. */
-.tw-vorrat .tw-btn { max-width: 440px; }
-.tw-vorrat-faellig { color: var(--negative); font-weight: 600; }
-/* Leitungsübersicht der Startseite: je Bereich eine Spalte, Zahlen und Zuständige als Links; Dringendes sagt auch das Wort. */
-.tw-leitung { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-2) var(--space-3); }
-.tw-leitung ul { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-7); list-style: none; margin: 0; padding: 0; min-width: 0; }
-.tw-leitung li { display: grid; grid-template-columns: auto 1fr; column-gap: var(--space-3); min-width: 0; }
-.tw-leitung h3 { font: inherit; font-weight: 600; margin: 0; }
-.tw-leitung p { margin: 0; display: flex; flex-wrap: wrap; gap: 0 var(--space-3); min-width: 0; }
-.tw-leitung li p { grid-column: 2; }
-.tw-leitung-bei { font-size: var(--text-caption-size); line-height: var(--text-caption-line); }
+
+/* Startseite: „Heute“, „Häufig“ und „Alle Funktionen“ in derselben Breite untereinander. */
+.tw-start { padding: var(--space-4) var(--space-6) var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
+.tw-start-kopf { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-2); }
+.tw-start-kopf .tw-group-title { margin: 0; }
+.tw-start-hinweis { margin: 0 0 0 auto; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); text-align: right; }
+.tw-dringend { color: var(--negative); font-weight: 600; }
 /* Auf der Seitenfläche ist die Akzentfarbe zu hell für Text: Textfarbe, unterstrichen. */
-.tw-leitung .tw-link { color: var(--ink); text-decoration: underline; }
-.tw-leitung .tw-leitung-dringend { color: var(--negative); }
+.tw-start-hinweis .tw-link { color: var(--ink); text-decoration: underline; }
+/* Heute: eine Fläche mit bis zu drei Spalten. Der Platz für die Zeilen steht schon beim Laden, darunter springt nichts. */
+.tw-heute { display: flex; background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-card); }
+.tw-heute-spalte { flex: 1 1 0; min-width: 0; padding: var(--space-3) var(--space-4); container-type: inline-size; }
+.tw-heute-spalte + .tw-heute-spalte { border-left: 1px solid var(--line); }
+.tw-heute-fristen { flex-grow: 1.35; }
+.tw-heute-zuletzt { flex-grow: .8; }
+.tw-heute-kopf { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-1); }
+.tw-heute-kopf .tw-link { margin-left: auto; font-size: var(--text-label-size); line-height: var(--text-label-line); white-space: nowrap; }
+.tw-heute-inhalt { --zeile: var(--control-compact); min-height: calc(3 * var(--zeile)); }
+.tw-heute-inhalt ul { list-style: none; margin: 0; padding: 0; }
+.tw-heute-satz { margin: 0; padding: var(--space-1) 0; }
+.tw-zeile { display: flex; align-items: center; gap: var(--space-3); height: var(--zeile); margin: 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; min-width: 0; }
+.tw-zeile:hover, .tw-fn-link:hover, .tw-fn-einr > summary:hover { background: var(--surface-alt); }
+.tw-zeile:focus-visible, .tw-fn-link:focus-visible, .tw-fn-einr > summary:focus-visible, .tw-frist a:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+.tw-zeile-vorn { flex: none; width: 104px; font-size: var(--text-caption-size); line-height: var(--text-caption-line); white-space: nowrap; }
+.tw-zeile-vorn:not(.tw-dringend) { color: var(--ink-muted); }
+.tw-zeile-vorn.tw-mono { width: 40px; }
+.tw-zeile-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.tw-frist { display: grid; grid-template-columns: 72px auto minmax(0, 1fr); align-items: center; column-gap: var(--space-3); min-height: var(--zeile); }
+.tw-frist h3 { font: inherit; font-weight: 600; margin: 0; }
+.tw-frist p { display: flex; align-items: baseline; gap: var(--space-3); margin: 0; white-space: nowrap; min-width: 0; }
+.tw-frist a { color: var(--ink); text-decoration: underline; font-weight: 600; border-radius: var(--radius-sm); }
+.tw-frist a.tw-dringend { color: var(--negative); }
+.tw-frist .tw-frist-bei { gap: var(--space-2); font-size: var(--text-caption-size); line-height: var(--text-body-line); color: var(--ink-muted); }
+.tw-frist-bei > span { flex: none; }
+.tw-frist-bei a { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Wer es hat, steht so weit daneben, wie es passt; die Zahl davor öffnet immer alle. */
+@container (max-width: 699px) { .tw-frist-bei a:nth-of-type(n+3), .tw-frist-bei a ~ span { display: none; } }
+@container (max-width: 559px) { .tw-frist-bei a:nth-of-type(n+2) { display: none; } }
+@container (max-width: 429px) { .tw-frist { grid-template-columns: 72px minmax(0, 1fr); } .tw-frist p { flex-wrap: wrap; row-gap: 0; } .tw-frist .tw-frist-bei { display: none; } }
+
+/* Häufig: Kacheln in einer Reihe, nie umbrochen; der Link füllt die Kachel, das „+“ liegt darüber. */
+.tw-haeufig { container-type: inline-size; }
+.tw-haeufig .tw-tiles { flex-wrap: nowrap; }
+.tw-haeufig .tw-tile { position: relative; flex: 1 1 194px; width: auto; min-width: 0; }
+.tw-haeufig .tw-tile:hover { border-color: var(--accent); }
+.tw-tile-haupt { color: inherit; text-decoration: none; padding-right: var(--space-5); }
+.tw-tile-haupt::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-md); }
+.tw-tile-haupt:focus-visible { outline: none; }
+.tw-tile-haupt:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-tile-mehr { flex: 1; display: flex; flex-direction: column; }
+.tw-tile-mehr .tw-tile-tcode { margin-left: auto; }
+.tw-neu { position: relative; z-index: 1; flex: none; width: var(--space-5); height: var(--space-5); box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; border: 1px solid transparent; border-radius: var(--radius-sm); color: var(--ink-muted); }
+.tw-neu svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.tw-tile .tw-neu { position: absolute; top: var(--space-2); right: var(--space-2); }
+.tw-tile:hover .tw-neu, .tw-fn:hover .tw-neu, .tw-neu:focus-visible { color: var(--accent); border-color: var(--control-line); }
+.tw-neu:hover, .tw-tile:hover .tw-neu:hover, .tw-fn:hover .tw-neu:hover { background: var(--accent-soft); border-color: var(--accent); }
+.tw-neu:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
+.tw-start-werkstatt .tw-tile:first-child { flex-grow: 2; border: 2px solid var(--accent); }
+.tw-start-werkstatt .tw-tile-title { font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); }
+@container (max-width: 1635px) { .tw-haeufig li:nth-child(n+8) { display: none; } }
+@container (max-width: 1429px) { .tw-haeufig li:nth-child(n+7) { display: none; } }
+@container (max-width: 1223px) { .tw-haeufig li:nth-child(n+6) { display: none; } }
+@container (min-width: 812px) and (max-width: 1017px) { .tw-haeufig li:nth-child(n+5) { display: none; } }
+@container (max-width: 811px) {
+  .tw-haeufig .tw-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .tw-haeufig li:first-child { grid-column: 1 / -1; }
+}
+
+/* Alle Funktionen: ruhiges Verzeichnis. Welche Gruppe in welcher Spalte steht, rechnet lib/funktionen (aufSpalten). */
+.tw-verz { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: start; column-gap: var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-card); padding: var(--space-4) var(--space-4) 0; }
+.tw-verz ul { list-style: none; margin: 0; padding: 0; }
+.tw-verz-gruppe { padding-bottom: var(--space-4); container-type: inline-size; }
+.tw-verz-gruppe h3 { margin: 0; font-size: var(--text-body-size); line-height: var(--control-compact); font-weight: 600; }
+.tw-fn { display: grid; grid-template-columns: minmax(0, 1fr) var(--space-5); align-items: center; column-gap: var(--space-1); margin: 0 calc(-1 * var(--space-2)); }
+.tw-fn-link { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); height: var(--control-compact); padding: 0 var(--space-2); border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; min-width: 0; }
+.tw-fn-code { font-family: var(--font-mono); font-size: var(--text-caption-size); color: var(--ink-muted); }
+.tw-fn-titel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tw-fn-zahl { display: none; font-size: var(--text-caption-size); white-space: nowrap; }
+.tw-fn-zahl:not(.tw-dringend) { color: var(--ink-muted); }
+.tw-fn-pille { min-width: var(--space-5); box-sizing: border-box; padding: 0 var(--space-1); border-radius: var(--radius-pill); background: var(--neutral-soft); font-size: var(--text-caption-size); line-height: var(--text-body-line); font-weight: 600; text-align: center; }
+.tw-fn-pille.tw-dringend { background: var(--negative-soft); }
+@container (min-width: 330px) { .tw-fn-zahl { display: inline; } .tw-fn-pille { display: none; } }
+.tw-fn-einr > summary { list-style: none; display: flex; align-items: center; gap: var(--space-2); height: var(--control-compact); margin: 0 calc(-1 * var(--space-2)); padding: 0 var(--space-2); border-radius: var(--radius-sm); font-size: var(--text-label-size); font-weight: var(--text-label-weight); color: var(--ink-muted); cursor: pointer; }
+.tw-fn-einr > summary::-webkit-details-marker { display: none; }
+.tw-fn-einr > summary::before { content: ""; flex: none; width: 5px; height: 5px; margin: 0 var(--space-1); border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: rotate(-45deg); }
+.tw-fn-einr[open] > summary::before { transform: translateY(-2px) rotate(45deg); }
+.tw-fn-einr > summary:hover { color: var(--ink); }
+.tw-fn-anzahl { margin-left: auto; font-weight: 400; }
+
+/* Niedriger Bildschirm (1366 × 768): enger, damit das Verzeichnis noch hineinpasst. */
+@media (max-height: 800px) and (min-width: 901px) {
+  .tw-start { padding-top: var(--space-3); padding-bottom: var(--space-3); gap: var(--space-3); }
+  .tw-start-kopf { margin-bottom: var(--space-1); }
+  .tw-verz { padding-top: var(--space-2); }
+  .tw-verz-gruppe { padding-bottom: var(--space-2); }
+}
+@media (max-width: 900px) {
+  .tw-heute { flex-direction: column; }
+  .tw-heute-spalte { flex: none; }
+  .tw-heute-spalte + .tw-heute-spalte { border-left: 0; border-top: 1px solid var(--line); }
+}
+@media (max-width: 760px) { .tw-start { padding: var(--space-3) var(--space-4) var(--space-5); gap: var(--space-3); } }
+/* Telefon: zwei Zeilen je Spalte und flache Kacheln, damit „Häufig“ ohne Scrollen ganz zu sehen ist. */
+@media (max-width: 480px) {
+  .tw-heute-spalte:not(.tw-heute-fristen) .tw-heute-inhalt { min-height: calc(2 * var(--zeile)); }
+  .tw-heute-spalte:not(.tw-heute-fristen) li:nth-child(n+3) { display: none; }
+  .tw-start:not(.tw-start-werkstatt) .tw-tile { height: 68px; }
+  .tw-start:not(.tw-start-werkstatt) .tw-tile-sub { display: none; }
+}
+/* Finger, auch mit Handschuh: Zeilen so hoch wie in den Listen, das „+“ gleich groß. Lange Namen brechen um, dort gibt es keinen Hinweis beim Zeigen. */
+@media (pointer: coarse) {
+  .tw-heute-inhalt { --zeile: var(--dim-touch-zeile); }
+  .tw-zeile-text { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere; }
+  .tw-fn-link, .tw-fn-einr > summary { height: var(--dim-touch-zeile); }
+  .tw-fn { grid-template-columns: minmax(0, 1fr) var(--dim-touch-zeile); }
+  .tw-neu { width: var(--dim-touch-zeile); height: var(--dim-touch-zeile); }
+  .tw-tile .tw-neu { top: 0; right: 0; }
+  .tw-tile-haupt { padding-right: var(--space-6); }
+  .tw-frist a, .tw-heute .tw-link, .tw-start-hinweis .tw-link { display: inline-flex; align-items: center; min-height: var(--dim-touch-zeile); }
+}
+
 /* Pfadanzeige über dem Seitenkopf, gleiche Fläche; der Kopf rückt darunter zusammen. */
 .tw-pfad { background: var(--surface); padding: var(--space-3) var(--space-5) 0; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); }
 .tw-pfad ol { display: flex; flex-wrap: wrap; gap: var(--space-1); list-style: none; margin: 0; padding: 0; }
@@ -369,7 +469,6 @@ button.tw-tile:hover { border-color: var(--accent); }
 }
 
 /* ---------- Ressourcen: Liste, Objektseite mit Formular, Meldungen ---------- */
-.tw-tilegroup-row { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-7); }
 .tw-link { color: var(--accent); text-decoration: none; font-weight: 600; }
 .tw-link:hover { text-decoration: underline; }
 /* Link-Optik auf einer Schaltfläche (z. B. „übernehmen“): ohne Hintergrund und Rahmen des Browsers. */
@@ -578,6 +677,9 @@ button.tw-auswahl-feld { cursor: pointer; }
 .tw-klappe-titel { grid-column: 1 / -1; padding: var(--space-1) var(--space-3); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: 600; color: var(--ink-muted); }
 .tw-klappe-leer { padding: var(--space-2) var(--space-3); color: var(--ink-muted); }
 .tw-klappe-fuss { grid-row: 3; padding: var(--space-1) var(--space-3) 0; margin-top: var(--space-1); border-top: 1px solid var(--line); font-size: var(--text-caption-size); line-height: var(--text-body-line); color: var(--ink-muted); }
+/* Vorschläge im Befehlsfeld: breiter als das Feld. */
+.tw-vorschlag { width: 340px; }
+.tw-vorschlag .tw-klappe-liste { grid-template-columns: 64px minmax(0, 1fr); }
 .tw-klappe-fuss kbd { font-family: var(--font-sans); font-size: var(--dim-klappe-key-size); border: 1px solid var(--control-line); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
 @media (pointer: coarse) {
   .tw-klappe-zeile { min-height: var(--dim-touch-zeile); }

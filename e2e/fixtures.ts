@@ -57,7 +57,18 @@ export async function openLaunchpad(page: Page, theme: 'light' | 'dark' = 'light
   await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
   await page.goto('/#/')
   await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'Kalkulation und Preise' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Alle Funktionen' })).toBeVisible()
+}
+
+/** Zeile im Verzeichnis „Alle Funktionen“, auch unter zugeklapptem „Einrichten“: `toHaveCount(0)` heißt, dass es sie wirklich nicht gibt. */
+export const funktion = (page: Page, tcode: string): Locator => page.locator(`.tw-verz .tw-fn-link:has(.tw-fn-code:text-is("${tcode}"))`)
+
+/** Funktion über das Verzeichnis öffnen; „Einrichten“ ihrer Gruppe klappt vorher auf. */
+export async function oeffneFunktion(page: Page, tcode: string) {
+  const zeile = funktion(page, tcode)
+  await expect(zeile).toHaveCount(1)
+  if (!(await zeile.isVisible())) await page.locator('.tw-verz details').filter({ has: page.locator(`.tw-fn-code:text-is("${tcode}")`) }).locator('summary').click()
+  await zeile.click()
 }
 
 /** Wert (oder sichtbaren Text) in einer Auswahlliste wählen: öffnen, Eintrag anklicken. Ersetzt selectOption der nativen Auswahl. */
@@ -183,7 +194,7 @@ export const DEV_MIT_PARTNER = {
 /** Kennzahl „Verkaufspreis je Stück“ bzw. „je 100 Stk“ (Belegwert je Preiseinheit). */
 export const verkaufspreis = (page: Page) => page.getByRole('group', { name: /^Verkaufspreis je / })
 export const losgroesse = (page: Page) => page.getByRole('textbox', { name: 'Losgröße' })
-export const tcodeFeld = (page: Page) => page.getByRole('textbox', { name: 'Transaktionscode' })
+export const tcodeFeld = (page: Page) => page.getByRole('combobox', { name: 'Transaktionscode' })
 
 /** Euro-Betrag aus "1.234,56 €" lesen. */
 export function euro(text: string): number {

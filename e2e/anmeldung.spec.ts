@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { ROLLEN } from './anmeldung-zustand'
-import { expect, mitDatenbank, test, verkaufspreis, bestaetige } from './fixtures'
+import { expect, mitDatenbank, test, verkaufspreis, bestaetige, funktion } from './fixtures'
 
 // Anmeldung ohne gespeicherte Sitzung: Anmelden, falsches Passwort, Abmelden, Direktlink, SU01 und PFCG.
 // Ohne Datenbank (Gast-Modus in Development) gibt es keine Anmeldung – dann übersprungen.
@@ -22,7 +22,7 @@ test.beforeEach(async ({ request }) => {
 test('Anmelden, falsches Passwort, Abmelden', async ({ page }) => {
   await page.goto('/#/')
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Transaktionscode' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Transaktionscode' })).toHaveCount(0)
 
   await anmelden(page, ROLLEN.kalkulator.anmeldename, 'falsch-falsch-falsch')
   await expect(page.getByText(/Anmeldename oder Passwort falsch/)).toBeVisible()
@@ -33,7 +33,7 @@ test('Anmelden, falsches Passwort, Abmelden', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
   const menue = page.locator('.tw-shell-user')
   await expect(menue).toContainText('Kalkulator')
-  await expect(page.getByRole('button', { name: /Benutzer\s+Anmeldung/ })).toHaveCount(0) // keine SU01-Kachel ohne Berechtigung
+  await expect(funktion(page, 'SU01')).toHaveCount(0) // ohne Berechtigung nicht auf der Startseite
 
   await menue.locator('summary').click()
   await page.getByRole('button', { name: 'Abmelden' }).click()
@@ -52,7 +52,7 @@ test('Direktlink öffnet nach der Anmeldung die Anwendung', async ({ page }) => 
 test('/nEX meldet ab', async ({ page }) => {
   await page.goto('/#/')
   await anmelden(page, ROLLEN.lesen.anmeldename, ROLLEN.lesen.passwort)
-  const tcode = page.getByRole('textbox', { name: 'Transaktionscode' })
+  const tcode = page.getByRole('combobox', { name: 'Transaktionscode' })
   await tcode.fill('/nEX')
   await tcode.press('Enter')
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()

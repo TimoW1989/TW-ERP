@@ -11,6 +11,7 @@ import {
   test,
   testnummer,
   waehle,
+  funktion,
 } from './fixtures'
 
 // Arbeitsvorbereitung aus Sicht des Fertigungsleiters: Kapazitätsübersicht (CM01), Schichtmodell ändern (OP4A),
@@ -24,7 +25,7 @@ test.describe('Kapazitätsübersicht', () => {
   test('8 Kalenderwochen ab Montag, Feiertage im Kopf, Gruppe aufklappen, Belastung leer', async ({ page }) => {
     await page.clock.setFixedTime(new Date('2027-03-24T10:00:00'))
     await openLaunchpad(page)
-    await page.getByRole('button', { name: /Kapazitätsübersicht/ }).click()
+    await funktion(page, 'CM01').click()
     await expect(page).toHaveURL(/#\/kapazitaet$/)
     await expect(page.getByRole('status').filter({ hasText: 'Belastung ab Plantafel.' })).toBeVisible()
 

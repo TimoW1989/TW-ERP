@@ -13,6 +13,7 @@ import {
   testnummer,
   waehle,
   bestaetige,
+  funktion,
 } from './fixtures'
 
 // Arbeitsplatzstamm (Ressourcen) gegen den echten Host mit Datenbank, Demomandant 900.
@@ -22,9 +23,9 @@ test.beforeEach(async ({ request }) => {
 })
 
 test.describe('Arbeitsplätze', () => {
-  test('Kachel öffnet die Liste mit den Demo-Arbeitsplätzen', async ({ page }) => {
+  test('Startseite öffnet die Liste mit den Demo-Arbeitsplätzen', async ({ page }) => {
     await openLaunchpad(page)
-    await page.getByRole('button', { name: /Arbeitsplätze/ }).click()
+    await funktion(page, 'CR01').click()
     await expect(page).toHaveURL(/#\/arbeitsplaetze$/)
     const liste = page.getByRole('table', { name: 'Arbeitsplatzliste' })
     await expect(liste.getByRole('columnheader')).toHaveText(['Arbeitsplatz', 'Bezeichnung', 'Gruppe', 'Technologie', 'Satz €/h', 'Plätze', 'Nutzungsgrad %', 'Kapazität h/Woche', 'Status'])

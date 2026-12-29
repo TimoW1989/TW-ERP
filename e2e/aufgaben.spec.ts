@@ -34,7 +34,7 @@ test.describe('als Arbeitsvorbereitung', () => {
       await aufgabeDa(request, m.nummer, true)
       await page.goto('/#/')
       const vorrat = page.getByRole('navigation', { name: 'Meine Aufgaben' })
-      await expect(vorrat.getByRole('link').first()).toContainText('überfällig')
+      await expect(vorrat.getByRole('listitem').first()).toContainText('überfällig')
       await page.getByRole('link', { name: /^Meine Aufgaben, \d+ offen, davon \d+ überfällig$/ }).click()
       await expect(page).toHaveURL(/#\/aufgaben$/)
       await expect(page.getByRole('navigation', { name: 'Pfad' })).toContainText('Aufgaben')

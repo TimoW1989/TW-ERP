@@ -1,6 +1,6 @@
-import { alsAdmin, demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, ohneArtikel, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue, KA_ALTE_ZUERST, listenzeilen } from './fixtures'
+import { alsAdmin, demoWelle, drehkopf, expect, KA, kalkulationLoeschen, mitDatenbank, ohneArtikel, OHNE_DB, openDetail, tcodeFeld, test, verkaufspreis, waehleMenue, KA_ALTE_ZUERST, listenzeilen, funktion } from './fixtures'
 
-// Oberfläche nach Berechtigung (Paket B): Kacheln, T-Code, Direktaufruf, Feldfilter, nur lesen, Änderungsprotokoll.
+// Oberfläche nach Berechtigung (Paket B): Startseite, T-Code, Direktaufruf, Feldfilter, nur lesen, Änderungsprotokoll.
 // Demobenutzer im Mandanten 900; ohne Datenbank (Gast mit allen Rechten) übersprungen.
 test.beforeEach(async ({ request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
@@ -11,11 +11,11 @@ const loescheAlsAdmin = (nummer: number) => alsAdmin((admin) => kalkulationLoesc
 test.describe('Vertrieb', () => {
   test.use({ rolle: 'vertrieb' })
 
-  test('Kacheln, T-Code KA01 und Direktaufruf ohne Recht', async ({ page }) => {
+  test('Startseite, T-Code KA01 und Direktaufruf ohne Recht', async ({ page }) => {
     await page.goto('/#/')
-    await expect(page.getByRole('button', { name: /Kalkulationen anzeigen/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /Kalkulation anlegen/ })).toHaveCount(0)
-    await expect(page.getByRole('button', { name: /Rollen\s+Berechtigungen/ })).toHaveCount(0)
+    await expect(funktion(page, 'KA03')).toBeVisible()
+    await expect(page.getByRole('link', { name: /Kalkulation anlegen/ })).toHaveCount(0)
+    await expect(funktion(page, 'PFCG')).toHaveCount(0)
 
     await tcodeFeld(page).fill('KA01')
     await tcodeFeld(page).press('Enter')
@@ -72,7 +72,7 @@ test.describe('Arbeitsvorbereitung', () => {
 
   test('Kalkulation mit Detail anlegen: Kosten sichtbar, Zuschläge und Schema gesperrt, kein Löschen', async ({ page, request }) => {
     await page.goto('/#/')
-    await page.getByRole('button', { name: /Kalkulation anlegen/ }).click()
+    await page.getByRole('link', { name: /Kalkulation anlegen/ }).first().click()
     await ohneArtikel(page)
     await page.getByRole('textbox', { name: 'Bezeichnung', exact: true }).fill('E2E AV Drehteil')
     await page.getByRole('textbox', { name: 'Losgröße' }).fill('200')

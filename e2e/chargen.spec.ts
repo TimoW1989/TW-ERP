@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
-import { expect, mitDatenbank, OHNE_DB, tcodeFeld, test, testnummer, waehle, bestaetige, listenzeilen } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, tcodeFeld, test, testnummer, waehle, bestaetige, listenzeilen, funktion } from './fixtures'
 
 // Chargen (Kern-Datenmodell Paket B1): MSC1–MSC3 und MB56 auf der Demokette des Mandanten 900
 // (Neuware + Mahlgut → Pressung 20 % → Platten → Zuschnitte; Rundstahl C45 mit 3.1 → Fertigungslos).
@@ -154,7 +154,7 @@ test.describe('Chargen nur lesen', () => {
 
   test('Liste und Anzeige ja, anlegen nein', async ({ page }) => {
     await page.goto('/#/')
-    await expect(page.getByRole('region', { name: 'Material' }).getByRole('button', { name: /Chargen.*MSC3/ })).toBeVisible()
+    await expect(funktion(page, 'MSC3')).toBeVisible()
     await page.goto('/#/charge-anzeigen')
     await expect(page.getByRole('button', { name: 'Charge anlegen' })).toHaveCount(0)
     await page.getByRole('link', { name: '26-000010', exact: true }).click()

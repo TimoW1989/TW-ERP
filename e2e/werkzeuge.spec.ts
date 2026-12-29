@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { alsAdmin, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, waehle } from './fixtures'
+import { alsAdmin, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, waehle, funktion } from './fixtures'
 import { WERKZEUGANSICHTEN } from './werkzeuge-ansichten'
 
 // Werkzeuge: anlegen, buchen, bestellen, Werkzeugliste, mit gezählten Klicks (Konzept Werkzeuge, Stufe 1). Jeder Test legt eigene an; sie bleiben stehen.
@@ -184,9 +184,9 @@ test.describe('Werkzeugverwalter', () => {
     await expect(page.getByRole('button', { name: 'Ändern (neue Version)' })).toBeVisible()
   })
 
-  test('Kopffeld kennt die Nummern, und das Launchpad führt hin', async ({ page }) => {
+  test('Kopffeld kennt die Nummern, und die Startseite führt hin', async ({ page }) => {
     await page.goto('/#/')
-    await expect(page.getByRole('button', { name: /^Werkzeuge bestellen/ })).toBeVisible()
+    await expect(funktion(page, 'WZ51')).toBeVisible()
     await tcodeFeld(page).fill('T-10001')
     await tcodeFeld(page).press('Enter')
     await kopf(page, 'T-10001')

@@ -1,4 +1,4 @@
-import { expect, mitDatenbank, OHNE_DB, test, tcodeFeld } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, test, tcodeFeld, funktion } from './fixtures'
 import { openUpdate, starteUpdate, Updatedienst } from './update-dienst'
 
 // Update über die Oberfläche (SPAM) mit simuliertem Betriebsdienst: Erfolg, Rückfall, Neustart, Abbrechen, Prod gesperrt.
@@ -133,9 +133,9 @@ test('Ohne Betriebsdienst steht der Einrichtungsbefehl da', async ({ page }) => 
 test.describe('ohne Systemverwalter (echter Host)', () => {
   test.use({ expectedConsoleErrors: [/status of 403/] })
 
-  test('keine Kachel, kein Zugriff über T-Code und Direktlink, Server lehnt ab', async ({ page, request }) => {
+  test('nicht auf der Startseite, kein Zugriff über T-Code und Direktlink, Server lehnt ab', async ({ page, request }) => {
     await page.goto('/#/')
-    await expect(page.getByRole('button', { name: /^Module/ })).toBeVisible()
+    await expect(funktion(page, 'SM01')).toHaveCount(1)
     await expect(page.getByText('SPAM')).toHaveCount(0)
     await tcodeFeld(page).fill('/nSPAM')
     await tcodeFeld(page).press('Enter')

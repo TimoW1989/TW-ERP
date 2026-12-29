@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { testIch } from '../testdaten/ich'
-import { gemerkte, HOECHSTENS, ladeZuletzt, merke } from './zuletzt'
+import { gemerkte, ladeZuletzt, merke } from './zuletzt'
 
 const speicher = () => {
   const m = new Map<string, string>()
@@ -39,6 +39,17 @@ describe('Zuletzt bearbeitet', () => {
     expect(vi.mocked(fetch).mock.calls.map(([url]) => String(url)).sort()).toEqual(['/api/material/artikel?nummern=30000001&nummern=weg', '/api/ressourcen/arbeitsplaetze?nummern=3101'])
   })
 
+  it('fällt eine Liste aus, bleiben die anderen; fallen alle aus, ist es ein Fehler und nicht „leer“', async () => {
+    const s = speicher()
+    merke(s, ich, { page: 'artikel', nummer: '1' })
+    merke(s, ich, { page: 'arbeitsplatz', nummer: '3101' })
+    const antworten = (ausfall: RegExp) => vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(ausfall.test(url) ? new Response('', { status: 500 }) : new Response(JSON.stringify([{ nummer: '3101', bezeichnung: 'Laser' }]), { status: 200, headers: { 'Content-Type': 'application/json' } }))))
+    antworten(/artikel/)
+    expect((await lade(s)).map((e) => e.verweis.nummer)).toEqual(['3101'])
+    antworten(/./)
+    await expect(lade(s)).rejects.toThrow()
+  })
+
   it('ohne Recht auf die Art wird nichts gefragt und nichts gezeigt', async () => {
     const s = speicher()
     antworte({ kalkulation: [{ nummer: 1, bezeichnung: 'Konsole' }] })
@@ -47,11 +58,11 @@ describe('Zuletzt bearbeitet', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('höchstens sechs; kaputter oder voller Speicher stört nicht', async () => {
+  it('höchstens drei; kaputter oder voller Speicher stört nicht', async () => {
     const s = speicher()
     antworte({ artikel: Array.from({ length: 20 }, (_, i) => ({ nummer: String(i), bezeichnung: `A${i}` })) })
     for (let i = 0; i < 20; i++) merke(s, ich, { page: 'artikel', nummer: String(i) })
-    expect(await lade(s)).toHaveLength(HOECHSTENS)
+    expect((await lade(s)).map((e) => e.verweis.nummer)).toEqual(['19', '18', '17'])
     expect(gemerkte({ getItem: () => '{kaputt', setItem: () => undefined }, ich)).toEqual([])
     expect(() => merke({ getItem: () => null, setItem: () => { throw new Error('voll') } }, ich, { page: 'artikel', nummer: '1' })).not.toThrow()
   })

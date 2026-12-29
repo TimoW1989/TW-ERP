@@ -31,8 +31,8 @@ for (const theme of ['light', 'dark'] as const) {
       await openLaunchpad(page, theme)
       await expect(page.getByRole('navigation', { name: 'Meine Aufgaben' }).getByRole('link')).toHaveCount(4)
       // „heute“ und „morgen“ sind verschieden breit und schöben den Text daneben je nach Uhrzeit.
-      await page.locator('.tw-vorrat .tw-muted').evaluateAll((alle) => { for (const x of alle) x.textContent = 'morgen, 15:00' })
-      await bild(page, `aufgaben-startseite-${theme}`, ['.tw-vorrat .tw-muted'])
+      await page.locator('.tw-vorrat .tw-zeile-vorn').evaluateAll((alle) => { for (const x of alle) x.textContent = 'morgen, 15:00' })
+      await bild(page, `aufgaben-startseite-${theme}`, ['.tw-vorrat .tw-zeile-vorn'])
     })
     test('Meine Aufgaben mit Einzelheiten', async ({ page }) => {
       await openLaunchpad(page, theme)

@@ -1,5 +1,5 @@
 import type { APIRequestContext, Page } from '@playwright/test'
-import { alsAdmin, expect, listenzeilen, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer } from './fixtures'
+import { alsAdmin, expect, listenzeilen, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, funktion } from './fixtures'
 import { stelleFristen } from './leitung-ansichten'
 
 // Leitungsübersicht, Belegnummern im Befehlsfeld und Hilfe (F1), in den Rollen Administrator, Arbeitsvorbereitung und Vertrieb.
@@ -31,8 +31,7 @@ test.describe('Administrator', () => {
       await openLaunchpad(page)
       await expect(uebersicht(page).getByRole('link', { name: /^Aufgaben, Arbeitsvorbereitung/ })).toBeVisible()
       await expect(page.getByRole('navigation', { name: 'Meine Aufgaben' })).toBeVisible()
-      await expect(page.getByRole('button', { name: /^Angebote nachfassen/ })).toBeVisible()
-      await expect(page.getByRole('button', { name: /^Module/ })).toBeInViewport({ ratio: 1 })
+      await expect(funktion(page, 'VA25')).toBeInViewport({ ratio: 1 })
       expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
     } finally {
       await request.delete(`${B}/${m.id}`)
@@ -53,8 +52,8 @@ test.describe('Administrator', () => {
     await expect(uebersicht(page).getByRole('listitem')).toHaveCount(3)
     await expect(page.getByRole('navigation', { name: 'Meine Aufgaben' })).toBeVisible()
     await expect(page.getByRole('navigation', { name: 'Zuletzt bearbeitet' }).getByRole('link', { name: /50000005/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Mandanten/ })).toBeVisible()
-    await expect(page.getByRole('button', { name: /^Update/ })).toBeInViewport({ ratio: 1 })
+    await expect(funktion(page, 'SCC4')).toHaveCount(1)
+    await expect(funktion(page, 'SPAM')).toBeInViewport({ ratio: 1 })
     expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
   })
 

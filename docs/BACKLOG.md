@@ -511,7 +511,7 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   - KA31: Das zuletzt benutzte Aufmaß merkt sich der Browser, nicht der Benutzer; die Vorgabe des Mandanten steht in OMB2.
   - Materialpreise: Preise für Material eines bestimmten Kunden, Einlesen aus CSV, Aufgabe vor dem Ablauf. Wird derselbe Richtpreis im selben Augenblick in KA13 geändert und in VK16 übernommen, kann die Änderung nur
     in KA13 stehen.
-  - Preisliste als PDF nur auf Deutsch und ohne Ansprechpartner. KA31, OMB2, OP4P und OVA2 haben keine Kachel (die Startseite würde scrollen); Aufruf über T-Code oder Suche.
+  - Preisliste als PDF nur auf Deutsch und ohne Ansprechpartner. ~~KA31, OMB2, OP4P und OVA2 haben keine Kachel~~ (seit Welle 18 im Verzeichnis der Startseite).
 - Praxisrunde Welle 7 (23.12.), Vertrieb und Systemverwalter: zwei Telefonzuschnitte in VK33 und VA22 bis zum PDF, einer mit ± 0,1 mm und gewählter 25-mm-Platte; Lagerplatten angelegt und gesucht. Alle Beträge
   und Gewichte von Hand gerechnet, Bildschirm und PDF gleich. Gleich behoben (siehe Erledigt, v2026.12.24). Offen:
   - Eine freie Position kann den Bezug der Einmalkosten nicht wählen, er kommt nur aus der Kalkulation.
@@ -712,7 +712,7 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   - Jede Dickentoleranz, die von der Vorgabe abweicht, verlangt am gehobelten Zuschnitt die Wahl der Platte, auch eine gröbere; die übliche Platte ist eine gültige Wahl. Die Wahl bleibt bei weiteren Änderungen stehen.
   - Preisregel und Herkunft sehen nur Benutzer mit Recht auf Preislisten. Ohne Angabe druckt der Beleg „Kanten sägerau“.
 - Welle 7, Belegangaben (23.12.): Fehlende Lieferzeit, Durchwahl, E-Mail und fehlendes Eigentum sind Hinweise und halten nicht an. Zuschnitte heißen überall Länge × Breite × Dicke. Kunden mit anderer Sprache als Deutsch
-  bekommen englische Belege, vorhandene Angebote bleiben deutsch. Eine freie Position mit Zeichnungsnummer gilt als Fertigteil. Summe, Konditionen und Schlusstext bleiben bei der letzten Position. OMB1 hat keine Kachel.
+  bekommen englische Belege, vorhandene Angebote bleiben deutsch. Eine freie Position mit Zeichnungsnummer gilt als Fertigteil. Summe, Konditionen und Schlusstext bleiben bei der letzten Position. OMB1 steht seit Welle 18 im Verzeichnis der Startseite.
 - Welle 7, Preise (23.12.): Eine Vereinbarung gilt erst ab ihrer kleinsten Menge und nur für ihren Zeichnungsindex; bei Überschneidung zählt der spätere Beginn, bei gleichem die jüngere. Vereinbaren darf der Vertrieb ohne
   Freigabe, weil ein Beleg dahintersteht; eine Preisrunde (VK15) braucht das Freigaberecht.
 - Welle 7, Nachkalkulation (23.12.): Regeln im [Konzept](konzepte/anfragebearbeitung.md) Abschnitt 10. „Neue Preise anbieten“ entsteht auch, wenn der Kalkulator von sich aus nachgerechnet hat.
@@ -744,7 +744,7 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   - Fehlte beim Vorschlag Gewicht oder Fläche, wird er wiederholt, sobald die Angabe da ist. Eine vollständige oder eigene Wahl ändert sich nie von selbst.
   - Zeiten aus einem Ähnlichteil zählen als geschätzt. Material kommt nur mit, wenn noch keines dasteht.
   - Sammeländerung: höchstens 200 Positionen; freigegebene und fremde bleiben stehen und werden genannt. „Nicht nötig“ zur Oberfläche gilt je Browser.
-  - Die Kachel KA14 sieht, wer Folgen pflegt; ansehen darf sie jeder, der Kalkulationen sieht.
+  - KA14 steht seit Welle 18 für jeden auf der Startseite, der Kalkulationen sieht.
 - 11b Überführung (23.12.):
   - Einlesen (BP08) und Zuordnen (BP09) hat ab Werk nur der Administrator; beides ist in PFCG zuweisbar. Klären eines Konflikts verlangt `material.artikel.aendern`.
   - Bestandskunden legt der Import als Interessent an; „vollständige gleich aktiv anlegen“ ist ein bewusster Haken. Gleich ist dieselbe Buchungsnummer oder derselbe Name am selben Ort, alles Ähnliche ein Prüffall.
@@ -1052,6 +1052,13 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 ## Erledigt
 
+- Welle 18, Startseite (nächster Release). Für Anwender:
+  - **Neue Startseite:** Oben steht unter „Heute“, was drängt und woran Sie zuletzt gearbeitet haben. Darunter unter „Häufig“ die Kacheln für Ihre tägliche Arbeit; „+“ legt gleich etwas Neues an. „Alle Funktionen“
+    zeigt alles, was Sie öffnen dürfen, nach dem Ablauf im Betrieb geordnet.
+  - **Einrichten:** Stammdaten und Einstellungen wie Schnittwerte, Nummernkreise oder Firmendaten stehen jetzt je Gruppe unter „Einrichten“. Einmal aufgeklappt, bleibt es offen.
+  - **Nichts fehlt mehr:** Seiten, die bisher nur über ihr Kürzel zu finden waren, stehen im Verzeichnis, etwa Verschnittplan (`KA31`), Presszeiten (`OP4P`) und Zuschnittvorgaben (`OMB2`).
+  - **Werkstatt:** „Rückmelden“ steht groß ganz oben.
+  - **Feld in der Kopfleiste:** Es findet Funktionen jetzt auch nach ihrem Namen: „schn“ zeigt Schnittwerte und Verschnittplan. Mit ↓ wählen, Enter öffnet, Esc schließt. Kürzel, Nummern und Scans gehen wie bisher.
 - 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Meister“ und „Prüfmittelbeauftragter“. Wer in der Werkstatt zurückmeldet, braucht „Werker“ oder „Meister“.

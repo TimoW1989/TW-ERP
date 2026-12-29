@@ -6,6 +6,7 @@ import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
 import { useStartfokus } from './lib/fokus'
+import { erlaubteFunktionen, vorschlaege } from './lib/funktionen'
 import { listensuche, nichtGefunden, pflegewege, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
 import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { verwirfRueckfrage } from './lib/rueckfrage'
@@ -15,6 +16,7 @@ import { verwirfUngesichertes } from './lib/ungesichert'
 import { useRoute } from './lib/useRoute'
 import { merke } from './lib/zuletzt'
 import { Aufgabenzaehler } from './components/Aufgabenzaehler'
+import { Befehlsfeld } from './components/Befehlsfeld'
 import { Belegwahl } from './components/Belegwahl'
 import { MessageStrip } from './components/MessageStrip'
 import { Pfadanzeige } from './components/Pfadanzeige'
@@ -251,8 +253,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
       if (!ctrl.signal.aborted) setTcodeError(fehlertext(e))
     }
   }
-  const onTcodeKey = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key !== 'Enter') return
+  const onTcodeEnter = (e: KeyboardEvent<HTMLInputElement>) => {
     // Sonst landet dasselbe Enter im Startfeld der neuen Seite und schickt deren Formular leer ab.
     e.preventDefault()
     nummernsuche.current?.abort()
@@ -324,19 +325,9 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
               </span>
             ) : null,
             ich ? <span key="tcode" className="tw-shell-tcode-wrap" data-hide-order="1">
-              <input
-                className="tw-shell-input tw-shell-tcode"
-                aria-label="Transaktionscode"
-                title="Kürzel wie KA21 oder MM02, eine Nummer, ein Suchwort für Aufträge und Angebote, „VA05 Halteplatte“ für die Liste, /n für die Startseite; dann Enter"
-                placeholder="/n …"
-                value={tcode}
-                spellCheck={false}
-                autoComplete="off"
-                aria-invalid={tcodeError ? true : undefined}
-                aria-describedby={tcodeError ? 'tcode-error' : undefined}
-                onChange={(e) => { nummernsuche.current?.abort(); setTcode(e.target.value) }}
-                onKeyDown={onTcodeKey}
-              />
+              <Befehlsfeld ich={ich} wert={tcode} fehler={tcodeError ? 'tcode-error' : undefined}
+                onWert={(neu) => { nummernsuche.current?.abort(); setTcode(neu) }} onEnter={onTcodeEnter}
+                onOpen={(r) => { nummernsuche.current?.abort(); setOhneTreffer(null); oeffne(r, '') }} />
             </span> : null,
           ]}
         />
@@ -359,6 +350,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           {ich && ohneTreffer !== null ? (
             <>
               {pflegewege(ohneTreffer, (recht) => darf(ich, recht)).map((w, i) => <span key={w.text}>{i === 0 ? ' Pflegen: ' : ', '}<a className="tw-link" href={w.href} onClick={() => { setTcodeError(null); setTcode('') }}>{w.text}</a></span>)}
+              {pflegewege(ohneTreffer, (recht) => darf(ich, recht)).length === 0 ? vorschlaege(ohneTreffer, erlaubteFunktionen(ich)).slice(0, 3).map((v, i) => <span key={v.tcode}>{i === 0 ? ' Funktionen: ' : ', '}<a className="tw-link" href={hrefFor(v.route)} onClick={() => { setTcodeError(null); setTcode('') }}>{`${v.titel} (${v.tcode})`}</a></span>) : null}
               {suchwege(ohneTreffer, (recht) => darf(ich, recht)).map((w, i) => <span key={w.text}>{i === 0 ? ' Suchen in: ' : ', '}<a className="tw-link" href={w.href} onClick={() => { setTcodeError(null); setTcode('') }}>{w.text}</a></span>)}
               {' '}<button type="button" className="tw-link" onClick={() => setHilfe(true)}>Hilfe (F1)</button>
             </>
@@ -546,6 +538,6 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'firmendaten': return <FirmendatenPage />
     case 'unbekannt': return <UnbekannteSeitePage adresse={route.adresse} />
     case 'abmelden':
-    case 'launchpad': return <LaunchpadPage ich={ich} onOpen={navigate} />
+    case 'launchpad': return <LaunchpadPage ich={ich} />
   }
 }

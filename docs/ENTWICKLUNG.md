@@ -261,7 +261,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   nur Systemverwalter. Wer anlegt, wird Administrator im neuen Mandanten. Gesperrte Mandanten erlauben keine
   Anmeldung und keinen Wechsel. Ohne jeden Mandanten verlangt die Ersteinrichtung `mandantNummer`/`mandantName`
   (`/api/system` meldet `ersterMandantNoetig`).
-- **Oberfläche:** `berechtigungFuer(route)` in `web/src/lib/router.ts` nennt den Schlüssel je Seite; Launchpad,
+- **Oberfläche:** `berechtigungFuer(route)` in `web/src/lib/router.ts` nennt den Schlüssel je Seite; Startseite,
   T-Code-Feld und Direktaufruf (Seite „Keine Berechtigung“ mit Schlüssel) richten sich danach. Seiten fragen
   `useDarf()` für Knöpfe und schalten Formulare ohne Änderungsrecht per `<fieldset disabled>` auf nur lesen.
 
@@ -334,6 +334,9 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
   über `<Aenderungen namen={…}>`. Leere Felder neuer oder entfernter Kindzeilen schreibt der Kern nicht mit.
 - **Schritte** (geführte Anlage): `Schrittleiste` mit `aria-current="step"`, erledigte Schritte anklickbar; beim Wechsel Fokus ins erste Feld, „Schritt 2 von 4“ als `role="status"`, Strg+Enter = weiter.
 - **Nach dem Sichern** behalten Tabellenzeilen ihren `key` (`behalteSchluessel`), sonst geht der Fokus bei Strg+S verloren.
+- **Startseite** (`lib/funktionen.ts`, [Welle 18](welle18-startseite.md)): Jede Seite mit T-Code, die ohne Nummer aufgeht, steht im Funktionskatalog: Gruppe, Kürzel, Titel, ein Satz,
+  dazu `einrichten` für Stammdaten und Einstellungen, `anlegen` für das „+“ und `zaehler`. Der Test meldet Fehlendes; das Recht gehört auch in `testdaten/funktionsrechte.ts`. Nichts aus Platzgründen weglassen (B13).
+- **Befehlsfeld** (`components/Befehlsfeld.tsx`): Vorschläge aus dem Funktionskatalog mit der Suchregel aus `lib/suche.ts`. Nie einen Vorschlag vorwählen: Enter ohne Pfeiltaste geht immer an Kürzel und Nummernsuche, sonst bliebe ein Scan hängen.
 - **Zuletzt bearbeitet** (`lib/zuletzt.ts`): neue Objektart in `ARTEN` und `namen` eintragen. Im Browser liegen nur Art und Nummer; gefragt wird der
   Listenendpunkt mit `?nummern=…&nummern=…`, nie die ganze Liste.
 
@@ -569,10 +572,10 @@ Tabellen `kalkulation.schema` (je Mandant, eindeutig Kennung + `schema_version`,
 `kalkulation.schemazeile` (Nummer, Zeilenart, Kostenarten, Basis, Satz, Betrag, Bezug, Rolle, Optionen); an der
 Kalkulation `schema_kennung`, `schema_version`, `saetze` (jsonb, nur Übersteuerungen). Prüfregeln:
 `Domain/Schemapruefung.cs`; Standardschema: `Domain/Kalkulationsschema.cs`. Oberfläche `/nKS01` anlegen,
-`/nKS02` ändern (Kachel „Kalkulationsschemata“), `/nKS03` anzeigen. „Rüsten/Laufen teilen“ ersetzt im ganzen Schema Rüsten und
+`/nKS02` ändern (Startseite: „Einrichten“), `/nKS03` anzeigen. „Rüsten/Laufen teilen“ ersetzt im ganzen Schema Rüsten und
 Laufen durch Maschine, Lohn und Energie (`teileKostenarten`/`fasseKostenartenZusammen` in `lib/schema.ts`), das Ergebnis bleibt gleich.
 
-Oberfläche: Launchpad-Gruppe „Kalkulation“, `/nKA01` Kalkulation anlegen (leer, Sätze des Vorgabeschemas;
+Oberfläche: Startseite „Anfrage und Kalkulation“, `/nKA01` Kalkulation anlegen (leer, Sätze des Vorgabeschemas;
 `#/kalkulation/beispiel` mit dem Beispielteil, ohne Datenbank rechenbar; `/nKA01 <Artikel>` mit gewähltem Teil), `/nKA02 <Nummer>[/<Version>]` bearbeiten
 (`#/kalkulationen/<Nummer>[/<Version>]`), `/nKA03` bzw. `/nKA02` ohne Nummer Liste. Arbeitsplatz je Arbeitsgang über ein
 Eingabefeld mit Vorschlagsliste (Nummer tippen oder auswählen); Satz und Bezeichnung werden vorbelegt, ein anderer
@@ -813,14 +816,14 @@ Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetail
 | GET, POST, PUT, DELETE | `/energiepreise?energieart=`, `/energiepreise/{id}` | `{ energieart: Strom\|Gas\|Druckluft, gueltigAb, energiepreisEuro, preismenge, preiseinheit: KWH\|WH }`, Ausgabe mit `aktuell`; doppeltes Datum je Energieart → 400; Energieart beim Ändern fest; Pflege braucht `stammdaten.aendern` und `saetze.sehen` (sonst 403) |
 | GET | `/kapazitaet/uebersicht?ab=&wochen=` | CM01: ab Montag der Woche von `ab` (Standard heute), 1–26 Wochen (Standard 8); `wochen` mit `freieTage`, `gruppen[].arbeitsplaetze[]` mit `stunden` je KW, `summe`, `belastungStunden` (bis zur Plantafel null); gesperrte nicht enthalten (`gesperrteNichtEnthalten`) |
 
-Oberfläche: Launchpad-Gruppe „Ressourcen“, `/nCR01` Liste, `/nCR02 [Nummer]` Arbeitsplatz ändern,
+Oberfläche: Startseite „Fertigung und Kapazität“, `/nCR01` Liste, `/nCR02 [Nummer]` Arbeitsplatz ändern,
 `/nSCAL` Betriebskalender (Feiertagsvorschlag je Bundesland, Auswahl im Browser gemerkt: localStorage
 `tw-erp.feiertagsvorschlag`), `/nOP4A` Gruppen und Schichtmodelle (Schichtmodell ändern mit Hinweis auf betroffene
 Arbeitsplätze, 409 mit „Neu laden“), `/nCM01` Kapazitätsübersicht (Gruppen aufklappbar, KW-Spalten, Summenzeile).
 CR01 blendet gesperrte Arbeitsplätze standardmäßig aus (Schalter „Gesperrte anzeigen (n)“) und kennzeichnet „Technologie fehlt“. CR02 pflegt den
 Energiebedarf (Karte „Energiebedarf“) und zeigt mit `saetze.sehen` die Energiekosten mit Rechenweg zum heutigen Tag.
 `/nCF01 [Vorlage]` Betriebsmittel anlegen, `/nCF02 [Nummer]` ändern, `/nCF03 [Nummer]` anzeigen (Liste mit Suche, Art,
-Eigentum, Frist-Badges; Kachel „Betriebsmittel“ öffnet CF03), `/nOP4E` Energiepreise (keine Kachel: Link aus CR02).
+Eigentum, Frist-Badges; „Betriebsmittel“ auf der Startseite öffnet CF03), `/nOP4E` Energiepreise (auch Link aus CR02).
 
 ### Mengen (Kern) und Modul Material
 

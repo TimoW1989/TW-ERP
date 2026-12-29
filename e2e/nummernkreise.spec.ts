@@ -1,4 +1,4 @@
-import { expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test } from './fixtures'
+import { expect, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, funktion } from './fixtures'
 
 // Nummernkreise (SNRO, Paket N1) gegen den Host mit Datenbank, Demomandant 900. Geändert wird nur der Kreis der Baugruppen;
 // der Test stellt die Vorgabe wieder her.
@@ -62,9 +62,9 @@ test.describe('Nummernkreise', () => {
 test.describe('Nummernkreise ohne Recht', () => {
   test.use({ rolle: 'av' })
 
-  test('AV: keine Kachel, Direktaufruf zeigt den fehlenden Schlüssel', async ({ page }) => {
+  test('AV: nicht auf der Startseite, Direktaufruf zeigt den fehlenden Schlüssel', async ({ page }) => {
     await openLaunchpad(page)
-    await expect(page.getByRole('button', { name: /SNRO/ })).toHaveCount(0)
+    await expect(funktion(page, 'SNRO')).toHaveCount(0)
     await page.goto('/#/nummernkreise')
     await expect(page.getByRole('heading', { name: 'Keine Berechtigung' })).toBeVisible()
     await expect(page.getByRole('main').getByRole('alert')).toContainText('system.nummernkreis.sehen')
