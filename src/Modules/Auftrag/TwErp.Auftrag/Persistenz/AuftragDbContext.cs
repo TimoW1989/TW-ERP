@@ -221,7 +221,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             e.HasKey(x => x.Id);
             e.Property(x => x.Id).ValueGeneratedNever();
             e.HasIndex(x => new { x.PositionId, x.Nummer }).IsUnique();
-            e.HasIndex(x => new { x.MandantNummer, x.BestaetigterTermin }, "ix_einteilung_offen").HasFilter("NOT erledigt").HasDatabaseName("ix_einteilung_mandant_nummer_bestaetigter_termin");
+            // VA06 zählt mit jedem Aufruf; mit Position und Auftrag im Index liest das die Tabelle nicht.
+            e.HasIndex(x => new { x.MandantNummer, x.BestaetigterTermin }, "ix_einteilung_offen").HasFilter("NOT erledigt").HasDatabaseName("ix_einteilung_mandant_nummer_bestaetigter_termin").IncludeProperties(x => new { x.PositionId, x.AuftragId });
             // Termintreue: Dafür zählen auch die erledigten.
             e.HasIndex(x => new { x.MandantNummer, x.BestaetigterTermin }, "ix_einteilung_termin").HasDatabaseName("ix_einteilung_termin");
             e.HasOne<PositionEintrag>().WithMany().HasForeignKey(x => x.PositionId).OnDelete(DeleteBehavior.Cascade);

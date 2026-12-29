@@ -907,6 +907,8 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasDatabaseName("ix_einteilung_mandant_nummer_bestaetigter_termin")
                         .HasFilter("NOT erledigt");
 
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "MandantNummer", "BestaetigterTermin" }, "ix_einteilung_offen"), new[] { "PositionId", "AuftragId" });
+
                     b.HasIndex(new[] { "MandantNummer", "BestaetigterTermin" }, "ix_einteilung_termin")
                         .HasDatabaseName("ix_einteilung_termin");
 

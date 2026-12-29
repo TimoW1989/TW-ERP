@@ -52,12 +52,19 @@ public sealed partial class AuftragDatenbankTests
     {
         using var vertrieb = await Vertrieb();
         using var admin = db.Client();
+        using var leitung = await Angemeldet("demo.vertriebsleitung", "Demo-Vertriebsleitung-900!");
         var partner = await Post(admin, P, new { name = $"Beispiel Preiseinheit {Guid.NewGuid():N} GmbH", strasse = "Weg 3", ort = "00003 Musterdorf" }, HttpStatusCode.Created);
         var kunde = T(partner, "nummer");
         await db.AusfuehrenAsync($"update \"{{p}}partner\".rolle set status = 'Aktiv' where partner_id = '{T(partner, "id")}'");
         foreach (var (artikel, je, preis) in new[] { ("30000001", 1m, 0.04m), ("30000005", 100m, 4.45m) })
         {
-            await Post(admin, "/api/preise/vereinbarungen", new { kunde, artikel, einheit = "KG", preismenge = je, stufen = new[] { new { abMenge = 0m, preis } }, gueltigAb = Tag(Heute), belegart = "Bestellung", belegnummer = "4711" }, HttpStatusCode.Created);
+            var v = (await Post(vertrieb, "/api/preise/vereinbarungen", new { kunde, artikel, einheit = "KG", preismenge = je, stufen = new[] { new { abMenge = 0m, preis } }, gueltigAb = Tag(Heute), belegart = "Bestellung", belegnummer = "4711" }, HttpStatusCode.Created))["vereinbarung"]!;
+            // Weit unter der Liste: Erst nach der Freigabe durch eine zweite Person gilt die Vereinbarung.
+            if (v["wartetAufFreigabe"]!.GetValue<bool>())
+            {
+                var zeile = Liste(await Get(leitung, $"/api/preise/vereinbarungen?nummern={T(v, "nummer")}"), "zeilen").Single();
+                await Post(leitung, $"/api/preise/vereinbarungen/{T(zeile, "id")}/freigeben", new { version = I(zeile, "version") });
+            }
         }
         var a = await Post(vertrieb, A, new { partner = kunde, bestellnummer = "FP-1", positionen = new[] { new { art = "Artikel", artikel = "30000001", menge = 5000, einheit = "KG" } } }, HttpStatusCode.Created);
         Assert.Equal((0.04m, 1, 200m), (D(Position(a), "preis"), I(Position(a), "preiseinheit"), D(Position(a), "wert")));

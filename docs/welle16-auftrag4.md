@@ -9,7 +9,7 @@ Notizen zum Bau; die Regeln stehen in [auftrag.md](konzepte/auftrag.md) Abschnit
 - **Kunde:** `Kundenblatt`, Karte „Aufträge“ in `BP02`/`BP03`.
 - **Wiederholteil:** `Wiederholung`, `#/auftrag-wiederholen/<nr>`, Karte „Zuletzt bestellt“ in `VA01`.
 - **Kalender:** `IBetriebskalender.ArbeitstageNachAsync` zählt viele Tage mit einer Abfrage; eine andere Implementierung braucht nichts zu ändern.
-- **Migration `Terminindex`:** nur ein zusätzlicher Index auf `einteilung (mandant_nummer, bestaetigter_termin)` für die Termintreue.
+- **Migration `Terminindex`:** nur Indizes auf `einteilung`: neu `(mandant_nummer, bestaetigter_termin)` für die Termintreue; der vorhandene auf offene Lieferungen trägt jetzt Position und Auftrag mit, sonst läse die Zählung in `VA06` die ganze Tabelle.
 
 ## Entscheidungen beim Bau
 

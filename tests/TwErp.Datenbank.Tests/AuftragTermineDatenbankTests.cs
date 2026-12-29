@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Kalender;
@@ -16,6 +17,7 @@ public sealed partial class AuftragDatenbankTests
     private const string VT = "/api/auftrag/termine";
     private const string Liefererinnerung = "auftrag.lieferung.erinnern";
     private const string Terminmeldung = "auftrag.termin.melden";
+    private static readonly string[] Restscheine = ["UE-2", "UE-3"];
     private static readonly string[] Preiszahlen = ["€", "75,56", "302"];
     private static readonly string[] Betragsworte = ["wert", "umsatz", "690", "6210", "13.8"];
 
@@ -30,7 +32,13 @@ public sealed partial class AuftragDatenbankTests
         ? await k.ArbeitstagAsync(Heute, -verzug)
         : await k.ArbeitstagAsync(await k.ArbeitstagAsync(Heute.AddDays(1), -1), -verzug));
 
-    private static Task<JsonNode> NeuerKunde(HttpClient c, string name) => Post(c, P, new { name = $"{name} {Guid.NewGuid():N} GmbH", strasse = "Weg 3", ort = "00003 Musterdorf", trotzdem = true }, HttpStatusCode.Created);
+    /// <summary>Neuer Partner, schon Kunde (nicht mehr Interessent): Sonst ließe sich sein Auftrag nicht bestätigen.</summary>
+    private async Task<JsonNode> NeuerKunde(HttpClient c, string name)
+    {
+        var partner = await Post(c, P, new { name = $"{name} {Guid.NewGuid():N} GmbH", strasse = "Weg 3", ort = "00003 Musterdorf", trotzdem = true }, HttpStatusCode.Created);
+        await db.AusfuehrenAsync($$"""update "{p}partner".rolle set status = 'Aktiv' where partner_id = '{{T(partner, "id")}}'""");
+        return partner;
+    }
 
     /// <summary>Als wäre der Auftrag früher bestätigt worden: Einen Versandtag in der Vergangenheit sagt niemand zu.</summary>
     private Task Verlegen(JsonNode a, DateOnly tag, int einteilung = 1) => db.AusfuehrenAsync(
@@ -157,7 +165,11 @@ public sealed partial class AuftragDatenbankTests
         // Teilmenge: Der Rest bleibt überfällig, es ist derselbe Fall.
         a = await Liefern(av, await Get(av, Pfad(a)), "UE-1", 1);
         Assert.Equal((null, $"ueberschritten:{Tag(tag)}"), await Lage());
-        a = await Liefern(av, a, "UE-2", 3);
+        // Zwei melden denselben Rest zugleich aus VA06: Er geht nur einmal hinaus.
+        var pfad = U(Pfad(a) + "/lieferung");
+        var antworten = await Task.WhenAll(Restscheine.Select(schein => av.PostAsJsonAsync(pfad, new { datum = Tag(Heute), lieferschein = schein, zeilen = new[] { new { position = 10, menge = 3 } } })));
+        Assert.Single(antworten, x => x.IsSuccessStatusCode);
+        Assert.All(antworten, x => Assert.True((int)x.StatusCode < 500));
         Assert.Equal((null, null), await Lage());
     }
 
@@ -183,7 +195,7 @@ public sealed partial class AuftragDatenbankTests
         Assert.NotNull(await Aufgabe(Liefererinnerung, a));
 
         // Eine Stornierung liegt bei der Arbeitsvorbereitung: Sie hat ihre eigene Aufgabe, eine zweite zum Termin gibt es nicht.
-        a = await Beantragen(vertrieb, a, new { id = Id(a), storno = "Kunde braucht es nicht mehr" });
+        a = await Beantragen(vertrieb, a, new { id = Id(a), storno = "BedarfEntfallen" });
         Assert.Equal((null, null), ((await Aufgabe(Liefererinnerung, a))?.Anlass, (await Aufgabe(Terminmeldung, a))?.Anlass));
     }
 
@@ -197,7 +209,7 @@ public sealed partial class AuftragDatenbankTests
         using var admin = db.Client();
         var z = System.Text.Json.JsonSerializer.SerializeToNode(Zuschnitt(4))!;
         (z["vonHand"], z["preis"], z["preisgrund"], z["text"]) = (true, 70.00m, "Messepreis", "Ecken gerundet");
-        var alt = await Telefon(vertrieb, HttpStatusCode.Created, z, new { art = "Text", text = "Wie besprochen" }, new { art = "Artikel", artikel = "50000002", menge = 5 });
+        var alt = await Telefon(vertrieb, HttpStatusCode.Created, z, new { art = "Text", bezeichnung = "Wie besprochen" }, new { art = "Artikel", artikel = "50000002", menge = 5 });
         var v = await Get(vertrieb, Pfad(alt) + "/vorlage");
         var neu = v["neu"]!;
         Assert.Equal("Zuschnitt Text Fertigteil", string.Join(' ', Liste(neu, "positionen").Select(p => T(p, "art"))));
@@ -234,7 +246,7 @@ public sealed partial class AuftragDatenbankTests
         e = await Post(av, $"{pfad}/indizes", new { version = I(e, "version"), index = "B", aenderungsgrund = "Fase größer" });
         e = await Get(av, pfad);
         await Post(av, $"{pfad}/indizes/{T(Liste(e, "indizes").Single(i => T(i, "index") == "B"), "id")}/freigeben", new { version = I(e, "version") });
-        await db.AusfuehrenAsync($$"""update "{p}material".artikel set werkstoff = '1.4301' where nummer = '{{artikel}}'""");
+        await db.AusfuehrenAsync($$"""update "{p}material".artikel set werkstoff_id = null, werkstoff_text = 'Beispielstahl' where nummer = '{{artikel}}'""");
         var sagt = await Sagt();
         Assert.Contains("Index B statt A.", sagt);
         Assert.Contains(sagt, h => h.StartsWith("Werkstoff ", StringComparison.Ordinal) && h.Contains(" statt ", StringComparison.Ordinal));
@@ -249,22 +261,27 @@ public sealed partial class AuftragDatenbankTests
     {
         using var vertrieb = await Vertrieb();
         var a = await Bestaetigen(vertrieb, await Telefon(vertrieb, HttpStatusCode.Created, Zuschnitt(4)));
-        await db.AusfuehrenAsync($$"""
-            do $$
-            declare kopf text; pos text; teil text; quelle uuid;
-            begin
-              select id into quelle from "{p}auftrag".auftrag where nummer = '{{T(a, "nummer")}}';
-              select string_agg(quote_ident(column_name), ',') into kopf from information_schema.columns where table_schema = '{p}auftrag' and table_name = 'auftrag' and is_generated = 'NEVER' and column_name not in ('id', 'nummer', 'bestellnummer', 'bestellschluessel', 'partner');
-              select string_agg(quote_ident(column_name), ',') into pos from information_schema.columns where table_schema = '{p}auftrag' and table_name = 'position' and is_generated = 'NEVER' and column_name not in ('id', 'auftrag_id');
-              select string_agg(quote_ident(column_name), ',') into teil from information_schema.columns where table_schema = '{p}auftrag' and table_name = 'einteilung' and is_generated = 'NEVER' and column_name not in ('id', 'auftrag_id', 'position_id', 'bestaetigter_termin');
-              execute 'insert into "{p}auftrag".auftrag (id, nummer, bestellnummer, bestellschluessel, partner, ' || kopf || ') select md5(''tk'' || g)::uuid, (7000000 + g)::text, ''TM-'' || g, ''TM'' || g, (900000 + g % 5000)::text, ' || kopf || ' from "{p}auftrag".auftrag, generate_series(1, 50000) g where id = $1' using quelle;
-              execute 'insert into "{p}auftrag".position (id, auftrag_id, ' || pos || ') select md5(''tp'' || g)::uuid, md5(''tk'' || g)::uuid, ' || pos || ' from "{p}auftrag".position, generate_series(1, 50000) g where auftrag_id = $1' using quelle;
-              -- Je Auftrag eine erledigte vor dem heutigen Tag und eine offene, verteilt über zwei Jahre; 100.000 offene zusammen mit der zweiten Hälfte.
-              execute 'insert into "{p}auftrag".einteilung (id, auftrag_id, position_id, bestaetigter_termin, ' || teil || ') select md5(''te'' || g)::uuid, md5(''tk'' || g)::uuid, md5(''tp'' || g)::uuid, current_date + 20 + g % 700, ' || teil || ' from "{p}auftrag".einteilung, generate_series(1, 50000) g where auftrag_id = $1' using quelle;
-              execute 'insert into "{p}auftrag".einteilung (id, auftrag_id, position_id, bestaetigter_termin, ' || teil || ') select md5(''tz'' || g)::uuid, md5(''tk'' || g)::uuid, md5(''tp'' || g)::uuid, current_date + 20 + g % 700, ' || regexp_replace(teil, '(^|,)nummer(,|$)', '\1 2 \2') || ' from "{p}auftrag".einteilung, generate_series(1, 50000) g where auftrag_id = $1' using quelle;
-              update "{p}auftrag".einteilung set bestaetigter_termin = current_date - 20 where id in (select md5('te' || g)::uuid from generate_series(1, 300) g);
-            end $$;
-            """);
+        // In Stapeln: Kein einzelner Befehl hängt am Tempo des Rechners.
+        const int Stapel = 2_500;
+        for (var von = 1; von <= 50_000; von += Stapel)
+        {
+            await db.AusfuehrenAsync($$"""
+                do $$
+                declare kopf text; pos text; teil text; quelle uuid;
+                begin
+                  select id into quelle from "{p}auftrag".auftrag where nummer = '{{T(a, "nummer")}}';
+                  select string_agg(quote_ident(column_name), ',') into kopf from information_schema.columns where table_schema = '{p}auftrag' and table_name = 'auftrag' and is_generated = 'NEVER' and column_name not in ('id', 'nummer', 'bestellnummer', 'bestellschluessel', 'partner');
+                  select string_agg(quote_ident(column_name), ',') into pos from information_schema.columns where table_schema = '{p}auftrag' and table_name = 'position' and is_generated = 'NEVER' and column_name not in ('id', 'auftrag_id');
+                  select string_agg(quote_ident(column_name), ',') into teil from information_schema.columns where table_schema = '{p}auftrag' and table_name = 'einteilung' and is_generated = 'NEVER' and column_name not in ('id', 'auftrag_id', 'position_id', 'bestaetigter_termin');
+                  execute 'insert into "{p}auftrag".auftrag (id, nummer, bestellnummer, bestellschluessel, partner, ' || kopf || ') select md5(''tk'' || g)::uuid, (7000000 + g)::text, ''TM-'' || g, ''TM'' || g, (900000 + g % 5000)::text, ' || kopf || ' from "{p}auftrag".auftrag, generate_series({{von}}, {{von + Stapel - 1}}) g where id = $1' using quelle;
+                  execute 'insert into "{p}auftrag".position (id, auftrag_id, ' || pos || ') select md5(''tp'' || g)::uuid, md5(''tk'' || g)::uuid, ' || pos || ' from "{p}auftrag".position, generate_series({{von}}, {{von + Stapel - 1}}) g where auftrag_id = $1' using quelle;
+                  -- Je Auftrag zwei offene Lieferungen, verteilt über zwei Jahre; einige sind überfällig.
+                  execute 'insert into "{p}auftrag".einteilung (id, auftrag_id, position_id, bestaetigter_termin, ' || teil || ') select md5(''te'' || g)::uuid, md5(''tk'' || g)::uuid, md5(''tp'' || g)::uuid, current_date + 20 + g % 700, ' || teil || ' from "{p}auftrag".einteilung, generate_series({{von}}, {{von + Stapel - 1}}) g where auftrag_id = $1' using quelle;
+                  execute 'insert into "{p}auftrag".einteilung (id, auftrag_id, position_id, bestaetigter_termin, ' || teil || ') select md5(''tz'' || g)::uuid, md5(''tk'' || g)::uuid, md5(''tp'' || g)::uuid, current_date + 20 + g % 700, ' || regexp_replace(teil, '(^|,)nummer(,|$)', '\1 2 \2') || ' from "{p}auftrag".einteilung, generate_series({{von}}, {{von + Stapel - 1}}) g where auftrag_id = $1' using quelle;
+                  update "{p}auftrag".einteilung set bestaetigter_termin = current_date - 20 where id in (select md5('te' || g)::uuid from generate_series({{von}}, {{Math.Min(300, von + Stapel - 1)}}) g);
+                end $$;
+                """);
+        }
         foreach (var tabelle in new[] { "auftrag", "position", "einteilung" })
         {
             await db.AusfuehrenAsync($$"""vacuum analyze "{p}auftrag".{{tabelle}}""");
@@ -281,7 +298,11 @@ public sealed partial class AuftragDatenbankTests
         }
         finally
         {
-            await db.AusfuehrenAsync("""delete from "{p}auftrag".auftrag where nummer > '7000000' and nummer <= '7050000' and length(nummer) = 7; analyze "{p}auftrag".auftrag; analyze "{p}auftrag".position; analyze "{p}auftrag".einteilung;""");
+            for (var bis = 7_002_500; bis <= 7_050_000; bis += 2_500)
+            {
+                await db.AusfuehrenAsync($$"""delete from "{p}auftrag".auftrag where nummer > '7000000' and nummer <= '{{bis}}' and length(nummer) = 7""");
+            }
+            await db.AusfuehrenAsync("""analyze "{p}auftrag".auftrag; analyze "{p}auftrag".position; analyze "{p}auftrag".einteilung;""");
         }
     }
 }

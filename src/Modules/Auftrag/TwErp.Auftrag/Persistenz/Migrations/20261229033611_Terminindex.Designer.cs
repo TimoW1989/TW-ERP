@@ -12,7 +12,7 @@ using TwErp.Auftrag.Persistenz;
 namespace TwErp.Auftrag.Persistenz.Migrations
 {
     [DbContext(typeof(AuftragDbContext))]
-    [Migration("20261229020243_Terminindex")]
+    [Migration("20261229033611_Terminindex")]
     partial class Terminindex
     {
         /// <inheritdoc />
@@ -909,6 +909,8 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                     b.HasIndex(new[] { "MandantNummer", "BestaetigterTermin" }, "ix_einteilung_offen")
                         .HasDatabaseName("ix_einteilung_mandant_nummer_bestaetigter_termin")
                         .HasFilter("NOT erledigt");
+
+                    NpgsqlIndexBuilderExtensions.IncludeProperties(b.HasIndex(new[] { "MandantNummer", "BestaetigterTermin" }, "ix_einteilung_offen"), new[] { "PositionId", "AuftragId" });
 
                     b.HasIndex(new[] { "MandantNummer", "BestaetigterTermin" }, "ix_einteilung_termin")
                         .HasDatabaseName("ix_einteilung_termin");
