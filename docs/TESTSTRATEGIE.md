@@ -408,7 +408,7 @@ E2E räumt eigene Artikel mit `artikelLoeschen` weg: löschen, wo der Löschschu
 | Beschreibbare Programmordner erkannt, abgelehnt, durch `einrichten` abgesichert; ein Aufruf rüstet eine bestehende Installation nach | `RechteTests`, `BetriebsdienstTests` |
 | Selbstaktualisierung erst nach Prod, alte Kopie bleibt, unbrauchbare wird nicht übernommen | `BetriebsdienstTests` |
 | Scheitert die Migration mittendrin, gilt wieder der Stand von vorher: echter Host, echte Datenbank, echte Sicherung | `PostgresEchtTests` „Fehler_mitten_in_der_Migration…“ (rund 25 s) |
-| Die Meldung dazu nennt die innerste Ursache, aber keine Verbindungsdaten | `UmgebungHostTests` „Migrationsfehler…“, „Unlesbare_Verbindung…“ |
+| Die Meldung dazu nennt die innerste Ursache, aber keine Verbindungsdaten | `UmgebungHostTests` „Migrationsfehler…“, „Unlesbare_Verbindung…“, „Kennwort_verschwindet…“ |
 | Rückspielen auch nach neuen Tabellen und Schemas, wiederholbar | `PostgresEchtTests` (eigener Wegwerf-Cluster, übersprungen ohne PostgreSQL 18) |
 | Bezugsquelle: HTTPS, fester Ort, allgemeiner User-Agent, Klartext ohne Internet | `HttpsQuelleTests` |
 | Rechte, Systemverwalter, Demobenutzer, CSRF, Passwort und Kontosperre, Vorlauf, Abbrechen, einmalige Übergabe, Ergebnis nach Neustart, Verfall, Versionsprüfung höchstens täglich und abschaltbar; Hinweis verlängert die Sitzung nicht | `UpdateDatenbankTests` |
