@@ -234,7 +234,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
 - **Erstinstallation:** Gibt es keinen aktiven Systemverwalter, schreibt der Start einen Einrichtungscode
   ins Log und in `einrichtung.txt` neben der exe (`Anmeldung:Einrichtungsdatei`); die Anmeldeseite bietet
   dann „Ersteinrichtung“.
-- **Demobenutzer** je Rolle im Mandanten 900 (`demo.system`, `demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`, `demo.vertriebsleitung`,
+- **Demobenutzer** je Rolle im Mandanten 900 (`demo.system`, `demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`, `demo.vertriebsleitung`, `demo.meister`,
   `demo.werker`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
   Zurücksetzen des Demomandanten stellt sie wieder her (Ids bleiben, Sitzungen auch). `demo.system` trägt das Kennzeichen
   Systemverwalter nur zum Ansehen (SCC4, SPAM): Neue Funktionen für die ganze Installation prüfen `Systemverwalter && !Demo`.

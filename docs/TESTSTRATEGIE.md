@@ -961,3 +961,23 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Auch Knöpfe ohne Hervorhebung, die sichern oder Eingaben weitergeben, halten bei nicht zugeordnetem Text an; „Ins Angebot“ geht nie mit dem vorigen Werkstoff weiter | `Auswahlliste.test.tsx` „Knopf ohne Hervorhebung…“, `VerschnittPage.test.tsx` „hält „Ins Angebot“…“ |
 | Zuschnitt größer als jede Lagerplatte: „Ins Angebot“ sagt es vor dem Anlegen | `planaufruf.test.ts` „sagt vorher…“ |
 | „je 1.000“ und die Abweichung vom Listenpreis sind bei 1280 px ganz zu lesen | `e2e/angebot-telefon.spec.ts`, `e2e/preise.spec.ts` „ganz zu lesen“ |
+
+## Fertigung (`fertigung`, Paket 1)
+
+| Kriterium | Test |
+|---|---|
+| Rechenbeispiele des Konzepts: Bedarf, Soll- und Ist-Zeit über Pausen und Schichtgrenzen, Mengen je Topf | `RechenbeispielTests`, `SchichtfolgeTests` (Nachtschicht, Feiertag, Zeitumstellung) |
+| Kein Stück entsteht oder verschwindet; Zurücknehmen stellt den Stand davor her | `RueckmeldungTests` |
+| Dieselbe Meldung achtmal zugleich bucht einmal; zwei Geräte zugleich buchen nicht doppelt | `FertigungDatenbankTests` „Dieselbe_Meldung…“, „Zwei_Terminals…“ |
+| Netzabbruch: Schlüssel und Inhalt bleiben gleich, eine neue Meldung ist so lange gesperrt | `RueckmeldenPage.test.tsx`, `e2e/fertigung.spec.ts` „Netzabbruch…“ |
+| Bestätigter Auftrag legt einmal an, nach der Freigabe fragt er | `AuftragFertigungDatenbankTests` |
+| Eigene Menge und eigener Termin der Arbeitsvorbereitung überstehen Halt und Lieferung; mit offener Kundenänderung keine Freigabe; Abgelehntes fragt erst nach einer neuen Änderung wieder | `AuftragFertigungDatenbankTests` „Eigene_Menge…“ |
+| Mehrmenge nach „Fertig“ lässt sich melden; ein neuer Index löscht keine Rückmeldungen | `AuftragFertigungDatenbankTests` „Mehrmenge…“, „Neuer_Index…“ |
+| Mehrmenge nach dem Abschluss wird ein neuer Auftrag über den Rest, einmal; kein Abschluss mit offener Kundenänderung | `AuftragFertigungDatenbankTests` „Mehrmenge_nach_dem…“, „Kein_Abschluss…“ |
+| Arbeitsgänge am Tablet hochkant lesbar | `e2e/fertigung.spec.ts` |
+| Von Hand Angelegtes wird nicht verdoppelt und folgt dem Storno; Geliefertes wird nicht noch einmal gefertigt | `AuftragFertigungDatenbankTests` „Von_Hand…“ |
+| Gemeinsames Gerät: Name gilt nur für eine Karte, ein Scan ins Textfeld bucht nichts | `RueckmeldenPage.test.tsx` |
+| Ersetzte Karte nimmt keine Meldung an; Halt sperrt jedes Gerät | `FertigungDatenbankTests`, `e2e/fertigung.spec.ts` |
+| Werkstatt sieht keinen Kunden, niemand Kosten; fehlende Vorgabezeit löscht beim Sichern nichts | `FertigungDatenbankTests` „Niemand_sieht_Kosten…“, „Fehlende_Vorgabezeit…“, `FertigungHostTests` |
+| 20.000 erledigte Aufträge: Liste, Suche, Vorrat und Scan fassen nur wenige Zeilen an | `FertigungDatenbankTests` „Viele_erledigte…“ |
+| Klicks: sechs Aufträge freigeben 2; Arbeitsgang 2, mit Ausschuss 4; Tasten mindestens 15 mm, höchstens sechs je Schritt | `e2e/fertigung.spec.ts` |

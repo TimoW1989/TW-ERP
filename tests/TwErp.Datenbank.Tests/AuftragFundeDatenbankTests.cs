@@ -135,7 +135,10 @@ public sealed partial class AuftragDatenbankTests
         Assert.Equal([$"VA02 {T(a, "nummer")}"], await Suche(vertrieb, "KF-B-900"));
         Assert.Equal([$"VA02 {T(a, "nummer")}", $"VA22 {angebot}"], (await Suche(vertrieb, "KF471133")).Order());
         Assert.Equal([$"VA02 {T(a, "nummer")}"], await Suche(vertrieb, T(a, "nummer")!));
-        Assert.InRange((await Suche(vertrieb, "Distanzbuchse")).Count, 2, 10);
+        // Auch der Fertigungsauftrag zum Teil gehört dazu. Jede Belegart nennt höchstens ihre fünf neuesten, damit keine die anderen verdrängt.
+        var jeArt = (await Suche(vertrieb, "Distanzbuchse")).GroupBy(t => t.Split(' ')[0]).ToDictionary(g => g.Key, g => g.Count());
+        Assert.Equal(["CO03", "VA02", "VA22"], jeArt.Keys.Order());
+        Assert.All(jeArt.Values, n => Assert.InRange(n, 1, 5));
         using var niemand = db.Factory.Als(Systemrollen.Werker);
         Assert.Empty(await Suche(niemand, "KF471133"));
         Assert.Empty(await Suche(vertrieb, "KF-gibt-es-nicht"));

@@ -15,6 +15,7 @@ const ANZEIGE: Readonly<Record<string, { code: string; recht: string; /** Auch w
   VK12: { code: 'VK13', recht: 'preise.liste.aendern' },
   VA22: { code: 'VA23', recht: 'angebot.angebot.aendern' },
   VA02: { code: 'VA03', recht: 'auftrag.auftrag.aendern', oder: 'auftrag.termin.zusagen' },
+  CO02: { code: 'CO03', recht: 'fertigung.auftrag.aendern' },
   BP02: { code: 'BP03', recht: 'partner.stamm.aendern' },
   CF02: { code: 'CF03', recht: 'ressourcen.betriebsmittel.aendern' },
 }
@@ -41,6 +42,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'preisliste': return `${route.nummer}${route.version ? `/${route.version}` : ''}`
     case 'arbeitsplatz':
     case 'auftrag':
+    case 'fertigungsauftrag':
     case 'artikel':
     case 'vorartikel-freigeben':
     case 'werkstoff':
@@ -49,6 +51,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'vereinbarung':
     case 'betriebsmittel': return route.nummer
     case 'verwendung': return route.nummer ?? null
+    case 'rueckmelden': return route.code ?? null
     case 'arbeitsplatz-anlegen': return 'Anlegen'
     case 'benutzer-detail':
     case 'rolle': return route.id === 'neu' ? 'Anlegen' : (name ?? '…')

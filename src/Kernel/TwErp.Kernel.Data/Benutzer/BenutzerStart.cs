@@ -36,6 +36,7 @@ public static class Demobenutzer
         new("demo.av", "Demo Arbeitsvorbereitung", Systemrollen.Arbeitsvorbereitung, "Demo-AV-900-Plan!"),
         new("demo.vertrieb", "Demo Vertrieb", Systemrollen.Vertrieb, "Demo-Vertrieb-900!"),
         new("demo.vertriebsleitung", "Demo Vertriebsleitung", Systemrollen.Vertriebsleitung, "Demo-Vertriebsleitung-900!"),
+        new("demo.meister", "Demo Meister", Systemrollen.Meister, "Demo-Meister-900!"),
         new("demo.werker", "Demo Werker", Systemrollen.Werker, "Demo-Werker-900!"),
         new("demo.lesen", "Demo Nur lesen", Systemrollen.NurLesen, "Demo-Lesen-900-ok!"),
     ];

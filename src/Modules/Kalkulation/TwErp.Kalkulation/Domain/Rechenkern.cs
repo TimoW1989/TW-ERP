@@ -121,7 +121,7 @@ public static class Rechenkern
 
     /// <summary>Fertigungsmenge eines Loses: n + Einstellteile + ⌈n × Ausschuss %⌉.</summary>
     public static int Fertigungsmenge(int los, int einstellteile, decimal ausschussProzent) =>
-        checked(los + einstellteile + (int)Math.Ceiling(los * ausschussProzent / 100m));
+        Losrechnung.Fertigungsmenge(los, einstellteile, ausschussProzent);
 
     /// <summary>Losgrößen einer Staffelmenge: ⌈m / n⌉ Lose, das letzte mit dem Rest.</summary>
     public static IReadOnlyList<int> Lose(int menge, int fertigungslos)

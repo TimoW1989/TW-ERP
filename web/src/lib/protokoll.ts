@@ -460,11 +460,23 @@ export const AUFTRAGSPROTOKOLL: Protokollnamen = {
   },
 }
 
+const FERTIGUNGSPROTOKOLL: Protokollnamen = {
+  felder: {
+    Auftrag: 'Kundenauftrag', Auftragsposition: 'Position im Kundenauftrag', ArtikelIndex: 'Index', Bedienanteil: 'Bedienanteil', PersonErfassen: 'Name der Person erfassen', TeileJeEinheit: 'Teile je Aufspannung', Pruefmitteltyp: 'Prüfmittel', Werkzeuglistenversion: 'Version der Werkzeugliste',
+    Fremd: 'Außer Haus', Beigestellt: 'Vom Kunden beigestellt', Beistellung: 'Material des Kunden', Fertigungsmenge: 'Zu fertigen', FreigegebenAm: 'Freigegeben am', FreigegebenVon: 'Freigegeben von', Forderungen: 'Forderungen des Kunden', ErsetztAm: 'Ungültig seit',
+    KgJeZuschnitt: 'Gewicht je Zuschnitt', TeileJeZuschnitt: 'Teile je Zuschnitt', VerschnittProzent: 'Verschnitt in Prozent', Masse: 'Maße', Oberflaeche: 'Oberfläche', RuestzeitMin: 'Rüstzeit in Minuten', StueckzeitMin: 'Stückzeit in Minuten', Zeugnis: 'Zeugnis',
+    Grund: 'Grund', Abbruchgrund: 'Grund für den Abbruch', Einteilung: 'Teillieferung', Endtermin: 'Endtermin', Erstmuster: 'Erstmuster',
+    MitPerson: 'Name der Person erfassen', NurFertig: 'Nur „Fertig“ melden',
+  },
+  werte: { Art: { Kunde: 'Kundenauftrag', Lager: 'Lager', Muster: 'Muster', Ausschuss: 'Ausschuss', Nacharbeit: 'Nacharbeit', Klaerung: 'Klärung', Unterbrechung: 'Unterbrechung', Stoerung: 'Störung' } },
+}
+
 const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
   Preisvereinbarung: {
     felder: { FreigabeVon: 'Entschieden von', Rueckgabegrund: 'Grund der Rückgabe' },
     werte: { Freigabe: { Bestand: 'schon vor der Freigaberegel vereinbart', Frei: 'nicht nötig', OhneStandardpreis: 'kein Standardpreis zum Vergleichen', ImBeleg: 'mit dem Beleg erteilt', Wartet: 'wartet', Erteilt: 'erteilt', Zurueckgegeben: 'zurückgegeben' } },
   },
+  Fertigungsauftrag: FERTIGUNGSPROTOKOLL, Einstellung: FERTIGUNGSPROTOKOLL, Grund: FERTIGUNGSPROTOKOLL,
   Angebot: ANGEBOTSPROTOKOLL, Auftrag: AUFTRAGSPROTOKOLL, Auftragseinstellung: AUFTRAGSPROTOKOLL, Briefkopf: DRUCKFELDER, Firmendaten: DRUCKFELDER, Bankverbindung: DRUCKFELDER, Logo: DRUCKFELDER, Textbaustein: DRUCKFELDER, Belegangaben: BELEGANGABENFELDER, Zuschnittvorgaben: VORGABENNAMEN,
 }
 

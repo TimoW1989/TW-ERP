@@ -5,6 +5,7 @@ import { getAnfragen } from '../lib/anfragen'
 import { getKalkulationen, type Ich } from '../lib/api'
 import { getAuftraege, sagtNurZu } from '../lib/auftrag'
 import { getTermine } from '../lib/auftragTermine'
+import { getFertigungsauftraege } from '../lib/fertigung'
 import { formatNumber } from '../lib/format'
 import { darf } from '../lib/benutzer'
 import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
@@ -39,11 +40,19 @@ const GRUPPEN: Gruppe[] = [
     ],
   },
   {
+    id: 'grp-fert',
+    title: 'Fertigung',
+    kacheln: [
+      // Anlegen (CO01) aus der Liste, Einstellungen (OCO1) über den T-Code.
+      { title: 'Fertigungsaufträge', sub: 'Prüfen, freigeben, Karten drucken', anzeige: { ohne: 'fertigung.auftrag.freigeben', sub: 'Stand und Mengen je Auftrag' }, tcode: 'CO05', route: { page: 'fertigungsauftraege' }, zaehler: async (s, ich) => { if (!darf(ich, 'fertigung.auftrag.freigeben')) return null; const n = (await getFertigungsauftraege({ wartetAuf: 'Freigabe', groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} freizugeben` : null } },
+      { title: 'Rückmelden', sub: 'Karte scannen, starten, fertig melden', tcode: 'CO11', route: { page: 'rueckmelden' } },
+    ],
+  },
+  {
     id: 'grp-bp',
     title: 'Geschäftspartner',
     kacheln: [
-      { title: 'Partner anlegen', sub: 'Interessent, Lieferant: ein Name genügt', tcode: 'BP01', route: { page: 'partner-anlegen' } },
-      // Zahlungs- und Lieferbedingungen (OBB8) über den T-Code und die Links am Partner.
+      // Anlegen (BP01) aus der Liste; Zahlungs- und Lieferbedingungen (OBB8) über den T-Code und die Links am Partner.
       { title: 'Partner', sub: 'Kunden und Lieferanten finden, Vorgaben und Sperren', tcode: 'BP03', route: { page: 'partnerliste', nurAnzeigen: true } },
     ],
   },
@@ -104,6 +113,8 @@ export function erlaubteGruppen(ich: Ich | null): Gruppe[] {
     if (k.route.page === 'arbeitsgangfolgen') return darf(ich, 'kalkulation.arbeitsgangfolge.aendern')
     // Ansehen darf die offenen Angebote, wer Angebote sieht; die Kachel ist für die, die nachfassen.
     if (k.route.page === 'angebote-nachfassen') return darf(ich, 'angebot.angebot.aendern')
+    // Die Kachel ist für die Werkstatt; wer Fertigungsaufträge plant, kommt aus der Liste (CO05) dorthin.
+    if (k.route.page === 'rueckmelden') return darf(ich, 'fertigung.rueckmeldung.melden') && !darf(ich, 'fertigung.auftrag.aendern')
     return noetig === null || darf(ich, noetig)
   }
   return [...GRUPPEN, { id: 'grp-sys', title: 'System', kacheln: SYSTEM }]

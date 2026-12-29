@@ -92,6 +92,7 @@ public static class DmsBerechtigungen
         [Systemrollen.Arbeitsvorbereitung] = [Sehen, Ablegen, Entfernen],
         [Systemrollen.Vertrieb] = [Sehen, Ablegen],
         [Systemrollen.Vertriebsleitung] = [Sehen, Ablegen],
+        [Systemrollen.Meister] = [Sehen, Ablegen],
         [Systemrollen.Werker] = [Sehen],
         [Systemrollen.NurLesen] = [Sehen],
     };

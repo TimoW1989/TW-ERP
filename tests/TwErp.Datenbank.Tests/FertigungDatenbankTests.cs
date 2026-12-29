@@ -1,0 +1,404 @@
+using System.Net;
+using System.Net.Http.Json;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Testhilfen;
+using UglyToad.PdfPig;
+
+namespace TwErp.Datenbank.Tests;
+
+/// <summary>
+/// Fertigungsauftrag und Rückmeldung gegen PostgreSQL: Freigabe mit Karten, doppelte und gleichzeitige Meldungen, Gegenbuchung, Klärung, Halt, Rechte und Demodaten.
+/// Der Weg vom Kundenauftrag steht in <see cref="AuftragDatenbankTests"/>.
+/// </summary>
+public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+{
+    private const string F = "/api/fertigung";
+    private const string A = F + "/auftraege";
+
+    private static Uri U(string pfad) => new(pfad, UriKind.Relative);
+
+    private static async Task<JsonNode> Lies(HttpResponseMessage antwort, HttpStatusCode erwartet)
+    {
+        var text = await antwort.Content.ReadAsStringAsync();
+        Assert.True(antwort.StatusCode == erwartet, $"{antwort.RequestMessage!.Method} {antwort.RequestMessage.RequestUri}: {antwort.StatusCode} {text}");
+        antwort.Dispose();
+        return text.Length == 0 ? new JsonObject() : JsonNode.Parse(text)!;
+    }
+
+    private static async Task<JsonNode> Get(HttpClient c, string pfad, HttpStatusCode erwartet = HttpStatusCode.OK) => await Lies(await c.GetAsync(U(pfad)), erwartet);
+
+    private static async Task<JsonNode> Post(HttpClient c, string pfad, object inhalt, HttpStatusCode erwartet = HttpStatusCode.OK) => await Lies(await c.PostAsJsonAsync(U(pfad), inhalt), erwartet);
+
+    private static async Task<JsonNode> Put(HttpClient c, string pfad, object inhalt, HttpStatusCode erwartet = HttpStatusCode.OK) => await Lies(await c.PutAsJsonAsync(U(pfad), inhalt), erwartet);
+
+    private static string? T(JsonNode? n, string feld) => n?[feld]?.ToString();
+
+    private static int I(JsonNode n, string feld) => n[feld]!.GetValue<int>();
+
+    private static List<JsonNode> Liste(JsonNode n, string feld) => [.. n[feld]!.AsArray().Select(x => x!)];
+
+    private static JsonNode Gang(JsonNode a, string nummer = "0010") => Liste(a, "arbeitsgaenge").Single(g => T(g, "nummer") == nummer);
+
+    private static (int Gut, int Ausschuss, int Nacharbeit, int Klaerung) Mengen(JsonNode g) => (I(g["mengen"]!, "gut"), I(g["mengen"]!, "ausschuss"), I(g["mengen"]!, "nacharbeit"), I(g["mengen"]!, "klaerung"));
+
+    private HttpClient Av() => db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
+
+    private HttpClient Meister() => db.Factory.Als(Systemrollen.Meister);
+
+    private HttpClient Werker() => db.Factory.Als(Systemrollen.Werker);
+
+    private static object Drehen(string bezeichnung = "Drehen", decimal ruesten = 10m) => new { bezeichnung, arbeitsplatz = "2101", ruestzeitMin = ruesten, stueckzeitMin = 2m, teileJeEinheit = 1, bedienanteil = 1m };
+
+    /// <summary>Lagerauftrag über ein freies Teil mit zwei Arbeitsgängen, noch nicht freigegeben.</summary>
+    private static async Task<JsonNode> Anlegen(HttpClient av, int menge = 10)
+    {
+        var a = await Post(av, A, new { art = "Lager", bezeichnung = "Prüfbolzen", menge }, HttpStatusCode.Created);
+        return await Put(av, $"{A}/{T(a, "nummer")}", new { version = I(a, "version"), menge, einstellteile = 0, ausschussProzent = 0m, arbeitsgaenge = new[] { Drehen(), Drehen("Entgraten", 0m) } });
+    }
+
+    private static async Task<JsonNode> Freigegeben(HttpClient av, int menge = 10)
+    {
+        var a = await Anlegen(av, menge);
+        var antwort = await Post(av, $"{A}/freigeben", new { auftraege = new[] { new { nummer = T(a, "nummer"), version = I(a, "version") } } });
+        Assert.Empty(Liste(antwort, "abgelehnt"));
+        return await Get(av, $"{A}/{T(a, "nummer")}");
+    }
+
+    private static object Meldung(JsonNode g, string art, object[]? zeilen = null, Guid? schluessel = null, int? stand = null, int? karte = null, string? grund = null) =>
+        new { schluessel = schluessel ?? Guid.NewGuid(), arbeitsgang = T(g, "id"), stand = stand ?? I(g, "version"), art, zeilen, grund, karte };
+
+    private static object Gut(int menge) => new { topf = "Gut", menge };
+
+    private static async Task<JsonNode> Melden(HttpClient c, JsonNode a, string gang, string art, params object[] zeilen)
+    {
+        await Post(c, $"{F}/rueckmeldungen", Meldung(Gang(a, gang), art, zeilen));
+        return await Get(c, $"{A}/{T(a, "nummer")}");
+    }
+
+    // ---- Freigabe und Karten ----
+
+    [DatenbankFact]
+    public async Task Freigabe_nennt_was_fehlt_legt_Karten_an_und_druckt_sie()
+    {
+        using var av = Av();
+        var leer = await Post(av, A, new { art = "Lager", bezeichnung = "Ohne Plan", menge = 5 }, HttpStatusCode.Created);
+        var gut = await Anlegen(av);
+        Assert.Equal(("Angelegt", 0), (T(gut, "status"), Liste(gut, "karten").Count));
+        var antwort = await Post(av, $"{A}/freigeben", new
+        {
+            auftraege = new[] { new { nummer = T(leer, "nummer"), version = I(leer, "version") }, new { nummer = T(gut, "nummer"), version = I(gut, "version") }, new { nummer = (string?)"9999999", version = 1 } },
+        });
+        Assert.Equal([T(gut, "nummer")], Liste(antwort, "freigegeben").Select(n => n.ToString()));
+        Assert.Equal(["Es gibt noch keinen Arbeitsgang.", "Diesen Auftrag gibt es nicht."], Liste(antwort, "abgelehnt").Select(z => T(z, "text")));
+
+        gut = await Get(av, $"{A}/{T(gut, "nummer")}");
+        Assert.Equal(("Freigegeben", 1), (T(gut, "status"), Liste(gut, "karten").Count));
+        Assert.Equal(1, await db.ZaehleAsync($"select count(*) from \"{{p}}fertigung\".ausgang where art = 'fertigung.fertigungsauftrag.freigegeben' and daten::text like '%{T(gut, "nummer")}%'"));
+        using (var pdf = PdfDocument.Open(await av.GetByteArrayAsync(U($"{A}/karten.pdf?nummern={T(gut, "nummer")}"))))
+        {
+            var text = string.Join(' ', pdf.GetPages().SelectMany(s => s.GetWords()).Select(w => w.Text));
+            Assert.Contains(T(gut, "nummer")!, text, StringComparison.Ordinal);
+            Assert.Contains("Prüfbolzen", text, StringComparison.Ordinal);
+        }
+        await Get(av, $"{A}/karten.pdf?nummern={T(leer, "nummer")}", HttpStatusCode.NotFound);
+    }
+
+    /// <summary>Neue Karten für drei Behälter machen die erste ungültig; ein Scan sagt es, und melden lässt sich mit ihr nicht.</summary>
+    [DatenbankFact]
+    public async Task Ersetzte_Karte_nimmt_keine_Meldung_an()
+    {
+        using var av = Av();
+        using var werker = Werker();
+        var a = await Freigegeben(av);
+        var nummer = T(a, "nummer")!;
+        a = await Post(av, $"{A}/{nummer}/karten", new { version = I(a, "version"), behaelter = 3 });
+        Assert.Equal([false, true, true, true], Liste(a, "karten").Select(k => k["gueltig"]!.GetValue<bool>()));
+
+        var alt = await Get(werker, $"{F}/scan/FA{nummer}-01");
+        Assert.Contains("ersetzt", T(alt, "kartenfehler"), StringComparison.Ordinal);
+        var neu = await Get(werker, $"{F}/scan/FA{nummer}-03?arbeitsplatz=2101");
+        Assert.Equal((null, T(Gang(a), "id")), (T(neu, "kartenfehler"), T(neu, "naechster")));
+        await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Start", karte: 1), HttpStatusCode.Conflict);
+        await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Start", karte: 3));
+
+        // Andere Menge, andere Karte.
+        a = await Get(av, $"{A}/{nummer}");
+        var gaenge = Liste(a, "arbeitsgaenge").Select(g => g.DeepClone()).ToArray();
+        await Put(av, $"{A}/{nummer}", new { version = I(a, "version"), menge = 12, einstellteile = 0, ausschussProzent = 0m, arbeitsgaenge = gaenge }, HttpStatusCode.BadRequest);
+        a = await Put(av, $"{A}/{nummer}", new { version = I(a, "version"), menge = 12, einstellteile = 0, ausschussProzent = 0m, arbeitsgaenge = gaenge, grund = "Kunde braucht mehr" });
+        Assert.DoesNotContain(Liste(a, "karten"), k => k["gueltig"]!.GetValue<bool>());
+        Assert.Contains(Liste(new JsonObject { ["z"] = (await Get(av, $"{A}/{nummer}/aenderungen")).DeepClone() }, "z"), z => z.ToJsonString().Contains("Kunde braucht mehr", StringComparison.Ordinal) || z.ToJsonString().Contains("Menge", StringComparison.Ordinal));
+        await Get(werker, $"{F}/scan/CH12345", HttpStatusCode.BadRequest);
+    }
+
+    // ---- Rückmelden ----
+
+    /// <summary>10 Stück: 8 gut, 1 Ausschuss, 1 in Klärung; der zweite Arbeitsgang bekommt 8, nach der Klärung 9.</summary>
+    [DatenbankFact]
+    public async Task Vom_Start_bis_zum_Abschluss_mit_Klaerung()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        using var werker = Werker();
+        var a = await Freigegeben(av);
+        var nummer = T(a, "nummer")!;
+        await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Fertig", [Gut(10)]), HttpStatusCode.BadRequest);
+        a = await Melden(werker, a, "0010", "Start");
+        Assert.Equal(("InArbeit", "Laeuft", "Ruesten"), (T(a, "status"), T(Gang(a), "status"), T(Gang(a), "phase")));
+        a = await Melden(werker, a, "0010", "RuestenFertig");
+        // Mehr als da ist, geht nur mit Begründung; Ausschuss nur mit Grund.
+        await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Fertig", [Gut(11)]), HttpStatusCode.BadRequest);
+        await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Fertig", [Gut(9), new { topf = "Ausschuss", menge = 1 }]), HttpStatusCode.BadRequest);
+        a = await Melden(werker, a, "0010", "Fertig", Gut(8), new { topf = "Ausschuss", menge = 1, grund = "MASS" }, new { topf = "Klaerung", menge = 1, grund = "K_PRUEFEN" });
+        Assert.Equal((8, 1, 0, 1), Mengen(Gang(a)));
+        Assert.Equal(8, I(Gang(a, "0020"), "offen"));
+
+        await Post(av, $"{A}/{nummer}/abschliessen", new { version = I(a, "version") }, HttpStatusCode.Conflict);
+        await Post(werker, $"{F}/arbeitsgaenge/{T(Gang(a), "id")}/klaerung", new { schluessel = Guid.NewGuid(), topf = "Gut", menge = 1 }, HttpStatusCode.Forbidden);
+        await Post(meister, $"{F}/arbeitsgaenge/{T(Gang(a), "id")}/klaerung", new { schluessel = Guid.NewGuid(), topf = "Gut", menge = 1, stand = I(Gang(a), "version") });
+        a = await Get(werker, $"{A}/{nummer}");
+        Assert.Equal((9, 1, 0, 0), Mengen(Gang(a)));
+
+        a = await Melden(werker, a, "0020", "Start");
+        a = await Melden(werker, a, "0020", "Fertig", Gut(9));
+        Assert.Equal("Fertig", T(a, "status"));
+        a = await Post(av, $"{A}/{nummer}/abschliessen", new { version = I(await Get(av, $"{A}/{nummer}"), "version") });
+        Assert.Equal("Abgeschlossen", T(a, "status"));
+        await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a, "0020"), "Start"), HttpStatusCode.Conflict);
+    }
+
+    /// <summary>Netzabbruch: Das Gerät sendet dieselbe Meldung noch einmal, auch gleichzeitig. Gebucht wird sie einmal.</summary>
+    [DatenbankFact]
+    public async Task Dieselbe_Meldung_acht_Mal_gleichzeitig_bucht_einmal()
+    {
+        using var av = Av();
+        using var werker = Werker();
+        var a = await Melden(werker, await Freigegeben(av), "0010", "Start");
+        var meldung = Meldung(Gang(a), "Fertig", [Gut(10)]);
+        var antworten = await Task.WhenAll(Enumerable.Range(0, 8).Select(_ => werker.PostAsJsonAsync(U($"{F}/rueckmeldungen"), meldung)));
+        Assert.All(antworten, x => Assert.Equal(HttpStatusCode.OK, x.StatusCode));
+        var texte = await Task.WhenAll(antworten.Select(x => x.Content.ReadFromJsonAsync<JsonObject>()));
+        Assert.Single(texte, x => !x!["schongebucht"]!.GetValue<bool>());
+        Assert.Single(texte.Select(x => T(x, "meldung")).Distinct());
+        a = await Get(werker, $"{A}/{T(a, "nummer")}");
+        Assert.Equal((10, 0, 0, 0), Mengen(Gang(a)));
+    }
+
+    /// <summary>Zwei Terminals melden dasselbe mit eigenem Schlüssel: Eines gewinnt, das andere erfährt es.</summary>
+    [DatenbankFact]
+    public async Task Zwei_Terminals_gleichzeitig_buchen_nicht_doppelt()
+    {
+        using var av = Av();
+        using var werker = Werker();
+        var a = await Melden(werker, await Freigegeben(av), "0010", "Start");
+        var antworten = await Task.WhenAll(Enumerable.Range(0, 6).Select(_ => werker.PostAsJsonAsync(U($"{F}/rueckmeldungen"), Meldung(Gang(a), "Teilmenge", [Gut(4)]))));
+        Assert.Equal((1, 5), (antworten.Count(x => x.StatusCode == HttpStatusCode.OK), antworten.Count(x => x.StatusCode == HttpStatusCode.Conflict)));
+        a = await Get(werker, $"{A}/{T(a, "nummer")}");
+        Assert.Equal((4, 0, 0, 0), Mengen(Gang(a)));
+        Assert.Equal(6, I(Gang(a), "offen"));
+    }
+
+    /// <summary>Berichtigen ist Gegenbuchung und neue Buchung; die alte Zeile bleibt stehen, und die Summe aller Zeilen ist der Stand.</summary>
+    [DatenbankFact]
+    public async Task Berichtigen_und_Zuruecknehmen_nur_mit_Gegenbuchung()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        using var werker = Werker();
+        var a = await Melden(werker, await Freigegeben(av), "0010", "Start");
+        a = await Melden(werker, a, "0010", "Fertig", Gut(10));
+        var nummer = T(a, "nummer")!;
+        async Task<List<JsonNode>> Meldungen(HttpClient c) => [.. (await Get(c, $"{A}/{nummer}/meldungen")).AsArray().Select(x => x!)];
+        var letzte = (await Meldungen(meister)).Single(m => m["letzte"]!.GetValue<bool>());
+        var storno = $"{F}/rueckmeldungen/{T(letzte, "id")}/storno";
+        await Post(werker, storno, new { schluessel = Guid.NewGuid(), grund = "Vertippt" }, HttpStatusCode.Forbidden);
+        await Post(meister, storno, new { schluessel = Guid.NewGuid(), grund = "" }, HttpStatusCode.BadRequest);
+        await Post(meister, storno, new { schluessel = Guid.NewGuid(), grund = "Vertippt", zeilen = new[] { Gut(9), new { topf = "Ausschuss", menge = 1, grund = "MASS" } } });
+        a = await Get(meister, $"{A}/{nummer}");
+        Assert.Equal(((9, 1, 0, 0), "Fertig"), (Mengen(Gang(a)), T(Gang(a), "status")));
+
+        // Der nächste Arbeitsgang hat davon schon 9 Stück bearbeitet: Davor lässt sich nichts mehr wegnehmen.
+        a = await Melden(werker, a, "0020", "Start");
+        a = await Melden(werker, a, "0020", "Fertig", Gut(9));
+        letzte = (await Meldungen(meister)).Single(m => m["letzte"]!.GetValue<bool>() && T(m, "gangnummer") == "0010");
+        await Post(meister, $"{F}/rueckmeldungen/{T(letzte, "id")}/storno", new { schluessel = Guid.NewGuid(), grund = "Doch falsch" }, HttpStatusCode.Conflict);
+
+        var alle = await Meldungen(meister);
+        Assert.Equal(6, alle.Count);
+        Assert.Equal(9, alle.Where(m => T(m, "gangnummer") == "0010").SelectMany(m => Liste(m, "zeilen")).Where(z => T(z, "topf") == "Gut").Sum(z => I(z, "menge")));
+        // Wer gemeldet hat, sieht der Meister, der Werker nicht; auch nicht im Protokoll.
+        Assert.All(alle, m => Assert.NotNull(T(m, "melder")));
+        Assert.All(await Meldungen(werker), m => Assert.False(m.AsObject().ContainsKey("melder")));
+    }
+
+    [DatenbankFact]
+    public async Task Halt_sperrt_an_jedem_Geraet_und_laesst_nur_das_Unterbrechen_zu()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        using var werker = Werker();
+        var a = await Melden(werker, await Freigegeben(av), "0010", "Start");
+        var nummer = T(a, "nummer")!;
+        await Post(meister, $"{A}/{nummer}/halt", new { version = I(a, "version"), grund = "" }, HttpStatusCode.BadRequest);
+        a = await Post(meister, $"{A}/{nummer}/halt", new { version = I(a, "version"), grund = "Zeichnung unklar" });
+        var antwort = await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Fertig", [Gut(10)]), HttpStatusCode.Conflict);
+        Assert.Contains("Zeichnung unklar", T(antwort, "detail"), StringComparison.Ordinal);
+        await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Stoerung", grund: "S_ZEICHNUNG"));
+        a = await Get(meister, $"{A}/{nummer}");
+        a = await Post(meister, $"{A}/{nummer}/halt/aufheben", new { version = I(a, "version") });
+        Assert.Empty(Liste(a, "halte"));
+        await Melden(werker, a, "0010", "Start");
+    }
+
+    // ---- Ändern ----
+
+    /// <summary>Ein eingefügter Arbeitsgang bekommt eine Nummer dazwischen; begonnene behalten Zeiten, freigegebene verschwinden nicht.</summary>
+    [DatenbankFact]
+    public async Task Arbeitsgang_einfuegen_behaelt_die_Nummern()
+    {
+        using var av = Av();
+        using var werker = Werker();
+        var a = await Melden(werker, await Freigegeben(av), "0010", "Start");
+        var pfad = $"{A}/{T(a, "nummer")}";
+        a = await Get(av, pfad);
+        JsonNode Kopie(string nummer) => Gang(a, nummer).DeepClone();
+        object Eingabe(params object[] gaenge) => new { version = I(a, "version"), menge = 10, einstellteile = 0, ausschussProzent = 0m, grund = "Bohrung vergessen", arbeitsgaenge = gaenge };
+        await Put(av, pfad, Eingabe(Kopie("0020"), Kopie("0010")), HttpStatusCode.BadRequest);
+        await Put(av, pfad, Eingabe(Kopie("0010")), HttpStatusCode.BadRequest);
+        var anders = Kopie("0010");
+        anders["ruestzeitMin"] = 99m;
+        await Put(av, pfad, Eingabe(anders, Kopie("0020")), HttpStatusCode.BadRequest);
+        a = await Put(av, pfad, Eingabe(Kopie("0010"), Drehen("Bohren"), Kopie("0020")));
+        Assert.Equal(["0010 Drehen", "0015 Bohren", "0020 Entgraten"], Liste(a, "arbeitsgaenge").Select(g => $"{T(g, "nummer")} {T(g, "bezeichnung")}"));
+        // Veralteter Stand.
+        await Put(av, pfad, new { version = 1, menge = 10, einstellteile = 0, ausschussProzent = 0m, grund = "x" }, HttpStatusCode.Conflict);
+    }
+
+    /// <summary>Wer Vorgabezeiten nicht sieht, schickt sie nicht mit. Beim Sichern bleiben sie dann stehen.</summary>
+    [DatenbankFact]
+    public async Task Fehlende_Vorgabezeit_bleibt_unveraendert()
+    {
+        using var av = Av();
+        var a = await Anlegen(av);
+        object Ohne(JsonNode g) => new { id = T(g, "id"), bezeichnung = T(g, "bezeichnung"), arbeitsplatz = T(g, "arbeitsplatz"), teileJeEinheit = 1, bedienanteil = 1m };
+        a = await Put(av, $"{A}/{T(a, "nummer")}", new { version = I(a, "version"), menge = 12, einstellteile = 0, ausschussProzent = 0m, arbeitsgaenge = new[] { Ohne(Gang(a)), Ohne(Gang(a, "0020")) } });
+        Assert.Equal((12, 10m, 2m), (I(a, "menge"), Gang(a)["ruestzeitMin"]!.GetValue<decimal>(), Gang(a)["stueckzeitMin"]!.GetValue<decimal>()));
+    }
+
+    /// <summary>Zwanzigtausend erledigte und 400 offene Aufträge: Liste, Vorrat, Suche und Scan lesen nur, was sie zeigen.</summary>
+    [DatenbankFact]
+    public async Task Viele_erledigte_Auftraege_bremsen_nicht()
+    {
+        using var av = Av();
+        var a = await Freigegeben(av);
+        const int Stapel = 2_550;
+        for (var von = 1; von <= 20_400; von += Stapel)
+        {
+            await db.AusfuehrenAsync($$"""
+                do $$
+                declare kopf text; gang text; quelle uuid;
+                begin
+                  select id into quelle from "{p}fertigung".fertigungsauftrag where nummer = '{{T(a, "nummer")}}';
+                  select string_agg(quote_ident(column_name), ',') into kopf from information_schema.columns where table_schema = '{p}fertigung' and table_name = 'fertigungsauftrag' and is_generated = 'NEVER' and column_name not in ('id', 'nummer', 'status', 'auftrag', 'bezeichnung', 'endtermin');
+                  select string_agg(quote_ident(column_name), ',') into gang from information_schema.columns where table_schema = '{p}fertigung' and table_name = 'arbeitsgang' and is_generated = 'NEVER' and column_name not in ('id', 'fertigungsauftrag_id', 'status');
+                  execute 'insert into "{p}fertigung".fertigungsauftrag (id, nummer, status, auftrag, bezeichnung, endtermin, ' || kopf || ') select md5(''fk'' || g)::uuid, (7000000 + g)::text, case when g % 51 = 0 then ''Freigegeben'' else ''Abgeschlossen'' end, (3900000 + g / 2)::text, ''Massenteil '' || g, current_date + g % 300, ' || kopf || ' from "{p}fertigung".fertigungsauftrag, generate_series({{von}}, {{von + Stapel - 1}}) g where id = $1' using quelle;
+                  execute 'insert into "{p}fertigung".arbeitsgang (id, fertigungsauftrag_id, status, ' || gang || ') select md5(''fg'' || nummer || g)::uuid, md5(''fk'' || g)::uuid, case when g % 51 = 0 then ''Offen'' else ''Fertig'' end, ' || gang || ' from "{p}fertigung".arbeitsgang, generate_series({{von}}, {{von + Stapel - 1}}) g where fertigungsauftrag_id = $1' using quelle;
+                end $$;
+                """);
+        }
+        foreach (var tabelle in new[] { "fertigungsauftrag", "arbeitsgang" })
+        {
+            await db.AusfuehrenAsync($$"""vacuum analyze "{p}fertigung".{{tabelle}}""");
+        }
+        try
+        {
+            Assert.True(I(await Get(av, A), "treffer") >= 400);
+            foreach (var (pfad, hoechstens) in new[] { (A, 3_000), ($"{A}?suche=Massenteil 4711", 3_000), ($"{A}?suche=3902355", 3_000), ($"{F}/vorrat?arbeitsplatz=2101", 3_000), ($"{F}/scan/{T(a, "nummer")}?arbeitsplatz=2101", 1_000), ($"{A}/{T(a, "nummer")}/meldungen", 1_000) })
+            {
+                var aufwand = await Abfragemesser.MessenAsync(db, av, c => Get(c, pfad));
+                Assert.All(aufwand.Plaene, p => Assert.True(p.Angefasst < hoechstens, $"{pfad}: {p.Angefasst} Zeilen angefasst\n{p.Sql}\n{p.Plan}"));
+            }
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("""delete from "{p}fertigung".fertigungsauftrag where nummer > '7000000' and length(nummer) = 7; analyze "{p}fertigung".fertigungsauftrag; analyze "{p}fertigung".arbeitsgang;""");
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Betriebsart_nur_Fertig_gilt_je_Gruppe()
+    {
+        using var av = Av();
+        using var werker = Werker();
+        var a = await Freigegeben(av);
+        var e = await Get(av, $"{F}/einstellung");
+        var gruppe = T(Liste(e, "gruppen").Single(g => Liste(g, "arbeitsplaetze").Any(p => p.ToString().StartsWith("2101", StringComparison.Ordinal))), "gruppe");
+        e = await Put(av, $"{F}/einstellung", new { version = I(e, "version"), nurFertig = new[] { gruppe }, mitPerson = Array.Empty<string>() });
+        try
+        {
+            await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Start"), HttpStatusCode.BadRequest);
+            a = await Melden(werker, a, "0010", "Fertig", Gut(10));
+            Assert.Equal((10, 0, 0, 0), Mengen(Gang(a)));
+        }
+        finally
+        {
+            await Put(av, $"{F}/einstellung", new { version = I(e, "version"), nurFertig = Array.Empty<string>(), mitPerson = Array.Empty<string>() });
+        }
+    }
+
+    [DatenbankFact]
+    public async Task Gruende_lassen_sich_ergaenzen_und_sperren()
+    {
+        using var av = Av();
+        var alle = await Put(av, $"{F}/gruende/VERZUG", new { version = 0, art = "Ausschuss", bezeichnung = "Verzogen", gesperrt = false });
+        Assert.Contains(alle.AsArray(), g => T(g, "schluessel") == "VERZUG");
+        await Put(av, $"{F}/gruende/VERZUG", new { version = 0, art = "Ausschuss", bezeichnung = "Verzogen", gesperrt = true }, HttpStatusCode.Conflict);
+        await Put(av, $"{F}/gruende/VERZUG", new { version = 1, art = "Stoerung", bezeichnung = "Verzogen", gesperrt = true }, HttpStatusCode.BadRequest);
+        await Put(av, $"{F}/gruende/klein", new { version = 0, art = "Ausschuss", bezeichnung = "x", gesperrt = false }, HttpStatusCode.BadRequest);
+    }
+
+    // ---- Liste, Rechte, Demodaten ----
+
+    [DatenbankFact]
+    public async Task Demoauftraege_stehen_in_Liste_und_Vorrat()
+    {
+        using var av = Av();
+        using var werker = Werker();
+        var liste = await Get(av, $"{A}?suche=Distanzbuchse");
+        var z = Liste(liste, "zeilen").Single(x => T(x, "nummer") == "4000001");
+        Assert.Equal(("InArbeit", "3000003", "0020 Entgraten"), (T(z, "status"), T(z, "auftrag"), T(z, "arbeitsgang")));
+        var achse = Liste(await Get(av, $"{A}?wartetAuf=Freigabe&groesse=200"), "zeilen").Single(x => T(x, "nummer") == "4000002");
+        Assert.Equal(["Arbeitsplan", "Arbeitsplatz", "Index", "Material"], Liste(achse, "pruefung").Select(p => T(p, "merkmal")));
+        var a = await Get(av, $"{A}/4000001");
+        // 45 + 52 × 3,2 = 211,4 Minuten Vorgabe, 195 gemessen: 16,4 weniger, 7,8 %.
+        Assert.Equal((211.4m, 195m, -16.4m), (Gang(a)["sollGemeldetMin"]!.GetValue<decimal>(), Gang(a)["istMin"]!.GetValue<decimal>(), Gang(a)["abweichungMin"]!.GetValue<decimal>()));
+        Assert.Contains(Liste(await Get(werker, $"{F}/vorrat?arbeitsplatz=2101"), "zeilen"), v => T(v, "nummer") == "4000003");
+        // Der Anfang der Nummer genügt dem Befehlsfeld nicht, die ganze oder die Karte schon.
+        using var c = db.Client();
+        await Post(c, $"{F}/rueckmeldungen", Meldung(Gang(a, "0020"), "Start", karte: 9), HttpStatusCode.Conflict);
+    }
+
+    /// <summary>Keine Rolle bekommt je einen Preis oder Kosten aus diesem Modul; den Kunden sieht der Werker nicht, auch nicht über Suche und Protokoll.</summary>
+    [DatenbankFact]
+    public async Task Niemand_sieht_Kosten_und_der_Werker_keinen_Kunden()
+    {
+        using var admin = db.Client();
+        using var werker = Werker();
+        foreach (var pfad in new[] { A, $"{A}/4000001", $"{A}/4000001/meldungen", $"{A}/4000001/aenderungen", $"{F}/scan/4000001", $"{F}/vorrat?arbeitsplatz=2101" })
+        {
+            var text = (await Get(admin, pfad)).ToJsonString();
+            Assert.DoesNotMatch(Kosten(), text);
+            text = (await Get(werker, pfad)).ToJsonString();
+            Assert.DoesNotContain("Demokunde", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("3000003", text, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"melder\"", text, StringComparison.Ordinal);
+        }
+        Assert.Contains(Liste(await Get(admin, $"{A}?suche=Demokunde"), "zeilen"), z => T(z, "nummer") == "4000001");
+        Assert.DoesNotContain(Liste(await Get(werker, $"{A}?suche=Demokunde"), "zeilen"), z => T(z, "nummer") == "4000001");
+    }
+
+    [GeneratedRegex("(?i)\"[^\"]*(preis|kosten|satz|euro|betrag|wert)[^\"]*\":")]
+    private static partial Regex Kosten();
+}

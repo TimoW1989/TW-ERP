@@ -39,6 +39,13 @@ describe('Launchpad nach Berechtigung', () => {
     expect(codes(['system.nummernkreis.sehen'])).toContain('SNRO')
   })
 
+  it('Rückmelden (CO11) nur für die Werkstatt', () => {
+    // Rückmelden steht der Werkstatt auf der Startseite; die Arbeitsvorbereitung kommt aus CO05 dorthin.
+    const fertigung = ['fertigung.auftrag.sehen', 'fertigung.rueckmeldung.melden']
+    expect(erlaubteGruppen(testIch(fertigung)).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('CO11')
+    expect(erlaubteGruppen(testIch([...fertigung, 'fertigung.auftrag.aendern'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).not.toContain('CO11')
+  })
+
   it('Mandanten (SCC4) nur für Systemverwalter', () => {
     expect(erlaubteGruppen(testIch(['system.benutzer.sehen'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).not.toContain('SCC4')
     expect(erlaubteGruppen(testIch([], true)).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('SCC4')

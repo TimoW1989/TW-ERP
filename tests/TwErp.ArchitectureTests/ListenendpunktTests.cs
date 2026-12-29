@@ -211,6 +211,17 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/preise/regeln"] = "wenige Zuschläge je Art, Preisgruppe und Kunde: " + KleinerStamm,
         ["/api/preise/regeln/{id:guid}/aenderungen"] = Protokoll,
 
+        ["/api/auftrag/auftraege/{nummer}/bindungen"] = "wenige Zeilen je Auftrag: was zu seinen Positionen schon läuft",
+        ["/api/fertigung/auftraege/{nummer}"] = "ein Auftrag mit höchstens 60 Arbeitsgängen und 60 Materialzeilen",
+        ["/api/fertigung/auftraege/{nummer}/meldungen"] = "die Rückmeldungen eines Auftrags, wenige je Arbeitsgang",
+        ["/api/fertigung/auftraege/{nummer}/aenderungen"] = Protokoll,
+        ["/api/fertigung/auftraege/karten.pdf"] = "ein PDF",
+        ["/api/fertigung/kundenauftraege/{nummer}"] = "ein Kundenauftrag mit seinen Positionen",
+        ["/api/fertigung/scan/{code}"] = "ein Auftrag mit seinen Arbeitsgängen",
+        ["/api/fertigung/vorrat"] = "höchstens 100 Arbeitsgänge eines Arbeitsplatzes",
+        ["/api/fertigung/einstellung"] = "eine Zeile je Arbeitsplatzgruppe: " + KleinerStamm,
+        ["/api/fertigung/gruende"] = "wenige Gründe: " + KleinerStamm,
+
         ["/api/ressourcen/arbeitsplaetze"] = KleinerStamm,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}"] = EinObjekt,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}/aenderungen"] = Protokoll,

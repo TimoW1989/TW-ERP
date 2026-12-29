@@ -17,8 +17,9 @@ internal static class Belegschreiber
 
     private const double Mitte = 0.7071067811865476;
 
-    public static byte[] Schreiben(IReadOnlyList<IReadOnlyList<Element>> seiten, string titel, Logo? logo, bool demo, Belegsprache sprache = Belegsprache.De)
+    public static byte[] Schreiben(IReadOnlyList<IReadOnlyList<Element>> seiten, string titel, Logo? logo, bool demo, Belegsprache sprache = Belegsprache.De, Blatt? blatt = null)
     {
+        var (breite, hoehe) = blatt ?? new(Belegaufbau.Seitenbreite, Belegaufbau.Seitenhoehe);
         using var ziel = new MemoryStream();
         using var pdf = new PdfDocumentBuilder(ziel, false, PdfWriterType.Default, 1.7, new Sprachschreiber(sprache == Belegsprache.De ? "de-DE" : "en-GB"));
         pdf.DocumentInformation.Title = titel;
@@ -33,23 +34,27 @@ internal static class Belegschreiber
         PdfPageBuilder.AddedImage? bild = null;
         foreach (var elemente in seiten)
         {
-            var seite = pdf.AddPage(Belegaufbau.Seitenbreite, Belegaufbau.Seitenhoehe);
+            var seite = pdf.AddPage(breite, hoehe);
             foreach (var e in elemente)
             {
                 switch (e)
                 {
                     case Textelement t:
                         Farbe(seite, t.Grau ? (byte)90 : (byte)0);
-                        schriften.Schreiben(seite, t.Text, t.Groesse, t.X, Belegaufbau.Seitenhoehe - t.Y, t.Fett);
+                        schriften.Schreiben(seite, t.Text, t.Groesse, t.X, hoehe - t.Y, t.Fett);
                         break;
                     case Linie l:
-                        seite.DrawLine(new(R(l.X1), R(Belegaufbau.Seitenhoehe - l.Y1)), new(R(l.X2), R(Belegaufbau.Seitenhoehe - l.Y2)), l.Staerke);
+                        seite.DrawLine(new(R(l.X1), R(hoehe - l.Y1)), new(R(l.X2), R(hoehe - l.Y2)), l.Staerke);
+                        break;
+                    case Flaeche f:
+                        Farbe(seite, 0);
+                        seite.DrawRectangle(new(R(f.X), R(hoehe - f.Y - f.Hoehe)), R(f.Breite), R(f.Hoehe), 0, fill: true);
                         break;
                     case Verweis v:
-                        seite.AddLink(v.Ziel, new PdfRectangle(R(v.X), R(Belegaufbau.Seitenhoehe - v.Y - v.Hoehe), R(v.X + v.Breite), R(Belegaufbau.Seitenhoehe - v.Y)));
+                        seite.AddLink(v.Ziel, new PdfRectangle(R(v.X), R(hoehe - v.Y - v.Hoehe), R(v.X + v.Breite), R(hoehe - v.Y)));
                         break;
                     case Logobild b when logo is not null:
-                        var platz = new PdfRectangle(R(b.X), R(Belegaufbau.Seitenhoehe - b.Y - b.Hoehe), R(b.X + b.Breite), R(Belegaufbau.Seitenhoehe - b.Y));
+                        var platz = new PdfRectangle(R(b.X), R(hoehe - b.Y - b.Hoehe), R(b.X + b.Breite), R(hoehe - b.Y));
                         if (bild is { } schonDa)
                         {
                             seite.AddImage(schonDa, platz);
@@ -63,7 +68,7 @@ internal static class Belegschreiber
                         var groesse = 560 / Schrift.Fett.Breite(a.Text, 1);
                         seite.CurrentStream.Operations.Add(Push.Value);
                         // Um 45 Grad gedreht, Mittelpunkt in der Seitenmitte.
-                        seite.CurrentStream.Operations.Add(new ModifyCurrentTransformationMatrix([Mitte, Mitte, -Mitte, Mitte, Belegaufbau.Seitenbreite / 2, Belegaufbau.Seitenhoehe / 2]));
+                        seite.CurrentStream.Operations.Add(new ModifyCurrentTransformationMatrix([Mitte, Mitte, -Mitte, Mitte, breite / 2, hoehe / 2]));
                         Farbe(seite, 232);
                         schriften.Schreiben(seite, a.Text, groesse, -280, -groesse * 0.35, fett: true);
                         seite.CurrentStream.Operations.Add(Pop.Value);

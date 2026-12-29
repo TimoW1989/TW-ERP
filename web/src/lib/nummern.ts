@@ -10,19 +10,19 @@ const MAX_LAENGE = 60
 export const sucheNummer = (nummer: string, signal?: AbortSignal): Promise<Nummerntreffer[]> =>
   nummer.length > MAX_LAENGE || nummer.startsWith('/') ? Promise.resolve([]) : anfrage<Nummerntreffer[]>('GET', listenUrl('/api/system/nummern', { nummer }), undefined, signal)
 
-const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Aufträge', route: { page: 'auftraege' } }, { text: 'Angebote', route: { page: 'angebote' } }, { text: 'Partner', route: { page: 'partnerliste' } }, { text: 'Artikel', route: { page: 'artikelliste' } }]
+const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Aufträge', route: { page: 'auftraege' } }, { text: 'Fertigungsaufträge', route: { page: 'fertigungsauftraege' } }, { text: 'Angebote', route: { page: 'angebote' } }, { text: 'Partner', route: { page: 'partnerliste' } }, { text: 'Artikel', route: { page: 'artikelliste' } }]
 /**
- * „VA05 Halteplatte“: die Liste mit der Suche. Eine Auftrags- oder Angebotsnummer (sieben Stellen, Angebot auch mit Version) öffnet den Beleg selbst; null, wenn
+ * „VA05 Halteplatte“: die Liste mit der Suche. Eine Auftrags-, Fertigungsauftrags- oder Angebotsnummer (sieben Stellen, Angebot auch mit Version) öffnet den Beleg selbst; null, wenn
  * die Eingabe etwas anderes ist.
  */
 export function listensuche(eingabe: string): { route: Route; href: string } | null {
-  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA06|VA22|VA23)\s+(\S.*)$/i.exec(eingabe.trim())
+  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA06|VA22|VA23|CO02|CO03|CO05)\s+(\S.*)$/i.exec(eingabe.trim())
   // VA06 zeigt zu einer Auftragsnummer die offenen Lieferungen, die anderen öffnen den Beleg.
   if (!t?.[1] || !t[2]) return null
   const code = t[1].toUpperCase()
   if (code !== 'VA06' && /^\d{7}(\/\d+)?$/.test(t[2].trim())) return null
   if (code === 'VA06') return { route: { page: 'termine' }, href: listenUrl(hrefFor({ page: 'termine' }), { suche: t[2], zeitraum: 'Alle' }) }
-  const route: Route = { page: code.startsWith('VA0') ? 'auftraege' : 'angebote', ...(code.endsWith('3') ? { nurAnzeigen: true } : {}) }
+  const route: Route = { page: code.startsWith('CO') ? 'fertigungsauftraege' : code.startsWith('VA0') ? 'auftraege' : 'angebote', ...(code.endsWith('3') ? { nurAnzeigen: true } : {}) }
   return { route, href: listenUrl(hrefFor(route), { suche: t[2] }) }
 }
 

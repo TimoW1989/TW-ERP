@@ -1,0 +1,57 @@
+# Welle 17: Fertigungsauftrag (Modul `fertigung`, Paket 1)
+
+Grundlage: `docs/konzepte/fertigung.md` (Abschnitt 14, Paket 1), dazu die Vorkehrungen aus `docs/konzepte/qualitaet.md` 7.1 und `docs/konzepte/werkzeuge.md` 6.3.
+
+## Schritte
+
+1. Domäne: Mengen, Zeiten, Status, Sperren, Übernahme; Rechenbeispiele aus Abschnitt 13 des Konzepts als Tests.
+2. Verträge der Nachbarn: Arbeitsplan einer Kalkulationsversion, Auskunft und Bindung am Auftrag, Schichtzeiten.
+3. Persistenz (Schema `fertigung`), Migration, Nummernkreis.
+4. Endpunkte, Rechte, Ereignisbehandler, Aufgaben, Automatik „Fertigungsaufträge aus Aufträgen anlegen“.
+5. Seiten CO01, CO02, CO03, CO05, CO11, OCO1; Hilfe und Launchpad.
+6. Auftragskarte (100 × 150 mm) mit Scancode.
+7. Demodaten, Architektur-, Datenbank-, Web- und E2E-Tests, Suchpläne.
+
+## Tabellen
+
+| Tabelle | Inhalt |
+|---|---|
+| `fertigungsauftrag` | Kopf mit Momentaufnahme: Teil, Menge, Einstellteile, Ausschuss %, Termin, Herkunft (Auftrag, Position, Einteilung, Kalkulation, Version), Kundenvorgaben, offene Kundenänderung, Kartenstand |
+| `arbeitsgang` | Folge, Arbeitsplatz, Zeiten, Bedienanteil, Programmname, Werkzeugliste, Prüfmitteltyp, Mengen je Topf, Ist-Zeiten |
+| `pruefpflicht` | Liste am Arbeitsgang: Art, Pflicht, Herkunft |
+| `materialposition` | Bedarf je Werkstoff oder Unterteil |
+| `halt` | je Auslöser höchstens ein offener Halt, mit Grund |
+| `karte` | je Behälter eine gedruckte Karte mit Stand; eine neue macht die alten ungültig |
+| `rueckmeldung`, `rueckmeldung_zeile` | nur anfügen; eindeutiger Meldeschlüssel, Phase, Zeiten, Sammelgang; Mengen als Zeilen mit Topf und Grundschlüssel |
+| `grund` | Katalog Ausschuss, Nacharbeit, Störung, Unterbrechung; sperren statt löschen |
+| `einstellung` | je Arbeitsplatzgruppe: nur „Fertig“ melden, Name erfassen |
+
+## Verträge
+
+`IFertigungsauftragAuskunft`, `IFertigungshalt` (Halt und Klärung als Befehl), `IRueckmeldemaske` und `IRueckmeldesperre` (Erweiterungspunkte für Qualität und Werkzeuge). Ereignisse: `fertigung.fertigungsauftrag.freigegeben`, `.geaendert`, `.abgebrochen`, `.fertig`, `fertigung.arbeitsgang.gemeldet`, `fertigung.ausschuss.gemeldet`.
+
+Neu bei den Nachbarn: `IArbeitsplanAuskunft` (kalkulation, ohne Sätze und Kosten), `IAuftragAuskunft` und `IAuftragsbindung` (auftrag), `ISchichtzeiten` (ressourcen).
+
+## Entscheidungen
+
+| Punkt | Entscheidung |
+|---|---|
+| Korrektur | nur als Gegenbuchung mit Grund; die alte Meldung bleibt stehen |
+| Gleichzeitige Meldung | Auftragszeile wird gesperrt; gleicher Meldeschlüssel gibt dieselbe Antwort; veralteter Stand gibt 409 mit dem aktuellen Stand |
+| Rüsten und Fertigen | „Rüsten fertig“ trennt die Phasen; wer es auslässt, meldet „ungetrennt“, damit es bei zwei Klicks bleibt |
+| Ist-Zeit | Pausen und Lücken zwischen Schichten zählen nicht, mannlose Läufe laufen durch |
+| Kundenänderung | Termin wirkt sofort; Menge nur vor der Freigabe und nur ohne eigene Menge der Arbeitsvorbereitung, sonst entscheidet sie |
+| Kundenwunsch | steht am Auftrag, bis die Arbeitsvorbereitung ihn übernimmt oder ablehnt; so lange keine Freigabe. Verglichen wird mit dem zuletzt berücksichtigten Kundenstand (`kundenstand`), deshalb überstehen eigene Mengen und Termine jedes Ereignis, und Abgelehntes fragt erst nach einer neuen Änderung wieder |
+| Mehrmenge nach „Fertig“ | fertige Arbeitsgänge gehen als „Unterbrochen“ weiter, wenn am ersten Stück fehlen |
+| Mehrmenge nach dem Abschluss | wird selbsttätig ein neuer Fertigungsauftrag über den Rest; mit offener Kundenänderung lässt sich nicht abschließen |
+| Neuer Index | ersetzt den Arbeitsplan nur, solange keine Rückmeldung daran hängt, auch keine zurückgenommene |
+| Von Hand angelegt | deckt die Position, solange es nur solche gibt; ein Storno des Kunden erreicht auch sie |
+| Umleiten am Gerät | Tippt der Scanner, während „Fertig“ den Fokus hat, landet der Code im Scanfeld; ein Enter bucht nie den vorigen Auftrag |
+| Scancode | eigener kleiner QR-Erzeuger statt neuer Bibliothek; ein Format für alle Objektarten im Kern |
+
+## Offene Punkte mit Empfehlung
+
+1. Das Schichtmodell kennt nur die Dauer der Pause, nicht ihre Uhrzeit. Empfehlung: bis dahin die Mitte der Schicht annehmen, später den Pausenbeginn am Schichtmodell pflegen.
+2. Kamera des Handys als Scanner: nur wo der Browser Codes selbst erkennt. Empfehlung: Handscanner bleibt der Regelfall.
+3. Selbsttätige Freigabe für Wiederholteile mit unverändertem Arbeitsplan: nicht gebaut. Empfehlung: nach drei Monaten Betrieb entscheiden, wie im Konzept vorgesehen.
+4. `IRueckmeldemaske` hat noch keinen Anbieter; das Gerät zeigt ihre Felder erst, wenn das erste Modul sie liefert.

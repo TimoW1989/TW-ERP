@@ -63,6 +63,7 @@ public sealed class RessourcenModule : IModule
         services.AddScoped<IDemozusatz, ZuschnittDemozusatz>();
         // Öffentlicher Vertrag für andere Module (z. B. Kalkulation): Arbeitsplätze mit Satz.
         services.AddScoped<IArbeitsplatzAuskunft, ArbeitsplatzAuskunft>();
+        services.AddScoped<ISchichtzeiten, Schichtzeiten>();
         // Kern-Schnittstelle für Arbeitstage (Fristen, Termine) anderer Module.
         services.AddScoped<IBetriebskalender, Betriebskalender>();
         services.AddScoped<IBetriebsmittelAuskunft, BetriebsmittelAuskunft>();
@@ -159,6 +160,7 @@ public static class RessourcenBerechtigungen
             ArbeitsplatzSehen, ArbeitsplatzAnlegen, ArbeitsplatzAendern, ArbeitsplatzLoeschen, SaetzeSehen, StammdatenSehen, StammdatenAendern, KalenderSehen, KalenderAendern,
             BetriebsmittelSehen, BetriebsmittelAnlegen, BetriebsmittelAendern, BetriebsmittelLoeschen, PresszeitAendern,
         ],
+        [Systemrollen.Meister] = [ArbeitsplatzSehen, StammdatenSehen, KalenderSehen, BetriebsmittelSehen],
         [Systemrollen.Werker] = [ArbeitsplatzSehen, KalenderSehen, BetriebsmittelSehen],
         [Systemrollen.NurLesen] = [ArbeitsplatzSehen, StammdatenSehen, KalenderSehen, BetriebsmittelSehen],
     };

@@ -9,18 +9,19 @@ import { getChargen } from './chargen'
 import { getArtikelliste, getWerkstoffe } from './material'
 import { getPartnerliste } from './partner'
 import { getAngebote } from './angebot'
+import { getFertigungsauftraege } from './fertigung'
 import { getPreislisten } from './preise'
 import { seitencode } from './pfad'
 import { berechtigungFuer, type Route } from './router'
 
-type Art = 'anfrage' | 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel' | 'partner' | 'preisliste' | 'angebot'
+type Art = 'anfrage' | 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel' | 'partner' | 'preisliste' | 'angebot' | 'fertigungsauftrag'
 export interface Verweis { art: Art; nummer: string }
 export interface ZuletztEintrag { verweis: Verweis; route: Route; tcode: string; text: string }
 
 export const HOECHSTENS = 6
 /** Mehr merken als anzeigen: gelöschte Objekte sollen keine Lücke lassen. */
 const GEMERKT = 12
-const ARTEN: readonly Art[] = ['anfrage', 'kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner', 'preisliste', 'angebot']
+const ARTEN: readonly Art[] = ['anfrage', 'kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner', 'preisliste', 'angebot', 'fertigungsauftrag']
 const schluessel = (ich: Ich) => `tw-erp.zuletzt.${ich.benutzer.id}.${ich.mandant.nummer}`
 
 type Speicher = Pick<Storage, 'getItem' | 'setItem'>
@@ -60,6 +61,7 @@ const namen: Readonly<Record<Art, (nummern: string[], s: AbortSignal) => Promise
   betriebsmittel: async (nummern, s) => (await getBetriebsmittelliste({ nummern }, s)).map((b) => ({ nummer: b.nummer, text: b.bezeichnung })),
   partner: async (nummern, s) => (await getPartnerliste({ nummern }, s)).zeilen.map((p) => ({ nummer: p.nummer, text: p.kurzname })),
   preisliste: async (nummern, s) => (await getPreislisten({ nummern }, s)).zeilen.map((l) => ({ nummer: l.nummer, text: l.bezeichnung })),
+  fertigungsauftrag: async (nummern, s) => (await getFertigungsauftraege({ nummern }, s)).zeilen.map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
   // Je Version eine Zeile; der Kunde ist in allen derselbe.
   angebot: async (nummern, s) => (await getAngebote({ nummern, groesse: 100 }, s)).zeilen.map((a) => ({ nummer: a.nummer, text: a.kunde })),
 }
