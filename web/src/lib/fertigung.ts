@@ -268,8 +268,11 @@ export const mengentext = (m: Mengenstand): string =>
 export const zeilentext = (zeilen: readonly Mengenzeile[], gruende: ReadonlyMap<string, string>): string =>
   zeilen.map((z) => `${formatNumber(z.menge, 0)} ${z.topf === 'Gut' ? 'gut' : TOPF[z.topf]}${z.grund ? ` (${gruende.get(z.grund) ?? z.grund})` : ''}`).join(', ')
 /** Was der Kunde jetzt will, als Satzteil. */
+/** Übernehmen hieße hier: gar nicht weiterfertigen. */
+export const beendet = (w: Kundenwunsch | null): boolean => w !== null && (w.storno === true || w.menge === 0)
 export function wunschtext(w: Kundenwunsch): string {
   if (w.storno) return 'Der Kunde hat storniert.'
+  if (w.menge === 0) return 'Der Kunde braucht davon nichts mehr.'
   const teile = [w.menge == null ? null : `${stueck(w.menge)}`, w.artikel ? `Teil ${mitIndex(w.artikel, w.index ?? null)}` : null].filter(Boolean)
   return `Der Kunde will jetzt ${teile.join(' und ')}.`
 }

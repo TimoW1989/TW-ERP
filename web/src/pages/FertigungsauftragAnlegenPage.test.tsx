@@ -8,11 +8,12 @@ import { FertigungsauftragAnlegenPage } from './FertigungsauftragAnlegenPage'
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const position = (teil: Partial<Kundenposition>): Kundenposition => ({ position: 10, bezeichnung: 'Distanzbuchse', artikel: '50000001', index: 'A', menge: 100, rest: 100, einheit: 'STK', termin: '2027-03-15', fertigbar: true, ohne: false, fertigungsauftraege: [], ...teil })
 
-async function zeige(p: Partial<Kundenposition>) {
+async function zeige(p: Partial<Kundenposition>, ablehnung?: { status: number; koerper: object }) {
   const gesendet: unknown[] = []
   const onOpen = vi.fn()
   vi.stubGlobal('fetch', vi.fn((_: string, init?: RequestInit) => {
     if (init?.method === 'POST') gesendet.push(JSON.parse(String(init.body)))
+    if (init?.method === 'POST' && ablehnung) return Promise.resolve(new Response(JSON.stringify(ablehnung.koerper), { status: ablehnung.status, headers: { 'Content-Type': 'application/problem+json' } }))
     return Promise.resolve(new Response(JSON.stringify(init?.method === 'POST' ? { nummer: '4000009' } : { nummer: '3000001', positionen: [position(p)] }), { status: 200, headers: { 'Content-Type': 'application/json' } }))
   }))
   render(<>{mitRechten(['fertigung.auftrag.anlegen', 'auftrag.auftrag.sehen'], <FertigungsauftragAnlegenPage onOpen={onOpen} />)}</>)
@@ -55,6 +56,20 @@ describe('Fertigungsauftrag zu einem Kundenauftrag (CO01)', () => {
     fireEvent.change(feld(), { target: { value: '5' } })
     fireEvent.keyDown(window, { key: 's', ctrlKey: true })
     await waitFor(() => expect(gesendet).toMatchObject([{ position: 10, menge: 5 }]))
+  })
+
+  // Die Karte darüber hat auch ein Feld „Menge“; auf dem Handy steht die Meldung oben außerhalb des Bilds.
+  it.each([
+    { status: 400, koerper: { title: 'Fertigungsauftrag ungültig', status: 400, errors: { menge: ['Eine ganze Zahl von 1 bis 1000000.'] } }, text: 'Eine ganze Zahl von 1 bis 1000000.' },
+    { status: 409, koerper: { title: 'Fertigungsauftrag nicht angelegt', status: 409, detail: 'Zu dieser Position gibt es inzwischen den Fertigungsauftrag 4000009.' }, text: 'Zu dieser Position gibt es inzwischen den Fertigungsauftrag 4000009.' },
+  ])('eine Ablehnung ($status) steht an der Menge der Position', async ({ text, ...ablehnung }) => {
+    await zeige({ rest: 0, fertigungsauftraege: ['4000001'] }, ablehnung)
+    fireEvent.click(screen.getByRole('button', { name: 'Weiteren anlegen für Position 10' }))
+    fireEvent.change(feld(), { target: { value: '5000000' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Weiteren anlegen' }))
+    expect(await screen.findAllByText(new RegExp(text))).toHaveLength(1)
+    expect(feld().getAttribute('aria-invalid')).toBe('true')
+    expect(document.activeElement).toBe(feld())
   })
 
   it('Abbrechen schließt die Eingabe', async () => {

@@ -1,5 +1,8 @@
+using System.Net;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
+using System.Text.Encodings.Web;
+using System.Text.Json;
 using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging.EventLog;
 using Npgsql;
@@ -136,21 +139,66 @@ public sealed record Befehlszeile(Befehlsart Art, bool MarkeSetzen, string? Konf
 
     private const string Getrennt = "Die Verbindung zur Datenbank ist abgebrochen oder kam nicht zustande. Läuft der Datenbankdienst?";
 
-    /// <summary>Ersetzt die Verbindungszeichenfolge und jeden ihrer Werte durch „…“, auch wenn sie sich nicht lesen lässt.</summary>
+    /// <summary>Kürzere Kennwörter verschwinden nur als ganzes Wort: „e“ überall zu ersetzen, machte den Text unlesbar und verriete es gerade dadurch.</summary>
+    private const int KennwortUeberall = 4;
+
+    /// <summary>Ersetzt die Verbindungszeichenfolge und jeden ihrer Werte durch „…“, auch wenn sie sich nicht lesen lässt und auch kodiert.</summary>
     private static string Ohne(string text, string? verbindung)
     {
         if (string.IsNullOrWhiteSpace(verbindung))
         {
             return text;
         }
-        text = text.Replace(verbindung, "…", StringComparison.OrdinalIgnoreCase);
-        var teile = verbindung.Split(';').Select(t => (Name: t.Split('=')[0].Trim(), Wert: t[(t.IndexOf('=', StringComparison.Ordinal) + 1)..].Trim(' ', '"', '\''))).Where(t => t.Wert.Length > 0);
-        foreach (var (name, wert) in teile.OrderByDescending(t => t.Wert.Length))
+        var werte = Verbindungswerte(verbindung).SelectMany(w => Schreibweisen(w.Wert).Select(s => (Wert: s, w.Kennwort))).Append((verbindung, true))
+            .Where(w => !string.IsNullOrWhiteSpace(w.Item1)).Distinct().OrderByDescending(w => w.Item1.Length);
+        foreach (var (wert, kennwort) in werte)
         {
             // Ein Kennwort verschwindet überall, auch mitten im Wort; „true“ und Zahlen nur als ganzes Wort.
-            var kennwort = name.Contains("pass", StringComparison.OrdinalIgnoreCase) || name.Equals("pwd", StringComparison.OrdinalIgnoreCase);
-            text = kennwort ? text.Replace(wert, "…", StringComparison.Ordinal) : Regex.Replace(text, $@"(?<!\w){Regex.Escape(wert)}(?!\w)", "…", RegexOptions.IgnoreCase);
+            text = kennwort && wert.Length >= KennwortUeberall ? text.Replace(wert, "…", StringComparison.OrdinalIgnoreCase)
+                : Regex.Replace(text, $@"(?<!\w){Regex.Escape(wert)}(?!\w)", "…", RegexOptions.IgnoreCase);
         }
         return text;
     }
+
+    /// <summary>Alle Werte: so, wie Npgsql sie liest, und zusätzlich jedes Stück zwischen zwei Semikolons, falls Anführungszeichen fehlen.</summary>
+    private static IEnumerable<(string Wert, bool Kennwort)> Verbindungswerte(string verbindung)
+    {
+        var gelesen = new System.Data.Common.DbConnectionStringBuilder();
+        try
+        {
+            gelesen.ConnectionString = verbindung;
+        }
+        catch (ArgumentException)
+        {
+            // Unlesbar: Es bleiben die Stücke.
+        }
+        var bekannt = new NpgsqlConnectionStringBuilder();
+        List<(string Name, string Wert)> teile = [.. gelesen.Keys.Cast<string>().Select(n => (n, gelesen[n].ToString()!))];
+        teile.AddRange(verbindung.Split(';').Select(t => t.IndexOf('=', StringComparison.Ordinal) is > 0 and var i ? (t[..i].Trim(), t[(i + 1)..].Trim()) : ("", t.Trim())));
+        foreach (var (name, wert) in teile)
+        {
+            // Ein Name, den Npgsql nicht kennt, ist meist der Rest eines Kennworts mit Semikolon.
+            var fremd = name.Length == 0 || !bekannt.ContainsKey(name);
+            var kennwort = fremd || name.Contains("pass", StringComparison.OrdinalIgnoreCase) || name.Equals("pwd", StringComparison.OrdinalIgnoreCase) || name.Equals("psw", StringComparison.OrdinalIgnoreCase);
+            yield return (wert, kennwort);
+            yield return (wert.Trim('"', '\''), kennwort);
+            if (fremd)
+            {
+                yield return (name, true);
+            }
+            if (name.Equals("host", StringComparison.OrdinalIgnoreCase) || name.Equals("server", StringComparison.OrdinalIgnoreCase))
+            {
+                foreach (var h in wert.Split(',', ':'))
+                {
+                    yield return (h.Trim(), false);
+                }
+            }
+        }
+    }
+
+    private static IEnumerable<string> Schreibweisen(string wert) =>
+    [
+        wert, wert.Replace("\"", "\"\"", StringComparison.Ordinal), wert.Replace("'", "''", StringComparison.Ordinal), wert.Replace("\"\"", "\"", StringComparison.Ordinal), wert.Replace("''", "'", StringComparison.Ordinal),
+        Uri.EscapeDataString(wert), WebUtility.UrlEncode(wert), WebUtility.HtmlEncode(wert), JsonEncodedText.Encode(wert).ToString(), JsonEncodedText.Encode(wert, JavaScriptEncoder.UnsafeRelaxedJsonEscaping).ToString(),
+    ];
 }

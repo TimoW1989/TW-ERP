@@ -389,6 +389,12 @@ internal static class FertigungEndpunkte
                 dienst.Abbrechen(a, "Der Kunde hat storniert.");
                 return null;
             }
+            if (w.Menge == 0)
+            {
+                dienst.Abbrechen(a, Auftragsabgleich.Entbehrlich(stand));
+                a.Stand = stand with { Entbehrlich = true };
+                return null;
+            }
             if (w.Artikel is not null)
             {
                 if (a.Artikel != w.Artikel && auftrag?.Positionen.FirstOrDefault(p => p.Position == a.Auftragsposition && p.Artikel == w.Artikel) is { } p)

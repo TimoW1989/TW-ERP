@@ -446,6 +446,11 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
   font-weight: 700;
 }
 .tw-message-body { flex: 1 1 auto; min-width: 0; }
+/* Auf dem Handy stehen die Knöpfe unter dem Text, sonst überdecken sie ihn. */
+@media (max-width: 600px) {
+  .tw-message:has(> .tw-btn) { flex-wrap: wrap; }
+  .tw-message:has(> .tw-btn) > .tw-message-body { flex-basis: calc(100% - 48px); }
+}
 .tw-message-title { font-weight: 600; margin-right: var(--space-1); }
 .tw-message-close { flex: none; border: 0; background: none; color: var(--ink-muted); font: inherit; font-size: var(--text-title-m-size); line-height: var(--text-body-line); cursor: pointer; padding: 0 var(--space-1); border-radius: var(--radius-sm); }
 .tw-message-information { background: var(--accent-soft); border-color: var(--accent); }
