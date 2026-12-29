@@ -52,17 +52,22 @@ runs:
         docker exec uhr-datenbank psql -U postgres -v ON_ERROR_STOP=1 \
           -c "CREATE ROLE twerp LOGIN PASSWORD 'ci-wegwerf'" -c "CREATE DATABASE twerp OWNER twerp"
 
+    - name: Warten mit Frist unter verstellter Uhr berichtigen
+      shell: bash
+      run: mkdir -p pruefung-uhr && cc -shared -fPIC -O2 -Wall -Werror -o pruefung-uhr/libuhrwarten.so tools/uhr-warten.c
+
     - name: Alle Uhren gehen gleich
       shell: bash
       run: node tools/uhr.mjs pruefen ${{ startsWith(inputs.teil, 'e2e') && '--browser' || '' }}
 
+    # Unter verstellter Uhr wird nichts gebaut und kein MSBuild gestartet: „laufen“ setzt dafür TW_OHNE_MSBUILD.
     - name: Tests
       shell: bash
       run: |
         case "$TEIL" in
           e2e*) node tools/uhr.mjs laufen npx playwright test --shard="${TEIL#e2e }/2" '^(?!.*a11y)' ;;
           datenbank*) node tools/uhr.mjs laufen node tools/pruefung.mjs datenbank "${TEIL#datenbank }" 2 pruefung ;;
-          *) env -u TWERP_TEST_DB -u ConnectionStrings__TwErp node tools/uhr.mjs laufen dotnet test TwErp.slnx -c Release --no-build -m:2 ;;
+          *) env -u TWERP_TEST_DB -u ConnectionStrings__TwErp node tools/uhr.mjs laufen node tools/pruefung.mjs dotnet 1 1 pruefung ;;
         esac
 
     - name: Protokoll der Datenbank

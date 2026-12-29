@@ -2,9 +2,10 @@
 // vor; die Uhr des Rechners bleibt, sonst verlöre der Läufer die Verbindung zu GitHub. Verstellt wird mit libfaketime.
 //   node tools/uhr.mjs versatz <tag>          Zeile „TW_UHR_VERSATZ=<Sekunden>“ für den Tag
 //   node tools/uhr.mjs datenbank <abbild>     startet PostgreSQL mit dieser Uhr auf Port 5432 (Container „uhr-datenbank“)
-//   node tools/uhr.mjs pruefen                Endwert 1, wenn Node, .NET, Datenbank oder Browser eine andere Zeit haben
+//   node tools/uhr.mjs pruefen                Endwert 1, wenn Node, .NET, Datenbank oder Browser eine andere Zeit haben oder Warten in .NET zu früh endet
 //   node tools/uhr.mjs laufen <befehl …>      führt den Befehl mit dieser Uhr aus
 import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -38,22 +39,31 @@ const BIBLIOTHEK = '/usr/lib/x86_64-linux-gnu/faketime/libfaketimeMT.so.1'
  */
 export const umgebung = (sekunden) => ({ LD_PRELOAD: BIBLIOTHEK, FAKETIME: `+${sekunden}`, FAKETIME_DONT_FAKE_MONOTONIC: '1', FAKETIME_DISABLE_SHM: '1' })
 
+/** Für alles auf dem Läufer selbst: dazu die Berichtigung aus tools/uhr-warten.c, und kein Start über MSBuild (playwright.shared.ts, tools/pruefung.mjs). */
+export const WARTEN = 'pruefung-uhr/libuhrwarten.so'
+export const umgebungHier = (sekunden) => ({ ...umgebung(sekunden), LD_PRELOAD: `${path.resolve(WARTEN)}:${BIBLIOTHEK}`, TW_UHR_VERSATZ: String(sekunden), TW_OHNE_MSBUILD: '1' })
+
 const eingestellt = () => {
   const s = process.env.TW_UHR_VERSATZ
   if (!/^\d+$/.test(s ?? '')) throw new Error('TW_UHR_VERSATZ fehlt: erst „versatz <tag>“ nach $GITHUB_ENV schreiben.')
   return Number(s)
 }
 const hole = (befehl, args, env = {}) => {
-  const r = spawnSync(befehl, args, { encoding: 'utf8', env: { ...process.env, ...env } })
+  const r = spawnSync(befehl, args, { encoding: 'utf8', timeout: 120_000, env: { ...process.env, ...env } })
   if (r.status !== 0) throw new Error(`${befehl}: ${(r.stderr || String(r.error ?? '')).trim()}`)
   return r.stdout.trim()
 }
 
 const BROWSER = "require('@playwright/test').chromium.launch().then(async (b) => { const p = await b.newPage(); console.log(await p.evaluate(() => Date.now() / 1000)); await b.close() })"
 
+// Viele neue Threads warten zugleich mit Frist, so wie Host und Tests es tun; gezählt wird, was vor der Zeit zurückkommt.
+const WARTEPROBE = "(1..400 | ForEach-Object -ThrottleLimit 16 -Parallel { $e = [Threading.ManualResetEvent]::new($false); 1..5 | ForEach-Object { $u = [Diagnostics.Stopwatch]::StartNew(); $null = $e.WaitOne(20); if ($u.ElapsedMilliseconds -lt 15) { 1 } } } | Measure-Object).Count"
+
 function pruefen(mitBrowser) {
   const sekunden = eingestellt()
-  const env = umgebung(sekunden)
+  if (!fs.existsSync(WARTEN)) throw new Error(`${WARTEN} fehlt: erst tools/uhr-warten.c übersetzen.`)
+  const env = umgebungHier(sekunden)
+  const verfrueht = (e) => Number(hole('pwsh', ['-NoProfile', '-Command', WARTEPROBE], e))
   const uhren = {
     Node: () => hole(process.execPath, ['-p', 'Date.now() / 1000'], env),
     '.NET': () => hole('pwsh', ['-NoProfile', '-Command', '[DateTimeOffset]::UtcNow.ToUnixTimeSeconds()'], env),
@@ -68,7 +78,12 @@ function pruefen(mitBrowser) {
     if (!(abstand < 60)) falsch++
     console.log(`${name}: ${new Date(gelesen * 1000).toISOString()}${abstand < 60 ? '' : ' FALSCH'}`)
   }
-  return falsch ? 1 : 0
+  const zuFrueh = verfrueht(env)
+  // Nur zum Vergleich; ohne Berichtigung darf auch das Messen selbst scheitern.
+  let ohne
+  try { ohne = verfrueht(umgebung(sekunden)) } catch { ohne = 'abgebrochen' }
+  console.log(`Warten in .NET: ${zuFrueh} von 2000 zu früh zu Ende (ohne Berichtigung ${ohne})`)
+  return falsch || zuFrueh !== 0 ? 1 : 0
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -81,7 +96,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       // Von Anfang an als postgres: Der Wechsel des Benutzers beim Start ließe sich mit älteren Fassungen von libfaketime nicht überstehen.
       console.log(hole('docker', ['run', '--detach', '--name', 'uhr-datenbank', '--user', 'postgres', '--publish', '127.0.0.1:5432:5432', ...angaben, rest[0]]))
     } else if (art === 'pruefen') process.exitCode = pruefen(rest[0] === '--browser')
-    else if (art === 'laufen' && rest.length) process.exitCode = spawnSync(rest[0], rest.slice(1), { stdio: 'inherit', env: { ...process.env, ...umgebung(eingestellt()) } }).status ?? 1
+    else if (art === 'laufen' && rest.length) process.exitCode = spawnSync(rest[0], rest.slice(1), { stdio: 'inherit', env: { ...process.env, ...umgebungHier(eingestellt()) } }).status ?? 1
     else throw new Error('Aufruf: node tools/uhr.mjs versatz <tag>|datenbank <abbild>|pruefen [--browser]|laufen <befehl …>')
   } catch (e) {
     console.error(e.message)

@@ -11,7 +11,9 @@ test.beforeEach(async ({ request }) => {
 
 interface Satz { id: string; nummer: string; version: number; status: string }
 const lies = async (r: APIRequestContext, nummer: string) => (await (await r.get(`${VA}/nummer/${nummer}`)).json()) as Satz
-async function verwirf(r: APIRequestContext, nummer: string) {
+/** Erst die Seite verlassen: Sie rechnet kurz nach jeder Eingabe nach, und auf ein schon verworfenes Angebot käme 409. */
+async function verwirf(page: Page, r: APIRequestContext, nummer: string) {
+  await page.goto('about:blank')
   const a = await lies(r, nummer)
   if (a.status === 'Entwurf') await r.post(`${VA}/${a.id}/verwerfen`, { data: { version: a.version, grund: 'Testende' } })
 }
@@ -52,8 +54,8 @@ test('VA22: kopieren in zwei Klicks, alter Preis daneben, Verweis in beide Richt
     await expect(page.getByRole('link', { name: `Angebot ${neu}/1` })).toBeVisible()
     expect((await lies(request, a.nummer)).version).toBe(a.version)
   } finally {
-    if (neu) await verwirf(request, neu)
-    await verwirf(request, a.nummer)
+    if (neu) await verwirf(page, request, neu)
+    await verwirf(page, request, a.nummer)
   }
 })
 
@@ -73,8 +75,8 @@ test('VA22: für einen anderen Kunden, nur eine Position', async ({ page, reques
     await expect(page.getByRole('link', { name: 'Kunde 100002' })).toBeVisible()
     await expect(page.locator('.tw-va-zeilen > tbody')).toHaveCount(1)
   } finally {
-    if (neu) await verwirf(request, neu)
-    await verwirf(request, a.nummer)
+    if (neu) await verwirf(page, request, neu)
+    await verwirf(page, request, a.nummer)
   }
 })
 
@@ -116,7 +118,7 @@ test('VA22 und VA25: nach der Teilabsage die offenen Positionen in zwei Klicks',
     await page.keyboard.press('Escape')
     await expect(dialog).toHaveCount(0)
   } finally {
-    for (const n of neue) await verwirf(request, n)
+    for (const n of neue) await verwirf(page, request, n)
     await alsAdmin(async (r) => { await raeumeAngeboteWeg(r, m.nummer); await anfrageLoeschen(r, m.nummer) })
   }
 })

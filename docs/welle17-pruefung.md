@@ -49,9 +49,30 @@ erst alle Zweige zusammenführen, dann auf genau diesem Stand erzeugen und mit `
 `uhr.yml` stellt nachts Host, Tests, Browser und Datenbank gemeinsam vor (`tools/uhr.mjs`). Bildvergleich und axe laufen dort nicht mit, sie hängen nicht am Datum. Der Leseprozess
 bekommt eine geleerte Umgebung und behält deshalb die echte Uhr; er rechnet mit keinem Datum.
 
-Bei Push und von Hand läuft zuerst ein einziger Auftrag (Silvester, E2E 1), die übrigen 24 nur, wenn er grün ist. Nachts laufen alle: Dann zählt, an welchen Tagen etwas rot ist.
+Bei Push und von Hand läuft zuerst von jeder Art ein Auftrag (Silvester: .NET, Datenbank 1, E2E 1), die übrigen 22 nur, wenn alle drei grün sind. Nachts laufen alle: Dann zählt, an welchen Tagen etwas rot ist.
 
 libfaketime legt für den ersten Benutzer einen gemeinsamen Speicher an; der Start von PostgreSQL wechselt den Benutzer und brach daran ab. Der Speicher ist abgeschaltet, und die Datenbank läuft von Anfang an als `postgres`.
+
+MSBuild brach unter verstellter Uhr nach Sekunden mit „failed to start up within 900000ms“ ab (Lauf 52486299361). Deshalb wird dort alles vorher mit echter Uhr gebaut, und Host wie
+Tests starten als fertige Bibliothek (`TW_OHNE_MSBUILD`, gesetzt von `uhr.mjs laufen`); alle anderen Läufe starten wie bisher. Die wahrscheinliche Ursache träfe auch Host und Tests:
+libfaketime gibt aus `pthread_cond_timedwait` sofort zurück, wenn nebenan gerade eine Bedingung angelegt wird. `tools/uhr-warten.c` umgeht das; `uhr.mjs pruefen` misst in jedem Lauf,
+wie oft Warten mit und ohne diese Berichtigung zu früh endet.
+
+## Dauer der Datenbankteile
+
+Lauf 52486553042, Sekunden:
+
+| Teil | Einrichten und Ablegen | Bauen | Tests | gesamt | längste Klasse |
+|---|---|---|---|---|---|
+| 1 | 28 | 121 | 202 | 351 | `AngebotDatenbankTests` 168 |
+| 2 | 29 | 112 | 214 | 355 | `AuftragDatenbankTests` 133 |
+| 3 | 27 | 109 | 154 | 290 | `UpdateDatenbankTests` 82 |
+| 4 | 32 | 98 | 117 | 247 | `AnfrageDatenbankTests` 62 |
+
+Bauen und Einrichten kosten je Teil gut zwei Minuten, dagegen hilft keine Aufteilung. Eine Klasse läuft nacheinander: Teil 1 testete 168 s, genau so lange wie seine längste Klasse. Die
+Dauer einer Klasse hängt außerdem davon ab, was daneben läuft (`VorgangDatenbankTests` 35 s, dann 103 s); die Summe sagt die Laufzeit deshalb nur grob voraus. Völlig gleichmäßig
+verteilt wären es je 172 s Tests, der längste Teil also rund 40 s kürzer. Der ganze Lauf hätte davon wenig, weil E2E und .NET mit 305 bis 309 s gleich dahinter liegen, und erreichbar
+ist es nur, wenn die Klasse `AngebotDatenbankTests` geteilt wird. Es bleibt deshalb, wie es ist.
 
 ## Wackler
 
@@ -62,6 +83,7 @@ libfaketime legt für den ersten Benutzer einen gemeinsamen Speicher an; der Sta
 | derselbe, Meldung bleibt aus (Lauf 52454232967) | nicht nachgestellt in 98 Läufen unter Last. Der Test wartete nicht ab, ob das Sichern überhaupt losging; jetzt tut er das und wird sonst genau dort rot | offen |
 | `zeichnungen` „Anfrage nur aus Dateien“, Fokus nach F7 (Lauf 52447058292) | entstand auf der früheren Seite, deren Tabelle es nicht mehr gibt; auf der heutigen in 98 Läufen unter Last nicht nachgestellt | offen, beobachten |
 | `anfragetext` (Lauf 52480745600) | Jeder Worker las vor seinem ersten Test eine Probe aus. Vier zugleich, zwei Leseplätze, alles noch kalt: über 10 s | die Probe läuft einmal vor allen Tests, mit eigener Frist |
+| `angebot-telefon` „Lagerplatte bleibt in Stück“ (Lauf 52486553042) | Die Seite rechnet kurz nach der letzten Eingabe nach; da hatte das Aufräumen den Entwurf schon verworfen, Antwort 409. Mit verzögerter Anfrage nachgestellt | Aufräumen verlässt zuerst die Seite, auch in `angebot-kopie` |
 
 Zu den beiden offenen gibt es keine Spur, weil der Lauf am Ende grün war. Seit dieser Welle werden Spuren auch dann abgelegt.
 

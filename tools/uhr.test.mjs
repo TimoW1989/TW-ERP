@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { describe, expect, it } from 'vitest'
-import { beginn, TAGE, umgebung, versatz } from './uhr.mjs'
+import { beginn, TAGE, umgebung, umgebungHier, versatz } from './uhr.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const berlin = (d) => new Intl.DateTimeFormat('de-DE', { timeZone: 'Europe/Berlin', weekday: 'short', dateStyle: undefined, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit' }).format(d)
@@ -28,10 +28,20 @@ describe('Uhr', () => {
     expect(umgebung(120).FAKETIME).toBe('+120')
   })
 
+  it('auf dem Läufer mit Berichtigung vor libfaketime und ohne MSBuild, in der Datenbank ohne beides', () => {
+    expect(umgebungHier(120)).toMatchObject({ FAKETIME: '+120', TW_UHR_VERSATZ: '120', TW_OHNE_MSBUILD: '1' })
+    expect(umgebungHier(120).LD_PRELOAD).toMatch(/libuhrwarten\.so:.*libfaketimeMT\.so\.1$/)
+    expect(umgebung(120)).not.toHaveProperty('TW_OHNE_MSBUILD')
+  })
+
   it('unbekannter Tag', () => expect(() => beginn('ostern')).toThrow('Es gibt: silvester'))
 
   it('der Workflow läuft an allen Tagen', () => {
     const yml = fs.readFileSync(path.join(wurzel, '.github', 'workflows', 'uhr.yml'), 'utf8')
     expect(/tag: \[(.*)\]/.exec(yml)[1].split(', ')).toEqual(Object.keys(TAGE))
+    // Was zuerst läuft, läuft nicht noch einmal, und nichts fällt weg.
+    const [zuerst, alle] = [...yml.matchAll(/teil: \[(.*)\]/g)].map((t) => t[1].split(', '))
+    expect([...yml.matchAll(/\{ tag: silvester, teil: (.*) \}/g)].map((t) => t[1])).toEqual(zuerst)
+    expect(alle).toEqual(expect.arrayContaining(zuerst))
   })
 })

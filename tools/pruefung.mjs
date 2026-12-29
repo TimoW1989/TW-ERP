@@ -217,12 +217,20 @@ const hole = (befehl, args) => {
 }
 const playwright = ['node_modules/@playwright/test/cli.js', 'test']
 
+/** Unter verstellter Uhr (tools/uhr.mjs) ist alles vorab gebaut, und getestet wird die fertige Bibliothek: ohne MSBuild. */
+const OHNE_MSBUILD = !!process.env.TW_OHNE_MSBUILD
+export function testaufruf(name, datei, ohne = OHNE_MSBUILD) {
+  if (!ohne) return ['test', datei, '-c', 'Release', '--no-build', '--nologo']
+  const einstellungen = path.join(path.dirname(datei), 'datenbank.runsettings')
+  return ['test', path.join(path.dirname(datei), 'bin', 'Release', 'net10.0', `${name}.dll`), '--nologo', ...(name === DATENBANK ? ['--settings', einstellungen] : [])]
+}
+
 /** Testet ein gebautes Projekt (Release) und legt Liste und Ergebnis ab; `vorsatz` trennt die Dateien des Windows-Läufers. */
 function testeProjekt(name, datei, ordner, teil, auswahl, vorsatz = '') {
-  const text = hole('dotnet', ['test', datei, '-c', 'Release', '--no-build', '--nologo', '--list-tests'])
+  const text = hole('dotnet', [...testaufruf(name, datei), '--list-tests'])
   fs.writeFileSync(path.join(ordner, `liste-${vorsatz}${name}.txt`), text)
   const filter = auswahl?.(ausListe(text)) ?? []
-  return starte('dotnet', ['test', datei, '-c', 'Release', '--no-build', '--nologo', ...filter, '--logger', `trx;LogFileName=${path.join(ordner, `${vorsatz}${name}-${teil}.trx`)}`])
+  return starte('dotnet', [...testaufruf(name, datei), ...filter, '--logger', `trx;LogFileName=${path.join(ordner, `${vorsatz}${name}-${teil}.trx`)}`])
 }
 
 /** Klassen gleich langer Teile; sie bleiben ganz. */
@@ -235,7 +243,7 @@ function lauf(art, teil, teile, ordner) {
     const alle = projekte()
     const meine = art === 'windows' ? WINDOWS : verteile([...alle.keys()].filter((n) => n !== DATENBANK).map((n) => [n, PROJEKTDAUER[n] ?? 10]), teile)[teil - 1]
     // Alle bauen, dann nacheinander testen: Laufzeitvergleiche vertragen keine Nachbarn, und ein rotes Projekt verdeckt die übrigen nicht.
-    for (const n of meine) if (starte('dotnet', ['build', alle.get(n), '-c', 'Release', '--nologo', '-v', 'q']) !== 0) return 1
+    if (!OHNE_MSBUILD) for (const n of meine) if (starte('dotnet', ['build', alle.get(n), '-c', 'Release', '--nologo', '-v', 'q']) !== 0) return 1
     return Math.max(0, ...meine.map((n) => testeProjekt(n, alle.get(n), ordner, teil, undefined, art === 'windows' ? 'windows-' : '')))
   }
   if (art === 'datenbank') {

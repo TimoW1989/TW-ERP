@@ -23,13 +23,17 @@ env:
   TZ: Europe/Berlin
 
 jobs:
-  # Einer zuerst: Stimmt etwas am Aufbau nicht, scheitert einer statt aller.
+  # Von jeder Art einer zuerst: Stimmt etwas am Aufbau nicht, scheitern drei statt aller.
   zuerst:
-    name: silvester, e2e 1
+    name: silvester, ${{ matrix.teil }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [dotnet, datenbank 1, e2e 1]
     env:
-      TEIL: e2e 1
+      TEIL: ${{ matrix.teil }}
       # Wegwerf-Dienst; das Passwort gilt nur für diesen kurzlebigen Container.
       TWERP_TEST_DB: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
       ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
@@ -45,7 +49,7 @@ jobs:
       - uses: ./.github/actions/uhrentest
         with:
           tag: silvester
-          teil: e2e 1
+          teil: ${{ matrix.teil }}
 
   uhr:
     name: ${{ matrix.tag }}, ${{ matrix.teil }}
@@ -60,6 +64,8 @@ jobs:
         tag: [silvester, neujahr, schalttag, samstag, sommerzeit]
         teil: [dotnet, datenbank 1, datenbank 2, e2e 1, e2e 2]
         exclude:
+          - { tag: silvester, teil: dotnet }
+          - { tag: silvester, teil: datenbank 1 }
           - { tag: silvester, teil: e2e 1 }
     env:
       TEIL: ${{ matrix.teil }}

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { projekte } from '../tools-dotnet/testen.mjs'
-import { ausListe, ausPlaywright, ausTrx, dauern, klassenteile, nichtGruen, teileE2e, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen, zusammenfassung } from './pruefung.mjs'
+import { ausListe, ausPlaywright, ausTrx, dauern, klassenteile, nichtGruen, teileE2e, testaufruf, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen, zusammenfassung } from './pruefung.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-pruefung-'))
@@ -44,6 +44,18 @@ describe('Aufteilung', () => {
     expect(teile.flat().map((t) => t.id).sort()).toEqual(tests.map((t) => t.id).sort())
     expect(teile.filter((t) => t.some((x) => x.datei === 'b.spec.ts'))).toHaveLength(1)
     expect(teile.every((t) => t.some((x) => x.datei === 'a11y.spec.ts'))).toBe(true)
+  })
+})
+
+describe('Testaufruf', () => {
+  const datei = path.join('tests', 'TwErp.Datenbank.Tests', 'TwErp.Datenbank.Tests.csproj')
+  it('gewöhnlich über das Projekt', () => expect(testaufruf('TwErp.Datenbank.Tests', datei, false)).toEqual(['test', datei, '-c', 'Release', '--no-build', '--nologo']))
+  it('unter verstellter Uhr die fertige Bibliothek, mit den Einstellungen des Projekts', () => {
+    const ordner = path.dirname(datei)
+    expect(testaufruf('TwErp.Datenbank.Tests', datei, true)).toEqual(['test', path.join(ordner, 'bin', 'Release', 'net10.0', 'TwErp.Datenbank.Tests.dll'), '--nologo', '--settings', path.join(ordner, 'datenbank.runsettings')])
+    // Ohne MSBuild liest niemand RunSettingsFilePath aus der Projektdatei: Wer sie sonst noch setzt, muss in testaufruf vorkommen.
+    const mit = [...projekte()].filter(([, p]) => fs.readFileSync(p, 'utf8').includes('RunSettingsFilePath')).map(([n]) => n)
+    expect(mit.filter((n) => !testaufruf(n, projekte().get(n), true).includes('--settings'))).toEqual([])
   })
 })
 
