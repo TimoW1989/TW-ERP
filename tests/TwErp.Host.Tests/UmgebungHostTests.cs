@@ -226,6 +226,34 @@ public sealed class UmgebungHostTests
         Assert.StartsWith("ArgumentException: Couldn't set port", text, StringComparison.Ordinal);
     }
 
+    /// <summary>
+    /// Kennwort in der Verbindungszeichenfolge, Text der Ursache, was davon bleibt. In Anführungszeichen darf es Semikolon, Gleichheits- und verdoppelte Anführungszeichen enthalten; ohne sie zerfällt es.
+    /// Ein sehr kurzes verschwindet nur als ganzes Wort: Aus „relation“ würde sonst „r…lation“.
+    /// </summary>
+    [Theory]
+    [InlineData("\"ab;cd\"", "falsch: ab;cd!", "falsch: …!")]
+    [InlineData("\"ab;cd\"", "xab;cdx", "x…x")]
+    [InlineData("\"Tief\"\"See\"", "Wert Tief\"See hier", "Wert … hier")]
+    [InlineData("'Tief''See'", "Wert Tief'See hier", "Wert … hier")]
+    [InlineData("Tief;See=Blau", "Keyword not supported: 'see'", "Keyword not supported: '…'")]
+    [InlineData("Tief=See", "xTief=Seex", "x…x")]
+    [InlineData("Tief&See/ü 1", "pw=Tief%26See%2F%C3%BC%201&x", "pw=…&x")]
+    [InlineData("Tief&See<", "Tief&amp;See&lt; steht da", "… steht da")]
+    [InlineData("Tief\\See", "{\"pw\":\"Tief\\\\See\"}", "{\"pw\":\"…\"}")]
+    [InlineData("TiefSee", "keyword tiefsee", "keyword …")]
+    [InlineData("e", "relation \"lager\" does not exist, e", "relation \"lager\" does not exist, …")]
+    [InlineData("on", "relation on column", "relation … column")]
+    public void Kennwort_verschwindet_in_jeder_Schreibweise_und_laesst_den_Text_lesbar(string kennwort, string ursache, string erwartet)
+    {
+        var text = Befehlszeile.Migrationsfehler(new InvalidOperationException(ursache), "Host=db1.beispiel.test,db2.beispiel.test:5499;Database=lager_dev;Username=rolle_dev;Password=" + kennwort);
+
+        Assert.Equal("InvalidOperationException: " + erwartet, text);
+    }
+
+    [Fact]
+    public void Jeder_von_mehreren_Rechnern_verschwindet() =>
+        Assert.Equal("InvalidOperationException: … und …:…", Befehlszeile.Migrationsfehler(new InvalidOperationException("db1.beispiel.test und db2.beispiel.test:5499"), "Host=db1.beispiel.test,db2.beispiel.test:5499;Password=Sehr"));
+
     [Fact]
     public async Task Konfiguration_aus_konfig_vor_TWERP_KONFIG_und_Befehlszeile_vorrangig()
     {

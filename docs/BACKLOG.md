@@ -433,6 +433,11 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 - [ ] **Vertrieb sieht Papieraufträge nicht:** Steht eine Position auf „Kein Fertigungsauftrag nötig“, sagt der Kundenauftrag nichts darüber. Ändert der Kunde, weiß der Vertrieb nicht, dass in der
   Werkstatt schon mit Papier gearbeitet wird. Empfehlung: Zeile „läuft ohne Fertigungsauftrag“ unter „Stand der Fertigung“.
+- [ ] **Von Hand angelegter wird wieder größer:** 60 → 45 lässt den Rest von 40 auf 55 wachsen, zurück auf 60 ergibt zusammen 115 von 100, ohne Hinweis. Ob die Mehrmenge Reserve oder Korrektur ist,
+  weiß das Programm nicht. Empfehlung: in `CO02` und `CO01` sagen, wie viel über der Bestellung eingeplant ist.
+- [ ] **Kunde verringert, von Hand ist mehr angelegt:** 100 von Hand, der Kunde will 80: Der Auftrag läuft ohne Frage mit 100 weiter. Empfehlung: dieselbe Frage wie am selbsttätigen.
+- [ ] **Frage nach einer Kundenänderung nennt beim Rest nur dessen Menge:** „Der Kunde will jetzt 70 St“, obwohl 130 bestellt und 60 schon von Hand angelegt sind. Empfehlung: „Hier sind jetzt 70 St nötig“.
+- [ ] **Musterauftrag mit Bezug auf einen Kundenauftrag** (nur über die Schnittstelle möglich) zählt als Deckung der Position.
 - [ ] **Lieferung melden** schlägt die ganze offene Menge vor, auch wenn erst ein Teil gut gemeldet ist. Empfehlung: auf die Gutmenge hinweisen, nicht sperren.
 - [ ] **Zuschnitte** bekommen keinen Arbeitsplatz und stehen so in keinem Arbeitsvorrat, bis ihn die Arbeitsvorbereitung einträgt. Empfehlung: Vorgabe je Mandant in `OCO1`.
 - [ ] **Ungültige Karte am Gerät:** „Bitte neu drucken“ kann der Werker nicht befolgen. Empfehlung: „Die Arbeitsvorbereitung druckt eine neue.“

@@ -13,6 +13,7 @@ describe('Anzeige der Fertigung', () => {
   })
   it('sagt, was der Kunde will', () => {
     expect(wunschtext({ storno: true })).toBe('Der Kunde hat storniert.')
+    expect(wunschtext({ menge: 0 })).toBe('Der Kunde braucht davon nichts mehr.')
     expect(glatt(wunschtext({ menge: 80, artikel: '50000001', index: 'C' }))).toBe('Der Kunde will jetzt 80 St und Teil 50000001/C.')
   })
   it('bildet auch ohne randomUUID gültige Schlüssel', () => {

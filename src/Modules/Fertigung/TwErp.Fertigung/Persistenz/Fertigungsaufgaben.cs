@@ -75,6 +75,10 @@ internal sealed class Kundenaenderungsaufgabe(FertigungDbContext db) : IAufgaben
         {
             return "hat storniert";
         }
+        if (w.Menge == 0)
+        {
+            return "braucht davon nichts mehr";
+        }
         List<string> teile = [];
         if (w.Menge is { } menge)
         {

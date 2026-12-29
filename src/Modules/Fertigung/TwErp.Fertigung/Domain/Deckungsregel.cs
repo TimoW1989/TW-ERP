@@ -22,6 +22,12 @@ public sealed record Deckung(string Nummer, bool Selbsttaetig, int? Teillieferun
 /// <param name="Rest">So viel ist noch zu fertigen; mit <paramref name="Gedeckt"/> und <paramref name="Angerechnet"/> ist es die ganze Teillieferung.</param>
 public sealed record Fehlmenge(int Nummer, decimal Gedeckt, decimal Rest, IReadOnlyList<Anrechnung> Angerechnet);
 
+/// <summary>Was ein offener selbsttätiger Auftrag jetzt fertigen soll.</summary>
+/// <param name="Menge">Null oder weniger heißt: Er wird nicht mehr gebraucht.</param>
+/// <param name="Bisher">Was er vor der Änderung des Kunden fertigen sollte, ohne das, was die Arbeitsvorbereitung statt seiner von Hand angelegt hat.</param>
+/// <param name="Geliefert">Schon beim Kunden und nicht aus ihm.</param>
+public sealed record Ausgleich(decimal Menge, int Bisher, int Geliefert, IReadOnlyList<Anrechnung> Angerechnet);
+
 /// <summary>
 /// Was einer Position an Fertigungsaufträgen fehlt, je Teillieferung. Von Hand angelegte zählen mit ihrer Menge, jedes Stück einmal: Sonst fertigte die Automatik neben 60 von Hand noch einmal alle 100.
 /// Die Liste in CO05, das Anlegen und jede Änderung des Kunden fragen dieselbe Rechnung.
@@ -32,6 +38,8 @@ public sealed class Deckungsrechnung
     private readonly Dictionary<string, Deckung> _selbst;
     private readonly List<Vorrat> _vonHand;
     private readonly Dictionary<string, IReadOnlyList<Anrechnung>> _gilt = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, int> _bedarf = new(StringComparer.Ordinal);
+    private readonly Dictionary<int, decimal> _erledigt = [];
     private readonly List<Fehlmenge> _fehlend = [];
 
     public Deckungsrechnung(IEnumerable<Teilbedarf> teile, IEnumerable<Deckung> auftraege)
@@ -48,8 +56,13 @@ public sealed class Deckungsrechnung
         {
             _gilt[a.Nummer] = [.. a.Angerechnet.Select(x => new Anrechnung(x.Nummer, _vonHand.Find(v => v.Nummer == x.Nummer)?.Nehmen(x.Menge) ?? 0m)).Where(x => x.Menge > 0m)];
         }
-        // Hat die Arbeitsvorbereitung einen selbsttätigen gekürzt, hat sie über so viel schon anders entschieden.
-        Nehmen(alle.Where(a => a.Selbsttaetig).Sum(a => (decimal)Math.Max(0, a.Bedarf - a.Menge)));
+        // Hat die Arbeitsvorbereitung einen selbsttätigen gekürzt und dafür von Hand angelegt, deckt das den gekürzten Teil; sonst käme er mit der nächsten Kundenänderung noch einmal dazu.
+        foreach (var a in alle.Where(a => a.Selbsttaetig))
+        {
+            var ersatz = Nehmen(Math.Max(0, a.Bedarf - a.Menge));
+            _bedarf[a.Nummer] = a.Bedarf - (int)Math.Ceiling(ersatz.Sum(x => x.Menge));
+            _gilt[a.Nummer] = Zusammen(_gilt[a.Nummer], ersatz);
+        }
         // Vor dem ersten von Hand angelegten geliefert; alles danach kann aus ihnen stammen.
         var davor = vonHand.Count == 0 ? decimal.MaxValue : vonHand.Min(a => a.Geliefert);
         foreach (var t in _teile.Values.OrderBy(t => t.Nummer))
@@ -57,12 +70,13 @@ public sealed class Deckungsrechnung
             var fremd = Math.Min(t.Geliefert, davor);
             davor -= fremd;
             var eigene = _selbst.Values.Where(a => a.Teillieferung == t.Nummer).ToList();
+            // Abgeschlossenes bleibt, wie es ist: Was der Kunde darüber hinaus will, wird ein neuer Auftrag.
+            var erledigt = eigene.Where(a => !Fertigungsregeln.Offen(a.Status)).Select(a => a.Geliefert + Math.Max(a.Menge, _bedarf[a.Nummer]) + Summe(_gilt[a.Nummer])).DefaultIfEmpty().Max();
+            _erledigt[t.Nummer] = erledigt;
             if (eigene.Exists(a => Fertigungsregeln.Offen(a.Status)))
             {
                 continue;
             }
-            // Abgeschlossenes bleibt, wie es ist: Was der Kunde darüber hinaus will, wird ein neuer Auftrag.
-            var erledigt = eigene.Select(a => a.Geliefert + Math.Max(a.Menge, a.Bedarf) + _gilt[a.Nummer].Sum(x => x.Menge)).DefaultIfEmpty().Max();
             var menge = t.Erledigt ? Math.Min(t.Menge, t.Geliefert) : t.Menge;
             var offen = Math.Max(0m, menge - Math.Max(fremd, erledigt));
             var angerechnet = Nehmen(offen);
@@ -76,21 +90,26 @@ public sealed class Deckungsrechnung
 
     public IReadOnlyList<Fehlmenge> Fehlend => _fehlend;
 
-    /// <summary>
-    /// Was ein offener selbsttätiger Auftrag jetzt fertigen soll und was ihm angerechnet wird. Will der Kunde mehr, zählt zuerst, was von Hand angelegt und noch nicht verplant ist.
-    /// Null oder weniger heißt: Die von Hand angelegten genügen.
-    /// </summary>
-    public (decimal Menge, IReadOnlyList<Anrechnung> Angerechnet) Ausgleichen(int teillieferung, string nummer)
+    /// <summary>Gleicht einen offenen selbsttätigen Auftrag an. Will der Kunde mehr, zählt zuerst, was von Hand angelegt und noch nicht verplant ist.</summary>
+    public Ausgleich Ausgleichen(int teillieferung, string nummer)
     {
-        var a = _selbst[nummer];
-        var bedarf = _teile[teillieferung].Menge - a.Geliefert;
-        var mehr = Nehmen(bedarf - a.Bedarf - _gilt[nummer].Sum(x => x.Menge));
-        if (mehr.Count > 0)
+        var (a, t, gilt) = (_selbst[nummer], _teile[teillieferung], _gilt[nummer]);
+        // Was ein Abgeschlossener daneben nicht mehr abdeckt, weil ein von Hand angelegter wegfiel, holt dieser nach.
+        var geliefert = Math.Min(a.Geliefert, Math.Max(t.Geliefert, _erledigt[teillieferung]));
+        if (a.Status == Fertigungsstatus.Angelegt)
         {
-            _gilt[nummer] = [.. _gilt[nummer].Concat(mehr).GroupBy(x => x.Nummer, StringComparer.Ordinal).Select(g => new Anrechnung(g.Key, g.Sum(x => x.Menge)))];
+            // Von einem weggefallenen kann schon etwas beim Kunden sein. Aus diesem hier stammt es sicher nicht, solange er nicht freigegeben ist.
+            geliefert += Math.Clamp(t.Geliefert - geliefert - Summe(gilt), 0m, Math.Max(0m, Summe(a.Angerechnet) - Summe(gilt)));
         }
-        return (bedarf - _gilt[nummer].Sum(x => x.Menge), _gilt[nummer]);
+        var bedarf = t.Menge - geliefert;
+        _gilt[nummer] = gilt = Zusammen(gilt, Nehmen(bedarf - _bedarf[nummer] - Summe(gilt)));
+        return new(bedarf - Summe(gilt), _bedarf[nummer], (int)geliefert, gilt);
     }
+
+    private static decimal Summe(IEnumerable<Anrechnung> angerechnet) => angerechnet.Sum(x => x.Menge);
+
+    private static IReadOnlyList<Anrechnung> Zusammen(IReadOnlyList<Anrechnung> bisher, List<Anrechnung> dazu) =>
+        dazu.Count == 0 ? bisher : [.. bisher.Concat(dazu).GroupBy(x => x.Nummer, StringComparer.Ordinal).Select(g => new Anrechnung(g.Key, Summe(g)))];
 
     private List<Anrechnung> Nehmen(decimal menge)
     {
