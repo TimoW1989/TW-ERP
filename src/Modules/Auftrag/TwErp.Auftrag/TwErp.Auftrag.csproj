@@ -30,6 +30,7 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="TwErp.Auftrag.Tests" />
+    <InternalsVisibleTo Include="TwErp.Datenbank.Tests" />
   </ItemGroup>
 
 </Project>
