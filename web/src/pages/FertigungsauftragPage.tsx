@@ -11,7 +11,7 @@ import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
-import { aendere, dauer, eingabeZu, FERTIGUNGSART, FORDERUNG, FERTIGUNGSSTATUS, formularZu, fuehreAus, getFertigungsaenderungen, getFertigungsauftrag, getGruende, gibFrei, kartenUrl, mitIndex, stueck, wunschtext, type Auftragsform, type Fertigungsauftrag, type Gang, type Grund, type Schritt } from '../lib/fertigung'
+import { aendere, dauer, eingabeZu, FERTIGUNGSART, FORDERUNG, FERTIGUNGSSTATUS, formularZu, fuehreAus, getFertigungsaenderungen, getFertigungsauftrag, getGruende, gibFrei, kartenUrl, mitIndex, stueck, beendet, wunschtext, type Auftragsform, type Fertigungsauftrag, type Gang, type Grund, type Schritt } from '../lib/fertigung'
 import { mitFehlerfokus } from '../lib/fokus'
 import { formatNumber, parseNumber } from '../lib/format'
 import { zeitpunkt } from '../lib/protokoll'
@@ -100,7 +100,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
     if (g !== null) await schritt(was, { grund: g }, danach, falsch)
   }
   const entscheide = async (x: Fertigungsauftrag, uebernehmen: boolean) => {
-    if (uebernehmen && x.wunsch?.storno && !(await bestaetige({ titel: `Fertigungsauftrag ${x.nummer} abbrechen?`, text: 'Was schon gemeldet ist, bleibt sichtbar. Weitergefertigt wird nicht.', aktion: 'Fertigung abbrechen' }))) return
+    if (uebernehmen && beendet(x.wunsch) && !(await bestaetige({ titel: `Fertigungsauftrag ${x.nummer} abbrechen?`, text: 'Was schon gemeldet ist, bleibt sichtbar. Weitergefertigt wird nicht.', aktion: 'Fertigung abbrechen' }))) return
     await schritt('kundenaenderung', { uebernehmen }, uebernehmen ? 'Kundenänderung übernommen.' : 'Der Auftrag läuft weiter wie bisher.', 'Kundenänderung nicht entschieden.')
   }
   const schliesseAb = async (x: Fertigungsauftrag) => {
@@ -160,7 +160,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
         <div className="tw-objbody tw-va-body">
           <div className="tw-col-main">
             {a.halte.map((h, i) => <MessageStrip key={i} tone="warning" title="Der Auftrag ist angehalten." actions={h.vonHand && haelt ? <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void schritt('halt/aufheben', {}, 'Halt aufgehoben.', 'Halt nicht aufgehoben.')}>Halt aufheben</button> : undefined}>{h.grund}{h.vonHand ? '' : ' Er löst sich dort, wo er gesetzt ist.'}</MessageStrip>)}
-            {a.wunsch ? <MessageStrip tone="warning" title={wunschtext(a.wunsch)} actions={darf('fertigung.auftrag.aendern') ? <><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void entscheide(a, true)}>{a.wunsch.storno ? 'Fertigung abbrechen' : 'Übernehmen'}</button><button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void entscheide(a, false)}>Weiter wie bisher</button></> : undefined}>{a.wunsch.storno ? 'Bis zur Entscheidung läuft die Fertigung weiter.' : darf('fertigung.auftrag.aendern') ? 'Übernehmen macht gedruckte Karten ungültig.' : 'Das entscheidet die Arbeitsvorbereitung. Bis dahin gilt die bisherige Karte.'}</MessageStrip> : null}
+            {a.wunsch ? <MessageStrip tone="warning" title={wunschtext(a.wunsch)} actions={darf('fertigung.auftrag.aendern') ? <><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void entscheide(a, true)}>{beendet(a.wunsch) ? 'Fertigung abbrechen' : 'Übernehmen'}</button><button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void entscheide(a, false)}>Weiter wie bisher</button></> : undefined}>{beendet(a.wunsch) ? 'Bis zur Entscheidung läuft die Fertigung weiter.' : darf('fertigung.auftrag.aendern') ? 'Übernehmen macht gedruckte Karten ungültig.' : 'Das entscheidet die Arbeitsvorbereitung. Bis dahin gilt die bisherige Karte.'}</MessageStrip> : null}
             {a.angerechnet?.length && !zu ? <MessageStrip tone="information" title="Hier entsteht nur der Rest.">{a.angerechnet.map((x) => <span key={x.nummer}>{stueck(x.menge)} deckt schon <a className="tw-link tw-mono" href={hrefFor({ page: 'fertigungsauftrag', nummer: x.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })}>{x.nummer}</a>, von Hand angelegt. </span>)}</MessageStrip> : null}
             {a.abbruchgrund ? <MessageStrip tone="information" title="Abgebrochen.">{a.abbruchgrund}</MessageStrip> : null}
             {geaendert && a.status !== 'Angelegt' && !nurLesen ? (

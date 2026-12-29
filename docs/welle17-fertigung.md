@@ -53,9 +53,10 @@ Neu bei den Nachbarn: `IArbeitsplanAuskunft` (kalkulation, ohne Sätze und Koste
 | Änderung des Kunden, Stand ohne Eingabe | gilt, was die Werkstatt gemeldet hat, z. B. „Position 10: 40 von 100 gefertigt“; nur ohne Rückmeldung „Noch nicht begonnen“ |
 | Neuer Index | ersetzt den Arbeitsplan nur, solange keine Rückmeldung daran hängt, auch keine zurückgenommene |
 | Von Hand angelegt | zählt mit seiner Menge, jedes Stück einmal, der Reihe nach je Teillieferung: Bei 60 von 100 legen Automatik, „Fehlende anlegen“ und `CO05` nur die übrigen 40 an. Am Rest steht, was wer schon deckt. Ein Storno des Kunden erreicht auch ihn |
-| Kundenänderung neben einem von Hand angelegten | trifft nur den Rest (100 → 130: aus 40 werden 70). Wird der Rest null, bricht das Programm ihn vor der Freigabe ab; danach entscheidet die Arbeitsvorbereitung |
+| Kundenänderung neben einem von Hand angelegten | trifft nur den Rest (100 → 130: aus 40 werden 70). Wird der Rest null, bricht das Programm ihn vor der Freigabe ab; danach fragt es: „Der Kunde braucht davon nichts mehr.“ Will der Kunde später wieder mehr, entsteht von selbst ein neuer |
+| Selbsttätigen gekürzt, dafür von Hand angelegt | beides zusammen deckt die Position: Aus 75 + 25 werden bei 120 dann 95 + 25. Eine Kürzung ohne Ersatz bleibt Entscheidung der Arbeitsvorbereitung |
 | Von Hand zusätzlich angelegt | bleibt Zusatz, solange der Kunde nichts ändert, denn dafür gibt es Gründe (Ersatz für Ausschuss, Reserve). Will der Kunde mehr, zählt der Zusatz zuerst |
-| Von Hand angelegter wird kleiner oder abgebrochen | der selbsttätige Rest wächst sofort mit; nach der Freigabe als Frage an die Arbeitsvorbereitung |
+| Von Hand angelegter wird kleiner oder abgebrochen | der selbsttätige Rest wächst sofort mit; nach der Freigabe als Frage an die Arbeitsvorbereitung. Was schon geliefert ist, wird vor der Freigabe nicht noch einmal gefertigt |
 | Weiteren anlegen in `CO01` | fragt nach der Menge und schlägt den offenen Rest vor, gerechnet wie in `CO05`. Ist alles gedeckt, bleibt das Feld leer und nennt, was deckt; mehr geht nur mit einer eingetragenen Menge. Den ersten legt weiter ein Klick an, ohne schon Geliefertes |
 | Von Hand und Automatik im selben Augenblick | zusammen die bestellte Menge; war die Automatik schneller, als die Seite `CO01` zeigt, wird das Anlegen abgewiesen und nennt den vorhandenen |
 | Umleiten am Gerät | Tippt der Scanner, während „Fertig“ den Fokus hat, landet der Code im Scanfeld; ein Enter bucht nie den vorigen Auftrag |
