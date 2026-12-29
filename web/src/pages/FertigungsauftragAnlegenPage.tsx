@@ -30,15 +30,18 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
   const [laeuft, setLaeuft] = useState(false)
   const freigeben = useUngesichert(JSON.stringify(form) !== JSON.stringify(LEER))
   const setze = (teil: Partial<typeof LEER>) => { setForm((f) => ({ ...f, ...teil })); setFehler((f) => Object.fromEntries(Object.entries(f).filter(([k]) => !(k in teil)))) }
-  const tue = async (was: () => Promise<void>, titel: string) => {
+  /** `amFeld`: Eine Ablehnung steht an der Menge der Position, nicht oben und nicht am Feld „Menge“ für Lager und Muster. */
+  const tue = async (was: () => Promise<void>, titel: string, amFeld = false) => {
     if (laeuft) return
     setLaeuft(true)
     setMeldung(null)
     try { await was() } catch (e) {
       const felder = e instanceof ApiError ? e.fields : {}
+      const text = Object.values(felder).join(' ') || fehlertext(e)
       const hier = Object.keys(felder).some((k) => k in LEER)
-      if (hier) mitFehlerfokus(() => setFehler(felder))
-      else setMeldung({ titel, text: Object.values(felder).join(' ') || fehlertext(e) })
+      if (amFeld) mitFehlerfokus(() => setWeiterer((w) => w && { ...w, fehler: text }))
+      else if (hier) mitFehlerfokus(() => setFehler(felder))
+      else setMeldung({ titel, text })
     }
     setLaeuft(false)
   }
@@ -52,7 +55,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
   const eine = (a: Kundenauftrag, p: Kundenposition, menge: number) => tue(async () => {
     const x = await legeAn({ art: 'Kunde', auftrag: a.nummer, position: p.position, menge, bekannt: p.fertigungsauftraege })
     onOpen({ page: 'fertigungsauftrag', nummer: x.nummer })
-  }, 'Fertigungsauftrag nicht angelegt.')
+  }, 'Fertigungsauftrag nicht angelegt.', weiterer?.position === p.position)
   const beginnen = (a: Kundenauftrag, p: Kundenposition) => {
     if (p.fertigungsauftraege.length === 0 && p.rest > 0) void eine(a, p, Math.ceil(p.rest))
     else setWeiterer({ position: p.position, menge: p.rest > 0 ? formatNumber(Math.ceil(p.rest), 0) : '' })
