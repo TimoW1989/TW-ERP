@@ -404,6 +404,9 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         await Post(fremd, $"{F}/arbeitsgaenge/{T(Gang(a), "id")}/klaerung", new { schluessel = Guid.NewGuid(), stand = I(Gang(a), "version"), topf = "Gut", menge = 1 }, Fehlt);
         await Post(fremd, $"{A}/aus-auftrag", new { auftrag = "3000003" }, HttpStatusCode.BadRequest);
         await Post(fremd, A, new { art = "Kunde", auftrag = "3000003", position = 10, menge = 1 }, HttpStatusCode.BadRequest);
+        var wahl = new { positionen = new[] { new { auftrag = "3000003", auftragsposition = 10 } } };
+        Assert.Equal((0, "Einen bestätigten Auftrag 3000003 gibt es nicht."), (I(await Get(fremd, $"{F}/ohne-auftrag"), "gesamt"), T(Assert.Single(Liste(await Post(fremd, $"{F}/ohne-auftrag/anlegen", wahl), "positionen")), "grund")));
+        await Post(fremd, $"{F}/ohne-auftrag/ausblenden", wahl, HttpStatusCode.BadRequest);
         var frei = await Post(fremd, $"{A}/freigeben", new { auftraege = new[] { new { nummer, version = stand } } });
         Assert.Equal((0, "Diesen Auftrag gibt es nicht."), (Liste(frei, "freigegeben").Count, T(Assert.Single(Liste(frei, "abgelehnt")), "text")));
         Assert.Equal(0, I(await Get(fremd, A), "treffer"));

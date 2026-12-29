@@ -240,13 +240,14 @@ public sealed partial class AuftragDatenbankTests
         {
             await Automatik(admin, true);
         }
+    }
 
-        static async Task Automatik(HttpClient c, bool aktiv)
-        {
-            const string Alle = "/api/system/automatiken";
-            var stand = (await Get(c, Alle)).AsArray().Single(x => T(x!, "kennung") == "fertigung.auftrag.anlegen")!;
-            await Put(c, Alle + "/fertigung.auftrag.anlegen", new { aktiv, version = I(stand, "version") });
-        }
+    /// <summary>Schaltet „Fertigungsaufträge aus Aufträgen anlegen“.</summary>
+    private static async Task Automatik(HttpClient c, bool aktiv)
+    {
+        const string Alle = "/api/system/automatiken";
+        var stand = (await Get(c, Alle)).AsArray().Single(x => T(x!, "kennung") == "fertigung.auftrag.anlegen")!;
+        await Put(c, Alle + "/fertigung.auftrag.anlegen", new { aktiv, version = I(stand, "version") });
     }
 
     /// <summary>Ein neuer Index mit eigenem Arbeitsplan ersetzt die Arbeitsgänge nur, solange keine Meldung daran hängt: Auch zurückgenommene Rückmeldungen bleiben stehen.</summary>

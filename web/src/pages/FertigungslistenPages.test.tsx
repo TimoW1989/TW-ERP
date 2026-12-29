@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Auftragszeile } from '../lib/fertigung'
+import type { Auftragszeile, Fehlzeile } from '../lib/fertigung'
 import { GRUENDE } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
 import { FertigungsauftraegePage } from './FertigungsauftraegePage'
@@ -50,6 +50,62 @@ describe('Fertigungsaufträge (CO05)', () => {
     expect(screen.queryByRole('checkbox')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Abgeschlossen' }))
     await waitFor(() => expect(rufe.at(-1)?.url).toContain('status=Abgeschlossen'))
+  })
+})
+
+describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
+  const fehlt = (auftrag: string, teil: Partial<Fehlzeile> = {}): Fehlzeile => ({ auftrag, auftragsposition: 10, kunde: 'Demokunde 10001', artikel: '50000001', index: 'A', bezeichnung: 'Lagerbuchse', menge: 100, rest: 60, einheit: 'STK', termin: '2027-01-08', halt: false, ausgeblendetVon: null, ausgeblendetAm: null, ...teil })
+  const seite = (zeilen: Fehlzeile[], teil: object = {}) => ({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100, offen: zeilen.length, ausgeblendet: 0, ...teil })
+  const AV = [SEHEN, 'fertigung.kunde.sehen', 'fertigung.auftrag.anlegen', 'auftrag.auftrag.sehen']
+  const oeffne = (rechte: string[]) => { window.location.hash = '#/fertigungsauftraege?ansicht=ohne'; zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, rechte) }
+
+  it('legt die gewählten mit zwei Klicks an und nennt je Position Nummer oder Grund; ein Doppelklick schickt einmal', async () => {
+    const rufe = server((u) => (u.endsWith('/anlegen') ? { positionen: [{ auftrag: '3000001', auftragsposition: 10, angelegt: ['4000011'], grund: null }, { auftrag: '3000002', auftragsposition: 10, angelegt: [], grund: 'Es gibt keinen Arbeitsplan.' }] } : seite([fehlt('3000001'), fehlt('3000002', { termin: null, halt: true })])))
+    oeffne(AV)
+    expect(await screen.findByText('von 100', { exact: false, selector: 'tr:first-child .tw-caption' })).toBeTruthy()
+    expect(screen.getByText('Halt')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Alle auf dieser Seite auswählen' }))
+    const knopf = screen.getByRole('button', { name: 'Fertigungsaufträge anlegen (2)' })
+    fireEvent.click(knopf)
+    fireEvent.click(knopf)
+    await screen.findByText('1 Fertigungsauftrag angelegt. 1 Position nicht.')
+    expect(screen.getByText('3000002/10 Lagerbuchse: Es gibt keinen Arbeitsplan.')).toBeTruthy()
+    expect(screen.getByRole('link', { name: '4000011' }).getAttribute('href')).toBe('#/fertigungsauftraege/4000011')
+    const gesendet = rufe.filter((r) => r.methode === 'POST')
+    expect(gesendet.map((r) => r.inhalt)).toEqual([{ positionen: [{ auftrag: '3000001', auftragsposition: 10 }, { auftrag: '3000002', auftragsposition: 10 }] }])
+    // Danach ist neu geladen und nichts mehr gewählt.
+    await waitFor(() => expect(rufe.at(-1)?.methode).toBe('GET'))
+    expect(screen.getByRole('button', { name: 'Fertigungsaufträge anlegen' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('blendet aus und nimmt es mit einem Klick zurück', async () => {
+    const rufe = server((_, m) => (m === 'POST' ? {} : seite([fehlt('3000001')])))
+    oeffne(AV)
+    fireEvent.click(await screen.findByRole('checkbox', { name: 'Position 3000001/10 auswählen' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Wird ohne Fertigungsauftrag gefertigt' }))
+    await screen.findByText('1 Position ausgeblendet.')
+    fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }))
+    await screen.findByText('1 Position wieder in der Liste.')
+    expect(rufe.filter((r) => r.methode === 'POST').map((r) => r.url.split('/').at(-1))).toEqual(['ausblenden', 'einblenden'])
+  })
+
+  it('Ausgeblendete stehen mit Name und Zeitpunkt da', async () => {
+    const rufe = server((u) => (u.includes('ausgeblendet=true') ? seite([fehlt('3000001', { ausgeblendetVon: 'Demo AV', ausgeblendetAm: '2027-01-05T09:30:00Z' })], { offen: 0, ausgeblendet: 1 }) : seite([], { ausgeblendet: 1 })))
+    oeffne(AV)
+    expect(await screen.findByText('Zu keiner offenen Position fehlt ein Fertigungsauftrag. Hier ist nichts zu tun.')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Ausgeblendet 1' }))
+    expect(await screen.findByText('Demo AV')).toBeTruthy()
+    expect(screen.getByText(/05\.01\.27/)).toBeTruthy()
+    expect(rufe.at(-1)?.url).toContain('ausgeblendet=true')
+  })
+
+  it('ohne Recht auf den Kunden: weder Kundenauftrag noch Auswahl', async () => {
+    server(() => seite([{ ...fehlt('x'), auftrag: undefined, auftragsposition: undefined, kunde: undefined }]))
+    oeffne([SEHEN])
+    expect(await screen.findByText('Lagerbuchse')).toBeTruthy()
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(screen.queryByRole('columnheader', { name: 'Kundenauftrag' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /anlegen|gefertigt/ })).toBeNull()
   })
 })
 

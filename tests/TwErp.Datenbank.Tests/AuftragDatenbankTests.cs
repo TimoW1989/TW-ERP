@@ -11,6 +11,7 @@ using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
 using TwErp.Testhilfen;
 using UglyToad.PdfPig;
+using Xunit.Abstractions;
 
 namespace TwErp.Datenbank.Tests;
 
@@ -18,7 +19,7 @@ namespace TwErp.Datenbank.Tests;
 /// Auftrag (Paket 1) gegen PostgreSQL: die drei Wege zum Auftrag, Preis zum Bestelleingang, Termine, Freigabe, Auftragsbestätigung mit abgelegtem PDF, Rechte, Sperren und Löschschutz.
 /// Beträge von Hand mit den Demopreisen: PE 1000 REIN 20 mm 6,80 €/kg, Kunde 100001 6,50; dessen Mindestauftragswert 250,00 €.
 /// </summary>
-public sealed partial class AuftragDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+public sealed partial class AuftragDatenbankTests(DatenbankFixture db, ITestOutputHelper ausgabe) : IClassFixture<DatenbankFixture>
 {
     private const string A = "/api/auftrag/auftraege";
     private const string K = "/api/kalkulation";

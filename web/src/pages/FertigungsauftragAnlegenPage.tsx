@@ -75,7 +75,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [])
-  const fehlt = auftrag?.positionen.some((p) => p.fertigbar && p.fertigungsauftraege.length === 0)
+  const fehlt = auftrag?.positionen.some((p) => p.fertigbar && !p.ohne && p.fertigungsauftraege.length === 0)
   return (
     <div className="tw-listpage">
       <header className="tw-objhead">
@@ -119,7 +119,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
                         <td className="tw-cell-wrap">{p.bezeichnung}<span className="tw-caption tw-vo-unten">{mitIndex(p.artikel, p.index)}</span></td>
                         <td className="tw-end">{formatNumber(p.menge, 0)}</td>
                         <td>{p.termin ? formatDate(p.termin) : '–'}</td>
-                        <td>{p.fertigungsauftraege.length === 0 ? (p.fertigbar ? 'fehlt' : 'wird nicht gefertigt') : p.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</td>
+                        <td>{p.fertigungsauftraege.length === 0 ? (p.ohne ? 'wird ohne gefertigt' : p.fertigbar ? 'fehlt' : 'wird nicht gefertigt') : p.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</td>
                         <td className="tw-end">{p.fertigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`${p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'} für Position ${p.position}`} onClick={() => void eine(auftrag, p)}>{p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'}</button> : null}</td>
                       </tr>
                     ))}

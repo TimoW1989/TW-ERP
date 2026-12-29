@@ -5,7 +5,7 @@ import { getAnfragen } from '../lib/anfragen'
 import { getKalkulationen, type Ich } from '../lib/api'
 import { getAuftraege, sagtNurZu } from '../lib/auftrag'
 import { getTermine } from '../lib/auftragTermine'
-import { getFertigungsauftraege } from '../lib/fertigung'
+import { getFertigungsauftraege, getOhneAuftrag } from '../lib/fertigung'
 import { formatNumber } from '../lib/format'
 import { darf } from '../lib/benutzer'
 import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
@@ -44,7 +44,7 @@ const GRUPPEN: Gruppe[] = [
     title: 'Fertigung',
     kacheln: [
       // Anlegen (CO01) aus der Liste, Einstellungen (OCO1) über den T-Code.
-      { title: 'Fertigungsaufträge', sub: 'Prüfen, freigeben, Karten drucken', anzeige: { ohne: 'fertigung.auftrag.freigeben', sub: 'Stand und Mengen je Auftrag' }, tcode: 'CO05', route: { page: 'fertigungsauftraege' }, zaehler: async (s, ich) => { if (!darf(ich, 'fertigung.auftrag.freigeben')) return null; const n = (await getFertigungsauftraege({ wartetAuf: 'Freigabe', groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} freizugeben` : null } },
+      { title: 'Fertigungsaufträge', sub: 'Prüfen, freigeben, Karten drucken', anzeige: { ohne: 'fertigung.auftrag.freigeben', sub: 'Stand und Mengen je Auftrag' }, tcode: 'CO05', route: { page: 'fertigungsauftraege' }, zaehler: async (s, ich) => { if (!darf(ich, 'fertigung.auftrag.freigeben')) return null; const n = (await getFertigungsauftraege({ wartetAuf: 'Freigabe', groesse: 1 }, s)).treffer; const ohne = darf(ich, 'fertigung.auftrag.anlegen') ? (await getOhneAuftrag({ groesse: 1 }, s)).offen : 0; return [n > 0 ? `${formatNumber(n, 0)} freizugeben` : '', ohne > 0 ? `${formatNumber(ohne, 0)} fehlen` : ''].filter(Boolean).join(', ') || null } },
       { title: 'Rückmelden', sub: 'Karte scannen, starten, fertig melden', tcode: 'CO11', route: { page: 'rueckmelden' } },
     ],
   },

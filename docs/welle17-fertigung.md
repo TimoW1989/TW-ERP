@@ -25,6 +25,7 @@ Grundlage: `docs/konzepte/fertigung.md` (Abschnitt 14, Paket 1), dazu die Vorkeh
 | `rueckmeldung`, `rueckmeldung_zeile` | nur anfügen; eindeutiger Meldeschlüssel, Phase, Zeiten, Sammelgang; Mengen als Zeilen mit Topf und Grundschlüssel |
 | `grund` | Katalog Ausschuss, Nacharbeit, Störung, Unterbrechung; sperren statt löschen |
 | `einstellung` | je Arbeitsplatzgruppe: nur „Fertig“ melden, Name erfassen |
+| `ohne_auftrag` | Position eines Kundenauftrags, die ohne Fertigungsauftrag gefertigt wird, mit Name und Zeitpunkt; Zurücknehmen löscht die Zeile, das Protokoll behält beides |
 
 ## Verträge
 
@@ -44,7 +45,10 @@ Neu bei den Nachbarn: `IArbeitsplanAuskunft` (kalkulation, ohne Sätze und Koste
 | Kundenwunsch | steht am Auftrag, bis die Arbeitsvorbereitung ihn übernimmt oder ablehnt; so lange keine Freigabe. Verglichen wird mit dem zuletzt berücksichtigten Kundenstand (`kundenstand`), deshalb überstehen eigene Mengen und Termine jedes Ereignis, und Abgelehntes fragt erst nach einer neuen Änderung wieder |
 | Mehrmenge nach „Fertig“ | fertige Arbeitsgänge gehen als „Unterbrochen“ weiter, wenn am ersten Stück fehlen |
 | Mehrmenge nach dem Abschluss | wird selbsttätig ein neuer Fertigungsauftrag über den Rest; mit offener Kundenänderung lässt sich nicht abschließen |
-| Aufträge von vor dem Update | bekommen **keinen** Fertigungsauftrag von selbst, egal ob bestätigt oder teilgeliefert: Angelegt wird auf ein Ereignis des Auftrags hin, und die alten sind zugestellt (nur ein beim Update noch offenes Ereignis wirkt nach). Was schon mit Papier in der Halle läuft, erscheint so nicht doppelt. In `CO01` legt „Fehlende anlegen“ je Auftrag den Rest an, ohne Geliefertes; ebenso die nächste Änderung, Lieferung oder ein Halt. Geprüft mit dem Update von v2026.12.36 am 29.12. |
+| Aufträge von vor dem Update | bekommen **keinen** Fertigungsauftrag von selbst, egal ob bestätigt oder teilgeliefert: Angelegt wird auf ein Ereignis des Auftrags hin, und die alten sind zugestellt (nur ein beim Update noch offenes Ereignis wirkt nach). Was schon mit Papier in der Halle läuft, erscheint so nicht doppelt. `CO05`, „Ohne Fertigungsauftrag“, nennt sie und legt gewählte gemeinsam an. In `CO01` legt „Fehlende anlegen“ je Auftrag den Rest an, ohne Geliefertes; ebenso die nächste Änderung, Lieferung oder ein Halt. Geprüft mit dem Update von v2026.12.36 am 29.12. |
+| Kundenaufträge ohne Fertigungsauftrag | `CO05` listet jede bestätigte Position mit offenem Rest, zu der kein geltender Fertigungsauftrag besteht: ältere, bei ausgeschalteter Automatik bestätigte, freie Teile (die legt die Automatik nie an) und bewusst Abgebrochenes. Handelsware nicht. Angelegt wird mit demselben Abgleich wie überall; ohne Arbeitsplan entsteht nichts, der Grund steht je Position da |
+| Nach einem Abbruch | legt kein Ereignis neu an, ein Mensch in `CO01` oder `CO05` schon |
+| Ausgeblendet | gilt auch für die Automatik und „Fehlende anlegen“; von Hand einzeln anlegen geht weiter |
 | Neuer Index | ersetzt den Arbeitsplan nur, solange keine Rückmeldung daran hängt, auch keine zurückgenommene |
 | Von Hand angelegt | deckt die Position, solange es nur solche gibt; ein Storno des Kunden erreicht auch sie |
 | Umleiten am Gerät | Tippt der Scanner, während „Fertig“ den Fokus hat, landet der Code im Scanfeld; ein Enter bucht nie den vorigen Auftrag |
@@ -56,3 +60,13 @@ Neu bei den Nachbarn: `IArbeitsplanAuskunft` (kalkulation, ohne Sätze und Koste
 2. Kamera des Handys als Scanner: nur wo der Browser Codes selbst erkennt. Empfehlung: Handscanner bleibt der Regelfall.
 3. Selbsttätige Freigabe für Wiederholteile mit unverändertem Arbeitsplan: nicht gebaut. Empfehlung: nach drei Monaten Betrieb entscheiden, wie im Konzept vorgesehen.
 4. `IRueckmeldemaske` hat noch keinen Anbieter; das Gerät zeigt ihre Felder erst, wenn das erste Modul sie liefert.
+
+## Für die Release-Notizen
+
+- **Was ist nach dem Update zu tun?** (Arbeitsvorbereitung)
+  - Neu bestätigte Kundenaufträge bekommen ihren Fertigungsauftrag von selbst. Ältere nicht, damit nichts doppelt gefertigt wird, was schon mit Papier läuft.
+  - Öffnen Sie einmal `CO05` und dort „Ohne Fertigungsauftrag“. Die Liste zeigt alle bestätigten Positionen, von denen noch etwas zu liefern ist, die dringendsten zuerst.
+  - **Läuft schon mit Papier?** Ankreuzen und „Wird ohne Fertigungsauftrag gefertigt“. Die Position verschwindet aus der Liste; unter „Ausgeblendet“ steht, wer das wann entschieden hat, und dort lässt es sich zurücknehmen. Erledigen Sie das bald: Ändert sich der Kundenauftrag vorher, legt das Programm den Fertigungsauftrag an.
+  - **Noch nicht begonnen?** Ankreuzen und „Fertigungsaufträge anlegen“. Danach steht je Position die neue Nummer da oder der Grund, warum es nicht ging, zum Beispiel ein fehlender Arbeitsplan. Schon Geliefertes wird abgezogen.
+  - Freigegeben wird wie immer erst von Ihnen. Ist die Liste leer, ist nichts mehr zu tun; auf der Startseite steht sonst an der Kachel „Fertigungsaufträge“, wie viele fehlen.
+- **Freie Teile ohne Artikel** bekommen auch künftig keinen Fertigungsauftrag von selbst, weil das Programm nicht weiß, ob sie gefertigt oder gekauft werden. Sie stehen in derselben Liste.
