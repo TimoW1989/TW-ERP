@@ -288,7 +288,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 }
 .tw-objhead-main { flex: 1 1 280px; min-width: 0; }
 .tw-objhead-titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.tw-objhead-title { font-size: var(--text-title-l-size); line-height: var(--text-title-l-line); font-weight: var(--text-title-l-weight); }
+.tw-objhead-title { font-size: var(--text-title-l-size); line-height: var(--text-title-l-line); font-weight: var(--text-title-l-weight); min-width: 0; overflow-wrap: anywhere; }
 .tw-objhead-sub { margin-top: var(--space-1); color: var(--ink-muted); }
 .tw-objhead-figures { display: flex; flex-wrap: wrap; gap: var(--space-5); }
 .tw-figure-label { font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: var(--text-label-weight); color: var(--ink-muted); }
@@ -1813,6 +1813,8 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-wz-ebene[data-ebene="2"] { padding-left: var(--space-5); }
 .tw-wz-ebene[data-ebene="3"] { padding-left: calc(2 * var(--space-5)); }
 .tw-wz-region { position: relative; }
+[aria-labelledby="card-wz-angaben"] dd { overflow-wrap: anywhere; }
+[aria-labelledby="card-wz-angaben"] dl > div { min-width: 0; }
 .tw-wz-region :is(th, td).tw-cell-wrap { white-space: normal; }
 .tw-wz-liste td.tw-cell-wrap, .tw-wz-bestelltabelle td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
 #card-wl-los .tw-field { margin-bottom: var(--space-3); }
@@ -1825,7 +1827,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-wz-liste td, .tw-wz-bestelltabelle tbody td { height: auto; padding: 0; border: 0; }
   .tw-wz-liste td:nth-child(3), .tw-wz-liste td:nth-child(4) { grid-column: 2 / 4; }
   .tw-wz-liste td:nth-child(5) { grid-column: 3; grid-row: 1; text-align: right; }
-  .tw-wz-liste td[colspan] { grid-column: 1 / 4; grid-row: auto; text-align: left; }
+  .tw-wz-liste td[colspan] { grid-column: 1 / 4; grid-row: auto; text-align: left; white-space: normal; }
   .tw-wz-bestelltabelle thead { display: none; }
   .tw-wz-bestelltabelle td.tw-cell-wrap:has(a) { grid-column: 2 / 4; }
   .tw-wz-bestelltabelle td.tw-cell-wrap:not(:has(a)) { grid-column: 2; }

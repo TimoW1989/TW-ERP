@@ -208,4 +208,22 @@ test.describe('Breiten', () => {
       })
     }
   }
+  test('bei 400 px wird ein langer Name umbrochen, nichts ist abgeschnitten', async ({ page }) => {
+    const lang = `Hochleistungsvollhartmetallschaftfräserungekürzt ${Date.now()}`
+    const nummer = await alsAdmin(async (r) => {
+      const res = await r.post('/api/werkzeuge/komponenten', { data: { bezeichnung: lang, klasse: 'SCHAFTFRAESER', hersteller: 'Werkzeugmanufaktur Musterstadt', bestellnummer: `LANG${Date.now()}ABCDEFGHIJKLMNOPQRSTUVWXYZ`, packung: 1, merkmale: [{ kuerzel: 'DC', zahl: 12, text: null }] } })
+      expect(res.ok(), await res.text()).toBe(true)
+      return ((await res.json()) as { nummer: string }).nummer
+    })
+    await page.setViewportSize({ width: 400, height: 1280 })
+    // Der Rand schneidet ab, die Seite selbst wird dabei nicht breiter: Darum zählt der rechte Rand des Textes.
+    const zuBreit = (wo: string) => page.locator(wo).evaluateAll((alle) => alle.filter((e) => { const r = document.createRange(); r.selectNodeContents(e); return r.getBoundingClientRect().right > window.innerWidth }).map((e) => e.textContent))
+    await page.goto(`/#/werkzeugbestand-anzeigen/${nummer}`)
+    await expect(page.getByRole('heading', { level: 1 })).toContainText(lang)
+    await expect(page.getByRole('heading', { name: 'Angaben' })).toBeVisible()
+    expect(await zuBreit('h1, dd')).toEqual([])
+    await page.goto('/#/werkzeugbestand?suche=gibtesnicht')
+    await expect(page.getByText('Kein Werkzeug passt zu Suche und Filter.')).toBeVisible()
+    expect(await zuBreit('td')).toEqual([])
+  })
 })
