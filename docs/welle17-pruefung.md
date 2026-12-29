@@ -44,6 +44,17 @@ auf der Seite behoben, mit Test (`rahmen.spec.ts`, „Startfokus bleibt …“).
 Die Vorlagen in `e2e/visual/__screenshots__` sind noch die von Windows; umgestellt wird, wie in [Entwicklung](ENTWICKLUNG.md) „Bildvorlagen von GitHub“ beschrieben:
 erst alle Zweige zusammenführen, dann auf genau diesem Stand erzeugen und mit `node tools/bilder.mjs umstellen` in einem Zug übernehmen.
 
+### Durchsicht der 480 Bilder aus dem Container (Lauf 52508702668)
+
+Alle angesehen, Auffälliges in voller Größe neben der Vorlage von Windows. Keine leere Seite, kein Ladezustand, keine unerwartete Meldung. Buchstabenbreiten und daraus folgende
+Umbrüche (`automatiken-*`, `kalkulation-*`, `rahmen-auswahlliste-1707-*`, `belegangaben-*`) sind reine Schriftunterschiede. Behoben:
+
+| Fund | Bilder | Behebung |
+|---|---|---|
+| Reihenfolge anders als beim Nutzer: Die Installation legt die Datenbank mit ICU `de-DE` an, das Abbild von PostgreSQL sortiert ohne Leerzeichen („Demokunde“ vor „Demo Maskinfabrik“) | `partner-liste-*`, `partner-partnerwahl-*`, `material-artikelliste-seiten-*` | `POSTGRES_INITDB_ARGS` in `pruefung.yml`, `bilder.yml` und `tools/uhr.mjs`; ein Test vergleicht mit `Postgres.cs`. Gilt damit auch für die Datenbank- und E2E-Tests |
+| Jahr in KV-2026-…, ab Neujahr anders | `pruefmittel-liste-*`, `-bewerten-*`, `-nachweis-*`, `material-nummernkreise-*` | Platzhalter KV-JJJJ, Zeile abgedeckt |
+| Abdeckung liegt über Dialog, Meldung oder Kopfleiste davor | `pruefmittel-sperren-*`, `-uebersteuern-*`, `anfrage-mailtext-*`, `angebot-zuschnitt-1280`, `angebot-kalkulation-1280` | `e2e/visual/verdecken.ts`: Die Fläche bleibt hinter dem, was davor liegt |
+
 ## Uhr
 
 `uhr.yml` stellt nachts Host, Tests, Browser und Datenbank gemeinsam vor (`tools/uhr.mjs`). Bildvergleich und axe laufen dort nicht mit, sie hängen nicht am Datum. Der Leseprozess

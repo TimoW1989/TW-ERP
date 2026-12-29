@@ -316,7 +316,7 @@ public sealed partial class AuftragDatenbankTests
         var teile = (await Get(vertrieb, "/api/auftrag/kunden/100001/zuletzt")).AsArray();
         Assert.InRange(teile.Count, 2, 8);
         Assert.Single(teile, t => T(t!, "masse") == "PE1000 REIN 1000 × 625 × 20 mm");
-        Assert.All(Preisworte, wort => Assert.DoesNotContain(wort, teile.ToJsonString(), StringComparison.OrdinalIgnoreCase));
+        Assert.All(Preisworte, wort => Assert.DoesNotContain(wort, OhneZeiten(teile), StringComparison.OrdinalIgnoreCase));
     }
 
     /// <summary>Der Artikel hat seitdem einen neuen Index und einen anderen Werkstoff: übernommen wird der aktuelle Stand, und beides steht dabei.</summary>

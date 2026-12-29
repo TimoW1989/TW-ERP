@@ -74,7 +74,7 @@ public sealed partial class AuftragDatenbankTests
         // Die Arbeitsvorbereitung erfährt weder den Preis noch, dass über ihn gestritten wird.
         foreach (var pfad in new[] { Pfad(a), Pfad(a) + "/aenderungen", $"{A}?suche={T(a, "nummer")}" })
         {
-            var text = (await Get(av, pfad)).ToJsonString();
+            var text = OhneZeiten(await Get(av, pfad));
             Assert.All(["\"Preis\"", "/Preis", "33.00", "33,00", "35.22", "35,22", "22.2", "22,2", "Laut Bestellung", "%"], x => Assert.DoesNotContain(x, text, StringComparison.Ordinal));
         }
         Assert.All((await Soll("auftrag.freigabe.melden", T(a, "nummer")!)).Concat(await Soll("auftrag.bestaetigung.erinnern", T(a, "nummer")!)), s => Assert.DoesNotMatch("[0-9]+,[0-9]{2}|%", s.Text));

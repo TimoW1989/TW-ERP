@@ -235,7 +235,7 @@ public sealed partial class AuftragDatenbankTests
         // Der Hinweis zur günstigeren Menge ist ein Preis: nichts davon bei der Arbeitsvorbereitung, weder am Auftrag noch im Protokoll oder in einer Aufgabe.
         foreach (var wo in new[] { Pfad(zweiter), Pfad(zweiter) + "/aenderungen", $"{A}?suche={T(zweiter, "nummer")}" })
         {
-            var text = (await Get(av, wo)).ToJsonString();
+            var text = OhneZeiten(await Get(av, wo));
             Assert.All(["47,76", "nstiger", "35.22", "633.96"], x => Assert.DoesNotContain(x, text, StringComparison.Ordinal));
         }
         Assert.All(await Soll("auftrag.klaerung.melden", T(zweiter, "nummer")!), s => Assert.DoesNotContain("günstiger", s.Text, StringComparison.Ordinal));

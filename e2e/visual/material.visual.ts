@@ -28,7 +28,7 @@ const SEITEN: { name: string; hash: string; bereit: (p: Page) => ReturnType<Page
   { name: 'vorartikel-erfassen', hash: '/#/vorartikel', bereit: (p) => p.getByRole('link', { name: '50000004', exact: true }), maske: ['td:nth-child(8)'] },
   { name: 'vorartikel-index-offen', hash: '/#/vorartikel', bereit: (p) => p.getByRole('link', { name: '50000004', exact: true }), maske: ['td:nth-child(8)'] },
   { name: 'vorartikel-abweichung', hash: '/#/vorartikel', bereit: (p) => p.getByRole('link', { name: '50000004', exact: true }), maske: ['td:nth-child(8)'] },
-  { name: 'nummernkreise', hash: '/#/nummernkreise', bereit: (p) => p.getByRole('row', { name: /^Artikel Rohstoff/ }), /* Chargen zählen je Jahr. */ maske: ['tr:has-text("Chargen")'] },
+  { name: 'nummernkreise', hash: '/#/nummernkreise', bereit: (p) => p.getByRole('row', { name: /^Artikel Rohstoff/ }), /* Chargen und Kalibrierungen zählen je Jahr. */ maske: ['tr:has-text("Chargen")', 'tr:has-text("Kalibrierungen")'] },
   { name: 'artikel-zeichnungsteil', hash: '/#/artikel/50000001', bereit: (p) => p.getByRole('table', { name: 'Zeichnungsindizes' }).getByRole('row', { name: /^B aktuell/ }), maske: ['.tw-objhead-sub', '#card-aenderungen'] },
 ]
 
