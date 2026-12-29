@@ -207,18 +207,12 @@ describe('Preispflege', () => {
 })
 
 describe('Anfrage anlegen (KA21)', () => {
-  it('meldet eine einzelne Zeile ohne Zeichnungsnummer und schickt Zuschnitte ins Angebot', async () => {
+  it('sagt bei leerer Tabelle, was zu tun ist, und schickt Zuschnitte ins Angebot', async () => {
     server((url) => (url.includes('/vorlagen') ? { vorlagen: [] } : url.includes('/stamm') ? { formen: [], einheiten: { feste: [], eigene: [] } } : []))
     zeige(<AnfragePage nummer={null} onOpen={nichts} />, ['kalkulation.anfrage.aendern'])
-    const gruppe = within(await screen.findByRole('group', { name: 'Einzelne Position' }))
-    expect(gruppe.getByRole('link', { name: 'VA21' }).getAttribute('href')).toBe('#/angebot-anlegen')
-    fireEvent.change(gruppe.getByLabelText('Bezeichnung'), { target: { value: 'Platte 300 × 200' } })
-    fireEvent.keyDown(gruppe.getByLabelText('Bezeichnung'), { key: 'Enter' })
-    const feld = gruppe.getByLabelText(/^Zeichnung/)
-    expect(feld.getAttribute('aria-invalid')).toBe('true')
-    expect(gruppe.getByRole('alert').textContent).toContain('Zeichnungsnummer fehlt')
-    expect(document.activeElement).toBe(feld)
-    fireEvent.change(feld, { target: { value: 'Z-1' } })
-    expect(gruppe.queryByRole('alert')).toBeNull()
+    expect((await screen.findByText(/^Noch kein Teil\./)).textContent).toContain('die erste Zeile eintippen')
+    expect(screen.getByRole('link', { name: 'VA21' }).getAttribute('href')).toBe('#/angebot-anlegen')
+    fireEvent.change(screen.getByLabelText('Bezeichnung, Zeile 1'), { target: { value: 'Platte 300 × 200' } })
+    expect(screen.queryByText(/^Noch kein Teil\./)).toBeNull()
   })
 })

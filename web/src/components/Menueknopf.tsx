@@ -12,7 +12,7 @@ export interface Menuesteuerung { oeffne: () => void }
  * Knopf mit aufklappendem Menü für Befehle („Element hinzufügen“, „Baustein einfügen“); eine Auswahl führt aus und merkt sich
  * nichts – für Werte die Auswahlliste nehmen. Tasten: ↓ ↑ Pos1 Ende, Buchstaben springen zum Kürzel oder Text, Enter führt aus, Esc schließt.
  */
-export function Menueknopf({ id, text, label, taste, eintraege, onWahl, steuerung, disabled, className }: {
+export function Menueknopf({ id, text, label, taste, eintraege, onWahl, steuerung, disabled, className, ohneTab = false }: {
   id?: string
   text: string
   /** Vorgelesener Name, wenn der Text allein nicht sagt, wozu die Befehle gehören (je Tabellenzeile). */
@@ -24,6 +24,8 @@ export function Menueknopf({ id, text, label, taste, eintraege, onWahl, steuerun
   steuerung?: Ref<Menuesteuerung>
   disabled?: boolean
   className?: string
+  /** Kein Halt auf dem Weg mit Tab: Der Befehl ist mit der Tastatur anders erreichbar (z. B. F2 in einer Tabelle). */
+  ohneTab?: boolean
 }) {
   const knopf = useRef<HTMLButtonElement>(null)
   const menue = useRef<HTMLDivElement>(null)
@@ -62,7 +64,7 @@ export function Menueknopf({ id, text, label, taste, eintraege, onWahl, steuerun
   return (
     <>
       <button ref={knopf} id={id} type="button" className={['tw-btn tw-btn-menue', className ?? ''].filter(Boolean).join(' ')} disabled={disabled || eintraege.length === 0}
-        aria-haspopup="menu" aria-expanded={offen} aria-label={label}
+        tabIndex={ohneTab ? -1 : undefined} aria-haspopup="menu" aria-expanded={offen} aria-label={label}
         onClick={() => setOffen((o) => !o)}
         onKeyDown={(e) => { if (!offen && (e.key === 'ArrowDown' || e.key === 'F4')) { e.preventDefault(); e.stopPropagation(); setOffen(true) } }}>
         <span>{text}{taste ? <> <span className="tw-btn-key" aria-hidden="true">{taste}</span></> : null}</span>

@@ -1,0 +1,12 @@
+# Welle 16: einfachere Bedienung der Anfrage
+
+Notizen zum Umbau nach [Konzept Anfragebearbeitung, Abschnitt 11](konzepte/anfragebearbeitung.md), Schritte 1 bis 4. Schritte 5 bis 8 (Mailtext, Tabelle aus PDF, Lernen, KI) sind nicht gebaut.
+
+## Entscheidungen
+
+- **Fremde Positionen:** Der Vertrieb darf Angaben auch dann ändern, wenn ein Kalkulator die Position bearbeitet. So war es, und ohne das gäbe es keine Nachkalkulation. Die Kalkulation selbst
+  bleibt dem Bearbeiter vorbehalten.
+- **Reihenfolge beim Sichern:** Kopf, geänderte Zellen, neue Teile. Scheitert ein Schritt, ist das Vorherige gesichert, und alles Übrige steht noch als „nicht gesichert“ da. Nur eine neue Anfrage
+  geht in einem Zug.
+- **Vorschläge nur in getippten Zeilen.** Eingefügte und ausgelesene Zeilen bekommen einfache Felder; bei 500 Zeilen wäre alles andere träge.
+- **Enter führt immer zur Zeichnung des nächsten Teils**, auch aus einer gesicherten Zeile.

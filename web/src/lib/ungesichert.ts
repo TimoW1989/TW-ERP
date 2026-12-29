@@ -39,5 +39,5 @@ export function useFormular<T>(anfang: () => T) {
   const laden = useCallback((neu: T) => { setForm(() => neu); setStand(() => neu) }, [])
   const vorbelegen = useCallback((f: (alt: T) => T) => { setForm(f); setStand(f) }, [])
   const geaendert = useMemo(() => form !== stand && formularstand(form) !== formularstand(stand), [form, stand])
-  return { form, setForm, laden, vorbelegen, geaendert }
+  return { form, stand, setForm, laden, vorbelegen, geaendert }
 }

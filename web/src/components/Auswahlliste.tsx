@@ -61,9 +61,15 @@ interface Eigenschaften {
   /** Text ohne Treffer, z. B. „Kein Arbeitsplatz gefunden.“ */
   keineTreffer?: string
   disabled?: boolean
+  readOnly?: boolean
   maxLength?: number
   /** Steuerelement in einer Tabellenzelle (eigener Rahmen) statt im Rahmen eines Field. */
   zelle?: boolean
+  /**
+   * Feld in einer Eingabetabelle: ↑ ↓ Enter und F4 gehören der Tabelle, solange kein Treffer gewählt ist; Alt+↓ öffnet die Liste. Sie erscheint
+   * nur mit Treffern, und Sichern wartet nicht auf sie: Was getippt ist, gilt.
+   */
+  zeilentasten?: boolean
   className?: string
   'aria-label'?: string
   'aria-required'?: boolean | 'true'
@@ -129,7 +135,7 @@ function eindeutig(r: Auswahltreffer, eingabe: string, taste: Taste, nurVorschla
  * Wer tippt, bevor die Einträge geladen sind, verliert nichts: Der Text bleibt stehen und wird zugeordnet, sobald sie da sind.
  * Dasselbe gilt für die Suche am Server: Sie läuft nach dem Verlassen zu Ende, und Sichern wartet auf sie.
  */
-export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onUebernommen, onSucht, onGefunden, spalten, leer, filter = false, freitext = false, nurVorschlag = false, wirktSofort = false, placeholder, keineTreffer = 'Kein Treffer.', disabled, maxLength, zelle, className, ...aria }: Eigenschaften) {
+export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onUebernommen, onSucht, onGefunden, spalten, leer, filter = false, freitext = false, nurVorschlag = false, wirktSofort = false, placeholder, keineTreffer = 'Kein Treffer.', disabled, maxLength, zelle, zeilentasten = false, className, ...aria }: Eigenschaften) {
   const listenId = useId()
   const rahmen = useRef<HTMLSpanElement>(null)
   const liste = useRef<HTMLDivElement>(null)
@@ -336,6 +342,10 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     if (e.ctrlKey || e.metaKey) return
     if (e.altKey && e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return
     const halt = () => { e.preventDefault(); e.stopPropagation() }
+    if (zeilentasten && !e.altKey && ['ArrowDown', 'ArrowUp', 'Enter', 'F4'].includes(e.key) && (!offen || sichtbar.length === 0 || e.key === 'F4' || (e.key !== 'ArrowDown' && aktiv < 0))) {
+      if (offen) verlasse()
+      return
+    }
     if (!offen) {
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp' || e.key === 'F4' || (!mitEingabe && (e.key === 'Enter' || e.key === ' '))) { halt(); oeffne() }
       else if (!mitEingabe && e.key.length === 1) { halt(); springe(e.key, e.timeStamp) }
@@ -375,7 +385,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
     melde(meldung)
     return () => melde(null)
   }, [meldung, melde])
-  useOffeneEingabe(rahmen, !wirktSofort && (freitext ? suchtText : Boolean(eingabe?.trim()) || unklarerText !== undefined || wartender !== undefined), (e) => {
+  useOffeneEingabe(rahmen, !wirktSofort && !zeilentasten && (freitext ? suchtText : Boolean(eingabe?.trim()) || unklarerText !== undefined || wartender !== undefined), (e) => {
     if (freitext) { if (offen) verlasse(); return halteAn(e) }
     if (unklarerText !== undefined) return true
     if (wartender !== undefined || merke(null)) return halteAn(e)
@@ -419,7 +429,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
         <input {...combobox} type="text" className="tw-auswahl-feld" aria-autocomplete="list" autoComplete="off" spellCheck={false} maxLength={maxLength}
           placeholder={placeholder ?? (freitext ? undefined : leer)} value={anzeige}
           onFocus={(e) => { if (!freitext) e.target.select() }}
-          onClick={() => { if (!offen) oeffne() }}
+          onClick={() => { if (!offen && !aria.readOnly) oeffne() }}
           onChange={(e) => tippe(ohneLeertext(e.target.value))} />
       ) : (
         <button {...combobox} type="button" className="tw-auswahl-feld"
@@ -438,7 +448,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
           if (offen) schliesse()
           else { feld.focus(); oeffne() }
         }} />
-      {offen ? (
+      {offen && !(zeilentasten && sichtbar.length === 0) ? (
         <Klappe anker={rahmen} onSchliessen={onBlur} className={`tw-klappe-sp${spalten?.length ?? 1}`}>
           {spalten ? <div className="tw-klappe-kopf" aria-hidden="true">{spalten.map((s) => <span key={s.kopf} className={s.ende ? 'tw-end' : undefined}>{s.kopf}</span>)}</div> : null}
           {sichtbar.length > 0 ? (

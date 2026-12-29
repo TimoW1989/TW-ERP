@@ -41,3 +41,15 @@ export function useArtikelZu(nummer: string, aktiv = true): Artikel | null {
   }, [gesucht])
   return gefunden?.nummer === gesucht ? gefunden : null
 }
+
+const schreibweise = (text: string) => text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+
+/** Vorhandene Teile dieses Kunden zum getippten Anfang einer Zeichnungsnummer: Zeichnung, Bezeichnung, Artikel. Ohne Kunden gibt es keine Vorschläge. */
+export const sucheKundenteile = async (kunde: string, partner: string | null, text: string, signal: AbortSignal): Promise<Auswahltreffer> => {
+  if (text.trim().length < 2 || !kunde) return { eintraege: [], treffer: 0 }
+  const l = await getArtikelliste({ auswahl: 'MitVorartikeln', suche: `${text.trim()} ${kunde}`, groesse: HOECHSTENS }, signal)
+  const gleicherKunde = (a: Artikel) => (partner !== null && a.partner === partner) || a.kunde?.trim().toLowerCase() === kunde.toLowerCase()
+  const eintraege = l.zeilen.filter((a) => !a.gesperrt && a.zeichnungsnummer && gleicherKunde(a) && schreibweise(a.zeichnungsnummer).includes(schreibweise(text)))
+    .map((a) => ({ wert: a.zeichnungsnummer ?? '', text: a.zeichnungsnummer ?? '', zellen: [a.zeichnungsnummer ?? '', a.bezeichnung, a.nummer] }))
+  return { eintraege, treffer: eintraege.length }
+}

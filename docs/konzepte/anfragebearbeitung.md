@@ -29,7 +29,7 @@ erst zum Auftrag vervollständigt.
 | Schritt | Wer | Was |
 |---|---|---|
 | 1 Anfrage anlegen | Vertrieb | Kopf: Kunde, Kundenreferenz, Eingang, Angebotsfrist. Vorgaben **für alle Positionen**: Staffelmengen, Hauptmenge, Preiseinheit, Schema, Stand der Materialpreise. |
-| 2 Sammelerfassung | Vertrieb | Positionen als Tabelle: Zeichnungsnummer, Index, Bezeichnung, Werkstoff, optional Menge und Verfahren. Eintippen (zur Vorschau erst mit Knopf oder `Strg+Enter`), **Einfügen aus der Zwischenablage** (Tabellenzeilen) oder CSV, beides gleich in die Vorschau. Sie nennt vorher Positionen, neue Vorartikel und vorhandene Artikel. Später: Zeichnungen aus `dms` hineinziehen, Zeichnungsnummer und Index werden aus dem Dateinamen vorgeschlagen (Muster je Mandant, z. B. `<Nummer>_<Index>.pdf`) und immer bestätigt. |
+| 2 Sammelerfassung (Eingabe seit 29.12.2026 nach Abschnitt 11) | Vertrieb | Positionen als Tabelle: Zeichnungsnummer, Index, Bezeichnung, Werkstoff, optional Menge und Verfahren. Eintippen (zur Vorschau erst mit Knopf oder `Strg+Enter`), **Einfügen aus der Zwischenablage** (Tabellenzeilen) oder CSV, beides gleich in die Vorschau. Sie nennt vorher Positionen, neue Vorartikel und vorhandene Artikel. Später: Zeichnungen aus `dms` hineinziehen, Zeichnungsnummer und Index werden aus dem Dateinamen vorgeschlagen (Muster je Mandant, z. B. `<Nummer>_<Index>.pdf`) und immer bestätigt. |
 | 3 Prüfung beim Übernehmen | System | Je Zeile Dublettenprüfung (3.3), Vorartikel anlegen oder vorhandenen Artikel finden, Kalkulation mit den Vorgaben der Anfrage anlegen. Eine bekannte Zeichnung zeigt „schon kalkuliert, Index B“ und bietet die alte Kalkulation als Kopie an. |
 | 4 Aufteilen | Kalkulator, AV | Jede Position hat einen **Bearbeiter**. Zuweisen einzeln, für markierte Zeilen oder „nehme ich“ beim Öffnen; Filter „meine“ und „ohne Bearbeiter“. |
 | 5 Schnellkalkulation | Kalkulator, AV | Eine Seite: Positionsliste links, Position in der Mitte, Preis je Staffel rechts. Kein Seitenwechsel: `Strg+Enter` sichert und springt zur nächsten offenen eigenen Position, `Alt+↑/↓` blättert, `F3` zurück zur Anfrage. |
@@ -327,7 +327,10 @@ Fassung rechnet damit. Die freigegebene Fassung bleibt unverändert gültig.
 Kennt der Stamm den Werkstofftext nicht und hat auch der Artikel keinen, verlangt die Freigabe eine Bestätigung („Werkstoff der Anfrage konnte nicht geprüft werden“). Der Dialog
 führt zum Artikel; ist der Werkstoff dort zugeordnet, prüft die Freigabe wieder selbst. Die Bestätigung steht im Protokoll. Ohne Materialpositionen gibt es nichts zu vergleichen.
 
-## 11 Einfachere Bedienung: eine Tabelle, ein Einstieg (Entwurf 28.12.2026, noch nicht gebaut)
+## 11 Einfachere Bedienung: eine Tabelle, ein Einstieg (Entwurf 28.12.2026, in Arbeit)
+
+> **Schritt 1 ist gebaut (29.12.2026):** Karte „Teile“ mit Eingabezeile, Mengen je Zeile und Vorschlägen; die Seitenkarte entfällt. Weil die Vorschau mit ihr verschwindet, sind Ablagefläche und
+> Bilanzzeile aus Schritt 2 schon dabei. Verlauf und Entscheidungen: [welle16-anfrage.md](../welle16-anfrage.md).
 
 **Entschieden am 28.12.2026 nach Empfehlung** (Skizze vom Inhaber bestätigt, Einzelfragen im Rahmen seines Auftrags): Sichern mit Strg+S; ungenutzter Vorartikel geht mit der Position; Ersatzkennung für Teile ohne Zeichnung; Zuschnitte vorerst nicht in dieselbe Tabelle.
 

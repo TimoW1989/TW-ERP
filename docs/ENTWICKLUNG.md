@@ -590,9 +590,18 @@ löscht nur Text.
 Position, kommt 409. `GET /api/kalkulation/bekannt?artikel=…` nennt die letzte Kalkulation je Artikel (Preis nur mit Recht).
 
 **Zeichnungen (Paket A5):** `useZeichnungslauf` (`lib/zeichnungslauf.ts`) legt Dateien in den Eingang und liest sie, zwei zugleich, jede mit eigener Zeitgrenze. `lib/zeichnungen.ts` entscheidet
-ohne Netz und getestet, was vorbelegt, was nur angeboten wird und welche Dateien zu einem Teil gehören. Das Ergebnis sind Zeilen derselben `Listenvorschau` wie bei einer eingefügten Liste; `eigene`
+ohne Netz und getestet, was vorbelegt, was nur angeboten wird und welche Dateien zu einem Teil gehören. Das Ergebnis sind Zeilen derselben Tabelle wie bei einer eingefügten Liste; `eigene`
 nennt die Felder, die der Benutzer oder seine Liste gefüllt hat, daran ändert das Auslesen nichts. Ein Index wird nie zu „offen“, ohne dass es jemand bestätigt. F7 springt zur nächsten Stelle zum
 Prüfen, F4 übernimmt den nächsten angebotenen Wert.
+
+**Karte „Teile“ (Konzept Abschnitt 11):** Eine Tabelle für alles, `components/anfrage/Teiletabelle.tsx`: gesicherte Positionen (`TeilGesichert`), darunter noch nicht gesicherte Zeilen und immer
+eine leere (`TeilEntwurf`). Tippen, Einfügen und Auslesen ändern nur Zeilen im Browser; `lib/teile.ts` hält die Regeln dazu ohne Oberfläche.
+
+- Gesichert wird mit Strg+S in dieser Reihenfolge: Kopf, geänderte Zellen einzeln mit ihrer Zeilenversion, neue Zeilen. Eine neue Anfrage geht mit ihren Zeilen in einem Aufruf. Vorher prüft
+  `useTeilpruefung` den aktuellen Stand; eine halbe Zeile hält alles an.
+- Geänderte Zellen merken sich den Wert, von dem sie ausgingen (`Teilaenderung`). Nach „Neu laden“ steht der Wert des anderen daneben, das Getippte bleibt; im Kopf mischt `mischeKopf`.
+- Jede Zeile ist mit `memo` gebaut und bekommt nur stabile Eigenschaften (`useStabil`): Bei 500 Zeilen zeichnet ein Tastendruck eine Zeile neu. Vorschläge bekommen nur getippte Zeilen.
+- `Auswahlliste` mit `zeilentasten`: ↑ ↓ Enter und F4 gehören der Tabelle, solange kein Treffer gewählt ist.
 
 **Oberfläche:** `pages/AnfragePage.tsx` mit Bausteinen in `components/anfrage/`; `pages/AnfragepositionPage.tsx` legt die `Positionsleiste` über die `KalkulationPage` (Eigenschaft
 `position`), Strg+Enter kennzeichnet als kalkuliert und öffnet die nächste offene, Alt+↑/↓ blättert, F3 führt zur Anfrage.

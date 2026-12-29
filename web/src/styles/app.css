@@ -1156,18 +1156,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-bp-fehlt { margin-bottom: var(--space-3); }
 
 /* ---------- Anfragemappe (KA21–KA23) ---------- */
-.tw-an-body { grid-template-columns: minmax(0, 1fr) 360px; }
-@media (max-width: 1100px) {
-  .tw-an-body { grid-template-columns: minmax(0, 1fr); }
-}
 .tw-an-kunde { display: flex; flex: 1 1 auto; min-width: 0; }
-.tw-an-liste { height: auto; }
-.tw-an-liste ~ .tw-btn { align-self: flex-start; }
-.tw-an-liste textarea, .tw-frage-formular textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
+.tw-frage-formular textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
 .tw-frage-formular .tw-control:has(textarea) { height: auto; }
-.tw-an-einzeln { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: var(--space-2) var(--space-3); align-items: end; }
-.tw-an-einzeln > :nth-child(n + 3) { grid-column: 1 / -1; }
-.tw-an-einzeln > .tw-btn { justify-self: start; }
 .tw-an-zusatz { display: block; font-size: var(--text-caption-size); line-height: var(--text-caption-line); color: var(--ink-muted); white-space: normal; }
 .tw-an-warnung { color: var(--warning); }
 .tw-an-ablehnung { color: var(--negative); }
@@ -1182,30 +1173,47 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-fortschritt-teil[data-status="Rueckfrage"] { fill: var(--warning); }
 .tw-fortschritt-teil[data-status="NichtMachbar"] { fill: var(--negative); }
 .tw-an-auswahl { align-items: center; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); background: var(--surface-alt); }
-.tw-an-vorschau-kopf { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); }
-.tw-an-vorschau-kopf:not(:has(*)) { display: none; }
+/* Ablagefläche: solange nichts da ist, breit und hoch; mit Teilen eine Zeile. */
+.tw-an-ablage .tw-annahme-fuss { flex-direction: row-reverse; justify-content: space-between; min-height: 72px; background: var(--surface); padding: var(--space-3) var(--space-4); }
+.tw-an-ablage .tw-annahme-fuss p { font-size: var(--text-body-size); line-height: var(--text-body-line); color: var(--ink); }
+.tw-an-ablage.tw-an-ablage-klein .tw-annahme-fuss { min-height: 0; padding-block: var(--space-1); }
+.tw-an-hinweisblock { display: flex; flex-direction: column; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.tw-an-bilanz { display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-an-bilanzzeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-an-bilanzzeile > [role="status"] { font-weight: 600; margin-right: auto; }
+.tw-an-fusszeile p { margin: 0; }
+.tw-an-leertext { margin: 0; padding: var(--space-3) var(--space-4); }
+.tw-an-fusszeile { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-3); padding: var(--space-3) var(--space-4); border-top: 1px solid var(--line); }
 .tw-an-spalten { display: grid; grid-template-columns: repeat(auto-fill, minmax(168px, 1fr)); gap: var(--space-3); padding-top: var(--space-2); align-items: start; }
 .tw-an-beispiel { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-an-region { max-height: 60vh; overflow: auto; }
-.tw-an-tabelle { min-width: 1160px; }
-.tw-an-tabelle thead th { position: sticky; top: 0; z-index: 1; }
-.tw-an-tabelle td { vertical-align: top; }
-.tw-an-tabelle .tw-an-zeichnungsnummer { width: 13%; }
-.tw-an-tabelle td:has(input) { min-width: 88px; }
-.tw-an-tabelle .tw-msg { max-width: 180px; white-space: normal; }
-.tw-an-tabelle .tw-an-bezeichnung { width: 19%; }
-.tw-an-tabelle .tw-an-werkstoff { width: 14%; }
-.tw-an-tabelle .tw-an-verfahren { width: 144px; }
-.tw-an-tabelle .tw-an-menge { width: 96px; }
-.tw-an-tabelle .tw-an-gewicht, .tw-an-tabelle .tw-an-wunschtermin { width: 88px; }
-.tw-an-tabelle .tw-an-ergebnis { min-width: 168px; }
+.tw-an-teile { min-width: 960px; table-layout: fixed; }
+.tw-an-teile thead th { position: sticky; top: 0; z-index: 2; }
+.tw-an-teile td { vertical-align: top; }
+.tw-an-teile .tw-an-wahl { width: 32px; }
+.tw-an-teile .tw-an-pos { width: 44px; }
+.tw-an-teile .tw-an-zeichnungsnummer { width: 14%; }
+.tw-an-teile .tw-an-index { width: 72px; }
+.tw-an-teile .tw-an-werkstoff { width: 13%; }
+.tw-an-teile .tw-an-menge { width: 13%; }
+.tw-an-teile .tw-an-artikel { width: 12%; }
+.tw-an-teile .tw-an-status { width: 15%; }
+.tw-an-teile .tw-an-befehle { width: 96px; }
+.tw-an-teile .tw-cell-msg { display: block; white-space: normal; overflow-wrap: anywhere; }
+.tw-an-nummer { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; line-height: var(--control-compact); }
+.tw-an-neu > td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
+.tw-an-teile .tw-input-cell.tw-an-geaendert { box-shadow: inset 3px 0 0 var(--warning); }
+.tw-an-knoepfe { display: inline-flex; }
+.tw-an-knoepfe .tw-btn { padding-inline: var(--space-2); }
+.tw-an-mehr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-2); font-size: var(--text-caption-size); }
+.tw-an-mehr .tw-menue-knopf { height: auto; padding: 0; font: inherit; }
+.tw-an-angabe { display: inline-flex; align-items: center; gap: var(--space-1); color: var(--ink-muted); }
+.tw-an-angabe .tw-input-cell { width: 120px; }
 .tw-an-zu > .tw-card-body { display: none; }
-/* Mit Zeichnungen: Zeilen und Blatt nebeneinander, die Sammelerfassung rückt darunter. */
-.tw-an-breit { grid-template-columns: minmax(0, 1fr); }
+/* Mit Zeichnungen: Zeilen und Blatt nebeneinander. */
 .tw-an-neben { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 480px); align-items: start; }
-.tw-an-neben .tw-an-tabelle { min-width: 1040px; }
-.tw-an-neben .tw-an-tabelle :is(th, td) { padding-inline: var(--space-1); }
-@media (max-width: 1280px) {
+.tw-an-neben .tw-an-teile :is(th, td) { padding-inline: var(--space-1); }
+@media (max-width: 1400px) {
   .tw-an-neben { grid-template-columns: minmax(0, 1fr); }
 }
 /* MM05: Formular im Innenabstand der Karte, Blatt daneben */
@@ -1215,7 +1223,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-an-dateiname { font-weight: 600; overflow-wrap: anywhere; }
 .tw-an-zeilendatei { display: block; }
 .tw-an-zeilendatei .tw-btn { height: auto; max-width: 100%; padding-inline: 0; white-space: normal; overflow-wrap: anywhere; text-align: left; }
-.tw-an-tabelle .tw-input-cell.tw-an-pruefen { box-shadow: inset 3px 0 0 var(--warning); }
+.tw-an-teile .tw-an-pruefen.tw-input-cell, .tw-an-teile .tw-an-pruefen .tw-input-cell { box-shadow: inset 3px 0 0 var(--warning); }
 .tw-an-lage { display: flex; flex-wrap: wrap; gap: var(--space-1); padding-top: var(--space-1); font-size: var(--text-caption-size); line-height: var(--text-caption-line); white-space: normal; }
 .tw-an-angebot { font: inherit; color: var(--accent); background: none; border: 1px dashed var(--control-line); border-radius: var(--radius-sm); padding: 0 var(--space-1); cursor: pointer; text-align: left; overflow-wrap: anywhere; }
 .tw-an-angebot:hover { background: var(--accent-soft); }
@@ -1237,8 +1245,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-an-leiste-text.tw-an-warnung { color: var(--warning); }
 .tw-an-leiste-text.tw-an-antwort { color: var(--positive); }
 .tw-an-leiste-text.tw-an-ablehnung { color: var(--negative); }
-.tw-an-positionen td { padding-block: var(--space-1); }
 
+
+.tw-an-positionen td { padding-block: var(--space-1); }
 /* ---------- Schnellkalkulation (KA22, eine Position): Liste, Kalkulation, Zeichnung nebeneinander ---------- */
 .tw-schnell { display: grid; grid-template-columns: 220px minmax(0, 1fr); align-items: start; min-height: 100%; }
 .tw-schnell > .tw-objpage, .tw-schnell > .tw-durchgang > .tw-objpage { min-width: 0; }

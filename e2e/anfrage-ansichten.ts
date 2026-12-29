@@ -134,13 +134,13 @@ const thema = (p: Page, t: 'light' | 'dark') => p.addInitScript((x) => window.lo
 export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p: Page, t: 'light' | 'dark', m: () => Promise<Mappe>) => Promise<void> }[] = [
   { name: 'Anfragen', datei: 'anfragen', open: async (p, t, m) => { await m(); await thema(p, t); await p.goto('/#/anfragen'); await expect(p.getByRole('table', { name: 'Anfrageliste' }).getByRole('row').nth(1)).toBeVisible() } },
   { name: 'Anfrage', datei: 'anfrage', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}`); await expect(p.getByText('Rückfrage: Maß oder Toleranz unklar')).toBeVisible() } },
-  { name: 'Anfrage anlegen mit Vorschau', datei: 'anfrage-vorschau', open: async (p, t) => {
+  { name: 'Anfrage anlegen mit eingefügter Liste', datei: 'anfrage-vorschau', open: async (p, t) => {
     await thema(p, t)
     await p.goto('/#/anfrage-anlegen')
     await p.locator('#an-kunde').fill('Demokunde 10001')
     await fuegeEin(p, `${liste('4711', [...TEILE, ['06', 'A', '', '16MnCr5', 'schwer']])}`)
-    await expect(p.getByText('Noch nicht übernehmbar.')).toBeVisible()
-    await p.locator('.tw-an-vorschau-kopf summary').click()
+    await expect(p.getByText(/6 Zeilen eingefügt: .*1 mit Fehler/)).toBeVisible()
+    await p.locator('.tw-an-bilanz summary').click()
   } },
   { name: 'Anfrage aus Zeichnungen', datei: 'anfrage-zeichnungen', open: async (p, t) => {
     await thema(p, t)
@@ -148,7 +148,7 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await p.goto('/#/anfrage-anlegen')
     await p.locator('#an-kunde').fill('Demokunde 10001')
     await p.getByTestId('an-dateien-dateien').setInputFiles(dateien)
-    await expect(p.getByRole('heading', { name: 'Vorschau: 4 Zeilen' })).toBeVisible()
+    await expect(p.locator('.tw-an-neu')).toHaveCount(4)
     await expect(p.getByText('2 Teile haben keinen Index.')).toBeVisible()
     await p.getByLabel('Index, Zeile 2', { exact: true }).focus()
     await expect(p.getByTestId('fundstelle')).toBeInViewport()
@@ -178,7 +178,7 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await thema(p, t)
     await p.goto(`/#/anfragen/${nummer}`)
     await p.getByRole('button', { name: 'Befehle zu Position 5' }).click()
-    await p.getByRole('menuitem', { name: 'Angaben und Mengen' }).click()
+    await p.getByRole('menuitem', { name: 'Weitere Angaben (F2)' }).click()
     await expect(p.getByRole('dialog').getByRole('table')).toBeVisible()
   } },
   { name: 'Kalkulation einer Position', datei: 'anfrage-position', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}/2`); await expect(p.getByRole('group', { name: `Position 2 der Anfrage ${nummer}` })).toBeVisible(); await expect(p.getByRole('group', { name: '50 Stk', exact: true })).toContainText('€') } },
