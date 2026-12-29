@@ -220,7 +220,8 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-card-body > .tw-message + .tw-message { margin-top: var(--space-2); }
 .tw-card-body:has(> table), .tw-card-body:has(> .tw-tabelle-region), .tw-card-body:has(> .tw-an-flaeche) { padding: 0; }
 /* Tabelle in eigener Region: ist sie breiter als die Karte, scrollt nur sie, nie die Seite. */
-.tw-tabelle-region { overflow-x: auto; }
+/* position: Verstecktes für Vorleseprogramme in den Zellen schöbe sonst die ganze Seite auf. */
+.tw-tabelle-region { position: relative; overflow-x: auto; }
 
 /* Tabellen (DataTable, ALV): Kopf 12/16 auf surface-alt, Zeilen in control-compact */
 .tw-table, .tw-calc {
@@ -1787,6 +1788,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-rm-zeilentitel > *, .tw-rm-zeilenende > span { display: block; }
 .tw-rm-zeilentitel > span, .tw-rm-zeilenende > span { font-size: var(--text-body-size); line-height: var(--text-body-line); color: var(--ink-muted); }
 .tw-rm-zeilenende { text-align: right; font-variant-numeric: tabular-nums; }
+.tw-rm-zeichnung { flex: none; display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: var(--space-3); max-width: 50%; }
+.tw-rm-material { display: flex; flex-direction: column; gap: var(--space-2); padding-top: var(--space-4); border-top: 1px solid var(--line); overflow-wrap: anywhere; }
+.tw-fa-einsatztitel { margin: var(--space-4) var(--space-4) var(--space-2); }
 .tw-rm-kamera { width: 100%; max-height: 60vh; background: var(--shell); border-radius: var(--radius-md); }
 
 /* Prüfmittel (PM01 bis PM13, OPM1) */

@@ -34,7 +34,7 @@ describe('Formular CO02', () => {
     expect(JSON.stringify(eingabe)).not.toMatch(/ruestzeitMin|stueckzeitMin/)
   })
   it('beim Zuschnitt zählen die Teile je Zuschnitt, sonst die Menge je Teil', () => {
-    const zeile = { id: 'm1', zeile: 1, bezeichnung: 'Platte', artikel: null, index: null, werkstoff: null, masse: null, teileJeZuschnitt: 4, kgJeZuschnitt: 2.5, mengeJeTeil: 0, einheit: 'STK', verschnittProzent: 5, beigestellt: false, unterteil: null, bedarf: 25, bedarfKg: 65.6 }
+    const zeile = { id: 'm1', zeile: 1, bezeichnung: 'Platte', artikel: null, index: null, werkstoff: null, masse: null, teileJeZuschnitt: 4, kgJeZuschnitt: 2.5, mengeJeTeil: 0, einheit: 'STK', verschnittProzent: 5, beigestellt: false, unterteil: null, bedarf: 25, bedarfKg: 65.6, chargenpflichtig: false, zuschnitte: true, bedarfseinheit: 'STK', zugeordnetKg: 0, offen: 25, mehrKg: null, mehrProzent: null, einsaetze: [] }
     const b = fertigungsauftrag({ material: [zeile, { ...zeile, id: 'm2', teileJeZuschnitt: null, kgJeZuschnitt: null, mengeJeTeil: 2 }] })
     const f = formularZu(b)
     const { eingabe } = eingabeZu({ ...f, material: f.material.map((m) => (m.teileJeZuschnitt === null ? m : { ...m, teileJeZuschnitt: '6' })) }, b, '', true, parseNumber)

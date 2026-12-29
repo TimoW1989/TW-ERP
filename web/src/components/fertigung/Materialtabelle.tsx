@@ -1,5 +1,38 @@
-import { neuerSchluessel, neuesMaterial, type Fertigungsauftrag, type Materialform } from '../../lib/fertigung'
+import { useDarf } from '../../lib/berechtigungen'
+import { einsatztext, kgGenau, neuerSchluessel, neuesMaterial, type Einsatz, type Fertigungsauftrag, type Material, type Materialform } from '../../lib/fertigung'
 import { formatNumber } from '../../lib/format'
+import { zeitpunkt } from '../../lib/protokoll'
+import { hrefFor } from '../../lib/router'
+import { StatusBadge } from '../StatusBadge'
+
+/** Zugeordnete Chargen und Reste, mit der Abweichung vom Bedarf. */
+function Einsaetze({ material }: { material: readonly Material[] }) {
+  const charge = useDarf()('material.charge.sehen')
+  const zeilen = material.flatMap((m) => m.einsaetze.map((e) => ({ m, e })))
+  if (zeilen.length === 0) return null
+  const nummer = (n: string | null) => (n === null ? '–' : charge ? <a className="tw-link tw-mono" href={hrefFor({ page: 'charge', nummer: n, nurAnzeigen: true })}>{n}</a> : <span className="tw-mono">{n}</span>)
+  const herkunft = (e: Einsatz) => [e.schmelze ? `Schmelze ${e.schmelze}` : null, e.lieferantenCharge ? `Lieferant ${e.lieferantenCharge}` : null, e.zeugnisse.length > 0 ? `Zeugnis ${e.zeugnisse.join(', ')}` : null].filter(Boolean).join(' · ')
+  return (
+    <>
+      <h3 className="tw-label tw-fa-einsatztitel">Chargen im Einsatz</h3>
+      <div className="tw-tabelle-region">
+        <table className="tw-table" aria-label="Chargen im Einsatz">
+          <thead><tr><th scope="col">Charge</th><th scope="col">Material</th><th scope="col" className="tw-end">Menge</th><th scope="col">Herkunft</th><th scope="col">Gebucht</th></tr></thead>
+          <tbody>{zeilen.map(({ m, e }) => (
+            <tr key={e.id}>
+              <td className="tw-nowrap">{nummer(e.art === 'Rest' ? e.restcharge : e.charge)}{e.art === 'Rest' ? <span className="tw-caption tw-vo-unten">{`Rest zurück${e.charge ? ` von ${e.charge}` : ''}`}</span> : null}{e.sperre ? <> <StatusBadge tone="negative">Gesperrt</StatusBadge></> : null}</td>
+              <td className="tw-cell-wrap">{m.bezeichnung}{e.masse ? <span className="tw-caption tw-vo-unten">{e.masse}</span> : null}</td>
+              <td className="tw-end">{einsatztext(e, m.zuschnitte)}</td>
+              <td className="tw-cell-wrap">{herkunft(e) || '–'}{e.grund ? <span className="tw-caption tw-vo-unten">{e.grund}</span> : null}</td>
+              <td data-tag className="tw-cell-wrap">{zeitpunkt(e.zeit)}{e.melder ? <span className="tw-caption tw-vo-unten">{e.melder}</span> : null}</td>
+            </tr>
+          ))}</tbody>
+        </table>
+      </div>
+      {material.filter((m) => m.mehrKg !== null && m.mehrKg !== 0).map((m) => <p key={m.id} className="tw-card-note">{`${m.bezeichnung}: ${kgGenau(m.zugeordnetKg)} zugeordnet, ${kgGenau(Math.abs(m.mehrKg ?? 0))} ${(m.mehrKg ?? 0) > 0 ? 'mehr' : 'weniger'} als der Bedarf${m.mehrProzent === null ? '' : ` (${formatNumber(Math.abs(m.mehrProzent), 1)} %)`}.`}</p>)}
+    </>
+  )
+}
 
 /** Material des Fertigungsauftrags mit dem Bedarf für die ganze Menge. */
 export function Materialtabelle({ a, material, fehler, nurLesen, onAendern }: { a: Fertigungsauftrag; material: readonly Materialform[]; fehler: Readonly<Record<string, string>>; nurLesen: boolean; onAendern: (f: (alt: Materialform[]) => Materialform[]) => void }) {
@@ -30,6 +63,7 @@ export function Materialtabelle({ a, material, fehler, nurLesen, onAendern }: { 
           </tbody>
         </table>
       </div>
+      <Einsaetze material={a.material} />
       {nurLesen ? null : <p className="tw-card-note"><button type="button" className="tw-btn" onClick={() => onAendern((alt) => [...alt, neuesMaterial(neuerSchluessel())])}>Material anfügen</button></p>}
     </>
   )

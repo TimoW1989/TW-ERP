@@ -11,6 +11,7 @@ import { sucheCharge, sucheChargenartikel, useArtikelZu } from '../lib/auswahlsu
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import {
+  chargendruckUrl,
   chargenformularAus,
   chargenformularAusEltern,
   chargenformularZuEingabe,
@@ -261,9 +262,11 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
               </button>
             )}
             {c ? <a className="tw-btn" href={hrefFor({ page: 'verwendung', nummer: c.nummer })}>Verwendungsnachweis</a> : null}
+            {c ? <a className="tw-btn" href={chargendruckUrl(c.id, 'aufkleber')} target="_blank" rel="noreferrer">Aufkleber drucken</a> : null}
+            {c?.status === 'Gesperrt' ? <a className="tw-btn" href={chargendruckUrl(c.id, 'sperrkarte')} target="_blank" rel="noreferrer">Sperrkarte drucken</a> : null}
             {c && darf('material.charge.anlegen') ? <button type="button" className="tw-btn" onClick={() => onOpen({ page: 'charge-anlegen', eltern: c.nummer })}>Folgecharge anlegen</button> : null}
             {c && nurAnzeigen && darf('material.charge.aendern') ? <a className="tw-btn" href={hrefFor({ page: 'charge', nummer: c.nummer })}>Ändern</a> : null}
-            {c && !nurAnzeigen && darf('material.charge.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" disabled={c.kinder.length > 0} title={c.kinder.length > 0 ? 'Charge hat Kind-Chargen; sperren statt löschen.' : undefined} onClick={() => void loeschen()}>Löschen</button> : null}
+            {c && !nurAnzeigen && darf('material.charge.loeschen') ? <button type="button" className="tw-btn tw-btn-negative" disabled={c.kinder.length > 0 || Boolean(c.fuehrung)} title={c.fuehrung ? `Kommt aus ${c.fuehrung}.` : c.kinder.length > 0 ? 'Charge hat Kind-Chargen; sperren statt löschen.' : undefined} onClick={() => void loeschen()}>Löschen</button> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'chargen', nurAnzeigen: nurLesen })}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
           </div>
         </div>
@@ -292,7 +295,8 @@ export function ChargePage({ nummer, nurAnzeigen, eltern, onOpen }: { nummer: st
             <MessageStrip tone="warning" title="Charge überbucht.">{`Verwendet sind ${kgText(c.verwendetKg)} von ${kgText(c.masseKg)}, ${kgText(-c.nichtVerwendetKg)} mehr als entstanden. Bezüge der Folgechargen prüfen.`}</MessageStrip>
           ) : null}
           {nurLesen && !neu ? <MessageStrip tone="information" title="Nur Anzeige.">{nurAnzeigen ? 'Anzeige-Transaktion MSC3.' : 'Für Änderungen fehlt die Berechtigung.'}</MessageStrip> : null}
-          {c && c.kinder.length > 0 && !nurLesen ? (
+          {c?.fuehrung ? <MessageStrip tone="information" title={`Kommt aus ${c.fuehrung}.`}>Artikel, Menge, Maße und Eltern folgen dem Auftrag. Status, Zeugnisse und Texte bleiben hier änderbar.</MessageStrip> : null}
+          {c && c.kinder.length > 0 && !c.fuehrung && !nurLesen ? (
             <MessageStrip tone="information" title="Charge ist verwendet.">Artikel, Menge, Maße und Eltern sind fest, solange Kind-Chargen bestehen; Status, Termine und Texte bleiben änderbar.</MessageStrip>
           ) : null}
 

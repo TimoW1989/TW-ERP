@@ -55,10 +55,12 @@ export interface Auftragszeile {
   arbeitsgang: string | null
   halt: string[]
   kundenaenderung: boolean
+  /** Freigegebener neuer Zeichnungsindex, über den noch zu entscheiden ist. */
+  neuerIndex?: string | null
   pruefung: Pruefzeile[] | null
   freigebbar: boolean
 }
-export type Wartet = 'Freigabe' | 'Halt' | 'Kundenaenderung'
+export type Wartet = 'Freigabe' | 'Halt' | 'Kundenaenderung' | 'Index'
 export interface Fertigungsseite extends Listenseite<Auftragszeile> { aehnlich: boolean; zahlen: Partial<Record<Fertigungsstatus | Wartet, number>> }
 export interface Fertigungsfilter { suche?: string; status?: string; wartetAuf?: string; bis?: string; gruppe?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
 
@@ -121,6 +123,39 @@ export interface Material {
   unterteil: number | null
   bedarf: number
   bedarfKg: number | null
+  chargenpflichtig: boolean
+  /** Bedarf und Einsatz zählen Zuschnitte. */
+  zuschnitte: boolean
+  bedarfseinheit: string
+  zugeordnetKg: number
+  offen: number
+  mehrKg: number | null
+  mehrProzent: number | null
+  einsaetze: Einsatz[]
+}
+/** Zugeordnetes Material oder zurückgelegter Rest; Zurückgenommenes fehlt. */
+export interface Einsatz {
+  id: string
+  art: 'Einsatz' | 'Rest'
+  charge: string | null
+  menge: number
+  einheit: string
+  masseKg: number
+  restcharge: string | null
+  masse: string | null
+  zeit: string
+  melder?: string
+  grund: string | null
+  schmelze: string | null
+  lieferantenCharge: string | null
+  zeugnisse: string[]
+  sperre: string | null
+  /** Welche Maße ein Rest braucht. */
+  restart: 'platte' | 'stange' | 'menge' | null
+  resteinheit: string | null
+  restBreiteMm: number | null
+  restDickeMm: number | null
+  aufkleberFehlt: boolean
 }
 export interface Kundenwunsch { menge?: number | null; artikel?: string | null; index?: string | null; storno?: boolean }
 export interface Karte { nummer: number; behaelter: number; von: number; stand: number; gedrucktAm: string; gueltig: boolean }
@@ -168,6 +203,13 @@ export interface Fertigungsauftrag {
   istGesamtMin: number
   /** Stück, die von Hand angelegte derselben Position beitragen; dieser fertigt nur den Rest. */
   angerechnet?: Anrechnung[]
+  /** Charge der gefertigten Teile. */
+  fertigungslos: string | null
+  neuerIndex: string | null
+  indexGesperrt: boolean
+  schonGemeldet: number
+  /** Was am Material fehlt, bevor sich Stück melden lassen. */
+  materialhinweis: string | null
 }
 export interface Anrechnung { nummer: string; menge: number }
 export interface Mengenzeile { topf: Topf; menge: number; grund?: string | null }
@@ -218,6 +260,11 @@ export interface Rueckmeldung {
   person?: string
 }
 export interface Meldeantwort { meldung: string; stand: number; schongebucht: boolean }
+export interface Zuordnung { schluessel: string; karte?: number; charge?: string; material?: string; menge?: number; grund?: string }
+export interface Restmeldung { schluessel: string; charge?: string; material?: string; menge?: number; laengeMm?: number; breiteMm?: number; dickeMm?: number }
+export interface Materialantwort { buchung: string; text: string; schongebucht: boolean }
+export interface Verfolgungszeile { nummer: string; status: Fertigungsstatus; artikel: string | null; index: string | null; bezeichnung: string; charge: string; masseKg: number; menge: number; gut: number; fertigungslos: string | null; kunde?: string | null; auftrag?: string | null; auftragsposition?: number | null }
+export interface Verfolgung { charge: string; entstanden: string | null; auftraege: Verfolgungszeile[]; reste: string[] }
 export interface Neuauftrag { art: Fertigungsart; auftrag?: string; position?: number; artikel?: string; index?: string; bezeichnung?: string; menge: number; endtermin?: string; bemerkung?: string; bekannt?: string[] }
 
 // ---- Aufrufe ----
@@ -236,7 +283,7 @@ export const blendeAus = (wahl: readonly Positionswahl[]) => anfrage<undefined>(
 export const blendeEin = (wahl: readonly Positionswahl[]) => anfrage<undefined>('POST', `${F}/ohne-auftrag/einblenden`, gewaehlte(wahl))
 export const gibFrei = (auftraege: readonly { nummer: string; version: number }[]) => anfrage<Freigabeantwort>('POST', `${A}/freigeben`, { auftraege: auftraege.map(({ nummer, version }) => ({ nummer, version })) })
 export const kartenUrl = (nummern: readonly string[]): string => listenUrl(`${A}/karten.pdf`, { nummern })
-export type Schritt = 'abbrechen' | 'abschliessen' | 'kundenaenderung' | 'karten' | 'halt' | 'halt/aufheben'
+export type Schritt = 'index' | 'abbrechen' | 'abschliessen' | 'kundenaenderung' | 'karten' | 'halt' | 'halt/aufheben'
 export const fuehreAus = (a: Pick<Fertigungsauftrag, 'nummer' | 'version'>, schritt: Schritt, angaben: object = {}) => anfrage<Fertigungsauftrag>('POST', `${pfad(a.nummer)}/${schritt}`, { version: a.version, ...angaben })
 export const getMeldungen = (nummer: string, signal?: AbortSignal) => anfrage<Meldung[]>('GET', `${pfad(nummer)}/meldungen`, undefined, signal)
 export const getFertigungsaenderungen = (nummer: string, signal?: AbortSignal) => anfrage<Aenderung[]>('GET', `${pfad(nummer)}/aenderungen`, undefined, signal)
@@ -245,6 +292,14 @@ export const getVorrat = (arbeitsplatz: string, signal?: AbortSignal) => anfrage
 export const melde = (m: Rueckmeldung) => anfrage<Meldeantwort>('POST', `${F}/rueckmeldungen`, m)
 export const nimmZurueck = (id: string, k: { schluessel: string; stand: number; grund: string; zeilen?: Mengenzeile[]; dauerMin?: number; mehrgrund?: string }) => anfrage<Meldeantwort>('POST', `${F}/rueckmeldungen/${id}/storno`, k)
 export const klaere = (gang: string, k: { schluessel: string; stand: number; topf: Topf; menge: number; grund?: string }) => anfrage<Meldeantwort>('POST', `${F}/arbeitsgaenge/${gang}/klaerung`, k)
+export const ordneZu = (nummer: string, z: Zuordnung) => anfrage<Materialantwort>('POST', `${pfad(nummer)}/material`, z)
+export const legeRestZurueck = (nummer: string, r: Restmeldung) => anfrage<Materialantwort>('POST', `${pfad(nummer)}/rest`, r)
+const buchung = (id: string) => `${F}/materialbuchungen/${encodeURIComponent(id)}`
+export const nimmMaterialZurueck = (id: string, k: { schluessel: string; grund?: string }) => anfrage<Materialantwort>('POST', `${buchung(id)}/storno`, k)
+export const restaufkleberUrl = (id: string): string => `${buchung(id)}/aufkleber.pdf`
+export const meldeGedruckt = (id: string) => anfrage<undefined>('POST', `${buchung(id)}/gedruckt`)
+export const sperrkarteUrl = (nummer: string): string => `${pfad(nummer)}/sperrkarte.pdf`
+export const getVerfolgung = (charge: string, signal?: AbortSignal) => anfrage<Verfolgung>('GET', `${F}/chargen/${encodeURIComponent(charge)}/verfolgung`, undefined, signal)
 export const getGruende = (signal?: AbortSignal) => anfrage<Grund[]>('GET', `${F}/gruende`, undefined, signal)
 export const pflegeGrund = (g: Grund) => anfrage<Grund[]>('PUT', `${F}/gruende/${encodeURIComponent(g.schluessel)}`, { version: g.version, art: g.art, bezeichnung: g.bezeichnung, gesperrt: g.gesperrt })
 export const getEinstellung = (signal?: AbortSignal) => anfrage<Einstellung>('GET', `${F}/einstellung`, undefined, signal)
@@ -261,6 +316,13 @@ export function dauer(min: number): string {
 }
 export const stueck = (n: number): string => `${formatNumber(n, 0)}\u00A0St`
 export const mitIndex = (artikel: string | null, index: string | null): string => (artikel ? `${artikel}${index ? `/${index}` : ''}` : '')
+const mitEinheit = (menge: number, einheit: string, zuschnitte: boolean): string => `${formatNumber(menge, Number.isInteger(menge) ? 0 : 3)}\u00A0${zuschnitte && einheit === 'STK' ? (menge === 1 ? 'Zuschnitt' : 'Zuschnitte') : einheitText(einheit)}`
+const EINHEITEN: Readonly<Record<string, string>> = { STK: 'St', KG: 'kg', G: 'g', M: 'm', MM: 'mm', M2: 'm²', L: 'l' }
+export const einheitText = (einheit: string): string => EINHEITEN[einheit] ?? einheit
+export const kgGenau = (kg: number): string => `${formatNumber(kg, Number.isInteger(kg) ? 0 : 2)}\u00A0kg`
+/** „27 Zuschnitte, 76,95 kg“. */
+export const einsatztext = (e: Pick<Einsatz, 'menge' | 'einheit' | 'masseKg'>, zuschnitte: boolean): string => `${mitEinheit(e.menge, e.einheit, zuschnitte)}${e.masseKg > 0 && e.einheit !== 'KG' ? `, ${kgGenau(e.masseKg)}` : ''}`
+export const offentext = (m: Pick<Material, 'offen' | 'bedarfseinheit' | 'zuschnitte'>): string => mitEinheit(m.offen, m.bedarfseinheit, m.zuschnitte)
 /** Nur, was gemeldet ist: „98 gut, 2 Ausschuss“. */
 export const mengentext = (m: Mengenstand): string =>
   ([['gut', m.gut], ['Ausschuss', m.ausschuss], ['Nacharbeit', m.nacharbeit], ['in Klärung', m.klaerung]] as const).filter(([, n]) => n !== 0).map(([t, n]) => `${formatNumber(n, 0)} ${t}`).join(', ')

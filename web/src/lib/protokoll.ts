@@ -416,7 +416,7 @@ const WERTE: Readonly<Record<string, string>> = {
 const WOERTER: Readonly<Record<string, string>> = {
   Zuschlaege: 'Zuschläge', Saetze: 'Sätze', Ruestzeit: 'Rüstzeit', Stueckzeit: 'Stückzeit', Stueck: 'Stück', Losgroesse: 'Losgröße',
   Uebersteuert: 'übersteuert', Je: 'je', Prozent: '%', Euro: '€', Fuer: 'für', Gesperrt: 'gesperrt',
-  Ueberbuchungsgrund: 'Grund Überverbrauch',
+  Ueberbuchungsgrund: 'Grund Überverbrauch', Fuehrung: 'Geführt von',
 }
 
 /** Namen, die nur die Seite kennt: Zeilen des Kalkulationsschemas und Bezeichnungen zu technischen Ids. */
@@ -465,7 +465,7 @@ const FERTIGUNGSPROTOKOLL: Protokollnamen = {
     Auftrag: 'Kundenauftrag', Auftragsposition: 'Position im Kundenauftrag', ArtikelIndex: 'Index', Bedienanteil: 'Bedienanteil', PersonErfassen: 'Name der Person erfassen', TeileJeEinheit: 'Teile je Aufspannung', Pruefmitteltyp: 'Prüfmittel', Werkzeuglistenversion: 'Version der Werkzeugliste',
     Fremd: 'Außer Haus', Beigestellt: 'Vom Kunden beigestellt', Beistellung: 'Material des Kunden', Fertigungsmenge: 'Zu fertigen', FreigegebenAm: 'Freigegeben am', FreigegebenVon: 'Freigegeben von', Forderungen: 'Forderungen des Kunden', ErsetztAm: 'Ungültig seit',
     KgJeZuschnitt: 'Gewicht je Zuschnitt', TeileJeZuschnitt: 'Teile je Zuschnitt', VerschnittProzent: 'Verschnitt in Prozent', Masse: 'Maße', Oberflaeche: 'Oberfläche', RuestzeitMin: 'Rüstzeit in Minuten', StueckzeitMin: 'Stückzeit in Minuten', Zeugnis: 'Zeugnis',
-    Grund: 'Grund', Abbruchgrund: 'Grund für den Abbruch', Einteilung: 'Teillieferung', Endtermin: 'Endtermin', Erstmuster: 'Erstmuster',
+    Grund: 'Grund', Abbruchgrund: 'Grund für den Abbruch', Einteilung: 'Teillieferung', Endtermin: 'Endtermin', Erstmuster: 'Erstmuster', NeuerIndex: 'Neuer Zeichnungsindex',
     MitPerson: 'Name der Person erfassen', NurFertig: 'Nur „Fertig“ melden',
   },
   werte: { Art: { Kunde: 'Kundenauftrag', Lager: 'Lager', Muster: 'Muster', Ausschuss: 'Ausschuss', Nacharbeit: 'Nacharbeit', Klaerung: 'Klärung', Unterbrechung: 'Unterbrechung', Stoerung: 'Störung' } },
