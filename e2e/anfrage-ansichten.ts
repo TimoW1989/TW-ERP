@@ -174,6 +174,8 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await expect(p.locator('.tw-an-neu')).toHaveCount(2)
     await p.getByLabel('Index, Zeile 2', { exact: true }).focus()
     await expect(p.locator('.tw-an-blatt-feld')).toBeVisible()
+    // Die Seite rollt nach dem Einfügen einen Bildaufbau später zu den Teilen, mal vor, mal nach dem Fokus. Fürs Bild: abwarten, dann ans Ende.
+    await p.evaluate(() => new Promise<void>((fertig) => requestAnimationFrame(() => requestAnimationFrame(() => { const inhalt = document.querySelector('.tw-main'); inhalt?.scrollTo(0, inhalt.scrollHeight); window.scrollTo(0, 0); fertig() }))))
   } },
   { name: 'Anfrage aus Zeichnungen', datei: 'anfrage-zeichnungen', open: async (p, t) => {
     await thema(p, t)
@@ -182,7 +184,7 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await p.locator('#an-kunde').fill('Demokunde 10001')
     await p.getByTestId('an-dateien-dateien').setInputFiles(dateien)
     await expect(p.locator('.tw-an-neu')).toHaveCount(4)
-    // Halteplatte: Blatt und Dateiname widersprechen sich; Flansch: nirgends ein Index.
+    // Halteplatte: Index schlecht lesbar, nur angeboten; Flansch: nirgends ein Index.
     await expect(p.getByText('Bei einem Teil ist der Index nicht eindeutig.')).toBeVisible()
     await expect(p.getByText('Ein Teil hat keinen Index.')).toBeVisible()
     // Mit der Taste hinein: Nur dann blättert die Seite zur Fundstelle.

@@ -438,6 +438,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
     - Ein Wert mit „bitte prüfen“ lässt sich sichern, ohne dass ihn jemand bestätigt (so entschieden, Konzept 11.6).
   - **Anfrage:** Der Text beim Entfernen nennt Belegnummern anderer Module auch dem Vertrieb. Entsteht an einer Position ein neuer Index und danach noch einer, kann der erste ungenutzt stehen bleiben.
   - **Termine:** Steht eine andere Position desselben Auftrags auf Halt, zählt der Wächter das auch bei den übrigen als Hindernis.
+  - **Rahmen:** Auf langen Seiten rollt am Seitenende das ganze Fenster weiter: Die Kopfleiste verschwindet, unten bleibt ein leerer Streifen (gesehen beim Anlegen einer Anfrage). Unsichtbare Hinweise (`.tw-visually-hidden`) ragen aus `.tw-main` heraus, weil es kein Bezugsrahmen ist; vermutlich genügt dort `position: relative`, danach alle Bilder vergleichen. War schon in v2026.12.34 so.
   - **Prüfung:** Ein Commit, der den Workflow „Prüfung“ selbst kürzt, weist sich mit dem gekürzten Lauf aus; Änderungen an `pruefung.yml`, `tools/pruefung.mjs` und `tools/pruefnachweis.sh` deshalb immer gegenlesen.
     Die Läufer rechnen in UTC, Fehler um Mitternacht deutscher Zeit fallen dort nicht auf.
   - **Aus der Testrunde (Vertrieb am Telefon, Vertretung in der Arbeitsvorbereitung):**
