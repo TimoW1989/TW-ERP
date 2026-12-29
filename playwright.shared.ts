@@ -15,7 +15,8 @@ if (schema) {
 }
 
 export const webServer = {
-  command: 'dotnet run --project src/Host/TwErp.Host --no-launch-profile',
+  // TW_E2E_GEBAUT=1: Der Host ist schon gebaut (tools/bilder.mjs startet zwei zugleich, die sich beim Bauen in die Quere kämen).
+  command: `dotnet run --project src/Host/TwErp.Host --no-launch-profile${process.env.TW_E2E_GEBAUT === '1' ? ' --no-build' : ''}`,
   url: `${BASE_URL}/health`,
   reuseExistingServer: !process.env.CI,
   timeout: 180_000,

@@ -1,0 +1,51 @@
+// Nachweis, dass die .NET-Tests für genau diesen Commit schon grün waren. Damit laufen sie in test:all und freigabe.ps1 zusammen nur einmal.
+//   node tools/nachweis.mjs test-all    grün in `npm run test:all` auf diesem Rechner
+//   node tools/nachweis.mjs github      grün im Workflow „Prüfung“ auf GitHub
+// Endwert 0 und eine Zeile mit der Herkunft, sonst 1 mit dem Grund. Es gilt nur ein unveränderter Arbeitsordner.
+import { spawnSync } from 'node:child_process'
+import fs from 'node:fs'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const DATEI = path.join(wurzel, 'artifacts', 'pruefnachweis.json')
+
+const hole = (befehl, args) => {
+  const r = spawnSync(befehl, args, { cwd: wurzel, encoding: 'utf8', maxBuffer: 1e8 })
+  if (r.status !== 0) throw new Error(`${befehl} ${args[0]}: ${(r.stderr || String(r.error ?? '')).trim()}`)
+  return r.stdout.trim()
+}
+
+/** Commit und ob der Arbeitsordner ihm entspricht; auch neue, nicht ignorierte Dateien zählen als Änderung. */
+export const stand = () => ({ commit: hole('git', ['rev-parse', 'HEAD']), sauber: hole('git', ['status', '--porcelain']) === '' })
+
+/** Vor und nach den Tests derselbe unveränderte Commit und nichts übersprungen: nur dann gilt der Lauf als Nachweis. */
+export function schreibe(vorher, zahlen, datei = DATEI, nachher = stand()) {
+  fs.rmSync(datei, { force: true })
+  if (!vorher.sauber || !nachher.sauber || vorher.commit !== nachher.commit || zahlen.rot || zahlen.uebersprungen || !zahlen.ok) return false
+  fs.mkdirSync(path.dirname(datei), { recursive: true })
+  fs.writeFileSync(datei, JSON.stringify({ commit: vorher.commit, konfiguration: 'Release', tests: zahlen.ok, ende: new Date().toISOString() }))
+  return true
+}
+
+/** Text mit der Herkunft oder ein Fehler mit dem Grund. */
+export function pruefe(art, jetzt = stand(), { datei = DATEI, laeufe = githubLaeufe } = {}) {
+  if (!jetzt.sauber) throw new Error('Der Arbeitsordner hat Änderungen, kein Nachweis gilt.')
+  if (art === 'test-all') {
+    const n = fs.existsSync(datei) ? JSON.parse(fs.readFileSync(datei, 'utf8')) : null
+    if (n?.commit !== jetzt.commit || n.konfiguration !== 'Release') throw new Error(`Kein grüner Lauf von test:all für ${jetzt.commit.slice(0, 7)}.`)
+    return `${n.tests} Tests grün in test:all, ${new Date(n.ende).toLocaleString('de-DE')}, Commit ${jetzt.commit.slice(0, 7)}`
+  }
+  if (art !== 'github') throw new Error('Aufruf: node tools/nachweis.mjs test-all|github')
+  // Der neueste Lauf zählt: Ein älterer grüner hilft nicht, wenn derselbe Commit danach rot war oder noch läuft.
+  const lauf = laeufe(jetzt.commit).filter((l) => l.headSha === jetzt.commit)[0]
+  if (!lauf) throw new Error(`Der Workflow „Prüfung“ ist für ${jetzt.commit.slice(0, 7)} nicht gelaufen.`)
+  if (lauf.conclusion !== 'success') throw new Error(`Der Workflow „Prüfung“ ist für ${jetzt.commit.slice(0, 7)} nicht grün (${lauf.conclusion || lauf.status}): ${lauf.url}`)
+  return `grün auf GitHub, Commit ${jetzt.commit.slice(0, 7)}: ${lauf.url}`
+}
+
+const githubLaeufe = (commit) => JSON.parse(hole('gh', ['run', 'list', '--workflow', 'pruefung.yml', '--commit', commit, '--limit', '5', '--json', 'headSha,status,conclusion,url']))
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try { console.log(pruefe(process.argv[2])) } catch (e) { console.error(e.message); process.exitCode = 1 }
+}

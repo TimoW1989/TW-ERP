@@ -1,16 +1,25 @@
 ﻿<#
 .SYNOPSIS
-  Freigabeprüfung der .NET-Seite: Format, Release-Build, Tests, Schwachstellen, Start-Rauchtest.
+  Freigabeprüfung der .NET-Seite: Format, Release-Build, Tests, Schwachstellen, Paket, Start-Rauchtest.
 .DESCRIPTION
-  Führt alle Stufen nacheinander aus, auch wenn eine fehlschlägt, und gibt am Ende eine
-  Zusammenfassung aus. Exit 0 nur, wenn alle Stufen grün sind.
+  Format, Build und Schwachstellen laufen nebeneinander, danach die Tests für sich allein, dann Paket und Rauchtest. Nach einer roten
+  Stufe ist Schluss (mit -Alles läuft der Rest trotzdem). Am Ende steht eine Zusammenfassung. Exit 0 nur, wenn alle Stufen grün sind.
   Aufruf:  powershell -ExecutionPolicy Bypass -File tools-dotnet/freigabe.ps1
 .PARAMETER Port
   Port für den Start-Rauchtest (Standard 5099, damit ein laufender Entwicklungsserver auf 5080 nicht stört).
+.PARAMETER Nachweis
+  Tests nicht wiederholen, die für genau diesen Commit schon grün waren: test-all (npm run test:all auf diesem Rechner, unveränderter
+  Arbeitsordner) oder github (Workflow "Prüfung"; die Testprojekte, die Windows brauchen, laufen trotzdem hier). Fehlt der Nachweis, ist
+  die Stufe rot. Ohne Angabe laufen alle Tests.
+.PARAMETER Alles
+  Nach einer roten Stufe weitermachen.
 #>
 [CmdletBinding()]
 param(
-    [int]$Port = 5099
+    [int]$Port = 5099,
+    [ValidateSet('', 'test-all', 'github')]
+    [string]$Nachweis = '',
+    [switch]$Alles
 )
 
 $ErrorActionPreference = 'Continue'
@@ -21,10 +30,28 @@ $env:DOTNET_NOLOGO = '1'
 
 $ergebnisse = [System.Collections.Generic.List[object]]::new()
 
+function Add-Ergebnis {
+    param([string]$Name, [string]$Ergebnis, [datetime]$Beginn, [double]$Sekunden, [string]$Hinweis)
+    $ergebnisse.Add([pscustomobject]@{
+        Stufe    = $Name
+        Ergebnis = $Ergebnis
+        Beginn   = $Beginn.ToString('HH:mm:ss')
+        Dauer    = '{0:N1} s' -f $Sekunden
+        Hinweis  = $Hinweis
+    })
+    $farbe = switch ($Ergebnis) { 'OK' { 'Green' } 'FEHLER' { 'Red' } default { 'Yellow' } }
+    Write-Host ('--- {0}: {1} nach {2:N1} s. {3}' -f $Name, $Ergebnis, $Sekunden, $Hinweis) -ForegroundColor $farbe
+}
+
+# Nach Rot nicht weiter, außer mit -Alles.
+function Test-Abbruch { (-not $Alles) -and @($ergebnisse | Where-Object Ergebnis -eq 'FEHLER').Count -gt 0 }
+
 function Invoke-Stufe {
     param([string]$Name, [scriptblock]$Aktion)
+    if (Test-Abbruch) { Add-Ergebnis $Name 'AUSGELASSEN' (Get-Date) 0 'nach roter Stufe nicht gelaufen'; return }
     Write-Host ''
-    Write-Host "=== $Name" -ForegroundColor Cyan
+    Write-Host "=== $(Get-Date -Format HH:mm:ss) $Name" -ForegroundColor Cyan
+    $beginn = Get-Date
     $uhr = [Diagnostics.Stopwatch]::StartNew()
     $ok = $false
     $hinweis = ''
@@ -36,12 +63,45 @@ function Invoke-Stufe {
         $hinweis = $_.Exception.Message
     }
     $uhr.Stop()
-    $ergebnisse.Add([pscustomobject]@{
-        Stufe    = $Name
-        Ergebnis = $(if ($ok) { 'OK' } else { 'FEHLER' })
-        Dauer    = '{0:N1} s' -f $uhr.Elapsed.TotalSeconds
-        Hinweis  = "$hinweis"
-    })
+    Add-Ergebnis $Name $(if ($ok) { 'OK' } else { 'FEHLER' }) $beginn $uhr.Elapsed.TotalSeconds "$hinweis"
+}
+
+# Mehrere Programme nebeneinander, jedes mit eigener Ausgabedatei; gezeigt wird die Ausgabe am Stück, sobald eines fertig ist.
+function Invoke-Nebeneinander {
+    param([object[]]$Stufen)
+    if (Test-Abbruch) { foreach ($s in $Stufen) { Add-Ergebnis $s.Name 'AUSGELASSEN' (Get-Date) 0 'nach roter Stufe nicht gelaufen' }; return }
+    $laufend = [System.Collections.Generic.List[object]]::new()
+    try {
+        foreach ($s in $Stufen) {
+            Write-Host "=== $(Get-Date -Format HH:mm:ss) $($s.Name) (nebeneinander)" -ForegroundColor Cyan
+            $log = [IO.Path]::GetTempFileName()
+            $p = Start-Process -FilePath $s.Programm -ArgumentList $s.Angaben -WorkingDirectory $root -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+            # Ohne diesen Zugriff vergisst Windows PowerShell den Endwert.
+            $null = $p.Handle
+            $laufend.Add([pscustomobject]@{ Stufe = $s; Prozess = $p; Log = $log; Beginn = Get-Date; Uhr = [Diagnostics.Stopwatch]::StartNew() })
+        }
+        while ($laufend.Count -gt 0) {
+            Start-Sleep -Milliseconds 300
+            foreach ($l in @($laufend | Where-Object { $_.Prozess.HasExited })) {
+                $laufend.Remove($l) | Out-Null
+                $l.Prozess.WaitForExit()
+                Write-Host ''
+                Get-Content $l.Log, "$($l.Log).err" -Encoding UTF8 | Write-Host
+                $ok = $l.Prozess.ExitCode -eq 0
+                Add-Ergebnis $l.Stufe.Name $(if ($ok) { 'OK' } else { 'FEHLER' }) $l.Beginn $l.Uhr.Elapsed.TotalSeconds $(if ($ok) { $l.Stufe.Hinweis } else { "Exit $($l.Prozess.ExitCode)" })
+                Remove-Item $l.Log, "$($l.Log).err" -ErrorAction SilentlyContinue
+            }
+            if (Test-Abbruch) { break }
+        }
+    }
+    finally {
+        # Rest beenden, auch bei Strg+C: nur die hier gestarteten Prozesse samt Kindern.
+        foreach ($l in $laufend) {
+            if (-not $l.Prozess.HasExited) { & taskkill /T /F /PID $l.Prozess.Id 2>$null | Out-Null; $l.Prozess.WaitForExit(10000) | Out-Null }
+            Add-Ergebnis $l.Stufe.Name 'AUSGELASSEN' $l.Beginn $l.Uhr.Elapsed.TotalSeconds 'nach roter Stufe abgebrochen'
+            Remove-Item $l.Log, "$($l.Log).err" -ErrorAction SilentlyContinue
+        }
+    }
 }
 
 function Assert-Exit {
@@ -49,35 +109,42 @@ function Assert-Exit {
     if ($LASTEXITCODE -ne 0) { throw "$Was fehlgeschlagen (Exit $LASTEXITCODE)." }
 }
 
-Invoke-Stufe 'Format (dotnet format --verify-no-changes)' {
-    & dotnet format $solution --verify-no-changes | Out-Host
-    Assert-Exit 'Formatprüfung'
-    'keine Abweichungen'
+# Einmal vorab, damit die drei Stufen danach nur noch lesen, was hier entsteht.
+Invoke-Stufe 'Pakete wiederherstellen' {
+    & dotnet restore $solution -v q | Out-Host
+    Assert-Exit 'Wiederherstellen'
+    ''
 }
 
-Invoke-Stufe 'Build Release (Warnungen sind Fehler)' {
-    & dotnet build $solution -c Release --nologo -v q | Out-Host
-    Assert-Exit 'Build'
-    '0 Warnungen'
-}
+# Format arbeitet mit der Debug-Einstellung und schreibt nichts, der Build schreibt nur nach Release, der Schwachstellencheck wartet auf nuget.org.
+Invoke-Nebeneinander @(
+    @{ Name = 'Build Release (Warnungen sind Fehler)'; Programm = 'dotnet'; Angaben = @('build', "`"$solution`"", '-c', 'Release', '--no-restore', '--nologo', '-v', 'q'); Hinweis = '0 Warnungen' }
+    @{ Name = 'Format (dotnet format --verify-no-changes)'; Programm = 'dotnet'; Angaben = @('format', "`"$solution`"", '--verify-no-changes', '--no-restore'); Hinweis = 'keine Abweichungen' }
+    @{ Name = 'Schwachstellen (NuGet, transitiv)'; Programm = 'powershell'; Angaben = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'check-vulnerable.ps1')`"", '-Solution', "`"$solution`""); Hinweis = 'keine Funde' }
+)
 
 Invoke-Stufe 'Tests (alle .NET-Testprojekte)' {
-    # Höchstens zwei Testprojekte zugleich: Alle auf einmal überlasten den Rechner, und Datenbanktests laufen in die Zeitgrenze.
-    $zeilen = & dotnet test $solution -c Release --no-build --nologo -m:2 2>&1 | ForEach-Object { "$_" }
-    $code = $LASTEXITCODE
-    $zeilen | Write-Host
-    if ($code -ne 0) { throw "Tests fehlgeschlagen (Exit $code)." }
-    $summe = 0
-    foreach ($z in $zeilen) {
-        if ($z -match '(gesamt|total):\s+(\d+)') { $summe += [int]$Matches[2] }
+    $ziele = @($solution)
+    $herkunft = ''
+    if ($Nachweis) {
+        $herkunft = & node (Join-Path $root 'tools/nachweis.mjs') $Nachweis 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) { throw "Kein Nachweis: $herkunft" }
+        Write-Host $herkunft
+        # Auf GitHub überspringen sich die Tests, die Windows brauchen (NUR_LOKAL in tools/pruefung.mjs).
+        $ziele = @(if ($Nachweis -eq 'github') { 'Betrieb', 'Dms' | ForEach-Object { Join-Path $root "tests/TwErp.$_.Tests/TwErp.$_.Tests.csproj" } })
     }
-    "$summe Tests grün"
-}
-
-Invoke-Stufe 'Schwachstellen (NuGet, transitiv)' {
-    & (Join-Path $PSScriptRoot 'check-vulnerable.ps1') -Solution $solution | Out-Host
-    Assert-Exit 'Schwachstellencheck'
-    'keine Funde'
+    $summe = 0
+    foreach ($ziel in $ziele) {
+        # Höchstens zwei Testprojekte zugleich: Alle auf einmal überlasten den Rechner, und Datenbanktests laufen in die Zeitgrenze.
+        $zeilen = & dotnet test $ziel -c Release --no-build --nologo -m:2 2>&1 | ForEach-Object { "$_" }
+        $code = $LASTEXITCODE
+        $zeilen | Write-Host
+        if ($code -ne 0) { throw "Tests fehlgeschlagen (Exit $code)." }
+        foreach ($z in $zeilen) {
+            if ($z -match '(gesamt|total):\s+(\d+)') { $summe += [int]$Matches[2] }
+        }
+    }
+    (@($(if ($ziele) { "$summe Tests grün" }), $herkunft) | Where-Object { $_ }) -join '; '
 }
 
 # Das Paket verhält sich anders als der Build: eigene Laufzeit, andere Dateiliste, im Betrieb nur lesbar. Der Leseprozess ist darauf empfindlich,
@@ -150,8 +217,9 @@ Write-Host ''
 Write-Host '=== Zusammenfassung Freigabe (.NET)' -ForegroundColor Cyan
 $ergebnisse | Format-Table -AutoSize -Wrap | Out-String -Width 200 | Write-Host
 $fehler = @($ergebnisse | Where-Object Ergebnis -ne 'OK')
+$rot = @($ergebnisse | Where-Object Ergebnis -eq 'FEHLER')
 if ($fehler.Count -gt 0) {
-    Write-Host "FREIGABE NICHT ERTEILT: $($fehler.Count) Stufe(n) rot." -ForegroundColor Red
+    Write-Host "FREIGABE NICHT ERTEILT: $($rot.Count) Stufe(n) rot, $($fehler.Count - $rot.Count) nicht gelaufen." -ForegroundColor Red
     exit 1
 }
 Write-Host 'FREIGABE OK: alle Stufen grün.' -ForegroundColor Green

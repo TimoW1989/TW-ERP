@@ -4,6 +4,8 @@
        Mandantentrennung, Concurrency). Ohne Verbindung (CI) überspringen sie sich selbst. -->
   <PropertyGroup>
     <IsPackable>false</IsPackable>
+    <!-- Übersetzen und Speicher für viele kurzlebige Hosts in einem Prozess; gilt bei jedem dotnet test. -->
+    <RunSettingsFilePath>$(MSBuildProjectDirectory)/datenbank.runsettings</RunSettingsFilePath>
   </PropertyGroup>
 
   <ItemGroup>

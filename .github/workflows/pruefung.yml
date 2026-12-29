@@ -129,16 +129,6 @@ jobs:
           docker exec "$POSTGRES_ID" psql -U postgres -v ON_ERROR_STOP=1 \
             -c "CREATE ROLE twerp LOGIN PASSWORD 'ci-wegwerf'" -c "CREATE DATABASE twerp OWNER twerp"
 
-      # Das pg_dump des Läufers ist älter als der Server und lehnt ihn ab; das aus dem Container passt immer.
-      - name: pg_dump des Servers bereitstellen
-        env:
-          POSTGRES_ID: ${{ job.services.postgres.id }}
-        run: |
-          printf '#!/bin/sh\nexec docker exec -e PGPASSWORD %s pg_dump "$@"\n' "$POSTGRES_ID" > "$RUNNER_TEMP/pg_dump"
-          chmod +x "$RUNNER_TEMP/pg_dump"
-          "$RUNNER_TEMP/pg_dump" --version
-          echo "TWERP_TEST_PGDUMP=$RUNNER_TEMP/pg_dump" >> "$GITHUB_ENV"
-
       - run: dotnet build tests/TwErp.Datenbank.Tests -c Release
       - run: node tools/pruefung.mjs datenbank ${{ matrix.teil }} 4 pruefung
 

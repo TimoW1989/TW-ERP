@@ -81,6 +81,17 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 Abgeschwächte Analyzer-Regeln stehen mit Begründung in den `.editorconfig`-Dateien
 (`tests/.editorconfig`: CA1707 für Testnamen mit Unterstrichen).
 
+Die Freigabe baut, prüft Format und Schwachstellen nebeneinander, testet danach allein und endet nach der ersten roten Stufe (`-Alles` macht weiter). Für jede Stufe stehen Beginn,
+Dauer und Hinweis in der Ausgabe. Tests, die für denselben Commit schon grün waren, wiederholt sie auf Wunsch nicht:
+
+```powershell
+npm run test:all; if ($?) { powershell -ExecutionPolicy Bypass -File tools-dotnet/freigabe.ps1 -Nachweis test-all }           # alles hier, .NET-Tests einmal
+npm run test:all -- --github; if ($?) { powershell -ExecutionPolicy Bypass -File tools-dotnet/freigabe.ps1 -Nachweis github }  # .NET-Tests und E2E auf GitHub
+```
+
+Der Nachweis gilt nur für genau diesen Commit, einen unveränderten Arbeitsordner und einen Lauf ohne übersprungene Tests (`tools/nachweis.mjs`); fehlt er, ist die Stufe rot.
+Ohne `-Nachweis` laufen alle Tests.
+
 Die Freigabe startet den Host aus `bin/Release` auf Port 5099 (Parameter `-Port`), fragt
 `/health` und `/api/system` ab und beendet ihn wieder. Exit 0 nur, wenn alle Stufen grün sind.
 
@@ -1185,6 +1196,8 @@ Sicherungen und in abgelegten Dokumenten bleiben sie stehen.
 
 `tests/TwErp.Datenbank.Tests` startet den Host gegen die lokale Datenbank. Verbindung: Umgebungsvariable
 `TWERP_TEST_DB` oder das User Secret des Hosts. Fehlt beides (CI), werden die Tests übersprungen.
+Jede Testklasse startet einen eigenen Host, der alle Migrationen anwendet und die Demodaten anlegt. Der größte Teil der Rechenzeit ist Übersetzen, denn jeder Host übersetzt seine Abfragen
+neu; `datenbank.runsettings` schaltet dafür das Optimieren ab und teilt die Speicherbereinigung auf. Das gilt bei jedem `dotnet test` von selbst.
 Da die Rolle `twerp` keine Datenbanken anlegen darf, isoliert jeder Testlauf seine Daten über ein
 Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`, `t_<8 hex>_ressourcen`) und löscht diese Schemas danach. Nach einem
 abgebrochenen Lauf übrig gebliebene Schemas: `select nspname from pg_namespace where nspname ~ '^t_[0-9a-f]{8}_'`.
@@ -1237,7 +1250,9 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
 
 - `.github/workflows/ci.yml` bei Push und Pull Request: Job `dotnet` (Restore, Format, Build,
   Tests mit Coverage-Artefakt, Schwachstellen) und Job `web` (Typen, Lint, Kontrast, Unit-Tests).
-- `.github/workflows/e2e.yml` nachts und manuell: Playwright gegen den echten Host mit PostgreSQL als
+- `.github/workflows/pruefung.yml` von Hand und bei Push auf `pruefung/**`: vollständige Prüfung in Teilen (TESTSTRATEGIE „Prüfung in Teilen“). Die CI läuft auf diesen Zweigen nicht
+  zusätzlich. Von Hand starten lässt sich der Workflow erst, wenn er auf `main` liegt.
+- `.github/workflows/e2e.yml` nachts und manuell: Playwright gegen den echten Host mit PostgreSQL 18 als
   Service-Container (Wegwerfpasswort nur für den CI-Lauf, Verbindung als Umgebungsvariable
   `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die
   Arbeitsplatz-Tests. Ist Port 5080 belegt: `$env:TW_E2E_PORT = 5081`.
