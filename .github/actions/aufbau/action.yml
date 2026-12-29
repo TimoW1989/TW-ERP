@@ -16,7 +16,12 @@ runs:
         node-version: 24
         cache: npm
 
-    - run: bash tools/netz.sh 90 npm ci
+    # Der Host wird vorab gebaut, sein Start hat eine Frist. Der lange Teil, die Bibliotheken, läuft neben dem Laden aus dem Netz; der Host selbst
+    # folgt nach der Oberfläche, denn er zählt deren Dateien auf.
+    - run: |
+        dotnet build src/Host/TwErp.Host > "$RUNNER_TEMP/host.log" 2>&1 & bau=$!
+        bash tools/netz.sh 90 npm ci
+        wait "$bau" || { cat "$RUNNER_TEMP/host.log"; exit 1; }
       shell: bash
 
     # Ohne --with-deps: Alle nötigen Bibliotheken bringt der Läufer mit, sonst meldet Playwright beim Start, welche fehlt. Nachgeladen würden nur
@@ -28,6 +33,5 @@ runs:
     - run: npm run build
       shell: bash
 
-    # Vorab bauen: Der Start des Hosts hat eine Frist.
     - run: dotnet build src/Host/TwErp.Host
       shell: bash

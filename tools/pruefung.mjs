@@ -24,6 +24,14 @@ const PROJEKTDAUER = { 'TwErp.Material.Tests': 120, 'TwErp.Kalkulation.Tests': 8
 /** Diese Projekte prüfen auch das Betriebssystem und laufen auf beiden. Überspringen darf sich darin ein Test nur, wenn er auf dem anderen System grün war. */
 export const WINDOWS = ['TwErp.Betrieb.Tests', 'TwErp.Dms.Tests']
 
+/**
+ * Gemessene Sekunden je E2E-Datei und Datenbankklasse, nur für gleich lange Teile. Die Zusammenfassung jeder Prüfung druckt sie neu („Dauern“); übernommen
+ * werden sie von Hand, wenn die Teile auseinanderlaufen. Ohne Eintrag wird nach der Zahl der Tests geschätzt.
+ */
+const DAUERN = JSON.parse(fs.readFileSync(path.join(wurzel, 'tools', 'pruefdauer.json'), 'utf8'))
+/** Eine axe-Ansicht in beiden Farbschemata; ein anderer E2E-Test; ein Datenbanktest; der eigene Host je Datenbankklasse. */
+const [AXE, E2E, DBTEST, DBKLASSE] = [5, 3, 1, 5]
+
 /** Verteilt Einträge [name, gewicht] auf gleich schwere Teile; bei gleicher Eingabe überall gleich. */
 export function verteile(eintraege, teile) {
   const koerbe = Array.from({ length: teile }, () => ({ summe: 0, namen: [] }))
@@ -48,6 +56,7 @@ export function ausTrx(xml) {
   return [...xml.matchAll(/<UnitTestResult\b[^>]*>/g)].map(([kopf]) => ({
     name: /\btestName="([^"]*)"/.exec(kopf)[1].replace(/&(lt|gt|quot|apos|amp);/g, (_, z) => zeichen[z]),
     ergebnis: /\boutcome="([^"]*)"/.exec(kopf)?.[1] ?? 'unbekannt',
+    sekunden: (/\bduration="(\d+):(\d+):([\d.]+)"/.exec(kopf) ?? []).slice(1).reduce((s, x) => s * 60 + Number(x), 0),
   }))
 }
 
@@ -56,17 +65,17 @@ export function ausPlaywright(bericht) {
   const tests = []
   const suite = (s, titel) => {
     for (const kind of s.suites ?? []) suite(kind, kind.title === kind.file ? titel : [...titel, kind.title])
-    for (const spec of s.specs ?? []) for (const t of spec.tests) tests.push({ id: `${t.projectName}/${spec.id}`, datei: spec.file, zeile: [`[${t.projectName}]`, spec.file, ...titel, spec.title].join(' › '), ergebnis: t.status })
+    for (const spec of s.specs ?? []) for (const t of spec.tests) tests.push({ id: `${t.projectName}/${spec.id}`, datei: spec.file, zeile: [`[${t.projectName}]`, spec.file, ...titel, spec.title].join(' › '), ergebnis: t.status, sekunden: (t.results ?? []).reduce((s, r) => s + r.duration / 1000, 0), schemata: (t.annotations ?? []).filter((a) => a.type === 'axe').map((a) => a.description) })
   }
   suite(bericht, [])
   return tests
 }
 
-/** Dateien bleiben ganz (ihre Tests können aufeinander aufbauen); nur axe, die Hälfte der Zeit, wird je Ansicht geteilt. */
-export function teileE2e(tests, teile) {
+/** Dateien bleiben ganz (ihre Tests können aufeinander aufbauen); nur axe, ein Drittel der Zeit, wird je Ansicht geteilt. */
+export function teileE2e(tests, teile, dauern = DAUERN.e2e) {
   const einheit = (t) => (t.datei === 'a11y.spec.ts' ? t.id : t.datei)
   const gewichte = new Map()
-  for (const t of tests) gewichte.set(einheit(t), (gewichte.get(einheit(t)) ?? 0) + 1)
+  for (const t of tests) gewichte.set(einheit(t), dauern[t.datei] ?? (gewichte.get(einheit(t)) ?? 0) + (t.datei === 'a11y.spec.ts' ? AXE : E2E))
   return verteile(gewichte, teile).map((namen) => { const n = new Set(namen); return tests.filter((t) => n.has(einheit(t))) })
 }
 
@@ -113,9 +122,26 @@ export function vergleicheE2e(liste, ergebnisse) {
   for (const t of liste) if (ist.get(t.id) !== 1) fehler.push(`${t.zeile}: ${ist.has(t.id) ? `${ist.get(t.id)}-mal gelaufen` : 'nicht gelaufen'}`)
   for (const t of ergebnisse) {
     if (!soll.has(t.id)) fehler.push(`${t.zeile}: gelaufen, steht aber nicht in der Liste`)
+    // Eine Ansicht, zwei Farbschemata: Jedes hinterlässt seinen Vermerk, sonst fiele eines unbemerkt weg.
+    if (/ › axe · .* · Hell und Dunkel$/.test(t.zeile) && !['light', 'dark'].every((s) => t.schemata?.includes(s))) fehler.push(`${t.zeile}: nur geprüft in: ${t.schemata?.join(', ') || 'keinem Farbschema'}`)
     if (t.ergebnis !== 'expected' && t.ergebnis !== 'flaky') fehler.push(`${t.zeile}: ${t.ergebnis === 'skipped' ? 'übersprungen' : 'rot'}`)
   }
   return { fehler, gruen: ergebnisse.filter((t) => t.ergebnis === 'expected').length, wackler: ergebnisse.filter((t) => t.ergebnis === 'flaky').map((t) => t.zeile) }
+}
+
+/** Sekunden je Schlüssel, längste zuerst, für pruefdauer.json. */
+const summiere = (eintraege) => {
+  const m = new Map()
+  for (const [k, s] of eintraege) m.set(k, (m.get(k) ?? 0) + s)
+  return Object.fromEntries([...m].map(([k, s]) => [k, Math.round(s)]).sort((a, b) => b[1] - a[1]))
+}
+/** Gemessene Dauern aller Teile, in der Form von pruefdauer.json. */
+export function dauern(ordner) {
+  const alle = dateien(ordner), name = (d) => path.basename(d)
+  return {
+    e2e: summiere(alle.filter((d) => /^e2e-\d+\.json$/.test(name(d))).flatMap((d) => ausPlaywright(JSON.parse(lies(d)))).filter((t) => t.datei !== 'a11y.spec.ts').map((t) => [t.datei, t.sekunden])),
+    datenbank: summiere(alle.filter((d) => name(d).startsWith(DATENBANK) && d.endsWith('.trx')).flatMap((d) => ausTrx(lies(d))).map((t) => [klasse(t.name).split('.').at(-1), t.sekunden])),
+  }
 }
 
 const dateien = (ordner) => fs.readdirSync(ordner, { recursive: true }).map(String).map((d) => path.join(ordner, d)).filter((d) => fs.statSync(d).isFile())
@@ -124,7 +150,7 @@ const lies = (d) => fs.readFileSync(d, 'utf8').replace(/^\uFEFF/, '')
 /** Zählt alle Teile zusammen. `namen`: alle Testprojekte des Repositorys. `mitBildern`: Es gibt Vorlagen, mit denen auf GitHub verglichen wird. */
 export function zaehlen(ordner, namen, mitBildern = umgestellt()) {
   const alle = dateien(ordner)
-  const fehler = [], zeilen = [], hinweise = []
+  const fehler = [], zeilen = [], hinweise = [], wackler = []
   /** Jeder Teil hat die Liste selbst erstellt; weichen sie ab, haben die Teile Verschiedenes geteilt. */
   const liste = (muster, was) => {
     const d = alle.filter((x) => path.basename(x) === muster).map(lies)
@@ -159,9 +185,19 @@ export function zaehlen(ordner, namen, mitBildern = umgestellt()) {
     const v = vergleicheE2e(tests[0], alle.filter((d) => new RegExp(`^${art}-\\d+\\.json$`).test(path.basename(d))).flatMap((d) => ausPlaywright(JSON.parse(lies(d)))))
     fehler.push(...v.fehler)
     zeilen.push(`${was}: ${v.gruen + v.wackler.length} grün${v.wackler.length ? `, davon ${v.wackler.length} erst im zweiten Versuch` : ''}`)
-    hinweise.push(...v.wackler.map((h) => `Erst im zweiten Versuch grün: ${h}`))
+    wackler.push(...v.wackler)
+    const axe = tests[0].filter((t) => t.datei === 'a11y.spec.ts')
+    if (axe.length) zeilen.push(`darin axe: ${axe.length} Ansichten, jede hell und dunkel, ${axe.filter((t) => t.zeile.endsWith('Hell und Dunkel')).length} davon in einem Test`)
   }
-  return { fehler, zeilen, hinweise }
+  return { fehler, zeilen, hinweise, wackler }
+}
+
+/** Das Auffällige zuerst: Fehler, dann Wackler, dann Zahlen. */
+export function zusammenfassung({ fehler, zeilen, hinweise, wackler }) {
+  const block = (titel, liste) => (liste.length ? `## ${titel}\n\n${liste.map((z) => `- ${z}`).join('\n')}\n\n` : '')
+  return (fehler.length ? block(`${fehler.length} Fehler`, fehler) : '')
+    + block(`Erst im Neuversuch grün: ${wackler.length} (Ursache suchen, Spuren liegen als „spuren-…“ am Lauf)`, wackler)
+    + block(fehler.length ? 'Gezählt' : 'Jeder Test ist gelaufen, je System genau einmal', [...zeilen, ...hinweise])
 }
 
 /** Aufträge, die nicht grün sind. Übersprungen sein darf nur der Bildvergleich, und nur, solange es keine Vorlagen aus dem Container gibt. */
@@ -189,8 +225,8 @@ function testeProjekt(name, datei, ordner, teil, auswahl, vorsatz = '') {
   return starte('dotnet', ['test', datei, '-c', 'Release', '--no-build', '--nologo', ...filter, '--logger', `trx;LogFileName=${path.join(ordner, `${vorsatz}${name}-${teil}.trx`)}`])
 }
 
-/** Klassen gleich schwerer Teile: Jede startet einen eigenen Host, das wiegt so viel wie einige Tests. */
-export const klassenteile = (tests, teile) => verteile([...zaehle(tests.map(klasse))].map(([k, n]) => [k, n + 5]), teile)
+/** Klassen gleich langer Teile; sie bleiben ganz. */
+export const klassenteile = (tests, teile, dauern = DAUERN.datenbank) => verteile([...zaehle(tests.map(klasse))].map(([k, n]) => [k, dauern[k.split('.').at(-1)] ?? DBKLASSE + n * DBTEST]), teile)
 
 function lauf(art, teil, teile, ordner) {
   if (!Number.isInteger(teil) || !Number.isInteger(teile) || teil < 1 || teil > teile || !ordner) throw new Error('Aufruf: node tools/pruefung.mjs dotnet|windows|datenbank|e2e|bilder|bilder-erzeugen <teil> <teile> <ordner>')
@@ -222,10 +258,13 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const [art, ...rest] = process.argv.slice(2)
   try {
     if (art === 'zaehlen') {
-      const { fehler, zeilen, hinweise } = zaehlen(path.resolve(rest[0] ?? ''), [...projekte().keys()])
-      const text = [...zeilen, ...hinweise, ...fehler.map((f) => `FEHLER ${f}`), fehler.length ? `${fehler.length} Abweichungen.` : 'Jeder Test ist gelaufen, je System genau einmal.']
-      console.log(text.join('\n'))
-      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text.map((z) => `- ${z}`).join('\n')}\n`)
+      const ergebnis = zaehlen(path.resolve(rest[0] ?? ''), [...projekte().keys()])
+      const { fehler, wackler } = ergebnis
+      // Als Anmerkung steht es auch auf der Übersicht des Laufs, nicht nur im Protokoll.
+      if (process.env.GITHUB_ACTIONS) for (const w of wackler) console.log(`::warning title=Erst im Neuversuch grün::${w}`)
+      console.log(zusammenfassung(ergebnis))
+      console.log(`Dauern in Sekunden (tools/pruefdauer.json): ${JSON.stringify(dauern(path.resolve(rest[0] ?? '')))}`)
+      if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, zusammenfassung(ergebnis))
       process.exitCode = fehler.length ? 1 : 0
     } else if (art === 'teile') {
       const rot = nichtGruen(JSON.parse(process.env.TEILE))

@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { projekte } from '../tools-dotnet/testen.mjs'
-import { ausListe, ausPlaywright, ausTrx, klassenteile, nichtGruen, teileE2e, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen } from './pruefung.mjs'
+import { ausListe, ausPlaywright, ausTrx, dauern, klassenteile, nichtGruen, teileE2e, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen, zusammenfassung } from './pruefung.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-pruefung-'))
@@ -23,6 +23,12 @@ describe('Aufteilung', () => {
     expect(verteile([...e].reverse(), 4)).toEqual(teile)
     const summen = teile.map((t) => t.reduce((s, n) => s + e.find(([x]) => x === n)[1], 0))
     expect(Math.max(...summen) - Math.min(...summen)).toBeLessThanOrEqual(23)
+  })
+
+  it('nach gemessener Dauer, ohne Eintrag nach Zahl der Tests', () => {
+    const tests = ausPlaywright(bericht(['lang', 'k1', 'k2', 'k3'].map((d) => ({ datei: `${d}.spec.ts`, titel: d }))))
+    expect(teileE2e(tests, 2, { 'lang.spec.ts': 9 }).map((t) => t.length).sort()).toEqual([1, 3])
+    expect(klassenteile(['T.Lang.a', 'T.B.a', 'T.C.a'], 2, { Lang: 30 }).map((t) => t.length).sort()).toEqual([1, 2])
   })
 
   it('mehr Teile als Einträge: leere Teile statt Verlust', () => expect(verteile([['a', 1]], 3)).toEqual([['a'], [], []]))
@@ -44,7 +50,8 @@ describe('Aufteilung', () => {
 describe('Zählung', () => {
   it('liest Liste und TRX', () => {
     expect(ausListe('Testlauf\r\nThe following Tests are available:\r\n    T.A.b(x: "1")\r\n')).toEqual(['T.A.b(x: "1")'])
-    expect(ausTrx(trx([{ name: 'T.A.b(x: &quot;&lt;&amp;lt;&quot;)', ergebnis: 'Failed' }]))).toEqual([{ name: 'T.A.b(x: "<&lt;")', ergebnis: 'Failed' }])
+    expect(ausTrx(trx([{ name: 'T.A.b(x: &quot;&lt;&amp;lt;&quot;)', ergebnis: 'Failed' }]))).toEqual([{ name: 'T.A.b(x: "<&lt;")', ergebnis: 'Failed', sekunden: 0 }])
+    expect(ausTrx('<UnitTestResult testName="T.A.b" duration="00:01:02.5000000" outcome="Passed" />')[0].sekunden).toBe(62.5)
   })
 
   it('.NET: fehlend, doppelt, unbekannt, rot, übersprungen', () => {
@@ -86,6 +93,20 @@ describe('Zählung', () => {
     expect(vergleicheE2e(soll, [t('a', 'expected'), t('b', 'expected'), t('c', 'expected')]).fehler).toEqual(['c: gelaufen, steht aber nicht in der Liste'])
   })
 
+  it('axe: jede Ansicht hat beide Farbschemata geprüft', () => {
+    const t = (schemata) => ({ id: 'a', zeile: '[chromium] › a11y.spec.ts › axe · Start · Hell und Dunkel', ergebnis: 'expected', schemata })
+    expect(vergleicheE2e([t()], [t(['light', 'dark'])]).fehler).toEqual([])
+    expect(vergleicheE2e([t()], [t(['light'])]).fehler).toEqual([expect.stringContaining('nur geprüft in: light')])
+    expect(vergleicheE2e([t()], [t([])]).fehler).toEqual([expect.stringContaining('keinem Farbschema')])
+  })
+
+  it('Zusammenfassung: Fehler und Wackler stehen vor den Zahlen', () => {
+    const text = zusammenfassung({ fehler: ['F'], zeilen: ['Z'], hinweise: ['H'], wackler: ['W'] })
+    expect([...text.matchAll(/^- (.*)$/gm)].map((m) => m[1])).toEqual(['F', 'W', 'Z', 'H'])
+    expect(text).toContain('## Erst im Neuversuch grün: 1')
+    expect(zusammenfassung({ fehler: [], zeilen: ['Z'], hinweise: [], wackler: [] })).toBe('## Jeder Test ist gelaufen, je System genau einmal\n\n- Z\n\n')
+  })
+
   describe('über alle Teile', () => {
     const schreibe = (teil, name, text) => { fs.mkdirSync(path.join(ordner, teil), { recursive: true }); fs.writeFileSync(path.join(ordner, teil, name), text) }
     const e2e = ['a', 'b'].map((titel) => ({ datei: 'x.spec.ts', titel }))
@@ -98,14 +119,14 @@ describe('Zählung', () => {
         schreibe(`e2e-${i}`, `e2e-${i}.json`, JSON.stringify(bericht([{ ...e2e[i - 1], status: 'expected' }])))
       }
     })
-    it('alles da', () => expect(zaehlen(ordner, ['D'], false)).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün'], hinweise: [expect.stringContaining('Bildvergleich ist NICHT gelaufen')] }))
+    it('alles da', () => expect(zaehlen(ordner, ['D'], false)).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün'], hinweise: [expect.stringContaining('Bildvergleich ist NICHT gelaufen')], wackler: [] }))
     it('Bildvergleich: zählt mit, sobald es Vorlagen gibt', () => {
       expect(zaehlen(ordner, ['D'], true).fehler).toEqual(['Bildvergleich: keine Testliste, kein Teil ist gelaufen'])
       schreibe('bilder-1', 'liste-bilder.json', JSON.stringify(bericht(e2e)))
       schreibe('bilder-1', 'bilder-1.json', JSON.stringify(bericht([{ ...e2e[0], status: 'expected' }])))
       expect(zaehlen(ordner, ['D'], true).fehler).toEqual(['[chromium] › x.spec.ts › b: nicht gelaufen'])
       schreibe('bilder-2', 'bilder-2.json', JSON.stringify(bericht([{ ...e2e[1], status: 'expected' }])))
-      expect(zaehlen(ordner, ['D'], true)).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün', 'Bildvergleich: 2 grün'], hinweise: [] })
+      expect(zaehlen(ordner, ['D'], true)).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün', 'Bildvergleich: 2 grün'], hinweise: [], wackler: [] })
     })
     it('ein Teil ohne Ergebnis', () => { fs.rmSync(path.join(ordner, 'db-2'), { recursive: true }); expect(zaehlen(ordner, ['D'], false).fehler).toEqual(['T.B.b: nicht gelaufen']) })
     it('ein Testprojekt, das niemand startet', () => expect(zaehlen(ordner, ['D', 'Neu'], false).fehler).toEqual(['Neu: keine Testliste, kein Teil ist gelaufen']))
@@ -124,6 +145,11 @@ describe('Zählung', () => {
       expect(gut.hinweise[0]).toBe('Nur unter Windows gelaufen: T.W, 1 Tests')
       schreibe('windows', `windows-${p}-1.trx`, trx([ok('T.W.w')]))
       expect(zaehlen(ordner, ['D', p], false).fehler).toEqual(['Windows: T.A.a: nicht gelaufen'])
+    })
+    it('Dauern je Datei und Klasse', () => {
+      schreibe('e2e-1', 'e2e-1.json', JSON.stringify({ suites: [{ title: 'x.spec.ts', file: 'x.spec.ts', specs: [{ title: 'a', id: 'a', file: 'x.spec.ts', tests: [{ projectName: 'c', status: 'flaky', results: [{ duration: 2000 }, { duration: 1500 }] }] }] }] }))
+      schreibe('db-1', 'TwErp.Datenbank.Tests-1.trx', '<UnitTestResult testName="T.A.a" duration="00:00:03.2" outcome="Passed" /><UnitTestResult testName="T.A.b" duration="00:00:01.0" outcome="Passed" />')
+      expect(dauern(ordner)).toEqual({ e2e: { 'x.spec.ts': 4 }, datenbank: { A: 4 } })
     })
     it('verschiedene Listen', () => { schreibe('db-2', 'liste-D.txt', liste(['T.A.a'])); expect(zaehlen(ordner, ['D'], false).fehler).toContain('D: Die Teile haben verschiedene Testlisten') })
   })

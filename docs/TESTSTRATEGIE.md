@@ -16,7 +16,7 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | E2E + a11y | `npm run test:e2e` (`test:e2e:nobuild` ohne Build) | Playwright/Chromium gegen den echten .NET-Host (startet selbst, lokal wird ein laufender Host auf 5080 wiederverwendet), 1707×960, 4 Worker, 1 Retry; jeder Test scheitert bei Konsolen- oder Seitenfehlern. `e2e/a11y.spec.ts`: axe auf Launchpad, Kalkulation (Beispiel und leer), Kalkulationsliste, Kalkulation bearbeiten, Arbeitsplatzliste, Arbeitsplatz (ändern und anlegen), Betriebskalender und Gruppen/Schichtmodelle in Hell und Dunkel, critical/serious scheitern. Tests mit Datenbank (`e2e/arbeitsplaetze.spec.ts`, `e2e/kalkulationen.spec.ts`, a11y der gespeicherten Daten) überspringen sich, wenn die API 503 meldet; sie legen eigene Arbeitsplätze mit eindeutiger Nummer an und löschen sie wieder. Port über `TW_E2E_PORT` änderbar | jede Änderung an Oberfläche oder API, CI |
 | Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation (Beispiel), Kalkulationsliste, Kalkulation bearbeiten (Demo Konsole und Distanzbuchse), Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx -c Release`, E2E und Visual; Abbruch bei Rot (`-- --alles` macht weiter), Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
-| Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), nachts auf `main`, von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf sechzehn Läufern nebeneinander; siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
+| Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), nachts auf `main`, von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf sechzehn Läufern nebeneinander (mit Bildvergleich achtzehn; zwanzig sind zugleich erlaubt); siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
 | Uhrentests | Workflow „Uhrentests“ (`.github/workflows/uhr.yml`), nachts, von Hand oder bei Push auf `pruefung/uhr-**` | .NET-Tests, Datenbanktests und E2E an fünf heiklen Tagen; siehe [unten](#prüfung-in-teilen) | nach Änderungen an Fristen und Terminen; sonst nachts |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
@@ -24,9 +24,13 @@ Einmalig nach `npm ci`: `npx playwright install chromium`.
 ## Prüfung in Teilen
 
 `.github/workflows/pruefung.yml` prüft einen Stand vollständig auf Läufern von GitHub: Format, Build und Schwachstellen, die Webstufen, alle .NET-Tests ohne Datenbank (2 Teile),
-unter Windows die Testprojekte Betrieb und Dms, das Paket win-x64 und den Rauchtest, die Datenbanktests mit PostgreSQL 18 und einer Rolle ohne besondere Rechte (4 Teile) und E2E samt axe (4 Teile). Aufgeteilt und gezählt wird in `tools/pruefung.mjs`:
+unter Windows die Testprojekte Betrieb und Dms, das Paket win-x64 und den Rauchtest, die Datenbanktests mit PostgreSQL 18 und einer Rolle ohne besondere Rechte (4 Teile) und E2E samt axe (6 Teile). Aufgeteilt und gezählt wird in `tools/pruefung.mjs`:
 
-- **Aufteilung:** Datenbanktests nach Klassen, E2E nach Dateien (nur `a11y.spec.ts` je Ansicht), .NET nach Projekten. Neues läuft ohne Eintrag irgendwo mit.
+- **Aufteilung:** Datenbanktests nach Klassen, E2E nach Dateien (nur `a11y.spec.ts` je Ansicht), .NET nach Projekten. Neues läuft ohne Eintrag irgendwo mit. Damit die Teile gleich lange dauern, stehen gemessene
+  Sekunden in `tools/pruefdauer.json`; „Prüfung vollständig“ druckt sie bei jedem Lauf neu. Von Hand übernehmen, wenn die Teile auseinanderlaufen.
+- **Wackler:** Ein Test, der erst im Neuversuch grün wird, steht mit Überschrift oben in der Zusammenfassung und als Warnung am Lauf. Die Spur des roten Versuchs liegt als `spuren-e2e-…` dabei. Er ist ein Fehler, dessen Ursache
+  noch fehlt, kein Erfolg.
+- **axe:** Jede Ansicht wird einmal geöffnet und hell und nach dem Umschalten dunkel geprüft. Beide Schemata hinterlassen einen Vermerk; fehlt einer, ist die Prüfung rot.
 - **Kein Test fällt heraus:** Jeder Teil legt die Liste aller Tests neben sein Ergebnis. „Prüfung vollständig“ vergleicht beides und ist rot, wenn ein Test fehlt, doppelt oder rot ist oder
   sich übersprungen hat, wenn ein Testprojekt in keinem Teil vorkommt oder ein Teil nicht grün ist. Nur dieses Ergebnis zählt.
 - **Zwei Systeme:** Betrieb und Dms (`WINDOWS`) laufen unter Linux und Windows, gezählt wird je System. Überspringen darf sich dort nur ein Test, der auf dem anderen System ganz grün war; die

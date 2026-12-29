@@ -208,13 +208,13 @@ jobs:
           retention-days: 3
 
   e2e:
-    name: E2E und axe ${{ matrix.teil }}/4
+    name: E2E und axe ${{ matrix.teil }}/6
     runs-on: ubuntu-latest
     timeout-minutes: 20
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4]
+        teil: [1, 2, 3, 4, 5, 6]
     services:
       postgres:
         image: postgres:18
@@ -242,7 +242,7 @@ jobs:
 
       - uses: ./.github/actions/aufbau
 
-      - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 4 pruefung
+      - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 6 pruefung
 
       - name: Ergebnis ablegen
         if: always()
@@ -252,8 +252,9 @@ jobs:
           path: pruefung/
           retention-days: 3
 
-      - name: Spuren roter Tests hochladen
-        if: failure()
+      # Auch wenn alles grün ist: Was erst im Neuversuch grün wurde, hinterlässt hier die Spur des ersten.
+      - name: Spuren roter Versuche hochladen
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: spuren-e2e-${{ matrix.teil }}
