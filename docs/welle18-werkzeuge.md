@@ -51,6 +51,7 @@ Ein Umzug vorhandener Daten ist nicht nötig: Die Art „Werkzeug“ am Betriebs
 | Löschen | nur Unbenutztes |
 | Werkzeugliste | je Maschine und Programm eine; Freigegebenes ändert sich nicht mehr, geändert wird in einer Kopie. An der Maschine gilt bis zur nächsten Freigabe die alte. Maschine und Programm stehen ab der ersten Freigabe fest |
 | Rüstbedarf | brutto mit neuen Werkzeugen, was noch in der Maschine steckt, zählt nicht: 80 Teile × 2,4 min = 192 min, eines hält 60 min → 4 |
+| Bestellnummer | je Hersteller einmal, ohne Rücksicht auf Groß- und Kleinschreibung; die Datenbank sichert es ab (`bestellkennung`, eindeutig je Mandant), auch wenn zwei dasselbe Teil zugleich anlegen |
 | Tabelle einfügen | mehrdeutige Zahlen wie „1.250“ werden gemeldet, nicht geraten; Doppelte (Hersteller und Bestellnummer, ohne Rücksicht auf Groß- und Kleinschreibung) übersprungen; zwei gleichzeitige Übernahmen warten aufeinander |
 | Maße in Listen | mit den Kürzeln aus dem Katalog (`APMX 26 mm`), damit sie auf das Etikett passen; in der Maske steht der deutsche Name und darunter das Kürzel |
 | Startseite | Kacheln „Werkzeuge“ und „Werkzeuge bestellen“ für alle, die keine Betriebsmittel pflegen. Bei Arbeitsvorbereitung und Verwaltung ist die Reihe voll; sie kommen über den Knopf „Fräser, Bohrer, Platten“ in der Betriebsmittelliste oder WZ05 dorthin |

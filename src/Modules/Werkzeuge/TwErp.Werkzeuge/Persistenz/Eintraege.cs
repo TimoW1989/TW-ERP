@@ -108,6 +108,10 @@ internal sealed class KomponenteEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";
 
+    /// <summary>Bestellnummer und Hersteller klein geschrieben, von der Datenbank berechnet und je Mandant eindeutig; null ohne Bestellnummer.</summary>
+    [NichtProtokolliert]
+    public string? Bestellkennung { get; private set; }
+
     /// <summary>Wie <see cref="Suche"/>, dazu der Lieferant.</summary>
     [NichtProtokolliert]
     public string SucheEinkauf { get; private set; } = "";
