@@ -401,6 +401,8 @@ Eigenschaftstests: Summe der Umlage = Ist-Zeit des Sammelgangs; Gut + Ausschuss 
 
 ## 14 Pakete, Abhängigkeiten, Risiken
 
+**Einordnung (Stand 29.12.2026, maßgeblich: [BACKLOG](../BACKLOG.md), „Nächster Schritt“):** Paket 1 folgt auf `auftrag` Paket 4 und das Anfragemodul und bringt die Vorkehrungen aus [Qualität](qualitaet.md) 7.1 (Mengentopf „in Klärung“, Ausschuss als Zeilen je Grund, leere Erweiterungspunkte `IRueckmeldemaske` und `IRueckmeldesperre`, Prüfpflichten als Liste, stabile Schlüssel) und [Werkzeuge](werkzeuge.md) 6.3 (Programmname und Werkzeugliste am Arbeitsgang, Rüsten und Fertigen getrennt gemeldet) von Anfang an mit. Dann `pruefmittel` Stufe 1 → `werkzeuge` Stufe 1 → Paket 2; die Pakete 3 bis 5 nach `einkauf`. Paket 5 füllt die Erweiterungspunkte, es schafft sie nicht erst.
+
 | Paket | Inhalt | Berührt | Voraussetzung |
 |---|---|---|---|
 | **1 Kern** (allein nützlich am Büro-PC und Handy, ohne Terminal, ohne Scanner) | Fertigungsauftrag aus Kundenauftrag (selbsttätig angelegt), für Lager und als Muster; Auftragsarbeitsplan als Kopie mit Änderungsgeschichte; Status; Freigabe; **Materialkarte als PDF im Format 100 × 150 mit Code und Klartext**; Rückmeldung „nur Fertig“ und „Start und Ende“ mit Gut und Ausschuss über `CO11` (Nummer tippen oder Handykamera); `CO01`–`CO03`, `CO05`, `CO11`, `OCO1`; Rolle Meister; Soll / Ist in Zeit; `IAuftragsbindung` als Text | `fertigung` neu; `kalkulation` (Arbeitsplan-Auskunft); `auftrag` (`IAuftragAuskunft`); `druck` (internes Blatt, Code) | `auftrag` Paket 3 (Ereignisse geändert, storniert) |

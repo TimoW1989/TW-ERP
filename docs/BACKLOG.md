@@ -338,10 +338,16 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Testrunde. Offenes steht unter „Aus der Nutzung“.
    22. ~~**Welle 15**~~ (umgesetzt 28.12., Release v2026.12.34): `auftrag` Paket 3 (Änderung nach der Bestätigung, Storno, Teillieferung, Halt, Prüfliste, [Auftrag](konzepte/auftrag.md) Abschnitt 17), Funde der Testrunde mit
        einer gemeinsamen Freigaberegel, Tippen in der Sammelerfassung. Offenes steht unter „Aus der Nutzung“.
-   23. **Nächster Schritt:** `auftrag` Paket 4 (Leitung und Wiederholteil), darin vorgezogen die **Freigabe vereinbarter Preise** (VK19, [Preise](konzepte/preise.md) 12a) und die Rolle **Vertriebsleitung** (vom Inhaber bestätigt am
-       28.12.). Dann **Fertigungsauftrag** ([Fertigung](konzepte/fertigung.md), mit dem, was er aus `technik` braucht; bestätigt am 28.12.). Dann der Rest: `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen → Ausbau
-       `vorgang` → `lager` → `einkauf` → übrige `fertigung` →
-       `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
+   23. **Nächster Schritt**, Reihenfolge am 29.12. aus den freigegebenen Konzepten zusammengeführt:
+       1. `auftrag` Paket 4 (Terminübersicht `VA06`, überfällige Termine, Kundenblatt, Wiederholteil; **Freigabe vereinbarter Preise** und Rolle **Vertriebsleitung** sind gebaut, [Auftrag](konzepte/auftrag.md)) und
+          **Anfragemodul** (Umbau der Anfrageseite, läuft daneben).
+       2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
+       3. `pruefmittel` Stufe 1 ([Prüfmittel](konzepte/pruefmittel.md)), dann `werkzeuge` Stufe 1.
+       4. `fertigung` Paket 2, dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
+       5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
+       6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
+       7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
+          die übrigen Stufen nach Bedarf. **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
 

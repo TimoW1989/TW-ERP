@@ -145,7 +145,7 @@ Schema `werkzeuge`, alle Tabellen mandanteneigen und protokolliert, Maße und Me
 
 ### 6.2 Empfehlung: E
 
-**Vorschlag, nicht entschieden:** Modul `werkzeuge` in Schicht 2, hinter `material`, `ressourcen` und `partner`. Es führt den Werkzeugbestand dauerhaft selbst; `lager` bleibt für Material und Ware. Belege anderer Module kennt es nicht: Der Auftragsbezug einer Buchung ist ein `Objektbezug` als Schlüssel, „wird diese Werkzeugliste noch gebraucht?“ beantwortet `fertigung` über einen Erweiterungspunkt (R3, R4, Muster wie `IIndexverwendung`). Gleiche Bedienmuster wie `pruefmittel` (Scan, Etikett, Standort), aber getrennte Daten. Die Art „Werkzeug“ am Betriebsmittel bleibt und meint künftig nur noch benannte Sonder- und Formwerkzeuge; ein Umzug ist nicht nötig.
+**Entschieden am 28.12.2026 (Frage 1), noch nicht gebaut:** Modul `werkzeuge` in Schicht 2, hinter `material`, `ressourcen` und `partner`. Es führt den Werkzeugbestand dauerhaft selbst; `lager` bleibt für Material und Ware. Belege anderer Module kennt es nicht: Der Auftragsbezug einer Buchung ist ein `Objektbezug` als Schlüssel, „wird diese Werkzeugliste noch gebraucht?“ beantwortet `fertigung` über einen Erweiterungspunkt (R3, R4, Muster wie `IIndexverwendung`). Gleiche Bedienmuster wie `pruefmittel` (Scan, Etikett, Standort), aber getrennte Daten. Die Art „Werkzeug“ am Betriebsmittel bleibt und meint künftig nur noch benannte Sonder- und Formwerkzeuge; ein Umzug ist nicht nötig.
 
 | Teil | Inhalt |
 |---|---|
@@ -202,7 +202,7 @@ Aufwand in Wellen (ein zusammenhängender Arbeitsblock mit Tests); grobe Schätz
 
 **Bewusst weggelassen:** 3D-Zusammenbau und Kollisionsmodell, Messablauf, Postprozessoren für viele Steuerungen, Schnittdatenoptimierung, Verschleißerkennung, Schranksteuerung, direktes Schreiben in Steuerungen.
 
-**Einordnung in die Reihenfolge:** `auftrag` Paket 4 → `fertigung` Paket 1 → `pruefmittel` Stufe 1 → **`werkzeuge` Stufe 1** → `fertigung` Paket 2 → **`werkzeuge` Stufe 2** → `pruefmittel` Stufe 2 und 3 → `auftrag` Paket 5 → `fertigung` Paket 3 bis 5 → **`werkzeuge` Stufe 3** → `pruefmittel` Stufe 4 → `werkzeuge` Stufe 4, sobald die Maschinen feststehen. Begründung: Stufe 1 hängt an nichts aus `fertigung` und kann als eigener Zweig laufen; sie sollte fertig sein, **bevor die ersten Werkzeuge gekauft werden**, weil das Erfassen beim Kauf eine Minute kostet und das Nacherfassen voller Schubladen Tage. Prüfmittel gehen vor, weil dort ein Fehler eine Reklamation auslöst, hier nur Zeit kostet.
+**Einordnung in die Reihenfolge:** `auftrag` Paket 4 und Anfragemodul → `fertigung` Paket 1 (mit den Vorkehrungen aus 6.3) → `pruefmittel` Stufe 1 → **`werkzeuge` Stufe 1** → `fertigung` Paket 2 → **`werkzeuge` Stufe 2** → `pruefmittel` Stufen 2 und 3 → `auftrag` Paket 5 → Ausbau `vorgang` → `qualitaet` Stufe 1 → `lager` → `einkauf` → übrige `fertigung` (Pakete 3 bis 5), damit **`werkzeuge` Stufe 3** und `pruefmittel` Stufe 4 → `werkzeuge` Stufe 4, sobald die Maschinen feststehen (maßgeblich: [BACKLOG](../BACKLOG.md), „Nächster Schritt“). Begründung: Stufe 1 hängt an nichts aus `fertigung` und kann als eigener Zweig laufen; sie sollte fertig sein, **bevor die ersten Werkzeuge gekauft werden**, weil das Erfassen beim Kauf eine Minute kostet und das Nacherfassen voller Schubladen Tage. Prüfmittel gehen vor, weil dort ein Fehler eine Reklamation auslöst, hier nur Zeit kostet.
 
 **Ab welcher Größe sich was lohnt** (eigene Einschätzung, unsicher; Preise wahrscheinlich: Händlerunterlagen und Gebrauchtportale):
 
@@ -260,4 +260,4 @@ Aufwand in Wellen (ein zusammenhängender Arbeitsblock mit Tests); grobe Schätz
 5. **Werkzeugkosten in der Kalkulation getrennt ausweisen?** Empfehlung: vorerst im Maschinenstundensatz lassen. Nach Stufe 3 den Baustein für werkzeugintensive Teile einschalten (harte oder zähe Werkstoffe, Sonderwerkzeuge) und den Stundensatz dort entsprechend führen.
 6. **Nachschleifen?** Empfehlung: Vollhartmetall ab etwa 8 mm Durchmesser sammeln und zum Schleifdienst geben, kleinere als Hartmetallschrott sammeln. Der Zähler dafür ist in Stufe 3 enthalten.
 
-**Vorschlag zur Architektur** (als Vorschlag in ARCHITEKTUR.md eingetragen, nicht entschieden): Modul `werkzeuge` in Schicht 2; die Art „Werkzeug“ am Betriebsmittel meint nur benannte Sonder- und Formwerkzeuge.
+**Architektur** (entschieden am 28.12.2026, in ARCHITEKTUR.md eingetragen): Modul `werkzeuge` in Schicht 2; die Art „Werkzeug“ am Betriebsmittel meint nur benannte Sonder- und Formwerkzeuge.

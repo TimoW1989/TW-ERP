@@ -217,7 +217,7 @@ Aufwand in Wellen wie bisher (eine Welle = ein Paket mit Tests und Testrunde); S
 | **6 Auswertung** | Regelkarte, Cp/Cpk, Kennzahlen, Produktionslenkungsplan als Ausgabe | ½ bis 1 Welle | Daten aus Stufe 2 |
 | **7 Zertifizierung** | Audit, gelenkte Dokumente, Qualifikationen, Bericht für die Leitung | 1 Welle | Entscheidung für ein Zertifikat |
 
-**Einordnung in die Reihenfolge** (Vorschlag; BACKLOG bleibt unverändert): `auftrag` Paket 4 → **`fertigung` Paket 1 mit den Vorkehrungen aus 7.1** → Prüfmittel Stufe 1 → `auftrag` Paket 5 → `vorgang` Ausbau → **Qualität Stufe 1** → `lager` → `einkauf` → **Qualität Stufe 3** → übrige `fertigung` → **Qualität Stufe 2** → `plantafel` → `versand` → `faktura`; Stufen 4 bis 7 nach Bedarf. Stufe 1 so früh, weil sie fast nichts voraussetzt und die erste Reklamation nicht auf das Modul wartet.
+**Einordnung in die Reihenfolge** (entschieden am 28.12.2026; maßgeblich: [BACKLOG](../BACKLOG.md), „Nächster Schritt“): `auftrag` Paket 4 und Anfragemodul → **`fertigung` Paket 1 mit den Vorkehrungen aus 7.1** → `pruefmittel` Stufe 1 → `werkzeuge` Stufe 1 → `fertigung` Paket 2 → `werkzeuge` Stufe 2 → `pruefmittel` Stufen 2 und 3 → `auftrag` Paket 5 → `vorgang` Ausbau → **Qualität Stufe 1** → `lager` → `einkauf` → **Qualität Stufe 3** → übrige `fertigung` → **Qualität Stufe 2** → `plantafel` → `versand` → `faktura`; Stufen 4 bis 7 nach Bedarf. Stufe 1 so früh, weil sie fast nichts voraussetzt und die erste Reklamation nicht auf das Modul wartet.
 
 ### 7.1 Was der Fertigungsauftrag von Anfang an mitbringen muss
 
@@ -277,8 +277,8 @@ Regel (F15): Für jede Übernahme ist festgelegt, wer führt. Messwerte führt n
 
 ## 11 Widersprüche und Lücken gegenüber den gelesenen Unterlagen
 
-1. **Reihenfolge:** BACKLOG nennt `qualitaet` nur unter „spätere Phasen“; hier wird Stufe 1 vorgezogen (Frage 1).
-2. **Fertigungsauftrag Paket 5** bringt die Erweiterungspunkte erst spät; hier sollen sie in Paket 1 entstehen (7.1 Nr. 3). Der Mengentopf „in Klärung“ fehlt dort ganz.
+1. **Reihenfolge:** erledigt; BACKLOG führt Stufe 1 seit dem 29.12.2026 vor `lager` (Frage 1).
+2. **Fertigungsauftrag:** erledigt; Erweiterungspunkte und Mengentopf „in Klärung“ gehören jetzt zu Paket 1 ([Fertigung](fertigung.md) Abschnitt 14).
 3. **Ausschussgründe** stehen im Fertigungskonzept als eigene Einstellung (`OCO1`); mit Q4 werden sie zum gemeinsamen Katalog.
 4. **`material`** kennt den Chargenstatus „Prüfung“, aber kein Kommando, ihn zu setzen; `IChargen` muss es mitbringen.
 5. **Automatisierung** (Abschnitt 3) nennt Toleranzen aus der Zeichnung „nur als Hinweis, nie als Rechengrundlage“. Das Stempeln bleibt dabei: Der gelesene Wert ist ein Vorschlag, gültig wird nur der bestätigte.
