@@ -270,6 +270,15 @@ Verkaufs herauskommen. Kundenbezogene Einsatzpreise fehlen noch.
 - **Preislisten:** Wer eine Version angelegt oder zuletzt geändert hat, gibt sie nicht frei, wenn eine Zeile weiter als die Grenze unter dem Standard liegt. Ein Kundenblatt misst sich am geltenden Standard, eine Standardliste am höchsten Standard
   der letzten zwölf Monate. Das gilt auch für Sammeländerungen (`VK15`) und eingelesene Dateien.
 
+**Bekannte Grenzen der Freigabe:**
+
+- Bestand gilt nach Vorgabe des Inhabers als freigegeben, auch wenn er weit unter dem Standard liegt.
+- Wer Regeln ändern darf (Administrator), kann die Grenze in OVK1 heben; das steht im Änderungsprotokoll.
+- Wer freigeben darf, kann eine Standardliste allein zurückziehen; danach gibt es für ihre Artikel keinen Vergleich mehr.
+- Preislisten kennen nur Ersteller und letzten Bearbeiter. Wer dazwischen geändert hat, darf freigeben; der letzte Bearbeiter hat den Stand dann aber gesehen.
+- Ohne Standardpreis gibt es weder an der Vereinbarung noch am Kundenblatt einen Vergleich; im Auftrag bleibt es bei der Regel für Preise ohne Vergleich.
+- Ein Betrieb mit nur einer Person, die freigeben darf, kann eigene Preise unter der Grenze nicht freigeben. Er stellt die Grenze in OVK1 auf 100 %.
+
 ## 13 Fragen an den Nutzer
 
 Alle fünf **entschieden am 23.12.2026** wie empfohlen; die Begründungen bleiben als Beleg stehen.

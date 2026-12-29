@@ -330,7 +330,11 @@ führt zum Artikel; ist der Werkstoff dort zugeordnet, prüft die Freigabe wiede
 ## 11 Einfachere Bedienung: eine Tabelle, ein Einstieg (Entwurf 28.12.2026, in Arbeit)
 
 > **Schritte 1 bis 4 sind gebaut (29.12.2026):** Karte „Teile“ mit Eingabezeile, Mengen je Zeile, Vorschlägen und Klartext in der Spalte Artikel; Ablagefläche oben, Bilanzzeile, kurzer Kopf.
-> Ein Anschreiben ohne Schriftfeld wird als Unterlage angeboten. Entfernen nimmt den unbenutzten Vorartikel mit, die Zeichnungsnummer lässt sich in der Zeile berichtigen, eine Zahl heißt „nur diese Menge“. Ein Teil ohne Zeichnung bekommt eine Ersatzkennung und keine Rückfrage. Verlauf und Entscheidungen: [welle16-anfrage.md](../welle16-anfrage.md).
+> Entfernen nimmt den unbenutzten Vorartikel mit, die Zeichnungsnummer lässt sich in der Zeile berichtigen, eine Zahl heißt „nur diese Menge“. Ein Teil ohne Zeichnung bekommt eine Ersatzkennung und keine Rückfrage. Entscheidungen und Messungen: Abschnitt 11.11.
+>
+> **Schritte 5 und 6 sind gebaut (29.12.2026):** Mail (`.eml`, `.msg`), eingefügter Text und Brief als PDF füllen Kopf und Teile, je Wert mit Quelle und Stufe; Anhänge laufen wie abgelegte Dateien.
+> Abweichungen: `Ausleseergebnis` trägt nur das Kennzeichen `Anschreiben`, die Tabelle kommt über `IMailauslesung`; statt „Positionstabelle gefunden: übernehmen?“ stehen die Zeilen gleich ungesichert da;
+> die Fundstelle ist Datei, Seite und Zeile mit Zitat, kein Rahmen auf dem Blatt. Offen: Schritte 7 und 8.
 
 **Entschieden am 28.12.2026 nach Empfehlung** (Skizze vom Inhaber bestätigt, Einzelfragen im Rahmen seines Auftrags): Sichern mit Strg+S; ungenutzter Vorartikel geht mit der Position; Ersatzkennung für Teile ohne Zeichnung; Zuschnitte vorerst nicht in dieselbe Tabelle.
 
@@ -338,7 +342,7 @@ Anlass: Der Inhaber findet das Hinzufügen von Positionen von Hand nicht eingän
 eine Tabelle zum direkten Eintippen, Mengen je Zeile) hat er an einer Skizze bestätigt. Grundlage ist ein Durchspielen von acht Fällen am 28.12.2026 an der Oberfläche
 (1707 × 960, Rolle mit allen Rechten, erfundene Unterlagen). Leitplanken: B4, B13, B14, F13, F16, S12, T15.
 
-### 11.1 Befund aus dem Durchspielen
+### 11.1 Befund aus dem Durchspielen (vor dem Umbau)
 
 Gezählt sind Handgriffe (Klick, Taste, Datei ablegen) und getippte Felder; „Stellen“ sind Punkte, an denen ein Neuling nicht weiterweiß.
 
@@ -407,8 +411,10 @@ Sichern je `Enter` wäre bequemer, legte aber mit jedem halb überlegten Teil so
   durch diese Position entstanden, keine Kalkulation, keine andere Anfrageposition, kein Beleg, nicht freigegeben (Auskunft über `IArtikelverwendung`). Zeichnungsdateien wandern zu den
   Unterlagen der Anfrage, sie gehen nicht verloren. Das erweitert die Regel „Löschen nur bei Irrtum“ (3.5) um diesen einen, geprüften Fall; die Nummer bleibt verbraucht (F13).
 - **Zeichnungsnummer berichtigen** geht in der Zeile, solange die Position nicht kalkuliert ist (9 Nr. 4); dahinter steht das vorhandene „Berichtigen“ aus `MM05`.
-- **Gesicherte Zeilen** bleiben in den Zellen änderbar, die der Dialog heute erlaubt. Kalkulierte Positionen fragen wie bisher „Nachkalkulieren lassen?“ (10); fremde und abgeschlossene sind
-  schreibgeschützt; jede Position behält ihre Zeilenversion (B9).
+- **Gesicherte Zeilen** bleiben in den Zellen änderbar, die der Dialog heute erlaubt. Kalkulierte Positionen fragen wie bisher „Nachkalkulieren lassen?“ (10). Schreibgeschützt sind
+  abgeschlossene Anfragen. Ein Bearbeiter hält die Kalkulation einer Position, nicht die Angaben des Kunden: Wer Anfragen ändern darf, ändert sie auch dann,
+  sonst käme eine Kundenänderung nicht mehr zur Nachkalkulation. Hat der Kalkulator die Position gerade offen, bekommt er beim Sichern die Meldung „inzwischen geändert“;
+  jede Position behält ihre Zeilenversion (B9).
 - **Halb ausgefüllte Zeile:** Die leere letzte Zeile zählt nie. Fehlt in einer begonnenen Zeile etwas, sichert `Strg+S` nichts und setzt den Fokus auf das erste fehlende Feld
   („Zeile 3: Bezeichnung fehlt. Ausfüllen oder Zeile mit Strg+Entf herausnehmen“). Ganz oder gar nicht bleibt.
 - **Teil ohne Zeichnung** (Telefon, Muster): Zeichnung leer und Bezeichnung gefüllt ergibt „ohne Zeichnung“; das System vergibt eine Ersatzkennung aus Anfrage und Position, der Index
@@ -498,3 +504,90 @@ Aufwand: klein = bis 1 Tag, mittel = 2–3 Tage, groß = eine Woche, jeweils mit
 3. **Teile ohne Zeichnung mit Ersatzkennung zulassen?** *Empfehlung: ja.* Telefonische Anfragen und Musterteile sind Alltag; eine erfundene Nummer führt später zu Dubletten.
 4. **Zuschnitte in dieselbe Tabelle der Anfrage?** *Empfehlung: vorerst nein, nur den Weg ins Angebot verkürzen (Schritt 7).* Zuschnitte haben keinen Vorartikel und keinen Kalkulator;
    gemischte Anfragen würden sonst zwei Rechenwege in einer Liste zeigen.
+
+### 11.11 Gebaut: Entscheidungen und Messungen
+
+- **Fremde Positionen:** Der Vertrieb darf Angaben auch dann ändern, wenn ein Kalkulator die Position bearbeitet. So war es, und ohne das gäbe es keine Nachkalkulation. Die Kalkulation selbst
+  bleibt dem Bearbeiter vorbehalten.
+- **Reihenfolge beim Sichern:** Kopf, geänderte Zellen, neue Teile. Scheitert ein Schritt, ist das Vorherige gesichert, und alles Übrige steht noch als „nicht gesichert“ da. Nur eine neue Anfrage
+  geht in einem Zug.
+- **Vorschläge nur in getippten Zeilen.** Eingefügte und ausgelesene Zeilen bekommen einfache Felder; bei 500 Zeilen wäre alles andere träge.
+- **Enter führt immer zur Zeichnung des nächsten Teils**, auch aus einer gesicherten Zeile.
+- **Kopf:** Kunde, Kundenreferenz und „Angebot bis“ stehen immer da, der Rest unter „Weitere Kopfdaten“. Zugeklappt nennt die Zeile, was darin ausgefüllt ist.
+- **Anschreiben:** Ein PDF, auf dem nichts gelesen wurde und dessen Name keine Zeichnungsnummer nennt, ist vorbelegt als Unterlage der Anfrage. Es kann auch eine schlecht gescannte Zeichnung sein,
+  deshalb steht die Frage sichtbar da, und „Neue Position“ macht doch ein Teil daraus.
+- **Entfernen, Dokumente:** Eine Zeichnung am Vorartikel hält ihn nicht fest, sie zieht zu den Unterlagen der Anfrage um. Sonst bliebe fast jeder Vorartikel stehen, denn an fast jedem hängt eine.
+- **Entfernen, Altbestand:** Positionen von vor der Migration `Stammanteil` wissen nicht, was sie angelegt haben. Ihr Artikel bleibt.
+- **Vorhandene Positionen mit eigener Hauptmenge** rechnen weiter wie bisher (Menge zusätzlich zur Staffel). Die neue Regel gilt, sobald jemand Mengen einträgt.
+- **Ohne Zeichnung ist ein Index, keine neue Spalte:** Artikel, Position und Kalkulation tragen den Index „ohne“. So brauchte es keine Migration, und jede Stelle, die Artikel und Index
+  vergleicht, stimmt weiter. Freigeben geht: Sonst ließe sich ein Teil vom Telefon nie anbieten.
+- **Zeichnung kommt, während kalkuliert wird:** Die Kalkulation in Arbeit bekommt Nummer und Index, und der Bearbeiter sieht „Antwort: Zeichnung …“. Eine freigegebene Fassung bleibt, die Position
+  zeigt dann die Abweichung und lässt sich nachkalkulieren.
+- **Ist der Artikel schon freigegeben,** trägt die Arbeitsvorbereitung die Zeichnung in MM02 ein.
+- **Ersatzkennung in MM05 ersetzt** („Berichtigen“): Der Index wird „offen“, und die Anfrage bekommt die Rückfrage danach.
+- **Blättern zur Fundstelle nur nach der Tastatur** (`zuletztTastatur` in `lib/fokus.ts`): Mit der Maus rückte die Seite unter dem Zeiger weg, und der Klick ging daneben.
+- **Nach dem Anlegen mit Anschreiben** fragte die Seite „Ungesicherte Änderungen“, obwohl alles gesichert war: Das nachlaufende `hashchange` zur schon gezeigten Adresse zählt nicht mehr als Verlassen.
+
+**Mail und Brief (Schritte 5 und 6):**
+
+- **Ein Weg für alles:** Mail, eingefügter Text und Brief werden Zeilen und Tabellen; dieselben Regeln machen daraus Vorschläge. Der Brief als PDF unterscheidet sich nur darin, wie die Zeilen entstehen.
+- **Die Nachricht wird Unterlage,** sobald die Anfrage gesichert ist. Angehängte Mails werden nicht geöffnet, eingebettete Bilder (Logo in der Signatur) nicht übernommen.
+- **Unbekannte Firma nur zur Wahl:** Steht der Absender nicht im Kundenstamm, wird sein Name angeboten und mit F4 übernommen, nie vorbelegt. Deshalb ein Handgriff mehr als bei bekannten Kunden.
+- **Zweideutiges bleibt leer:** 02/03/2099, zwei Mengen ohne Teil, zwei Indizes für dieselbe Zeichnung stehen als Angebote neben dem Feld.
+- **Weitergeleitete Mail:** Wer nur „siehe unten“ schreibt, meint die ältere Nachricht. Sie wird gelesen, aber nichts daraus gilt als sicher.
+- **Ansprechpartner** ist ein neues Feld der Anfrage, sichtbar nur mit dem Recht auf Personen beim Partner. Ins Angebot geht es noch nicht.
+- **Outlook (.msg)** ohne neues Paket: Das Containerformat ist überschaubar, gelesen werden nur Kopf, Text, HTML und Anhänge. Steht der Text nur als RTF darin, bleibt die Mail Unterlage.
+- **Höchstens 5 Seiten je Brief,** wie bei Zeichnungen. Fehlende Seiten nennt ein Hinweis; ein größerer Wert kostet bei Scans Minuten.
+
+#### Trefferquoten
+
+Gezählt je Wert: richtig vorbelegt, falsch vorbelegt, leer, nur angeboten. Eine **erste Messung** lief, bevor die Regeln diese Dateien kannten; nur sie sagt etwas über den Alltag. Danach wurde an den
+Fehlern gebessert, deshalb steht heute überall 0 falsch. Alle Mails sind selbst geschrieben, keine stammt von einem Kunden: Echte werden schlechter abschneiden.
+
+| Bestand | erste Messung (richtig / falsch / leer / angeboten) | heute |
+| --- | --- | --- |
+| 27 Mails, davon 1 Outlook-Datei | 221 / 12 / 22 / 16 (26 Mails) | 259 / 0 / 3 / 19 |
+| 13 Briefe als PDF, davon 2 Scans | 578 / 36 / 9 / 18 | 618 / 0 / 2 / 19 |
+| dritte Probe, 8 Mails | 67 / 5 / 14 / 3 | 79 / 0 / 2 / 4 |
+| vierte Probe, 8 Mails und 5 Briefe (1 Scan) | 313 / 4 / 38 / 10 | 333 / 0 / 20 / 11 |
+
+Die vierte Probe je Feld, erste Messung:
+
+| Feld | richtig | falsch | leer | angeboten |
+| --- | --- | --- | --- | --- |
+| Kundenreferenz | 5 | 0 | 2 | 1 |
+| Angebot bis | 7 | 0 | 3 | 1 |
+| Wunschtermin | 2 | 0 | 1 | 0 |
+| Ansprechpartner | 12 | 0 | 1 | 0 |
+| Firma (nur angeboten) | 0 | 0 | 1 | 8 |
+| Zeichnungsnummer | 62 | 0 | 3 | 0 |
+| Index | 53 | 0 | 8 | 0 |
+| Bezeichnung | 59 | 2 | 4 | 0 |
+| Werkstoff | 58 | 0 | 6 | 0 |
+| Menge am Teil | 54 | 1 | 6 | 0 |
+| Mengen für alle | 1 | 1 | 0 | 0 |
+| Termin am Teil | 0 | 0 | 3 | 0 |
+
+38 der Teile stehen in einer einzigen langen Tabelle; freier Text schneidet schlechter ab als diese Summe. Was leer blieb, waren vor allem Teile, die im Fließtext ohne Zeichnungsnummer beschrieben sind, und ein
+Brief, der nicht als Anschreiben erkannt wurde.
+
+**Gegenprobe der Abnahme (29.12.2026),** neu geschriebene Texte, die der Bau nicht kannte, überwiegend Fließtext: 12 Texte mit 81 richtigen, 1 falschen, 25 leeren und 2 nur angebotenen Werten. Dazu kamen
+10 Werte, die gar nicht gefragt waren, einige davon als sicher (eine Lieferscheinnummer als Menge, die erste von zwei Fristen). Danach gelten solche Stellen nicht mehr als sicher. Acht weitere,
+danach neue Texte: 42 richtig, 0 falsch, 29 leer, 6 zusätzliche, alle mit „bitte prüfen“. In freiem Text bleibt also gut ein Drittel leer.
+
+#### Nachgezählt
+
+Handgriffe (Klick, Ziehen, Befehlstaste) und Felder je Fall aus Abschnitt 11.1, am 29.12.2026 im Browser gespielt; Tab zählt nicht.
+
+| Fall | vorher | Ziel | jetzt |
+| --- | --- | --- | --- |
+| a Mail mit Zeichnung | 2 / 3 | 2 / 0–1 | 2 / 0 (Mail ablegen, Strg+S); 3 / 0, wenn der Kunde nicht im Stamm steht (F4) |
+| b drei Zeichnungen, je eigene Mengen | 17 / 4 | 7 ohne Auslesen | 5 / 4 |
+| c zwei Teile vom Telefon | 5 / 12 | 3 / 7 | 3 / 7 |
+| d Brief als PDF mit Tabelle | | | 2 / 0; 3 / 0 bei unbekanntem Kunden |
+| e Tabelle mit 20 Zeilen | 3 / 1 | 3 | 2 / 1 |
+| g neuer Index | 3 | 3, mit Klartext | 2 / 1 |
+| h berichtigen | 4–6 | 2–3 | 2 / 1 |
+| h entfernen samt Vorartikel | 3 + 5 | 2 | 2 / 0 |
+
+a und d sind mit Dateien gezählt, in denen alles eindeutig steht; jede Stelle „bitte prüfen“ kostet einen Blick (F7). Nicht gespielt: f (Verweis auf ein früheres Angebot, Schritt 7).

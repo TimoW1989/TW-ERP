@@ -44,7 +44,7 @@ public sealed class KalkulationModule : IModule
         Veroeffentlicht = [typeof(KalkulationFreigegeben)],
         Abonniert = [typeof(ArtikelindexNachgereicht)],
         Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp, .. Anfrageaufgabe.Typen],
-        Automatiken = [Kalkulationsaufgaben.Definition, .. Anfrageaufgabe.Definitionen, FremdleistungEndpunkte.Automatik],
+        Automatiken = [Kalkulationsaufgaben.Definition, .. Anfrageaufgabe.Definitionen, FremdleistungEndpunkte.Automatik, TextEndpunkte.Automatik],
         Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}"), AnfrageNummernbestand.Definition],
         Transaktionscodes =
         [

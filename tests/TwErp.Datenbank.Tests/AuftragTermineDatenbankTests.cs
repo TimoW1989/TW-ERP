@@ -282,6 +282,12 @@ public sealed partial class AuftragDatenbankTests
                 end $$;
                 """);
         }
+        // Ein einzelner uralter Termin, wie ihn andere Tests hinterlassen: Kam er in die Stichprobe von ANALYZE, hielt PostgreSQL ein ganzes Hundertstel der Tabelle für fällig (1.200 statt 300 Zeilen)
+        // und las in zwei von drei Läufen alles. Mit diesem Ziel liest ANALYZE die ganze Tabelle; der Plan hängt dann nur noch von Abfrage und Index ab.
+        await db.AusfuehrenAsync("""
+            update "{p}auftrag".einteilung set bestaetigter_termin = current_date - 300 where id = md5('tz1000')::uuid;
+            alter table "{p}auftrag".einteilung alter column bestaetigter_termin set statistics 1000;
+            """);
         foreach (var tabelle in new[] { "auftrag", "position", "einteilung" })
         {
             await db.AusfuehrenAsync($$"""vacuum analyze "{p}auftrag".{{tabelle}}""");
@@ -302,6 +308,7 @@ public sealed partial class AuftragDatenbankTests
             {
                 await db.AusfuehrenAsync($$"""delete from "{p}auftrag".auftrag where nummer > '7000000' and nummer <= '{{bis}}' and length(nummer) = 7""");
             }
+            await db.AusfuehrenAsync("""alter table "{p}auftrag".einteilung alter column bestaetigter_termin set statistics default;""");
             await db.AusfuehrenAsync("""analyze "{p}auftrag".auftrag; analyze "{p}auftrag".position; analyze "{p}auftrag".einteilung;""");
         }
     }

@@ -35,7 +35,7 @@ const KEINE_DATEIEN: readonly Zeichnungsdatei[] = []
 
 /** Zeile mit der Schreibweise des vorhandenen Artikels; aus Dateien gelesene Werte gelten danach als eingetragen. */
 export const umgestellt = (z: Teilzeile, a: AehnlicherArtikel): Teilzeile =>
-  ({ ...z, werte: mitVorhandenem(z.werte, a), ...(z.dateien ? { eigene: [...new Set([...(z.eigene ?? []), 'zeichnungsnummer' as const, ...(a.index && !z.werte.index?.trim() ? ['index' as const] : [])])] } : {}) })
+  ({ ...z, werte: mitVorhandenem(z.werte, a), ...(z.dateien || z.text ? { eigene: [...new Set([...(z.eigene ?? []), 'zeichnungsnummer' as const, ...(a.index && !z.werte.index?.trim() ? ['index' as const] : [])])] } : {}) })
 export { eindeutigVorhanden }
 
 /** Noch nicht gesicherte Zeile oder die leere letzte. Mit 500 Zeilen darf ein Tastendruck nur sie neu zeichnen. */
@@ -88,7 +88,7 @@ export const TeilEntwurf = memo(function TeilEntwurf({ nr, zeile, mitWahl, letzt
         {fehler ? <span id={`${id}-msg`} className="tw-cell-msg">{fehler}</span> : null}
         {lage && (pruefen || zurWahl.length) ? (
           <span id={`${id}-lage`} className="tw-an-lage">
-            {pruefen && wert ? <span className="tw-an-warnung" title={lage.pruefen ?? undefined}>bitte prüfen</span> : null}
+            {pruefen && wert ? <span className="tw-an-warnung" title={lage?.pruefen ?? undefined}>bitte prüfen</span> : null}
             {zurWahl.slice(0, 3).map((a) => (
               // Mit der Tastatur übernimmt F4 im Feld; ein Halt je Angebot verlängerte den Weg durch die Zeile.
               <button key={a.wert} type="button" tabIndex={-1} className="tw-an-angebot" title={a.hinweis} aria-label={`${text}, Zeile ${nr}: ${a.wert} übernehmen`} onClick={() => setze(zeile.key, feld, a.wert)}>{a.wert}?</button>
@@ -138,6 +138,7 @@ export const TeilEntwurf = memo(function TeilEntwurf({ nr, zeile, mitWahl, letzt
             <span className="tw-an-zusatz tw-an-warnung">nicht gesichert</span>
             {p?.indexOffen && p.befund === 'Neu' && (zeile.werte.index?.trim() || !zeile.dateien?.length) ? <span className="tw-an-zusatz">Index offen: wird als Rückfrage angelegt</span> : null}
             {meldungen.map((m) => <span key={m} className="tw-an-zusatz">{m}</span>)}
+            {zeile.text ? <span className="tw-an-zusatz">{`aus: ${Object.values(zeile.text).find((l) => l.quelle)?.quelle?.replace(/: „.*$/s, '') ?? 'Text'}`}</span> : null}
             {dateien.filter((d) => zeile.dateien?.includes(d.id)).map((d) => (
               <span key={d.id} className="tw-an-zeilendatei">
                 <Menueknopf text={d.datei.name} label={`Datei ${d.datei.name}, Zeile ${nr}`} className="tw-btn-transparent" onWahl={(w) => onDatei(d.id, w as 'weglassen' | 'zuordnen')}

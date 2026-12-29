@@ -10,6 +10,7 @@ on:
 
 permissions:
   contents: write
+  checks: read
 
 concurrency:
   group: release-${{ github.ref }}
@@ -39,6 +40,15 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
+      # Statt hier einen Teil der Tests zu wiederholen: Gebaut wird nur, was auf main liegt und als genau dieser Commit die volle Prüfung bestanden hat.
+      - name: Volle Prüfung dieses Commits nachweisen
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::$GITHUB_SHA liegt nicht auf main."; exit 1; }
+          bash tools/pruefnachweis.sh "$GITHUB_REPOSITORY" "$GITHUB_SHA"
+
       - uses: actions/setup-node@v7
         with:
           node-version: 24
@@ -52,9 +62,6 @@ jobs:
         run: |
           npm ci
           npm run build
-
-      - name: Tests (wie CI)
-        run: dotnet test TwErp.slnx -c Release
 
       - name: Veröffentlichen (self-contained, ohne pdb)
         env:

@@ -590,6 +590,7 @@ löscht nur Text.
 | GET | `/vorgaben?kunde=`, `/zustaendige`, `/{id}/aenderungen`, `/{id}/positionen/{pid}/aenderungen` | Mengen der letzten Anfrage und Gründe; Personen; Protokoll |
 | GET | `/gleiche-referenz?kunde=&partner=&referenz=&ausser=` | höchstens drei Anfragen desselben Kunden mit derselben Kundenreferenz, neueste zuerst; Groß-/Kleinschreibung und Leerzeichen zählen nicht |
 | POST | `/einlesen` | Text aus Zwischenablage oder CSV → Spalten und `Positionszeile`n; sichert nichts |
+| POST | `/text` | `{ text }` oder `{ dokument: { dokument, version }, dateiname }` (Mail, Anschreiben im Eingang) → Kunden, Kopffelder, Positionen, Anhänge und Hinweise, je Wert Stufe, Quelle und Zitat; sichert nichts |
 | POST | `/pruefen` | Zeilen → Befund, Fehler je Feld, bekannter Artikel und letzte Kalkulation; sichert nichts |
 | POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette; `dateien` (`{ eingang, zeile }`) hängen danach am Index ihres Teils, auch bei übersprungenen Zeilen; was sich nicht ablegen lässt, steht in `nichtAbgelegt` |
 | POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `…/zeichnung`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index bzw. Zeichnung nachreichen; Abschluss mit Grund |
@@ -615,6 +616,8 @@ eine leere (`TeilEntwurf`). Tippen, Einfügen und Auslesen ändern nur Zeilen im
 - Jede Zeile ist mit `memo` gebaut und bekommt nur stabile Eigenschaften (`useStabil`): Bei 500 Zeilen zeichnet ein Tastendruck eine Zeile neu. Vorschläge bekommen nur getippte Zeilen.
 - Was mit dem Artikel geschieht, sagt die Spalte Artikel vorher (`artikelfolge`, Zähler `standText`): neu, vorhanden oder neuer Index. `Zeilenpruefung.BisherigerIndex` nennt den Index, dem er folgt.
 - Ein PDF ohne Schriftfeld (`OhneAngaben`) wird keine Zeile, sondern steht unter „Dateien zuordnen“ mit dem Ziel „Allgemein zur Anfrage“; Strg+S legt es dort ab.
+- Mails und Briefe gehen durch `useNachrichtenlauf` (`lib/nachrichtenlauf.ts`): in den Eingang, lesen, Anhänge holen, Eingang leeren. `lib/anfragetext.ts` macht daraus Vorschläge für Kopf und Zeilen,
+  danach laufen die Anhänge wie abgelegte Dateien. Was Mail und Zeichnung verschieden sagen, führt `mitText` (`lib/zeichnungen.ts`) als Angebote nebeneinander. Die Nachricht selbst wird Unterlage der Anfrage.
 - Bis 1400 px steht das Zeichnungsblatt unter der aktiven Zeile. Nach einem Mausklick wandert es erst, wenn der Klick angekommen ist.
 - **Entfernen nimmt mit, was die Position angelegt hat:** `Angelegt` (`Stammanteil`) an der Position sagt, ob der ganze Vorartikel oder nur sein Index durch sie entstand; ältere Positionen haben
   nichts, ihr Artikel bleibt. `IVorartikel.VerwerfenAsync` prüft unter der Sperre der Zeichnung: Vorartikel, nicht gesperrt, kein Index freigegeben, keine Charge, kein Zuschnitt, kein Beleg
@@ -974,6 +977,7 @@ und `IDokumenteingang` (Datei vom Eingang an ihr Objekt legen und die Lage je Ku
 | POST | `/dokumente` mit `modul: "dms"`, `objektart: "Eingang"`, `schluessel: <neue Guid>` | Datei ohne Objekt ablegen, je Datei ein Platz |
 | POST | `/dokumente/{id}/versionen/{nr}/auslesen` | `{ kunde? }` → Stand, Meldung, je Feld Vorschlag, weitere Werte und Fundstelle; 404 ohne Recht am Objekt |
 | GET | `/dokumente/{id}/versionen/{nr}/seite/{seite}` | Seite als PNG; 404, wenn es kein Bild gibt |
+| GET | `/dokumente/{id}/versionen/{nr}/anhang/{anhang}` | Anhang einer Mail als Download (`application/octet-stream`); 404 ohne Recht oder ohne diesen Anhang |
 | POST | `/eingang/{eingang}/uebernehmen` | `{ modul, objektart, schluessel, kunde?, bestaetigt? }` → wie beim Ablegen; für einzelne Dateien (MM05) |
 | DELETE | `/eingang/{eingang}` | Datei verwerfen; wiederholbar |
 
@@ -981,6 +985,26 @@ und `IDokumenteingang` (Datei vom Eingang an ihr Objekt legen und die Lage je Ku
 
 **Teile:** Regeln `Dms/Domain/Auslesen/`, Leseprozess starten und einsperren `Dms/Auslesen/`, Programm `src/Auslesen/TwErp.Auslesen` (`twerp-auslesen`), Austauschformat `Rohformat.cs` (in beiden
 Projekten dieselbe Datei). Programm, Bibliotheken und Sprachdaten landen mit dem Host in jedem Build und Paket.
+
+### Anfragen aus Mail und Brief lesen
+
+Der Weg: Datei im Eingang → Leseprozess (`MimeLeser`, `MsgLeser`, `HtmlZeilen`, `PdfLeser`) → `Rohpruefung` → `IMailauslesung` (`TwErp.Dms.Contracts`): Zeilen mit Seite, Nummer und Zellen, bei
+Mails Kopf und Anhänge → `Anfragetext` (`Kalkulation/Domain/Anfragen`, ohne Datenbank) → `POST /anfragen/text`. Das Modul `dms` weiß nicht, was eine Anfrage ist; `kalkulation` weiß nicht, was ein PDF ist.
+
+- **Brief oder Zeichnung** entscheidet `Tabellenleser.IstAnschreiben`: Anrede, Gruß, Bitte um ein Angebot gegen Maßstab, Toleranzen, Projektion. Im Zweifel Zeichnung. `Ausleseergebnis.Anschreiben` sagt es
+  der Oberfläche, die dann `/text` ruft.
+- **Tabellen im PDF** entstehen aus der Lage der Wörter: Überschriften (auch zweizeilig), Spaltengrenzen aus Linien oder der Lücke, durch die am wenigsten Wörter ragen, umgebrochene Zellen an ihre
+  Zeile, Folgeseiten mit und ohne wiederholten Kopf. Gelesen werden so viele Seiten wie `Auslesen:MaxSeiten` (5); fehlende nennt ein Hinweis.
+- **`Nachrichtenschnitt`** trennt ältere Nachrichten, Signatur und Fußtext ab. Eine weitergeleitete Mail ohne eigenen Inhalt wird gelesen, aber nichts daraus ist „sicher“.
+- **`Summenzeilen`** gilt für jede Tabelle, eingefügt, aus Mail oder Brief: Summe, Gesamt, Total, Übertrag werden nie ein Teil.
+- **Kunde** kommt nur aus dem Stamm (`IKundenAuskunft.ZumAbsenderAsync`: Adresse sicher, Domäne oder Firmenname wahrscheinlich). Ein Name, den der Stamm nicht kennt, wird nur angeboten.
+- **Grenzen:** `Rohgrenzen` (Zeilen, Zellen, Anhänge, Verschachtelung), Zeit und Speicher des Leseprozesses, 300 000 Zeichen eingefügter Text. HTML wird nur in Zeilen zerlegt, nie angezeigt; Verweise und Bilder
+  werden nicht geladen. Eine angehängte Mail wird nicht geöffnet, sondern als Unterlage abgelegt.
+- **Ausschalten** je Mandant: `kalkulation.anfragetext.lesen` in SM36. Eine Mail ist dann nur Unterlage.
+- **Messen:** `AnfragebestandTests` zählt je Feld richtig, falsch, leer, angeboten über `tests/TwErp.Dms.Tests/Anfragen` und lässt keinen falschen Wert zu. Alle Dateien dort sind bekannt; das schützt nur vor
+  Rückschritten. Was unbekannte Mails erwarten lässt, zeigt nur ein neuer Bestand, gemessen, bevor eine Regel geändert wird (Zahlen im [Konzept](konzepte/anfragebearbeitung.md), Abschnitt 11.11).
+
+### Zum Leseprozess
 
 - **Im Paket ist manches anders als im Build.** Ohne `twerp-auslesen.deps.json` sucht der Start die Bibliotheken im Ordner zusammen, und das darf der eingesperrte Prozess nicht: Er endete, bevor er
   etwas las, während `twerp-auslesen selbsttest` gut aussah. Deshalb liest `freigabe.ps1` eine Zeichnung aus dem veröffentlichten, schreibgeschützten Programmordner.
@@ -1231,6 +1255,33 @@ Da die Rolle `twerp` keine Datenbanken anlegen darf, isoliert jeder Testlauf sei
 Schemapräfix (`t_<8 hex>_kern`, `t_<8 hex>_kalkulation`, `t_<8 hex>_ressourcen`) und löscht diese Schemas danach. Nach einem
 abgebrochenen Lauf übrig gebliebene Schemas: `select nspname from pg_namespace where nspname ~ '^t_[0-9a-f]{8}_'`.
 
+**Wo die Zeit bleibt (gemessen Welle 16).** Rund sechzig Testhosts starten nacheinander und nebeneinander in einem Prozess. Vom Prozessor gingen 283 von 394 Sekunden ins Übersetzen von Code, kaum etwas in die Migrationen.
+Zwölf Klassen mit 107 Tests, derselbe Rechner, je Lauf nur eine Änderung:
+
+| Änderung | Dauer |
+|---|---|
+| Ausgangsstand | 135 s |
+| Schemas aus einer Vorlage kopieren statt migrieren | 111 s |
+| Speicherbereinigung in vier Bereichen (`gcServer`) | 106 s |
+| ohne Optimieren (`JITMinOpts`) | 93 s |
+| beides zusammen (**übernommen**) | 70 s |
+
+Verworfen:
+
+- **Vorlage:** zusammen mit den Laufzeiteinstellungen kein Gewinn mehr (454 s gegen 437 s im ganzen Lauf). Außerdem veränderte die Kopie Zeilenumbrüche. Die Klassen gehen deshalb
+  weiter alle den echten Weg über die Migrationen.
+- **`synchronous_commit=off`:** kein messbarer Unterschied (104 s gegen 105 s).
+
+Der ganze Lauf der Datenbanktests, allein auf demselben Rechner: vorher 12 min 25 s (607 Tests), danach 7 min 1 s (631 Tests).
+
+**Speicher.** Der Testprozess wächst weiterhin auf über 5 GB. Zwei Annahmen sind geprüft:
+
+- EF Core hält Modelle beendeter Hosts nicht fest. Ein Aufräumer dafür änderte nichts und ist wieder draußen.
+- Fest bleibt das Gerüst jedes Hosts: Die Ratenbegrenzung von ASP.NET Core legt je Host einen Zeitgeber an und beendet ihn nie (`System.Threading.RateLimiting`). Im Betrieb gibt es einen
+  Host je Prozess, dort ist das ohne Belang. Von außen ist es nicht mit wenig Aufwand zu lösen; wie viel davon auf das Gerüst entfällt, ist nicht gemessen.
+
+Auf GitHub verteilt sich der Lauf auf vier Prozesse mit je einem Viertel der Tests.
+
 ### Gezielt testen und schwere Läufe sperren
 
 `dotnet test` mit leerem oder falschem Projektpfad startet alle Tests. Deshalb für einzelne Projekte:
@@ -1287,9 +1338,19 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
   `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die
   Arbeitsplatz-Tests. Ist Port 5080 belegt: `$env:TW_E2E_PORT = 5081`.
 
+**Läufer:** Stand der offiziellen Seiten, Dezember 2026: Für öffentliche Repositories sind die Standardläufer kostenlos und nicht begrenzt, mit 4 Kernen und 16 GB
+([Läufer](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). Im freien Konto laufen höchstens 20 Aufträge nebeneinander, jeder höchstens 6 Stunden
+([Grenzen](https://docs.github.com/en/actions/reference/limits)). Die Prüfung braucht zwölf.
+
+**Release:** `release.yml` testet nicht selbst. Es baut nur, wenn der Commit auf `main` liegt und „Prüfung vollständig“ für genau ihn grün ist (`tools/pruefnachweis.sh`). Die Tests, die Windows brauchen, sowie
+Bilder und Rauchtest laufen nur am Arbeitsplatz; das prüft auf GitHub niemand nach.
+
 ## Git-Hook vor dem Push
 
 `.githooks/pre-push` baut und testet die Solution und bricht den Push bei Fehlern ab.
+Wie viel er testet, entscheidet `tools/push-umfang.mjs`: Zweige unter `pruefung/` nur bauen (die Tests laufen gleich danach auf GitHub);
+`main` und Tags nur mit den Tests, die Windows brauchen, wenn genau dieser Commit im Workflow „Prüfung“ schon grün war; sonst und bei
+jedem Zweifel alles.
 Aktivieren, einmal je Klon: `git config core.hooksPath .githooks`
 
 ## Stand (20.12.2026)

@@ -105,6 +105,8 @@ export interface Anfragemappe {
   status: Anfragestatus
   kunde: string
   partner: string | null
+  /** Fehlt ohne das Recht an Ansprechpartnern. */
+  ansprechpartner?: string | null
   kundenhinweis: string | null
   kundenreferenz: string | null
   eingang: string
@@ -193,6 +195,7 @@ export interface Zeilendatei { eingang: string; zeile: number; dateiname: string
 export interface Anfragekopf {
   kunde: string
   partner: string | null
+  ansprechpartner?: string | null
   kundenreferenz: string | null
   eingang: string | null
   angebotsfrist: string | null
@@ -365,6 +368,7 @@ export const anfragebezug = (nummer: number) => ({ modul: 'kalkulation', objekta
 export interface Kopfformular {
   kunde: string
   partner: string | null
+  ansprechpartner: string
   kundenreferenz: string
   eingang: string
   angebotsfrist: string
@@ -385,10 +389,10 @@ export const schemaAus = (wert: string): Schemabezug | null => {
 }
 
 export const leererKopf = (heute = new Date()): Kopfformular => ({
-  kunde: '', partner: null, kundenreferenz: '', eingang: isoDate(heute), angebotsfrist: '', wunschtermin: '', vertriebId: '', kalkulatorId: '', bemerkung: '', staffel: '', hauptmenge: '', preiseinheit: 1, schema: '',
+  kunde: '', partner: null, ansprechpartner: '', kundenreferenz: '', eingang: isoDate(heute), angebotsfrist: '', wunschtermin: '', vertriebId: '', kalkulatorId: '', bemerkung: '', staffel: '', hauptmenge: '', preiseinheit: 1, schema: '',
 })
 export const kopfAus = (a: Anfragemappe): Kopfformular => ({
-  kunde: a.kunde, partner: a.partner, kundenreferenz: a.kundenreferenz ?? '', eingang: a.eingang, angebotsfrist: a.angebotsfrist ?? '', wunschtermin: a.wunschtermin ?? '', vertriebId: a.vertriebId ?? '', kalkulatorId: a.kalkulatorId ?? '',
+  kunde: a.kunde, partner: a.partner, ansprechpartner: a.ansprechpartner ?? '', kundenreferenz: a.kundenreferenz ?? '', eingang: a.eingang, angebotsfrist: a.angebotsfrist ?? '', wunschtermin: a.wunschtermin ?? '', vertriebId: a.vertriebId ?? '', kalkulatorId: a.kalkulatorId ?? '',
   bemerkung: a.bemerkung ?? '', staffel: a.vorgabe.staffelmengen.join(' '), hauptmenge: String(a.vorgabe.hauptmenge), preiseinheit: a.vorgabe.preiseinheit, schema: schemaWert(a.vorgabe.kalkulationsschema),
 })
 
@@ -415,7 +419,7 @@ export function kopfEingabe(f: Kopfformular): { kopf: Anfragekopf | null; fehler
   return {
     fehler,
     kopf: {
-      kunde: f.kunde.trim(), partner: f.partner, kundenreferenz: leer(f.kundenreferenz), eingang: leer(f.eingang), angebotsfrist: leer(f.angebotsfrist), wunschtermin: leer(f.wunschtermin), vertriebId: leer(f.vertriebId),
+      kunde: f.kunde.trim(), partner: f.partner, ansprechpartner: leer(f.ansprechpartner), kundenreferenz: leer(f.kundenreferenz), eingang: leer(f.eingang), angebotsfrist: leer(f.angebotsfrist), wunschtermin: leer(f.wunschtermin), vertriebId: leer(f.vertriebId),
       kalkulatorId: leer(f.kalkulatorId), bemerkung: leer(f.bemerkung), staffelmengen: staffel ?? [], hauptmenge: haupt, preiseinheit: f.preiseinheit, kalkulationsschema: schemaAus(f.schema),
     },
   }

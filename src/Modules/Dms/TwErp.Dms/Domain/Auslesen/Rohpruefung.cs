@@ -31,7 +31,29 @@ internal static class Rohpruefung
         var step = d.Step is { } k
             ? new Rohstep(Kurz(k.Schema), Kurz(k.Dateiname), k.Einheit is "mm" or "cm" or "m" or "inch" ? k.Einheit : null, [.. (k.Produkte ?? []).Take(Rohgrenzen.MaxProdukte).Select(Kurz).OfType<string>()])
             : null;
-        return d with { Seiten = geprueft, Step = step };
+        if (d.Mail is { } m && (m.Zeilen is null || m.Anhaenge is null || m.Zeilen.Count > Rohgrenzen.MaxZeilen || m.Anhaenge.Count > Rohgrenzen.MaxAnhaenge))
+        {
+            return null;
+        }
+        return d with { Seiten = geprueft, Step = step, Mail = d.Mail is { } mail ? Mail(mail) : null };
+    }
+
+    private static Rohmail Mail(Rohmail m) => m with
+    {
+        Betreff = Kurz(m.Betreff),
+        AbsenderName = Kurz(m.AbsenderName),
+        AbsenderAdresse = m.AbsenderAdresse is { Length: <= 254 } a && a.Count(z => z == '@') == 1 && !a.Any(z => char.IsWhiteSpace(z) || char.IsControl(z)) ? Kurz(a) : null,
+        Datum = DateOnly.TryParseExact(m.Datum, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var tag) && tag.Year is >= 1990 and <= 2100 ? m.Datum : null,
+        Zeilen = [.. m.Zeilen.Where(z => z is { T: not null }).Select(z => new Rohzeile(
+            MitTabulator(z.T), z.Z is { Count: > 0 and <= Rohgrenzen.MaxZellen } zellen ? [.. zellen.Select(c => Sauber(c ?? "", Rohgrenzen.MaxZeilenlaenge))] : null, Math.Max(0, z.Tab), z.Q))],
+        Anhaenge = [.. m.Anhaenge.Where(a => a is { Nummer: > 0, Groesse: >= 0 }).DistinctBy(a => a.Nummer).Select(a => a with { Name = Kurz(a.Name), Art = Kurz(a.Art) })],
+    };
+
+    /// <summary>Tabulator und Abstände bleiben: Aus ihnen entstehen Spalten.</summary>
+    private static string MitTabulator(string t)
+    {
+        var s = string.Join('\t', t.Split('\t').Select((teil, i) => i == 0 ? OhneSteuerzeichen(teil).TrimEnd() : OhneSteuerzeichen(teil).Trim()));
+        return s.Length <= Rohgrenzen.MaxZeilenlaenge ? s : s[..Rohgrenzen.MaxZeilenlaenge];
     }
 
     /// <summary>Etwas Spiel für Wörter, die über den Blattrand ragen. NaN fällt durch.</summary>
@@ -42,7 +64,10 @@ internal static class Rohpruefung
     /// <summary>Ohne Steuer- und Formatzeichen (auch Umkehr der Leserichtung), gekürzt.</summary>
     public static string Sauber(string t, int laenge)
     {
-        var s = string.Concat(t.Where(z => !char.IsControl(z) && !char.IsSurrogate(z) && char.GetUnicodeCategory(z) is not (System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.PrivateUse))).Trim();
+        var s = OhneSteuerzeichen(t).Trim();
         return s.Length <= laenge ? s : s[..laenge];
     }
+
+    private static string OhneSteuerzeichen(string t) =>
+        string.Concat(t.Where(z => !char.IsControl(z) && !char.IsSurrogate(z) && char.GetUnicodeCategory(z) is not (System.Globalization.UnicodeCategory.Format or System.Globalization.UnicodeCategory.PrivateUse)));
 }

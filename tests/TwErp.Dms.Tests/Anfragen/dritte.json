@@ -1,0 +1,144 @@
+{
+ "f1": {
+  "ref": "OB-4471",
+  "frist": "20.01.2027",
+  "termin": "08.03.2027",
+  "person": "Jutta Muster",
+  "firma": "Ofenbau Muster GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "OB-220-14",
+    "index": "C",
+    "bezeichnung": "Tragschiene",
+    "werkstoff": "S355MC",
+    "menge": "40"
+   },
+   {
+    "zeichnungsnummer": "OB-220-15",
+    "index": "B",
+    "bezeichnung": "Gegenlager",
+    "werkstoff": "S355MC",
+    "menge": "80"
+   }
+  ]
+ },
+ "f2": {
+  "ref": "ENQ-2027-19",
+  "frist": "22.01.2027",
+  "person": "Claire Sample",
+  "firma": "Optics Sample GmbH",
+  "teile": [
+   {
+    "zeichnungsnummer": "OP-118-A2",
+    "index": "02",
+    "bezeichnung": "Lens holder",
+    "werkstoff": "EN AW-6082",
+    "menge": "50"
+   },
+   {
+    "zeichnungsnummer": "OP-119-A3",
+    "index": "01",
+    "bezeichnung": "Clamp ring",
+    "werkstoff": "1.4305",
+    "menge": "100"
+   }
+  ]
+ },
+ "f3": {
+  "person": "Bernd Probe",
+  "teile": [
+   {
+    "zeichnungsnummer": "RW-61-08",
+    "index": "D",
+    "bezeichnung": "Welle",
+    "werkstoff": "1.4462",
+    "menge": "3/6/12"
+   }
+  ]
+ },
+ "f4": {
+  "termin": "09.04.2027",
+  "mengen": "100/200/500",
+  "person": "Theo Muster",
+  "teile": [
+   {
+    "zeichnungsnummer": "FZ-3300-1",
+    "index": "B",
+    "bezeichnung": "Lasche"
+   },
+   {
+    "zeichnungsnummer": "FZ-3300-2",
+    "index": "A",
+    "bezeichnung": "Versteifung"
+   }
+  ]
+ },
+ "f5": {
+  "ref": "2027-0311",
+  "frist": "21.01.2027",
+  "person": "Sina Beispiel",
+  "firma": "Filter Beispiel AG",
+  "teile": [
+   {
+    "zeichnungsnummer": "FI-9-1234",
+    "index": "E",
+    "bezeichnung": "Filtergehäuse",
+    "werkstoff": "1.4404",
+    "menge": "75",
+    "wunschtermin": "31.03.2027"
+   }
+  ]
+ },
+ "f6": {
+  "person": "Arne Probe",
+  "teile": []
+ },
+ "f7": {
+  "ref": "BR/27/009",
+  "frist": "19.01.2027",
+  "person": "Nina Example",
+  "firma": "Brewery Example plc",
+  "teile": [
+   {
+    "zeichnungsnummer": "BR-05-660",
+    "index": "1",
+    "bezeichnung": "Agitator blade",
+    "werkstoff": "1.4301",
+    "menge": "24"
+   },
+   {
+    "zeichnungsnummer": "BR-05-661",
+    "index": "0",
+    "bezeichnung": "Blade clamp",
+    "werkstoff": "1.4301",
+    "menge": "48"
+   }
+  ]
+ },
+ "f8": {
+  "person": "Olaf Muster",
+  "teile": [
+   {
+    "zeichnungsnummer": "MU-14-2",
+    "index": "A",
+    "bezeichnung": "Zahnrad",
+    "werkstoff": "C45",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MU-14-3",
+    "index": "A",
+    "bezeichnung": "Zahnrad",
+    "werkstoff": "C45",
+    "menge": "10"
+   },
+   {
+    "zeichnungsnummer": "MU-14-7",
+    "index": "C",
+    "bezeichnung": "Welle",
+    "werkstoff": "42CrMo4",
+    "menge": "5"
+   }
+  ]
+ }
+}

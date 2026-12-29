@@ -31,13 +31,18 @@ export function useUngesichert(geaendert: boolean, satz: string | number | null 
 
 /**
  * Formular mit geladenem Stand: `laden` setzt beide (nach Laden und Sichern), `setForm` nur die Eingaben, `vorbelegen`
- * ergänzt beide (Vorschlagswerte sind keine Änderung des Benutzers).
+ * ergänzt beide (Vorschlagswerte sind keine Änderung des Benutzers). `gesichert` übernimmt die Antwort auf das Sichern: Was seit dem Senden
+ * eingegeben wurde, bleibt stehen und ist weiter ungesichert.
  */
-export function useFormular<T>(anfang: () => T) {
+export function useFormular<T extends object>(anfang: () => T) {
   const [form, setForm] = useState<T>(anfang)
   const [stand, setStand] = useState<T>(form)
   const laden = useCallback((neu: T) => { setForm(() => neu); setStand(() => neu) }, [])
   const vorbelegen = useCallback((f: (alt: T) => T) => { setForm(f); setStand(f) }, [])
+  const gesichert = useCallback((gesendet: T, neu: T) => {
+    setForm((f) => (f === gesendet ? neu : { ...neu, ...Object.fromEntries((Object.keys(neu) as (keyof T)[]).filter((k) => f[k] !== gesendet[k]).map((k) => [k, f[k]])) }))
+    setStand(() => neu)
+  }, [])
   const geaendert = useMemo(() => form !== stand && formularstand(form) !== formularstand(stand), [form, stand])
-  return { form, stand, setForm, laden, vorbelegen, geaendert }
+  return { form, stand, setForm, laden, vorbelegen, gesichert, geaendert }
 }

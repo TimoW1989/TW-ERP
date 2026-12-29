@@ -1,0 +1,23 @@
+From: Jan Beispiel <j.beispiel@textil.example>
+To: vertrieb@lohnfertigung.example
+Subject: Anfrage 2027/033
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <15-texttabelle@example.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Hallo,
+
+bitte anbieten:
+
+Pos   Zeichnung      Index   Benennung         Werkstoff     Menge
+1     TX-4410        A       Führungsleiste    POM-C         40
+2     TX-4411        B       Gleitstück        PA6           80
+3     TX-4412                Abstreifer        PE-UHMW       120
+
+Danke!
+
+Viele Grüße
+Jan Beispiel
+Textil Beispiel GmbH

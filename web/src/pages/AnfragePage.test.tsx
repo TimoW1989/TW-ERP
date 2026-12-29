@@ -13,14 +13,19 @@ const pruefe = (z: Positionszeile): Partial<Zeilenpruefung> & { befund: string }
   return { befund: Object.keys(fehler).length ? 'Fehler' : 'Neu', erste: null, fehler, hinweise: [], index: z.index ?? 'A', indexOffen: !z.index, bezeichnung: z.bezeichnung ?? '', verfahren: 'drehteil', verfahrenVorgeschlagen: false, artikel: z.zeichnungsnummer === 'ALT-1' ? '50000001' : z.zeichnungsnummer === 'NEUIDX' ? '50000002' : null, bisherigerIndex: z.zeichnungsnummer === 'NEUIDX' ? 'B' : null, bekannt: null, ...(z.zeichnungsnummer?.startsWith('alt') ? { aehnliche: [VORHANDEN] } : {}) } as Partial<Zeilenpruefung> & { befund: string }
 }
 interface Anlage { kopf: { kunde: string }; zeilen: Positionszeile[] }
-function seite({ tabelle = [], hinweise = [] }: { tabelle?: Positionszeile[]; hinweise?: string[] } = {}) {
+function seite({ tabelle = [], hinweise = [], nachricht, anhang = '' }: { tabelle?: Positionszeile[]; hinweise?: string[]; nachricht?: unknown; anhang?: string } = {}) {
   const gelesen: string[] = []
   const geprueft: Positionszeile[][] = []
   const angelegt: Anlage[] = []
   vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
     const inhalt = typeof init?.body === 'string' ? JSON.parse(init.body) as { text?: string } & Partial<Anlage> : {}
     let antwort: unknown = []
-    if (inhalt.text !== undefined) {
+    if (url.endsWith('/anfragen/text')) antwort = nachricht ?? { stand: 'OhneAngaben', meldung: 'In dem Text stehen keine Angaben zu einer Anfrage.', kunden: [], kopf: {}, positionen: [], anhaenge: [], hinweise: [] }
+    else if (url.includes('/vorgaben')) antwort = { aus: null, preiseinheiten: [1], rueckfragegruende: [], ablehnungsgruende: [], abschlussgruende: [], verfahren: [] }
+    else if (url.endsWith('/dms/dokumente')) antwort = { id: 'd1', version: 1 }
+    else if (url.includes('/anhang/')) return Promise.resolve(new Response(anhang))
+    else if (init?.method === 'DELETE') return Promise.resolve(new Response(null, { status: 204 }))
+    else if (inhalt.text !== undefined) {
       gelesen.push(inhalt.text)
       antwort = { trennung: 'Tabulator', mitKopf: true, spalten: [{ titel: null, feld: 'Zeichnungsnummer', beispiele: ['Z-1'] }], zeilen: tabelle, quellzeilen: tabelle.map((_, i) => i + 1), hinweise }
     } else if (url.endsWith('/pruefen')) {
@@ -159,5 +164,90 @@ describe('Teile der Anfrage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Vorhandenen Artikel verwenden' }))
     await waitFor(() => expect(geprueft.at(-1)?.map((z) => z.zeichnungsnummer)).toEqual(['ALT-1', 'Z-2', 'ALT-1']))
     await waitFor(() => expect(screen.queryByText(/vermutlich schon/)).toBeNull())
+  })
+})
+
+/** Vorhandene Anfrage ohne Teile; das Sichern des Kopfs antwortet erst auf Zuruf. */
+describe('Kopf der Anfrage', () => {
+  it('was während des Sicherns in ein anderes Feld getippt wird, bleibt stehen und gilt als ungesichert', async () => {
+    const mappe = { id: 'a1', nummer: 1000001, version: 1, status: 'Offen', kunde: 'Kunde A', partner: null, kundenhinweis: null, kundenreferenz: null, eingang: '2026-12-01', angebotsfrist: null, wunschtermin: null, vertriebId: null, vertrieb: null, kalkulatorId: null, kalkulator: null, bemerkung: null, vorgabe: { staffelmengen: [10], hauptmenge: 10, preiseinheit: 1, kalkulationsschema: null }, abschlussgrund: null, abschlusstext: null, abgeschlossenAm: null, erstelltAm: '2026-12-01T08:00:00Z', fortschritt: { gesamt: 0, offen: 0, inArbeit: 0, rueckfrage: 0, kalkuliert: 0, freigegeben: 0, nichtMachbar: 0 }, wertHauptmenge: 0, positionen: [] }
+    const json = (x: unknown) => new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json' } })
+    let antworte: () => void = () => undefined
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return new Promise<Response>((fertig) => { antworte = () => fertig(json({ ...mappe, version: 2, kundenreferenz: 'R-1' })) })
+      return Promise.resolve(json(url.endsWith('/1000001') ? mappe : []))
+    }))
+    render(<>{mitRechten(['kalkulation.anfrage.sehen', 'kalkulation.anfrage.aendern'], <AnfragePage nummer={1000001} onOpen={() => undefined} />)}</>)
+    const referenz = await waitFor(() => { const f = document.querySelector<HTMLInputElement>('#an-kundenreferenz'); expect(f?.closest('fieldset')?.disabled).toBe(false); return f! })
+    const frist = document.querySelector<HTMLInputElement>('#an-angebotsfrist')!
+    fireEvent.change(referenz, { target: { value: 'R-1' } })
+    sichere()
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(true))
+    fireEvent.change(frist, { target: { value: '2027-01-15' } })
+    antworte()
+    await screen.findByText('Anfrage gesichert.')
+    expect([referenz.value, frist.value]).toEqual(['R-1', '2027-01-15'])
+    expect(document.querySelector<HTMLButtonElement>('#an-sichern')?.disabled).toBe(false)
+  })
+})
+
+describe('Anfrage aus einer Nachricht', () => {
+  const w = (wert: string, stufe = 'Sicher') => [{ wert, stufe, quelle: 'Mail, Zeile 7', zitat: `Text mit ${wert}`, hinweis: null }]
+  const nachricht = {
+    stand: 'Gelesen', meldung: null, kunden: [{ name: 'Muster GmbH', partner: null, stufe: 'Wahrscheinlich', quelle: 'Der Firmenname passt.' }],
+    kopf: { kundenreferenz: w('AF-1'), angebotsfrist: w('22.01.2099', 'Wahrscheinlich') }, positionen: [{ felder: { zeichnungsnummer: w('ZB-1'), index: w('B'), bezeichnung: w('Buchse'), menge: w('10/50') } }],
+    anhaenge: [], hinweise: ['Jahresbedarf 5000 genannt, nicht übernommen.'],
+  }
+  it('eingefügter Brieftext füllt Kopf und Teile; nichts ist angelegt, jeder Wert nennt seine Zeile', async () => {
+    const { angelegt, gelesen } = seite({ nachricht })
+    fuegeEin('Guten Tag,\nbitte 10 und 50 Stück ZB-1 anbieten.')
+    await waitFor(() => { expect(feld('Zeichnung').value).toBe('ZB-1') })
+    expect([gelesen.length, angelegt.length]).toEqual([0, 0])
+    expect(document.querySelector<HTMLInputElement>('#an-kunde')?.value).toBe('Muster GmbH')
+    expect(screen.getByLabelText<HTMLInputElement>('Kundenreferenz').value).toBe('AF-1')
+    expect(screen.getByText(/Mail, Zeile 7: „Text mit AF-1“/)).toBeTruthy()
+    expect(screen.getByText('Jahresbedarf 5000 genannt, nicht übernommen.')).toBeTruthy()
+    // F7 geht zuerst durch den Kopf: der Kunde ist nur wahrscheinlich.
+    ;(document.activeElement as HTMLElement).blur()
+    fireEvent.keyDown(window, { key: 'F7' })
+    expect(document.activeElement?.id).toBe('an-kunde')
+    fireEvent.keyDown(window, { key: 'F7' })
+    expect(document.activeElement?.id).toBe('an-angebotsfrist')
+  })
+  it('Getipptes bleibt stehen, der gelesene Wert ist ein Angebot für F4', async () => {
+    seite({ nachricht })
+    const referenz = screen.getByLabelText<HTMLInputElement>('Kundenreferenz')
+    fireEvent.change(referenz, { target: { value: 'MEINE' } })
+    fuegeEin('Guten Tag,\nbitte ZB-1 anbieten.')
+    await screen.findByRole('button', { name: /^Kundenreferenz: AF-1 übernehmen/ })
+    expect(referenz.value).toBe('MEINE')
+    fireEvent.keyDown(referenz, { key: 'F4' })
+    expect(referenz.value).toBe('AF-1')
+  })
+  it('was getippt wird, während der Text gelesen wird, bleibt stehen', async () => {
+    seite({ nachricht })
+    const weiter = vi.mocked(fetch).getMockImplementation()!
+    let antworte: () => void = () => undefined
+    vi.mocked(fetch).mockImplementation((url, init) => (String(url).endsWith('/text') ? new Promise((fertig) => { antworte = () => fertig(weiter(url, init)) }) : weiter(url, init)))
+    fuegeEin('Guten Tag,\nbitte ZB-1 anbieten.')
+    await screen.findByText(/Der Text wird gelesen/)
+    const referenz = screen.getByLabelText<HTMLInputElement>('Kundenreferenz')
+    fireEvent.change(referenz, { target: { value: 'MEINE' } })
+    antworte()
+    await screen.findByRole('button', { name: /^Kundenreferenz: AF-1 übernehmen/ })
+    expect(referenz.value).toBe('MEINE')
+  })
+  it('nennt einen widersprüchlichen Index nicht fehlend, sondern nicht eindeutig', async () => {
+    const [p] = nachricht.positionen
+    seite({ nachricht: { ...nachricht, positionen: [{ felder: { ...p!.felder, index: [...w('B', 'Unsicher'), ...w('C', 'Unsicher')] } }] } as never })
+    fuegeEin('Guten Tag,\nbitte ZB-1 anbieten.')
+    await screen.findByText('Bei einem Teil ist der Index nicht eindeutig.')
+    expect(screen.queryByText('Ein Teil hat keinen Index.')).toBeNull()
+  })
+  it('steht nichts darin, bleibt alles, wie es war', async () => {
+    seite()
+    fuegeEin('Guten Tag,\ndanke für das Gespräch.')
+    await screen.findByText('Nichts übernommen.')
+    expect(feld('Zeichnung').value).toBe('')
   })
 })

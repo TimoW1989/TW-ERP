@@ -77,7 +77,7 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
   const region = useRef<HTMLDivElement>(null)
   const aendere = useCallback((f: (volle: readonly Teilzeile[]) => readonly Teilzeile[]) => setZeilen((alle) => aendereZeilen(alle, f)), [setZeilen])
   const setze = useCallback((key: number, feld: Zeilenfeld, wert: string) => setZeilen((alle) => aendereZeilen(alle.map((z) => (z.key !== key ? z : {
-    ...z, werte: { ...z.werte, [feld]: wert }, ...(z.dateien ? { eigene: [...new Set([...(z.eigene ?? []), feld])] } : {}), ...(ZUSATZFELDER.some((f) => f.feld === feld) ? { angefasst: [...new Set([...(z.angefasst ?? []), feld])] } : {}),
+    ...z, werte: { ...z.werte, [feld]: wert }, ...(z.dateien || z.text ? { eigene: [...new Set([...(z.eigene ?? []), feld])] } : {}), ...(ZUSATZFELDER.some((f) => f.feld === feld) ? { angefasst: [...new Set([...(z.angefasst ?? []), feld])] } : {}),
   })), (volle) => volle)), [setZeilen])
   const verwende = useCallback((key: number, a: AehnlicherArtikel) => aendere((alle) => alle.map((z) => (z.key === key ? umgestellt(z, a) : z))), [aendere])
   /** Zeile herausnehmen; der Fokus bleibt in der Spalte. */
@@ -107,21 +107,25 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
     return () => { window.removeEventListener('pointerup', los); window.removeEventListener('pointercancel', los) }
   }, [])
   const zeile = mitDateien ? zeilen.find((z) => z.key === aktiv?.key && z.dateien?.length) ?? (aktiv && zeilen.some((z) => z.key === aktiv.key && !istLeer(z)) ? null : zeilen.find((z) => z.dateien?.length) ?? null) : null
-  const lage = aktiv && zeile?.key === aktiv.key ? zeile.lage?.[aktiv.feld] : undefined
-  const wert = aktiv && zeile ? zeile.werte[aktiv.feld] : null
+  /** Zeile mit etwas Gelesenem, auch ohne Zeichnung. */
+  const gelesene = aktiv ? zeilen.find((z) => z.key === aktiv.key && z.lage) : undefined
+  const lage = aktiv ? gelesene?.lage?.[aktiv.feld] : undefined
+  const wert = aktiv && gelesene ? gelesene.werte[aktiv.feld] : null
   const stelle = stelleZu(lage, wert)
   const blatt = zeile ? zeichnungen.find((d) => d.id === (stelle?.datei ?? lage?.datei)) ?? zeichnungen.find((d) => zeile.dateien?.includes(d.id) && !/\.(step|stp)$/i.test(d.datei.name)) ?? zeichnungen.find((d) => zeile.dateien?.includes(d.id)) ?? null : null
   const zurWahl = angebote(lage, wert)
 
   const springe = () => {
-    const felder = [...(region.current?.querySelectorAll<HTMLInputElement>('input[data-spalte]') ?? [])]
-    const hier = felder.indexOf(document.activeElement as HTMLInputElement)
-    const ziel = [...felder.slice(hier + 1), ...felder.slice(0, hier + 1)].find((f) => f.matches('[data-pruefen], [aria-invalid="true"]'))
+    // Kopf zuerst, dann die Tabelle; im Kopf trägt das Kundenfeld die Marke am Rahmen.
+    const felder = [...document.querySelectorAll<HTMLElement>('.tw-an-kopffelder [data-pruefen], .tw-an-mengen [data-pruefen]'), ...(region.current?.querySelectorAll<HTMLElement>('input[data-pruefen], input[data-spalte][aria-invalid="true"]') ?? [])]
+      .map((f) => (f instanceof HTMLInputElement ? f : f.querySelector<HTMLInputElement>('input'))).filter((f) => f !== null)
+    const hier = document.activeElement
+    const ziel = felder.find((f) => f !== hier && (!hier || hier === document.body || (hier.compareDocumentPosition(f) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0)) ?? felder.find((f) => f !== hier) ?? felder[0]
     if (ziel) fokussiere(ziel)
     else document.getElementById('an-sichern')?.focus()
   }
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
-    if (e.key !== 'F7' || !bearbeitbar || zeilen.every(istLeer) || document.querySelector('dialog[open]')) return
+    if (e.key !== 'F7' || !bearbeitbar || (zeilen.every(istLeer) && !document.querySelector('#card-an-kopf [data-pruefen]')) || document.querySelector('dialog[open]')) return
     e.preventDefault()
     springe()
   })
@@ -137,7 +141,7 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
     if (document.activeElement !== null && document.activeElement !== document.body) return
     const kunde = document.querySelector<HTMLInputElement>('#an-kunde')
     if (kunde && !kunde.value.trim()) kunde.focus()
-    else if (region.current?.querySelector('[data-pruefen]')) springe()
+    else if (document.querySelector('.tw-an-kopffelder [data-pruefen], .tw-an-mengen [data-pruefen], .tw-an-teile [data-pruefen]')) springe()
   })
   useEffect(() => {
     if (lesend) { las.current = true; return }
@@ -192,15 +196,17 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
   }
 
   const mitWahl = !gesperrt && anfrage > 0
-  const blattflaeche = mitDateien ? (
-    <div className="tw-an-blatt">
-      {aktiv && lage ? (
+  const ausText = zeilen.some((z) => z.text)
+  const feldzeile = aktiv && lage ? (
         <p className="tw-an-blatt-feld" role="status">
           <strong>{feldtext(aktiv.feld)}</strong>{' '}
-          {lage.wert !== null && lage.wert === wert ? lage.pruefen ?? 'sicher gelesen' : zurWahl[0] ? `${zurWahl[0].wert}: ${zurWahl[0].hinweis}` : wert ? 'eingetragen' : 'nicht gefunden'}
+          {lage.wert !== null && lage.wert === wert ? lage.pruefen ?? lage.quelle ?? 'sicher gelesen' : zurWahl[0] ? `${zurWahl[0].wert}: ${zurWahl[0].hinweis}` : wert ? 'eingetragen' : 'nicht gefunden'}
           {zurWahl.length ? <span className="tw-muted">{` · F4 übernimmt „${naechstesAngebot(lage, wert) ?? ''}“`}</span> : null}
         </p>
-      ) : <p className="tw-an-blatt-feld tw-muted">F7 springt zum nächsten Feld, das einen Blick braucht.</p>}
+    ) : <p className="tw-an-blatt-feld tw-muted">F7 springt zum nächsten Feld, das einen Blick braucht.</p>
+  const blattflaeche = mitDateien ? (
+    <div className="tw-an-blatt">
+      {feldzeile}
       {blatt ? <Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={aktiv ? feldtext(aktiv.feld) : null} ruht={gesendet !== null} /> : <p className="tw-blatt-leer tw-muted">Zu dieser Zeile gibt es keine Zeichnung.</p>}
     </div>
   ) : null
@@ -252,6 +258,7 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
           </tbody>
         </table>
       </div>
+      {ausText && !mitDateien ? <div className="tw-an-blatt tw-an-blatt-unten">{feldzeile}</div> : null}
       {schmal ? null : blattflaeche}
     </div>
   )

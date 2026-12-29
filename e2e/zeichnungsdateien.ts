@@ -18,10 +18,23 @@ export function schriftfeld(angaben: Record<string, string>): Buffer {
     const y = 40 + 34 * i
     return `0.8 w 560 ${y} 240 34 re S BT /F 6 Tf 564 ${y + 25} Td (${name}) Tj ET BT /F 12 Tf 566 ${y + 7} Td (${wert}) Tj ET`
   })
-  const inhalt = ['1 w 40 40 760 515 re S', '2 w 180 250 200 160 re S', ...zeilen].join('\n')
+  return pdf(842, 595, ['1 w 40 40 760 515 re S', '2 w 180 250 200 160 re S', ...zeilen].join('\n'))
+}
+
+const SPALTEN = [40, 80, 190, 240, 400, 500]
+/** Brief (A4 hoch) mit Text und einer Tabelle ohne Linien darunter. */
+export function brief(text: readonly string[], tabelle: readonly (readonly string[])[]): Buffer {
+  const wort = (x: number, y: number, t: string) => `BT /F 10 Tf ${x} ${y} Td (${t}) Tj ET`
+  return pdf(595, 842, [
+    ...text.map((t, i) => wort(40, 780 - 16 * i, t)),
+    ...tabelle.flatMap((z, i) => z.map((t, s) => (t ? wort(SPALTEN[s] ?? 0, 740 - 16 * (text.length + i), t) : ''))),
+  ].join('\n'))
+}
+
+function pdf(breite: number, hoehe: number, inhalt: string): Buffer {
   return Buffer.from([
     '%PDF-1.4', '1 0 obj', '<< /Type /Catalog /Pages 2 0 R >>', 'endobj', '2 0 obj', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', 'endobj', '3 0 obj',
-    '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 842 595] /Contents 4 0 R /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>', 'endobj',
+    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${breite} ${hoehe}] /Contents 4 0 R /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >> >> >> >>`, 'endobj',
     '4 0 obj', `<< /Length ${inhalt.length} >>`, 'stream', inhalt, 'endstream', 'endobj', 'trailer', '<< /Size 5 /Root 1 0 R >>', '%%EOF', '',
   ].join('\n'), 'latin1')
 }
