@@ -26,6 +26,7 @@
 //   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
+//   #/pruefmittel[/<nr>] → Prüfmittel (PM05, PM02), #/pruefmittel-anzeigen[/<nr>] (PM03), #/pruefmittel-anlegen[/<vorlage>] (PM01), #/kalibrierung[/<nr>] (PM13), #/pruefmittel-einstellen (OPM1),
 //   #/fertigungsauftraege[/<nr>] → Fertigungsaufträge (CO05, CO02), #/fertigungsauftraege-anzeigen[/<nr>] (CO03), #/fertigungsauftrag-anlegen (CO01), #/rueckmelden[/<code>] (CO11), #/fertigung-einstellen (OCO1),
 //   #/auftraege[/<nr>] → Aufträge (VA05, VA02), #/auftraege-anzeigen[/<nr>] (VA03), #/lieferung-melden/<nr> (VA02), #/versandtermine (VA06), #/auftrag-anlegen[/<kunde>], #/auftrag-wiederholen/<nr> (VA01), #/auftraege-einstellen (OVA1),
 //   #/angebote-nachfassen → offene Angebote (VA25), #/angebote-einstellen → Freigabegrenzen und Fristen (OVA2),
@@ -130,6 +131,11 @@ export type Route =
   /** `code`: gescannte Karte oder Nummer des Fertigungsauftrags. */
   | { page: 'rueckmelden'; code?: string }
   | { page: 'fertigung-einstellen' }
+  | { page: 'pruefmittelliste'; nurAnzeigen?: boolean }
+  | { page: 'pruefmittel'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'pruefmittel-anlegen'; vorlage?: string }
+  | { page: 'kalibrierung'; nummer?: string }
+  | { page: 'pruefmittel-einstellen' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
   | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'partner-anlegen' }
@@ -213,6 +219,11 @@ const FEST: Record<string, Route> = {
   '/fertigungsauftrag-anlegen': { page: 'fertigungsauftrag-anlegen' },
   '/rueckmelden': { page: 'rueckmelden' },
   '/fertigung-einstellen': { page: 'fertigung-einstellen' },
+  '/pruefmittel': { page: 'pruefmittelliste' },
+  '/pruefmittel-anzeigen': { page: 'pruefmittelliste', nurAnzeigen: true },
+  '/pruefmittel-anlegen': { page: 'pruefmittel-anlegen' },
+  '/kalibrierung': { page: 'kalibrierung' },
+  '/pruefmittel-einstellen': { page: 'pruefmittel-einstellen' },
   '/partner': { page: 'partnerliste' },
   '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
   '/partner-anlegen': { page: 'partner-anlegen' },
@@ -297,6 +308,12 @@ export const TCODES: Readonly<Record<string, Route>> = {
   CO05: { page: 'fertigungsauftraege' },
   CO11: { page: 'rueckmelden' },
   OCO1: { page: 'fertigung-einstellen' },
+  PM01: { page: 'pruefmittel-anlegen' },
+  PM02: { page: 'pruefmittelliste' },
+  PM03: { page: 'pruefmittelliste', nurAnzeigen: true },
+  PM05: { page: 'pruefmittelliste' },
+  PM13: { page: 'kalibrierung' },
+  OPM1: { page: 'pruefmittel-einstellen' },
   BP01: { page: 'partner-anlegen' },
   BP02: { page: 'partnerliste' },
   BP03: { page: 'partnerliste', nurAnzeigen: true },
@@ -393,6 +410,16 @@ export function parseHash(hash: string): Route {
   if (vd?.[1]) return { page: 'preisliste-druck', nummer: decodeURIComponent(vd[1]), version: Number(vd[2]) }
   const va = /^\/(angebote|angebote-anzeigen)\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: decodeURIComponent(va[2]), ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toLowerCase() === 'angebote-anzeigen' ? { nurAnzeigen: true } : {}) }
+  const pm = /^\/(pruefmittel|pruefmittel-anzeigen|pruefmittel-anlegen|kalibrierung)\/([^/]+)$/i.exec(path)
+  if (pm?.[1] && pm[2]) {
+    const wert = decodeURIComponent(pm[2])
+    switch (pm[1].toLowerCase()) {
+      case 'pruefmittel': return { page: 'pruefmittel', nummer: wert }
+      case 'pruefmittel-anzeigen': return { page: 'pruefmittel', nummer: wert, nurAnzeigen: true }
+      case 'kalibrierung': return { page: 'kalibrierung', nummer: wert }
+      default: return { page: 'pruefmittel-anlegen', vorlage: wert }
+    }
+  }
   const fa = /^\/(fertigungsauftraege|fertigungsauftraege-anzeigen|rueckmelden)\/([^/]+)$/i.exec(path)
   if (fa?.[1] && fa[2]) {
     const wert = decodeURIComponent(fa[2])
@@ -491,6 +518,11 @@ export function hrefFor(route: Route): string {
     case 'fertigungsauftrag-anlegen': return '#/fertigungsauftrag-anlegen'
     case 'rueckmelden': return route.code ? `#/rueckmelden/${encodeURIComponent(route.code)}` : '#/rueckmelden'
     case 'fertigung-einstellen': return '#/fertigung-einstellen'
+    case 'pruefmittelliste': return route.nurAnzeigen ? '#/pruefmittel-anzeigen' : '#/pruefmittel'
+    case 'pruefmittel': return `#/${route.nurAnzeigen ? 'pruefmittel-anzeigen' : 'pruefmittel'}/${encodeURIComponent(route.nummer)}`
+    case 'pruefmittel-anlegen': return route.vorlage ? `#/pruefmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/pruefmittel-anlegen'
+    case 'kalibrierung': return route.nummer ? `#/kalibrierung/${encodeURIComponent(route.nummer)}` : '#/kalibrierung'
+    case 'pruefmittel-einstellen': return '#/pruefmittel-einstellen'
     case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
     case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
     case 'partner-anlegen': return '#/partner-anlegen'
@@ -563,6 +595,15 @@ export function routeForTcode(input: string): Route | null {
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: va[2], ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toUpperCase() === 'VA23' ? { nurAnzeigen: true } : {}) }
   const vo = /^(VA02|VA03|VA05)\s+([^\s/]+)$/i.exec(ohnePraefix)
   if (vo?.[1] && vo[2]) return { page: 'auftrag', nummer: vo[2], ...(vo[1].toUpperCase() === 'VA03' ? { nurAnzeigen: true } : {}) }
+  const pm = /^(PM01|PM02|PM03|PM05|PM13)\s+([^\s/]+)$/i.exec(ohnePraefix)
+  if (pm?.[1] && pm[2]) {
+    switch (pm[1].toUpperCase()) {
+      case 'PM01': return { page: 'pruefmittel-anlegen', vorlage: pm[2] }
+      case 'PM03': return { page: 'pruefmittel', nummer: pm[2], nurAnzeigen: true }
+      case 'PM13': return { page: 'kalibrierung', nummer: pm[2] }
+      default: return { page: 'pruefmittel', nummer: pm[2] }
+    }
+  }
   const co = /^(CO02|CO03|CO05|CO11)\s+([^\s/]+)$/i.exec(ohnePraefix)
   if (co?.[1] && co[2]) return co[1].toUpperCase() === 'CO11' ? { page: 'rueckmelden', code: co[2] } : { page: 'fertigungsauftrag', nummer: co[2], ...(co[1].toUpperCase() === 'CO03' ? { nurAnzeigen: true } : {}) }
   const bp = /^(BP02|BP03)\s+(\S+)$/i.exec(ohnePraefix)
@@ -666,6 +707,11 @@ export function berechtigungFuer(route: Route): string | null {
     case 'termine':
     case 'auftrag': return 'auftrag.auftrag.sehen'
     case 'auftrag-anlegen': return 'auftrag.auftrag.anlegen'
+    case 'pruefmittelliste':
+    case 'pruefmittel':
+    case 'kalibrierung':
+    case 'pruefmittel-einstellen': return 'pruefmittel.pruefmittel.sehen'
+    case 'pruefmittel-anlegen': return 'pruefmittel.pruefmittel.anlegen'
     case 'fertigungsauftraege':
     case 'fertigungsauftrag':
     case 'fertigung-einstellen': return 'fertigung.auftrag.sehen'
@@ -714,6 +760,8 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'auftraege') return route.nurAnzeigen ? 'VA03' : 'VA05'
   if (route.page === 'termine') return 'VA06'
   if (route.page === 'auftrag') return route.nurAnzeigen ? 'VA03' : 'VA02'
+  if (route.page === 'pruefmittelliste') return route.nurAnzeigen ? 'PM03' : 'PM05'
+  if (route.page === 'pruefmittel') return route.nurAnzeigen ? 'PM03' : 'PM02'
   if (route.page === 'fertigungsauftraege') return route.nurAnzeigen ? 'CO03' : 'CO05'
   if (route.page === 'fertigungsauftrag') return route.nurAnzeigen ? 'CO03' : 'CO02'
   if (route.page === 'partner' || route.page === 'partnerliste') return route.nurAnzeigen ? 'BP03' : 'BP02'

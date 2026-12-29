@@ -964,3 +964,16 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Werkstatt sieht keinen Kunden, niemand Kosten; fehlende Vorgabezeit löscht beim Sichern nichts | `FertigungDatenbankTests` „Niemand_sieht_Kosten…“, „Fehlende_Vorgabezeit…“, `FertigungHostTests` |
 | 20.000 erledigte Aufträge: Liste, Suche, Vorrat und Scan fassen nur wenige Zeilen an | `FertigungDatenbankTests` „Viele_erledigte…“ |
 | Klicks: sechs Aufträge freigeben 2; Arbeitsgang 2, mit Ausschuss 4; Tasten mindestens 15 mm, höchstens sechs je Schritt | `e2e/fertigung.spec.ts` |
+
+## Prüfmittel (`pruefmittel`, Stufe 1)
+
+| Kriterium | Test |
+|---|---|
+| Fällig am Monatsende, auch über Jahreswechsel und Schaltjahr; Storno stellt den Stand davor her | `TwErp.Pruefmittel.Tests`, `PruefmittelDatenbankTests` „Storno_rechnet…“ |
+| Umzug aus gefülltem Bestand: Nummern bleiben, drei Starts, einer nach Abbruch, zwei Mandanten | `PruefmittelDatenbankTests` „Umzug_aus_gefuelltem_Bestand…“ |
+| Übersteuern höchstens 14 Tage ab dem ersten Mal | `PruefmittelDatenbankTests` „Ueberfaelliges_laesst_sich…“, `e2e/pruefmittel.spec.ts` |
+| Gleichzeitig gesperrt und kalibriert geht keine Meldung verloren; alter Stand bekommt 409 | `PruefmittelDatenbankTests` |
+| Werkstatt sieht keine Kosten, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `PruefmittelDatenbankTests` „Werker_sieht_keine_Kosten…“, `PruefmittelHostTests` |
+| 20.400 Prüfmittel, die meisten ausgemustert: Liste, Schalter und Suche fassen nur wenige Zeilen an | `PruefmittelDatenbankTests` „Viele_ausgemusterte…“ |
+| Späte Antworten überschreiben keine Eingaben | `PruefmittelPages.test.tsx`, `e2e/pruefmittel.spec.ts` |
+| Klicks: anlegen mit Etikett 3, kalibrieren 3, sperren 2; Startseite je Rolle ohne Scrollen | `e2e/pruefmittel.spec.ts` |

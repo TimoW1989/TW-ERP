@@ -34,6 +34,8 @@ const SEITEN: [hash: string, pfad: RegExp][] = [
   ['betriebsmittel-anzeigen', /^StartseiteRessourcenBetriebsmittel anzeigen CF03$/],
   ['betriebsmittel/BM-00001', /^StartseiteRessourcenBetriebsmittel ändern CF02BM-00001$/],
   ['betriebsmittel-anlegen', /^StartseiteRessourcenBetriebsmittel anlegen CF01$/],
+  ['pruefmittel', /^StartseitePrüfmittelPrüfmittel und Fälligkeit PM05$/],
+  ['pruefmittel/PM-00001', /^StartseitePrüfmittelPrüfmittel ändern PM02PM-00001$/],
   ['energiepreise', /^StartseiteRessourcenEnergiepreise OP4E$/],
   ['presszeiten', /^StartseiteRessourcenPresszeiten OP4P$/],
   ['artikel', /^StartseiteMaterialArtikel ändern MM02$/],

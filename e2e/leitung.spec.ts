@@ -13,9 +13,9 @@ test.beforeEach(async ({ request }) => {
 const befehl = async (page: Page, eingabe: string) => { await tcodeFeld(page).fill(eingabe); await tcodeFeld(page).press('Enter') }
 const uebersicht = (page: Page) => page.getByRole('region', { name: 'Fristen im Betrieb' })
 
-/** Prüfmittel, dessen Frist vorbei ist: Der Wächter legt der Arbeitsvorbereitung eine überfällige Aufgabe an. */
+/** Vorrichtung, deren Frist vorbei ist: Der Wächter legt der Arbeitsvorbereitung eine überfällige Aufgabe an. */
 async function ueberfaellig(request: APIRequestContext, name: string) {
-  const res = await request.post(B, { data: { bezeichnung: name, art: 'Pruefmittel', status: 'Verfuegbar', eigentum: 'Eigen', faelligAm: '2026-01-07', version: 0 } })
+  const res = await request.post(B, { data: { bezeichnung: name, art: 'Vorrichtung', status: 'Verfuegbar', eigentum: 'Eigen', faelligAm: '2026-01-07', version: 0 } })
   expect(res.status(), await res.text()).toBe(201)
   const m = (await res.json()) as { id: string; nummer: string }
   await expect.poll(async () => (await listenzeilen(request, `/api/vorgang/aufgaben?sicht=Alle&nummern=${m.nummer}`)).length, { timeout: 15_000 }).toBe(1)
@@ -70,7 +70,7 @@ test.describe('Administrator', () => {
       await expect(page.locator('#au-faellig')).toContainText('überfällig')
       const zeilen = page.getByRole('table', { name: 'Aufgabenliste' }).locator('tbody tr')
       await expect(zeilen.filter({ hasText: m.nummer })).toBeVisible()
-      // Andere Tests legen nebenher Prüfmittel an: Es zählt, dass jede Zeile überfällig ist und dort liegt.
+      // Andere Tests legen nebenher Betriebsmittel an: Es zählt, dass jede Zeile überfällig ist und dort liegt.
       for (const text of await zeilen.allInnerTexts()) { expect(text).toContain('überfällig'); expect(text).toContain('Arbeitsvorbereitung') }
       await page.getByRole('button', { name: 'Filter „bei Arbeitsvorbereitung“ entfernen' }).click()
       await expect(page).toHaveURL(/#\/aufgaben\?sicht=Alle&faellig=Ueberfaellig$/)

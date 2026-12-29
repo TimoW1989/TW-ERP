@@ -110,7 +110,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Bezug Kalkulation/Auftrag/Bestand je Artikel + Index, Zeichnungsdateien je Index (DMS).
    Stand 21.12.2026 (Paket B2): in `ressourcen` Tabellen `betriebsmittel` und `energiepreis`, Energiebedarf
    als jsonb am Arbeitsplatz (Migration `BetriebsmittelEnergie`, bestehende Plätze `[]`). Betriebsmittel: Art Werkzeug/
-   Vorrichtung/Form/Prüfmittel/Sonstiges, Nummernkreis `ressourcen.betriebsmittel` (`BM-00001`), Status, Eigentum eigen/
+   Vorrichtung/Form/Sonstiges (Prüfmittel seit Welle 17 im Modul `pruefmittel`), Nummernkreis `ressourcen.betriebsmittel` (`BM-00001`), Status, Eigentum eigen/
    Kunde (Kunde als Text bis `partner`, Kennzeichnung des Kunden), Arbeitsplatz (Nummer) und Lagerort, Prüf-/Wartungsfrist
    als Datum mit Fristzustand (30 Tage Vorlauf), Standmenge mit Kernel-Menge, Anschaffungswert unter Feldrecht.
    Energie: Dimension `Leistung` (W, kW) und `Leistungsrechnung.Energie` im Kern; Bedarf je Energieart (Anschluss,
@@ -118,7 +118,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    Verträge `IBetriebsmittelAuskunft`, `IEnergieAuskunft` (noch ohne Nutzer, mit Datenbanktest); Rechte
    `ressourcen.betriebsmittel.sehen|anlegen|aendern|loeschen`, Felder unter `ressourcen.saetze.sehen`; Änderungsprotokoll;
    T-Codes CF01/CF02/CF03, OP4E, Kachel „Betriebsmittel“ (CF03; das Launchpad scrollt nicht), Energie-Karten in CR02;
-   Demodaten 900 (9 Betriebsmittel, Kundenform, überfälliger Messschieber, Energie der sechs Demo-Arbeitsplätze).
+   Demodaten 900 (Betriebsmittel, Kundenform, Energie der sechs Demo-Arbeitsplätze).
    Tests: Kernel/Ressourcen Unit und FsCheck (Energie linear, W/kW gleich, Zerlegung = Summe, Fristgrenzen),
    Host, Datenbank, E2E inkl. axe hell/dunkel, Visual (CR02, Launchpad).
    Offen: Energie im Stundensatz und in der Kalkulation (Maschine + Energie + Lohn nach Konzept, Anteil Betrieb/
@@ -343,7 +343,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
           Terminverschiebungen für die Leitung, Preisvereinbarung aus dem Auftrag, [Auftrag](konzepte/auftrag.md) Abschnitt 17) und
           ~~Anfragemodul Schritte 1 bis 6~~ (gebaut mit Welle 16; offen: Schritte 7 und 8, [Anfragebearbeitung](konzepte/anfragebearbeitung.md) 11.9).
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
-       3. `pruefmittel` Stufe 1 ([Prüfmittel](konzepte/pruefmittel.md)), dann `werkzeuge` Stufe 1.
+       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md); offen: Stufen 2 bis 5, [Prüfmittel](konzepte/pruefmittel.md)), dann `werkzeuge` Stufe 1.
        4. `fertigung` Paket 2, dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
        5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
@@ -925,8 +925,8 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   über `Leistungsrechnung.Energie`, F7), sonst stünde die Einheitenrechnung im Modul. Der Arbeitsplatz eines
   Betriebsmittels ist als Nummer gespeichert (gleiches Schema, lesbares Protokoll), ein Arbeitsplatz mit zugeordneten
   Betriebsmitteln ist nicht löschbar (409). Nur eine feste Zuordnung statt einer Liste „passt auf“. Status verfügbar/
-  in Wartung/extern/gesperrt/ausgemustert; Frist als ein Datum, „bald fällig“ 30 Tage vorher; ein überfälliges
-  Prüfmittel ist nicht einsetzbar (Status bleibt), andere Arten bleiben einsetzbar mit Warnung. Kunde bis `partner` als
+  in Wartung/extern/gesperrt/ausgemustert; Frist als ein Datum, „bald fällig“ 30 Tage vorher; Überfälliges
+  bleibt einsetzbar mit Warnung (Prüfmittel nicht, sie liegen seit Welle 17 im Modul `pruefmittel`). Kunde bis `partner` als
   freier Text (z. B. „Demokunde 10001“), bei „Eigen“ geleert. Standmenge in Anzahl, Zeit oder Länge. Energiebedarf je
   Energieart eine Zeile mit einer Einheit; Betrieb leer = Anschlussleistung (vorsichtig), Bereitschaft leer = 0.
   Druckluft als kWh Verdichterleistung mit Preis je kWh (samt Verlusten). Energiepreise nutzen den Kernel-`Preis`

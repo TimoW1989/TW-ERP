@@ -47,6 +47,9 @@ describe('Launchpad nach Berechtigung', () => {
   })
 
   it('Mandanten (SCC4) nur für Systemverwalter', () => {
+    // „Prüfmittel“ fehlt denen, die Betriebsmittel pflegen, sonst scrollte ihre Startseite.
+    expect(erlaubteGruppen(testIch(['pruefmittel.pruefmittel.sehen'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('PM05')
+    expect(erlaubteGruppen(testIch(['pruefmittel.pruefmittel.sehen', 'ressourcen.betriebsmittel.aendern'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).not.toContain('PM05')
     expect(erlaubteGruppen(testIch(['system.benutzer.sehen'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).not.toContain('SCC4')
     expect(erlaubteGruppen(testIch([], true)).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('SCC4')
   })

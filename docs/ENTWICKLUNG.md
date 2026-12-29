@@ -235,7 +235,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   ins Log und in `einrichtung.txt` neben der exe (`Anmeldung:Einrichtungsdatei`); die Anmeldeseite bietet
   dann „Ersteinrichtung“.
 - **Demobenutzer** je Rolle im Mandanten 900 (`demo.system`, `demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`, `demo.vertriebsleitung`, `demo.meister`,
-  `demo.werker`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
+  `demo.werker`, `demo.pruefmittel`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
   Zurücksetzen des Demomandanten stellt sie wieder her (Ids bleiben, Sitzungen auch). `demo.system` trägt das Kennzeichen
   Systemverwalter nur zum Ansehen (SCC4, SPAM): Neue Funktionen für die ganze Installation prüfen `Systemverwalter && !Demo`.
 - **Ohne Datenbank** in Development greift der Gast (alle Berechtigungen, Mandant 900), in Production nie
@@ -424,6 +424,10 @@ dotnet ef migrations add <Name> --project src/Modules/Preise/TwErp.Preise --star
 dotnet ef migrations add <Name> --project src/Modules/Angebot/TwErp.Angebot --startup-project src/Modules/Angebot/TwErp.Angebot --context AngebotDbContext --output-dir Persistenz/Migrations
 # Auftrag (Schema auftrag)
 dotnet ef migrations add <Name> --project src/Modules/Auftrag/TwErp.Auftrag --startup-project src/Modules/Auftrag/TwErp.Auftrag --context AuftragDbContext --output-dir Persistenz/Migrations
+# Fertigung (Schema fertigung)
+dotnet ef migrations add <Name> --project src/Modules/Fertigung/TwErp.Fertigung --startup-project src/Modules/Fertigung/TwErp.Fertigung --context FertigungDbContext --output-dir Persistenz/Migrations
+# Prüfmittel (Schema pruefmittel)
+dotnet ef migrations add <Name> --project src/Modules/Pruefmittel/TwErp.Pruefmittel --startup-project src/Modules/Pruefmittel/TwErp.Pruefmittel --context PruefmittelDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
@@ -774,9 +778,9 @@ Fristzustand mit 30 Tagen Vorlauf, einsetzbar = verfügbar und kein überfällig
 `Leistungsrechnung.Energie` im Kern, W/kW × s/min/h → Wh, `Preis.Je`; Betrieb ohne Angabe = Anschlussleistung,
 Bereitschaft ohne Angabe = 0; ohne Preis 0 €/h mit Hinweis; intern ungerundet). Demodaten Mandant 900: Gruppen BLE, ZER, SWE,
 NAC, Schichtmodelle „2-Schicht Mo–Fr“ und „1-Schicht“, sechs Arbeitsplätze mit Energiebedarf, Feiertage 2026 und 2027,
-Energiepreise (Strom 0,24 €/kWh ab 2026 und 0,26 € ab 2027, Gas 0,085 €, Druckluft 0,31 € je kWh), neun Betriebsmittel
-BM-00001 … BM-00009 (Kundenform BM-00006 „Demokunde 10001“ bald fällig, Messschieber BM-00007 überfällig; Fristen relativ
-zum Tag des Anlegens). Die Energie ist noch nicht im Stundensatz (`ArbeitsplatzInfo.StundensatzEuro` = Maschine + Lohn).
+Energiepreise (Strom 0,24 €/kWh ab 2026 und 0,26 € ab 2027, Gas 0,085 €, Druckluft 0,31 € je kWh), sieben Betriebsmittel
+(Kundenform BM-00006 „Demokunde 10001“ bald fällig; Fristen relativ zum Tag des Anlegens). Prüfmittel PM-00001 … PM-00008 liegen im Modul
+`pruefmittel`: überfällig, bald fällig, frei, gesperrt, ungeprüft, Hilfsmittel, Normal, zu bewerten. Die Energie ist noch nicht im Stundensatz (`ArbeitsplatzInfo.StundensatzEuro` = Maschine + Lohn).
 
 Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetails (400 mit
 `errors` je Feld, 409 bei veralteter `version` mit `aktuelleVersion` oder wenn ein Stammsatz noch verwendet wird).

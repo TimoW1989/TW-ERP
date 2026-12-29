@@ -25,7 +25,7 @@ export function Fristbadge({ b }: { b: Pick<Betriebsmittel, 'frist' | 'faelligAm
   return <span>{datum}</span>
 }
 
-/** Status als Badge; nicht einsetzbar (gesperrt, Wartung, Prüfmittel überfällig) als Warnung. */
+/** Status als Badge; nicht einsetzbar (gesperrt, Wartung) als Warnung. */
 export function Statusbadge({ b }: { b: Pick<Betriebsmittel, 'status' | 'statusText' | 'einsetzbar'> }) {
   if (b.einsetzbar) return <StatusBadge tone="positive">{b.statusText}</StatusBadge>
   return <StatusBadge tone={b.status === 'Ausgemustert' ? 'neutral' : 'warning'}>{b.status === 'Verfuegbar' ? 'Nicht einsetzbar' : b.statusText}</StatusBadge>
@@ -61,10 +61,11 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Betriebsmittel</h1>
           <p className="tw-objhead-sub">
-            Werkzeuge, Vorrichtungen, Formen und Prüfmittel
+            Werkzeuge, Vorrichtungen und Formen
           </p>
         </div>
         <div className="tw-objhead-actions">
+          {darf('pruefmittel.pruefmittel.sehen') ? <a className="tw-btn" href={hrefFor({ page: 'pruefmittelliste' })}>Prüfmittel</a> : null}
           {darf('ressourcen.betriebsmittel.anlegen') ? (
             <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'betriebsmittel-anlegen' })}>Betriebsmittel anlegen</button>
           ) : null}
@@ -75,7 +76,7 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
         {fehler ? <MessageStrip tone="negative" title="Betriebsmittel nicht geladen.">{fehler}</MessageStrip> : null}
         {faellig > 0 ? (
           <MessageStrip tone="warning" title={`${faellig} Betriebsmittel mit fälliger Prüfung oder Wartung.`}>
-            Bald fällig heißt: in den nächsten {stamm?.vorlaufTage ?? 30} Tagen. Prüfmittel mit überfälliger Frist sind nicht einsetzbar.
+            Bald fällig heißt: in den nächsten {stamm?.vorlaufTage ?? 30} Tagen.
           </MessageStrip>
         ) : null}
         <div className="tw-filterbar" role="search">

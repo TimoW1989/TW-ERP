@@ -101,7 +101,7 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
         setLaedt(false)
         if (!x) {
           setNichtGefunden(true)
-          setMeldung({ tone: 'negative', title: `Betriebsmittel ${ziel} gibt es nicht.`, text: 'Nummer prüfen oder das Betriebsmittel anlegen (CF01).' })
+          setMeldung({ tone: 'negative', title: `Betriebsmittel ${ziel} gibt es nicht.`, text: 'Bitte die Nummer prüfen. Prüfmittel stehen jetzt für sich, mit derselben Nummer (PM05).' })
           return
         }
         if (nummer !== null) {
@@ -235,13 +235,14 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
         <div className="tw-col-main">
           {meldung ? (
             <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}
-              actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={() => { setMeldung(null); setLaedt(true); setGeladen(null) }}>Neu laden</button> : undefined}>
+              actions={meldung.neuLaden ? <button type="button" className="tw-btn" onClick={() => { setMeldung(null); setLaedt(true); setGeladen(null) }}>Neu laden</button>
+                : nichtGefunden && nummer && darf('pruefmittel.pruefmittel.sehen') ? <a className="tw-btn" href={hrefFor({ page: 'pruefmittel', nummer })}>In den Prüfmitteln nachsehen</a> : undefined}>
               {meldung.text}
             </MessageStrip>
           ) : null}
           {b && b.frist === 'Ueberfaellig' ? (
-            <MessageStrip tone={b.art === 'Pruefmittel' ? 'negative' : 'warning'} title={`Frist überschritten seit ${formatDate(b.faelligAm ?? '')}.`}>
-              {b.art === 'Pruefmittel' ? 'Prüfmittel mit überfälliger Prüfung sind nicht einsetzbar, bis die Prüfung eingetragen ist.' : 'Wartung einplanen und das neue Datum eintragen.'}
+            <MessageStrip tone="warning" title={`Frist überschritten seit ${formatDate(b.faelligAm ?? '')}.`}>
+              Wartung einplanen und das neue Datum eintragen.
             </MessageStrip>
           ) : null}
           {nurLesen && !nurAnzeigen ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen fehlt die Berechtigung.</MessageStrip> : null}

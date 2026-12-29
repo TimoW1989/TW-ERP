@@ -2,7 +2,7 @@ import type { APIRequestContext } from '@playwright/test'
 import { expect, FP, mitDatenbank, OHNE_DB, openArbeitsplatz, tcodeFeld, test, testnummer, waehle, bestaetige } from './fixtures'
 
 // Betriebsmittel und Energie (Kern-Datenmodell Paket B2): CF01–CF03, OP4E und der Energiebedarf in CR02 auf den
-// Demodaten des Mandanten 900 (Kundenform BM-00006 „Demokunde 10001“, Messschieber BM-00007 überfällig, Laser 3101).
+// Demodaten des Mandanten 900 (Kundenform BM-00006 „Demokunde 10001“, Laser 3101).
 const B = `${FP}/betriebsmittel`
 
 test.beforeEach(async ({ request }) => {
@@ -15,7 +15,7 @@ async function betriebsmittelLoeschen(request: APIRequestContext, nummer: string
 }
 
 test.describe('Betriebsmittel', () => {
-  test('CF03 Liste: Kundenform und überfälliges Prüfmittel, CF02 mit Nummer öffnet die Form', async ({ page }) => {
+  test('CF03 Liste: Kundenform, Prüfmittel stehen für sich, CF02 mit Nummer öffnet die Form', async ({ page }) => {
     await page.goto('/#/')
     await tcodeFeld(page).fill('/nCF03')
     await tcodeFeld(page).press('Enter')
@@ -23,8 +23,7 @@ test.describe('Betriebsmittel', () => {
     const form = page.getByRole('row', { name: /BM-00006/ })
     await expect(form).toContainText('Demokunde 10001')
     await expect(form).toContainText('Fällig')
-    await expect(page.getByRole('row', { name: /BM-00007/ })).toContainText('Überfällig')
-    await expect(page.getByRole('row', { name: /BM-00007/ })).toContainText('Nicht einsetzbar')
+    await expect(page.getByRole('link', { name: 'Prüfmittel', exact: true })).toHaveAttribute('href', '#/pruefmittel')
     await page.getByLabel('Suche').fill('WZ-4711')
     await expect(page.getByText('1 von')).toBeVisible()
 

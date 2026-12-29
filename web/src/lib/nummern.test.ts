@@ -3,7 +3,7 @@ import { listensuche, pflegewege, suchwege } from './nummern'
 
 describe('Kopffeld ohne Treffer', () => {
   it('führt mit dem Eingetippten in die Suchen, die der Benutzer öffnen darf', () => {
-    expect(suchwege('Müller & Co', () => true)).toEqual([{ text: 'Aufträge', href: '#/auftraege?suche=M%C3%BCller+%26+Co' }, { text: 'Fertigungsaufträge', href: '#/fertigungsauftraege?suche=M%C3%BCller+%26+Co' }, { text: 'Angebote', href: '#/angebote?suche=M%C3%BCller+%26+Co' }, { text: 'Partner', href: '#/partner?suche=M%C3%BCller+%26+Co' }, { text: 'Artikel', href: '#/artikel?suche=M%C3%BCller+%26+Co' }])
+    expect(suchwege('Müller & Co', () => true)).toEqual([{ text: 'Aufträge', href: '#/auftraege?suche=M%C3%BCller+%26+Co' }, { text: 'Fertigungsaufträge', href: '#/fertigungsauftraege?suche=M%C3%BCller+%26+Co' }, { text: 'Angebote', href: '#/angebote?suche=M%C3%BCller+%26+Co' }, { text: 'Partner', href: '#/partner?suche=M%C3%BCller+%26+Co' }, { text: 'Artikel', href: '#/artikel?suche=M%C3%BCller+%26+Co' }, { text: 'Prüfmittel', href: '#/pruefmittel?suche=M%C3%BCller+%26+Co' }])
     expect(suchwege('Müller', (r) => r.startsWith('material.')).map((w) => w.text)).toEqual(['Artikel'])
   })
   it('bietet bei einem falsch getippten Kürzel und ohne Eingabe keine Suche an', () => {
@@ -17,6 +17,8 @@ describe('Transaktion mit Suchwort', () => {
     expect(listensuche('/nva22 4711-33 links')?.href).toBe('#/angebote?suche=4711-33+links')
     expect(listensuche('VA03 Halteplatte')).toEqual({ route: { page: 'auftraege', nurAnzeigen: true }, href: '#/auftraege-anzeigen?suche=Halteplatte' })
     expect(listensuche('CO05 Lagerbock')?.href).toBe('#/fertigungsauftraege?suche=Lagerbock')
+    expect(listensuche('PM05 Messschieber 150')?.href).toBe('#/pruefmittel?suche=Messschieber+150')
+    expect(['PM02 PM-00001', 'pm03 bm-00007'].map(listensuche)).toEqual([null, null])
     expect(['VA05', 'CO02 4000001', 'VA05 3000001', 'VA22 2000003/2', 'MM02 Halteplatte', 'Halteplatte'].map(listensuche)).toEqual([null, null, null, null, null, null])
   })
 })

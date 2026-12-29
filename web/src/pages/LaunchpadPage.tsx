@@ -8,6 +8,7 @@ import { getTermine } from '../lib/auftragTermine'
 import { getFertigungsauftraege } from '../lib/fertigung'
 import { formatNumber } from '../lib/format'
 import { darf } from '../lib/benutzer'
+import { getPruefmittelliste } from '../lib/pruefmittel'
 import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
 import { ladeZuletzt, type ZuletztEintrag } from '../lib/zuletzt'
 
@@ -65,7 +66,9 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Gruppen und Schichtmodelle', sub: 'Grundlage der Kapazität', tcode: 'OP4A', route: { page: 'schichtmodelle' } },
       { title: 'Kapazitätsübersicht', sub: 'Stunden je Gruppe und Kalenderwoche', tcode: 'CM01', route: { page: 'kapazitaet' } },
       // Energiepreise (OP4E) und Presszeiten (OP4P) über den T-Code und die Links in CR02; Anlegen (CF01) aus der Liste.
-      { title: 'Betriebsmittel', sub: 'Werkzeuge, Formen, Prüfmittel und Fristen', tcode: 'CF03', route: { page: 'betriebsmittelliste', nurAnzeigen: true } },
+      { title: 'Betriebsmittel', sub: 'Werkzeuge, Formen, Vorrichtungen und Fristen', tcode: 'CF03', route: { page: 'betriebsmittelliste', nurAnzeigen: true } },
+      // Anlegen (PM01) und Einstellungen (OPM1) aus der Liste, Kalibrierungen (PM13) am Prüfmittel.
+      { title: 'Prüfmittel', sub: 'Sperren, kalibrieren, Etiketten drucken', anzeige: { ohne: 'pruefmittel.pruefmittel.sperren', sub: 'Was benutzt werden darf und was fällig ist' }, tcode: 'PM05', route: { page: 'pruefmittelliste' }, zaehler: async (s, ich) => { if (!darf(ich, 'pruefmittel.kalibrierung.erfassen')) return null; const n = (await getPruefmittelliste({ zustand: 'Ueberfaellig', groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} überfällig` : null } },
     ],
   },
   {
@@ -115,6 +118,8 @@ export function erlaubteGruppen(ich: Ich | null): Gruppe[] {
     if (k.route.page === 'angebote-nachfassen') return darf(ich, 'angebot.angebot.aendern')
     // Die Kachel ist für die Werkstatt; wer Fertigungsaufträge plant, kommt aus der Liste (CO05) dorthin.
     if (k.route.page === 'rueckmelden') return darf(ich, 'fertigung.rueckmeldung.melden') && !darf(ich, 'fertigung.auftrag.aendern')
+    // Bei Arbeitsvorbereitung und Verwaltung ist die Reihe voll, mit einer weiteren scrollte die Startseite. Sie pflegen Betriebsmittel und kommen aus deren Liste (CF03) dorthin.
+    if (k.route.page === 'pruefmittelliste') return darf(ich, 'pruefmittel.pruefmittel.sehen') && !darf(ich, 'ressourcen.betriebsmittel.aendern')
     return noetig === null || darf(ich, noetig)
   }
   return [...GRUPPEN, { id: 'grp-sys', title: 'System', kacheln: SYSTEM }]

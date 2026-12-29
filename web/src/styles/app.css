@@ -1781,3 +1781,9 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-rm-zeilentitel > span, .tw-rm-zeilenende > span { font-size: var(--text-body-size); line-height: var(--text-body-line); color: var(--ink-muted); }
 .tw-rm-zeilenende { text-align: right; font-variant-numeric: tabular-nums; }
 .tw-rm-kamera { width: 100%; max-height: 60vh; background: var(--shell); border-radius: var(--radius-md); }
+
+/* Prüfmittel (PM01 bis PM13, OPM1) */
+.tw-pm-urteil { align-content: start; }
+.tw-pm-urteil > legend { padding: 0 0 var(--space-1); }
+.tw-pm-urteil > .tw-msg { flex-basis: 100%; margin: 0; }
+.tw-pm-typ { max-height: 70vh; overflow: auto; }

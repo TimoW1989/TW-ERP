@@ -48,6 +48,10 @@ import { FertigungsauftraegePage } from './pages/FertigungsauftraegePage'
 import { FertigungsauftragAnlegenPage } from './pages/FertigungsauftragAnlegenPage'
 import { FertigungsauftragPage } from './pages/FertigungsauftragPage'
 import { FertigungseinstellungPage } from './pages/FertigungseinstellungPage'
+import { KalibrierungPage } from './pages/KalibrierungPage'
+import { PruefmitteleinstellungPage } from './pages/PruefmitteleinstellungPage'
+import { PruefmittellistePage } from './pages/PruefmittellistePage'
+import { PruefmittelPage } from './pages/PruefmittelPage'
 import { RueckmeldenPage } from './pages/RueckmeldenPage'
 import { NachfassenPage } from './pages/NachfassenPage'
 import { PreisauskunftPage } from './pages/PreisauskunftPage'
@@ -501,6 +505,11 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'auftrag': return <AuftragPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : route.liefern ? 'l' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} liefern={route.liefern} onOpen={navigate} />
     case 'auftrag-anlegen': return route.partner || route.vorlage ? <AuftragPage key={`neu-${route.partner ?? ''}-${route.vorlage ?? ''}`} partner={route.partner} vorlage={route.vorlage} onOpen={navigate} /> : <AuftragAnlegenPage onOpen={navigate} />
     case 'auftraege-einstellen': return <AuftragseinstellungPage onOpen={navigate} />
+    case 'pruefmittelliste': return <PruefmittellistePage key={route.nurAnzeigen ? 'pm03' : 'pm05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'pruefmittel': return <PruefmittelPage key={`pm-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'pruefmittel-anlegen': return <PruefmittelPage key={`pm-neu-${route.vorlage ?? ''}`} nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'kalibrierung': return <KalibrierungPage key={route.nummer ?? ''} nummer={route.nummer} onOpen={navigate} />
+    case 'pruefmittel-einstellen': return <PruefmitteleinstellungPage />
     case 'fertigungsauftraege': return <FertigungsauftraegePage key={route.nurAnzeigen ? 'co03' : 'co05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'fertigungsauftrag': return <FertigungsauftragPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'fertigungsauftrag-anlegen': return <FertigungsauftragAnlegenPage onOpen={navigate} />

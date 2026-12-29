@@ -1,10 +1,10 @@
 # Konzept Mess- und Prüfmittel (`pruefmittel`)
 
-Stand 28.12.2026. Nur Konzept, nichts gebaut. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `instandhaltung`, `qualitaet`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F8, F12–F16, T1–T13, Q5, Konzepte [Kern-Datenmodell](kern-datenmodell.md) (5), [Fertigungsauftrag](fertigung.md) (5, 7, 8, 9), [Automatisierung](automatisierung.md) (Zeile 6), [Dokumente](dokumente.md), [Benutzerverwaltung](benutzerverwaltung.md) und der Code von `ressourcen` und `vorgang`.
+Stand 29.12.2026. **Stufe 1 ist gebaut** ([Welle 17](../welle17-pruefmittel.md), dort auch die Entscheidungen beim Bau), die Stufen 2 bis 5 sind Konzept. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `instandhaltung`, `qualitaet`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F8, F12–F16, T1–T13, Q5, Konzepte [Kern-Datenmodell](kern-datenmodell.md) (5), [Fertigungsauftrag](fertigung.md) (5, 7, 8, 9), [Automatisierung](automatisierung.md) (Zeile 6), [Dokumente](dokumente.md), [Benutzerverwaltung](benutzerverwaltung.md) und der Code von `ressourcen` und `vorgang`.
 
 Die Recherche zu Normen und Recht ist eine technische Einordnung, **keine Rechtsberatung**. Normtexte sind kostenpflichtig und wurden nur über Sekundärquellen gelesen. Jede Aussage trägt ihre Sicherheit (gesichert / wahrscheinlich / unsicher). Vor einer Zertifizierung mit der Zertifizierungsstelle abstimmen.
 
-**Ist-Stand im Code:** Ein Prüfmittel ist heute eine Art des Betriebsmittels in `ressourcen` (`CF01`–`CF03`): Status, Standort als Text, ein Datum „fällig am“. 30 Tage vorher entsteht eine Aufgabe für die Arbeitsvorbereitung; ein überfälliges Prüfmittel gilt als nicht einsetzbar. Es fehlen Messbereich, Seriennummer, Kalibrierergebnis, Zeugnis, Ausgabe, Normale und jede Antwort auf „was wurde damit gemessen?“.
+**Ausgangslage vor Stufe 1:** Ein Prüfmittel war eine Art des Betriebsmittels in `ressourcen` (`CF01`–`CF03`): Status, Standort als Text, ein Datum „fällig am“. 30 Tage vorher entsteht eine Aufgabe für die Arbeitsvorbereitung; ein überfälliges Prüfmittel gilt als nicht einsetzbar. Es fehlen Messbereich, Seriennummer, Kalibrierergebnis, Zeugnis, Ausgabe, Normale und jede Antwort auf „was wurde damit gemessen?“.
 
 **Handgriffe, die entfallen (B14):** Liste mit Terminen führen; Zeugnisse abheften und suchen; Begleitzettel für das Labor schreiben; Messprotokoll von Hand rechnen und bewerten; nach einem Befund Aufträge aus Laufkarten heraussuchen; nachfragen, wer welche Messschraube hat.
 

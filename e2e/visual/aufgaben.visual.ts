@@ -37,7 +37,7 @@ for (const theme of ['light', 'dark'] as const) {
     test('Meine Aufgaben mit Einzelheiten', async ({ page }) => {
       await openLaunchpad(page, theme)
       await page.goto('/#/aufgaben')
-      await page.getByRole('button', { name: 'Mehr zu Aufgabe BM-00007' }).click()
+      await page.getByRole('button', { name: 'Mehr zu Aufgabe PM-00001' }).click()
       await page.getByRole('button', { name: 'Weitergeben' }).click()
       await expect(page.getByRole('table', { name: 'Verlauf' })).toBeVisible()
       await bild(page, `aufgaben-liste-${theme}`, ['td:first-child', 'td[data-tag]', '.tw-aufgabe-text', '.tw-aufgabe-detail p', 'td.tw-aufgabe'])

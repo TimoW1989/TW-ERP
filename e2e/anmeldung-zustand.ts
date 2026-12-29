@@ -11,6 +11,7 @@ export const ROLLEN = {
   vertriebsleitung: { anmeldename: 'demo.vertriebsleitung', passwort: 'Demo-Vertriebsleitung-900!' },
   meister: { anmeldename: 'demo.meister', passwort: 'Demo-Meister-900!' },
   werker: { anmeldename: 'demo.werker', passwort: 'Demo-Werker-900!' },
+  pruefmittel: { anmeldename: 'demo.pruefmittel', passwort: 'Demo-Pruefmittel-900!' },
   lesen: { anmeldename: 'demo.lesen', passwort: 'Demo-Lesen-900-ok!' },
 } as const
 export type Rollenname = keyof typeof ROLLEN

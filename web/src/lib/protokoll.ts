@@ -471,11 +471,29 @@ const FERTIGUNGSPROTOKOLL: Protokollnamen = {
   werte: { Art: { Kunde: 'Kundenauftrag', Lager: 'Lager', Muster: 'Muster', Ausschuss: 'Ausschuss', Nacharbeit: 'Nacharbeit', Klaerung: 'Klärung', Unterbrechung: 'Unterbrechung', Stoerung: 'Störung' } },
 }
 
+const PRUEFMITTELWEG = { Intern: 'im Haus', Extern: 'Hersteller oder Labor', ExternAkkreditiert: 'akkreditiertes Labor', NurZwischenpruefung: 'nur Zwischenprüfung', Keiner: 'keine Kalibrierung' }
+const PRUEFMITTELURTEIL = { Bestanden: 'bestanden', NichtBestanden: 'nicht bestanden' }
+const PRUEFMITTELPROTOKOLL: Protokollnamen = {
+  felder: {
+    AngeschafftAm: 'Angeschafft am', Aufloesung: 'Ablesbar auf', Einschraenkung: 'Einschränkung', FaelligAm: 'Fällig am', FehlergrenzeFest: 'Erlaubte Abweichung', FehlergrenzeJeLaenge: 'Erlaubte Abweichung je Einheit der Länge', Fehlergrenze: 'Erlaubte Abweichung',
+    Fremdkennzeichnung: 'Kennzeichnung des Eigentümers', Hersteller: 'Hersteller', IntervallMonate: 'Intervall in Monaten', Klasse: 'Wofür', Labor: 'Labor', MessbereichBis: 'Messbereich bis', MessbereichVon: 'Messbereich von', Mitarbeiter: 'Mitarbeiter', Modell: 'Modell',
+    Seriennummer: 'Seriennummer', Sperrtext: 'Grund der Sperre', Standort: 'Lagerort', UebersteuertBis: 'Frist übersteuert bis', UebersteuertGrund: 'Grund für das Übersteuern', Weg: 'Kalibrierung', Typ: 'Typ', Kunde: 'Kunde', Eigentum: 'Gehört',
+    Art: 'Anlass', Datum: 'Kalibriert am', GroessteAbweichung: 'Größte Abweichung', Vorgefunden: 'Vorgefunden', Hinterlassen: 'Hinterlassen', KostenEuro: 'Kosten', NaechsteFaelligkeit: 'Nächste Fälligkeit', Pruefer: 'Geprüft von', Rueckwirkung: 'Teile seit der letzten guten Kalibrierung',
+    Stornogrund: 'Grund für den Storno', Zeugnisnummer: 'Nummer des Zeugnisses', UebersteuernTage: 'Übersteuern höchstens (Tage)', VorlaufTage: 'Erinnern (Tage vorher)', Messgroesse: 'Was es misst', Richtlinie: 'Richtlinie', VorEinsatz: 'Vor jedem Benutzen prüfen', Gesperrt: 'Gesperrt',
+  },
+  werte: {
+    Klasse: { Ueberwacht: 'überwacht', Hilfsmittel: 'Hilfsmittel', Normal: 'Normal zum Kalibrieren' }, Weg: PRUEFMITTELWEG, Vorgefunden: PRUEFMITTELURTEIL, Hinterlassen: PRUEFMITTELURTEIL,
+    Status: { Ungeprueft: 'ungeprüft', Frei: 'frei', Gesperrt: 'gesperrt', AusserHaus: 'außer Haus', Verloren: 'verloren', Ausgemustert: 'ausgemustert', Erfasst: 'zu bewerten', Abgeschlossen: 'abgeschlossen', Storniert: 'storniert' },
+    Art: { Erstpruefung: 'Erstprüfung', Regel: 'regelmäßig', Ausserplanmaessig: 'außer der Reihe', Zwischenpruefung: 'Zwischenprüfung' }, Eigentum: { Eigen: 'eigen', Kunde: 'Kunde', Mitarbeiter: 'Mitarbeiter' },
+  },
+}
+
 const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
   Preisvereinbarung: {
     felder: { FreigabeVon: 'Entschieden von', Rueckgabegrund: 'Grund der Rückgabe' },
     werte: { Freigabe: { Bestand: 'schon vor der Freigaberegel vereinbart', Frei: 'nicht nötig', OhneStandardpreis: 'kein Standardpreis zum Vergleichen', ImBeleg: 'mit dem Beleg erteilt', Wartet: 'wartet', Erteilt: 'erteilt', Zurueckgegeben: 'zurückgegeben' } },
   },
+  Pruefmittel: PRUEFMITTELPROTOKOLL, Kalibriervorgang: PRUEFMITTELPROTOKOLL, Pruefmitteltyp: PRUEFMITTELPROTOKOLL, Pruefmitteleinstellung: PRUEFMITTELPROTOKOLL,
   Fertigungsauftrag: FERTIGUNGSPROTOKOLL, Einstellung: FERTIGUNGSPROTOKOLL, Grund: FERTIGUNGSPROTOKOLL,
   Angebot: ANGEBOTSPROTOKOLL, Auftrag: AUFTRAGSPROTOKOLL, Auftragseinstellung: AUFTRAGSPROTOKOLL, Briefkopf: DRUCKFELDER, Firmendaten: DRUCKFELDER, Bankverbindung: DRUCKFELDER, Logo: DRUCKFELDER, Textbaustein: DRUCKFELDER, Belegangaben: BELEGANGABENFELDER, Zuschnittvorgaben: VORGABENNAMEN,
 }

@@ -90,7 +90,8 @@ internal sealed class Pruefmittelnummernsuche(PruefmittelDbContext db, IBerechti
             .Select(p => new Nummerntreffer("Prüfmittel", $"{p.Nummer} {p.Bezeichnung}", $"{transaktion} {p.Nummer}"))];
     }
 
-    private async Task<string> TransaktionAsync(CancellationToken ct) => await rechte.HatAsync(PruefmittelBerechtigungen.Aendern, ct) ? "PM02" : "PM03";
+    /// <summary>Wer nur sperren darf, landet nach dem Scan dort, wo der Knopf dafür steht.</summary>
+    private async Task<string> TransaktionAsync(CancellationToken ct) => await rechte.HatAsync(PruefmittelBerechtigungen.Aendern, ct) || await rechte.HatAsync(PruefmittelBerechtigungen.Sperren, ct) ? "PM02" : "PM03";
 }
 
 /// <summary>Anzeigename in Aufgaben und Ereignissen.</summary>

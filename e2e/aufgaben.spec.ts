@@ -13,7 +13,7 @@ const tag = (tage: number) => { const d = new Date(); d.setDate(d.getDate() + ta
 
 interface Mittel { id: string; nummer: string; version: number }
 async function mittelAnlegen(request: APIRequestContext, bezeichnung: string, faelligAm: string): Promise<Mittel> {
-  const res = await request.post(B, { data: { bezeichnung, art: 'Pruefmittel', status: 'Verfuegbar', eigentum: 'Eigen', faelligAm, version: 0 } })
+  const res = await request.post(B, { data: { bezeichnung, art: 'Vorrichtung', status: 'Verfuegbar', eigentum: 'Eigen', faelligAm, version: 0 } })
   expect(res.status(), await res.text()).toBe(201)
   return (await res.json()) as Mittel
 }
@@ -91,7 +91,8 @@ test.describe('als Arbeitsvorbereitung', () => {
       await waehle(page.getByLabel('Stand'), 'Zurueckgestellt')
       await expect(zeile(page, m.nummer)).toContainText('zurückgestellt bis')
 
-      await zeile(page, m.nummer).click()
+      // Die Mitte der Zeile kann auf der verlinkten Nummer liegen.
+      await zeile(page, m.nummer).getByRole('button', { name: /^Mehr zu/ }).click()
       await karte.getByRole('button', { name: 'Von Hand erledigen' }).click()
       const erledigen = karte.getByRole('form', { name: 'Erledigen' })
       await erledigen.getByRole('button', { name: 'Erledigen' }).click()

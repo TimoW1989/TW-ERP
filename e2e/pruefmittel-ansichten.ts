@@ -1,0 +1,40 @@
+import type { Page } from '@playwright/test'
+import { expect } from './fixtures'
+
+// Prüfmittel in den Demodaten: PM-00001 überfällig, PM-00004 gesperrt, PM-00005 ungeprüft, PM-00006 Hilfsmittel, PM-00008 wartet auf die Bewertung.
+type Oeffnen = (p: Page, theme: 'light' | 'dark') => Promise<void>
+const auf = async (p: Page, theme: string, hash: string) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), theme); await p.goto(`/#/${hash}`) }
+const satz = async (p: Page, theme: string, nummer: string, anzeigen = false) => { await auf(p, theme, `pruefmittel${anzeigen ? '-anzeigen' : ''}/${nummer}`); await expect(p.getByRole('heading', { level: 1, name: new RegExp(`^${nummer} `) })).toBeVisible() }
+
+export const PRUEFMITTELANSICHTEN: { name: string; titel: string; open: Oeffnen }[] = [
+  { name: 'liste', titel: 'Fälligkeit (PM05)', open: async (p, t) => { await auf(p, t, 'pruefmittel'); await expect(p.getByRole('link', { name: 'PM-00001', exact: true })).toBeVisible() } },
+  { name: 'anlegen', titel: 'Anlegen mit fehlenden Angaben (PM01)', open: async (p, t) => {
+    await auf(p, t, 'pruefmittel-anlegen')
+    await expect(p.locator('#pm-typ')).toBeEnabled()
+    await p.getByRole('button', { name: 'Nur sichern' }).click()
+    await expect(p.locator('#pm-typ')).toHaveAttribute('aria-invalid', 'true')
+  } },
+  { name: 'ueberfaellig', titel: 'Überfällig (PM02)', open: async (p, t) => { await satz(p, t, 'PM-00001'); await expect(p.getByText('Nicht benutzen.')).toBeVisible() } },
+  { name: 'kalibrieren', titel: 'Kalibrierung eintragen (PM02)', open: async (p, t) => {
+    await satz(p, t, 'PM-00001')
+    await p.getByRole('button', { name: 'Kalibrierung eintragen' }).click()
+    await p.getByRole('group', { name: /vorgefunden/ }).getByLabel('Nicht bestanden').check()
+    await p.getByRole('button', { name: /^Bewerten und abschließen/ }).click()
+    await expect(p.locator('#kv-rueckwirkung')).toHaveAttribute('aria-invalid', 'true')
+  } },
+  { name: 'sperren', titel: 'Sperren (PM02)', open: async (p, t) => { await satz(p, t, 'PM-00003'); await p.getByRole('button', { name: 'Sperren', exact: true }).click(); await p.getByRole('button', { name: 'Sonstiges' }).click(); await expect(p.getByLabel(/^Was ist passiert/)).toBeVisible() } },
+  { name: 'uebersteuern', titel: 'Frist übersteuern (PM02)', open: async (p, t) => { await satz(p, t, 'PM-00001'); await p.getByRole('button', { name: 'Frist übersteuern' }).click(); await expect(p.getByRole('dialog')).toBeVisible() } },
+  { name: 'anzeigen', titel: 'Gesperrt anzeigen (PM03)', open: async (p, t) => { await satz(p, t, 'PM-00004', true) } },
+  { name: 'bewerten', titel: 'Kalibrierung bewerten (PM13)', open: async (p, t) => {
+    await satz(p, t, 'PM-00008')
+    await p.getByRole('link', { name: 'Öffnen', exact: true }).click()
+    await expect(p.getByRole('form', { name: 'Kalibrierung' })).toBeVisible()
+  } },
+  { name: 'nachweis', titel: 'Nachweis einer Kalibrierung (PM13)', open: async (p, t) => {
+    await satz(p, t, 'PM-00003', true)
+    await p.getByRole('link', { name: /^Kalibrierung KV-/ }).first().click()
+    await expect(p.getByRole('region', { name: 'Ergebnis' })).toBeVisible()
+  } },
+  { name: 'einstellen', titel: 'Einstellen (OPM1)', open: async (p, t) => { await auf(p, t, 'pruefmittel-einstellen'); await expect(p.getByRole('row', { name: /^Messschieber/ }).first()).toBeVisible() } },
+  { name: 'typ', titel: 'Typ ändern (OPM1)', open: async (p, t) => { await auf(p, t, 'pruefmittel-einstellen'); await p.getByRole('button', { name: /^Messschieber.* ändern$/ }).first().click(); await expect(p.getByRole('dialog')).toBeVisible() } },
+]

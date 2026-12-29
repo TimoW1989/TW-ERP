@@ -10,6 +10,7 @@ import { BELEGVORLAGENANSICHTEN } from './belegvorlagen-ansichten'
 import { FERTIGUNGSANSICHTEN } from './fertigung-ansichten'
 import { FIRMENDATENANSICHTEN } from './firmenangaben-ansichten'
 import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
+import { PRUEFMITTELANSICHTEN } from './pruefmittel-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
 import { DUBLETTENANSICHTEN } from './dubletten-ansichten'
 import { LEITUNGSANSICHTEN } from './leitung-ansichten'
@@ -197,7 +198,7 @@ const AUFGABEN: typeof VIEWS = [
   { name: 'Meine Aufgaben mit Zurückstellen und Fehler (SBWP)', db: true, open: async (p, t) => {
     await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
     await p.goto('/#/aufgaben')
-    await p.getByRole('button', { name: 'Mehr zu Aufgabe BM-00007' }).click()
+    await p.getByRole('button', { name: 'Mehr zu Aufgabe PM-00001' }).click()
     await p.getByRole('button', { name: 'Zurückstellen' }).click()
     const form = p.getByRole('form', { name: 'Zurückstellen' })
     await form.getByRole('button', { name: 'Zurückstellen' }).click()
@@ -237,6 +238,12 @@ for (const theme of ['light', 'dark'] as const) {
   }
 }
 }
+
+test.describe('Prüfmittel', () => {
+  // Zwei Ansichten zeigen abgelehnte Eingaben.
+  test.use({ expectedConsoleErrors: [/status of 400 .*\/api\/pruefmittel\//] })
+  pruefe(PRUEFMITTELANSICHTEN.map((a) => ({ name: `Prüfmittel: ${a.titel}`, db: true, open: a.open })))
+})
 
 test.describe('ohne Anmeldung', () => {
   test.use({ storageState: ANONYM, expectedConsoleErrors: [/status of 401/] })

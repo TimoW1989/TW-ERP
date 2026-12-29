@@ -281,6 +281,41 @@ public sealed class PruefmittelDatenbankTests(DatenbankFixture db) : IClassFixtu
         Assert.Equal(["PM-00002"], Liste(await Get(c, $"{P}?suche=25 bügel"), "zeilen").Select(z => T(z, "nummer")));
         var treffer = await Get(c, "/api/system/nummern?nummer=PMPM-00001");
         Assert.Contains("PM02 PM-00001", treffer.ToJsonString(), StringComparison.Ordinal);
+        // Wer nur sperren darf, kommt nach dem Scan dorthin, wo er sperrt; wer nur liest, in die Anzeige.
+        using var werker = Werker();
+        Assert.Contains("PM02 PM-00001", (await Get(werker, "/api/system/nummern?nummer=PMPM-00001")).ToJsonString(), StringComparison.Ordinal);
+        using var leser = db.Factory.Als(Systemrollen.NurLesen);
+        Assert.Contains("PM03 PM-00001", (await Get(leser, "/api/system/nummern?nummer=PMPM-00001")).ToJsonString(), StringComparison.Ordinal);
+    }
+
+    [DatenbankFact]
+    public async Task Viele_ausgemusterte_Pruefmittel_bremsen_nicht()
+    {
+        using var c = Beauftragter();
+        var p = await Frei(c);
+        await db.AusfuehrenAsync($$"""
+            do $$
+            declare spalten text; quelle uuid;
+            begin
+              select id into quelle from "{p}pruefmittel".pruefmittel where nummer = '{{T(p, "nummer")}}';
+              select string_agg(quote_ident(column_name), ',') into spalten from information_schema.columns where table_schema = '{p}pruefmittel' and table_name = 'pruefmittel' and is_generated = 'NEVER' and column_name not in ('id', 'nummer', 'status', 'bezeichnung', 'seriennummer', 'faellig_am');
+              execute 'insert into "{p}pruefmittel".pruefmittel (id, nummer, status, bezeichnung, seriennummer, faellig_am, ' || spalten || ') select md5(''pm'' || g)::uuid, ''PM-7'' || lpad(g::text, 6, ''0''), case when g % 51 = 0 then ''Frei'' else ''Ausgemustert'' end, ''Massenlehre '' || g, ''ML'' || g, current_date + g % 300, ' || spalten || ' from "{p}pruefmittel".pruefmittel, generate_series(1, 20400) g where id = $1' using quelle;
+            end $$;
+            """);
+        await db.AusfuehrenAsync("""vacuum analyze "{p}pruefmittel".pruefmittel""");
+        try
+        {
+            Assert.True((await Get(c, P))["treffer"]!.GetValue<int>() >= 400);
+            foreach (var pfad in new[] { P, $"{P}?suche=Massenlehre 4131", $"{P}?suche=ML4131", $"{P}?zustand=Ueberfaellig", $"{P}?zustand=BaldFaellig&sortierung=nummer", $"{P}?bis={Heute:yyyy-MM-dd}", $"{P}/{T(p, "nummer")}" })
+            {
+                var aufwand = await Abfragemesser.MessenAsync(db, c, x => Get(x, pfad));
+                Assert.All(aufwand.Plaene, x => Assert.True(x.Angefasst < 3_000, $"{pfad}: {x.Angefasst} Zeilen angefasst\n{x.Sql}\n{x.Plan}"));
+            }
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("""delete from "{p}pruefmittel".pruefmittel where nummer like 'PM-7______'; analyze "{p}pruefmittel".pruefmittel;""");
+        }
     }
 
     [DatenbankFact]
