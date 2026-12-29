@@ -36,7 +36,7 @@ export function WerkzeuglistePage({ nummer, version, nurAnzeigen, onOpen }: { nu
   const [plaetze, setPlaetze] = useState<readonly Arbeitsplatz[]>([])
   const { form, setForm, laden, gesichert, geaendert } = useFormular(leereListe)
   const letzte = l === null || l.versionen.every((v) => v.versionsnummer <= l.versionsnummer)
-  const bearbeitbar = neu || (aendern && l !== null && l.status === 'InArbeit' && letzte)
+  const bearbeitbar = neu || (aendern && l !== null && l.status === 'InArbeit' && letzte && !l.gesperrt)
   const freigeben = useUngesichert(geaendert && bearbeitbar)
   const [fehler, setFehler] = useState<Feldfehler>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
@@ -172,11 +172,11 @@ export function WerkzeuglistePage({ nummer, version, nurAnzeigen, onOpen }: { nu
           <p className="tw-objhead-sub">{neu ? 'Maschine und Programm eintragen, Werkzeuge der Reihe nach' : l ? [`Maschine ${l.arbeitsplatz} ${l.arbeitsplatzText ?? ''}`.trim(), l.artikel ? `Artikel ${l.artikel}${l.index ? ` Index ${l.index}` : ''}` : null].filter(Boolean).join(' · ') : ''}</p>
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {bearbeitbar ? <button type="button" className={neu || geaendert ? 'tw-btn tw-btn-emphasized' : 'tw-btn'} disabled={laeuft || laedt} onClick={() => void sichern()}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
-            {l && freigabe && l.status === 'InArbeit' && letzte ? <button type="button" className={geaendert ? 'tw-btn' : 'tw-btn tw-btn-emphasized'} disabled={laeuft} onClick={() => void gibFrei()}>{geaendert ? 'Sichern und freigeben' : 'Freigeben'}</button> : null}
+            {l && freigabe && bearbeitbar ? <button type="button" className={geaendert ? 'tw-btn' : 'tw-btn tw-btn-emphasized'} disabled={laeuft} onClick={() => void gibFrei()}>{geaendert ? 'Sichern und freigeben' : 'Freigeben'}</button> : null}
             {l && aendern && l.status === 'Freigegeben' && letzte && !l.gesperrt ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void tue(() => neueListenversion(l.nummer), 'Neue Version in Arbeit. Bis zu ihrer Freigabe gilt die alte.', 'Keine neue Version.')}>Ändern (neue Version)</button> : null}
             {l && nurAnzeigen && darf('werkzeuge.liste.aendern') ? <a className="tw-btn" href={hrefFor({ page: 'werkzeugliste', nummer: l.nummer })}>Ändern</a> : null}
             {l && aendern && letzte && l.status === 'InArbeit' ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void loesche()}>{l.versionen.length <= 1 ? 'Löschen' : 'Version verwerfen'}</button> : null}
-            {l && aendern && !geaendert ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void tue(() => sperreWerkzeugliste(l.nummer, l.kopfversion, !l.gesperrt), l.gesperrt ? 'Wieder in Verwendung.' : 'Die Liste wird nicht mehr verwendet.', 'Nicht geändert.')}>{l.gesperrt ? 'Wieder verwenden' : 'Nicht mehr verwenden'}</button> : null}
+            {l && freigabe && !geaendert ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void tue(() => sperreWerkzeugliste(l.nummer, l.kopfversion, !l.gesperrt), l.gesperrt ? 'Wieder in Verwendung.' : 'Die Liste wird nicht mehr verwendet.', 'Nicht geändert.')}>{l.gesperrt ? 'Wieder verwenden' : 'Nicht mehr verwenden'}</button> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen(liste)}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
           </div>
         </div>
@@ -303,7 +303,7 @@ function Losbedarf({ l }: { l: Werkzeugliste }) {
   const [text, setText] = useState('')
   const [bedarf, setBedarf] = useState<{ zu: number; zeilen: readonly Listenzeile[] } | null>(null)
   const n = parseNumber(text)
-  const gueltig = text.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= 1_000_000
+  const gueltig = text.trim() !== '' && Number.isInteger(n) && n >= 1 && n <= 100_000
   const { nummer, versionsnummer } = l
   useEffect(() => {
     if (!gueltig) return
@@ -311,7 +311,7 @@ function Losbedarf({ l }: { l: Werkzeugliste }) {
     const uhr = window.setTimeout(() => { getWerkzeugliste(nummer, { version: versionsnummer, stueck: n }, ctrl.signal).then((x) => setBedarf({ zu: n, zeilen: x.zeilen }), () => undefined) }, 200)
     return () => { window.clearTimeout(uhr); ctrl.abort() }
   }, [nummer, versionsnummer, n, gueltig])
-  const falsch = text.trim() && !gueltig ? 'Bitte eine ganze Zahl ab 1.' : null
+  const falsch = text.trim() && !gueltig ? 'Bitte eine ganze Zahl von 1 bis 100.000.' : null
   return (
     <Card title="Wie viele für ein Los?" id="card-wl-los">
       <Field id="wl-stueck" label="Losgröße" unit="Stück" number error={falsch}>

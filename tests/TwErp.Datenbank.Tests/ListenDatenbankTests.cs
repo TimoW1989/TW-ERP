@@ -80,10 +80,22 @@ public sealed class ListenDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         Assert.Equal(bezeichnungen.OrderDescending(StringComparer.Ordinal), bezeichnungen);
     }
 
+    private const string Buchungen = "/api/werkzeuge/komponenten/{nummer}/buchungen";
+
+    /// <summary>Listen unter einem Objekt brauchen eines, das es gibt. Wer hier fehlt, fällt auf, statt mit 404 als geprüft zu gelten.</summary>
+    private static readonly Dictionary<string, string> Beispiele = new() { [Buchungen] = "/api/werkzeuge/komponenten/WK-000001/buchungen" };
+
+    private static string MitBeispiel(string pfad)
+    {
+        var fertig = Beispiele.GetValueOrDefault(pfad, pfad);
+        Assert.False(fertig.Contains('{', StringComparison.Ordinal), $"{pfad}: Bitte ein vorhandenes Objekt in „Beispiele“ eintragen.");
+        return fertig;
+    }
+
     private List<(string Pfad, SeitenweiseMetadata Seiten)> Listenendpunkte() =>
         [.. db.Factory.Services.GetRequiredService<EndpointDataSource>().Endpoints.OfType<RouteEndpoint>()
             .Where(e => e.Metadata.GetMetadata<SeitenweiseMetadata>() is not null)
-            .Select(e => ("/" + e.RoutePattern.RawText!.Trim('/'), e.Metadata.GetMetadata<SeitenweiseMetadata>()!))];
+            .Select(e => (MitBeispiel("/" + e.RoutePattern.RawText!.Trim('/')), e.Metadata.GetMetadata<SeitenweiseMetadata>()!))];
 
     [DatenbankFact]
     public async Task Jeder_Listenendpunkt_haelt_die_Grenzen_ein()
@@ -105,6 +117,25 @@ public sealed class ListenDatenbankTests(DatenbankFixture db) : IClassFixture<Da
             }
             Assert.Equal(200, (await Get(client, $"{pfad}?groesse=200")).GetProperty("groesse").GetInt32());
         }
+    }
+
+    [DatenbankFact]
+    public async Task Buchungen_einer_Komponente_blaettern_und_sortieren()
+    {
+        using var client = db.Client();
+        var platz = (await Get(client, "/api/werkzeuge/lagerorte")).EnumerateArray().First(l => l.GetProperty("pfad").GetString()!.Contains("Fach 1", StringComparison.Ordinal)).GetProperty("id").GetGuid();
+        for (var menge = 1; menge <= 5; menge++)
+        {
+            using var antwort = await client.PostAsJsonAsync(U("/api/werkzeuge/komponenten/WK-000001/buchungen"), new { schluessel = Guid.NewGuid(), art = "Zugang", menge, nachLagerortId = platz });
+            Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
+        }
+        var pfad = Beispiele[Buchungen];
+        async Task<List<int>> Mengen(string abfrage) => [.. (await Get(client, $"{pfad}?{abfrage}")).Zeilen().Select(z => z.GetProperty("menge").GetInt32())];
+        // Neueste zuerst, auch ohne Angabe; die zweite Seite setzt fort.
+        Assert.Equal([5, 4], await Mengen("groesse=2"));
+        Assert.Equal([3, 2], await Mengen("groesse=2&seite=2&sortierung=-zeit"));
+        Assert.Equal([1, 2, 3, 4, 5], (await Mengen("groesse=200&sortierung=zeit"))[^5..]);
+        Assert.InRange(Zahlen(await Get(client, $"{pfad}?groesse=2")).Treffer, 5, int.MaxValue);
     }
 
     [DatenbankFact]

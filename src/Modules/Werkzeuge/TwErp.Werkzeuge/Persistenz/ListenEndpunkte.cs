@@ -232,7 +232,7 @@ internal static class ListenEndpunkte
             db.Listenversionen.Remove(v);
             db.Werkzeuglisten.Remove(liste);
             return Task.FromResult<IResult?>(null);
-        }, db, ct) ?? Results.NoContent();
+        }, db, ct, verwerfen: true) ?? Results.NoContent();
     }
 
     private static async Task<IResult> Sperren(string nummer, Sperreingabe e, WerkzeugeDbContext db, Werkzeugdienst dienst, IServiceProvider dienste, CancellationToken ct)
@@ -262,7 +262,7 @@ internal static class ListenEndpunkte
     }
 
     /// <summary>Gesperrter Kopf, gesehener Stand, Version noch in Arbeit; dann ändern und sichern.</summary>
-    private static async Task<IResult?> SchreibenAsync(string nummer, int version, int gesehen, Func<WerkzeuglisteEintrag, ListenversionEintrag, Task<IResult?>> tun, WerkzeugeDbContext db, CancellationToken ct)
+    private static async Task<IResult?> SchreibenAsync(string nummer, int version, int gesehen, Func<WerkzeuglisteEintrag, ListenversionEintrag, Task<IResult?>> tun, WerkzeugeDbContext db, CancellationToken ct, bool verwerfen = false)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         var liste = await db.ListeSperrenAsync(nummer, ct);
@@ -279,7 +279,11 @@ internal static class ListenEndpunkte
         {
             return Antworten.InVerwendung(Was, $"Version {version} ist freigegeben und bleibt, wie sie ist. Bitte eine neue Version anlegen.", "ist freigegeben");
         }
-        if (await tun(liste!, v) is { } abgelehnt)
+        if (liste!.Gesperrt && !verwerfen)
+        {
+            return Antworten.InVerwendung(Was, "Bitte zuerst die Sperre aufheben.", "ist gesperrt");
+        }
+        if (await tun(liste, v) is { } abgelehnt)
         {
             return abgelehnt;
         }

@@ -37,20 +37,21 @@ Ein Umzug vorhandener Daten ist nicht nötig: Die Art „Werkzeug“ am Betriebs
 |---|---|
 | Nachbestellen | sobald neue Stücke und Bestelltes zusammen den Meldebestand erreichen, nicht erst darunter. Gebrauchte zählen nicht |
 | Menge | bis „Auffüllen bis“, sonst die Bestellmenge, immer auf volle Packungen gerundet: Bestand 11, auffüllen bis 30, Packung 10 → 20 |
-| Schon bestellt | TW-ERP bestellt nichts, merkt sich aber die bestellte Menge, damit niemand doppelt bestellt. „Einlagern“ zieht sie ab, das Zurücknehmen gibt sie zurück |
-| Meldebestand | wird vorgeschlagen, nie von selbst gesetzt: Verbrauch je Arbeitstag × (Lieferzeit + Sicherheit), aufgerundet; erst ab 10 Arbeitstagen Verlauf. 30 Stück in 20 Tagen, 3 + 4 Tage → 11 |
+| Schon bestellt | TW-ERP bestellt nichts, merkt sich aber die bestellte Menge, damit niemand doppelt bestellt. „Einlagern“ zieht sie ab, das Zurücknehmen gibt sie zurück. Fehlt nach einer Teillieferung noch etwas und wird nachbestellt, kommt die neue Menge zur offenen dazu. Trägt eine zweite Person dieselbe Menge ein, bekommt sie einen Hinweis statt eines Erfolgs; dieselbe Person darf dieselbe Anfrage wiederholen |
+| Meldebestand | wird vorgeschlagen, nie von selbst gesetzt: Verbrauch je Arbeitstag × (Lieferzeit + Sicherheit), aufgerundet; erst ab 10 Arbeitstagen Verlauf. 30 Stück in 20 Tagen, 3 + 4 Tage → 11. Zurückgenommene Buchungen zählen samt ihrer Rücknahme nicht |
 | Mengen, Preis | ganze Stücke; Preis je Stück, nicht je Packung |
 | Nummern | vergibt das Programm: `WK-000001`, `WL-00001`, Komplettwerkzeug nach Klasse `T-10001` (Fräsen), `T-20001` (Bohren, Gewinde, Reiben), `T-30001` (Drehen), `T-90001` (übrige), damit die Nummer im Programm sprechend bleibt |
 | Buchen | nie unter null; je Komponente eine Buchung nach der anderen, dieselbe zweimal gesendet zählt einmal. Buchungen ändern die Version des Stamms nicht: Wer gerade Stammdaten tippt, bekommt keinen Konflikt durch eine Entnahme |
-| Zurücknehmen | als Gegenbuchung, einmal; beide Zeilen bleiben. Eigene vom selben Tag darf jeder, der bucht; alles andere und Zählungen brauchen das Recht zum Korrigieren |
+| Zurücknehmen | als Gegenbuchung, einmal; beide Zeilen bleiben. Eigene vom selben Tag darf jeder, der bucht; alles andere und Zählungen brauchen das Recht zum Korrigieren. Ist am selben Platz danach gezählt worden, gilt die Zählung: 10, davon 3 entnommen, dann 5 gezählt; die Rücknahme der Entnahme machte daraus 8 und wird abgelehnt. Auf einen gesperrten Platz kommt auch durch eine Rücknahme nichts zurück |
 | Bruch und Verschleiß | vorgewählt „war schon entnommen“, denn meist steckt das Werkzeug in der Maschine; der Bestand sinkt dann nicht noch einmal |
 | Wer gebucht hat | sieht man bei eigenen Buchungen; bei fremden nur mit dem Recht zum Korrigieren |
 | Scannen | Ein Fachetikett öffnet auf den Seiten zu Komponenten, Bestand und Bestellung die Komponente, auch aus einem Textfeld heraus; der Text im Feld bleibt, gebucht wird dabei nichts. Beim Zusammenstellen eines Komplettwerkzeugs kommt das Gescannte in die Stückliste, beim Schreiben einer Werkzeugliste nur ein Hinweis |
-| Sperren | Eine gesperrte Komponente nimmt keinen Zugang an, Reste lassen sich entnehmen. Ein Lagerort mit Bestand lässt sich nicht sperren |
+| Sperren | Eine gesperrte Komponente nimmt keinen Zugang an, Reste lassen sich entnehmen. Ein Lagerort lässt sich nicht sperren, solange dort oder darunter etwas liegt; Sperren und Entsperren gelten für alles darunter. Eine gesperrte Werkzeugliste lässt sich weder ändern noch freigeben. Steckt eine gesperrte Komponente in einem Komplettwerkzeug, bleibt es benutzbar (Reste werden aufgebraucht), WZ13 kennzeichnet sie |
+| Lieferant | gehört wie der Preis zum Einkauf: Feld, Verlauf, Suche und Tabelle nur mit „Preise und Lieferanten der Werkzeuge sehen“. Wer es nicht hat, aber Stammdaten pflegt, ändert beides nicht. WZ51 setzt das Recht voraus. Die Packungsgröße sieht jeder, sie steht auf der Schachtel |
 | Löschen | nur Unbenutztes |
 | Werkzeugliste | je Maschine und Programm eine; Freigegebenes ändert sich nicht mehr, geändert wird in einer Kopie. An der Maschine gilt bis zur nächsten Freigabe die alte. Maschine und Programm stehen ab der ersten Freigabe fest |
 | Rüstbedarf | brutto mit neuen Werkzeugen, was noch in der Maschine steckt, zählt nicht: 80 Teile × 2,4 min = 192 min, eines hält 60 min → 4 |
-| Tabelle einfügen | mehrdeutige Zahlen wie „1.250“ werden gemeldet, nicht geraten; Doppelte (Hersteller und Bestellnummer) übersprungen; zwei gleichzeitige Übernahmen warten aufeinander |
+| Tabelle einfügen | mehrdeutige Zahlen wie „1.250“ werden gemeldet, nicht geraten; Doppelte (Hersteller und Bestellnummer, ohne Rücksicht auf Groß- und Kleinschreibung) übersprungen; zwei gleichzeitige Übernahmen warten aufeinander |
 | Maße in Listen | mit den Kürzeln aus dem Katalog (`APMX 26 mm`), damit sie auf das Etikett passen; in der Maske steht der deutsche Name und darunter das Kürzel |
 | Startseite | Kacheln „Werkzeuge“ und „Werkzeuge bestellen“ für alle, die keine Betriebsmittel pflegen. Bei Arbeitsvorbereitung und Verwaltung ist die Reihe voll; sie kommen über den Knopf „Fräser, Bohrer, Platten“ in der Betriebsmittelliste oder WZ05 dorthin |
 | Arbeitsgang | steht dort eine Nummer `WL-…`, führt sie in CO02 und CO11 zu WZ23; freie Texte bleiben Text |

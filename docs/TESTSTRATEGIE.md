@@ -1012,9 +1012,10 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Doppelt gesendet bucht einmal, gleichzeitig geht nichts verloren, nie unter null | `WerkzeugeDatenbankTests` „Doppelt_gesendet…“, `WerkzeugPages.test.tsx` |
 | Zurücknehmen einmal und nur die eigene von heute | `WerkzeugeDatenbankTests` „Zuruecknehmen_einmal…“, `e2e/werkzeuge.spec.ts` |
 | Schon Bestelltes wird nicht noch einmal vorgeschlagen; zweiter Besteller bekommt 409 und behält seine Mengen | `WerkzeugeDatenbankTests`, `WerkzeugPages.test.tsx` |
+| Rücknahme nach einer Zählung, auf einen gesperrten Platz und lange nach der Buchung; Sperre am Schrank gilt für die Fächer | `WerkzeugeDatenbankTests` „Nach_dem_Zaehlen…“, „Zuruecknehmen_legt…“, „Eine_spaete_Ruecknahme…“, „Sperre_am_Schrank…“ |
 | Freigegebene Werkzeugliste bleibt; im laufenden Auftrag lässt sie sich nicht sperren | `WerkzeugeDatenbankTests` „Werkzeugliste_…“ |
 | Tabelle zweimal eingefügt legt nichts doppelt an | `WerkzeugeDatenbankTests` „Tabelle_einlesen…“, `e2e/werkzeuge.spec.ts` |
-| Werker sieht keine Preise, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeDatenbankTests` „Werker_sieht…“, `WerkzeugeHostTests` |
+| Werker sieht weder Preise noch Lieferanten, auch nicht über die Suche; andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeDatenbankTests` „Werker_sieht…“, „Lieferant_und_Preis…“, `WerkzeugeHostTests` |
 | Scan in ein Textfeld bucht nichts und verändert es nicht | `useScan.test.tsx`, `e2e/werkzeuge.spec.ts` |
 | 20.000 Komponenten: Liste, Suche und Vorschläge fassen nur wenige Zeilen an | `WerkzeugeDatenbankTests` „Zwanzigtausend…“ |
 | Klicks: entnehmen 2, zurückgeben 2, anlegen 5, nachbestellen 2; kein Überstehen bei 400, 800 und 1280 px | `e2e/werkzeuge.spec.ts` |

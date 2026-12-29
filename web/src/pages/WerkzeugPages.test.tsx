@@ -164,6 +164,11 @@ describe('Bestand (WZ05)', () => {
 })
 
 describe('Komplettwerkzeug (WZ12)', () => {
+  it('eine gesperrte Komponente ist in der Stückliste gekennzeichnet', async () => {
+    server((u) => (u.includes('/komplettwerkzeuge/T-') && !u.includes('aenderungen') ? { ...T, stueckliste: [{ komponente: 'WK-000001', bezeichnung: 'Schaftfräser', kurztext: null, menge: 1, gesperrt: true, bestandNeu: 0, orte: [] }] } : undefined))
+    zeige(<KomplettwerkzeugPage nummer="T-10001" nurAnzeigen onOpen={vi.fn()} />, [SEHEN])
+    await screen.findByText('Nicht mehr verwenden')
+  })
   it('gescannte Fächer kommen in die Stückliste, jedes nur einmal', async () => {
     const rufe = server((_, m) => (m === 'PUT' ? T : undefined))
     zeige(<KomplettwerkzeugPage nummer="T-10001" onOpen={vi.fn()} />, ALLES)
@@ -194,6 +199,23 @@ describe('Werkzeugliste (WZ22)', () => {
     const liste = await screen.findByRole('list', { name: 'Bedarf für 80 Stück' })
     expect(liste.textContent).toContain('4\u00A0×')
     expect(liste.textContent).toContain('192\u00A0min nötig, eines hält 60\u00A0min')
+  })
+  it('„Nicht mehr verwenden“ hat, wer freigeben darf; gesperrt gibt es nichts zu sichern', async () => {
+    server(() => undefined)
+    zeige(<WerkzeuglistePage nummer="WL-00001" onOpen={vi.fn()} />, [SEHEN, 'werkzeuge.liste.aendern'])
+    await screen.findByRole('button', { name: 'Ändern (neue Version)' })
+    expect(screen.queryByRole('button', { name: 'Nicht mehr verwenden' })).toBeNull()
+    cleanup()
+    server((u) => (u.includes('/listen/WL-') && !u.includes('aenderungen') ? { ...L, status: 'InArbeit', gesperrt: true, versionen: [{ versionsnummer: 1, status: 'InArbeit', freigegebenVon: null, freigegebenAm: null }] } : undefined))
+    zeige(<WerkzeuglistePage nummer="WL-00001" onOpen={vi.fn()} />, ALLES)
+    await screen.findByRole('button', { name: 'Wieder verwenden' })
+    expect(screen.queryByRole('button', { name: /Sichern|Freigeben/ })).toBeNull()
+  })
+  it('eine zu große Losgröße sagt die Grenze', async () => {
+    server(() => undefined)
+    zeige(<WerkzeuglistePage nummer="WL-00001" nurAnzeigen onOpen={vi.fn()} />, [SEHEN])
+    fireEvent.change(await screen.findByLabelText(/Losgröße/), { target: { value: '100001' } })
+    await screen.findByText('Bitte eine ganze Zahl von 1 bis 100.000.')
   })
   it('ein Fachetikett beim Schreiben der Liste ändert und sichert nichts', async () => {
     const rufe = server((u) => (u.includes('/listen/WL-') && !u.includes('aenderungen') ? { ...L, status: 'InArbeit', schonFreigegeben: false } : undefined))
@@ -230,6 +252,15 @@ describe('Bestellen (WZ51)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Als bestellt merken' }))
     await screen.findByText('Ein Werkzeug als bestellt gemerkt.')
     expect(rufe.find((r) => r.methode === 'POST')?.inhalt).toEqual({ positionen: [{ nummer: 'WK-000001', menge: 30, bisher: 0 }] })
+  })
+  it('nach einer Teillieferung kommt die neue Menge zur noch offenen dazu; fehlende Preise stehen dabei', async () => {
+    const rufe = server((u, m) => (m === 'POST' ? new Response(null, { status: 204 }) : u.includes('/bestellvorschlaege') ? seite([{ ...V, bestellt: 5 }, { ...V, nummer: 'WK-000002', preisEuro: null }]) : undefined))
+    zeige(<WerkzeugbestellungPage onOpen={vi.fn()} />, ALLES)
+    await screen.findByText('5 Stück sind noch unterwegs')
+    expect(document.body.textContent).toContain('970,00\u00A0€, ein Preis fehlt')
+    fireEvent.click(screen.getByRole('button', { name: 'Als bestellt merken' }))
+    await screen.findByText('2 Werkzeuge als bestellt gemerkt.')
+    expect(rufe.find((r) => r.methode === 'POST')?.inhalt).toEqual({ positionen: [{ nummer: 'WK-000001', menge: 25, bisher: 5 }, { nummer: 'WK-000002', menge: 20, bisher: 0 }] })
   })
   it('hat jemand anderes schon bestellt, bleiben die Mengen bis „Neu laden“', async () => {
     server((u, m) => (m === 'POST' ? konflikt('WK-000001 ist schon bestellt.') : u.includes('/bestellvorschlaege') ? seite([V]) : undefined))

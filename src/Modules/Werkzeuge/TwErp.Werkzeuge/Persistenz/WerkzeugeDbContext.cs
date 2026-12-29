@@ -49,6 +49,19 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
         return await Werkzeuglisten.FirstOrDefaultAsync(l => l.Nummer == nummer, ct);
     }
 
+    /// <summary>Hält Plätze beim Buchen fest, damit sie niemand gleichzeitig sperrt.</summary>
+    public Task OrteFesthaltenAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => OrteSperrenAsync(ids, "SHARE", ct);
+
+    /// <summary>Sperrt Plätze zum Ändern: Laufende Buchungen dorthin sind danach fertig, neue warten.</summary>
+    public Task OrteSperrenAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => OrteSperrenAsync(ids, "UPDATE", ct);
+
+    private async Task OrteSperrenAsync(IReadOnlyCollection<Guid> ids, string art, CancellationToken ct)
+    {
+        // Schema und Sperrart sind fest bzw. geprüft, alle Werte sind Parameter.
+        var sql = "SELECT 1 FROM \"" + Schema + "\".lagerort WHERE id = ANY({0}) AND mandant_nummer = {1} ORDER BY id FOR " + art;
+        await Database.ExecuteSqlRawAsync(sql, [ids.ToArray(), MandantFuerFilter], ct);
+    }
+
     private async Task ZeileSperrenAsync(string tabelle, string nummer, CancellationToken ct)
     {
         // Schema- und Tabellenname sind fest bzw. geprüft (nur a-z, 0-9, _), alle Werte sind Parameter.
@@ -100,8 +113,10 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
             k.Property(x => x.Bemerkung).HasMaxLength(Werkzeugregeln.BemerkungMaxLaenge);
             k.Property(x => x.Kurztext).HasMaxLength(1000);
             k.Property(x => x.ErstelltVon).HasMaxLength(Werkzeugregeln.BezeichnungMaxLaenge).IsRequired();
+            k.Property(x => x.BestelltVon).HasMaxLength(Werkzeugregeln.BezeichnungMaxLaenge);
             k.Property(x => x.Version).IsConcurrencyToken();
-            k.HatSuchspalte(x => x.Suche, "nummer", "bezeichnung", "hersteller", "bestellnummer", "schneidstoff", "lieferant", "kurztext");
+            k.HatSuchspalte(x => x.Suche, "nummer", "bezeichnung", "hersteller", "bestellnummer", "schneidstoff", "kurztext");
+            k.HatSuchspalte(x => x.SucheEinkauf, "nummer", "bezeichnung", "hersteller", "bestellnummer", "schneidstoff", "lieferant", "kurztext");
             k.HasMany(x => x.Merkmale).WithOne().HasForeignKey(m => m.KomponenteId).OnDelete(DeleteBehavior.Cascade);
         });
 

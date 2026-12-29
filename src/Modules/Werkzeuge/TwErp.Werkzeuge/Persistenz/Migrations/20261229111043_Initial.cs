@@ -150,13 +150,15 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
                     gesperrt = table.Column<bool>(type: "boolean", nullable: false),
                     bestellt = table.Column<int>(type: "integer", nullable: false),
                     bestellt_am = table.Column<DateOnly>(type: "date", nullable: true),
+                    bestellt_von = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: true),
                     bestand_neu = table.Column<int>(type: "integer", nullable: false),
                     kurztext = table.Column<string>(type: "character varying(1000)", maxLength: 1000, nullable: true),
                     erstellt_von = table.Column<string>(type: "character varying(200)", maxLength: 200, nullable: false),
                     erstellt_am = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     geaendert_am = table.Column<DateTimeOffset>(type: "timestamp with time zone", nullable: false),
                     version = table.Column<int>(type: "integer", nullable: false),
-                    suche = table.Column<string>(type: "text", nullable: false, computedColumnSql: "lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(hersteller, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(schneidstoff, '') || E'\\n' || coalesce(lieferant, '') || E'\\n' || coalesce(kurztext, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", stored: true)
+                    suche = table.Column<string>(type: "text", nullable: false, computedColumnSql: "lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(hersteller, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(schneidstoff, '') || E'\\n' || coalesce(kurztext, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", stored: true),
+                    suche_einkauf = table.Column<string>(type: "text", nullable: false, computedColumnSql: "lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(hersteller, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(schneidstoff, '') || E'\\n' || coalesce(lieferant, '') || E'\\n' || coalesce(kurztext, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", stored: true)
                 },
                 constraints: table =>
                 {
@@ -653,6 +655,14 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
                 schema: "werkzeuge",
                 table: "komponente",
                 column: "suche")
+                .Annotation("Npgsql:IndexMethod", "gin")
+                .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
+
+            migrationBuilder.CreateIndex(
+                name: "ix_komponente_suche_einkauf",
+                schema: "werkzeuge",
+                table: "komponente",
+                column: "suche_einkauf")
                 .Annotation("Npgsql:IndexMethod", "gin")
                 .Annotation("Npgsql:IndexOperators", new[] { "gin_trgm_ops" });
 

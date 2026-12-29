@@ -4,6 +4,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Listen;
+using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
 using TwErp.Werkzeuge.Contracts;
 
@@ -30,7 +31,7 @@ internal static class Komponentenliste
     /// <param name="zustand">Ohne Angabe alle außer gesperrten.</param>
     /// <param name="lagerort">Samt allem darunter.</param>
     /// <param name="durchmesser">Schneidendurchmesser in mm, genau.</param>
-    public static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, Komponentenzustand? zustand, string? klasse, Guid? lagerort, decimal? durchmesser, WerkzeugeDbContext db, Werkzeugdienst dienst, CancellationToken ct)
+    public static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, Komponentenzustand? zustand, string? klasse, Guid? lagerort, decimal? durchmesser, WerkzeugeDbContext db, Werkzeugdienst dienst, IBerechtigungen rechte, CancellationToken ct)
     {
         var alle = db.Komponenten.AsNoTracking();
         var nummern = anfrage.NurNummern;
@@ -44,11 +45,12 @@ internal static class Komponentenliste
         }
         abfrage = durchmesser is { } d ? abfrage.Where(k => k.Merkmale.Any(m => m.Kuerzel == "DC" && m.Zahl == d)) : abfrage;
         Task<Listenseite<KomponenteEintrag>> SeiteAsync(IQueryable<KomponenteEintrag> gesucht) => gesucht.SeiteAsync(auswahl, anfrage, Sortierung, q => q, ct);
-        var seite = await SeiteAsync(Gesucht(abfrage, anfrage.Suche));
-        var aehnlich = seite.Treffer == 0 && Aehnlichsuche.Moeglich(anfrage.Suche) && !await Gesucht(alle, anfrage.Suche).AnyAsync(ct);
+        var einkauf = await rechte.HatAsync(WerkzeugeFeldrechte.PreisSehen, ct);
+        var seite = await SeiteAsync(Gesucht(abfrage, anfrage.Suche, einkauf));
+        var aehnlich = seite.Treffer == 0 && Aehnlichsuche.Moeglich(anfrage.Suche) && !await Gesucht(alle, anfrage.Suche, einkauf).AnyAsync(ct);
         if (aehnlich)
         {
-            seite = await Aehnlichsuche.MitSchwelleAsync(db, () => SeiteAsync(Gesucht(abfrage, anfrage.Suche, aehnlich: true)), ct);
+            seite = await Aehnlichsuche.MitSchwelleAsync(db, () => SeiteAsync(Gesucht(abfrage, anfrage.Suche, einkauf, aehnlich: true)), ct);
         }
         var bestand = await dienst.BestandAsync([.. seite.Zeilen.Select(k => k.Id)], ct);
         var klassen = (await dienst.KlassenAsync(ct)).ToDictionary(k => k.Schluessel, k => k.Bezeichnung, StringComparer.Ordinal);
@@ -62,7 +64,7 @@ internal static class Komponentenliste
     }
 
     /// <summary>Der Lagerort und alles darunter; der Baum hat höchstens drei Ebenen.</summary>
-    private static async Task<List<Guid>> UnterAsync(WerkzeugeDbContext db, Guid ort, CancellationToken ct)
+    public static async Task<List<Guid>> UnterAsync(WerkzeugeDbContext db, Guid ort, CancellationToken ct)
     {
         List<Guid> alle = [ort];
         for (var ebene = alle; ebene.Count > 0;)
@@ -86,9 +88,10 @@ internal static class Komponentenliste
     };
 
     /// <summary>Alle Wörter als Bedingungen an derselben Zeile: So beginnt der Plan beim seltensten Wort.</summary>
-    public static IQueryable<KomponenteEintrag> Gesucht(IQueryable<KomponenteEintrag> abfrage, string? suche, bool aehnlich = false)
+    /// <param name="einkauf">Sucht auch im Lieferanten; nur für den, der ihn sehen darf, sonst verriete ihn die Trefferliste.</param>
+    public static IQueryable<KomponenteEintrag> Gesucht(IQueryable<KomponenteEintrag> abfrage, string? suche, bool einkauf = false, bool aehnlich = false)
     {
-        Expression<Func<KomponenteEintrag, string>> spalte = k => k.Suche;
+        Expression<Func<KomponenteEintrag, string>> spalte = einkauf ? k => k.SucheEinkauf : k => k.Suche;
         return Suchtext.Woerter(suche).Aggregate(abfrage, (q, wort) => q.Where(aehnlich ? Aehnlichsuche.InSpalte(wort, spalte) : Suchfilter.MitNummern(wort, spalte)));
     }
 }

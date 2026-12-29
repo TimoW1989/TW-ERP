@@ -192,11 +192,11 @@ internal static class Einlesen
     private static async Task<Dictionary<string, string>> VorhandeneAsync(WerkzeugeDbContext db, IEnumerable<Komponenteneingabe> zeilen, CancellationToken ct)
     {
         var alle = zeilen.ToList();
-        var nummern = alle.Select(z => Werkzeugregeln.Leer(z.Bestellnummer)).OfType<string>().Distinct().ToList();
+        var nummern = alle.Select(z => Werkzeugregeln.Leer(z.Bestellnummer)?.ToLowerInvariant()).OfType<string>().Distinct().ToList();
         var namen = alle.Where(z => Werkzeugregeln.Leer(z.Bestellnummer) is null).Select(z => Werkzeugregeln.Leer(z.Bezeichnung)?.ToLowerInvariant()).OfType<string>().Distinct().ToList();
         // Vergleich klein geschrieben wie die Kennung.
 #pragma warning disable CA1304, CA1311, CA1862 // Übersetzt sich in lower() der Datenbank.
-        var da = await db.Komponenten.AsNoTracking().Where(k => k.Bestellnummer != null ? nummern.Contains(k.Bestellnummer) : namen.Contains(k.Bezeichnung.ToLower()))
+        var da = await db.Komponenten.AsNoTracking().Where(k => k.Bestellnummer != null ? nummern.Contains(k.Bestellnummer.ToLower()) : namen.Contains(k.Bezeichnung.ToLower()))
             .Select(k => new { k.Nummer, k.Hersteller, k.Bestellnummer, k.Klasse, k.Bezeichnung }).ToListAsync(ct);
 #pragma warning restore CA1304, CA1311, CA1862
         return da.GroupBy(k => Kennung(k.Hersteller, k.Bestellnummer, k.Klasse, k.Bezeichnung), StringComparer.Ordinal).ToDictionary(g => g.Key, g => g.Min(k => k.Nummer)!, StringComparer.Ordinal);

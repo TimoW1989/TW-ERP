@@ -265,7 +265,7 @@ export function KomplettwerkzeugPage({ nummer, vorlage, nurAnzeigen, onOpen }: {
               <Card title="Wo die Teile liegen" id="card-kw-orte">
                 {t.stueckliste.length === 0 ? <p className="tw-muted">Die Stückliste ist noch leer.</p> : (
                   <ul className="tw-list-plain">{t.stueckliste.map((z) => (
-                    <li key={z.komponente}><a className="tw-link" href={hrefFor({ page: 'werkzeugkomponente', nummer: z.komponente, ...(nurLesen ? { nurAnzeigen: true } : {}) })}><span className="tw-mono">{z.komponente}</span> {z.bezeichnung}</a>{z.menge > 1 ? ` (${stueck(z.menge)})` : ''}
+                    <li key={z.komponente}><a className="tw-link" href={hrefFor({ page: 'werkzeugkomponente', nummer: z.komponente, ...(nurLesen ? { nurAnzeigen: true } : {}) })}><span className="tw-mono">{z.komponente}</span> {z.bezeichnung}</a>{z.menge > 1 ? ` (${stueck(z.menge)})` : ''}{z.gesperrt ? <> <StatusBadge tone="warning">Nicht mehr verwenden</StatusBadge></> : null}
                       {z.orte.length === 0 ? <span className="tw-vo-unten"><StatusBadge tone="warning">Nichts da</StatusBadge></span> : z.orte.map((o) => <span key={`${o.lagerortId}${o.zustand}`} className="tw-caption tw-vo-unten">{`${o.lagerort}, ${ZUSTAND[o.zustand]}: ${formatNumber(o.menge, 0)}`}</span>)}</li>
                   ))}</ul>
                 )}

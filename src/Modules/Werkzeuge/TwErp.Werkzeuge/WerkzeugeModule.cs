@@ -94,13 +94,13 @@ public static class WerkzeugeBerechtigungen
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
         new(Sehen, "Werkzeuge, Bestand und Werkzeuglisten sehen", Gruppe, AmTerminal: true),
-        new(WerkzeugeFeldrechte.PreisSehen, "Preise der Werkzeuge sehen", Gruppe, IstFeld: true, Voraussetzt: [Sehen], Felder: ["preisEuro", "wertEuro"]),
+        new(WerkzeugeFeldrechte.PreisSehen, "Preise und Lieferanten der Werkzeuge sehen", Gruppe, IstFeld: true, Voraussetzt: [Sehen], Felder: ["preisEuro", "wertEuro", "lieferant", "partner"]),
         new(StammAendern, "Komponenten und Komplettwerkzeuge pflegen, Klassen und Lagerorte einstellen (OWZ1)", Gruppe, Voraussetzt: [Sehen]),
         new(ListeAendern, "Werkzeuglisten anlegen und ändern", Gruppe, Voraussetzt: [Sehen]),
         new(ListeFreigeben, "Werkzeuglisten freigeben und sperren", Gruppe, Voraussetzt: [Sehen]),
         new(BestandBuchen, "Werkzeuge entnehmen, zurückgeben, einlagern, umlagern, Bruch und Verschleiß melden", Gruppe, AmTerminal: true, Voraussetzt: [Sehen]),
         new(BestandKorrigieren, "Bestand nach dem Zählen berichtigen, fremde Buchungen zurücknehmen und sehen, wer gebucht hat", Gruppe, Voraussetzt: [Sehen, BestandBuchen]),
-        new(Vorschlagen, "Bestellvorschläge für Werkzeuge bearbeiten (WZ51)", Gruppe, Voraussetzt: [Sehen]),
+        new(Vorschlagen, "Bestellvorschläge für Werkzeuge bearbeiten (WZ51)", Gruppe, Voraussetzt: [Sehen, WerkzeugeFeldrechte.PreisSehen]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>

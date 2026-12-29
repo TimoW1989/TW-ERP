@@ -171,7 +171,7 @@ function Ortsdialog({ l, eltern, onFertig, onAbbruch }: { l: Lagerort | null; el
           {l ? null : <Field id="owz-o-anzahl" label="Wie viele" number error={fehler.anzahl}><input id="owz-o-anzahl" className="tw-input tw-input-end" inputMode="numeric" maxLength={3} autoComplete="off" value={form.anzahl} onChange={(e) => setze({ anzahl: e.target.value })} {...fieldAria('owz-o-anzahl', fehler.anzahl)} /></Field>}
           {form.art === 'Maschine' || form.arbeitsplatz ? <Field id="owz-o-arbeitsplatz" label="Maschine" error={fehler.arbeitsplatz}><Auswahlliste id="owz-o-arbeitsplatz" filter leer="Keine" keineTreffer="Kein Arbeitsplatz gefunden." value={form.arbeitsplatz} onChange={(e) => setze({ arbeitsplatz: e.target.value })} eintraege={plaetze.map((p) => ({ wert: p.nummer, text: `${p.nummer} · ${p.bezeichnung}` }))} {...fieldAria('owz-o-arbeitsplatz', fehler.arbeitsplatz)} /></Field> : null}
         </div>
-        {l ? <label className="tw-check"><input type="checkbox" checked={form.gesperrt} onChange={(e) => setze({ gesperrt: e.target.checked })} />Nicht mehr verwenden</label> : null}
+        {l ? <label className="tw-check"><input type="checkbox" checked={form.gesperrt} onChange={(e) => setze({ gesperrt: e.target.checked })} />Nicht mehr verwenden, auch alles darunter</label> : null}
         <div className="tw-frage-aktionen"><button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button><button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>{l ? 'Sichern' : 'Anlegen'}</button></div>
       </form>
     </Dialog>

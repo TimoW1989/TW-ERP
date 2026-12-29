@@ -65,7 +65,7 @@ public sealed record BestandInfo(string Lagerort, Bestandszustand Zustand, int M
 /// <param name="Schneiden">Schneidenzahl, bei Wendeschneidplatten die nutzbaren Kanten.</param>
 /// <param name="Standgroesse">Einer neuen Schneide, in der Einheit der <paramref name="Standgroessenart"/>.</param>
 /// <param name="PreisEuro">Je Stück.</param>
-public sealed record KomponenteInfo(string Nummer, string Bezeichnung, string Klasse, Werkzeugart Art, string? Schneidstoff, int? Schneiden, string? Hersteller, string? Bestellnummer, string? Lieferant, Standgroessenart? Standgroessenart, decimal? Standgroesse,
+public sealed record KomponenteInfo(string Nummer, string Bezeichnung, string Klasse, Werkzeugart Art, string? Schneidstoff, int? Schneiden, string? Hersteller, string? Bestellnummer, [property: TwErp.Kernel.Sicherheit.Feldrecht(WerkzeugeFeldrechte.PreisSehen)] string? Lieferant, Standgroessenart? Standgroessenart, decimal? Standgroesse,
     decimal? StandgroesseNachSchliff, int? HoechsteNachschliffe, int? Meldebestand, bool Gesperrt, IReadOnlyList<BestandInfo> Bestand, [property: TwErp.Kernel.Sicherheit.Feldrecht(WerkzeugeFeldrechte.PreisSehen)] decimal? PreisEuro);
 
 public sealed record StuecklistenInfo(string Komponente, string Bezeichnung, int Menge);

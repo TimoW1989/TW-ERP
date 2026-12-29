@@ -62,9 +62,9 @@ export function Komponentenfelder({ form, setForm, fehler, setFehler, klassen, o
         <div className="tw-form-grid">
           {feld('hersteller', 'Hersteller')}
           {feld('bestellnummer', 'Bestellnummer', { mono: true })}
-          <Field id="wz-lieferant" label="Lieferant" error={fehler.lieferant} hint="Darunter sammelt WZ51 die Bestellvorschläge" extra={<Partnermarke nummer={form.partner} text={form.lieferant} />}>
+          {darf('werkzeuge.preis.sehen') ? <Field id="wz-lieferant" label="Lieferant" error={fehler.lieferant} hint="Darunter sammelt WZ51 die Bestellvorschläge" extra={<Partnermarke nummer={form.partner} text={form.lieferant} />}>
             <Kundenname id="wz-lieferant" rolle="Lieferant" value={form.lieferant} maxLength={80} onChange={(e, partner) => { setze('lieferant')(e); setForm((f) => ({ ...f, partner: partner ?? '' })) }} {...fieldAria('wz-lieferant', fehler.lieferant, 'hint')} />
-          </Field>
+          </Field> : null}
           {darf('werkzeuge.preis.sehen') ? feld('preisEuro', 'Preis je Stück', { unit: '€' }) : null}
           {feld('packung', 'Stück je Packung', { unit: '', max: 7, hint: 'Bestellt wird in vollen Packungen' })}
           {feld('lieferzeitTage', 'Lieferzeit', { unit: 'Arbeitstage', max: 3, hint: 'Leer: die Vorgabe aus OWZ1' })}

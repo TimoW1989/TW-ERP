@@ -515,6 +515,163 @@ public sealed class WerkzeugeDatenbankTests(DatenbankFixture db) : IClassFixture
         Assert.Equal(2, I(await Get(c, url), "bestandNeu"));
     }
 
+    // ---- Abnahme: Umwege ----
+
+    private HttpClient Zweiter(string rolle)
+    {
+        var c = db.Factory.Als(rolle);
+        c.DefaultRequestHeaders.Add(TestAnmeldung.NameKopf, "zweite.person");
+        return c;
+    }
+
+    private static async Task<HttpResponseMessage> Zurueck(HttpClient c, string url, JsonNode buchung) => await c.PostAsJsonAsync(U($"{url}/{S(buchung, "id")}/zuruecknehmen"), new { schluessel = Guid.NewGuid() });
+
+    [DatenbankFact]
+    public async Task Nach_dem_Zaehlen_gilt_die_Zaehlung()
+    {
+        using var c = Verwalter();
+        var (a, b, pfadA, _) = await Orte(c);
+        var k = await Komponente(c, a, 10);
+        var url = $"{K}/{S(k, "nummer")}/buchungen";
+        async Task<List<JsonNode>> Verlauf() => Liste(await Get(c, url), "zeilen");
+        await Post(c, url, Buchung("Entnahme", 3, a));
+        var entnahme = (await Verlauf())[0];
+        // Gezählt sind 5: Die Zählung enthält die Entnahme schon, ihre Rücknahme machte daraus 8.
+        await Post(c, url, Buchung("Korrektur", 5, nach: a));
+        var zaehlung = (await Verlauf())[0];
+        Assert.Contains("gezählt", S(await Lies(await Zurueck(c, url, entnahme), HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        Assert.Equal([$"{pfadA} Neu 5"], Bestand(await Get(c, $"{K}/{S(k, "nummer")}")));
+        Assert.False((await Verlauf()).Single(z => S(z, "id") == S(entnahme, "id"))["zuruecknehmbar"]!.GetValue<bool>());
+        // Danach Gebuchtes und Buchungen an anderen Plätzen gehen weiter zurück, die mittlere vor der letzten.
+        await Post(c, url, Buchung("Entnahme", 1, a));
+        var mitte = (await Verlauf())[0];
+        await Post(c, url, Buchung("Zugang", 4, nach: b));
+        Assert.Equal(9, I(await Lies(await Zurueck(c, url, mitte), HttpStatusCode.OK), "bestandNeu"));
+        // Ohne die Zählung stehen wieder 7 da, und die Entnahme davor ist wieder frei: 7 + 3 + 4.
+        await Lies(await Zurueck(c, url, zaehlung), HttpStatusCode.OK);
+        Assert.Equal(14, I(await Lies(await Zurueck(c, url, entnahme), HttpStatusCode.OK), "bestandNeu"));
+    }
+
+    [DatenbankFact]
+    public async Task Zuruecknehmen_legt_nichts_auf_einen_gesperrten_Platz()
+    {
+        using var c = Verwalter();
+        var (a, _, pfadA, _) = await Orte(c);
+        var k = await Komponente(c, a, 2);
+        var url = $"{K}/{S(k, "nummer")}/buchungen";
+        await Post(c, url, Buchung("Entnahme", 2, a));
+        await Put(c, $"{Api}/lagerorte/{a}", new { version = 1, art = "Fach", bezeichnung = pfadA, gesperrt = true });
+        var entnahme = Liste(await Get(c, url), "zeilen")[0];
+        Assert.Contains("gesperrt", (await Lies(await Zurueck(c, url, entnahme), HttpStatusCode.Conflict)).ToString(), StringComparison.Ordinal);
+        Assert.Empty(Bestand(await Get(c, $"{K}/{S(k, "nummer")}")));
+    }
+
+    [DatenbankFact]
+    public async Task Eine_spaete_Ruecknahme_senkt_den_Verbrauch_nicht()
+    {
+        var uhr = new Uhr(new(2028, 9, 4, 8, 0, 0, DateTimeKind.Local));
+        await using var host = db.NeuerHost().WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(uhr)));
+        using var c = host.Als(Systemrollen.Werkzeugverwalter);
+        var (a, _, _, _) = await Orte(c);
+        var k = await Komponente(c, a, 100);
+        var url = $"{K}/{S(k, "nummer")}";
+        await Post(c, $"{url}/buchungen", Buchung("Entnahme", 30, a));
+        var alt = Liste(await Get(c, $"{url}/buchungen"), "zeilen")[0];
+        // Montag, 04.12.2028: Die Entnahme vom 04.09. liegt vor den 60 Arbeitstagen, ihre Rücknahme darin.
+        uhr.Jetzt = new(2028, 12, 4, 8, 0, 0, DateTimeKind.Local);
+        await Post(c, $"{url}/buchungen", Buchung("Entnahme", 60, a));
+        await Lies(await Zurueck(c, $"{url}/buchungen", alt), HttpStatusCode.OK);
+        // 60 Stück in 60 Tagen × (3 + 4) = 7.
+        var v = (await Get(c, url))["meldebestandVorschlag"]!;
+        Assert.Equal((7, 60, 60), (I(v, "meldebestand"), I(v, "verbrauch"), I(v, "arbeitstage")));
+    }
+
+    [DatenbankFact]
+    public async Task Zwei_merken_dieselbe_Bestellung_nur_einer_mit_Erfolg()
+    {
+        using var c = Verwalter();
+        using var zweiter = Zweiter(Systemrollen.Werkzeugverwalter);
+        var (a, _, _, _) = await Orte(c);
+        var nummer = S(await Komponente(c, a, 5, e => (e["meldebestand"], e["hoechstbestand"]) = (11, 30)), "nummer")!;
+        object Bestellt(int menge, int bisher) => new { positionen = new[] { new { nummer, menge, bisher } } };
+        await Post(c, $"{B}/bestellt", Bestellt(30, 0), HttpStatusCode.NoContent);
+        // Dieselbe Anfrage noch einmal ist in Ordnung, die zweite Person hätte ein zweites Mal bestellt.
+        await Post(c, $"{B}/bestellt", Bestellt(30, 0), HttpStatusCode.NoContent);
+        Assert.Contains("30 Stück bestellt", S(await Post(zweiter, $"{B}/bestellt", Bestellt(30, 0), HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+    }
+
+    [DatenbankFact]
+    public async Task Bestellnummer_in_anderer_Schreibweise_ist_dieselbe()
+    {
+        using var c = Verwalter();
+        var x = "Ab" + Guid.NewGuid().ToString("N")[..8];
+        var k = await Komponente(c, aendern: e => e["bestellnummer"] = x);
+        Assert.Contains(S(k, "nummer")!, Fehler(await Post(c, K, Neu(x.ToUpperInvariant()), HttpStatusCode.BadRequest), "bestellnummer"), StringComparison.Ordinal);
+        var text = $"Klasse;Bezeichnung;Hersteller;Bestellnummer\nBohrer;Bohrer;TESTHERSTELLER;{x.ToUpperInvariant()}";
+        Assert.Equal(S(k, "nummer"), S(Liste(await Post(c, $"{K}/einlesen", new { text }), "zeilen").Single(), "vorhanden"));
+    }
+
+    [DatenbankFact]
+    public async Task Gesperrte_Werkzeugliste_laesst_sich_nur_noch_entsperren()
+    {
+        using var c = Verwalter();
+        var e = Werkzeugliste("O" + Guid.NewGuid().ToString("N")[..8], ("1", "T-10001", 2.4m));
+        var url = $"{L}/{S(await Post(c, L, e, HttpStatusCode.Created), "nummer")}";
+        await Put(c, $"{url}/gesperrt", new { version = 1, gesperrt = true });
+        e["version"] = 1;
+        Assert.Contains("Sperre aufheben", (await Put(c, $"{url}/1", e, HttpStatusCode.Conflict)).ToString(), StringComparison.Ordinal);
+        await Post(c, $"{url}/1/freigeben", new { version = 1 }, HttpStatusCode.Conflict);
+        await Put(c, $"{url}/gesperrt", new { version = 2, gesperrt = false });
+        await Post(c, $"{url}/1/freigeben", new { version = 1 });
+    }
+
+    [DatenbankFact]
+    public async Task Sperre_am_Schrank_gilt_fuer_die_Faecher()
+    {
+        await db.MandantAnlegenAsync("142");
+        using var c = db.Client("142");
+        async Task<List<JsonNode>> Orte() => [.. (await Get(c, $"{Api}/lagerorte")).AsArray().Select(l => l!)];
+        async Task<JsonNode> Ort(string pfad) => (await Orte()).Single(l => S(l, "pfad") == pfad);
+        async Task Sperren(string pfad, bool gesperrt, HttpStatusCode code = HttpStatusCode.OK)
+        {
+            var l = await Ort(pfad);
+            await Put(c, $"{Api}/lagerorte/{S(l, "id")}", new { version = V(l), art = S(l, "art"), bezeichnung = S(l, "bezeichnung"), gesperrt }, code);
+        }
+        await Post(c, $"{Api}/lagerorte", new { version = 0, art = "Schrank", bezeichnung = "Schrank" });
+        var schrank = S(await Ort("Schrank"), "id");
+        await Post(c, $"{Api}/lagerorte", new { version = 0, art = "Fach", bezeichnung = "Fach", anzahl = 2, elternId = schrank });
+        var fach = Guid.Parse(S(await Ort("Schrank / Fach 1"), "id")!);
+        var url = $"{K}/{S(await Komponente(c, fach, 1), "nummer")}/buchungen";
+        await Sperren("Schrank", true, HttpStatusCode.Conflict);
+        await Post(c, url, Buchung("Entnahme", 1, fach));
+        await Sperren("Schrank", true);
+        Assert.All(await Orte(), l => Assert.True(l["gesperrt"]!.GetValue<bool>()));
+        Assert.Contains("gesperrt", Fehler(await Post(c, url, Buchung("Zugang", 1, nach: fach), HttpStatusCode.BadRequest), "nachLagerort"), StringComparison.Ordinal);
+        await Sperren("Schrank / Fach 1", false, HttpStatusCode.Conflict);
+        await Post(c, $"{Api}/lagerorte", new { version = 0, art = "Fach", bezeichnung = "Neu", elternId = schrank }, HttpStatusCode.BadRequest);
+        await Sperren("Schrank", false);
+        Assert.All(await Orte(), l => Assert.False(l["gesperrt"]!.GetValue<bool>()));
+    }
+
+    [DatenbankFact]
+    public async Task Lieferant_und_Preis_nur_fuer_Berechtigte_auch_in_der_Suche()
+    {
+        using var c = Verwalter();
+        using var werker = Werker();
+        var haendler = "Handel" + Guid.NewGuid().ToString("N")[..8];
+        var (a, _, _, _) = await Orte(c);
+        var url = $"{K}/{S(await Komponente(c, a, 2, e => e["lieferant"] = haendler), "nummer")}";
+        Assert.Equal(haendler, S(await Get(c, url), "lieferant"));
+        Assert.Single(Liste(await Get(c, $"{K}?suche={haendler}"), "zeilen"));
+        Assert.Empty(Liste(await Get(werker, $"{K}?suche={haendler}"), "zeilen"));
+        foreach (var pfad in new[] { url, K + "?groesse=100", url + "/aenderungen", url + "/buchungen" })
+        {
+            var text = (await Get(werker, pfad)).ToJsonString();
+            Assert.DoesNotContain(haendler, text, StringComparison.Ordinal);
+            Assert.DoesNotContain("\"lieferant\"", text, StringComparison.Ordinal);
+        }
+    }
+
     // ---- Einstellen ----
 
     [DatenbankFact]

@@ -6,6 +6,7 @@ using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Werkzeuge.Contracts;
 using TwErp.Werkzeuge.Domain;
 
 namespace TwErp.Werkzeuge.Persistenz;
@@ -27,10 +28,10 @@ internal static class BestellEndpunkte
     }
 
     /// <param name="bestellt">Statt der Vorschläge das, was bestellt und noch nicht da ist.</param>
-    private static async Task<IResult> Lesen([AsParameters] Listenanfrage anfrage, bool? bestellt, WerkzeugeDbContext db, CancellationToken ct)
+    private static async Task<IResult> Lesen([AsParameters] Listenanfrage anfrage, bool? bestellt, WerkzeugeDbContext db, IBerechtigungen rechte, CancellationToken ct)
     {
         var alle = bestellt == true ? db.Komponenten.AsNoTracking().Where(k => k.Bestellt > 0) : Komponentenliste.Nachbestellen(db.Komponenten.AsNoTracking());
-        var seite = await Komponentenliste.Gesucht(alle, anfrage.Suche).SeiteAsync(alle, anfrage, Sortierung, q => q, ct);
+        var seite = await Komponentenliste.Gesucht(alle, anfrage.Suche, await rechte.HatAsync(WerkzeugeFeldrechte.PreisSehen, ct)).SeiteAsync(alle, anfrage, Sortierung, q => q, ct);
         return Results.Ok(new Listenseite<Vorschlagszeile>([.. seite.Zeilen.Select(k =>
         {
             var menge = Werkzeugdienst.Vorschlag(k);
@@ -58,16 +59,17 @@ internal static class BestellEndpunkte
                 return Antworten.NichtGefunden(Werkzeugdienst.Was, p.Nummer!);
             }
             var menge = p.Menge!.Value;
-            if (k.Bestellt == menge)
+            // Dieselbe Anfrage noch einmal. Trägt eine zweite Person dieselbe Menge ein, hat sie wohl selbst bestellt und muss es erfahren.
+            if (k.Bestellt == menge && (menge == 0 || k.BestelltVon == dienst.Benutzer))
             {
                 continue;
             }
             if (k.Bestellt != (p.Bisher ?? 0))
             {
-                return Antworten.InVerwendung(Was, $"{k.Nummer}: Inzwischen sind {k.Bestellt} Stück bestellt. Bitte neu laden.", "hat sich geändert");
+                return Antworten.InVerwendung(Was, $"{k.Nummer}: Inzwischen sind {k.Bestellt} Stück bestellt. Bitte neu laden, bevor etwas doppelt bestellt wird.", "hat sich geändert");
             }
             Aenderungsprotokoll.Hinweis(db, KomponenteEintrag.Objektart, k.Nummer, menge == 0 ? $"Doch nicht bestellt ({k.Bestellt} Stück)" : $"Als bestellt gemerkt: {menge} Stück");
-            (k.Bestellt, k.BestelltAm) = (menge, menge == 0 ? null : dienst.Heute);
+            (k.Bestellt, k.BestelltAm, k.BestelltVon) = (menge, menge == 0 ? null : dienst.Heute, menge == 0 ? null : dienst.Benutzer);
             if (await Antworten.SichernAsync(db, Was, ct) is { } problem)
             {
                 return problem;

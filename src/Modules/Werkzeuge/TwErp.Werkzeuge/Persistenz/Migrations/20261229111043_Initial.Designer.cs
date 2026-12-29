@@ -625,6 +625,11 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
                         .HasColumnType("date")
                         .HasColumnName("bestellt_am");
 
+                    b.Property<string>("BestelltVon")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("bestellt_von");
+
                     b.Property<string>("Bezeichnung")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -736,6 +741,13 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
                         .ValueGeneratedOnAddOrUpdate()
                         .HasColumnType("text")
                         .HasColumnName("suche")
+                        .HasComputedColumnSql("lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(hersteller, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(schneidstoff, '') || E'\\n' || coalesce(kurztext, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
+                    b.Property<string>("SucheEinkauf")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("suche_einkauf")
                         .HasComputedColumnSql("lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(hersteller, '') || E'\\n' || coalesce(bestellnummer, '') || E'\\n' || coalesce(schneidstoff, '') || E'\\n' || coalesce(lieferant, '') || E'\\n' || coalesce(kurztext, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
 
                     b.Property<int>("Version")
@@ -755,6 +767,12 @@ namespace TwErp.Werkzeuge.Persistenz.Migrations
 
                     NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Suche"), "gin");
                     NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Suche"), new[] { "gin_trgm_ops" });
+
+                    b.HasIndex("SucheEinkauf")
+                        .HasDatabaseName("ix_komponente_suche_einkauf");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("SucheEinkauf"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("SucheEinkauf"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("MandantNummer", "Bestellnummer")
                         .HasDatabaseName("ix_komponente_bestellnummer")

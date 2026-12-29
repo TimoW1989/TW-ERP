@@ -174,19 +174,22 @@ internal static class KomponentenEndpunkte
             return null;
         }
         var hersteller = Werkzeugregeln.Leer(e.Hersteller);
-        return (await db.Komponenten.AsNoTracking().Where(k => k.Bestellnummer == nummer && k.Nummer != eigene).Select(k => new { k.Nummer, k.Hersteller }).ToListAsync(ct))
+        var klein = nummer.ToLowerInvariant();
+#pragma warning disable CA1304, CA1311, CA1862 // Übersetzt sich in lower() der Datenbank.
+        return (await db.Komponenten.AsNoTracking().Where(k => k.Bestellnummer != null && k.Bestellnummer.ToLower() == klein && k.Nummer != eigene).Select(k => new { k.Nummer, k.Hersteller }).ToListAsync(ct))
+#pragma warning restore CA1304, CA1311, CA1862
             .Find(k => string.Equals(k.Hersteller, hersteller, StringComparison.OrdinalIgnoreCase))?.Nummer;
     }
 
-    internal static void Uebernehmen(KomponenteEintrag k, Komponenteneingabe e, Partnerangabe lieferant, bool preis, IReadOnlyList<Werkzeugklasse> klassen)
+    internal static void Uebernehmen(KomponenteEintrag k, Komponenteneingabe e, Partnerangabe lieferant, bool einkauf, IReadOnlyList<Werkzeugklasse> klassen)
     {
         (k.Bezeichnung, k.Klasse) = (e.Bezeichnung!.Trim(), e.Klasse!.Trim());
         (k.Schneidstoff, k.Schneiden) = (Werkzeugregeln.Leer(e.Schneidstoff), e.Schneiden);
         (k.Hersteller, k.Bestellnummer) = (Werkzeugregeln.Leer(e.Hersteller), Werkzeugregeln.Leer(e.Bestellnummer));
-        (k.Lieferant, k.Partner) = (lieferant.Text, lieferant.Partner);
-        if (preis)
+        // Wer den Einkauf nicht sieht, ändert ihn auch nicht.
+        if (einkauf)
         {
-            k.PreisEuro = e.PreisEuro;
+            (k.Lieferant, k.Partner, k.PreisEuro) = (lieferant.Text, lieferant.Partner, e.PreisEuro);
         }
         (k.Packung, k.Standgroesse, k.StandgroesseNachSchliff, k.HoechsteNachschliffe) = (e.Packung ?? 1, e.Standgroesse, e.StandgroesseNachSchliff, e.HoechsteNachschliffe);
         (k.Meldebestand, k.Hoechstbestand, k.Bestellmenge, k.LieferzeitTage) = (e.Meldebestand, e.Hoechstbestand, e.Bestellmenge, e.LieferzeitTage);
@@ -224,11 +227,12 @@ internal static class KomponentenEndpunkte
         var seite = await alle.SeiteAsync(alle, anfrage, Verlaufsortierung, q => q, ct);
         var ids = seite.Zeilen.Select(b => b.Id).ToList();
         var zurueck = (await db.Buchungen.AsNoTracking().Where(b => b.StornoZuId != null && ids.Contains(b.StornoZuId.Value)).Select(b => b.StornoZuId!.Value).ToListAsync(ct)).ToHashSet();
+        var gezaehlt = await dienst.GezaehltAsync(seite.Zeilen, ct);
         var orte = await dienst.OrteAsync(seite.Zeilen.SelectMany(b => new[] { b.VonLagerortId, b.NachLagerortId }).OfType<Guid>(), ct);
         var buchen = await rechte.HatAsync(WerkzeugeBerechtigungen.BestandBuchen, ct);
         var korrigieren = await rechte.HatAsync(WerkzeugeBerechtigungen.BestandKorrigieren, ct);
         return Results.Ok(new Listenseite<Buchungszeile>([.. seite.Zeilen.Select(b => new Buchungszeile(b.Id, b.Art, Buchungsregeln.Text(b.Art), b.Menge, b.VonLagerortId is { } v ? orte.GetValueOrDefault(v) : null, b.VonZustand, b.NachLagerortId is { } n ? orte.GetValueOrDefault(n) : null,
-            b.NachZustand, b.Bemerkung, b.Zeit, korrigieren || b.Von == dienst.Benutzer ? b.Von : null, zurueck.Contains(b.Id), b.StornoZuId is not null, buchen && b.StornoZuId is null && !zurueck.Contains(b.Id) && (korrigieren || dienst.Selbst(b))))],
+            b.NachZustand, b.Bemerkung, b.Zeit, korrigieren || b.Von == dienst.Benutzer ? b.Von : null, zurueck.Contains(b.Id), b.StornoZuId is not null, buchen && b.StornoZuId is null && !zurueck.Contains(b.Id) && !gezaehlt.Contains(b.Id) && (korrigieren || dienst.Selbst(b))))],
             seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse));
     }
 

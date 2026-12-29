@@ -45,6 +45,13 @@ public sealed class TabelleneinlesenTests
     [InlineData("1,2,3", false, null)]
     [InlineData("zwölf", false, null)]
     [InlineData("", false, null)]
+    [InlineData("12.05.2026", false, null)]
+    [InlineData("1..2", false, null)]
+    [InlineData("1.5,3", false, null)]
+    [InlineData("1,5.3", false, null)]
+    [InlineData("0.500.000", true, null)]
+    [InlineData("1.234.567", true, "1234567")]
+    [InlineData("1,234.5", false, "1234.5")]
     public void Zahlen(string text, bool ganz, string? erwartet)
     {
         Assert.Equal(erwartet is null ? null : decimal.Parse(erwartet, CultureInfo.InvariantCulture), Tabelleneinlesen.Zahl(text, ganz, out var unklar));

@@ -41,9 +41,11 @@ internal sealed class KomponenteEintrag : IMandantEigen, IVersioniert
     [AuchBeimAnlegen]
     public string? Bestellnummer { get; set; }
 
+    [Feldberechtigung(WerkzeugeFeldrechte.PreisSehen)]
     public string? Lieferant { get; set; }
 
     /// <summary>Partnernummer des Lieferanten; null = nur Text.</summary>
+    [Feldberechtigung(WerkzeugeFeldrechte.PreisSehen)]
     public string? Partner { get; set; }
 
     /// <summary>Je Stück.</summary>
@@ -80,6 +82,9 @@ internal sealed class KomponenteEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public DateOnly? BestelltAm { get; set; }
 
+    [NichtProtokolliert]
+    public string? BestelltVon { get; set; }
+
     /// <summary>Summe der neuen Stücke; jede Buchung führt sie unter der Zeilensperre mit.</summary>
     [NichtProtokolliert]
     public int BestandNeu { get; set; }
@@ -102,6 +107,10 @@ internal sealed class KomponenteEintrag : IMandantEigen, IVersioniert
     /// <summary>Generierte Spalte für die Suche.</summary>
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";
+
+    /// <summary>Wie <see cref="Suche"/>, dazu der Lieferant.</summary>
+    [NichtProtokolliert]
+    public string SucheEinkauf { get; private set; } = "";
 
     public List<MerkmalEintrag> Merkmale { get; } = [];
 }

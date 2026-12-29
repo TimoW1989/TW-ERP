@@ -161,6 +161,10 @@ internal static partial class EinstellungEndpunkte
             {
                 fehler["elternId"] = $"Mehr als {Werkzeugregeln.LagerortTiefe} Ebenen gibt es nicht.";
             }
+            else if (eltern.Gesperrt && !e.Gesperrt)
+            {
+                fehler["elternId"] = $"{eltern.Pfad} ist gesperrt.";
+            }
         }
         if (await db.Lagerorte.CountAsync(ct) + anzahl > OrteMax)
         {
@@ -175,8 +179,12 @@ internal static partial class EinstellungEndpunkte
         return await Antworten.SichernAsync(db, Ort, "bezeichnung", anzahl == 1 ? "Den gibt es dort schon." : "Einen davon gibt es dort schon.", ct) ?? await Lagerorte(db, ct);
     }
 
+    /// <summary>Sperren und Entsperren gelten für alles darunter: Ein gesperrter Schrank mit offenen Fächern nähme weiter Ware an.</summary>
     private static async Task<IResult> OrtAendern(Guid id, Lagerorteingabe e, WerkzeugeDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        var unter = await Komponentenliste.UnterAsync(db, id, ct);
+        await db.OrteSperrenAsync(unter, ct);
         if (await db.Lagerorte.FirstOrDefaultAsync(l => l.Id == id, ct) is not { } l)
         {
             return Antworten.NichtGefunden(Ort, "");
@@ -190,24 +198,34 @@ internal static partial class EinstellungEndpunkte
         {
             return Antworten.Ungueltig(Ort, fehler);
         }
-        if (e.Gesperrt && !l.Gesperrt && await db.Bestaende.AnyAsync(b => b.LagerortId == id, ct))
+        if (e.Gesperrt && !l.Gesperrt && await db.Bestaende.Where(b => unter.Contains(b.LagerortId)).Join(db.Lagerorte, b => b.LagerortId, o => o.Id, (b, o) => o.Pfad).FirstOrDefaultAsync(ct) is { } voll)
         {
-            return Antworten.InVerwendung(Ort, "Dort liegt noch etwas. Bitte zuerst umlagern.", "ist nicht leer");
+            return Antworten.InVerwendung(Ort, $"In {voll} liegt noch etwas. Bitte zuerst umlagern.", "ist nicht leer");
         }
+        if (!e.Gesperrt && l.Gesperrt && await db.Lagerorte.AnyAsync(o => o.Id == l.ElternId && o.Gesperrt, ct))
+        {
+            return Antworten.InVerwendung(Ort, "Der Lagerort darüber ist gesperrt. Bitte zuerst dort die Sperre aufheben.", "bleibt gesperrt");
+        }
+        var umschalten = e.Gesperrt != l.Gesperrt;
         var alt = l.Pfad;
         (l.Art, l.Bezeichnung, l.Arbeitsplatz, l.Gesperrt) = (e.Art!.Value, e.Bezeichnung!.Trim(), Maschine(e), e.Gesperrt);
         l.Pfad = Pfad(alt.LastIndexOf(" / ", StringComparison.Ordinal) is >= 0 and var i ? alt[..i] : null, l.Bezeichnung);
-        if (l.Pfad != alt)
+        if (l.Pfad != alt || umschalten)
         {
             // Der Weg steht an jeder Ebene darunter.
-            foreach (var unter in await db.Lagerorte.Where(x => x.Pfad.StartsWith(alt + " / ")).ToListAsync(ct))
+            foreach (var o in await db.Lagerorte.Where(x => unter.Contains(x.Id) && x.Id != id).ToListAsync(ct))
             {
-                unter.Pfad = l.Pfad + unter.Pfad[alt.Length..];
-                Antworten.NaechsteVersion(db, unter, unter.Version);
+                (o.Pfad, o.Gesperrt) = (l.Pfad + o.Pfad[alt.Length..], umschalten ? e.Gesperrt : o.Gesperrt);
+                Antworten.NaechsteVersion(db, o, o.Version);
             }
         }
         Antworten.NaechsteVersion(db, l, e.Version);
-        return await Antworten.SichernAsync(db, Ort, "bezeichnung", "Den gibt es dort schon.", ct) ?? await Lagerorte(db, ct);
+        if (await Antworten.SichernAsync(db, Ort, "bezeichnung", "Den gibt es dort schon.", ct) is { } problem)
+        {
+            return problem;
+        }
+        await transaktion.CommitAsync(ct);
+        return await Lagerorte(db, ct);
     }
 
     private static async Task<IResult> OrtLoeschen(Guid id, int version, WerkzeugeDbContext db, CancellationToken ct)

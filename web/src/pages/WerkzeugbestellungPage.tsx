@@ -100,6 +100,7 @@ export function WerkzeugbestellungPage({ onOpen }: { onOpen: (r: Route) => void 
         {gruppen.map(([name, g], i) => {
           const z = gewaehlt(g)
           const wert = bestellt ? 0 : z.reduce((s, x) => s + (x.preisEuro ?? 0) * (menge(x) ?? 0), 0)
+          const ohnePreis = z.filter((x) => x.preisEuro === null || x.preisEuro === undefined).length
           return (
             <Card key={name} title={name || OHNE} id={`wb-${i}`}>
               <div className="tw-tabelle-region">
@@ -110,7 +111,7 @@ export function WerkzeugbestellungPage({ onOpen }: { onOpen: (r: Route) => void 
                       <tr key={x.nummer}>
                         {bestellt ? null : <td className="tw-fa-wahl"><input type="checkbox" aria-label={`${x.nummer} bestellen`} checked={!aus.has(x.nummer)} onChange={(e) => { const an = e.target.checked; setAus((alt) => { const neu = new Set(alt); if (an) neu.delete(x.nummer); else neu.add(x.nummer); return neu }) }} /></td>}
                         <td className="tw-cell-wrap"><a className="tw-link" href={hrefFor({ page: 'werkzeugkomponente', nummer: x.nummer })}><span className="tw-mono">{x.nummer}</span> {x.bezeichnung}</a>{x.kurztext ? <span className="tw-caption tw-vo-unten">{x.kurztext}</span> : null}<span className="tw-caption tw-vo-unten">{[x.hersteller, x.bestellnummer ?? 'Bestellnummer fehlt'].filter(Boolean).join(' ')}</span></td>
-                        <td className="tw-cell-wrap">{stueck(x.bestandNeu)}<span className="tw-caption tw-vo-unten">{`Meldebestand ${formatNumber(x.meldebestand, 0)}`}</span></td>
+                        <td className="tw-cell-wrap">{stueck(x.bestandNeu)}<span className="tw-caption tw-vo-unten">{`Meldebestand ${formatNumber(x.meldebestand, 0)}`}</span>{!bestellt && x.bestellt > 0 ? <span className="tw-caption tw-vo-unten">{`${stueck(x.bestellt)} sind noch unterwegs`}</span> : null}</td>
                         <td className="tw-wz-schmal">{bestellt ? <>{stueck(x.bestellt)}{x.bestelltAm ? <span className="tw-caption tw-vo-unten">{formatDate(x.bestelltAm)}</span> : null}</>
                           : <><input id={`wb-${x.nummer}`} className="tw-input-cell tw-input-end" inputMode="numeric" maxLength={7} autoComplete="off" aria-label={`Menge ${x.nummer}`} aria-invalid={menge(x) === null || undefined} value={text(x)} onChange={(e) => { const w = e.target.value; setMengen((m) => ({ ...m, [x.nummer]: w })) }} />{x.packung > 1 ? <span className="tw-caption tw-vo-unten">{`Packung ${formatNumber(x.packung, 0)}`}</span> : null}</>}</td>
                         {bestellt ? <td className="tw-end"><button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`${x.nummer} doch nicht bestellt`} onClick={() => void merke([{ nummer: x.nummer, menge: 0, bisher: x.bestellt }], `${x.nummer} steht wieder zum Bestellen an.`)}>Doch nicht bestellt</button></td> : null}
@@ -123,8 +124,8 @@ export function WerkzeugbestellungPage({ onOpen }: { onOpen: (r: Route) => void 
                 <div className="tw-card-note tw-wz-knopfzeile">
                   <button type="button" className="tw-btn" disabled={z.length === 0} onClick={() => void kopiereListe(g)}>Für den Shop kopieren</button>
                   <button type="button" className="tw-btn" disabled={z.length === 0} onClick={() => { const a = auswahl(g); if (a) lade(bestelltabelle(a.zeilen, a.mengen), `werkzeuge-${isoDate(new Date())}-${(name || 'ohne-lieferant').replace(/[^\p{L}\p{N}]+/gu, '-')}.csv`) }}>Als Tabelle herunterladen</button>
-                  <button type="button" className="tw-btn tw-btn-emphasized" disabled={z.length === 0 || laeuft} onClick={() => { const a = auswahl(g); if (a) void merke(a.zeilen.map((x, n) => ({ nummer: x.nummer, menge: a.mengen[n] ?? 0, bisher: x.bestellt })), `${a.zeilen.length === 1 ? 'Ein Werkzeug' : `${a.zeilen.length} Werkzeuge`} als bestellt gemerkt.`) }}>Als bestellt merken</button>
-                  {wert > 0 ? <span className="tw-caption">{`Zusammen etwa ${euro(wert)}`}</span> : null}
+                  <button type="button" className="tw-btn tw-btn-emphasized" disabled={z.length === 0 || laeuft} onClick={() => { const a = auswahl(g); if (a) void merke(a.zeilen.map((x, n) => ({ nummer: x.nummer, menge: x.bestellt + (a.mengen[n] ?? 0), bisher: x.bestellt })), `${a.zeilen.length === 1 ? 'Ein Werkzeug' : `${a.zeilen.length} Werkzeuge`} als bestellt gemerkt.`) }}>Als bestellt merken</button>
+                  {wert > 0 ? <span className="tw-caption">{`Zusammen etwa ${euro(wert)}${ohnePreis === 0 ? '' : ohnePreis === 1 ? ', ein Preis fehlt' : `, ${ohnePreis} Preise fehlen`}`}</span> : null}
                 </div>
               )}
             </Card>

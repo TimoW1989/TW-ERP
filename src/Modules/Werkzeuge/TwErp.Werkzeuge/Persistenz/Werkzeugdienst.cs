@@ -44,7 +44,7 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
     /// <summary>Bestand mehrerer Komponenten, je Komponente nach Zustand und Lagerort.</summary>
     public async Task<ILookup<Guid, Bestandszeile>> BestandAsync(IReadOnlyCollection<Guid> komponenten, CancellationToken ct) =>
         (await db.Bestaende.AsNoTracking().Where(b => komponenten.Contains(b.KomponenteId)).Join(db.Lagerorte, b => b.LagerortId, l => l.Id, (b, l) => new { b.KomponenteId, b.LagerortId, l.Pfad, b.Zustand, b.Menge }).ToListAsync(ct))
-            .OrderBy(b => b.Zustand).ThenBy(b => b.Pfad, StringComparer.CurrentCulture).ToLookup(b => b.KomponenteId, b => new Bestandszeile(b.LagerortId, b.Pfad, b.Zustand, b.Menge));
+            .OrderBy(b => b.Zustand).ThenBy(b => b.Pfad, Natuerlich.Vergleich).ToLookup(b => b.KomponenteId, b => new Bestandszeile(b.LagerortId, b.Pfad, b.Zustand, b.Menge));
 
     /// <summary>
     /// Sperrt die Komponente, prüft den gesehenen Stand, ändert und sichert. Was andere Module oder der Nummernkreis liefern, holt der Aufrufer vorher: Die Transaktion braucht so keine zweite Verbindung.
@@ -168,13 +168,34 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
             return Endpunktschutz.KeineBerechtigung(dienste, WerkzeugeBerechtigungen.BestandKorrigieren, "Zurücknehmen geht nur für eigene Buchungen von heute. Alles andere macht der Meister oder Werkzeugverwalter.");
         }
         var bestand = await db.Bestaende.Where(x => x.KomponenteId == k.Id).ToListAsync(ct);
+        if ((await GezaehltAsync([b], ct)).Contains(b.Id))
+        {
+            return Antworten.InVerwendung("Buchung", "Dort ist inzwischen gezählt worden, der gezählte Bestand gilt. Stimmt er nicht, bitte neu zählen.", "nicht möglich");
+        }
         var zurueck = new Bewegung(Platz(b.VonLagerortId, b.VonZustand), Platz(b.NachLagerortId, b.NachZustand), b.Menge).Umgekehrt;
         if (zurueck.Von is { } aus && (Am(bestand, aus)?.Menge ?? 0) < zurueck.Menge)
         {
             return Antworten.InVerwendung("Buchung", "Die Stücke liegen nicht mehr dort. Bitte zuerst die spätere Buchung zurücknehmen oder zählen.", "nicht möglich");
         }
+        if (zurueck.Nach is { } hin && (await OrteFesthaltenAsync([hin.Lagerort], ct))[hin.Lagerort])
+        {
+            return Antworten.InVerwendung("Buchung", "Der Platz ist inzwischen gesperrt. Bitte an einen anderen Platz zurückgeben oder einlagern.", "nicht möglich");
+        }
         Eintragen(k, bestand, b.Art, zurueck, neu, -b.Verbrauch, -b.VonBestellung, null, b.BezugModul is null ? null : new(b.BezugModul, b.BezugObjektart, b.BezugSchluessel), b.Id);
         return await SichernAsync(transaktion, "Buchung", ct);
+    }
+
+    /// <summary>Buchungen, an deren Platz und Zustand danach gezählt worden ist: Die Zählung enthält sie schon, eine Rücknahme rechnete sie ein zweites Mal.</summary>
+    public async Task<HashSet<Guid>> GezaehltAsync(IReadOnlyCollection<BuchungEintrag> buchungen, CancellationToken ct)
+    {
+        if (buchungen.Count == 0)
+        {
+            return [];
+        }
+        var (ids, ab) = (buchungen.Select(b => b.KomponenteId).Distinct().ToList(), buchungen.Min(b => b.Zeit));
+        var zaehlungen = await db.Buchungen.AsNoTracking().Where(z => ids.Contains(z.KomponenteId) && z.Art == Buchungsart.Korrektur && z.Zeit > ab && z.StornoZuId == null && !db.Buchungen.Any(s => s.StornoZuId == z.Id))
+            .Select(z => new { z.KomponenteId, z.Zeit, Ort = z.VonLagerortId ?? z.NachLagerortId, Zustand = z.VonZustand ?? z.NachZustand }).ToListAsync(ct);
+        return [.. buchungen.Where(b => zaehlungen.Exists(z => z.KomponenteId == b.KomponenteId && z.Zeit > b.Zeit && ((z.Ort == b.VonLagerortId && z.Zustand == b.VonZustand) || (z.Ort == b.NachLagerortId && z.Zustand == b.NachZustand)))).Select(b => b.Id)];
     }
 
     /// <summary>Erster Bestand einer neuen Komponente; sie steht noch im selben Sichern.</summary>
@@ -244,7 +265,7 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
     private async Task<(string? Feld, string? Fehler)> OrtePruefenAsync(Buchungseingabe e, Buchungsart art, CancellationToken ct)
     {
         List<Guid> ids = [.. new[] { e.VonLagerortId, e.NachLagerortId }.OfType<Guid>()];
-        var da = await db.Lagerorte.AsNoTracking().Where(l => ids.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Gesperrt, ct);
+        var da = await OrteFesthaltenAsync(ids, ct);
         if (e.VonLagerortId is { } von && !da.ContainsKey(von))
         {
             return ("vonLagerort", "Diesen Platz gibt es nicht mehr.");
@@ -252,6 +273,13 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
         return e.NachLagerortId is not { } nach ? (null, null)
             : !da.TryGetValue(nach, out var gesperrt) ? ("nachLagerort", "Diesen Platz gibt es nicht mehr.")
             : gesperrt && art != Buchungsart.Korrektur ? ("nachLagerort", "Dieser Platz ist gesperrt. Bitte einen anderen wählen.") : (null, null);
+    }
+
+    /// <summary>Ob die Plätze gesperrt sind; bis zum Ende der Transaktion ändert das niemand.</summary>
+    private async Task<Dictionary<Guid, bool>> OrteFesthaltenAsync(List<Guid> ids, CancellationToken ct)
+    {
+        await db.OrteFesthaltenAsync(ids, ct);
+        return await db.Lagerorte.AsNoTracking().Where(l => ids.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Gesperrt, ct);
     }
 
     private static BestandEintrag? Am(List<BestandEintrag> bestand, Bestandsplatz p) => bestand.Find(b => b.LagerortId == p.Lagerort && b.Zustand == p.Zustand);
@@ -279,15 +307,18 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
     {
         var e = await EinstellungAsync(ct);
         var ab = await ZurueckAsync(Heute, e.VerbrauchTage, ct);
-        var tage = await db.Buchungen.AsNoTracking().Where(b => b.KomponenteId == k.Id).GroupBy(_ => 1).Select(g => new { Erster = g.Min(b => b.Tag), Verbrauch = g.Where(b => b.Tag > ab).Sum(b => b.Verbrauch) }).FirstOrDefaultAsync(ct);
-        if (tage is null || tage.Verbrauch <= 0)
+        // Zurückgenommenes fehlt samt seiner Rücknahme: Sonst zöge eine Rücknahme heute ab, was vor dem Zeitraum entnommen wurde.
+        var buchungen = db.Buchungen.AsNoTracking().Where(b => b.KomponenteId == k.Id);
+        var verbrauch = await buchungen.Where(b => b.Tag > ab && b.Verbrauch != 0 && b.StornoZuId == null && !db.Buchungen.Any(s => s.StornoZuId == b.Id)).SumAsync(b => b.Verbrauch, ct);
+        if (verbrauch <= 0)
         {
             return null;
         }
-        var beginn = tage.Erster > ab ? tage.Erster : ab.AddDays(1);
+        var erster = await buchungen.MinAsync(b => b.Tag, ct);
+        var beginn = erster > ab ? erster : ab.AddDays(1);
         var arbeitstage = await ArbeitstageAsync(beginn, Heute, ct);
         var lieferzeit = k.LieferzeitTage ?? e.LieferzeitTage;
-        return arbeitstage >= VerbrauchMindestens && Werkzeugregeln.Meldebestand(tage.Verbrauch, arbeitstage, lieferzeit, e.SicherheitTage) is { } m ? new(m, tage.Verbrauch, arbeitstage, lieferzeit, e.SicherheitTage) : null;
+        return arbeitstage >= VerbrauchMindestens && Werkzeugregeln.Meldebestand(verbrauch, arbeitstage, lieferzeit, e.SicherheitTage) is { } m ? new(m, verbrauch, arbeitstage, lieferzeit, e.SicherheitTage) : null;
     }
 
     private async Task<DateOnly> ZurueckAsync(DateOnly tag, int arbeitstage, CancellationToken ct)

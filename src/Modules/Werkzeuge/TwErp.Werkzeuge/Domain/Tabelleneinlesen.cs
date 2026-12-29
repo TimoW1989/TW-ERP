@@ -135,6 +135,11 @@ public static partial class Tabelleneinlesen
         }
         var z = m.Groups[1].Value;
         var (punkte, kommas) = (z.Count(c => c == '.'), z.Count(c => c == ','));
+        // Trennt ein Zeichen Tausender, stehen Gruppen zu drei Ziffern da; „12.05.2026“ ist ein Datum, keine Zahl.
+        if ((punkte > 1 || (punkte > 0 && kommas > 0)) && !Tausender().IsMatch(z))
+        {
+            return null;
+        }
         if (punkte > 0 && kommas > 0)
         {
             var komma = z.LastIndexOf(',') > z.LastIndexOf('.');
@@ -277,6 +282,9 @@ public static partial class Tabelleneinlesen
 
     [GeneratedRegex(@"\s+", RegexOptions.CultureInvariant)]
     private static partial Regex Leerraum();
+
+    [GeneratedRegex(@"^-?[1-9][0-9]{0,2}(?:(?:\.[0-9]{3})+(?:,[0-9]*)?|(?:,[0-9]{3})+(?:\.[0-9]*)?)$", RegexOptions.CultureInvariant)]
+    private static partial Regex Tausender();
 
     [GeneratedRegex(@"^(?:Ø|ø|D|d)?\s*(-?[0-9][0-9.,]*)\s*(?:mm|°|€|EUR|Stk\.?|Stück|min|m)?$", RegexOptions.CultureInvariant)]
     private static partial Regex Zahlmuster();
