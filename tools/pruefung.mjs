@@ -4,12 +4,15 @@
 //   node tools/pruefung.mjs datenbank <teil> <teile> <ordner>   Datenbanktests, nach Klassen geteilt
 //   node tools/pruefung.mjs windows 1 1 <ordner>                die Testprojekte aus WINDOWS noch einmal, auf einem Windows-Läufer
 //   node tools/pruefung.mjs e2e <teil> <teile> <ordner>         Playwright samt axe
+//   node tools/pruefung.mjs bilder <teil> <teile> <ordner>      Bildvergleich mit dem Browser im Container (tools/bilder.mjs)
+//   node tools/pruefung.mjs bilder-erzeugen <teil> <teile> <ordner>   dasselbe, schreibt die Bilder nach <ordner>/bilder statt zu vergleichen
 //   node tools/pruefung.mjs zaehlen <ordner>                    alle Ergebnisse zusammen: fehlende, doppelte, rote, übersprungene Tests
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { projekte } from '../tools-dotnet/testen.mjs'
+import { KONFIGURATION, mitBrowser, umgestellt } from './bilder.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const DATENBANK = 'TwErp.Datenbank.Tests'
@@ -117,8 +120,8 @@ export function vergleicheE2e(liste, ergebnisse) {
 const dateien = (ordner) => fs.readdirSync(ordner, { recursive: true }).map(String).map((d) => path.join(ordner, d)).filter((d) => fs.statSync(d).isFile())
 const lies = (d) => fs.readFileSync(d, 'utf8').replace(/^\uFEFF/, '')
 
-/** Zählt alle Teile zusammen. `namen`: alle Testprojekte des Repositorys. */
-export function zaehlen(ordner, namen) {
+/** Zählt alle Teile zusammen. `namen`: alle Testprojekte des Repositorys. `mitBildern`: Es gibt Vorlagen, mit denen auf GitHub verglichen wird. */
+export function zaehlen(ordner, namen, mitBildern = umgestellt()) {
   const alle = dateien(ordner)
   const fehler = [], zeilen = [], hinweise = []
   /** Jeder Teil hat die Liste selbst erstellt; weichen sie ab, haben die Teile Verschiedenes geteilt. */
@@ -146,13 +149,15 @@ export function zaehlen(ordner, namen) {
     // Kein Fehler, aber zu nennen: Fehlt einem System etwas, prüft nur noch das andere.
     for (const [system, nur] of [['Windows', v.nurDort], ['Linux', w.nurDort]]) for (const [k, n] of zaehle(nur.map(klasse))) hinweise.push(`Nur unter ${system} gelaufen: ${k}, ${n} Tests`)
   }
-  const listen = liste('liste-e2e.json', 'E2E')
-  if (listen) {
+  if (!mitBildern) hinweise.push('Nicht dabei: Bildvergleich, noch keine Vorlagen aus dem Container')
+  for (const [art, was] of [['e2e', 'E2E samt axe'], ...(mitBildern ? [['bilder', 'Bildvergleich']] : [])]) {
+    const listen = liste(`liste-${art}.json`, was)
+    if (!listen) continue
     const tests = listen.map((l) => ausPlaywright(JSON.parse(l)))
-    if (new Set(tests.map((t) => JSON.stringify(t.map((x) => x.id).sort()))).size > 1) fehler.push('E2E: Die Teile haben verschiedene Testlisten')
-    const v = vergleicheE2e(tests[0], alle.filter((d) => /^e2e-\d+\.json$/.test(path.basename(d))).flatMap((d) => ausPlaywright(JSON.parse(lies(d)))))
+    if (new Set(tests.map((t) => JSON.stringify(t.map((x) => x.id).sort()))).size > 1) fehler.push(`${was}: Die Teile haben verschiedene Testlisten`)
+    const v = vergleicheE2e(tests[0], alle.filter((d) => new RegExp(`^${art}-\\d+\\.json$`).test(path.basename(d))).flatMap((d) => ausPlaywright(JSON.parse(lies(d)))))
     fehler.push(...v.fehler)
-    zeilen.push(`E2E samt axe: ${v.gruen + v.wackler.length} grün${v.wackler.length ? `, davon ${v.wackler.length} erst im zweiten Versuch` : ''}`)
+    zeilen.push(`${was}: ${v.gruen + v.wackler.length} grün${v.wackler.length ? `, davon ${v.wackler.length} erst im zweiten Versuch` : ''}`)
     hinweise.push(...v.wackler.map((h) => `Erst im zweiten Versuch grün: ${h}`))
   }
   return { fehler, zeilen, hinweise }
@@ -182,7 +187,7 @@ function testeProjekt(name, datei, ordner, teil, auswahl, vorsatz = '') {
 export const klassenteile = (tests, teile) => verteile([...zaehle(tests.map(klasse))].map(([k, n]) => [k, n + 5]), teile)
 
 function lauf(art, teil, teile, ordner) {
-  if (!Number.isInteger(teil) || !Number.isInteger(teile) || teil < 1 || teil > teile || !ordner) throw new Error('Aufruf: node tools/pruefung.mjs dotnet|windows|datenbank|e2e <teil> <teile> <ordner>')
+  if (!Number.isInteger(teil) || !Number.isInteger(teile) || teil < 1 || teil > teile || !ordner) throw new Error('Aufruf: node tools/pruefung.mjs dotnet|windows|datenbank|e2e|bilder|bilder-erzeugen <teil> <teile> <ordner>')
   fs.mkdirSync(ordner, { recursive: true })
   if (art === 'dotnet' || art === 'windows') {
     const alle = projekte()
@@ -194,12 +199,17 @@ function lauf(art, teil, teile, ordner) {
   if (art === 'datenbank') {
     return testeProjekt(DATENBANK, projekte().get(DATENBANK), ordner, teil, (tests) => ['--filter', klassenteile(tests, teile)[teil - 1].map((k) => `FullyQualifiedName~${k}.`).join('|')])
   }
-  if (art !== 'e2e') throw new Error(`Unbekannter Teil „${art}“.`)
-  const text = hole(process.execPath, [...playwright, '--list', '--reporter=json'])
-  fs.writeFileSync(path.join(ordner, 'liste-e2e.json'), text)
+  const mitBild = art === 'bilder' || art === 'bilder-erzeugen'
+  if (art !== 'e2e' && !mitBild) throw new Error(`Unbekannter Teil „${art}“.`)
+  const name = mitBild ? 'bilder' : 'e2e'
+  const aufruf = [...playwright, ...(mitBild ? ['-c', KONFIGURATION] : [])]
+  const text = hole(process.execPath, [...aufruf, '--list', '--reporter=json'])
+  fs.writeFileSync(path.join(ordner, `liste-${name}.json`), text)
   const meine = path.join(ordner, `auswahl-${teil}.txt`)
   fs.writeFileSync(meine, teileE2e(ausPlaywright(JSON.parse(text)), teile)[teil - 1].map((t) => `${t.zeile}\n`).join(''))
-  return starte(process.execPath, [...playwright, '--test-list', meine, '--reporter=list,json'], { PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(ordner, `e2e-${teil}.json`) })
+  const tests = (env) => starte(process.execPath, [...aufruf, '--test-list', meine, '--reporter=list,json', ...(art === 'bilder-erzeugen' ? ['--update-snapshots=all'] : [])], { PLAYWRIGHT_JSON_OUTPUT_NAME: path.join(ordner, `${name}-${teil}.json`), ...env })
+  if (!mitBild) return tests({})
+  return mitBrowser((env) => tests({ ...env, ...(art === 'bilder-erzeugen' ? { TW_BILDER_ORDNER: path.join(ordner, 'bilder') } : {}) }))
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

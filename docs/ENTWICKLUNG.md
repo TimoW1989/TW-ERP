@@ -1259,6 +1259,20 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
   `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die
   Arbeitsplatz-Tests. Ist Port 5080 belegt: `$env:TW_E2E_PORT = 5081`.
 
+### Bildvorlagen von GitHub
+
+Der Bildvergleich benutzt auf GitHub einen Browser aus einem festen Container (`tools/bilder.mjs`, Abbild mit Prüfsumme). Host, Datenbank und Tests laufen wie sonst; der Browser erreicht sie
+über die Verbindung zu Playwright. Damit hängen die Bilder weder am Betriebssystem noch an dessen Schriften, und am Arbeitsplatz entstehen mit Docker dieselben:
+`node tools/bilder.mjs vergleichen` oder `erneuern`.
+
+Vorlagen erneuern, ohne dass ein Workflow schreiben darf:
+
+1. Workflow „Bildvorlagen“ von Hand starten oder den Stand nach `pruefung/bilder-<name>` pushen. Er erzeugt alle Bilder zweimal und ist nur grün, wenn beide Male dieselben herauskommen.
+2. Artefakt `bildvorlagen` herunterladen (`gh run download <Lauf> -n bildvorlagen -D <Ordner>`) und `uebersicht/uebersicht.html` ansehen: vorher, neu, Unterschied.
+3. `vorlagen/*.png` nach `e2e/visual/__screenshots__` kopieren und einchecken. Beim ersten Mal zugleich `git rm "e2e/visual/__screenshots__/*-win32.png"`; ab da vergleicht der Workflow „Prüfung“.
+
+Neue Fassung von Playwright: Name und Prüfsumme des Abbilds in `tools/bilder.mjs` mit ändern, danach die Vorlagen erneuern.
+
 ## Git-Hook vor dem Push
 
 `.githooks/pre-push` baut und testet die Solution und bricht den Push bei Fehlern ab.

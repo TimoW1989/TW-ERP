@@ -1,12 +1,16 @@
 name: Prüfung
 
 # Vollständige Prüfung auf Läufern von GitHub, in Teilen nebeneinander: von Hand oder bei Push auf pruefung/**.
-# Aufteilung und Zählung: tools/pruefung.mjs. Nicht enthalten ist der Bildvergleich; siehe docs/TESTSTRATEGIE.md „Prüfung in Teilen“.
+# Aufteilung und Zählung: tools/pruefung.mjs. Der Bildvergleich läuft mit, sobald es Vorlagen aus dem Container gibt;
+# siehe docs/TESTSTRATEGIE.md „Prüfung in Teilen“.
 on:
   workflow_dispatch:
   push:
     branches:
       - "pruefung/**"
+      # Die haben eigene Workflows: bilder.yml und uhr.yml.
+      - "!pruefung/bilder-**"
+      - "!pruefung/uhr-**"
 
 permissions:
   contents: read
@@ -230,10 +234,64 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  bilder:
+    name: Bildvergleich ${{ matrix.teil }}/3
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: twerp
+          POSTGRES_PASSWORD: ci-wegwerf
+          POSTGRES_DB: twerp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twerp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+
+      # Solange nur Vorlagen von Windows eingecheckt sind, gibt es hier nichts zu vergleichen; „Prüfung vollständig“ nennt das.
+      - name: Vorlagen aus dem Container vorhanden
+        id: vorlagen
+        run: node tools/bilder.mjs umgestellt | tee -a "$GITHUB_OUTPUT"
+
+      - uses: ./.github/actions/bilder
+        if: steps.vorlagen.outputs.ja == 'true'
+        with:
+          befehl: node tools/pruefung.mjs bilder ${{ matrix.teil }} 3 pruefung
+
+      - name: Ergebnis ablegen
+        if: always() && steps.vorlagen.outputs.ja == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: teil-bilder-${{ matrix.teil }}
+          path: pruefung/
+          retention-days: 3
+
+      - name: Abweichende Bilder hochladen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: abweichungen-bilder-${{ matrix.teil }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # Nur dieses Ergebnis zählt: Es ist grün, wenn alle Teile grün sind und jeder Test je System genau einmal gelaufen ist.
   vollstaendig:
     name: Prüfung vollständig
-    needs: [bau, web, dotnet, windows, datenbank, e2e]
+    needs: [bau, web, dotnet, windows, datenbank, e2e, bilder]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

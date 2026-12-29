@@ -98,26 +98,34 @@ describe('Zählung', () => {
         schreibe(`e2e-${i}`, `e2e-${i}.json`, JSON.stringify(bericht([{ ...e2e[i - 1], status: 'expected' }])))
       }
     })
-    it('alles da', () => expect(zaehlen(ordner, ['D'])).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün'], hinweise: [] }))
-    it('ein Teil ohne Ergebnis', () => { fs.rmSync(path.join(ordner, 'db-2'), { recursive: true }); expect(zaehlen(ordner, ['D']).fehler).toEqual(['T.B.b: nicht gelaufen']) })
-    it('ein Testprojekt, das niemand startet', () => expect(zaehlen(ordner, ['D', 'Neu']).fehler).toEqual(['Neu: keine Testliste, kein Teil ist gelaufen']))
-    it('kein E2E', () => { for (const i of [1, 2]) fs.rmSync(path.join(ordner, `e2e-${i}`), { recursive: true }); expect(zaehlen(ordner, ['D']).fehler).toEqual(['E2E: keine Testliste, kein Teil ist gelaufen']) })
+    it('alles da', () => expect(zaehlen(ordner, ['D'], false)).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün'], hinweise: ['Nicht dabei: Bildvergleich, noch keine Vorlagen aus dem Container'] }))
+    it('Bildvergleich: zählt mit, sobald es Vorlagen gibt', () => {
+      expect(zaehlen(ordner, ['D'], true).fehler).toEqual(['Bildvergleich: keine Testliste, kein Teil ist gelaufen'])
+      schreibe('bilder-1', 'liste-bilder.json', JSON.stringify(bericht(e2e)))
+      schreibe('bilder-1', 'bilder-1.json', JSON.stringify(bericht([{ ...e2e[0], status: 'expected' }])))
+      expect(zaehlen(ordner, ['D'], true).fehler).toEqual(['[chromium] › x.spec.ts › b: nicht gelaufen'])
+      schreibe('bilder-2', 'bilder-2.json', JSON.stringify(bericht([{ ...e2e[1], status: 'expected' }])))
+      expect(zaehlen(ordner, ['D'], true)).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün', 'Bildvergleich: 2 grün'], hinweise: [] })
+    })
+    it('ein Teil ohne Ergebnis', () => { fs.rmSync(path.join(ordner, 'db-2'), { recursive: true }); expect(zaehlen(ordner, ['D'], false).fehler).toEqual(['T.B.b: nicht gelaufen']) })
+    it('ein Testprojekt, das niemand startet', () => expect(zaehlen(ordner, ['D', 'Neu'], false).fehler).toEqual(['Neu: keine Testliste, kein Teil ist gelaufen']))
+    it('kein E2E', () => { for (const i of [1, 2]) fs.rmSync(path.join(ordner, `e2e-${i}`), { recursive: true }); expect(zaehlen(ordner, ['D'], false).fehler).toEqual(['E2E samt axe: keine Testliste, kein Teil ist gelaufen']) })
     it('Projekte mit Windows-Teil: auf jedem System gezählt, übersprungen nur bei Grün auf dem anderen', () => {
       const [p] = WINDOWS
       const aus = (name) => ({ name, ergebnis: 'NotExecuted' })
       schreibe('dotnet-1', `liste-${p}.txt`, liste(['T.A.a', 'T.W.w']))
       schreibe('dotnet-1', `${p}-1.trx`, trx([ok('T.A.a'), aus('T.W.w')]))
-      expect(zaehlen(ordner, ['D', p]).fehler).toEqual(['T.W.w: übersprungen und nirgends sonst gelaufen', `${p} unter Windows: keine Testliste, kein Teil ist gelaufen`])
+      expect(zaehlen(ordner, ['D', p], false).fehler).toEqual(['T.W.w: übersprungen und nirgends sonst gelaufen', `${p} unter Windows: keine Testliste, kein Teil ist gelaufen`])
       schreibe('windows', `liste-windows-${p}.txt`, liste(['T.A.a', 'T.W.w']))
       schreibe('windows', `windows-${p}-1.trx`, trx([ok('T.A.a'), ok('T.W.w')]))
-      const gut = zaehlen(ordner, ['D', p])
+      const gut = zaehlen(ordner, ['D', p], false)
       expect(gut.fehler).toEqual([])
       expect(gut.zeilen).toContain(`${p} unter Windows: 2 grün`)
-      expect(gut.hinweise).toEqual(['Nur unter Windows gelaufen: T.W, 1 Tests'])
+      expect(gut.hinweise[0]).toBe('Nur unter Windows gelaufen: T.W, 1 Tests')
       schreibe('windows', `windows-${p}-1.trx`, trx([ok('T.W.w')]))
-      expect(zaehlen(ordner, ['D', p]).fehler).toEqual(['Windows: T.A.a: nicht gelaufen'])
+      expect(zaehlen(ordner, ['D', p], false).fehler).toEqual(['Windows: T.A.a: nicht gelaufen'])
     })
-    it('verschiedene Listen', () => { schreibe('db-2', 'liste-D.txt', liste(['T.A.a'])); expect(zaehlen(ordner, ['D']).fehler).toContain('D: Die Teile haben verschiedene Testlisten') })
+    it('verschiedene Listen', () => { schreibe('db-2', 'liste-D.txt', liste(['T.A.a'])); expect(zaehlen(ordner, ['D'], false).fehler).toContain('D: Die Teile haben verschiedene Testlisten') })
   })
 })
 
@@ -125,7 +133,7 @@ describe('Workflow', () => {
   const yml = fs.readFileSync(path.join(wurzel, '.github', 'workflows', 'pruefung.yml'), 'utf8')
   it('startet genau die Teile, in die geteilt wird', () => {
     const jobs = yml.split(/\n {2}(?=\w+:\n {4}name:)/)
-    for (const art of ['dotnet', 'datenbank', 'e2e']) {
+    for (const art of ['dotnet', 'datenbank', 'e2e', 'bilder']) {
       const job = jobs.find((j) => j.startsWith(`${art}:`))
       const teile = JSON.parse(/teil: (\[.*\])/.exec(job)[1])
       expect(teile, art).toEqual(teile.map((_, i) => i + 1))
@@ -134,7 +142,7 @@ describe('Workflow', () => {
   })
   it('die Datenbanktests liegen im eigenen Teil, alle übrigen Projekte in „dotnet“', () => {
     expect([...projekte().keys()]).toContain('TwErp.Datenbank.Tests')
-    expect(yml).toMatch(/needs: \[bau, web, dotnet, windows, datenbank, e2e\]/)
+    expect(yml).toMatch(/needs: \[bau, web, dotnet, windows, datenbank, e2e, bilder\]/)
   })
   it('jeder Auftrag außer der Zählung wird mitgezählt', () => {
     const namen = [...yml.slice(yml.indexOf('\njobs:')).matchAll(/^ {2}(\w+):$/gm)].map((m) => m[1])

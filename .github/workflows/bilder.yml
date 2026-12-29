@@ -1,0 +1,116 @@
+name: Bildvorlagen
+
+# Erzeugt die Vorlagen des Bildvergleichs mit dem Browser aus dem festen Container (tools/bilder.mjs), zweimal und verschieden aufgeteilt: Beide Male
+# müssen dieselben Bilder herauskommen. Geschrieben wird nur ein Artefakt mit Vorlagen und Übersicht; ansehen und einchecken macht ein Mensch,
+# siehe docs/ENTWICKLUNG.md „Bildvorlagen von GitHub“.
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - "pruefung/bilder-**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: bilder-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  erzeugen:
+    name: Lauf ${{ matrix.lauf }}, Teil ${{ matrix.teil }}/${{ matrix.teile }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      matrix:
+        include:
+          - { lauf: a, teil: 1, teile: 3 }
+          - { lauf: a, teil: 2, teile: 3 }
+          - { lauf: a, teil: 3, teile: 3 }
+          - { lauf: b, teil: 1, teile: 4 }
+          - { lauf: b, teil: 2, teile: 4 }
+          - { lauf: b, teil: 3, teile: 4 }
+          - { lauf: b, teil: 4, teile: 4 }
+    services:
+      postgres:
+        image: postgres:18
+        env:
+          POSTGRES_USER: twerp
+          POSTGRES_PASSWORD: ci-wegwerf
+          POSTGRES_DB: twerp
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U twerp"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/bilder
+        with:
+          befehl: node tools/pruefung.mjs bilder-erzeugen ${{ matrix.teil }} ${{ matrix.teile }} pruefung
+
+      - name: Bilder ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: lauf-${{ matrix.lauf }}-${{ matrix.teil }}
+          path: pruefung/bilder/
+          retention-days: 1
+
+  vergleichen:
+    name: Beide Läufe gleich, Vorlagen ablegen
+    needs: erzeugen
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: lauf-a-*
+          path: ergebnis/vorlagen
+          merge-multiple: true
+
+      - uses: actions/download-artifact@v7
+        with:
+          pattern: lauf-b-*
+          path: lauf-b
+          merge-multiple: true
+
+      # Unterschiede zum eingecheckten Stand sind hier der Zweck, kein Fehler (Endwert 1); alles andere bleibt einer.
+      - name: Übersicht gegen die eingecheckten Vorlagen
+        run: node tools/bilder.mjs gegenueber e2e/visual/__screenshots__ ergebnis/vorlagen ergebnis/uebersicht || [ $? = 1 ]
+
+      - name: Vorlagen und Übersicht ablegen
+        uses: actions/upload-artifact@v7
+        with:
+          name: bildvorlagen
+          path: ergebnis/
+          retention-days: 7
+
+      - name: Zweiter Lauf Bildpunkt für Bildpunkt gleich
+        run: node tools/bilder.mjs gegenueber ergebnis/vorlagen lauf-b wiederholung
+
+      - name: Unterschiede der beiden Läufe ablegen
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: wiederholung
+          path: wiederholung/
+          if-no-files-found: ignore
+          retention-days: 7
