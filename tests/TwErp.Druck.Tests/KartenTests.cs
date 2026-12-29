@@ -42,6 +42,21 @@ public sealed class KartenTests
         Assert.Contains("–", text, StringComparison.Ordinal);
     }
 
+    [Fact]
+    public void Charge_steht_nur_auf_der_Karte_wenn_es_eine_gibt()
+    {
+        static string Text(Materialkarte k)
+        {
+            using var pdf = PdfDocument.Open(Kartendruck.Erzeugen([k], demo: false).Pdf);
+            Assert.All(pdf.GetPage(1).Letters, b => Assert.InRange(b.BoundingBox.Right, 0, pdf.GetPage(1).Width));
+            return string.Join(" ", pdf.GetPage(1).GetWords().Select(w => w.Text));
+        }
+        Assert.DoesNotContain("Charge", Text(Karte()), StringComparison.Ordinal);
+        Assert.Contains("Charge 26-000013", Text(Karte() with { Charge = "26-000013" }), StringComparison.Ordinal);
+        // Drei Chargen in einem Auftrag müssen noch auf die Breite passen.
+        Assert.Contains("26-000099", Text(Karte() with { Charge = "26-000013, 26-000014, 26-000015, 26-000099" }), StringComparison.Ordinal);
+    }
+
     /// <summary>Beispiel aus dem Anhang der Norm: „01234567“ in Größe 1-M hat diese Korrekturworte.</summary>
     [Fact]
     public void Korrekturworte_wie_in_der_Norm()

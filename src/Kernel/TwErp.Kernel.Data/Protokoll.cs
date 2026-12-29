@@ -34,7 +34,7 @@ public sealed class ProtokollTeilAttribute(string bezeichnung) : Attribute
     public string? Bezeichner { get; set; }
 }
 
-/// <summary>Eigenschaft erscheint nie im Protokoll. Ohnehin ausgelassen: Version, ErstelltAm, GeaendertAm, Position, Mandant, Schlüssel.</summary>
+/// <summary>Eigenschaft oder abhängige Zeilen (an der Navigation) erscheinen nie im Protokoll. Ohnehin ausgelassen: Version, ErstelltAm, GeaendertAm, Position, Mandant, Schlüssel.</summary>
 [AttributeUsage(AttributeTargets.Property, Inherited = false)]
 public sealed class NichtProtokolliertAttribute : Attribute;
 
@@ -306,12 +306,14 @@ public static class Aenderungsprotokoll
         }
     }
 
+    private static IEnumerable<INavigation> Teile(IEntityType kopf) => kopf.GetNavigations().Where(n => !n.IsOnDependent && n.PropertyInfo?.GetCustomAttribute<NichtProtokolliertAttribute>() is null);
+
     /// <summary>Flaches Bild des Kopfes samt abhängiger Zeilen: „Feld“, „Zuschlaege.GewinnProzent“, „Arbeitsgang 10.StundensatzEuro“.</summary>
     private static Dictionary<string, Feldwert> Bild(EntityEntry kopf, Kindersuche suche, bool neu)
     {
         var bild = new Dictionary<string, Feldwert>(StringComparer.Ordinal);
         Eigenschaften(kopf, neu, "", null, bild, null);
-        foreach (var nav in kopf.Metadata.GetNavigations().Where(n => !n.IsOnDependent))
+        foreach (var nav in Teile(kopf.Metadata))
         {
             var navBerechtigung = nav.PropertyInfo?.GetCustomAttribute<FeldberechtigungAttribute>()?.Schluessel;
             var teil = nav.TargetEntityType.ClrType.GetCustomAttribute<ProtokollTeilAttribute>();
@@ -366,7 +368,7 @@ public static class Aenderungsprotokoll
             {
                 continue;
             }
-            var teile = kopf.GetNavigations().Where(n => !n.IsOnDependent).Select(n => (Typ: n.TargetEntityType, Bezug: (IForeignKey?)n.ForeignKey,
+            var teile = Teile(kopf).Select(n => (Typ: n.TargetEntityType, Bezug: (IForeignKey?)n.ForeignKey,
                 Vorn: (n.IsCollection ? $"{n.TargetEntityType.ClrType.GetCustomAttribute<ProtokollTeilAttribute>()?.Bezeichnung ?? n.Name} 1" : n.Name) + "."));
             foreach (var (typ, bezug, vorn) in teile.Prepend((kopf, null, "")))
             {
