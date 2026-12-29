@@ -181,6 +181,12 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   // Einträge kommen, während jemand tippt: Die Vorwahl gilt dann für sie, sonst übernähme Enter nichts.
   const ungeladen = !lade && eintraege.length === 0
   const anzeige = freitext ? value : (eingabe ?? (ungeladen && wartet?.value === value ? wartet.text : undefined) ?? unklarerText ?? gewaehlt?.text ?? value)
+  /** Wert, dessen Text beim Sprung ins Feld markiert wurde. Kommt sein Name erst danach, bleibt er markiert, sonst hinge Getipptes am alten Text. */
+  const markiertFuer = useRef<string | null>(null)
+  useLayoutEffect(() => {
+    const feld = rahmen.current?.querySelector<HTMLInputElement>('input.tw-auswahl-feld')
+    if (feld && markiertFuer.current === value && feld === document.activeElement) feld.select()
+  }, [anzeige, value])
   const [warUngeladen, setWarUngeladen] = useState(ungeladen)
   if (warUngeladen !== ungeladen) {
     setWarUngeladen(ungeladen)
@@ -377,6 +383,7 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
   }
   /** Feld verlassen ohne Übernahme: vollständig getippter Wert oder Text gilt, sonst bleibt die bisherige Auswahl. */
   const onBlur = () => {
+    markiertFuer.current = null
     if (offen && !merke(null)) verlasse(false)
   }
 
@@ -431,9 +438,9 @@ export function Auswahlliste({ id, value, onChange, eintraege = KEINE, lade, onU
       {mitEingabe ? (
         <input {...combobox} type="text" className="tw-auswahl-feld" aria-autocomplete="list" autoComplete="off" spellCheck={false} maxLength={maxLength}
           placeholder={placeholder ?? (freitext ? undefined : leer)} value={anzeige}
-          onFocus={(e) => { if (!freitext) e.target.select() }}
-          onClick={() => { if (!offen && !aria.readOnly) oeffne() }}
-          onChange={(e) => tippe(ohneLeertext(e.target.value))} />
+          onFocus={(e) => { if (!freitext) { e.target.select(); markiertFuer.current = value } }}
+          onClick={() => { markiertFuer.current = null; if (!offen && !aria.readOnly) oeffne() }}
+          onChange={(e) => { markiertFuer.current = null; tippe(ohneLeertext(e.target.value)) }} />
       ) : (
         <button {...combobox} type="button" className="tw-auswahl-feld"
           onClick={() => { if (offen) schliesse(); else oeffne() }}

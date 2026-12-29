@@ -464,6 +464,29 @@ describe('Tippen, bevor die Einträge geladen sind', () => {
   })
 })
 
+describe('Markierter Text im Feld', () => {
+  const auswahl = () => { const f = feld() as HTMLInputElement; return f.value.slice(f.selectionStart ?? 0, f.selectionEnd ?? 0) }
+  const mit = (eintraege: Auswahleintrag[]) => <Auswahlliste aria-label="Feld" filter eintraege={eintraege} value="2101" onChange={() => undefined} />
+  const benannt = [{ wert: '2101', text: '2101 · Drehen CNC' }, { wert: '2201', text: '2201 · Fräsen' }]
+
+  it('kommt der Name erst nach dem Sprung ins Feld, bleibt alles markiert', () => {
+    const { rerender } = render(mit([]))
+    act(() => feld().focus())
+    expect(auswahl()).toBe('2101')
+    rerender(mit(benannt))
+    expect(auswahl()).toBe('2101 · Drehen CNC')
+  })
+
+  it('wer schon selbst ins Feld geklickt hat, behält seine Schreibmarke', () => {
+    const { rerender } = render(mit([]))
+    act(() => feld().focus())
+    fireEvent.click(feld())
+    ;(feld() as HTMLInputElement).setSelectionRange(2, 2)
+    rerender(mit(benannt))
+    expect(auswahl()).toBe('')
+  })
+})
+
 describe('Text, der zu keinem Eintrag gehört', () => {
   const PERSONEN: Auswahleintrag[] = [{ wert: 'u1', text: 'Demo Kalkulator' }, { wert: 'u2', text: 'Demo Vertrieb' }]
   /** Formular mit Strg+S und Knopf wie eine Seite; `sichern` sieht den Wert, mit dem gesichert würde. */
