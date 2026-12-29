@@ -13,7 +13,7 @@ import { hrefFor, type Route } from '../lib/router'
 
 type Schalter = Fertigungsstatus | Exclude<Wartet, 'Freigabe'>
 const SCHALTER: readonly { wert: Schalter; text: string }[] = [
-  { wert: 'Angelegt', text: 'Angelegt' }, { wert: 'Freigegeben', text: 'Freigegeben' }, { wert: 'InArbeit', text: 'In Arbeit' }, { wert: 'Fertig', text: 'Fertig' }, { wert: 'Halt', text: 'Halt' }, { wert: 'Kundenaenderung', text: 'Kunde will ändern' },
+  { wert: 'Angelegt', text: 'Angelegt' }, { wert: 'Freigegeben', text: 'Freigegeben' }, { wert: 'InArbeit', text: 'In Arbeit' }, { wert: 'Fertig', text: 'Fertig' }, { wert: 'Halt', text: 'Halt' }, { wert: 'Kundenaenderung', text: 'Kunde will ändern' }, { wert: 'Abgeschlossen', text: 'Abgeschlossen' },
 ]
 interface Meldung { tone: Tone; title: string; zeilen?: string[]; pdf?: string }
 
@@ -90,7 +90,7 @@ export function FertigungsauftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Fertigungsaufträge nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Stand">
-          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={aktiv === wert} onClick={() => schalte(wert)}>{text} <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></button>)}
+          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={aktiv === wert} onClick={() => schalte(wert)}>{text}{wert === 'Abgeschlossen' ? null : <> <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></>}</button>)}
         </div>
         <div className="tw-filterbar" role="search">
           <Suchfeld id="fa-suche" placeholder={kunde ? 'Nummer, Teil, Kunde oder Kundenauftrag' : 'Nummer oder Teil'} value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z))} />

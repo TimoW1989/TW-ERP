@@ -40,6 +40,8 @@ internal static class Auftragsliste
         var alle = db.Fertigungsauftraege.AsNoTracking();
         var nummern = anfrage.NurNummern;
         var abfrage = nummern.Count > 0 ? alle.Where(a => nummern.Contains(a.Nummer)) : status is { } s ? alle.Where(a => a.Status == s) : alle.Where(Offen);
+        // „3 von 12“ meint die offenen, nicht alles, was je gefertigt worden ist.
+        var auswahl = abfrage;
         abfrage = wartetAuf switch
         {
             Wartet.Freigabe => abfrage.Where(a => a.Status == Fertigungsstatus.Angelegt),
@@ -50,7 +52,7 @@ internal static class Auftragsliste
         abfrage = bis is { } tag ? abfrage.Where(a => a.Endtermin <= tag) : abfrage;
         abfrage = Fertigungsregeln.Leer(gruppe) is { } g ? abfrage.Where(a => a.Arbeitsgaenge.Any(x => x.Gruppe == g && x.Status != Gangstatus.Fertig && x.Status != Gangstatus.Entfallen)) : abfrage;
         var kunde = await rechte.HatAsync(FertigungFeldrechte.KundeSehen, ct);
-        Task<Listenseite<Guid>> SeiteAsync(IQueryable<FertigungsauftragEintrag> gesucht) => gesucht.SeiteAsync(alle, anfrage, Sortierung, q => q.Select(a => a.Id), ct);
+        Task<Listenseite<Guid>> SeiteAsync(IQueryable<FertigungsauftragEintrag> gesucht) => gesucht.SeiteAsync(auswahl, anfrage, Sortierung, q => q.Select(a => a.Id), ct);
         var seite = await SeiteAsync(Gesucht(abfrage, db, anfrage.Suche, kunde));
         var aehnlich = seite.Treffer == 0 && Aehnlichsuche.Moeglich(anfrage.Suche) && !await Gesucht(alle, db, anfrage.Suche, kunde).AnyAsync(ct);
         if (aehnlich)
