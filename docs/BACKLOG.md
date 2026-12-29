@@ -343,7 +343,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
           Terminverschiebungen für die Leitung, Preisvereinbarung aus dem Auftrag, [Auftrag](konzepte/auftrag.md) Abschnitt 17) und
           ~~Anfragemodul Schritte 1 bis 6~~ (gebaut mit Welle 16; offen: Schritte 7 und 8, [Anfragebearbeitung](konzepte/anfragebearbeitung.md) 11.9).
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
-       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md); offen: Stufen 2 bis 5, [Prüfmittel](konzepte/pruefmittel.md)), dann `werkzeuge` Stufe 1.
+       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md); offen: Stufen 2 bis 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: die übrigen Stufen, [Werkzeuge](konzepte/werkzeuge.md)).
        4. `fertigung` Paket 2, dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
        5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.

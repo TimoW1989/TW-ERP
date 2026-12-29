@@ -235,7 +235,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   ins Log und in `einrichtung.txt` neben der exe (`Anmeldung:Einrichtungsdatei`); die Anmeldeseite bietet
   dann „Ersteinrichtung“.
 - **Demobenutzer** je Rolle im Mandanten 900 (`demo.system`, `demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`, `demo.vertriebsleitung`, `demo.meister`,
-  `demo.werker`, `demo.pruefmittel`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
+  `demo.werker`, `demo.pruefmittel`, `demo.werkzeug`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
   Zurücksetzen des Demomandanten stellt sie wieder her (Ids bleiben, Sitzungen auch). `demo.system` trägt das Kennzeichen
   Systemverwalter nur zum Ansehen (SCC4, SPAM): Neue Funktionen für die ganze Installation prüfen `Systemverwalter && !Demo`.
 - **Ohne Datenbank** in Development greift der Gast (alle Berechtigungen, Mandant 900), in Production nie
@@ -428,6 +428,7 @@ dotnet ef migrations add <Name> --project src/Modules/Auftrag/TwErp.Auftrag --st
 dotnet ef migrations add <Name> --project src/Modules/Fertigung/TwErp.Fertigung --startup-project src/Modules/Fertigung/TwErp.Fertigung --context FertigungDbContext --output-dir Persistenz/Migrations
 # Prüfmittel (Schema pruefmittel)
 dotnet ef migrations add <Name> --project src/Modules/Pruefmittel/TwErp.Pruefmittel --startup-project src/Modules/Pruefmittel/TwErp.Pruefmittel --context PruefmittelDbContext --output-dir Persistenz/Migrations
+dotnet ef migrations add <Name> --project src/Modules/Werkzeuge/TwErp.Werkzeuge --startup-project src/Modules/Werkzeuge/TwErp.Werkzeuge --context WerkzeugeDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`

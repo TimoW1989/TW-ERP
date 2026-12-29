@@ -1,6 +1,6 @@
 # Konzept Werkzeugverwaltung für die Zerspanung (`werkzeuge`)
 
-Stand 28.12.2026. Nur Konzept, nichts gebaut. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `technik`, `maschinendaten`, `lager`, `einkauf`, `instandhaltung`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F7, F8, F13, F15, F16, T3, T4, T15, Q5, Konzepte [Fertigungsauftrag](fertigung.md), [Mess- und Prüfmittel](pruefmittel.md) (Vorbild für Aufbau und Abgrenzung), [Detailkalkulation](detailkalkulation-technologien.md), [Kalkulation Ausbau](kalkulation-ausbau.md), [Kern-Datenmodell](kern-datenmodell.md) und der Code der Schnittwerte (`kalkulation`) und Betriebsmittel (`ressourcen`).
+Stand 29.12.2026. **Stufe 1 ist gebaut** ([Welle 18](../welle18-werkzeuge.md), dort auch die Entscheidungen und Abweichungen beim Bau), die übrigen Stufen sind Konzept. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `technik`, `maschinendaten`, `lager`, `einkauf`, `instandhaltung`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F7, F8, F13, F15, F16, T3, T4, T15, Q5, Konzepte [Fertigungsauftrag](fertigung.md), [Mess- und Prüfmittel](pruefmittel.md) (Vorbild für Aufbau und Abgrenzung), [Detailkalkulation](detailkalkulation-technologien.md), [Kalkulation Ausbau](kalkulation-ausbau.md), [Kern-Datenmodell](kern-datenmodell.md) und der Code der Schnittwerte (`kalkulation`) und Betriebsmittel (`ressourcen`).
 
 Der Marktvergleich mit Namen und Links liegt im privaten Repo; hier steht nur das Ergebnis. Jede Fachaussage trägt Quelle und Sicherheit: **gesichert** (Quelle gelesen), **wahrscheinlich** (Herstellerangabe oder nur Kurzfassung), **unsicher** (Erfahrungswissen oder eigene Schätzung).
 
@@ -145,7 +145,7 @@ Schema `werkzeuge`, alle Tabellen mandanteneigen und protokolliert, Maße und Me
 
 ### 6.2 Empfehlung: E
 
-**Entschieden am 28.12.2026 (Frage 1), noch nicht gebaut:** Modul `werkzeuge` in Schicht 2, hinter `material`, `ressourcen` und `partner`. Es führt den Werkzeugbestand dauerhaft selbst; `lager` bleibt für Material und Ware. Belege anderer Module kennt es nicht: Der Auftragsbezug einer Buchung ist ein `Objektbezug` als Schlüssel, „wird diese Werkzeugliste noch gebraucht?“ beantwortet `fertigung` über einen Erweiterungspunkt (R3, R4, Muster wie `IIndexverwendung`). Gleiche Bedienmuster wie `pruefmittel` (Scan, Etikett, Standort), aber getrennte Daten. Die Art „Werkzeug“ am Betriebsmittel bleibt und meint künftig nur noch benannte Sonder- und Formwerkzeuge; ein Umzug ist nicht nötig.
+**Entschieden am 28.12.2026 (Frage 1), Stufe 1 gebaut:** Modul `werkzeuge` in Schicht 2, hinter `material`, `ressourcen` und `partner`. Es führt den Werkzeugbestand dauerhaft selbst; `lager` bleibt für Material und Ware. Belege anderer Module kennt es nicht: Der Auftragsbezug einer Buchung ist ein `Objektbezug` als Schlüssel, „wird diese Werkzeugliste noch gebraucht?“ beantwortet `fertigung` über einen Erweiterungspunkt (R3, R4, Muster wie `IIndexverwendung`). Gleiche Bedienmuster wie `pruefmittel` (Scan, Etikett, Standort), aber getrennte Daten. Die Art „Werkzeug“ am Betriebsmittel bleibt und meint künftig nur noch benannte Sonder- und Formwerkzeuge; ein Umzug ist nicht nötig.
 
 | Teil | Inhalt |
 |---|---|
@@ -153,7 +153,7 @@ Schema `werkzeuge`, alle Tabellen mandanteneigen und protokolliert, Maße und Me
 | Auskunft | `IWerkzeugAuskunft`: Komponente, Typ, Werkzeugliste zu Arbeitsplatz + Programm oder Artikel + Arbeitsgang; Rüstbedarf (brutto, netto) je Arbeitsplatz und Menge; Kostensatz je Minute bzw. Meter und gebuchte Werkzeugkosten je Objektbezug (Feldrecht) |
 | Kommando | `IWerkzeugeinsatz`: Einsatz buchen (Arbeitsplatz, Werkzeugliste, Stück, Objektbezug), idempotent; Aufrufer `fertigung` nach der Rückmeldung |
 | Erweiterungspunkt | `IWerkzeuglistenverwendung`, implementiert von `fertigung` (später `technik`) |
-| Ereignisse | `werkzeuge.bestand.meldebestand_unterschritten`, `werkzeuge.werkzeugliste.freigegeben`, `werkzeuge.exemplar.verschlissen` |
+| Ereignisse | `werkzeuge.meldebestand.unterschritten`, `werkzeuge.werkzeugliste.freigegeben`, `werkzeuge.exemplar.verschlissen` |
 | Vorgangstypen | `werkzeuge.bestand.nachbestellen`, `werkzeuge.bruch.pruefen`, `werkzeuge.schleifsendung.ueberfaellig` |
 | Nummernkreise | Komponente, Typ (mit Bereichen je Klasse, damit die Nummer im Programm sprechend bleibt), Werkzeugliste, Schleifsendung |
 | T-Codes (Präfix `WZ` ist frei) | `WZ01`/`WZ02`/`WZ03` Komponente, `WZ05` Bestand und Suche, `WZ11`/`WZ12`/`WZ13` Komplettwerkzeug, `WZ21`/`WZ22`/`WZ23` Werkzeugliste, `WZ25` Rüstliste an der Maschine, `WZ27` Magazin, `WZ31` Ausgabe, Rückgabe, Meldung, `WZ41` Nachschleifen, `WZ51` Bestellvorschläge, `OWZ1` Klassen und Einstellungen |

@@ -994,3 +994,18 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | 20.400 Prüfmittel, die meisten ausgemustert: Liste, Schalter und Suche fassen nur wenige Zeilen an | `PruefmittelDatenbankTests` „Viele_ausgemusterte…“ |
 | Späte Antworten überschreiben keine Eingaben | `PruefmittelPages.test.tsx`, `e2e/pruefmittel.spec.ts` |
 | Klicks: anlegen mit Etikett 3, kalibrieren 3, sperren 2; Startseite je Rolle ohne Scrollen | `e2e/pruefmittel.spec.ts` |
+
+## Werkzeuge (`werkzeuge`, Stufe 1)
+
+| Kriterium | Test |
+|---|---|
+| Meldebestand, Bestellmenge auf volle Packung und Rüstbedarf gegen von Hand gerechnete Werte | `TwErp.Werkzeuge.Tests`, `WerkzeugeDatenbankTests` „Nachbestellen_auf_volle_Packung…“, „Verbrauch_schlaegt…“ |
+| Doppelt gesendet bucht einmal, gleichzeitig geht nichts verloren, nie unter null | `WerkzeugeDatenbankTests` „Doppelt_gesendet…“, `WerkzeugPages.test.tsx` |
+| Zurücknehmen einmal und nur die eigene von heute | `WerkzeugeDatenbankTests` „Zuruecknehmen_einmal…“, `e2e/werkzeuge.spec.ts` |
+| Schon Bestelltes wird nicht noch einmal vorgeschlagen; zweiter Besteller bekommt 409 und behält seine Mengen | `WerkzeugeDatenbankTests`, `WerkzeugPages.test.tsx` |
+| Freigegebene Werkzeugliste bleibt; im laufenden Auftrag lässt sie sich nicht sperren | `WerkzeugeDatenbankTests` „Werkzeugliste_…“ |
+| Tabelle zweimal eingefügt legt nichts doppelt an | `WerkzeugeDatenbankTests` „Tabelle_einlesen…“, `e2e/werkzeuge.spec.ts` |
+| Werker sieht keine Preise, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeDatenbankTests` „Werker_sieht…“, `WerkzeugeHostTests` |
+| Scan in ein Textfeld bucht nichts und verändert es nicht | `useScan.test.tsx`, `e2e/werkzeuge.spec.ts` |
+| 20.000 Komponenten: Liste, Suche und Vorschläge fassen nur wenige Zeilen an | `WerkzeugeDatenbankTests` „Zwanzigtausend…“ |
+| Klicks: entnehmen 2, zurückgeben 2, anlegen 5, nachbestellen 2; kein Überstehen bei 400, 800 und 1280 px | `e2e/werkzeuge.spec.ts` |
