@@ -133,7 +133,8 @@ export function PartnerPage({ nummer, nurAnzeigen, onOpen }: { nummer: string; n
   }, [])
 
   const setze = (feld: Textfeld) => (e: { target: { value: string } }) => {
-    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((f) => ({ ...f, [feld]: wert }))
     if (fehler[feld]) setFehler((x) => ({ ...x, [feld]: undefined }))
   }
   const aendereRolle = (rolle: Partnerrolle, teil: Partial<RolleFormular>) => setForm((f) => ({ ...f, rollen: f.rollen.map((r) => (r.rolle === rolle ? { ...r, ...teil } : r)) }))

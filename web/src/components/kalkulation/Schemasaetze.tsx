@@ -55,7 +55,7 @@ export function Schemasaetze({ schemata, schema, bezug, nachfolger, saetze, fehl
             extra={onSchemata ? <button type="button" className="tw-link" onClick={onSchemata}>Schemata anzeigen (KS03)</button> : null}
           >
             <Auswahlliste id="ka-schema" disabled={!schemaFrei} value={schema ? schemaWert(schema) : ''} placeholder="Vorgabeschema"
-              onChange={(e) => { const s = schemata.find((x) => schemaWert(x) === e.target.value); if (s) onSchema(s) }}
+              onChange={(e) => { const wert = e.target.value; const s = schemata.find((x) => schemaWert(x) === wert); if (s) onSchema(s) }}
               eintraege={schemata.map((x) => ({ wert: schemaWert(x), text: `${x.kennung} ${x.schemaVersion}${x.vorgabe ? ' (Vorgabe)' : ''}${x.status === 'Abgeloest' ? ' (abgelöst)' : ''}` }))} {...fieldAria('ka-schema', null, schema ? 'hint' : null)} />
           </Field>
         )}

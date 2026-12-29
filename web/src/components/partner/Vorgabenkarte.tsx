@@ -78,7 +78,7 @@ function Vorgabedialog({ partner: p, vorgabe: v, stamm, onFertig, onAbbruch }: {
     art: v?.art ?? 'Rezyklat', wert: v ? v.wert.replace('.', ',') : 'Gesperrt', zusatz: v?.zusatz ?? '', geltung: v?.geltung ?? 'Kunde', lieferadresse: v?.lieferadresse ? String(v.lieferadresse) : '', artikel: v?.artikel ?? '',
     gueltigAb: v?.gueltigAb ?? '', quelle: v?.quelle ?? '',
   })
-  const setze = (feld: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [feld]: e.target.value }))
+  const setze = (feld: keyof typeof f) => (e: { target: { value: string } }) => { const wert = e.target.value; setF((x) => ({ ...x, [feld]: wert })) }
   const d = stamm?.vorgaben.find((x) => x.wert === f.art)
   const adressen = p.adressen.filter((a) => (a.art === 'Liefer' || a.art === 'Haupt') && !a.nichtMehrVerwenden)
   const gewaehlt = f.wert.split(',').filter(Boolean)
@@ -97,7 +97,7 @@ function Vorgabedialog({ partner: p, vorgabe: v, stamm, onFertig, onAbbruch }: {
           <div className="tw-form-grid">
             {v ? null : (
               <Field id="vg-art" label="Vorgabe" required error={fehler.art}>
-                <Auswahlliste id="vg-art" value={f.art} onChange={(e) => setF((x) => ({ ...x, art: e.target.value, wert: stamm?.vorgaben.find((y) => y.wert === e.target.value)?.werte[0]?.wert ?? '' }))} eintraege={stamm?.vorgaben ?? []} {...fieldAria('vg-art', fehler.art)} />
+                <Auswahlliste id="vg-art" value={f.art} onChange={(e) => { const wert = e.target.value; setF((x) => ({ ...x, art: wert, wert: stamm?.vorgaben.find((y) => y.wert === wert)?.werte[0]?.wert ?? '' })) }} eintraege={stamm?.vorgaben ?? []} {...fieldAria('vg-art', fehler.art)} />
               </Field>
             )}
             {d?.eingabe === 'Prozent' ? (

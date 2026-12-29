@@ -852,7 +852,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
                 {bearbeitbar ? (
                   <div className="tw-control tw-control-select">
                     <Auswahlliste id="an-zuweisen" wirktSofort aria-label="Bearbeiter zuweisen" filter value="" placeholder="Zuweisen an … Strg+B" eintraege={[...personen.filter((p) => p.kalkulation).map((p) => ({ wert: p.id, text: p.name })), { wert: 'niemand', text: 'Niemand (Zuweisung aufheben)' }]}
-                      onChange={(e) => { if (e.target.value) void fuehreAus(() => positionsaktion(mappe.id, 'Zuweisen', auswahl, { person: e.target.value === 'niemand' ? null : e.target.value })) }} />
+                      onChange={(e) => { const wert = e.target.value; if (wert) void fuehreAus(() => positionsaktion(mappe.id, 'Zuweisen', auswahl, { person: wert === 'niemand' ? null : wert })) }} />
                   </div>
                 ) : null}
                 {kalkulieren ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog({ art: 'Sammel', positionen: auswahl })}>Mengen, Schema, Preisstand ändern …</button> : null}

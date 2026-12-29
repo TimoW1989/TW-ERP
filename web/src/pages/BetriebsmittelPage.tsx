@@ -188,7 +188,8 @@ export function BetriebsmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { n
   }, [])
 
   const setze = (feld: keyof BetriebsmittelFormular) => (e: { target: { value: string } }) => {
-    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((f) => ({ ...f, [feld]: wert }))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
   const f = (feld: keyof BetriebsmittelFormular) => ({ id: `cf-${feld}`, error: feldfehler[feld] })

@@ -51,7 +51,7 @@ export function ZuschnittvorgabenPage() {
 
   const feld = (name: Vorgabenfeld, label: string, hint?: string, required = true) => (
     <Field id={`zv-${name}`} label={label} unit="mm" number required={required} error={fehler[name]} hint={hint}>
-      <input id={`zv-${name}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" maxLength={12} aria-required={required || undefined} value={form[name]} onChange={(e) => setForm((alt) => ({ ...alt, [name]: e.target.value }))} {...fieldAria(`zv-${name}`, fehler[name], hint)} />
+      <input id={`zv-${name}`} className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" maxLength={12} aria-required={required || undefined} value={form[name]} onChange={(e) => { const wert = e.target.value; setForm((alt) => ({ ...alt, [name]: wert })) }} {...fieldAria(`zv-${name}`, fehler[name], hint)} />
     </Field>
   )
   return (
@@ -75,7 +75,7 @@ export function ZuschnittvorgabenPage() {
               {feld('fugeDickMm', 'Fuge darüber')}
               {form.fest ? feld('festeFugeMm', 'Feste Fuge') : null}
             </div>
-            <label className="tw-check"><input type="checkbox" checked={form.fest} onChange={(e) => setForm((alt) => ({ ...alt, fest: e.target.checked }))} />Immer feste Fuge, unabhängig von der Dicke</label></div>
+            <label className="tw-check"><input type="checkbox" checked={form.fest} onChange={(e) => { const angehakt = e.target.checked; setForm((alt) => ({ ...alt, fest: angehakt })) }} />Immer feste Fuge, unabhängig von der Dicke</label></div>
           </Card>
           <Card title="Platte und Rest" id="card-zv-platte">
             <div className="tw-vs-inhalt"><div className="tw-form-grid">
@@ -85,7 +85,7 @@ export function ZuschnittvorgabenPage() {
               {feld('pressrandMm', 'Besäumrand Pressplatten', 'Je Seite; gilt, solange an der Pressform nichts steht')}
               {feld('klemmrandMm', 'Klemmrand der Säge', 'Platz für den Spanner bei jedem Schnitt; gilt ohne Säge oder wenn an ihr nichts steht (CR02)')}
             </div>
-            <label className="tw-check"><input type="checkbox" checked={form.drehen} onChange={(e) => setForm((alt) => ({ ...alt, drehen: e.target.checked }))} />Zuschnitte dürfen gedreht werden</label></div>
+            <label className="tw-check"><input type="checkbox" checked={form.drehen} onChange={(e) => { const angehakt = e.target.checked; setForm((alt) => ({ ...alt, drehen: angehakt })) }} />Zuschnitte dürfen gedreht werden</label></div>
           </Card>
           <Card title="Zugaben" id="card-zv-zugaben">
             <div className="tw-vs-inhalt"><div className="tw-form-grid">

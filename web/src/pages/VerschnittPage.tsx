@@ -257,7 +257,7 @@ export function VerschnittPage({ absender, aufruf, onZurueck, onGeaendert, onOpe
               {stamm && stamm.pressformate.length > 0 ? (
                 <Field id="vs-pressformat" label="Pressformat übernehmen" hint="aus den gepflegten Pressformen; steht danach in der Tabelle">
                   <Auswahlliste id="vs-pressformat" placeholder="wählen" value="" disabled={f.formate.length >= FORMATE_HOECHSTENS} {...fieldAria('vs-pressformat', null, 'h')} eintraege={stamm.pressformate.map((p) => ({ wert: p.form, text: pressformatText(p) }))}
-                    onChange={(e) => { const p = stamm.pressformate.find((x) => x.form === e.target.value); if (p) setze({ formate: [...f.formate, formatAusPresse(naechsterSchluessel(f.formate), p)] }) }} />
+                    onChange={(e) => { const wert = e.target.value; const p = stamm.pressformate.find((x) => x.form === wert); if (p) setze({ formate: [...f.formate, formatAusPresse(naechsterSchluessel(f.formate), p)] }) }} />
                 </Field>
               ) : null}
             </details>

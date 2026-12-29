@@ -276,12 +276,14 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
   }, [])
 
   const setze = (feld: keyof ArbeitsplatzFormular) => (e: { target: { value: string } }) => {
-    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((f) => ({ ...f, [feld]: wert }))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
 
   const setzeEnergie = (i: number, feld: keyof EnergiebedarfZeile) => (e: { target: { value: string } }) => {
-    setEnergie((z) => z.map((r, j) => (j === i ? { ...r, [feld]: e.target.value } : r)))
+    const wert = e.target.value
+    setEnergie((z) => z.map((r, j) => (j === i ? { ...r, [feld]: wert } : r)))
     const key = `energiebedarf[${i}].${feld}`
     if (energiefehler[key]) setEnergiefehler((ff) => Object.fromEntries(Object.entries(ff).filter(([k]) => k !== key)))
   }
@@ -544,7 +546,7 @@ export function ArbeitsplatzPage({ nummer, vorlage, onOpen }: { nummer: string |
               {energieMeldungen.length > 0 ? <p className="tw-msg tw-card-note" role="alert">{energieMeldungen.join(' ')}</p> : null}
               <div className="tw-card-note">
                 <label className="tw-check">
-                  <input type="checkbox" checked={form.energieGetrennt} onChange={(e) => setForm((x) => ({ ...x, energieGetrennt: e.target.checked }))} />
+                  <input type="checkbox" checked={form.energieGetrennt} onChange={(e) => { const angehakt = e.target.checked; setForm((x) => ({ ...x, energieGetrennt: angehakt })) }} />
                   Energie in der Kalkulation getrennt rechnen
                 </label>
                 <p className="tw-caption">{form.energieGetrennt ? 'Neue Kalkulationen rechnen Betrieb und Bereitschaft zum Energiepreis am Anlagedatum; der Maschinenstundensatz enthält dann keine Energie.' : 'Aus: Die Energie steckt im Maschinenstundensatz.'}</p>

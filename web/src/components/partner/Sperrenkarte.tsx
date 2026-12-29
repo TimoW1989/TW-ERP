@@ -55,7 +55,7 @@ function Sperrdialog({ partner: p, stamm, onFertig, onAbbruch }: { partner: Part
   const lieferant = p.rollen.some((r) => r.rolle !== 'Kunde')
   const arten = (stamm?.sperren ?? []).filter((s) => !p.sperren.some((x) => x.art === s.wert && x.wirksam) && (s.wert === 'Stammsatzsperre' || (s.wert === 'Bestellsperre' ? lieferant : kunde)))
   const [f, setF] = useState({ art: arten[0]?.wert ?? '', sperrgrund: '', sperrtext: '', bis: '', ersetztDurch: '' })
-  const setze = (feld: keyof typeof f) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [feld]: e.target.value }))
+  const setze = (feld: keyof typeof f) => (e: { target: { value: string } }) => { const wert = e.target.value; setF((x) => ({ ...x, [feld]: wert })) }
   return (
     <Teildialog id="bp-sperre" titel={`${p.kurzname} sperren`} aktion="Sperren" negativ onAbbruch={onAbbruch} onFertig={onFertig}
       onSichern={() => sichereTeil(p, 'sperren', null, { art: f.art || null, sperrgrund: f.sperrgrund || null, sperrtext: f.sperrtext, bis: f.bis || null, ersetztDurch: f.art === 'Stammsatzsperre' ? f.ersetztDurch : null })}>

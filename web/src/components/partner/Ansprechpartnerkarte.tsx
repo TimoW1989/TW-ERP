@@ -69,7 +69,7 @@ function Persondialog({ partner: p, person, stamm, onFertig, onAbbruch }: { part
     name: person.name, telefon: person.telefon ?? '', mobil: person.mobil ?? '', eMail: person.eMail ?? '', sprache: person.sprache ?? '', adresse: person.adresse === null ? '' : String(person.adresse), bemerkung: person.bemerkung ?? '',
     inaktiv: person.inaktiv, aufgaben: person.aufgaben, vorgabeFuer: person.vorgabeFuer,
   } : leer()))
-  const setze = (feld: Textfeld | 'sprache' | 'adresse') => (e: { target: { value: string } }) => setF((x) => ({ ...x, [feld]: e.target.value }))
+  const setze = (feld: Textfeld | 'sprache' | 'adresse') => (e: { target: { value: string } }) => { const wert = e.target.value; setF((x) => ({ ...x, [feld]: wert })) }
   const schalte = (feld: 'aufgaben' | 'vorgabeFuer', wert: string) => setF((x) => ({ ...x, [feld]: x[feld].includes(wert) ? x[feld].filter((w) => w !== wert) : [...x[feld], wert] }))
   const haken = (feld: 'aufgaben' | 'vorgabeFuer', titel: string, werte: { wert: string; text: string }[]) => (
     <fieldset className="tw-fieldset">
@@ -105,7 +105,7 @@ function Persondialog({ partner: p, person, stamm, onFertig, onAbbruch }: { part
               </Field>
               {feld('bemerkung', 'Bemerkung', 200, { wide: true, hint: 'Nur Geschäftliches, keine privaten Angaben' })}
             </div>
-            {person ? <label className="tw-check"><input type="checkbox" checked={f.inaktiv} onChange={(e) => setF((x) => ({ ...x, inaktiv: e.target.checked }))} />inaktiv (für neue Belege nicht wählbar)</label> : null}
+            {person ? <label className="tw-check"><input type="checkbox" checked={f.inaktiv} onChange={(e) => { const angehakt = e.target.checked; setF((x) => ({ ...x, inaktiv: angehakt })) }} />inaktiv (für neue Belege nicht wählbar)</label> : null}
           </>
         )
       }}

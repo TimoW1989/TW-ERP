@@ -41,7 +41,7 @@ export function Kalibrierformular({ start, version, einheit, grenze, neu = false
   const [meldung, setMeldung] = useState<{ text: string; veraltet?: boolean } | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   useUngesichert(dateien.length > 0 || JSON.stringify(form) !== JSON.stringify(start))
-  const setze = (feld: Feld) => (e: { target: { value: string } }) => { setForm((f) => ({ ...f, [feld]: e.target.value })); setFehler((f) => ({ ...f, [feld]: undefined })) }
+  const setze = (feld: Feld) => (e: { target: { value: string } }) => { const wert = e.target.value; setForm((f) => ({ ...f, [feld]: wert })); setFehler((f) => ({ ...f, [feld]: undefined })) }
   const sichern = async (abschliessen: boolean) => {
     if (laeuft) return
     const { eingabe, fehler: falsch } = kalibrierungZuEingabe(form, version, abschliessen)

@@ -68,7 +68,7 @@ export function AngebotseinstellungPage({ onOpen }: { onOpen: (r: Route) => void
       </Field>
     )
   }
-  const haken = (n: 'endbetragAusweisen' | 'vierAugen', text: string) => <label className="tw-check"><input type="checkbox" disabled={!pflegen} checked={schalter[n]} onChange={(e) => setSchalter((s) => ({ ...s, [n]: e.target.checked }))} />{text}</label>
+  const haken = (n: 'endbetragAusweisen' | 'vierAugen', text: string) => <label className="tw-check"><input type="checkbox" disabled={!pflegen} checked={schalter[n]} onChange={(e) => { const angehakt = e.target.checked; setSchalter((s) => ({ ...s, [n]: angehakt })) }} />{text}</label>
   return (
     <div className="tw-listpage">
       <header className="tw-objhead">

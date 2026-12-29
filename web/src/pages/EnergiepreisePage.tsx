@@ -55,7 +55,8 @@ export function EnergiepreisePage() {
   }, [stand])
 
   const setze = (feld: keyof Formular) => (e: { target: { value: string } }) => {
-    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((f) => ({ ...f, [feld]: wert }))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
 

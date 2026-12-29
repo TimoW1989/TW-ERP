@@ -225,7 +225,7 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
       const pflicht = form.vorlage === 'extrusionsprofil'
       return (
         <Field id="mm-metergewicht" label="Metergewicht" unit="kg/m" number required={pflicht} error={meldung} hint="Aus der Normtabelle oder gewogen">
-          <input id="mm-metergewicht" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required={pflicht || undefined} value={metergewicht(form)} onChange={(e) => k.setForm((f) => mitMetergewicht(f, e.target.value))} {...fieldAria('mm-metergewicht', meldung, 'hint')} />
+          <input id="mm-metergewicht" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required={pflicht || undefined} value={metergewicht(form)} onChange={(e) => { const wert = e.target.value; k.setForm((f) => mitMetergewicht(f, wert)) }} {...fieldAria('mm-metergewicht', meldung, 'hint')} />
         </Field>
       )
     }
@@ -240,7 +240,7 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
         <>
           {pflicht ? null : (
             <label className="tw-check tw-field-wide">
-              <input type="checkbox" checked={form.zeichnungsteil} onChange={(e) => k.setForm((x) => ({ ...x, zeichnungsteil: e.target.checked }))} />
+              <input type="checkbox" checked={form.zeichnungsteil} onChange={(e) => { const angehakt = e.target.checked; k.setForm((x) => ({ ...x, zeichnungsteil: angehakt })) }} />
               Zeichnungsteil (Zeichnungsnummer und Index Pflicht)
             </label>
           )}
@@ -276,11 +276,11 @@ export function Artikelfeld({ name, k }: { name: Feldname; k: Feldkontext }) {
       return (
         <>
           <Field id="mm-gebinde" label="Gebinde" hint="Sack, Karton, Gitterbox …; eigene in CUNI">
-            <Auswahlliste id="mm-gebinde" value={g.einheit} onChange={(e) => k.setForm((f) => mitGebinde(f, stamm, e.target.value, g.inhalt))} leer="Ohne Gebinde" eintraege={einheiten.map((e) => ({ wert: e.kennung, text: e.bezeichnung }))} aria-describedby="mm-gebinde-msg" />
+            <Auswahlliste id="mm-gebinde" value={g.einheit} onChange={(e) => { const wert = e.target.value; k.setForm((f) => mitGebinde(f, stamm, wert, g.inhalt)) }} leer="Ohne Gebinde" eintraege={einheiten.map((e) => ({ wert: e.kennung, text: e.bezeichnung }))} aria-describedby="mm-gebinde-msg" />
           </Field>
           {g.einheit ? (
             <Field id="mm-gebindeinhalt" label={`Inhalt je ${einheiten.find((e) => e.kennung === g.einheit)?.bezeichnung ?? g.einheit}`} unit={anzeigeEinheit(stamm, form.basiseinheit)} number required error={meldung}>
-              <input id="mm-gebindeinhalt" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required="true" value={g.inhalt} onChange={(e) => k.setForm((f) => mitGebinde(f, stamm, g.einheit, e.target.value))} {...fieldAria('mm-gebindeinhalt', meldung)} />
+              <input id="mm-gebindeinhalt" className="tw-input tw-input-end" inputMode="decimal" autoComplete="off" aria-required="true" value={g.inhalt} onChange={(e) => { const wert = e.target.value; k.setForm((f) => mitGebinde(f, stamm, g.einheit, wert)) }} {...fieldAria('mm-gebindeinhalt', meldung)} />
             </Field>
           ) : null}
         </>

@@ -52,7 +52,7 @@ function Adressdialog({ partner: p, adresse, stamm, onFertig, onAbbruch }: { par
   const darf = useDarf()
   const hatHaupt = p.adressen.some((a) => a.art === 'Haupt' && !a.nichtMehrVerwenden && a.id !== adresse?.id)
   const [f, setF] = useState<Formular>(() => (adresse ? aus(adresse) : leer(hatHaupt ? 'Liefer' : 'Haupt', p.land)))
-  const setze = (feld: keyof Formular) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [feld]: e.target.value }))
+  const setze = (feld: keyof Formular) => (e: { target: { value: string } }) => { const wert = e.target.value; setF((x) => ({ ...x, [feld]: wert })) }
   const lieferung = f.art === 'Liefer' || f.art === 'Haupt'
   const rechnung = (f.art === 'Rechnung' || f.art === 'Haupt') && p.rollen.some((r) => r.rolle === 'Kunde') && darf('partner.konditionen.sehen')
   return (
@@ -84,8 +84,8 @@ function Adressdialog({ partner: p, adresse, stamm, onFertig, onAbbruch }: { par
               {rechnung ? feld('eRechnungKennung', 'Kennung E-Rechnung', 50, { hint: 'z. B. Leitweg-ID' }) : null}
             </div>
             <div className="tw-checks">
-              {f.art === 'Haupt' ? null : <label className="tw-check"><input type="checkbox" checked={f.vorgabe} onChange={(e) => setF((x) => ({ ...x, vorgabe: e.target.checked }))} />{`Vorgabe unter den ${ADRESSART[f.art]}n`}</label>}
-              {adresse ? <label className="tw-check"><input type="checkbox" checked={f.nichtMehrVerwenden} onChange={(e) => setF((x) => ({ ...x, nichtMehrVerwenden: e.target.checked }))} />nicht mehr verwenden</label> : null}
+              {f.art === 'Haupt' ? null : <label className="tw-check"><input type="checkbox" checked={f.vorgabe} onChange={(e) => { const angehakt = e.target.checked; setF((x) => ({ ...x, vorgabe: angehakt })) }} />{`Vorgabe unter den ${ADRESSART[f.art]}n`}</label>}
+              {adresse ? <label className="tw-check"><input type="checkbox" checked={f.nichtMehrVerwenden} onChange={(e) => { const angehakt = e.target.checked; setF((x) => ({ ...x, nichtMehrVerwenden: angehakt })) }} />nicht mehr verwenden</label> : null}
             </div>
           </>
         )

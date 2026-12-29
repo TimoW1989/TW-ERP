@@ -45,7 +45,8 @@ export function PresszeitenPage() {
   }, [stand])
 
   const setze = (feld: keyof Presszeitformular) => (e: { target: { value: string } }) => {
-    setForm((f) => ({ ...f, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((f) => ({ ...f, [feld]: wert }))
     if (feldfehler[feld]) setFeldfehler((ff) => ({ ...ff, [feld]: undefined }))
   }
   const beginne = (z: Presszeit | null) => {
@@ -213,7 +214,8 @@ function Auskunft({ daten, werkstoffe }: { daten: Presszeiten | null; werkstoffe
   const auskunft = antwort?.frage === frage ? antwort.auskunft : null
 
   const setze = (feld: 'werkstoff' | 'dicke' | 'laenge' | 'breite') => (e: { target: { value: string } }) => {
-    setForm((x) => ({ ...x, [feld]: e.target.value }))
+    const wert = e.target.value
+    setForm((x) => ({ ...x, [feld]: wert }))
     setFehler((x) => ({ ...x, [feld]: undefined }))
   }
   const pruefen = async () => {
@@ -248,7 +250,7 @@ function Auskunft({ daten, werkstoffe }: { daten: Presszeiten | null; werkstoffe
           {zahl('laenge', 'Länge', 'vor dem Besäumen; leer = jedes Format')}
           {zahl('breite', 'Breite', 'Drehen ist erlaubt')}
         </div>
-        <label className="tw-check"><input type="checkbox" checked={form.gehobelt} onChange={(e) => setForm((x) => ({ ...x, gehobelt: e.target.checked }))} />Gehobelt{daten ? ` (${feldwert(daten.hobelzugabeMm)} mm Zugabe insgesamt)` : ''}</label>
+        <label className="tw-check"><input type="checkbox" checked={form.gehobelt} onChange={(e) => { const angehakt = e.target.checked; setForm((x) => ({ ...x, gehobelt: angehakt })) }} />Gehobelt{daten ? ` (${feldwert(daten.hobelzugabeMm)} mm Zugabe insgesamt)` : ''}</label>
         <div className="tw-form-row"><button type="submit" className="tw-btn" disabled={laeuft}>Pressen prüfen</button></div>
       </form>
       <div aria-live="polite">

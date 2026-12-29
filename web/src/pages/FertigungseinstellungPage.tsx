@@ -107,8 +107,8 @@ export function FertigungseinstellungPage() {
           </div>
           {pflegen ? (
             <form className="tw-form-row tw-card-note" aria-label="Grund hinzufügen" noValidate onSubmit={(e) => { e.preventDefault(); void legeAn() }}>
-              <div className="tw-field"><label htmlFor="oco-art" className="tw-label">Wofür</label><div className="tw-control tw-control-select"><Auswahlliste id="oco-art" eintraege={ARTEN} value={neu.art} onChange={(e) => setNeu((x) => ({ ...x, art: e.target.value as Grundart }))} /></div></div>
-              <div className="tw-field"><label htmlFor="oco-text" className="tw-label">Neuer Grund</label><div className="tw-control"><input id="oco-text" className="tw-input" autoComplete="off" maxLength={100} value={neu.text} onChange={(e) => setNeu((x) => ({ ...x, text: e.target.value }))} /></div></div>
+              <div className="tw-field"><label htmlFor="oco-art" className="tw-label">Wofür</label><div className="tw-control tw-control-select"><Auswahlliste id="oco-art" eintraege={ARTEN} value={neu.art} onChange={(e) => { const wert = e.target.value; setNeu((x) => ({ ...x, art: wert as Grundart })) }} /></div></div>
+              <div className="tw-field"><label htmlFor="oco-text" className="tw-label">Neuer Grund</label><div className="tw-control"><input id="oco-text" className="tw-input" autoComplete="off" maxLength={100} value={neu.text} onChange={(e) => { const wert = e.target.value; setNeu((x) => ({ ...x, text: wert })) }} /></div></div>
               <button type="submit" className="tw-btn" disabled={laeuft || !neu.text.trim()}>Hinzufügen</button>
             </form>
           ) : null}

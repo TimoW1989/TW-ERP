@@ -195,8 +195,8 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
         <Auftragspositionen titelId="vo-neue-titel" leertext={null} positionen={form.neue} stand={{ ...a, status: 'Erfasst', abweichungen: [], positionen: antwort?.positionen.filter((x) => x.neu).map((x) => x.position) ?? [] }} gesendet={vorschau?.gesendet ?? []} einheiten={einheiten} fehler={fehler} nurLesen={false} preise={preise} preisAendern={preisAendern}
           rechnet={rechnet} zusagen={{}} onAendern={(f) => { setForm((alt) => ({ ...alt, neue: f(alt.neue) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }} />
         <div className="tw-form-grid tw-vo-anlass">
-          <Field id="vo-ae-wer" label="Wer will die Änderung?"><Auswahlliste id="vo-ae-wer" value={form.ausloeser} eintraege={AUSLOESER} onChange={(e) => setForm((f) => ({ ...f, ausloeser: e.target.value as 'Kunde' | 'Wir' }))} /></Field>
-          <Field id="vo-ae-grund" label="Vermerk (nur intern)" error={fehler.grund}><input id="vo-ae-grund" className="tw-input" maxLength={200} autoComplete="off" value={form.grund} onChange={(e) => setForm((f) => ({ ...f, grund: e.target.value }))} {...fieldAria('vo-ae-grund', fehler.grund)} /></Field>
+          <Field id="vo-ae-wer" label="Wer will die Änderung?"><Auswahlliste id="vo-ae-wer" value={form.ausloeser} eintraege={AUSLOESER} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, ausloeser: wert as 'Kunde' | 'Wir' })) }} /></Field>
+          <Field id="vo-ae-grund" label="Vermerk (nur intern)" error={fehler.grund}><input id="vo-ae-grund" className="tw-input" maxLength={200} autoComplete="off" value={form.grund} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, grund: wert })) }} {...fieldAria('vo-ae-grund', fehler.grund)} /></Field>
         </div>
         <div className="tw-vo-inhalt" aria-live="polite" aria-busy={rechnet || undefined}>
           {!leer && vorschau?.fehler ? <p className="tw-msg tw-msg-error" role="status">{vorschau.fehler}</p> : null}

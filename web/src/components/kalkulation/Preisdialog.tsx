@@ -69,9 +69,9 @@ export function Preisdialog({ art, preis, onFertig, onKonflikt, onAbbruch }: {
             {stufen.map((s, i) => (
               <div key={s.key} className="tw-form-row">
                 {f.basis === 'Pauschal' ? null : i === 0 ? <span className="tw-fl-ab">ab 0</span> : (
-                  <label className="tw-fl-ab">ab{' '}<input className="tw-input-cell tw-input-end tw-input-xs" inputMode="decimal" autoComplete="off" aria-label={`Staffel ${i + 1} ab ${einheit}`} aria-invalid={fehler.staffel ? true : undefined} value={s.ab} onChange={(e) => setze({ staffel: f.staffel.map((x) => (x.key === s.key ? { ...x, ab: e.target.value } : x)) })} />{` ${einheit}`}</label>
+                  <label className="tw-fl-ab">ab{' '}<input className="tw-input-cell tw-input-end tw-input-xs" inputMode="decimal" autoComplete="off" aria-label={`Staffel ${i + 1} ab ${einheit}`} aria-invalid={fehler.staffel ? true : undefined} value={s.ab} onChange={(e) => { const wert = e.target.value; setze({ staffel: f.staffel.map((x) => (x.key === s.key ? { ...x, ab: wert } : x)) }) }} />{` ${einheit}`}</label>
                 )}
-                <label><input id={i === 0 ? 'fp-preis' : undefined} className="tw-input-cell tw-input-end tw-input-xs" inputMode="decimal" autoComplete="off" aria-label={`Preis Staffel ${i + 1}`} aria-invalid={fehler.staffel ? true : undefined} value={s.preis} onChange={(e) => setze({ staffel: f.staffel.map((x) => (x.key === s.key ? { ...x, preis: e.target.value } : x)) })} />{' €'}</label>
+                <label><input id={i === 0 ? 'fp-preis' : undefined} className="tw-input-cell tw-input-end tw-input-xs" inputMode="decimal" autoComplete="off" aria-label={`Preis Staffel ${i + 1}`} aria-invalid={fehler.staffel ? true : undefined} value={s.preis} onChange={(e) => { const wert = e.target.value; setze({ staffel: f.staffel.map((x) => (x.key === s.key ? { ...x, preis: wert } : x)) }) }} />{' €'}</label>
                 {i > 0 ? <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Staffel ${i + 1} entfernen`} onClick={() => setze({ staffel: f.staffel.filter((x) => x.key !== s.key) })}>×</button> : null}
               </div>
             ))}

@@ -3,6 +3,7 @@ import js from '@eslint/js'
 import tseslint from 'typescript-eslint'
 import reactHooks from 'eslint-plugin-react-hooks'
 import globals from 'globals'
+import { ereigniswert } from './tools/eslint-ereignis.mjs'
 
 export default tseslint.config(
   {
@@ -25,9 +26,9 @@ export default tseslint.config(
   ...tseslint.configs.recommended,
   {
     files: ['web/src/**/*.{ts,tsx}'],
-    plugins: { 'react-hooks': reactHooks },
+    plugins: { 'react-hooks': reactHooks, twerp: { rules: { ereigniswert } } },
     languageOptions: { globals: globals.browser },
-    rules: { ...reactHooks.configs.recommended.rules },
+    rules: { ...reactHooks.configs.recommended.rules, 'twerp/ereigniswert': 'error' },
   },
   {
     files: ['tools/**/*.mjs', 'tools-dotnet/*.mjs', '*.config.{ts,mjs}', 'e2e/**/*.ts'],

@@ -82,7 +82,7 @@ export function Lieferkarte({ a, melden, offen, onSchliessen, onFertig, onMelde 
                 <tr key={p.id}>
                   <th scope="row" className="tw-cell-wrap">{`${p.nummer} ${p.bezeichnung}`}</th>
                   <td className="tw-end">{`${feldwert(p.einteilungen.reduce((s, t) => s + (t.erledigt ? 0 : Math.max(0, t.menge - t.geliefert)), 0))}\u00A0${p.einheitText}`}</td>
-                  <td className="tw-end"><input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" aria-label={`Gelieferte Menge, Position ${p.nummer}`} aria-invalid={fehler[p.id] ? true : undefined} value={mengen[p.id] ?? ''} onChange={(e) => setMengen((alt) => ({ ...alt, [p.id]: e.target.value }))} /></td>
+                  <td className="tw-end"><input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" aria-label={`Gelieferte Menge, Position ${p.nummer}`} aria-invalid={fehler[p.id] ? true : undefined} value={mengen[p.id] ?? ''} onChange={(e) => { const wert = e.target.value; setMengen((alt) => ({ ...alt, [p.id]: wert })) }} /></td>
                 </tr>
               ))}
             </tbody>
