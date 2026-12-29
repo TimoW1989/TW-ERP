@@ -79,6 +79,7 @@ public sealed class AuftragModule : IModule
         services.AddScoped<IEreignisbehandler<KundeEntsperrt>, KundeEntsperrtBehandler>();
         services.AddScoped<IEreignisbehandler<VorgabeGeaendert>, VorgabeGeaendertBehandler>();
         services.AddScoped<IAngebotsbindung, Angebotsbindung>();
+        services.AddScoped<IAuftragAuskunft, AuftragAuskunft>();
         services.AddScoped<IObjektbezugAufloeser, Auftragsaufloeser>();
         services.AddScoped<INummernkreisBestand, Auftragsnummernbestand>();
         services.AddScoped<INummernsuche, Auftragsnummernsuche>();
@@ -94,6 +95,7 @@ public sealed class AuftragModule : IModule
     {
         var gespeichert = endpoints.MapGroup("/api/auftrag").WithTags("Auftrag").MapGroup("").ErfordertDatenbankUndMandant();
         gespeichert.MapAuftraege();
+        gespeichert.MapGet("/auftraege/{nummer}/bindungen", AuftragAuskunft.Bindungen).Berechtigung(AuftragBerechtigungen.Sehen);
         gespeichert.MapAbgleich();
         gespeichert.MapAenderung();
         gespeichert.MapLieferung();

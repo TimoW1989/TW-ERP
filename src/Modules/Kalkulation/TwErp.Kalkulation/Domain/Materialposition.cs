@@ -129,7 +129,7 @@ public static class Materialrechnung
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
     /// <summary>Ganze Zuschnitte für <paramref name="teile"/> Teile: ⌈Teile / Teile je Zuschnitt⌉.</summary>
-    public static int Zuschnitte(int teile, int teileJeZuschnitt) => (teile / teileJeZuschnitt) + (teile % teileJeZuschnitt == 0 ? 0 : 1);
+    public static int Zuschnitte(int teile, int teileJeZuschnitt) => Losrechnung.Aufgerundet(teile, teileJeZuschnitt);
 
     /// <summary>Teile je Zuschnitt der führenden Position (erster Zuschnitt), auf den sich Zeiten „je Zuschnitt“ beziehen; null ohne Zuschnitt.</summary>
     public static int? TeileJeZuschnitt(IEnumerable<Materialposition>? positionen) =>

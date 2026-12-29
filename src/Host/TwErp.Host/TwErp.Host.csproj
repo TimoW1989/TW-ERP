@@ -20,6 +20,7 @@
     <ProjectReference Include="..\..\Modules\Auftrag\TwErp.Auftrag\TwErp.Auftrag.csproj" />
     <ProjectReference Include="..\..\Modules\Dms\TwErp.Dms\TwErp.Dms.csproj" />
     <ProjectReference Include="..\..\Modules\Druck\TwErp.Druck\TwErp.Druck.csproj" />
+    <ProjectReference Include="..\..\Modules\Fertigung\TwErp.Fertigung\TwErp.Fertigung.csproj" />
     <ProjectReference Include="..\..\Modules\Kalkulation\TwErp.Kalkulation\TwErp.Kalkulation.csproj" />
     <ProjectReference Include="..\..\Modules\Ressourcen\TwErp.Ressourcen\TwErp.Ressourcen.csproj" />
     <ProjectReference Include="..\..\Modules\Material\TwErp.Material\TwErp.Material.csproj" />

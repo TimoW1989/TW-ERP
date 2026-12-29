@@ -14,6 +14,8 @@
     <Project Path="src/Modules/Dms/TwErp.Dms/TwErp.Dms.csproj" />
     <Project Path="src/Modules/Druck/TwErp.Druck.Contracts/TwErp.Druck.Contracts.csproj" />
     <Project Path="src/Modules/Druck/TwErp.Druck/TwErp.Druck.csproj" />
+    <Project Path="src/Modules/Fertigung/TwErp.Fertigung.Contracts/TwErp.Fertigung.Contracts.csproj" />
+    <Project Path="src/Modules/Fertigung/TwErp.Fertigung/TwErp.Fertigung.csproj" />
     <Project Path="src/Modules/Ressourcen/TwErp.Ressourcen.Contracts/TwErp.Ressourcen.Contracts.csproj" />
     <Project Path="src/Modules/Ressourcen/TwErp.Ressourcen/TwErp.Ressourcen.csproj" />
     <Project Path="src/Modules/Kalkulation/TwErp.Kalkulation.Contracts/TwErp.Kalkulation.Contracts.csproj" />
@@ -35,6 +37,7 @@
     <Project Path="tests/TwErp.Datenbank.Tests/TwErp.Datenbank.Tests.csproj" />
     <Project Path="tests/TwErp.Dms.Tests/TwErp.Dms.Tests.csproj" />
     <Project Path="tests/TwErp.Druck.Tests/TwErp.Druck.Tests.csproj" />
+    <Project Path="tests/TwErp.Fertigung.Tests/TwErp.Fertigung.Tests.csproj" />
     <Project Path="tests/TwErp.Ressourcen.Tests/TwErp.Ressourcen.Tests.csproj" />
     <Project Path="tests/TwErp.Host.Tests/TwErp.Host.Tests.csproj" />
     <Project Path="tests/TwErp.Kalkulation.Tests/TwErp.Kalkulation.Tests.csproj" />

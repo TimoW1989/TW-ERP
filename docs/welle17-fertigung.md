@@ -1,0 +1,48 @@
+# Welle 17: Fertigungsauftrag (Modul `fertigung`, Paket 1)
+
+Grundlage: `docs/konzepte/fertigung.md` (Abschnitt 14, Paket 1), dazu die Vorkehrungen aus `docs/konzepte/qualitaet.md` 7.1 und `docs/konzepte/werkzeuge.md` 6.3.
+
+## Schritte
+
+1. Domäne: Mengen, Zeiten, Status, Sperren, Übernahme; Rechenbeispiele aus Abschnitt 13 des Konzepts als Tests.
+2. Verträge der Nachbarn: Arbeitsplan einer Kalkulationsversion, Auskunft und Bindung am Auftrag, Schichtzeiten.
+3. Persistenz (Schema `fertigung`), Migration, Nummernkreis.
+4. Endpunkte, Rechte, Ereignisbehandler, Aufgaben, Automatik „Fertigungsaufträge aus Aufträgen anlegen“.
+5. Seiten CO01, CO02, CO03, CO05, CO11, OCO1; Hilfe und Launchpad.
+6. Auftragskarte (100 × 150 mm) mit Scancode.
+7. Demodaten, Architektur-, Datenbank-, Web- und E2E-Tests, Suchpläne.
+
+## Tabellen
+
+| Tabelle | Inhalt |
+|---|---|
+| `fertigungsauftrag` | Kopf mit Momentaufnahme: Teil, Menge, Einstellteile, Ausschuss %, Termin, Herkunft (Auftrag, Position, Einteilung, Kalkulation, Version), Kundenvorgaben, offene Kundenänderung, Kartenstand |
+| `arbeitsgang` | Folge, Arbeitsplatz, Zeiten, Bedienanteil, Programmname, Werkzeugliste, Prüfmitteltyp, Mengen je Topf, Ist-Zeiten |
+| `pruefpflicht` | Liste am Arbeitsgang: Art, Pflicht, Herkunft |
+| `materialposition` | Bedarf je Werkstoff oder Unterteil |
+| `halt` | je Auslöser höchstens ein offener Halt, mit Grund |
+| `rueckmeldung`, `rueckmeldung_zeile` | nur anfügen; eindeutiger Meldeschlüssel, Phase, Zeiten, Sammelgang; Mengen als Zeilen mit Topf und Grundschlüssel |
+| `grund` | Katalog Ausschuss, Nacharbeit, Störung, Unterbrechung; sperren statt löschen |
+| `einstellung` | Person erfassen, Automatik der Übernahme |
+
+## Verträge
+
+`IFertigungsauftragAuskunft`, `IFertigungshalt` (Halt und Klärung als Befehl), `IRueckmeldemaske` und `IRueckmeldesperre` (Erweiterungspunkte für Qualität und Werkzeuge). Ereignisse: `fertigung.fertigungsauftrag.freigegeben`, `.geaendert`, `.abgebrochen`, `.fertig`, `fertigung.arbeitsgang.gemeldet`, `fertigung.ausschuss.gemeldet`.
+
+Neu bei den Nachbarn: `IArbeitsplanAuskunft` (kalkulation, ohne Sätze und Kosten), `IAuftragAuskunft` und `IAuftragsbindung` (auftrag), `ISchichtzeiten` (ressourcen).
+
+## Entscheidungen
+
+| Punkt | Entscheidung |
+|---|---|
+| Korrektur | nur als Gegenbuchung mit Grund; die alte Meldung bleibt stehen |
+| Gleichzeitige Meldung | Auftragszeile wird gesperrt; gleicher Meldeschlüssel gibt dieselbe Antwort; veralteter Stand gibt 409 mit dem aktuellen Stand |
+| Rüsten und Fertigen | „Rüsten fertig“ trennt die Phasen; wer es auslässt, meldet „ungetrennt“, damit es bei zwei Klicks bleibt |
+| Ist-Zeit | Pausen und Lücken zwischen Schichten zählen nicht, mannlose Läufe laufen durch |
+| Kundenänderung | Termin wirkt sofort; Menge nur vor der Freigabe, danach entscheidet die Arbeitsvorbereitung |
+| Scancode | eigener kleiner QR-Erzeuger statt neuer Bibliothek; ein Format für alle Objektarten im Kern |
+
+## Offene Punkte mit Empfehlung
+
+1. Das Schichtmodell kennt nur die Dauer der Pause, nicht ihre Uhrzeit. Empfehlung: bis dahin die Mitte der Schicht annehmen, später den Pausenbeginn am Schichtmodell pflegen.
+2. Kamera des Handys als Scanner: nur wo der Browser Codes selbst erkennt. Empfehlung: Handscanner bleibt der Regelfall.

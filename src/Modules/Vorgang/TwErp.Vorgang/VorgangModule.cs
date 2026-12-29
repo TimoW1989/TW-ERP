@@ -82,5 +82,6 @@ public static class VorgangBerechtigungen
         [Systemrollen.Arbeitsvorbereitung] = [AufgabeSehen, AufgabeBearbeiten],
         [Systemrollen.Vertrieb] = [AufgabeSehen, AufgabeBearbeiten],
         [Systemrollen.Vertriebsleitung] = [AufgabeSehen, AufgabeBearbeiten],
+        [Systemrollen.Meister] = [AufgabeSehen, AufgabeBearbeiten],
     };
 }
