@@ -55,7 +55,12 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   useUngesichert(wartend !== null)
   const richte = (ziel: 'scan' | 'haupt' | 'menge') => setFokus((f) => ({ ziel, n: f.n + 1 }))
   useEffect(() => {
-    if (fokus.n > 0) (fokus.ziel === 'haupt' ? hauptknopf.current ?? scanfeld.current : fokus.ziel === 'menge' ? mengenfeld.current : scanfeld.current)?.focus()
+    if (fokus.n > 0) {
+      const ziel = fokus.ziel === 'haupt' ? hauptknopf.current ?? scanfeld.current : fokus.ziel === 'menge' ? mengenfeld.current : scanfeld.current
+      ziel?.focus()
+      // Eine falsche Nummer steht markiert da und verschwindet mit dem nächsten Zeichen.
+      if (ziel === scanfeld.current) scanfeld.current?.select()
+    }
   }, [fokus])
 
   const zeige = (s: Scan | null) => { setScan(s); setWahl(null); setSchritt('haupt'); setEingabe(LEER); setFehler({}) }
@@ -65,19 +70,18 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
       const s = await scanne(was, am)
       if (n !== folge.current) return false
       zeige(s)
-      setCode('')
-      richte(danach)
+      // Wer schon die nächste Karte scannt, behält Feld und Fokus.
+      if (!scanfeld.current?.value) richte(danach)
       return true
     } catch (e) {
       if (n !== folge.current) return false
       zeige(null)
       setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 404 ? `„${was}“ gibt es nicht.` : 'Nicht gefunden.', text: fehlertext(e) })
-      richte('scan')
-      scanfeld.current?.select()
+      if (!scanfeld.current?.value) { setCode(was); richte('scan') }
       return false
     }
   }
-  const scanne1 = (was: string) => { if (was.trim()) { setMeldung(null); void oeffne(was.trim()) } }
+  const scanne1 = (was: string) => { if (was.trim()) { setMeldung(null); setCode(''); void oeffne(was.trim()) } }
   const vonRoute = useEffectEvent((was: string) => scanne1(was))
   useEffect(() => {
     if (!vonAussen) return

@@ -91,6 +91,19 @@ describe('Rückmelden (CO11)', () => {
     expect(document.activeElement).toBe(scanfeld())
   })
 
+  it('die Antwort zur vorigen Karte leert das Scanfeld nicht, während die nächste schon einläuft', async () => {
+    server(() => scan(fertigungsauftrag()))
+    zeige()
+    await scanne()
+    expect(scanfeld().value).toBe('')
+    fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+    fireEvent.change(scanfeld(), { target: { value: 'FA400' } })
+    await screen.findByText('4000001: Gestartet.')
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes('/scan/'))).toHaveLength(2))
+    await new Promise((f) => { setTimeout(f, 0) })
+    expect(scanfeld().value).toBe('FA400')
+  })
+
   it('ungültige Karte und Halt: Es gibt nichts zu buchen, der Grund steht da', async () => {
     let antwort = scan(fertigungsauftrag(), { kartenfehler: 'Es gibt eine neuere Karte.' })
     server(() => antwort)
