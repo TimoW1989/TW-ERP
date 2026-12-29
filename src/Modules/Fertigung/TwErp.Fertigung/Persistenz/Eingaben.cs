@@ -1,10 +1,12 @@
 using TwErp.Fertigung.Contracts;
+using TwErp.Fertigung.Domain;
 
 namespace TwErp.Fertigung.Persistenz;
 
 /// <param name="Auftrag">Kundenauftrag; Teil, Kunde und Forderungen kommen dann aus der Position.</param>
 /// <param name="Bezeichnung">Nur ohne Artikel und Kundenauftrag nötig.</param>
-internal sealed record Neueingabe(Fertigungsart? Art, string? Auftrag, int? Position, string? Artikel, string? Index, string? Bezeichnung, int? Menge, DateOnly? Endtermin, string? Bemerkung);
+/// <param name="Bekannt">Fertigungsaufträge der Position, die der Anleger vor sich hatte. Gibt es inzwischen einen weiteren, entsteht nichts; null = nicht prüfen.</param>
+internal sealed record Neueingabe(Fertigungsart? Art, string? Auftrag, int? Position, string? Artikel, string? Index, string? Bezeichnung, int? Menge, DateOnly? Endtermin, string? Bemerkung, IReadOnlyList<string>? Bekannt = null);
 
 internal sealed record Auftragsnummer(string? Auftrag);
 
@@ -15,7 +17,8 @@ internal sealed record Positionsauswahl(IReadOnlyList<Positionswunsch?>? Positio
 
 /// <param name="Angelegt">Nummern; mehrere, wenn die Position in Teillieferungen kommt.</param>
 /// <param name="Grund">Warum nichts entstanden ist.</param>
-internal sealed record Anlegeergebnis(string Auftrag, int Auftragsposition, IReadOnlyList<string> Angelegt, string? Grund);
+/// <param name="Angerechnet">Von Hand angelegte, die einen Teil schon decken.</param>
+internal sealed record Anlegeergebnis(string Auftrag, int Auftragsposition, IReadOnlyList<string> Angelegt, string? Grund, IReadOnlyList<Anrechnung>? Angerechnet = null);
 
 /// <summary>Kopf, Arbeitsgänge und Material, wie sie danach sein sollen.</summary>
 /// <param name="Grund">Nach der Freigabe Pflicht; steht im Änderungsprotokoll.</param>

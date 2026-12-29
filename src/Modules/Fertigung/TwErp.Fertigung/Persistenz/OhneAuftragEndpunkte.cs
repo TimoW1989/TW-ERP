@@ -60,7 +60,7 @@ internal static class OhneAuftragEndpunkte
 
     private static Ansicht Stapel(Fehlzeile z) => z.AusgeblendetAm is not null ? Ansicht.Ausgeblendet : z.Frei ? Ansicht.Frei : Ansicht.Fehlt;
 
-    /// <summary>Offene Positionen, denen für mindestens eine Teillieferung ein Fertigungsauftrag fehlt. Drei Abfragen, gleich wie viele es sind; Handelsware kommt aus dem Lager.</summary>
+    /// <summary>Offene Positionen, denen für mindestens eine Teillieferung ein Fertigungsauftrag fehlt. Vier Abfragen, gleich wie viele es sind; Handelsware kommt aus dem Lager.</summary>
     private static async Task<List<Fehlzeile>> FehlendeAsync(FertigungDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         if (dienste.GetService<IAuftragAuskunft>() is not { } auskunft)
@@ -76,7 +76,7 @@ internal static class OhneAuftragEndpunkte
         List<Fehlzeile> zeilen = [];
         foreach (var p in offen)
         {
-            var fehlend = Deckungsregel.Fehlend(p.Teilmengen.Select(Auftragsabgleich.Bedarf), gefertigt[(p.Auftrag, p.Position)]);
+            var fehlend = new Deckungsrechnung(p.Teilmengen.Select(Auftragsabgleich.Bedarf), gefertigt[(p.Auftrag, p.Position)]).Fehlend;
             if (fehlend.Count == 0)
             {
                 continue;

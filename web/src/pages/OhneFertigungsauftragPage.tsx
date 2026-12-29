@@ -57,7 +57,7 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
     const neu = positionen.filter((p) => p.angelegt.length > 0)
     const nicht = positionen.filter((p) => p.angelegt.length === 0)
     const anzahl = neu.reduce((n, p) => n + p.angelegt.length, 0)
-    const angelegte = neu.map((p) => <li key={bezug(p)}>{bezug(p)} {teil.get(bezug(p))}: {p.angelegt.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</li>)
+    const angelegte = neu.map((p) => <li key={bezug(p)}>{bezug(p)} {teil.get(bezug(p))}: {p.angelegt.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}{p.angerechnet?.map((x) => ` · ${formatNumber(x.menge, 0)} Stück deckt schon ${x.nummer}`)}</li>)
     return {
       tone: nicht.length > 0 ? 'warning' : 'positive',
       title: `${anzahl === 0 ? 'Nichts angelegt.' : anzahl === 1 ? '1 Fertigungsauftrag angelegt.' : `${formatNumber(anzahl, 0)} Fertigungsaufträge angelegt.`}${nicht.length > 0 && anzahl > 0 ? ` ${viele(nicht.length)} nicht.` : ''}`,
