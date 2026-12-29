@@ -43,11 +43,7 @@ Stand der offiziellen Seiten, Dezember 2026: Für öffentliche Repositories sind
 ([Läufer](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)). Im freien Konto laufen höchstens 20 Aufträge nebeneinander, jeder höchstens 6 Stunden
 ([Grenzen](https://docs.github.com/en/actions/reference/limits)). Die Prüfung braucht zwölf.
 
-## Vorschlag: Push-Hook für Prüfzweige
+## Push-Hook
 
-Nicht eingebaut. Heute testet `.githooks/pre-push` vor jedem Push alle .NET-Tests, auch vor einem Zweig, der nur zum Prüfen auf GitHub da ist.
-
-- **Vorschlag:** Gehen alle Ziele eines Pushs nach `refs/heads/pruefung/…`, baut der Hook nur. Bei `main`, einem Tag, einem anderen Zweig, gemischten Zielen, leerer oder unlesbarer Eingabe
-  prüft er wie bisher alles.
-- **Nutzen:** Der volle Testlauf entfällt je Push eines Prüfzweigs, rund elf Minuten Volllast.
-- **Risiko:** Ein roter Stand kann auf einem Prüfzweig liegen. Auf `main` und in ein Release kommt er dadurch nicht, denn dort prüft der Hook unverändert.
+Eingebaut am 29.12.2026, vom Inhaber freigegeben: Prüfzweige werden vor dem Push nur gebaut. `main` und Tags laufen nur noch mit den
+Windows-Tests, wenn genau dieser Commit auf GitHub schon grün war, sonst voll. Entscheidung und Tests: `tools/push-umfang.mjs`.
