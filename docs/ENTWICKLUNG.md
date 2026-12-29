@@ -1220,8 +1220,9 @@ node tools-dotnet/sperre.mjs <paket> node tools-dotnet/testen.mjs Datenbank
 ```
 
 - Das Skript gibt die Sperre nach dem Befehl frei, auch bei rotem Lauf und nach Strg+C, und reicht dessen Endwert weiter. Endwert 75: belegt.
-- `wer` nennt Paket, Uhrzeit und Prozessnummern. Nur wenn keiner dieser Prozesse mehr lebt, gilt die Sperre als verwaist und wird übernommen. Eine von Hand angelegte ohne Prozessnummer bleibt
-  immer stehen; darüber entscheidet, wer sie angelegt hat.
+- `wer` nennt Paket, Uhrzeit und Prozessnummern. Nur wenn keiner dieser Prozesse mehr lebt, gilt die Sperre als verwaist und wird übernommen. Eine von Hand oder
+  von einem anderen Skript angelegte bleibt immer stehen, auch wenn sie eine Nummer nennt; darüber entscheidet, wer sie angelegt hat. Wer wartet, bekommt das gemeldet.
+- Eigene Skripte (Release, Abnahme) starten ihren schweren Teil am besten über `sperre.mjs`. Wer den Ordner selbst anlegt, prüft vor dem Löschen, dass in `wer` noch der eigene Eintrag steht.
 
 ## Testversion bauen
 
