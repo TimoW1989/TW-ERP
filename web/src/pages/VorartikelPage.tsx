@@ -1,5 +1,5 @@
 import { zahlmeldung } from '../lib/format'
-import { useEffect, useEffectEvent, useMemo, useState } from 'react'
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { Anfrageabgleich } from '../components/artikel/Anfrageabgleich'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
@@ -375,6 +375,8 @@ function Erfassen({ vorartikel, vorgabe, kunden, onSchliessen, onMeldung }: { vo
   const [halt, setHalt] = useState<string | null>(null)
   /** Artikel zu Kunde und Zeichnung, sobald beide dastehen, mit seiner letzten Kalkulation. */
   const [bekannt, setBekannt] = useState<{ fuer: string; zeichnung: BekannteZeichnung; kalkulation: BekannteKalkulation | null } | null>(null)
+  /** Das Verfahren ist für dieses Teil selbst gewählt, nicht vom vorigen übernommen: Eine später erkannte Zeichnung ändert es nicht mehr. */
+  const verfahrenGewaehlt = useRef(false)
   const kalkulationSehen = darf('kalkulation.kalkulation.sehen')
   const partner = form.partner
   const gesucht = vorartikel === null && form.kunde.trim() && form.zeichnungsnummer.trim() ? `${form.kunde.trim()}\n${form.zeichnungsnummer.trim()}` : null
@@ -389,7 +391,8 @@ function Erfassen({ vorartikel, vorgabe, kunden, onSchliessen, onMeldung }: { vo
         if (ctrl.signal.aborted) return
         setBekannt({ fuer: gesucht, zeichnung, kalkulation })
         // Was der Artikel weiß, fragt das Formular nicht noch einmal (B14); eingetragene Werte bleiben.
-        setForm((f) => ({ ...f, bezeichnung: f.bezeichnung.trim() ? f.bezeichnung : zeichnung.bezeichnung, vorlage: zeichnung.vorlage && !f.bezeichnung.trim() ? zeichnung.vorlage : f.vorlage || (zeichnung.vorlage ?? '') }))
+        const gewaehlt = verfahrenGewaehlt.current
+        setForm((f) => ({ ...f, bezeichnung: f.bezeichnung.trim() ? f.bezeichnung : zeichnung.bezeichnung, vorlage: zeichnung.vorlage && !gewaehlt && !f.bezeichnung.trim() ? zeichnung.vorlage : f.vorlage || (zeichnung.vorlage ?? '') }))
       }, () => undefined)
     }, 300)
     return () => { window.clearTimeout(t); ctrl.abort() }
@@ -419,6 +422,7 @@ function Erfassen({ vorartikel, vorgabe, kunden, onSchliessen, onMeldung }: { vo
 
   const verfahren = useMemo(() => vorlagen.map((v) => ({ wert: v.kennung, text: v.bezeichnung })), [vorlagen])
   const setze = (feld: keyof VorartikelFormular) => (e: { target: { value: string } }) => {
+    if (feld === 'vorlage') verfahrenGewaehlt.current = true
     setForm((f) => ({ ...f, [feld]: e.target.value }))
     // Wer weiterschreibt, ist noch nicht fertig: Angelegt wird erst beim nächsten Strg+S.
     if (form[feld] !== e.target.value) { setWartet(null); setHalt(null) }
@@ -458,6 +462,7 @@ function Erfassen({ vorartikel, vorgabe, kunden, onSchliessen, onMeldung }: { vo
       onMeldung({ ...b, bekannt: letzte, ...(abgelegt ? { tone: dateienOk ? b.tone : 'warning', text: `${b.text} ${abgelegt.title} ${abgelegt.text}${ergaenzt}`.trim() } : {}), artikel: r.artikel, antwort: r })
       if (vorartikel) { laden(form); onSchliessen(); return }
       laden(naechsterVorartikel(form))
+      verfahrenGewaehlt.current = false
       setDateien([])
       lauf.entferne(gelesen.map((d) => d.id), true)
       setLage({})
