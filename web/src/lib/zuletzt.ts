@@ -12,17 +12,18 @@ import { getAngebote } from './angebot'
 import { getFertigungsauftraege } from './fertigung'
 import { getPreislisten } from './preise'
 import { getPruefmittelliste } from './pruefmittel'
+import { getKomplettwerkzeuge, getKomponenten, getWerkzeuglisten } from './werkzeuge'
 import { seitencode } from './pfad'
 import { berechtigungFuer, type Route } from './router'
 
-type Art = 'anfrage' | 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel' | 'partner' | 'preisliste' | 'angebot' | 'fertigungsauftrag' | 'pruefmittel'
+type Art = 'anfrage' | 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | 'werkstoff' | 'charge' | 'betriebsmittel' | 'partner' | 'preisliste' | 'angebot' | 'fertigungsauftrag' | 'pruefmittel' | 'werkzeugkomponente' | 'komplettwerkzeug' | 'werkzeugliste'
 export interface Verweis { art: Art; nummer: string }
 export interface ZuletztEintrag { verweis: Verweis; route: Route; tcode: string; text: string }
 
 export const HOECHSTENS = 6
 /** Mehr merken als anzeigen: gelöschte Objekte sollen keine Lücke lassen. */
 const GEMERKT = 12
-const ARTEN: readonly Art[] = ['anfrage', 'kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner', 'preisliste', 'angebot', 'fertigungsauftrag', 'pruefmittel']
+const ARTEN: readonly Art[] = ['anfrage', 'kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner', 'preisliste', 'angebot', 'fertigungsauftrag', 'pruefmittel', 'werkzeugkomponente', 'komplettwerkzeug', 'werkzeugliste']
 const schluessel = (ich: Ich) => `tw-erp.zuletzt.${ich.benutzer.id}.${ich.mandant.nummer}`
 
 type Speicher = Pick<Storage, 'getItem' | 'setItem'>
@@ -64,6 +65,9 @@ const namen: Readonly<Record<Art, (nummern: string[], s: AbortSignal) => Promise
   preisliste: async (nummern, s) => (await getPreislisten({ nummern }, s)).zeilen.map((l) => ({ nummer: l.nummer, text: l.bezeichnung })),
   fertigungsauftrag: async (nummern, s) => (await getFertigungsauftraege({ nummern }, s)).zeilen.map((a) => ({ nummer: a.nummer, text: a.bezeichnung })),
   pruefmittel: async (nummern, s) => (await getPruefmittelliste({ nummern }, s)).zeilen.map((p) => ({ nummer: p.nummer, text: p.bezeichnung })),
+  werkzeugkomponente: async (nummern, s) => (await getKomponenten({ nummern }, s)).zeilen.map((k) => ({ nummer: k.nummer, text: k.bezeichnung })),
+  komplettwerkzeug: async (nummern, s) => (await getKomplettwerkzeuge({ nummern }, s)).zeilen.map((t) => ({ nummer: t.nummer, text: t.bezeichnung })),
+  werkzeugliste: async (nummern, s) => (await getWerkzeuglisten({ nummern }, s)).zeilen.map((l) => ({ nummer: l.nummer, text: l.programm })),
   // Je Version eine Zeile; der Kunde ist in allen derselbe.
   angebot: async (nummern, s) => (await getAngebote({ nummern, groesse: 100 }, s)).zeilen.map((a) => ({ nummer: a.nummer, text: a.kunde })),
 }

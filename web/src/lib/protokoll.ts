@@ -15,6 +15,7 @@ import { ARTIKELSTATUS, GLANZGRAD, KANTENAUSFUEHRUNG, OBERFLAECHE } from './mate
 import { ABLAUF_TEXT, BEZUG_TEXT as ZUSCHLAGSBEZUG_TEXT, MINDERMENGE_TEXT, RUNDUNG_TEXT, staffelAusJson } from './preise'
 import { VORGABENNAMEN } from './zuschnittvorgaben'
 import { BEZUG_TEXT, KOSTENART_TEXT, ROLLE_TEXT, STATUS_TEXT, ZEILENTYP_TEXT } from './schema'
+import { LAGERORTART, WERKZEUGART } from './werkzeuge'
 
 const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short', timeZone: 'Europe/Berlin' })
 
@@ -488,12 +489,26 @@ const PRUEFMITTELPROTOKOLL: Protokollnamen = {
   },
 }
 
+const WERKZEUGPROTOKOLL: Protokollnamen = {
+  felder: {
+    Arbeitsplatz: 'Maschine', Artikel: 'Artikel', ArtikelIndex: 'Index', Aufnahme: 'Aufnahme', AuskraglaengeMm: 'Auskraglänge', AuskraglaengeToleranzMm: 'Auskraglänge ±', Bestellmenge: 'Bestellmenge', Bestellnummer: 'Bestellnummer', Betriebsmittel: 'Betriebsmittel',
+    DurchmesserMm: 'Durchmesser', DurchmesserToleranzMm: 'Durchmesser ±', EingriffJeTeil: 'Im Schnitt je Teil', Gesperrt: 'Nicht mehr verwenden', Hersteller: 'Hersteller', Hoechstbestand: 'Auffüllen bis', HoechsteNachschliffe: 'Nachschleifen höchstens', Klasse: 'Klasse', Komplettwerkzeug: 'Komplettwerkzeug',
+    LaengeMm: 'Länge', LaengeToleranzMm: 'Länge ±', Lieferant: 'Lieferant', LieferzeitTage: 'Lieferzeit in Arbeitstagen', Meldebestand: 'Meldebestand', Merkmale: 'Gefragt werden', Packung: 'Stück je Packung', Pfad: 'Liegt in', Platz: 'Platz', PreisEuro: 'Preis je Stück', Programm: 'Programm',
+    Reihenfolge: 'Reihenfolge', Schneiden: 'Schneiden', Schneidstoff: 'Schneidstoff', SicherheitTage: 'Sicherheit in Arbeitstagen', Standgroesse: 'Hält', StandgroesseNachSchliff: 'Hält nach dem Schleifen', Standgroessenart: 'Abnutzung gezählt in', Vc: 'Schnittgeschwindigkeit', VerbrauchTage: 'Verbrauch aus Arbeitstagen', Vorschub: 'Vorschub',
+  },
+  werte: {
+    Status: { InArbeit: 'in Arbeit', Freigegeben: 'freigegeben' }, Standgroessenart: { Zeit: 'Minuten im Schnitt', Weg: 'Meter Weg', Stueck: 'Teile oder Schnitte' },
+    Art: { ...WERKZEUGART, ...LAGERORTART },
+  },
+}
+
 const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
   Preisvereinbarung: {
     felder: { FreigabeVon: 'Entschieden von', Rueckgabegrund: 'Grund der Rückgabe' },
     werte: { Freigabe: { Bestand: 'schon vor der Freigaberegel vereinbart', Frei: 'nicht nötig', OhneStandardpreis: 'kein Standardpreis zum Vergleichen', ImBeleg: 'mit dem Beleg erteilt', Wartet: 'wartet', Erteilt: 'erteilt', Zurueckgegeben: 'zurückgegeben' } },
   },
   Pruefmittel: PRUEFMITTELPROTOKOLL, Kalibriervorgang: PRUEFMITTELPROTOKOLL, Pruefmitteltyp: PRUEFMITTELPROTOKOLL, Pruefmitteleinstellung: PRUEFMITTELPROTOKOLL,
+  Komponente: WERKZEUGPROTOKOLL, Komplettwerkzeug: WERKZEUGPROTOKOLL, Lagerort: WERKZEUGPROTOKOLL, Werkzeugeinstellung: WERKZEUGPROTOKOLL, Werkzeugklasse: WERKZEUGPROTOKOLL, Werkzeugliste: WERKZEUGPROTOKOLL, Werkzeuglistenversion: WERKZEUGPROTOKOLL,
   Fertigungsauftrag: FERTIGUNGSPROTOKOLL, Einstellung: FERTIGUNGSPROTOKOLL, Grund: FERTIGUNGSPROTOKOLL,
   Angebot: ANGEBOTSPROTOKOLL, Auftrag: AUFTRAGSPROTOKOLL, Auftragseinstellung: AUFTRAGSPROTOKOLL, Briefkopf: DRUCKFELDER, Firmendaten: DRUCKFELDER, Bankverbindung: DRUCKFELDER, Logo: DRUCKFELDER, Textbaustein: DRUCKFELDER, Belegangaben: BELEGANGABENFELDER, Zuschnittvorgaben: VORGABENNAMEN,
 }

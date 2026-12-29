@@ -27,6 +27,8 @@
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
 //   #/pruefmittel[/<nr>] → Prüfmittel (PM05, PM02), #/pruefmittel-anzeigen[/<nr>] (PM03), #/pruefmittel-anlegen[/<vorlage>] (PM01), #/kalibrierung[/<nr>] (PM13), #/pruefmittel-einstellen (OPM1),
+//   #/werkzeugbestand[/<nr>] → Werkzeugkomponenten (WZ05, WZ02), #/werkzeugbestand-anzeigen[/<nr>] (WZ03), #/werkzeugkomponente-anlegen[/<vorlage>] (WZ01), #/werkzeugkomponenten-einlesen, #/komplettwerkzeuge[/<nr>] (WZ12), -anzeigen (WZ13), #/komplettwerkzeug-anlegen (WZ11),
+//   #/werkzeuglisten[/<nr>[/<version>]] (WZ22), -anzeigen (WZ23), #/werkzeugliste-anlegen (WZ21), #/werkzeuge-bestellen (WZ51), #/werkzeuge-einstellen (OWZ1),
 //   #/fertigungsauftraege[/<nr>] → Fertigungsaufträge (CO05, CO02), #/fertigungsauftraege-anzeigen[/<nr>] (CO03), #/fertigungsauftrag-anlegen (CO01), #/rueckmelden[/<code>] (CO11), #/fertigung-einstellen (OCO1),
 //   #/auftraege[/<nr>] → Aufträge (VA05, VA02), #/auftraege-anzeigen[/<nr>] (VA03), #/lieferung-melden/<nr> (VA02), #/versandtermine (VA06), #/auftrag-anlegen[/<kunde>], #/auftrag-wiederholen/<nr> (VA01), #/auftraege-einstellen (OVA1),
 //   #/angebote-nachfassen → offene Angebote (VA25), #/angebote-einstellen → Freigabegrenzen und Fristen (OVA2),
@@ -136,6 +138,18 @@ export type Route =
   | { page: 'pruefmittel-anlegen'; vorlage?: string }
   | { page: 'kalibrierung'; nummer?: string }
   | { page: 'pruefmittel-einstellen' }
+  | { page: 'werkzeugbestand'; nurAnzeigen?: boolean }
+  | { page: 'werkzeugkomponente'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'werkzeugkomponente-anlegen'; vorlage?: string }
+  | { page: 'werkzeugkomponenten-einlesen' }
+  | { page: 'komplettwerkzeuge'; nurAnzeigen?: boolean }
+  | { page: 'komplettwerkzeug'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'komplettwerkzeug-anlegen'; vorlage?: string }
+  | { page: 'werkzeuglisten'; nurAnzeigen?: boolean }
+  | { page: 'werkzeugliste'; nummer: string; version?: number; nurAnzeigen?: boolean }
+  | { page: 'werkzeugliste-anlegen' }
+  | { page: 'werkzeuge-bestellen' }
+  | { page: 'werkzeuge-einstellen' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
   | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'partner-anlegen' }
@@ -224,6 +238,18 @@ const FEST: Record<string, Route> = {
   '/pruefmittel-anlegen': { page: 'pruefmittel-anlegen' },
   '/kalibrierung': { page: 'kalibrierung' },
   '/pruefmittel-einstellen': { page: 'pruefmittel-einstellen' },
+  '/werkzeugbestand': { page: 'werkzeugbestand' },
+  '/werkzeugbestand-anzeigen': { page: 'werkzeugbestand', nurAnzeigen: true },
+  '/werkzeugkomponente-anlegen': { page: 'werkzeugkomponente-anlegen' },
+  '/werkzeugkomponenten-einlesen': { page: 'werkzeugkomponenten-einlesen' },
+  '/komplettwerkzeuge': { page: 'komplettwerkzeuge' },
+  '/komplettwerkzeuge-anzeigen': { page: 'komplettwerkzeuge', nurAnzeigen: true },
+  '/komplettwerkzeug-anlegen': { page: 'komplettwerkzeug-anlegen' },
+  '/werkzeuglisten': { page: 'werkzeuglisten' },
+  '/werkzeuglisten-anzeigen': { page: 'werkzeuglisten', nurAnzeigen: true },
+  '/werkzeugliste-anlegen': { page: 'werkzeugliste-anlegen' },
+  '/werkzeuge-bestellen': { page: 'werkzeuge-bestellen' },
+  '/werkzeuge-einstellen': { page: 'werkzeuge-einstellen' },
   '/partner': { page: 'partnerliste' },
   '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
   '/partner-anlegen': { page: 'partner-anlegen' },
@@ -314,6 +340,18 @@ export const TCODES: Readonly<Record<string, Route>> = {
   PM05: { page: 'pruefmittelliste' },
   PM13: { page: 'kalibrierung' },
   OPM1: { page: 'pruefmittel-einstellen' },
+  WZ01: { page: 'werkzeugkomponente-anlegen' },
+  WZ02: { page: 'werkzeugbestand' },
+  WZ03: { page: 'werkzeugbestand', nurAnzeigen: true },
+  WZ05: { page: 'werkzeugbestand' },
+  WZ11: { page: 'komplettwerkzeug-anlegen' },
+  WZ12: { page: 'komplettwerkzeuge' },
+  WZ13: { page: 'komplettwerkzeuge', nurAnzeigen: true },
+  WZ21: { page: 'werkzeugliste-anlegen' },
+  WZ22: { page: 'werkzeuglisten' },
+  WZ23: { page: 'werkzeuglisten', nurAnzeigen: true },
+  WZ51: { page: 'werkzeuge-bestellen' },
+  OWZ1: { page: 'werkzeuge-einstellen' },
   BP01: { page: 'partner-anlegen' },
   BP02: { page: 'partnerliste' },
   BP03: { page: 'partnerliste', nurAnzeigen: true },
@@ -420,6 +458,15 @@ export function parseHash(hash: string): Route {
       default: return { page: 'pruefmittel-anlegen', vorlage: wert }
     }
   }
+  const wl = /^\/werkzeuglisten(-anzeigen)?\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
+  if (wl?.[2]) return { page: 'werkzeugliste', nummer: decodeURIComponent(wl[2]), ...(wl[3] ? { version: Number(wl[3]) } : {}), ...(wl[1] ? { nurAnzeigen: true } : {}) }
+  const wz = /^\/(werkzeugbestand|komplettwerkzeuge|werkzeugkomponente|komplettwerkzeug)(-anzeigen|-anlegen)?\/([^/]+)$/i.exec(path)
+  if (wz?.[1] && wz[3]) {
+    const wert = decodeURIComponent(wz[3])
+    const komponente = /^werkzeug/i.test(wz[1])
+    if (wz[2]?.toLowerCase() === '-anlegen') return { page: komponente ? 'werkzeugkomponente-anlegen' : 'komplettwerkzeug-anlegen', vorlage: wert }
+    return { page: komponente ? 'werkzeugkomponente' : 'komplettwerkzeug', nummer: wert, ...(wz[2] ? { nurAnzeigen: true } : {}) }
+  }
   const fa = /^\/(fertigungsauftraege|fertigungsauftraege-anzeigen|rueckmelden)\/([^/]+)$/i.exec(path)
   if (fa?.[1] && fa[2]) {
     const wert = decodeURIComponent(fa[2])
@@ -523,6 +570,18 @@ export function hrefFor(route: Route): string {
     case 'pruefmittel-anlegen': return route.vorlage ? `#/pruefmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/pruefmittel-anlegen'
     case 'kalibrierung': return route.nummer ? `#/kalibrierung/${encodeURIComponent(route.nummer)}` : '#/kalibrierung'
     case 'pruefmittel-einstellen': return '#/pruefmittel-einstellen'
+    case 'werkzeugbestand':
+    case 'komplettwerkzeuge':
+    case 'werkzeuglisten': return `#/${route.page}${route.nurAnzeigen ? '-anzeigen' : ''}`
+    case 'werkzeugkomponente': return `#/werkzeugbestand${route.nurAnzeigen ? '-anzeigen' : ''}/${encodeURIComponent(route.nummer)}`
+    case 'komplettwerkzeug': return `#/komplettwerkzeuge${route.nurAnzeigen ? '-anzeigen' : ''}/${encodeURIComponent(route.nummer)}`
+    case 'werkzeugliste': return `#/werkzeuglisten${route.nurAnzeigen ? '-anzeigen' : ''}/${encodeURIComponent(route.nummer)}${route.version ? `/${route.version}` : ''}`
+    case 'werkzeugkomponente-anlegen':
+    case 'komplettwerkzeug-anlegen': return `#/${route.page}${route.vorlage ? `/${encodeURIComponent(route.vorlage)}` : ''}`
+    case 'werkzeugkomponenten-einlesen':
+    case 'werkzeugliste-anlegen':
+    case 'werkzeuge-bestellen':
+    case 'werkzeuge-einstellen': return `#/${route.page}`
     case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
     case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
     case 'partner-anlegen': return '#/partner-anlegen'
@@ -602,6 +661,23 @@ export function routeForTcode(input: string): Route | null {
       case 'PM03': return { page: 'pruefmittel', nummer: pm[2], nurAnzeigen: true }
       case 'PM13': return { page: 'kalibrierung', nummer: pm[2] }
       default: return { page: 'pruefmittel', nummer: pm[2] }
+    }
+  }
+  const wz = /^WZ(\d\d)\s+([^\s/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(ohnePraefix)
+  if (wz?.[1] && wz[2]) {
+    const nummer = wz[2].toUpperCase()
+    const anzeigen = wz[1].endsWith('3') ? { nurAnzeigen: true } : {}
+    switch (wz[1]) {
+      case '01': return { page: 'werkzeugkomponente-anlegen', vorlage: nummer }
+      case '02':
+      case '03':
+      case '05': return { page: 'werkzeugkomponente', nummer, ...anzeigen }
+      case '11': return { page: 'komplettwerkzeug-anlegen', vorlage: nummer }
+      case '12':
+      case '13': return { page: 'komplettwerkzeug', nummer, ...anzeigen }
+      case '22':
+      case '23': return { page: 'werkzeugliste', nummer, ...(wz[3] ? { version: Number(wz[3]) } : {}), ...anzeigen }
+      default: return null
     }
   }
   const co = /^(CO02|CO03|CO05|CO11)\s+([^\s/]+)$/i.exec(ohnePraefix)
@@ -712,6 +788,18 @@ export function berechtigungFuer(route: Route): string | null {
     case 'kalibrierung':
     case 'pruefmittel-einstellen': return 'pruefmittel.pruefmittel.sehen'
     case 'pruefmittel-anlegen': return 'pruefmittel.pruefmittel.anlegen'
+    case 'werkzeugbestand':
+    case 'werkzeugkomponente':
+    case 'komplettwerkzeuge':
+    case 'komplettwerkzeug':
+    case 'werkzeuglisten':
+    case 'werkzeugliste':
+    case 'werkzeuge-einstellen': return 'werkzeuge.stamm.sehen'
+    case 'werkzeugkomponente-anlegen':
+    case 'werkzeugkomponenten-einlesen':
+    case 'komplettwerkzeug-anlegen': return 'werkzeuge.stamm.aendern'
+    case 'werkzeugliste-anlegen': return 'werkzeuge.liste.aendern'
+    case 'werkzeuge-bestellen': return 'werkzeuge.bestellung.vorschlagen'
     case 'fertigungsauftraege':
     case 'fertigungsauftrag':
     case 'fertigung-einstellen': return 'fertigung.auftrag.sehen'
@@ -745,6 +833,7 @@ const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
   'vorartikel-freigeben': 'MM05',
   'charge-anlegen': 'MSC1',
   verwendung: 'MB56',
+  'werkzeugkomponenten-einlesen': 'WZ01',
 }
 
 /** Transaktionscode der Seite für Meldungen („Keine Berechtigung für KA01“); null, wenn es keinen gibt. */
@@ -762,6 +851,10 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'auftrag') return route.nurAnzeigen ? 'VA03' : 'VA02'
   if (route.page === 'pruefmittelliste') return route.nurAnzeigen ? 'PM03' : 'PM05'
   if (route.page === 'pruefmittel') return route.nurAnzeigen ? 'PM03' : 'PM02'
+  if (route.page === 'werkzeugbestand') return route.nurAnzeigen ? 'WZ03' : 'WZ05'
+  if (route.page === 'werkzeugkomponente') return route.nurAnzeigen ? 'WZ03' : 'WZ02'
+  if (route.page === 'komplettwerkzeuge' || route.page === 'komplettwerkzeug') return route.nurAnzeigen ? 'WZ13' : 'WZ12'
+  if (route.page === 'werkzeuglisten' || route.page === 'werkzeugliste') return route.nurAnzeigen ? 'WZ23' : 'WZ22'
   if (route.page === 'fertigungsauftraege') return route.nurAnzeigen ? 'CO03' : 'CO05'
   if (route.page === 'fertigungsauftrag') return route.nurAnzeigen ? 'CO03' : 'CO02'
   if (route.page === 'partner' || route.page === 'partnerliste') return route.nurAnzeigen ? 'BP03' : 'BP02'

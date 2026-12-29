@@ -17,6 +17,9 @@ const ANZEIGE: Readonly<Record<string, { code: string; recht: string; /** Auch w
   VA02: { code: 'VA03', recht: 'auftrag.auftrag.aendern', oder: 'auftrag.termin.zusagen' },
   CO02: { code: 'CO03', recht: 'fertigung.auftrag.aendern' },
   PM02: { code: 'PM03', recht: 'pruefmittel.pruefmittel.aendern', oder: 'pruefmittel.pruefmittel.sperren' },
+  WZ02: { code: 'WZ03', recht: 'werkzeuge.stamm.aendern' },
+  WZ12: { code: 'WZ13', recht: 'werkzeuge.stamm.aendern' },
+  WZ22: { code: 'WZ23', recht: 'werkzeuge.liste.aendern', oder: 'werkzeuge.liste.freigeben' },
   BP02: { code: 'BP03', recht: 'partner.stamm.aendern' },
   CF02: { code: 'CF03', recht: 'ressourcen.betriebsmittel.aendern' },
 }
@@ -39,12 +42,15 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'anfrage-position': return `${route.nummer}, Position ${route.position}`
     case 'anfrage-staffel': return `${route.nummer}, Staffelübersicht`
     case 'angebot':
+    case 'werkzeugliste':
     case 'preisliste-druck':
     case 'preisliste': return `${route.nummer}${route.version ? `/${route.version}` : ''}`
     case 'arbeitsplatz':
     case 'auftrag':
     case 'fertigungsauftrag':
     case 'pruefmittel':
+    case 'werkzeugkomponente':
+    case 'komplettwerkzeug':
     case 'artikel':
     case 'vorartikel-freigeben':
     case 'werkstoff':

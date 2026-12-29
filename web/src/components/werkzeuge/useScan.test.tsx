@@ -1,0 +1,45 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useState } from 'react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { scannummer, useScan } from './useScan'
+
+afterEach(cleanup)
+const gebucht = vi.fn()
+function Seite({ onNummer }: { onNummer: (n: string) => void }) {
+  const [text, setText] = useState('Hallo')
+  useScan(onNummer)
+  return <form onSubmit={(e) => { e.preventDefault(); gebucht() }}><input aria-label="Bemerkung" value={text} onChange={(e) => setText(e.target.value)} /><button type="submit">Buchen</button></form>
+}
+/** Tippt wie ein Scanner: jedes Zeichen ein Anschlag, das Feld bekommt es, am Ende Enter. */
+function scanne(ziel: HTMLElement, code: string) {
+  for (const z of code) {
+    fireEvent.keyDown(ziel, { key: z })
+    if (ziel instanceof HTMLInputElement) fireEvent.change(ziel, { target: { value: ziel.value + z } })
+  }
+  return fireEvent.keyDown(ziel, { key: 'Enter' })
+}
+
+describe('Fachetikett scannen', () => {
+  it('nur der Code am Ende zählt, getippte Nummern nicht', () => {
+    expect([scannummer('WKWK-000001'), scannummer('abcwkwk-000012'), scannummer('WK-000001'), scannummer('WKWK-000001x'), scannummer('FA4000001-01')]).toEqual(['WK-000001', 'WK-000012', null, null, null])
+  })
+  it('in ein Textfeld gescannt: der Text bleibt, wie er war, und das Enter bucht nichts', () => {
+    const onNummer = vi.fn()
+    render(<Seite onNummer={onNummer} />)
+    const feld = screen.getByLabelText<HTMLInputElement>('Bemerkung')
+    expect(scanne(feld, 'WKWK-000001')).toBe(false)
+    expect(onNummer.mock.calls).toEqual([['WK-000001']])
+    expect(feld.value).toBe('Hallo')
+    expect(gebucht).not.toHaveBeenCalled()
+  })
+  it('auf einem Knopf gescannt löst ihn nicht aus; gewöhnliches Enter bleibt', () => {
+    const onNummer = vi.fn()
+    render(<Seite onNummer={onNummer} />)
+    const knopf = screen.getByRole('button', { name: 'Buchen' })
+    expect(scanne(knopf, 'WKWK-000002')).toBe(false)
+    expect(onNummer).toHaveBeenCalledWith('WK-000002')
+    expect(scanne(screen.getByLabelText('Bemerkung'), 'WK-000001')).toBe(true)
+    expect(onNummer).toHaveBeenCalledTimes(1)
+  })
+})

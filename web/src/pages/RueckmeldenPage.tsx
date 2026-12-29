@@ -1,9 +1,10 @@
-import { useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Kamerascan, kameraMoeglich } from '../components/fertigung/Kamerascan'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, fehlertext } from '../lib/api'
+import { Werkzeuglistenverweis } from '../components/werkzeuge/Werkzeuglistenverweis'
+import { ApiError, fehlertext, ungewiss } from '../lib/api'
 import { formatDate } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
 import { FERTIGUNGSSTATUS, GANGSTATUS, getGruende, getVorrat, melde, mengentext, mitIndex, neuerSchluessel, PHASE, scanne, stueck, TOPF, type Gang, type Grund, type Grundart, type Meldungsart, type Mengenzeile, type Rueckmeldung, type Scan, type Topf, type Vorrat } from '../lib/fertigung'
@@ -14,8 +15,6 @@ const GERAET = 'tw-erp.rueckmelden.arbeitsplatz'
 const lesePlatz = () => { try { return localStorage.getItem(GERAET) ?? '' } catch { return '' } }
 const uhrzeit = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
 const seit = (iso: string) => { const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? uhrzeit(iso) : `${formatDate(iso.slice(0, 10))}, ${uhrzeit(iso)}` }
-/** Ob die Meldung ankam, ist unbekannt: Sie bleibt liegen und geht unverändert noch einmal hinaus. */
-const ungewiss = (e: unknown) => e instanceof ApiError && [0, 502, 503, 504].includes(e.status)
 
 /** Der Code einer Karte am Ende eines Textes: gescannt, während der Fokus in einem Textfeld stand. */
 const scanIn = (text: string) => /FA\d{4,}-\d{2,}$/i.exec(text.trim())?.[0]
@@ -232,7 +231,9 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                 <div className="tw-rm-gang">
                   <h3>{g.nummer} {g.bezeichnung}</h3>
                   <p>{[g.fremd ? 'außer Haus' : g.arbeitsplatz ? `${g.arbeitsplatz} ${g.platz ?? ''}`.trim() : null, `${stueck(g.offen)} offen`, mengentext(g.mengen) ? `gemeldet: ${mengentext(g.mengen)}` : null].filter(Boolean).join(' · ')}</p>
-                  {[g.programm ? `Programm ${g.programm}` : null, g.werkzeugliste ? `Werkzeugliste ${g.werkzeugliste}` : null, g.pruefmitteltyp ? `Prüfmittel ${g.pruefmitteltyp}` : null].filter(Boolean).length > 0 ? <p>{[g.programm ? `Programm ${g.programm}` : null, g.werkzeugliste ? `Werkzeugliste ${g.werkzeugliste}` : null, g.pruefmitteltyp ? `Prüfmittel ${g.pruefmitteltyp}` : null].filter(Boolean).join(' · ')}</p> : null}
+                  {g.programm || g.werkzeugliste || g.pruefmitteltyp ? (
+                    <p>{[g.programm ? `Programm ${g.programm}` : null, g.werkzeugliste ? <Werkzeuglistenverweis key="wl" nummer={g.werkzeugliste} vorsatz="Werkzeugliste " /> : null, g.pruefmitteltyp ? `Prüfmittel ${g.pruefmitteltyp}` : null].filter(Boolean).map((x, i) => <Fragment key={i}>{i > 0 ? ' · ' : ''}{x}</Fragment>)}</p>
+                  ) : null}
                   <p><StatusBadge tone={GANGSTATUS[g.status].tone}>{misst && g.phase ? `${PHASE[g.phase]} seit ${g.laeuftSeit ? seit(g.laeuftSeit) : ''}` : GANGSTATUS[g.status].text}</StatusBadge></p>
                 </div>
                 {schritt === 'haupt' ? (

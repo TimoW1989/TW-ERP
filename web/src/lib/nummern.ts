@@ -10,30 +10,32 @@ const MAX_LAENGE = 60
 export const sucheNummer = (nummer: string, signal?: AbortSignal): Promise<Nummerntreffer[]> =>
   nummer.length > MAX_LAENGE || nummer.startsWith('/') ? Promise.resolve([]) : anfrage<Nummerntreffer[]>('GET', listenUrl('/api/system/nummern', { nummer }), undefined, signal)
 
-const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Aufträge', route: { page: 'auftraege' } }, { text: 'Fertigungsaufträge', route: { page: 'fertigungsauftraege' } }, { text: 'Angebote', route: { page: 'angebote' } }, { text: 'Partner', route: { page: 'partnerliste' } }, { text: 'Artikel', route: { page: 'artikelliste' } }, { text: 'Prüfmittel', route: { page: 'pruefmittelliste' } }]
+const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Aufträge', route: { page: 'auftraege' } }, { text: 'Fertigungsaufträge', route: { page: 'fertigungsauftraege' } }, { text: 'Angebote', route: { page: 'angebote' } }, { text: 'Partner', route: { page: 'partnerliste' } }, { text: 'Artikel', route: { page: 'artikelliste' } }, { text: 'Prüfmittel', route: { page: 'pruefmittelliste' } }, { text: 'Werkzeuge', route: { page: 'werkzeugbestand' } }]
 /**
  * „VA05 Halteplatte“: die Liste mit der Suche. Eine Auftrags-, Fertigungsauftrags- oder Angebotsnummer (sieben Stellen, Angebot auch mit Version) öffnet den Beleg selbst; null, wenn
  * die Eingabe etwas anderes ist.
  */
 export function listensuche(eingabe: string): { route: Route; href: string } | null {
-  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA06|VA22|VA23|CO02|CO03|CO05|PM02|PM03|PM05)\s+(\S.*)$/i.exec(eingabe.trim())
+  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA06|VA22|VA23|CO02|CO03|CO05|PM02|PM03|PM05|WZ02|WZ03|WZ05|WZ12|WZ13|WZ22|WZ23)\s+(\S.*)$/i.exec(eingabe.trim())
   // VA06 zeigt zu einer Auftragsnummer die offenen Lieferungen, die anderen öffnen den Beleg.
   if (!t?.[1] || !t[2]) return null
   const code = t[1].toUpperCase()
   // „PM02 PM-00001“ ist die Nummer, „PM02 Messschieber“ das Suchwort. Alte Nummern ohne dieses Muster findet die Suche ebenso.
   if (code.startsWith('PM')) { if (/^[A-Z]{2}-\d+$/i.test(t[2].trim())) return null }
+  else if (code.startsWith('WZ')) { if (/^(WK|T|WL)-\d+(\/\d+)?$/i.test(t[2].trim())) return null }
   else if (code !== 'VA06' && /^\d{7}(\/\d+)?$/.test(t[2].trim())) return null
   if (code === 'VA06') return { route: { page: 'termine' }, href: listenUrl(hrefFor({ page: 'termine' }), { suche: t[2], zeitraum: 'Alle' }) }
-  const route: Route = { page: code.startsWith('PM') ? 'pruefmittelliste' : code.startsWith('CO') ? 'fertigungsauftraege' : code.startsWith('VA0') ? 'auftraege' : 'angebote', ...(code.endsWith('3') ? { nurAnzeigen: true } : {}) }
+  const route: Route = { page: code.startsWith('WZ0') ? 'werkzeugbestand' : code.startsWith('WZ1') ? 'komplettwerkzeuge' : code.startsWith('WZ') ? 'werkzeuglisten' : code.startsWith('PM') ? 'pruefmittelliste' : code.startsWith('CO') ? 'fertigungsauftraege' : code.startsWith('VA0') ? 'auftraege' : 'angebote', ...(code.endsWith('3') ? { nurAnzeigen: true } : {}) }
   return { route, href: listenUrl(hrefFor(route), { suche: t[2] }) }
 }
 
-/** Wer einen Namen ins Kopffeld tippt, sucht Aufträge, Angebote, Partner, Artikel oder Prüfmittel: die Listen dazu, soweit der Benutzer sie öffnen darf. Ein falsches Kürzel („/nXY99“) ist kein Suchwort. */
+/** Wer einen Namen ins Kopffeld tippt, sucht Aufträge, Angebote, Partner, Artikel, Prüfmittel oder Werkzeuge: die Listen dazu, soweit der Benutzer sie öffnen darf. Ein falsches Kürzel („/nXY99“) ist kein Suchwort. */
 export const suchwege = (eingabe: string, darf: (recht: string) => boolean): { text: string; href: string }[] =>
   !eingabe || eingabe.startsWith('/') ? [] : SUCHEN.flatMap(({ text, route }) => { const recht = berechtigungFuer(route); return recht === null || darf(recht) ? [{ text, href: listenUrl(hrefFor(route), { suche: eingabe }) }] : [] })
 
 const PFLEGE: readonly { wort: RegExp; ziele: readonly { text: string; route: Route; suche?: string }[] }[] = [
   { wort: /^(pr(ü|ue)f|mess)mittel$|^kalibrier(ung|en)$/, ziele: [{ text: 'Prüfmittel (PM05)', route: { page: 'pruefmittelliste' } }] },
+  { wort: /^werkzeug(e|bestand|liste|listen)?$|^fr(ä|ae)ser$|^bohrer$|^wendeplatten?$/, ziele: [{ text: 'Werkzeugbestand (WZ05)', route: { page: 'werkzeugbestand' } }, { text: 'Werkzeuglisten (WZ22)', route: { page: 'werkzeuglisten' } }] },
   { wort: /^(press)?form(en)?$|^pressformate?$/, ziele: [{ text: 'Pressformen (CF02)', route: { page: 'betriebsmittelliste' }, suche: 'Pressform' }] },
   { wort: /^(platten)?s(ä|ae)gen?$|^schnittl(ä|ae)nge$/, ziele: [{ text: 'Sägen (CR01)', route: { page: 'arbeitsplaetze' }, suche: 'säge' }] },
   { wort: /^klemmr(and|änder)$|^klemmma(ß|ss)$|^spanner$/, ziele: [{ text: 'an der Säge (CR01)', route: { page: 'arbeitsplaetze' }, suche: 'säge' }, { text: 'Vorgabe (OMB2)', route: { page: 'zuschnittvorgaben' } }] },

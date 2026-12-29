@@ -9,6 +9,7 @@ import { getFertigungsauftraege } from '../lib/fertigung'
 import { formatNumber } from '../lib/format'
 import { darf } from '../lib/benutzer'
 import { getPruefmittelliste } from '../lib/pruefmittel'
+import { getVorschlaege } from '../lib/werkzeuge'
 import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
 import { ladeZuletzt, type ZuletztEintrag } from '../lib/zuletzt'
 
@@ -69,6 +70,9 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Betriebsmittel', sub: 'Werkzeuge, Formen, Vorrichtungen und Fristen', tcode: 'CF03', route: { page: 'betriebsmittelliste', nurAnzeigen: true } },
       // Anlegen (PM01) und Einstellungen (OPM1) aus der Liste, Kalibrierungen (PM13) am Prüfmittel.
       { title: 'Prüfmittel', sub: 'Sperren, kalibrieren, Etiketten drucken', anzeige: { ohne: 'pruefmittel.pruefmittel.sperren', sub: 'Was benutzt werden darf und was fällig ist' }, tcode: 'PM05', route: { page: 'pruefmittelliste' }, zaehler: async (s, ich) => { if (!darf(ich, 'pruefmittel.kalibrierung.erfassen')) return null; const n = (await getPruefmittelliste({ zustand: 'Ueberfaellig', groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} überfällig` : null } },
+      // Komplettwerkzeuge (WZ12), Werkzeuglisten (WZ22), Anlegen und Einstellungen (OWZ1) aus der Bestandsliste.
+      { title: 'Werkzeuge', sub: 'Fräser, Bohrer, Platten: wo sie liegen, buchen', anzeige: { ohne: 'werkzeuge.bestand.buchen', sub: 'Was da ist und wo es liegt' }, tcode: 'WZ05', route: { page: 'werkzeugbestand' } },
+      { title: 'Werkzeuge bestellen', sub: 'Was nachbestellt werden muss, je Lieferant', tcode: 'WZ51', route: { page: 'werkzeuge-bestellen' }, zaehler: async (s) => { const n = (await getVorschlaege({ groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} offen` : null } },
     ],
   },
   {
@@ -120,6 +124,8 @@ export function erlaubteGruppen(ich: Ich | null): Gruppe[] {
     if (k.route.page === 'rueckmelden') return darf(ich, 'fertigung.rueckmeldung.melden') && !darf(ich, 'fertigung.auftrag.aendern')
     // Bei Arbeitsvorbereitung und Verwaltung ist die Reihe voll, mit einer weiteren scrollte die Startseite. Sie pflegen Betriebsmittel und kommen aus deren Liste (CF03) dorthin.
     if (k.route.page === 'pruefmittelliste') return darf(ich, 'pruefmittel.pruefmittel.sehen') && !darf(ich, 'ressourcen.betriebsmittel.aendern')
+    if (k.route.page === 'werkzeugbestand') return darf(ich, 'werkzeuge.stamm.sehen') && !darf(ich, 'ressourcen.betriebsmittel.aendern')
+    if (k.route.page === 'werkzeuge-bestellen') return darf(ich, 'werkzeuge.bestellung.vorschlagen') && !darf(ich, 'ressourcen.betriebsmittel.aendern')
     return noetig === null || darf(ich, noetig)
   }
   return [...GRUPPEN, { id: 'grp-sys', title: 'System', kacheln: SYSTEM }]

@@ -49,6 +49,15 @@ import { FertigungsauftragAnlegenPage } from './pages/FertigungsauftragAnlegenPa
 import { FertigungsauftragPage } from './pages/FertigungsauftragPage'
 import { FertigungseinstellungPage } from './pages/FertigungseinstellungPage'
 import { KalibrierungPage } from './pages/KalibrierungPage'
+import { KomplettwerkzeugelistePage } from './pages/KomplettwerkzeugelistePage'
+import { KomplettwerkzeugPage } from './pages/KomplettwerkzeugPage'
+import { WerkzeugbestandPage } from './pages/WerkzeugbestandPage'
+import { WerkzeugbestellungPage } from './pages/WerkzeugbestellungPage'
+import { WerkzeugeEinlesenPage } from './pages/WerkzeugeEinlesenPage'
+import { WerkzeugeinstellungPage } from './pages/WerkzeugeinstellungPage'
+import { WerkzeugkomponentePage } from './pages/WerkzeugkomponentePage'
+import { WerkzeuglistenPage } from './pages/WerkzeuglistenPage'
+import { WerkzeuglistePage } from './pages/WerkzeuglistePage'
 import { PruefmitteleinstellungPage } from './pages/PruefmitteleinstellungPage'
 import { PruefmittellistePage } from './pages/PruefmittellistePage'
 import { PruefmittelPage } from './pages/PruefmittelPage'
@@ -510,6 +519,18 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'pruefmittel-anlegen': return <PruefmittelPage key={`pm-neu-${route.vorlage ?? ''}`} nummer={null} vorlage={route.vorlage} onOpen={navigate} />
     case 'kalibrierung': return <KalibrierungPage key={route.nummer ?? ''} nummer={route.nummer} onOpen={navigate} />
     case 'pruefmittel-einstellen': return <PruefmitteleinstellungPage />
+    case 'werkzeugbestand': return <WerkzeugbestandPage key={route.nurAnzeigen ? 'wz03' : 'wz05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'werkzeugkomponente': return <WerkzeugkomponentePage key={`wz-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'werkzeugkomponente-anlegen': return <WerkzeugkomponentePage key={`wz-neu-${route.vorlage ?? ''}`} nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'werkzeugkomponenten-einlesen': return <WerkzeugeEinlesenPage onOpen={navigate} />
+    case 'komplettwerkzeuge': return <KomplettwerkzeugelistePage key={route.nurAnzeigen ? 'wz13' : 'wz12'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'komplettwerkzeug': return <KomplettwerkzeugPage key={`kw-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'komplettwerkzeug-anlegen': return <KomplettwerkzeugPage key={`kw-neu-${route.vorlage ?? ''}`} nummer={null} vorlage={route.vorlage} onOpen={navigate} />
+    case 'werkzeuglisten': return <WerkzeuglistenPage key={route.nurAnzeigen ? 'wz23' : 'wz22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'werkzeugliste': return <WerkzeuglistePage key={`wl-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'werkzeugliste-anlegen': return <WerkzeuglistePage key="wl-neu" nummer={null} onOpen={navigate} />
+    case 'werkzeuge-bestellen': return <WerkzeugbestellungPage onOpen={navigate} />
+    case 'werkzeuge-einstellen': return <WerkzeugeinstellungPage />
     case 'fertigungsauftraege': return <FertigungsauftraegePage key={route.nurAnzeigen ? 'co03' : 'co05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'fertigungsauftrag': return <FertigungsauftragPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'fertigungsauftrag-anlegen': return <FertigungsauftragAnlegenPage onOpen={navigate} />

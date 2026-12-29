@@ -4,6 +4,7 @@ import { formatNumber } from '../../lib/format'
 import { formatDate } from '../../lib/datum'
 import { MessageStrip } from '../MessageStrip'
 import { StatusBadge } from '../StatusBadge'
+import { Werkzeuglistenverweis } from '../werkzeuge/Werkzeuglistenverweis'
 
 type Fehler = Readonly<Record<string, string>>
 const zeitpunkt = (iso: string) => `${formatDate(iso.slice(0, 10))}`
@@ -88,6 +89,7 @@ export function Gaengetabelle({ a, gaenge, fehler, nurLesen, zeiten, klaeren, on
                       <div className="tw-checks tw-fa-haken">
                         {haken('mannlos', 'läuft ohne Bediener weiter')}{haken('fremd', 'außer Haus', fest)}{haken('personErfassen', 'Name der Person erfassen')}
                       </div>
+                      {g.werkzeugliste ? <Werkzeuglistenverweis nummer={g.werkzeugliste} vorsatz="Öffnen: " ohneText /> : null}
                       {s?.werkzeuge ? <p className="tw-caption tw-caption-start">{`Werkzeuge laut Kalkulation: ${s.werkzeuge}`}</p> : null}
                     </td></tr>
                   ) : null}

@@ -65,6 +65,7 @@ export function BetriebsmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
           </p>
         </div>
         <div className="tw-objhead-actions">
+          {darf('werkzeuge.stamm.sehen') ? <a className="tw-btn" href={hrefFor({ page: 'werkzeugbestand' })}>Fräser, Bohrer, Platten</a> : null}
           {darf('pruefmittel.pruefmittel.sehen') ? <a className="tw-btn" href={hrefFor({ page: 'pruefmittelliste' })}>Prüfmittel</a> : null}
           {darf('ressourcen.betriebsmittel.anlegen') ? (
             <button type="button" className="tw-btn tw-btn-emphasized" onClick={() => onOpen({ page: 'betriebsmittel-anlegen' })}>Betriebsmittel anlegen</button>

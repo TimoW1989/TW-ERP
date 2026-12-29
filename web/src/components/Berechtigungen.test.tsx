@@ -50,6 +50,10 @@ describe('Launchpad nach Berechtigung', () => {
     // „Prüfmittel“ fehlt denen, die Betriebsmittel pflegen, sonst scrollte ihre Startseite.
     expect(erlaubteGruppen(testIch(['pruefmittel.pruefmittel.sehen'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('PM05')
     expect(erlaubteGruppen(testIch(['pruefmittel.pruefmittel.sehen', 'ressourcen.betriebsmittel.aendern'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).not.toContain('PM05')
+    // Ebenso „Werkzeuge“: Wer Betriebsmittel pflegt, kommt von dort hin.
+    expect(erlaubteGruppen(testIch(['werkzeuge.stamm.sehen'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('WZ05')
+    expect(erlaubteGruppen(testIch(['werkzeuge.stamm.sehen', 'werkzeuge.bestellung.vorschlagen'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('WZ51')
+    expect(erlaubteGruppen(testIch(['werkzeuge.stamm.sehen', 'ressourcen.betriebsmittel.aendern'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).not.toContain('WZ05')
     expect(erlaubteGruppen(testIch(['system.benutzer.sehen'])).flatMap((g) => g.kacheln.map((k) => k.tcode))).not.toContain('SCC4')
     expect(erlaubteGruppen(testIch([], true)).flatMap((g) => g.kacheln.map((k) => k.tcode))).toContain('SCC4')
   })

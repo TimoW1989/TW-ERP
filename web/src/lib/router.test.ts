@@ -409,3 +409,23 @@ describe('Prüfmittel', () => {
     expect(berechtigungFuer(route)).toBe(recht)
   })
 })
+
+describe('Werkzeuge', () => {
+  it.each([
+    ['WZ01', { page: 'werkzeugkomponente-anlegen' }, 'werkzeuge.stamm.aendern'], ['WZ02', { page: 'werkzeugbestand' }, 'werkzeuge.stamm.sehen'], ['WZ05', { page: 'werkzeugbestand' }, 'werkzeuge.stamm.sehen'],
+    ['WZ03', { page: 'werkzeugbestand', nurAnzeigen: true }, 'werkzeuge.stamm.sehen'], ['WZ11', { page: 'komplettwerkzeug-anlegen' }, 'werkzeuge.stamm.aendern'], ['WZ12', { page: 'komplettwerkzeuge' }, 'werkzeuge.stamm.sehen'],
+    ['WZ13', { page: 'komplettwerkzeuge', nurAnzeigen: true }, 'werkzeuge.stamm.sehen'], ['WZ21', { page: 'werkzeugliste-anlegen' }, 'werkzeuge.liste.aendern'], ['WZ22', { page: 'werkzeuglisten' }, 'werkzeuge.stamm.sehen'],
+    ['WZ23', { page: 'werkzeuglisten', nurAnzeigen: true }, 'werkzeuge.stamm.sehen'], ['WZ51', { page: 'werkzeuge-bestellen' }, 'werkzeuge.bestellung.vorschlagen'], ['OWZ1', { page: 'werkzeuge-einstellen' }, 'werkzeuge.stamm.sehen'],
+    ['WZ01 WK-000001', { page: 'werkzeugkomponente-anlegen', vorlage: 'WK-000001' }, 'werkzeuge.stamm.aendern'], ['/nWZ02 WK-000001', { page: 'werkzeugkomponente', nummer: 'WK-000001' }, 'werkzeuge.stamm.sehen'],
+    ['wz03 WK-000001', { page: 'werkzeugkomponente', nummer: 'WK-000001', nurAnzeigen: true }, 'werkzeuge.stamm.sehen'], ['WZ12 T-10001', { page: 'komplettwerkzeug', nummer: 'T-10001' }, 'werkzeuge.stamm.sehen'],
+    ['WZ23 WL-00001', { page: 'werkzeugliste', nummer: 'WL-00001', nurAnzeigen: true }, 'werkzeuge.stamm.sehen'],
+  ] as const)('%s führt zur Seite, und ihre Adresse zurück', (code, route, recht) => {
+    expect(routeForTcode(code)).toEqual(route)
+    expect(parseHash(hrefFor(route))).toEqual(route)
+    expect(berechtigungFuer(route)).toBe(recht)
+  })
+
+  it('eine bestimmte Version und die Tabelle haben eine eigene Adresse', () => {
+    for (const route of [{ page: 'werkzeugliste', nummer: 'WL-00001', version: 2 }, { page: 'werkzeugliste', nummer: 'WL-00001', version: 2, nurAnzeigen: true }, { page: 'werkzeugkomponenten-einlesen' }] as const) expect(parseHash(hrefFor(route))).toEqual(route)
+  })
+})

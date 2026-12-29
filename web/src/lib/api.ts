@@ -202,6 +202,9 @@ export class ApiError extends Error {
   }
 }
 
+/** Keine brauchbare Antwort: Die Buchung kann trotzdem angekommen sein. */
+export const ungewiss = (e: unknown): boolean => e instanceof ApiError && [0, 502, 503, 504].includes(e.status)
+
 /** So oft wiederholt eine lesende Anfrage, wenn der Server ausgelastet ist (503 mit Retry-After); schreibende meldet er sofort. */
 const WIEDERHOLUNGEN = 2
 const warte = (ms: number, signal?: AbortSignal) => new Promise<void>((weiter, abbruch) => {

@@ -1791,3 +1791,43 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-pm-urteil > legend { padding: 0 0 var(--space-1); }
 .tw-pm-urteil > .tw-msg { flex-basis: 100%; margin: 0; }
 .tw-pm-typ { max-height: 70vh; overflow: auto; }
+
+/* Werkzeuge (WZ01 bis WZ51, OWZ1) */
+.tw-wz-bestand li, .tw-wz-verlauf li, .tw-wz-auswahl li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
+.tw-wz-bestand li, .tw-wz-verlauf li { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+.tw-wz-ort { flex: 1 1 160px; overflow-wrap: anywhere; }
+.tw-wz-verlauf li > span:first-child { flex: 1 1 200px; overflow-wrap: anywhere; }
+.tw-wz-verlauf li[data-storniert] strong { font-weight: 400; color: var(--ink-muted); }
+.tw-wz-menge { font-variant-numeric: tabular-nums; }
+.tw-wz-aktionen { display: flex; flex-direction: column; gap: var(--space-3); margin-top: var(--space-4); }
+.tw-wz-zeile { display: block; overflow-wrap: anywhere; }
+.tw-wz-wahl { border: 0; margin: 0; padding: 0; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-1); }
+.tw-wz-wahl > legend { padding: 0 0 var(--space-1); }
+.tw-wz-platz { min-height: var(--touch-target); overflow-wrap: anywhere; }
+.tw-wz-knopfzeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-wz-tabelle .tw-wz-schmal { width: 104px; }
+.tw-wz-tabelle .tw-wz-platznr { width: 72px; }
+.tw-wz-tabelle td { vertical-align: top; }
+.tw-wz-mehr { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-2) var(--space-3); margin-top: var(--space-2); }
+.tw-wz-einfuegen { width: 100%; box-sizing: border-box; height: auto; padding: var(--space-2); border: 1px solid var(--control-line); border-radius: var(--radius-sm); resize: vertical; white-space: pre; overflow: auto; }
+.tw-wz-ebene[data-ebene="2"] { padding-left: var(--space-5); }
+.tw-wz-ebene[data-ebene="3"] { padding-left: calc(2 * var(--space-5)); }
+.tw-wz-region { position: relative; }
+.tw-wz-region :is(th, td).tw-cell-wrap { white-space: normal; }
+.tw-wz-liste td.tw-cell-wrap, .tw-wz-bestelltabelle td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
+#card-wl-los .tw-field { margin-bottom: var(--space-3); }
+.tw-wz-klasse { max-height: 70vh; overflow: auto; margin: calc(-1 * var(--space-1)); padding: var(--space-1); }
+.tw-wz-merkmal { display: grid; grid-template-columns: 104px minmax(80px, 1fr) 72px auto auto; align-items: center; gap: var(--space-2); width: 100%; }
+/* Schmales Werkstattgerät: jede Zeile untereinander statt seitlich zu scrollen. */
+@media (max-width: 480px) {
+  .tw-wz-liste thead { display: none; }
+  .tw-wz-liste tr, .tw-wz-bestelltabelle tbody tr { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; column-gap: var(--space-2); padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); }
+  .tw-wz-liste td, .tw-wz-bestelltabelle tbody td { height: auto; padding: 0; border: 0; }
+  .tw-wz-liste td:nth-child(3), .tw-wz-liste td:nth-child(4) { grid-column: 2 / 4; }
+  .tw-wz-liste td:nth-child(5) { grid-column: 3; grid-row: 1; text-align: right; }
+  .tw-wz-liste td[colspan] { grid-column: 1 / 4; grid-row: auto; text-align: left; }
+  .tw-wz-bestelltabelle thead { display: none; }
+  .tw-wz-bestelltabelle td.tw-cell-wrap:has(a) { grid-column: 2 / 4; }
+  .tw-wz-bestelltabelle td.tw-cell-wrap:not(:has(a)) { grid-column: 2; }
+  .tw-wz-merkmal { grid-template-columns: 1fr 1fr auto; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
+}
