@@ -110,7 +110,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const kalkulieren = darf('kalkulation.kalkulation.aendern') && darf('kalkulation.kalkulation.anlegen') && !nurAnzeigen
   const ablegen = darf('dms.dokument.ablegen') && pflegen
   const mitDokumenten = darf('dms.dokument.sehen')
-  const { form, stand: kopfstand, setForm, laden, vorbelegen, geaendert } = useFormular<Kopfformular>(leererKopf)
+  const { form, stand: kopfstand, setForm, laden, vorbelegen, gesichert, geaendert } = useFormular<Kopfformular>(leererKopf)
   const [mappe, setMappe] = useState<Anfragemappe | null>(null)
   /** Zeilenversion des Kopfs, zu dem das Formular gehört: Positionen ändern sie nicht, ein Kollege am Kopf schon. */
   const [kopfVersion, setKopfVersion] = useState(0)
@@ -186,14 +186,16 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const freigeben = useUngesichert(ungesichert && bearbeitbar, nummer)
   const sucheZeichnung = useCallback((text: string, signal: AbortSignal) => sucheKundenteile(form.kunde.trim(), form.partner ?? null, text, signal), [form.kunde, form.partner])
 
-  const zeige = useCallback((a: Anfragemappe, kopf: boolean) => {
+  /** `gesendet`: Antwort auf das Sichern dieser Eingaben; was seitdem getippt wurde, bleibt. */
+  const zeige = useCallback((a: Anfragemappe, kopf: boolean, gesendet?: Kopfformular) => {
     setMappe(a)
     setGewaehlt((alt) => new Set([...alt].filter((id) => a.positionen.some((p) => p.id === id))))
     if (!kopf) return
-    laden(kopfAus(a))
+    if (gesendet) gesichert(gesendet, kopfAus(a))
+    else laden(kopfAus(a))
     setKopfVersion(a.version)
     setFehler({})
-  }, [laden])
+  }, [laden, gesichert])
 
   const lade = useCallback((signal?: AbortSignal) => {
     if (nummer === null) return
@@ -245,7 +247,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (nummer !== null || !kunde || form.staffel.trim() || form.hauptmenge.trim()) return
     getAnfragevorgaben(kunde).then((v) => {
       if (v.aus === null) return
-      setForm((f) => (f.kunde.trim() !== kunde || f.staffel.trim() || f.hauptmenge.trim() ? f : { ...f, staffel: v.vorgabe.staffelmengen.join(' '), hauptmenge: String(v.vorgabe.hauptmenge), preiseinheit: v.vorgabe.preiseinheit }))
+      setForm((f) => (f.kunde.trim() !== kunde || f.staffel.trim() || f.hauptmenge.trim() ? f : { ...f, staffel: v.vorgabe.staffelmengen.join(' '), hauptmenge: String(v.vorgabe.hauptmenge), preiseinheit: f.preiseinheit === leererKopf().preiseinheit ? v.vorgabe.preiseinheit : f.preiseinheit }))
       setHerkunft(`Mengen wie in Anfrage ${v.aus}`)
     }, () => undefined)
   }
@@ -364,7 +366,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       if (!(await vollstaendig())) return
       if (!mappe) {
         const r = await createAnfrage(kopf, werte, mitgegeben)
-        zeige(r.anfrage, true)
+        zeige(r.anfrage, true, form)
         leere()
         const rest = raeume(r)
         melde(r, true)
@@ -380,7 +382,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       let stand = mappe
       if (geaendert) {
         stand = await updateAnfrage({ id: mappe.id, version: kopfVersion }, kopf)
-        zeige(stand, true)
+        zeige(stand, true, form)
       }
       stand = await sichereZellen(stand)
       if (gehen.length > 0) {

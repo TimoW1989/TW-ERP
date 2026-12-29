@@ -161,3 +161,27 @@ describe('Teile der Anfrage', () => {
     await waitFor(() => expect(screen.queryByText(/vermutlich schon/)).toBeNull())
   })
 })
+
+/** Vorhandene Anfrage ohne Teile; das Sichern des Kopfs antwortet erst auf Zuruf. */
+describe('Kopf der Anfrage', () => {
+  it('was während des Sicherns in ein anderes Feld getippt wird, bleibt stehen und gilt als ungesichert', async () => {
+    const mappe = { id: 'a1', nummer: 1000001, version: 1, status: 'Offen', kunde: 'Kunde A', partner: null, kundenhinweis: null, kundenreferenz: null, eingang: '2026-12-01', angebotsfrist: null, wunschtermin: null, vertriebId: null, vertrieb: null, kalkulatorId: null, kalkulator: null, bemerkung: null, vorgabe: { staffelmengen: [10], hauptmenge: 10, preiseinheit: 1, kalkulationsschema: null }, abschlussgrund: null, abschlusstext: null, abgeschlossenAm: null, erstelltAm: '2026-12-01T08:00:00Z', fortschritt: { gesamt: 0, offen: 0, inArbeit: 0, rueckfrage: 0, kalkuliert: 0, freigegeben: 0, nichtMachbar: 0 }, wertHauptmenge: 0, positionen: [] }
+    const json = (x: unknown) => new Response(JSON.stringify(x), { headers: { 'Content-Type': 'application/json' } })
+    let antworte: () => void = () => undefined
+    vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+      if (init?.method === 'PUT') return new Promise<Response>((fertig) => { antworte = () => fertig(json({ ...mappe, version: 2, kundenreferenz: 'R-1' })) })
+      return Promise.resolve(json(url.endsWith('/1000001') ? mappe : []))
+    }))
+    render(<>{mitRechten(['kalkulation.anfrage.sehen', 'kalkulation.anfrage.aendern'], <AnfragePage nummer={1000001} onOpen={() => undefined} />)}</>)
+    const referenz = await waitFor(() => { const f = document.querySelector<HTMLInputElement>('#an-kundenreferenz'); expect(f?.closest('fieldset')?.disabled).toBe(false); return f! })
+    const frist = document.querySelector<HTMLInputElement>('#an-angebotsfrist')!
+    fireEvent.change(referenz, { target: { value: 'R-1' } })
+    sichere()
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([, i]) => i?.method === 'PUT')).toBe(true))
+    fireEvent.change(frist, { target: { value: '2027-01-15' } })
+    antworte()
+    await screen.findByText('Anfrage gesichert.')
+    expect([referenz.value, frist.value]).toEqual(['R-1', '2027-01-15'])
+    expect(document.querySelector<HTMLButtonElement>('#an-sichern')?.disabled).toBe(false)
+  })
+})
