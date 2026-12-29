@@ -18,7 +18,7 @@ export interface Teilzeile extends Zeilenzusatz {
 let naechster = 1
 /** Neue Zeilen, je mit eigenem Schlüssel. */
 export const teilzeilen = (zeilen: readonly Positionszeile[], schub: number | null = null): Teilzeile[] => zeilen.map((werte) => ({ key: naechster++, schub, werte }))
-export const istLeer = (z: Teilzeile): boolean => !z.dateien?.length && Object.values(z.werte).every((w) => !w?.trim())
+export const istLeer = (z: Teilzeile): boolean => !z.dateien?.length && !z.text && Object.values(z.werte).every((w) => !w?.trim())
 /** Zeilen, die beim Sichern zählen; leere zählen nie. */
 export const gefuellt = (zeilen: readonly Teilzeile[]): Teilzeile[] => zeilen.filter((z) => !istLeer(z))
 

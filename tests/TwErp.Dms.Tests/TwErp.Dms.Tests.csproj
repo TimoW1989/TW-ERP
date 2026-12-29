@@ -20,6 +20,12 @@
     <!-- Der Leseprozess wird als Programm gestartet, nicht aufgerufen. -->
     <ProjectReference Include="..\..\src\Auslesen\TwErp.Auslesen\TwErp.Auslesen.csproj" />
     <ProjectReference Include="..\..\src\Modules\Dms\TwErp.Dms\TwErp.Dms.csproj" />
+    <!-- Nur für den Testbestand der Anfragen: von der Datei über den Leseprozess bis zu den Regeln der Kalkulation. -->
+    <ProjectReference Include="..\..\src\Modules\Kalkulation\TwErp.Kalkulation\TwErp.Kalkulation.csproj" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Content Include="Anfragen\**" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
 </Project>

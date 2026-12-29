@@ -330,7 +330,11 @@ führt zum Artikel; ist der Werkstoff dort zugeordnet, prüft die Freigabe wiede
 ## 11 Einfachere Bedienung: eine Tabelle, ein Einstieg (Entwurf 28.12.2026, in Arbeit)
 
 > **Schritte 1 bis 4 sind gebaut (29.12.2026):** Karte „Teile“ mit Eingabezeile, Mengen je Zeile, Vorschlägen und Klartext in der Spalte Artikel; Ablagefläche oben, Bilanzzeile, kurzer Kopf.
-> Ein Anschreiben ohne Schriftfeld wird als Unterlage angeboten. Entfernen nimmt den unbenutzten Vorartikel mit, die Zeichnungsnummer lässt sich in der Zeile berichtigen, eine Zahl heißt „nur diese Menge“. Ein Teil ohne Zeichnung bekommt eine Ersatzkennung und keine Rückfrage. Verlauf und Entscheidungen: [welle16-anfrage.md](../welle16-anfrage.md).
+> Entfernen nimmt den unbenutzten Vorartikel mit, die Zeichnungsnummer lässt sich in der Zeile berichtigen, eine Zahl heißt „nur diese Menge“. Ein Teil ohne Zeichnung bekommt eine Ersatzkennung und keine Rückfrage. Verlauf und Entscheidungen: [welle16-anfrage.md](../welle16-anfrage.md).
+>
+> **Schritte 5 und 6 sind gebaut (29.12.2026):** Mail (`.eml`, `.msg`), eingefügter Text und Brief als PDF füllen Kopf und Teile, je Wert mit Quelle und Stufe; Anhänge laufen wie abgelegte Dateien.
+> Abweichungen: `Ausleseergebnis` trägt nur das Kennzeichen `Anschreiben`, die Tabelle kommt über `IMailauslesung`; statt „Positionstabelle gefunden: übernehmen?“ stehen die Zeilen gleich ungesichert da;
+> die Fundstelle ist Datei, Seite und Zeile mit Zitat, kein Rahmen auf dem Blatt. Offen: Schritte 7 und 8.
 
 **Entschieden am 28.12.2026 nach Empfehlung** (Skizze vom Inhaber bestätigt, Einzelfragen im Rahmen seines Auftrags): Sichern mit Strg+S; ungenutzter Vorartikel geht mit der Position; Ersatzkennung für Teile ohne Zeichnung; Zuschnitte vorerst nicht in dieselbe Tabelle.
 
@@ -338,7 +342,7 @@ Anlass: Der Inhaber findet das Hinzufügen von Positionen von Hand nicht eingän
 eine Tabelle zum direkten Eintippen, Mengen je Zeile) hat er an einer Skizze bestätigt. Grundlage ist ein Durchspielen von acht Fällen am 28.12.2026 an der Oberfläche
 (1707 × 960, Rolle mit allen Rechten, erfundene Unterlagen). Leitplanken: B4, B13, B14, F13, F16, S12, T15.
 
-### 11.1 Befund aus dem Durchspielen
+### 11.1 Befund aus dem Durchspielen (vor dem Umbau)
 
 Gezählt sind Handgriffe (Klick, Taste, Datei ablegen) und getippte Felder; „Stellen“ sind Punkte, an denen ein Neuling nicht weiterweiß.
 

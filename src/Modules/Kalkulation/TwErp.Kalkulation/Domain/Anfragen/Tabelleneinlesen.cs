@@ -49,15 +49,15 @@ public static partial class Tabelleneinlesen
     /// <summary>Überschriften in Vergleichsform (nur Buchstaben); längere zuerst, damit „Zeichnungsindex“ nicht als Zeichnung zählt.</summary>
     private static readonly (Anfragespalte Feld, string[] Namen)[] Ueberschriften =
     [
-        (Anfragespalte.Index, ["zeichnungsindex", "änderungsindex", "aenderungsindex", "index", "idx", "revision", "rev", "änderungsstand", "zeichnungsstand", "issue"]),
+        (Anfragespalte.Index, ["zeichnungsindex", "änderungsindex", "aenderungsindex", "index", "idx", "revision", "rev", "revno", "ind", "änderungsstand", "zeichnungsstand", "issue"]),
         (Anfragespalte.KundenSachnummer, ["kundensachnummer", "kundenartikelnummer", "kundenartikel", "sachnummer", "sachnr", "materialnummer", "materialnr", "bestellnummer", "bestellnr"]),
-        (Anfragespalte.Zeichnungsnummer, ["zeichnungsnummer", "zeichnungsnr", "zeichnung", "zeichngnr", "zngnr", "zng", "drawingnumber", "drawingno", "drawing", "dwgno", "dwg", "zchnr", "teilenummer", "teilenr", "teilnummer", "teilnr", "partnumber", "partno", "artikelnummer", "artikelnr"]),
-        (Anfragespalte.Bezeichnung, ["bezeichnung", "benennung", "beschreibung", "teilebezeichnung", "artikelbezeichnung", "description", "designation", "title", "name", "teil", "part", "artikel"]),
+        (Anfragespalte.Zeichnungsnummer, ["zeichnungsnummer", "zeichnungsnr", "zeichnung", "zeichnnr", "zeichnr", "zeichngnr", "zngnr", "zng", "drawingnumber", "drawingno", "drawing", "dwgno", "dwgnr", "dwg", "drg", "drgno", "zchnr", "teilenummer", "teilenr", "teilnummer", "teilnr", "partnumber", "partno", "artikelnummer", "artikelnr"]),
+        (Anfragespalte.Bezeichnung, ["bezeichnung", "benennung", "beschreibung", "teilebezeichnung", "artikelbezeichnung", "description", "designation", "title", "name", "partname", "teil", "part", "artikel"]),
         (Anfragespalte.Werkstoff, ["werkstoff", "material", "materialgüte", "güte", "grade"]),
         (Anfragespalte.Oberflaeche, ["oberfläche", "oberflaeche", "oberflächenbehandlung", "beschichtung", "surface", "finish", "coating", "behandlung"]),
         (Anfragespalte.Gewicht, ["gewicht", "gewichtkg", "stückgewicht", "fertiggewicht", "masse", "weight", "weightkg", "kg"]),
-        (Anfragespalte.Menge, ["menge", "losgröße", "losgroesse", "stückzahl", "stueckzahl", "stück", "stueck", "stk", "anzahl", "bedarf", "jahresbedarf", "quantity", "qty", "staffel", "staffelmengen"]),
-        (Anfragespalte.Wunschtermin, ["wunschtermin", "liefertermin", "termin", "lieferdatum", "deliverydate", "delivery", "duedate"]),
+        (Anfragespalte.Menge, ["menge", "mengen", "stückzahlen", "losgrößen", "losgröße", "losgroesse", "stückzahl", "stueckzahl", "stück", "stueck", "stk", "anzahl", "bedarf", "jahresbedarf", "mengestk", "mengestück", "quantity", "quantities", "qty", "qtypcs", "pcs", "staffel", "staffelmengen"]),
+        (Anfragespalte.Wunschtermin, ["wunschtermin", "liefertermin", "termin", "lieferdatum", "liefertermingewünscht", "deliverydate", "delivery", "duedate", "requireddate"]),
         (Anfragespalte.Verfahren, ["verfahren", "fertigungsverfahren", "fertigung", "technologie", "process"]),
         (Anfragespalte.Bemerkung, ["bemerkung", "bemerkungen", "kommentar", "hinweis", "notiz", "remark", "remarks", "comment", "note"]),
         (Anfragespalte.Ignorieren, ["pos", "position", "lfd", "lfdnr", "nr", "no", "item"]),
@@ -88,6 +88,16 @@ public static partial class Tabelleneinlesen
         {
             hinweise.Add("Ein Anführungszeichen ist nicht geschlossen; die letzten Zeilen prüfen.");
         }
+        return Auswerten(roh, trenner switch { "\t" => "Tabulator", ";" => "Semikolon", "," => "Komma", "|" => "Strich", _ => "Leerzeichen" }, zuordnung, mitKopf, hinweise);
+    }
+
+    /// <summary>Fertige Zellen aus einer Mail oder einem Anschreiben; dieselben Regeln wie für eingefügten Text.</summary>
+    /// <param name="zeilen">Zeilennummer der Quelle und Zellen.</param>
+    public static Tabelle Lesen(IEnumerable<(int Nummer, IReadOnlyList<string> Zellen)> zeilen, IReadOnlyList<Anfragespalte>? zuordnung = null, bool? mitKopf = null) =>
+        Auswerten([.. zeilen.Take(MaxZeilen * 4).Select(z => (z.Nummer, z.Zellen.Take(MaxSpalten + 1).Select(c => c.Trim()).ToList()))], "Tabelle", zuordnung, mitKopf, []);
+
+    private static Tabelle Auswerten(List<(int Nummer, List<string> Zellen)> roh, string trennung, IReadOnlyList<Anfragespalte>? zuordnung, bool? mitKopf, List<string> hinweise)
+    {
         var zeilen = roh.Where(z => z.Zellen.Any(c => c.Length > 0)).ToList();
         if (zeilen.Any(z => z.Zellen.Count > MaxSpalten))
         {
@@ -99,6 +109,13 @@ public static partial class Tabelleneinlesen
         // Eine Überschrift allein genügt nur, wenn die Zeile sonst nichts Nummernartiges trägt: „Teil“ kann auch eine Bezeichnung sein.
         var istKopf = mitKopf ?? (kopf.Count(k => k is not null) >= 2 || (kopf.Any(k => k is not null) && !zeilen[0].Zellen.Any(c => c.Any(char.IsDigit))));
         var daten = istKopf ? zeilen.Skip(1).ToList() : zeilen;
+        // Vor dem Deuten der Spalten: „Summe“ und ein wiederholter Kopf verfälschen sonst auch, was eine Spalte bedeutet.
+        var ausgelassen = daten.Where(z => Summenzeilen.Ist(z.Zellen) || (istKopf && WiederholterKopf(z.Zellen, zeilen[0].Zellen))).Select(z => z.Nummer).ToList();
+        if (ausgelassen.Count > 0)
+        {
+            daten = [.. daten.Where(z => !ausgelassen.Contains(z.Nummer))];
+            hinweise.Add($"{(ausgelassen.Count == 1 ? "Eine Summen- oder Fußzeile" : $"{ausgelassen.Count} Summen- oder Fußzeilen")} ausgelassen (Zeile {string.Join(", ", ausgelassen.Take(5))}{(ausgelassen.Count > 5 ? " …" : "")}).");
+        }
         if (daten.Count > MaxZeilen)
         {
             hinweise.Add($"{daten.Count} Zeilen; gelesen sind die ersten {MaxZeilen}. Den Rest danach einfügen oder als zweite Anfrage erfassen.");
@@ -114,7 +131,7 @@ public static partial class Tabelleneinlesen
             : istKopf ? NachKopf(kopf, spalten) : NachInhalt(spalten);
         Eindeutig(felder);
         return new(
-            trenner switch { "\t" => "Tabulator", ";" => "Semikolon", "," => "Komma", "|" => "Strich", _ => "Leerzeichen" },
+            trennung,
             istKopf,
             [.. felder.Select((f, i) => new Tabellenspalte(istKopf ? Leer(Positionsleser.Saeubern(Zelle(zeilen[0].Zellen, i))) : null, f, [.. spalten[i].Where(c => c.Length > 0).Take(3).Select(Gekuerzt)]))],
             [.. daten.Select(z => Zeile(z.Zellen, felder))],
@@ -128,6 +145,9 @@ public static partial class Tabelleneinlesen
         var zellen = zeilen.SelectMany(z => z.Zellen).Where(c => c.Length > 0).ToList();
         return zellen.Count > 0 && zellen.All(c => c.All(z => char.IsAsciiDigit(z) || z is '.' or ',')) && (breite > 1 || zellen.Any(c => c.Length < 3));
     }
+
+    private static bool WiederholterKopf(List<string> zellen, List<string> kopf) =>
+        zellen.Count(c => c.Length > 0) >= 2 && zellen.Where(c => c.Length > 0).All(c => kopf.Contains(c, StringComparer.OrdinalIgnoreCase)) && zellen.Any(c => Ueberschrift(c) is not null);
 
     private static string Zelle(List<string> zellen, int i) => i < zellen.Count ? zellen[i] : "";
 
@@ -299,14 +319,19 @@ public static partial class Tabelleneinlesen
     // ---------- Spalten erkennen ----------
 
     /// <summary>Überschrift nur aus Buchstaben: „Zeichnungs-Nr.“ = „zeichnungsnr“, „Gewicht [kg]“ = „gewichtkg“.</summary>
-    private static Anfragespalte? Ueberschrift(string zelle)
+    internal static Anfragespalte? Ueberschrift(string zelle)
     {
         if (zelle.Length > 40)
         {
             return null;
         }
-        var t = new string([.. zelle.Where(char.IsLetter)]).ToLowerInvariant();
-        return t.Length == 0 ? null : Ueberschriften.Where(u => u.Namen.Contains(t)).Select(u => (Anfragespalte?)u.Feld).FirstOrDefault();
+        static Anfragespalte? Zu(string text)
+        {
+            var t = new string([.. text.Where(char.IsLetter)]).ToLowerInvariant();
+            return t.Length == 0 ? null : Ueberschriften.Where(u => u.Namen.Contains(t)).Select(u => (Anfragespalte?)u.Feld).FirstOrDefault();
+        }
+        // „Menge (Stk)“ und „Quantity [pcs]“: Der Zusatz in Klammern ändert die Bedeutung nicht.
+        return Zu(zelle) ?? (zelle.IndexOfAny(['(', '[']) is var k and > 0 ? Zu(zelle[..k]) : null);
     }
 
     private static List<Anfragespalte> NachKopf(List<Anfragespalte?> kopf, List<List<string>> spalten)

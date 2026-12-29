@@ -25,7 +25,8 @@ namespace TwErp.Kalkulation.Persistenz.Anfragen;
 /// <summary>Kopf mit den Vorgaben für alle Positionen. <paramref name="Partner"/>: Nummer aus dem Partnerstamm, dann gilt dessen Kurzname; leer = Freitext.</summary>
 public sealed record Anfragekopf(
     string? Kunde, string? Partner = null, string? Kundenreferenz = null, DateOnly? Eingang = null, DateOnly? Angebotsfrist = null, DateOnly? Wunschtermin = null, Guid? VertriebId = null, Guid? KalkulatorId = null,
-    string? Bemerkung = null, IReadOnlyList<int>? Staffelmengen = null, int? Hauptmenge = null, int? Preiseinheit = null, Schemabezug? Kalkulationsschema = null);
+    string? Bemerkung = null, IReadOnlyList<int>? Staffelmengen = null, int? Hauptmenge = null, int? Preiseinheit = null, Schemabezug? Kalkulationsschema = null,
+    string? Ansprechpartner = null);
 
 /// <summary>Neue Anfrage, auf Wunsch gleich mit der Teileliste (alles oder nichts) und den Zeichnungen dazu.</summary>
 public sealed record Anfrageanlage(Anfragekopf? Kopf, IReadOnlyList<Positionszeile>? Zeilen = null, IReadOnlyList<Zeilendatei>? Dateien = null);
@@ -116,6 +117,7 @@ internal static class AnfrageEndpunkte
         g.MapGet("/{id:guid}/positionen/{position:guid}/aenderungen", Positionsaenderungen).Berechtigung(KalkulationBerechtigungen.AnfrageSehen);
 
         g.MapPost("/einlesen", (Einleseauftrag e) => Results.Ok(Tabelleneinlesen.Lesen(e.Text, e.Zuordnung, e.MitKopf))).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
+        g.MapAnfragetext();
         g.MapPost("/pruefen", Pruefen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern);
         // Vorartikel und Nummernkreise brauchen eine zweite Verbindung; der Dienst des Moduls Material begrenzt sie selbst.
         g.MapPost("", Anlegen).Berechtigung(KalkulationBerechtigungen.AnfrageAendern).ZweiVerbindungen(eigeneGrenze: true);
@@ -392,6 +394,9 @@ internal static class AnfrageEndpunkte
         }
         var referenz = Text("kundenreferenz", "Die Kundenreferenz", k.Kundenreferenz, AnfrageEintrag.ReferenzMaxLaenge);
         var bemerkung = Text("bemerkung", "Die Bemerkung", k.Bemerkung, AnfrageEintrag.BemerkungMaxLaenge);
+        // Wer das Feld nicht sieht, schickt es leer zurück; das ist keine Änderung.
+        var ansprechpartner = await dienste.GetRequiredService<IBerechtigungen>().HatAsync(PartnerFeldrechte.AnsprechpartnerSehen, ct)
+            ? Text("ansprechpartner", "Der Ansprechpartner", k.Ansprechpartner, AnfrageEintrag.AnsprechpartnerMaxLaenge) : a.Ansprechpartner;
         var eingang = k.Eingang ?? (neu ? Materialstamm.Heute() : a.Eingang);
         if (k.Angebotsfrist < eingang)
         {
@@ -430,6 +435,7 @@ internal static class AnfrageEndpunkte
             return fehler;
         }
         (a.Kunde, a.Partner, a.Kundenreferenz, a.Eingang, a.Angebotsfrist, a.Wunschtermin, a.Bemerkung) = (kunde!, partner, referenz, eingang, k.Angebotsfrist, k.Wunschtermin, bemerkung);
+        a.Ansprechpartner = ansprechpartner;
         (a.VertriebId, a.Vertrieb) = vertrieb;
         (a.KalkulatorId, a.Kalkulator) = kalkulator;
         a.Staffelmengen = AnfrageEintrag.MengenText(Staffelregeln.Mengen(haupt, k.Staffelmengen));

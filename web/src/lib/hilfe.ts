@@ -39,15 +39,15 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     titel: 'Anfrage anlegen',
     wozu: 'Eine Kundenanfrage mit ihren Teilen erfassen. Aus jeder Zeile wird eine Position, die später kalkuliert wird.',
     schritte: [
-      'Kunde, Kundenreferenz und Frist im Kopf eintragen.',
-      'Mail, PDF, STEP oder Tabelle auf die Seite ziehen oder mit Strg+V einfügen.',
+      'Mail, PDF, STEP oder Tabelle auf die Seite ziehen oder mit Strg+V einfügen. Kunde, Frist und Teile werden daraus vorgeschlagen.',
+      'Vorschläge prüfen (F7 springt, F4 übernimmt, die Quelle steht dabei) und eintragen, was fehlt.',
       'Oder in „Teile“ eintippen: Tab nächstes Feld, Enter nächstes Teil. Ohne Zeichnung bleibt das Feld leer, der Name genügt.',
       'Mengen gelten für alle Teile. Mengen in einer Zeile gelten nur für dieses Teil.',
       'Mit Strg+S sichern. Bis dahin ist nichts angelegt, auch kein Artikel. Fehlt etwas, springt die Eingabe dorthin.',
     ],
     tasten: [['Strg+S', 'Anfrage mit allen Teilen sichern'], ['Strg+V', 'Teileliste einfügen'], ['Einfg', 'In die leere Zeile'], ['Enter', 'Nächstes Teil'], ['↑ ↓', 'Gleiche Spalte'], ['Strg+Entf', 'Zeile herausnehmen'], ['F2', 'Weitere Angaben zum Teil'], ['F7', 'Nächstes Feld, das einen Blick braucht'], ['F4', 'Angebotenen Wert übernehmen'], ZUR_LISTE],
     verwandt: ['KA22', 'KA01', 'VA21', 'BP01'],
-    suche: ['Kunde fragt an', 'neue Anfrage', 'Teileliste einfügen', 'Zeichnung einlesen', 'Preisanfrage erfassen'],
+    suche: ['Kunde fragt an', 'neue Anfrage', 'Teileliste einfügen', 'Zeichnung einlesen', 'Mail einlesen', 'Preisanfrage erfassen'],
   },
   KA22: {
     titel: 'Anfragen bearbeiten',

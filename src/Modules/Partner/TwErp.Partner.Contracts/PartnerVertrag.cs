@@ -146,6 +146,11 @@ public sealed record LieferantInfo(string Nummer, string? ErsetztFuer, string Na
 /// <summary>Treffer der Partnerwahl.</summary>
 public sealed record Partnertreffer(string Nummer, string Name, string? Plz, string? Ort, IReadOnlyDictionary<Partnerrolle, Rollenstatus> Rollen);
 
+/// <summary>Kunde zu einer eingegangenen Nachricht.</summary>
+/// <param name="Genau">Genau diese Mailadresse ist hinterlegt; sonst spricht nur die Firmendomäne oder der Name dafür.</param>
+/// <param name="Grund">Klartext ohne Mailadresse, z. B. „Mailadresse steht im Kundenstamm“.</param>
+public sealed record AbsenderKunde(string Nummer, string Kurzname, bool Genau, string Grund);
+
 /// <summary>Auskunft über Kunden für Kalkulation, Angebot, Auftrag, Versand. Ersetzte Sätze löst sie auf.</summary>
 public interface IKundenAuskunft
 {
@@ -154,6 +159,12 @@ public interface IKundenAuskunft
 
     /// <summary>Wählbare Kunden zur Eingabe; gesperrte Stammsätze fehlen.</summary>
     Task<IReadOnlyList<Partnertreffer>> SucheAsync(string text, int max, CancellationToken ct = default);
+
+    /// <summary>
+    /// Kunden zu Absender und Firmennamen einer Nachricht, der wahrscheinlichste zuerst, höchstens drei. Mehrere Kunden mit derselben Adresse, Domäne oder Firma stehen
+    /// alle da; keiner davon gilt als genau. Postfachanbieter zählen nicht als Firma, gesperrte Stammsätze fehlen.
+    /// </summary>
+    Task<IReadOnlyList<AbsenderKunde>> ZumAbsenderAsync(string? adresse, IReadOnlyList<string> firmen, CancellationToken ct = default);
 
     /// <summary>Wirkung der Sperren. Unbekannte Kunden sind gesperrt, nie frei.</summary>
     Task<Vorhabenbefund> PruefeAsync(string nummer, Vorhaben vorhaben, CancellationToken ct = default);

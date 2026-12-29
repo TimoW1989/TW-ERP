@@ -4,6 +4,7 @@ using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Anfragen;
 using TwErp.Kalkulation.Domain.Folgen;
 using TwErp.Kernel.Listen;
+using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Partner.Contracts;
 
@@ -55,7 +56,11 @@ public sealed record Positionsausgabe(
 public sealed record Anfragemappe(
     Guid Id, int Nummer, int Version, Anfragestatus Status, string Kunde, string? Partner, string? Kundenhinweis, string? Kundenreferenz, DateOnly Eingang, DateOnly? Angebotsfrist, DateOnly? Wunschtermin,
     Guid? VertriebId, string? Vertrieb, Guid? KalkulatorId, string? Kalkulator, string? Bemerkung, Vorgabeangabe Vorgabe, string? Abschlussgrund, string? Abschlusstext, DateTimeOffset? AbgeschlossenAm,
-    DateTimeOffset ErstelltAm, Fortschritt Fortschritt, decimal WertHauptmenge, IReadOnlyList<Positionsausgabe> Positionen);
+    DateTimeOffset ErstelltAm, Fortschritt Fortschritt, decimal WertHauptmenge, IReadOnlyList<Positionsausgabe> Positionen)
+{
+    [Feldrecht(PartnerFeldrechte.AnsprechpartnerSehen)]
+    public string? Ansprechpartner { get; init; }
+}
 
 /// <summary>Preis einer Menge in der Staffelübersicht; null = zu dieser Menge nicht kalkuliert.</summary>
 public sealed record Staffelwert(int Menge, decimal PreisJePreiseinheit, decimal Positionswert);
@@ -102,7 +107,10 @@ internal static class AnfrageLeser
         });
         return new(a.Id, a.Nummer, a.Version, a.Status, a.Kunde, a.Partner, hinweis, a.Kundenreferenz, a.Eingang, a.Angebotsfrist, a.Wunschtermin, a.VertriebId, a.Vertrieb, a.KalkulatorId, a.Kalkulator, a.Bemerkung,
             new(AnfrageEintrag.Mengen(a.Staffelmengen), a.Hauptmenge, a.Preiseinheit, a.Schema), a.Abschlussgrund, a.Abschlusstext, a.AbgeschlossenAm, a.ErstelltAm,
-            Positionsregeln.Zaehlen(ausgaben.Select(p => p.Status)), ausgaben.Sum(p => p.Preis?.Positionswert ?? 0m), ausgaben);
+            Positionsregeln.Zaehlen(ausgaben.Select(p => p.Status)), ausgaben.Sum(p => p.Preis?.Positionswert ?? 0m), ausgaben)
+        {
+            Ansprechpartner = a.Ansprechpartner,
+        };
     }
 
     /// <summary>Freigegebener Preis, der während der Nachkalkulation weiter gilt.</summary>

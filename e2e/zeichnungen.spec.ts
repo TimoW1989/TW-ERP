@@ -201,6 +201,8 @@ test('eine Zeichnung, die während des Übernehmens dazukommt, bleibt zum Übern
     await page.route(`**/anfragen/${m.id}/positionen`, async (r) => { await gehalten; await r.continue() })
     await page.goto(`/#/anfragen/${m.nummer}`)
     await waehleDateien(page, [await datei('02-lagerbolzen.pdf')])
+    // Während des Lesens hält das Sichern an.
+    await expect(feld(page, 'Index', 1)).toHaveValue('A')
     await page.locator('#an-sichern').click()
     await waehleDateien(page, [await datei('03-halteplatte.pdf')])
     await expect(feld(page, 'Zeichnung', 2)).toHaveValue('10023456')

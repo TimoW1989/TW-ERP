@@ -81,6 +81,10 @@ public static partial class Positionsleser
                 fehler["zeichnungsnummer"] = "Die Zeichnungsnummer fehlt.";
             }
         }
+        else if (Summenzeilen.IstWort(nummer))
+        {
+            fehler["zeichnungsnummer"] = $"„{Kurz(nummer)}“ ist eine Summen- oder Fußzeile, kein Teil. Zeile herausnehmen oder die Zeichnungsnummer eintragen.";
+        }
         else if (Exponent().IsMatch(nummer))
         {
             fehler["zeichnungsnummer"] = $"Die Tabelle hat die Nummer gerundet ({nummer}). Von der Zeichnung abschreiben oder die Spalte vor dem Kopieren als Text formatieren.";
@@ -99,6 +103,10 @@ public static partial class Positionsleser
             fehler["index"] = $"Der Index darf höchstens {IndexMaxLaenge} Zeichen haben.";
         }
         var bezeichnung = Kann("bezeichnung", "Die Bezeichnung", zeile.Bezeichnung, BezeichnungMaxLaenge) ?? "";
+        if (ohneZeichnung && Summenzeilen.IstWort(bezeichnung))
+        {
+            fehler["bezeichnung"] = $"„{Kurz(bezeichnung)}“ ist eine Summen- oder Fußzeile, kein Teil. Zeile herausnehmen oder das Teil benennen.";
+        }
         var werkstoff = Kann("werkstoff", "Der Werkstoff", zeile.Werkstoff, TextMaxLaenge);
         var oberflaeche = Kann("oberflaeche", "Die Oberfläche", zeile.Oberflaeche, TextMaxLaenge);
         var sachnummer = Kann("kundenSachnummer", "Die Kunden-Sachnummer", zeile.KundenSachnummer, SachnummerMaxLaenge);

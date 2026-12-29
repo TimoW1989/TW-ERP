@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Suche;
 using TwErp.Material.Contracts;
 using TwErp.Partner.Contracts;
 using TwErp.Partner.Domain;
@@ -85,6 +86,41 @@ internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, IL
 
     Task<IReadOnlyList<Partnertreffer>> ILieferantenAuskunft.SucheAsync(string text, Partnerrolle? rolle, int max, CancellationToken ct) =>
         SucheAsync(text, rolle is { } r ? [r] : [Partnerrolle.Lieferant, Partnerrolle.Fremdbearbeiter, Partnerrolle.Spediteur], max, ct);
+
+    /// <summary>Mehr zeigt die Auskunft nicht; ab hier sagt die Übereinstimmung nichts mehr.</summary>
+    private const int MaxAbsender = 3;
+
+    public async Task<IReadOnlyList<AbsenderKunde>> ZumAbsenderAsync(string? adresse, IReadOnlyList<string> firmen, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(firmen);
+        var kunden = PartnerEndpunkte.OhneGesperrte(db, db.Partner.AsNoTracking()).Where(p => p.Rollen.Any(r => r.Rolle == nameof(Partnerrolle.Kunde)));
+        async Task<List<AbsenderKunde>> Treffer(IQueryable<PartnerEintrag> abfrage, bool genau, string grund)
+        {
+            var liste = await abfrage.OrderBy(p => p.Nummer).Take(MaxAbsender).Select(p => new { p.Nummer, p.Kurzname }).ToListAsync(ct);
+            return liste.ConvertAll(p => new AbsenderKunde(p.Nummer, p.Kurzname, genau && liste.Count == 1, grund));
+        }
+        var mail = adresse?.Trim();
+        if (Kontaktform.IstEMail(mail))
+        {
+            var muster = Suchtext.Muster(mail!)[1..^1];
+            var genau = await Treffer(kunden.Where(p => (p.EMail != null && EF.Functions.ILike(p.EMail, muster, "\\"))
+                || db.Ansprechpartner.Any(k => k.PartnerId == p.Id && k.AnonymisiertAm == null && k.EMail != null && EF.Functions.ILike(k.EMail, muster, "\\"))), true, "Die Mailadresse steht im Kundenstamm.");
+            if (genau.Count > 0)
+            {
+                return genau;
+            }
+        }
+        if (Kontaktform.Domaene(mail) is { } domaene)
+        {
+            var gleiche = await Treffer(kunden.Where(p => p.EMailDomaene == domaene || db.Ansprechpartner.Any(k => k.PartnerId == p.Id && k.EMailDomaene == domaene)), false, "Die Firmendomäne der Mailadresse passt.");
+            if (gleiche.Count > 0)
+            {
+                return gleiche;
+            }
+        }
+        var schluessel = firmen.Take(MaxAbsender).Select(Namensform.Schluessel).Where(s => s.Length >= 3).Distinct().ToList();
+        return schluessel.Count == 0 ? [] : await Treffer(kunden.Where(p => schluessel.Contains(p.Namensschluessel)), false, "Der Firmenname passt.");
+    }
 
     async Task<Vorhabenbefund> IKundenAuskunft.PruefeAsync(string nummer, Vorhaben vorhaben, CancellationToken ct) =>
         await FindeAsync(nummer, ct) is { } p && p.Rollen.Any(r => r.Rolle == nameof(Partnerrolle.Kunde))

@@ -17,6 +17,8 @@ export interface Ausleseergebnis {
   felder: Feldergebnis[]
   gewichtKg: number | null
   hinweise: string[]
+  /** Ein Brief, keine Zeichnung: Er wird als Anfrage gelesen. */
+  anschreiben?: boolean
 }
 
 /** Hochgeladene Datei, die noch an keinem Objekt hängt. `id` ist ihr Platz im Eingang. */
@@ -57,6 +59,8 @@ export interface Feldlage {
   fundstelle: Fundstelle | null
   /** Datei, aus der Wert und Fundstelle stammen. */
   datei: string | null
+  /** Stelle in Mail oder Text, aus der der Wert stammt; leer bei Zeichnungen. */
+  quelle?: string | null
 }
 export type Zeilenlage = Partial<Record<Zeilenfeld, Feldlage>>
 
@@ -133,21 +137,55 @@ export function lageAus(dateien: readonly Zeichnungsdatei[], positionen: readonl
 // ---------- Dateien zu Zeilen ----------
 
 /** Zeile der Vorschau mit Dateien. `eigene`: Felder, die der Benutzer oder seine Tabelle gefüllt hat; daran ändert das Auslesen nichts. */
-export interface Zeilenzusatz { dateien?: readonly string[]; eigene?: readonly Zeilenfeld[]; lage?: Zeilenlage }
+export interface Zeilenzusatz { dateien?: readonly string[]; eigene?: readonly Zeilenfeld[]; lage?: Zeilenlage; /** Was die Nachricht zum Teil sagt. */ text?: Zeilenlage }
+
+const ohneOffen = (l: Feldlage | undefined): Angebot[] => (l?.angebote ?? []).filter((a) => a.wert !== INDEX_OFFEN)
+
+/**
+ * Zeichnung und Nachricht zusammen. Sagen beide dasselbe, ist es bestätigt. Widersprechen sie sich, entscheidet niemand still: Der Index bleibt leer mit
+ * beiden zur Wahl; bei allem anderen steht der Wert der Zeichnung da, markiert, daneben der aus der Nachricht.
+ */
+function mitText(zeichnung: Zeilenlage, text: Zeilenlage): Zeilenlage {
+  const lage: Zeilenlage = { ...zeichnung }
+  for (const [feld, t] of Object.entries(text) as [Zeilenfeld, Feldlage][]) {
+    const z = zeichnung[feld]
+    const dazu = [...(t.wert !== null ? [{ wert: t.wert, hinweis: t.quelle ?? '', fundstelle: null, datei: '' }] : []), ...t.angebote]
+    if (!z || (z.wert === null && ohneOffen(z).length === 0)) {
+      const offen = feld === 'index' && t.wert === null ? z?.angebote ?? [{ wert: INDEX_OFFEN, hinweis: 'Die Angaben widersprechen sich.', fundstelle: null, datei: '' }] : []
+      lage[feld] = { ...t, angebote: [...t.angebote, ...offen] }
+    } else if (z.wert === null) {
+      // Auf der Zeichnung nur unsicher gelesen: Die Nachricht entscheidet, wenn sie einen der Werte nennt.
+      const bestaetigt = z.angebote.some((a) => t.wert !== null && gleichwertig(feld, a.wert, t.wert))
+      lage[feld] = t.wert === null ? { ...z, angebote: [...z.angebote, ...dazu] }
+        : { ...t, pruefen: bestaetigt ? t.pruefen : `${t.quelle ?? ''} Auf der Zeichnung unsicher gelesen: ${ohneOffen(z).map((a) => a.wert).join(', ')}.`.trim(), angebote: [...ohneOffen(z).filter((a) => !gleich(a.wert, t.wert ?? '')), ...t.angebote] }
+    } else {
+      const andere = dazu.filter((a) => !gleichwertig(feld, a.wert, z.wert ?? ''))
+      if (t.wert === null || gleichwertig(feld, t.wert, z.wert)) lage[feld] = { ...z, pruefen: t.wert !== null && !z.pruefen?.startsWith('Der Dateiname') ? null : z.pruefen, angebote: [...z.angebote, ...andere], quelle: t.quelle ?? null }
+      else if (feld === 'index') lage[feld] = { ...z, wert: null, pruefen: null, angebote: [{ wert: z.wert, hinweis: 'So steht es auf der Zeichnung.', fundstelle: z.fundstelle, datei: z.datei ?? '' }, ...andere, ...z.angebote] }
+      else lage[feld] = { ...z, pruefen: `Zeichnung: ${z.wert}. Nachricht: ${t.wert} (${t.quelle ?? ''}).`, angebote: [...andere, ...z.angebote] }
+    }
+  }
+  return lage
+}
+/** Nummern vergleichen sich ohne Trennzeichen, Werkstoffe und Namen ohne Leerzeichen. */
+const gleichwertig = (feld: Zeilenfeld, a: string, b: string): boolean =>
+  feld === 'zeichnungsnummer' ? dateischluessel(a) === dateischluessel(b) : gleich(a.replace(/\s+/g, ''), b.replace(/\s+/g, ''))
 
 /** Werte und Angebote einer Zeile nach ihren Dateien neu bestimmen. */
 export function belege<Z extends Zeilenzusatz & { werte: Positionszeile }>(zeile: Z, dateien: readonly Zeichnungsdatei[], positionen: readonly Position[]): Z {
   const eigene = zeile.eigene ?? []
-  const lage = lageAus(dateien.filter((d) => zeile.dateien?.includes(d.id)), positionen)
+  const eigeneDateien = dateien.filter((d) => zeile.dateien?.includes(d.id))
+  const zeichnung = eigeneDateien.length > 0 || !zeile.text ? lageAus(eigeneDateien, positionen) : {}
+  const lage = zeile.text ? mitText(zeichnung, zeile.text) : zeichnung
   const werte: Positionszeile = { ...zeile.werte }
-  for (const [feld] of FELDER) if (!eigene.includes(feld)) werte[feld] = lage[feld]?.wert ?? ''
+  for (const feld of new Set([...FELDER.map(([f]) => f), ...(Object.keys(zeile.text ?? {}) as Zeilenfeld[])])) if (!eigene.includes(feld)) werte[feld] = lage[feld]?.wert ?? ''
   return { ...zeile, lage, werte }
 }
 
 /** Was zu einem Feld noch zur Wahl steht: auch der gelesene Wert, wenn im Feld etwas anderes eingetragen ist. */
 export function angebote(lage: Feldlage | undefined, wert: string | null | undefined): Angebot[] {
   if (!lage) return []
-  const alle = lage.wert === null ? lage.angebote : [{ wert: lage.wert, hinweis: lage.pruefen ?? 'So steht es auf der Zeichnung.', fundstelle: lage.fundstelle, datei: lage.datei ?? '' }, ...lage.angebote]
+  const alle = lage.wert === null ? lage.angebote : [{ wert: lage.wert, hinweis: lage.pruefen ?? (lage.datei === null && lage.quelle ? lage.quelle : 'So steht es auf der Zeichnung.'), fundstelle: lage.fundstelle, datei: lage.datei ?? '' }, ...lage.angebote]
   // Steht ein Index da, ist „offen“ kein Angebot mehr.
   return alle.filter((a) => !gleich(a.wert, wert ?? '') && !(wert?.trim() && a.wert === INDEX_OFFEN))
 }
@@ -192,7 +230,14 @@ export function zeileZuDatei<Z extends Zeilenzusatz & { werte: Positionszeile }>
     if (!nummern.some((n) => n === nr || modellnummern.includes(n))) return false
     return step || nurModell || gleich(z.werte.index ?? '', index) || ((z.dateien?.length ?? 0) === 0 && !z.werte.index?.trim())
   })
-  return treffer.length === 1 ? (treffer[0] ?? null) : null
+  if (treffer.length > 0) return treffer.length === 1 ? (treffer[0] ?? null) : null
+  // Teile aus der Nachricht: Derselbe Name mit anderem Index ist dasselbe Teil mit einem Widerspruch, und ohne Nummer führt die Benennung zusammen.
+  const ausText = zeilen.filter((z) => z.text && !z.dateien?.length)
+  const benennung = lage.bezeichnung?.wert ?? ''
+  const gemeint = nummern.length > 0 && ausText.some((z) => nummern.includes(dateischluessel(z.werte.zeichnungsnummer ?? '')))
+    ? ausText.filter((z) => nummern.includes(dateischluessel(z.werte.zeichnungsnummer ?? '')))
+    : ausText.filter((z) => !z.werte.zeichnungsnummer?.trim() && benennung !== '' && gleich(z.werte.bezeichnung ?? '', benennung))
+  return gemeint.length === 1 ? (gemeint[0] ?? null) : null
 }
 
 /** Neue Zeile dort einreihen, wo ihre Datei in der abgelegten Reihenfolge steht; fertig werden sie durcheinander. */

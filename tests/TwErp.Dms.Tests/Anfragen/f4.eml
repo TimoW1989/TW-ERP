@@ -1,0 +1,42 @@
+From: Theo Muster <theo@fahrzeug.example>
+To: vertrieb@lohnfertigung.example
+Subject: Anfrage Blechteile FZ
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <f4@example.com>
+MIME-Version: 1.0
+Content-Type: multipart/mixed; boundary="===============6394983307737016878=="
+
+--===============6394983307737016878==
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+
+Hallo zusammen,
+
+anbei zwei Zeichnungen, bitte Preis für 100/200/500 Stk.
+
+FZ-3300-1_B.pdf  Lasche
+FZ-3300-2_A.pdf  Versteifung
+
+Liefertermin KW 14, Angebot diese Woche wäre super.
+
+Gruß Theo
+
+--===============6394983307737016878==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="FZ-3300-1_B.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlciA8PCAv
+Um9vdCAxIDAgUiA+PgolJUVPRgo=
+
+--===============6394983307737016878==
+Content-Type: application/pdf
+Content-Transfer-Encoding: base64
+Content-Disposition: attachment; filename="FZ-3300-2_A.pdf"
+MIME-Version: 1.0
+
+JVBERi0xLjQKMSAwIG9iago8PCAvVHlwZSAvQ2F0YWxvZyA+PgplbmRvYmoKdHJhaWxlciA8PCAv
+Um9vdCAxIDAgUiA+PgolJUVPRgo=
+
+--===============6394983307737016878==--

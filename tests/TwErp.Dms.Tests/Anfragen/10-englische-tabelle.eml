@@ -1,0 +1,19 @@
+From: Purchasing <rfq@valves.example>
+To: vertrieb@lohnfertigung.example
+Subject: Request for Quotation No. Q-77812
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <10-englische-tabelle@example.com>
+Content-Type: text/html; charset="utf-8"
+Content-Transfer-Encoding: quoted-printable
+MIME-Version: 1.0
+
+<div>Dear Supplier,<br><br>Please offer your best price and lead time for the=
+ parts below.</div><table border=3D1 ><tr><th>Item</th><th>Part No.</th><th>R=
+ev</th><th>Description</th><th>Material</th><th>Qty</th></tr><tr><td>1</td><t=
+d>VX-1200-1</td><td>B</td><td>Valve seat</td><td>1.4112</td><td>1,000</td></t=
+r><tr><td>2</td><td>VX-1200-2</td><td>A</td><td>Stem guide</td><td>CuSn8</td>=
+<td>2,500</td></tr><tr><td>3</td><td>VX-1200-3</td><td>D</td><td>Bonnet nut</=
+td><td>C35E</td><td>500</td></tr><tr><td>Total</td><td></td><td></td><td></td=
+><td></td><td>4,000</td></tr></table><div>Quotation due date: 2027-01-29<br>R=
+equired delivery date: 2027-04-09<br><br>Kind regards,<br>Emily Example<br>St=
+rategic Buyer<br>Valves Example Inc.</div>

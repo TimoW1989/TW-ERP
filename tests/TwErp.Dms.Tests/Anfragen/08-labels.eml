@@ -1,0 +1,31 @@
+From: Nora Probe <einkauf@getriebe-ost.example>
+To: vertrieb@lohnfertigung.example
+Subject: Preisanfrage
+Date: Mon, 11 Jan 2027 09:30:00 +0100
+Message-ID: <08-labels@example.com>
+Content-Type: text/plain; charset="utf-8"
+Content-Transfer-Encoding: 8bit
+MIME-Version: 1.0
+
+Guten Tag,
+
+wir bitten um ein Angebot:
+
+Zeichnung: GO-55-100
+Index: E
+Bezeichnung: Ritzelwelle
+Werkstoff: 16MnCr5
+Menge: 200 Stück
+
+Zeichnung: GO-55-101
+Index: B
+Bezeichnung: Zwischenring
+Werkstoff: C45 (1.0503)
+Menge: 400 Stück
+
+Anfragenummer: PA-70123
+Liefertermin: 26.02.2027
+
+Mit freundlichem Gruß
+Nora Probe
+Getriebe Ost GmbH
