@@ -162,13 +162,10 @@ public sealed class LeseprozessTests : IDisposable
         return text;
     }
 
-    [Fact]
+    /// <summary>Unter Linux richtet der Prozess den Schutz selbst ein.</summary>
+    [WindowsFact]
     public async Task Ohne_Schutz_gestartet_liest_das_Programm_nichts()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return; // unter Linux richtet der Prozess den Schutz selbst ein
-        }
         var start = new System.Diagnostics.ProcessStartInfo(Path.Combine(AppContext.BaseDirectory, "twerp-auslesen.exe"), "lesen --typ pdf --seiten 1 --erkennung auto")
         {
             RedirectStandardInput = true,
@@ -367,14 +364,10 @@ public sealed class LeseprozessTests : IDisposable
         Assert.True(lesung.Dokument is null || lesung.Dokument.Seiten.Count <= 5);
     }
 
-    /// <summary>Früher lief der Speicher ganz voll: Windows öffnete ein Fehlerfenster, und der Prozess hing bis zur Frist.</summary>
-    [LeseprozessFact]
+    /// <summary>Früher lief der Speicher ganz voll: Windows öffnete ein Fehlerfenster, und der Prozess hing bis zur Frist. Linux begrenzt den Adressraum und kennt kein Fenster.</summary>
+    [WindowsFact]
     public async Task Voller_Speicher_beendet_den_Prozess_vor_der_Frist()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return; // Linux begrenzt den Adressraum und kennt kein Fenster.
-        }
         using var prozess = Neu(sekunden: 60, megabyte: 512);
         Assert.Equal(Leseabbruch.Fehlgeschlagen, (await prozess.LesenAsync(Verschachtelt(), "pdf", Erkennungsart.Auto)).Abbruch);
     }

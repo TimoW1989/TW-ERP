@@ -16,20 +16,21 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | E2E + a11y | `npm run test:e2e` (`test:e2e:nobuild` ohne Build) | Playwright/Chromium gegen den echten .NET-Host (startet selbst, lokal wird ein laufender Host auf 5080 wiederverwendet), 1707×960, 4 Worker, 1 Retry; jeder Test scheitert bei Konsolen- oder Seitenfehlern. `e2e/a11y.spec.ts`: axe auf Launchpad, Kalkulation (Beispiel und leer), Kalkulationsliste, Kalkulation bearbeiten, Arbeitsplatzliste, Arbeitsplatz (ändern und anlegen), Betriebskalender und Gruppen/Schichtmodelle in Hell und Dunkel, critical/serious scheitern. Tests mit Datenbank (`e2e/arbeitsplaetze.spec.ts`, `e2e/kalkulationen.spec.ts`, a11y der gespeicherten Daten) überspringen sich, wenn die API 503 meldet; sie legen eigene Arbeitsplätze mit eindeutiger Nummer an und löschen sie wieder. Port über `TW_E2E_PORT` änderbar | jede Änderung an Oberfläche oder API, CI |
 | Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation (Beispiel), Kalkulationsliste, Kalkulation bearbeiten (Demo Konsole und Distanzbuchse), Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx -c Release`, E2E und Visual; Abbruch bei Rot (`-- --alles` macht weiter), Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
-| Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), von Hand oder bei Push auf `pruefung/**` | alles außer Bildern und dem, was Windows braucht, auf zwölf Läufern nebeneinander; siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
+| Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf dreizehn Läufern nebeneinander; siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
 
 ## Prüfung in Teilen
 
 `.github/workflows/pruefung.yml` prüft einen Stand vollständig auf Läufern von GitHub: Format, Build und Schwachstellen, die Webstufen, alle .NET-Tests ohne Datenbank (2 Teile),
-die Datenbanktests mit PostgreSQL 18 und einer Rolle ohne besondere Rechte (4 Teile) und E2E samt axe (4 Teile). Aufgeteilt und gezählt wird in `tools/pruefung.mjs`:
+unter Windows die Testprojekte Betrieb und Dms, das Paket win-x64 und den Rauchtest, die Datenbanktests mit PostgreSQL 18 und einer Rolle ohne besondere Rechte (4 Teile) und E2E samt axe (4 Teile). Aufgeteilt und gezählt wird in `tools/pruefung.mjs`:
 
 - **Aufteilung:** Datenbanktests nach Klassen, E2E nach Dateien (nur `a11y.spec.ts` je Ansicht), .NET nach Projekten. Neues läuft ohne Eintrag irgendwo mit.
 - **Kein Test fällt heraus:** Jeder Teil legt die Liste aller Tests neben sein Ergebnis. „Prüfung vollständig“ vergleicht beides und ist rot, wenn ein Test fehlt, doppelt oder rot ist oder
   sich übersprungen hat, wenn ein Testprojekt in keinem Teil vorkommt oder ein Teil nicht grün ist. Nur dieses Ergebnis zählt.
-- **Übersprungen** dürfen sich dort allein `RechteTests` (Windows-Dateirechte) und `LeseprozessTests` (Schutz des Kerns). Die laufen am Arbeitsplatz (`NUR_LOKAL`).
-- **Nicht dabei:** Bildvergleich (die Vorlagen sind unter Windows entstanden, Linux glättet Schrift anders), das Windows-Paket und der Rauchtest.
+- **Zwei Systeme:** Betrieb und Dms (`WINDOWS`) laufen unter Linux und Windows, gezählt wird je System. Überspringen darf sich dort nur ein Test, der auf dem anderen System ganz grün war; die
+  Zusammenfassung nennt diese Klassen. In allen übrigen Projekten ist jeder übersprungene Test ein Fehler. Ein Test, der auf dem falschen System still endet, zählte als grün; das verhindert `tools/pruefung.test.mjs`.
+- **Nicht dabei:** Bildvergleich (die Vorlagen sind unter Windows entstanden, Linux glättet Schrift anders).
 
 Den Rest am Arbeitsplatz erledigen `npm run test:all -- --github` und `freigabe.ps1 -Nachweis github`. Beide verlangen einen grünen Lauf für genau diesen Commit bei unverändertem Arbeitsordner.
 

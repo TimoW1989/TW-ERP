@@ -10,7 +10,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { projekte } from '../tools-dotnet/testen.mjs'
 import { pruefe, schreibe, stand } from './nachweis.mjs'
-import { NUR_LOKAL } from './pruefung.mjs'
+import { WINDOWS } from './pruefung.mjs'
 
 const win = process.platform === 'win32'
 const env = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1' }
@@ -60,10 +60,10 @@ async function main(angaben) {
     if (!github && r.code === 0) console.log(schreibe(vorher, r) ? '[test:all] Nachweis für freigabe.ps1 -Nachweis test-all abgelegt.' : '[test:all] Kein Nachweis für freigabe.ps1: Änderungen im Arbeitsordner oder übersprungene Tests.')
     return r
   }
-  const nurLokal = [...projekte()].filter(([n]) => NUR_LOKAL.some((k) => k.startsWith(`${n}.`))).map(([, p]) => p)
+  const windows = [...projekte()].filter(([n]) => WINDOWS.includes(n)).map(([, p]) => p)
   const stufen = [
     ...(nobuild ? [] : [() => lauf('build', win ? 'npm.cmd' : 'npm', ['run', 'build'])]),
-    ...(github ? nurLokal.map((p) => () => dotnet([p])) : [() => dotnet(['TwErp.slnx']), () => lauf('e2e', npx, ['playwright', 'test'])]),
+    ...(github ? windows.map((p) => () => dotnet([p])) : [() => dotnet(['TwErp.slnx']), () => lauf('e2e', npx, ['playwright', 'test'])]),
     () => lauf('visual', npx, ['playwright', 'test', '-c', 'playwright.visual.config.ts']),
   ]
   const ergebnisse = []

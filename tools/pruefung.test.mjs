@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { projekte } from '../tools-dotnet/testen.mjs'
-import { ausListe, ausPlaywright, ausTrx, klassenteile, NUR_LOKAL, teileE2e, vergleicheDotnet, vergleicheE2e, verteile, zaehlen } from './pruefung.mjs'
+import { ausListe, ausPlaywright, ausTrx, klassenteile, teileE2e, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen } from './pruefung.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-pruefung-'))
@@ -51,20 +51,29 @@ describe('Zählung', () => {
     const soll = ['T.A.a', 'T.A.b(x: 1)', 'T.A.b(x: 2)', 'T.A.offen']
     // Tage in den Angaben dürfen abweichen, die Anzahl nicht; „offen“ steht in der Liste ohne Fälle.
     const gut = [ok('T.A.a'), ok('T.A.b(x: 1)'), ok('T.A.b(x: 3)'), ok('T.A.offen(1)'), ok('T.A.offen(2)')]
-    expect(vergleicheDotnet('P', soll, gut)).toEqual({ fehler: [], gruen: 5, lokal: 0 })
+    expect(vergleicheDotnet('P', soll, gut)).toEqual({ fehler: [], gruen: 5, nurDort: [] })
     expect(vergleicheDotnet('P', soll, gut.slice(1)).fehler).toEqual(['T.A.a: nicht gelaufen'])
     expect(vergleicheDotnet('P', soll, gut.toSpliced(1, 1)).fehler).toEqual(['T.A.b: 1 Ergebnisse statt 2'])
     expect(vergleicheDotnet('P', soll, [...gut, gut[1]]).fehler).toEqual(['T.A.b: 3 Ergebnisse statt 2'])
     expect(vergleicheDotnet('P', soll, [...gut, ok('T.B.neu')]).fehler).toEqual(['T.B.neu: gelaufen, steht aber nicht in der Liste'])
-    expect(vergleicheDotnet('P', soll, gut.with(0, { name: 'T.A.a', ergebnis: 'NotExecuted' })).fehler).toEqual(['T.A.a: übersprungen'])
+    expect(vergleicheDotnet('P', soll, gut.with(0, { name: 'T.A.a', ergebnis: 'NotExecuted' })).fehler).toEqual(['T.A.a: übersprungen und nirgends sonst gelaufen'])
     expect(vergleicheDotnet('P', soll, gut.with(0, { name: 'T.A.a', ergebnis: 'Failed' })).fehler).toEqual(['T.A.a: Failed'])
     expect(vergleicheDotnet('P', [], []).fehler).toEqual(['P: leere Testliste'])
   })
 
-  it('übersprungen nur in den genannten Klassen, und die gibt es wirklich', () => {
-    const name = `${NUR_LOKAL[0]}.x`
-    expect(vergleicheDotnet('P', [name], [{ name, ergebnis: 'NotExecuted' }])).toEqual({ fehler: [], gruen: 0, lokal: 1 })
-    for (const k of NUR_LOKAL) expect(fs.existsSync(path.join(wurzel, 'tests', k.split('.').slice(0, 3).join('.'), `${k.split('.')[3]}.cs`)), k).toBe(true)
+  it('übersprungen nur, wenn der Test auf dem anderen System ganz grün war', () => {
+    const name = 'T.A.a'
+    const aus = [{ name, ergebnis: 'NotExecuted' }]
+    expect(vergleicheDotnet('P', [name], aus, [ok('T.A.a(1)'), ok('T.A.a(2)')])).toEqual({ fehler: [], gruen: 0, nurDort: [name] })
+    const nirgends = ['T.A.a: übersprungen und nirgends sonst gelaufen']
+    for (const dort of [[], aus, [ok('T.A.b')], [ok('T.A.a(1)'), { name: 'T.A.a(2)', ergebnis: 'Failed' }]]) expect(vergleicheDotnet('P', [name], aus, dort).fehler).toEqual(nirgends)
+    expect(vergleicheDotnet('P', [name], [{ name, ergebnis: 'Failed' }], [ok(name)]).fehler).toEqual(['T.A.a: Failed'])
+  })
+
+  it('kein Test endet auf dem falschen System still und zählt als grün; er überspringt sich mit Grund', () => {
+    const still = [...projekte().values()].flatMap((p) => fs.readdirSync(path.dirname(p)).filter((d) => d.endsWith('.cs')).map((d) => path.join(path.dirname(p), d)))
+      .filter((d) => /if \(!?OperatingSystem\.Is\w+\(\)\)\s*\{\s*return;/.test(fs.readFileSync(d, 'utf8')))
+    expect(still).toEqual([])
   })
 
   it('E2E: fehlend, doppelt, rot, übersprungen; Wackler zählen', () => {
@@ -93,6 +102,21 @@ describe('Zählung', () => {
     it('ein Teil ohne Ergebnis', () => { fs.rmSync(path.join(ordner, 'db-2'), { recursive: true }); expect(zaehlen(ordner, ['D']).fehler).toEqual(['T.B.b: nicht gelaufen']) })
     it('ein Testprojekt, das niemand startet', () => expect(zaehlen(ordner, ['D', 'Neu']).fehler).toEqual(['Neu: keine Testliste, kein Teil ist gelaufen']))
     it('kein E2E', () => { for (const i of [1, 2]) fs.rmSync(path.join(ordner, `e2e-${i}`), { recursive: true }); expect(zaehlen(ordner, ['D']).fehler).toEqual(['E2E: keine Testliste, kein Teil ist gelaufen']) })
+    it('Projekte mit Windows-Teil: auf jedem System gezählt, übersprungen nur bei Grün auf dem anderen', () => {
+      const [p] = WINDOWS
+      const aus = (name) => ({ name, ergebnis: 'NotExecuted' })
+      schreibe('dotnet-1', `liste-${p}.txt`, liste(['T.A.a', 'T.W.w']))
+      schreibe('dotnet-1', `${p}-1.trx`, trx([ok('T.A.a'), aus('T.W.w')]))
+      expect(zaehlen(ordner, ['D', p]).fehler).toEqual(['T.W.w: übersprungen und nirgends sonst gelaufen', `${p} unter Windows: keine Testliste, kein Teil ist gelaufen`])
+      schreibe('windows', `liste-windows-${p}.txt`, liste(['T.A.a', 'T.W.w']))
+      schreibe('windows', `windows-${p}-1.trx`, trx([ok('T.A.a'), ok('T.W.w')]))
+      const gut = zaehlen(ordner, ['D', p])
+      expect(gut.fehler).toEqual([])
+      expect(gut.zeilen).toContain(`${p} unter Windows: 2 grün`)
+      expect(gut.hinweise).toEqual(['Nur unter Windows gelaufen: T.W, 1 Tests'])
+      schreibe('windows', `windows-${p}-1.trx`, trx([ok('T.W.w')]))
+      expect(zaehlen(ordner, ['D', p]).fehler).toEqual(['Windows: T.A.a: nicht gelaufen'])
+    })
     it('verschiedene Listen', () => { schreibe('db-2', 'liste-D.txt', liste(['T.A.a'])); expect(zaehlen(ordner, ['D']).fehler).toContain('D: Die Teile haben verschiedene Testlisten') })
   })
 })
@@ -110,6 +134,10 @@ describe('Workflow', () => {
   })
   it('die Datenbanktests liegen im eigenen Teil, alle übrigen Projekte in „dotnet“', () => {
     expect([...projekte().keys()]).toContain('TwErp.Datenbank.Tests')
-    expect(yml).toMatch(/needs: \[bau, web, dotnet, datenbank, e2e\]/)
+    expect(yml).toMatch(/needs: \[bau, web, dotnet, windows, datenbank, e2e\]/)
+  })
+  it('jeder Auftrag außer der Zählung wird mitgezählt', () => {
+    const namen = [...yml.slice(yml.indexOf('\njobs:')).matchAll(/^ {2}(\w+):$/gm)].map((m) => m[1])
+    expect(/needs: \[(.*)\]/.exec(yml)[1].split(', ').concat('vollstaendig').sort()).toEqual(namen.sort())
   })
 })

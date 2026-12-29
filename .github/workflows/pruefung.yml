@@ -1,8 +1,7 @@
 name: Prüfung
 
 # Vollständige Prüfung auf Läufern von GitHub, in Teilen nebeneinander: von Hand oder bei Push auf pruefung/**.
-# Aufteilung und Zählung: tools/pruefung.mjs. Nicht enthalten sind Bildvergleich (Schriften wie unter Windows), Paket und Rauchtest für
-# Windows sowie die Tests, die Windows brauchen; siehe docs/TESTSTRATEGIE.md „Prüfung in Teilen“.
+# Aufteilung und Zählung: tools/pruefung.mjs. Nicht enthalten ist der Bildvergleich; siehe docs/TESTSTRATEGIE.md „Prüfung in Teilen“.
 on:
   workflow_dispatch:
   push:
@@ -86,6 +85,37 @@ jobs:
           name: teil-dotnet-${{ matrix.teil }}
           path: pruefung/
           retention-days: 3
+
+  # Dateirechte, Leseprozess und Paket unter Windows. Dieselben Testprojekte laufen auch in „dotnet“; gezählt wird je System.
+  windows:
+    name: Windows (Tests, Paket, Rauchtest)
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - run: node tools/pruefung.mjs windows 1 1 pruefung
+
+      - name: Ergebnis ablegen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: teil-windows
+          path: pruefung/
+          retention-days: 3
+
+      - name: Paket win-x64 und Rauchtest
+        if: always()
+        shell: powershell
+        run: ./tools-dotnet/freigabe.ps1 -NurPaket
 
   datenbank:
     name: Datenbanktests ${{ matrix.teil }}/4
@@ -200,10 +230,10 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
-  # Nur dieses Ergebnis zählt: Es ist grün, wenn alle Teile grün sind und jeder Test genau einmal gelaufen ist.
+  # Nur dieses Ergebnis zählt: Es ist grün, wenn alle Teile grün sind und jeder Test je System genau einmal gelaufen ist.
   vollstaendig:
     name: Prüfung vollständig
-    needs: [bau, web, dotnet, datenbank, e2e]
+    needs: [bau, web, dotnet, windows, datenbank, e2e]
     if: always()
     runs-on: ubuntu-latest
     timeout-minutes: 5

@@ -11,6 +11,8 @@
   Tests nicht wiederholen, die für genau diesen Commit schon grün waren: test-all (npm run test:all auf diesem Rechner, unveränderter
   Arbeitsordner) oder github (Workflow "Prüfung"; die Testprojekte, die Windows brauchen, laufen trotzdem hier). Fehlt der Nachweis, ist
   die Stufe rot. Ohne Angabe laufen alle Tests.
+.PARAMETER NurPaket
+  Nur Paket und Rauchtest, mit eigenem Build des Hosts: der Windows-Teil des Workflows "Prüfung".
 .PARAMETER Alles
   Nach einer roten Stufe weitermachen.
 #>
@@ -19,6 +21,7 @@ param(
     [int]$Port = 5099,
     [ValidateSet('', 'test-all', 'github')]
     [string]$Nachweis = '',
+    [switch]$NurPaket,
     [switch]$Alles
 )
 
@@ -109,42 +112,51 @@ function Assert-Exit {
     if ($LASTEXITCODE -ne 0) { throw "$Was fehlgeschlagen (Exit $LASTEXITCODE)." }
 }
 
-# Einmal vorab, damit die drei Stufen danach nur noch lesen, was hier entsteht.
-Invoke-Stufe 'Pakete wiederherstellen' {
-    & dotnet restore $solution -v q | Out-Host
-    Assert-Exit 'Wiederherstellen'
-    ''
+if ($NurPaket) {
+    Invoke-Stufe 'Build des Hosts (Release)' {
+        & dotnet build (Join-Path $root 'src/Host/TwErp.Host/TwErp.Host.csproj') -c Release --nologo -v q | Out-Host
+        Assert-Exit 'Build'
+        ''
+    }
 }
-
-# Format arbeitet mit der Debug-Einstellung und schreibt nichts, der Build schreibt nur nach Release, der Schwachstellencheck wartet auf nuget.org.
-Invoke-Nebeneinander @(
-    @{ Name = 'Build Release (Warnungen sind Fehler)'; Programm = 'dotnet'; Angaben = @('build', "`"$solution`"", '-c', 'Release', '--no-restore', '--nologo', '-v', 'q'); Hinweis = '0 Warnungen' }
-    @{ Name = 'Format (dotnet format --verify-no-changes)'; Programm = 'dotnet'; Angaben = @('format', "`"$solution`"", '--verify-no-changes', '--no-restore'); Hinweis = 'keine Abweichungen' }
-    @{ Name = 'Schwachstellen (NuGet, transitiv)'; Programm = 'powershell'; Angaben = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'check-vulnerable.ps1')`"", '-Solution', "`"$solution`""); Hinweis = 'keine Funde' }
-)
-
-Invoke-Stufe 'Tests (alle .NET-Testprojekte)' {
-    $ziele = @($solution)
-    $herkunft = ''
-    if ($Nachweis) {
-        $herkunft = & node (Join-Path $root 'tools/nachweis.mjs') $Nachweis 2>&1 | ForEach-Object { "$_" }
-        if ($LASTEXITCODE -ne 0) { throw "Kein Nachweis: $herkunft" }
-        Write-Host $herkunft
-        # Auf GitHub überspringen sich die Tests, die Windows brauchen (NUR_LOKAL in tools/pruefung.mjs).
-        $ziele = @(if ($Nachweis -eq 'github') { 'Betrieb', 'Dms' | ForEach-Object { Join-Path $root "tests/TwErp.$_.Tests/TwErp.$_.Tests.csproj" } })
+else {
+    # Einmal vorab, damit die drei Stufen danach nur noch lesen, was hier entsteht.
+    Invoke-Stufe 'Pakete wiederherstellen' {
+        & dotnet restore $solution -v q | Out-Host
+        Assert-Exit 'Wiederherstellen'
+        ''
     }
-    $summe = 0
-    foreach ($ziel in $ziele) {
-        # Höchstens zwei Testprojekte zugleich: Alle auf einmal überlasten den Rechner, und Datenbanktests laufen in die Zeitgrenze.
-        $zeilen = & dotnet test $ziel -c Release --no-build --nologo -m:2 2>&1 | ForEach-Object { "$_" }
-        $code = $LASTEXITCODE
-        $zeilen | Write-Host
-        if ($code -ne 0) { throw "Tests fehlgeschlagen (Exit $code)." }
-        foreach ($z in $zeilen) {
-            if ($z -match '(gesamt|total):\s+(\d+)') { $summe += [int]$Matches[2] }
+
+    # Format arbeitet mit der Debug-Einstellung und schreibt nichts, der Build schreibt nur nach Release, der Schwachstellencheck wartet auf nuget.org.
+    Invoke-Nebeneinander @(
+        @{ Name = 'Build Release (Warnungen sind Fehler)'; Programm = 'dotnet'; Angaben = @('build', "`"$solution`"", '-c', 'Release', '--no-restore', '--nologo', '-v', 'q'); Hinweis = '0 Warnungen' }
+        @{ Name = 'Format (dotnet format --verify-no-changes)'; Programm = 'dotnet'; Angaben = @('format', "`"$solution`"", '--verify-no-changes', '--no-restore'); Hinweis = 'keine Abweichungen' }
+        @{ Name = 'Schwachstellen (NuGet, transitiv)'; Programm = 'powershell'; Angaben = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'check-vulnerable.ps1')`"", '-Solution', "`"$solution`""); Hinweis = 'keine Funde' }
+    )
+
+    Invoke-Stufe 'Tests (alle .NET-Testprojekte)' {
+        $ziele = @($solution)
+        $herkunft = ''
+        if ($Nachweis) {
+            $herkunft = & node (Join-Path $root 'tools/nachweis.mjs') $Nachweis 2>&1 | ForEach-Object { "$_" }
+            if ($LASTEXITCODE -ne 0) { throw "Kein Nachweis: $herkunft" }
+            Write-Host $herkunft
+            # Die Testprojekte, die Windows brauchen, laufen hier trotzdem (WINDOWS in tools/pruefung.mjs).
+            $ziele = @(if ($Nachweis -eq 'github') { 'Betrieb', 'Dms' | ForEach-Object { Join-Path $root "tests/TwErp.$_.Tests/TwErp.$_.Tests.csproj" } })
         }
+        $summe = 0
+        foreach ($ziel in $ziele) {
+            # Höchstens zwei Testprojekte zugleich: Alle auf einmal überlasten den Rechner, und Datenbanktests laufen in die Zeitgrenze.
+            $zeilen = & dotnet test $ziel -c Release --no-build --nologo -m:2 2>&1 | ForEach-Object { "$_" }
+            $code = $LASTEXITCODE
+            $zeilen | Write-Host
+            if ($code -ne 0) { throw "Tests fehlgeschlagen (Exit $code)." }
+            foreach ($z in $zeilen) {
+                if ($z -match '(gesamt|total):\s+(\d+)') { $summe += [int]$Matches[2] }
+            }
+        }
+        (@($(if ($ziele) { "$summe Tests grün" }), $herkunft) | Where-Object { $_ }) -join '; '
     }
-    (@($(if ($ziele) { "$summe Tests grün" }), $herkunft) | Where-Object { $_ }) -join '; '
 }
 
 # Das Paket verhält sich anders als der Build: eigene Laufzeit, andere Dateiliste, im Betrieb nur lesbar. Der Leseprozess ist darauf empfindlich,

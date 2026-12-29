@@ -2,6 +2,7 @@
 // herausfällt, legt jeder Teil neben sein Ergebnis die Liste aller Tests, und „zaehlen“ vergleicht beides.
 //   node tools/pruefung.mjs dotnet <teil> <teile> <ordner>      alle Testprojekte ohne Datenbank, nacheinander
 //   node tools/pruefung.mjs datenbank <teil> <teile> <ordner>   Datenbanktests, nach Klassen geteilt
+//   node tools/pruefung.mjs windows 1 1 <ordner>                die Testprojekte aus WINDOWS noch einmal, auf einem Windows-Läufer
 //   node tools/pruefung.mjs e2e <teil> <teile> <ordner>         Playwright samt axe
 //   node tools/pruefung.mjs zaehlen <ordner>                    alle Ergebnisse zusammen: fehlende, doppelte, rote, übersprungene Tests
 import { spawnSync } from 'node:child_process'
@@ -16,8 +17,8 @@ const DATENBANK = 'TwErp.Datenbank.Tests'
 /** Sekunden, soweit sie auffallen; alles andere zählt 10. Nur für gleich lange Teile – ein neues Projekt läuft auch ohne Eintrag mit. */
 const PROJEKTDAUER = { 'TwErp.Material.Tests': 120, 'TwErp.Kalkulation.Tests': 80, 'TwErp.Host.Tests': 60 }
 
-/** Diese Klassen prüfen Windows oder den Leseprozess, dessen Schutz auf dem Läufer fehlen kann. Dort dürfen sie sich überspringen; sie laufen am Arbeitsplatz. */
-export const NUR_LOKAL = ['TwErp.Betrieb.Tests.RechteTests', 'TwErp.Dms.Tests.LeseprozessTests']
+/** Diese Projekte prüfen auch das Betriebssystem und laufen auf beiden. Überspringen darf sich darin ein Test nur, wenn er auf dem anderen System grün war. */
+export const WINDOWS = ['TwErp.Betrieb.Tests', 'TwErp.Dms.Tests']
 
 /** Verteilt Einträge [name, gewicht] auf gleich schwere Teile; bei gleicher Eingabe überall gleich. */
 export function verteile(eintraege, teile) {
@@ -67,8 +68,15 @@ export function teileE2e(tests, teile) {
 
 const zaehle = (namen) => { const m = new Map(); for (const n of namen) m.set(n, (m.get(n) ?? 0) + 1); return m }
 
-/** Vergleicht die Liste eines Testprojekts mit seinen Ergebnissen; liefert Fehler und Zahlen. */
-export function vergleicheDotnet(projekt, liste, ergebnisse) {
+/** Methoden, von denen jeder Fall grün war. */
+const grueneMethoden = (ergebnisse) => {
+  const gruen = new Map()
+  for (const e of ergebnisse) gruen.set(methode(e.name), (gruen.get(methode(e.name)) ?? true) && e.ergebnis === 'Passed')
+  return new Set([...gruen].filter(([, g]) => g).map(([m]) => m))
+}
+
+/** Vergleicht die Liste eines Testprojekts mit seinen Ergebnissen; liefert Fehler und Zahlen. `anderswo`: Ergebnisse desselben Projekts auf dem anderen System. */
+export function vergleicheDotnet(projekt, liste, ergebnisse, anderswo = []) {
   const fehler = []
   const soll = zaehle(liste.map(methode))
   const ist = zaehle(ergebnisse.map((e) => methode(e.name)))
@@ -81,13 +89,15 @@ export function vergleicheDotnet(projekt, liste, ergebnisse) {
     else if (offen ? i < n : i !== n) fehler.push(`${m}: ${i} Ergebnisse statt ${n}`)
   }
   for (const m of ist.keys()) if (!soll.has(m)) fehler.push(`${m}: gelaufen, steht aber nicht in der Liste`)
-  let gruen = 0, lokal = 0
+  const dort = grueneMethoden(anderswo)
+  const nurDort = []
+  let gruen = 0
   for (const e of ergebnisse) {
     if (e.ergebnis === 'Passed') gruen++
-    else if (e.ergebnis === 'NotExecuted' && NUR_LOKAL.includes(klasse(e.name))) lokal++
-    else fehler.push(`${e.name}: ${e.ergebnis === 'NotExecuted' ? 'übersprungen' : e.ergebnis}`)
+    else if (e.ergebnis === 'NotExecuted' && dort.has(methode(e.name))) nurDort.push(e.name)
+    else fehler.push(`${e.name}: ${e.ergebnis === 'NotExecuted' ? 'übersprungen und nirgends sonst gelaufen' : e.ergebnis}`)
   }
-  return { fehler, gruen, lokal }
+  return { fehler, gruen, nurDort }
 }
 
 /** Jeder Browsertest genau einmal und grün; im zweiten Versuch grün zählt und wird genannt. */
@@ -122,10 +132,19 @@ export function zaehlen(ordner, namen) {
     if (!listen) continue
     const jeMethode = listen.map((l) => JSON.stringify([...zaehle(ausListe(l).map(methode))].sort()))
     if (new Set(jeMethode).size > 1) fehler.push(`${projekt}: Die Teile haben verschiedene Testlisten`)
-    const ergebnisse = alle.filter((d) => path.basename(d).startsWith(`${projekt}-`) && d.endsWith('.trx')).flatMap((d) => ausTrx(lies(d)))
-    const v = vergleicheDotnet(projekt, ausListe(listen[0]), ergebnisse)
+    const trx = (vorsatz) => alle.filter((d) => path.basename(d).startsWith(`${vorsatz}${projekt}-`) && d.endsWith('.trx')).flatMap((d) => ausTrx(lies(d)))
+    const [linux, windows] = [trx(''), trx('windows-')]
+    const v = vergleicheDotnet(projekt, ausListe(listen[0]), linux, windows)
     fehler.push(...v.fehler)
-    zeilen.push(`${projekt}: ${v.gruen} grün${v.lokal ? `, ${v.lokal} nur am Arbeitsplatz` : ''}`)
+    zeilen.push(`${projekt}: ${v.gruen} grün`)
+    if (!WINDOWS.includes(projekt)) continue
+    const listeWindows = liste(`liste-windows-${projekt}.txt`, `${projekt} unter Windows`)
+    if (!listeWindows) continue
+    const w = vergleicheDotnet(projekt, ausListe(listeWindows[0]), windows, linux)
+    fehler.push(...w.fehler.map((f) => `Windows: ${f}`))
+    zeilen.push(`${projekt} unter Windows: ${w.gruen} grün`)
+    // Kein Fehler, aber zu nennen: Fehlt einem System etwas, prüft nur noch das andere.
+    for (const [system, nur] of [['Windows', v.nurDort], ['Linux', w.nurDort]]) for (const [k, n] of zaehle(nur.map(klasse))) hinweise.push(`Nur unter ${system} gelaufen: ${k}, ${n} Tests`)
   }
   const listen = liste('liste-e2e.json', 'E2E')
   if (listen) {
@@ -134,7 +153,7 @@ export function zaehlen(ordner, namen) {
     const v = vergleicheE2e(tests[0], alle.filter((d) => /^e2e-\d+\.json$/.test(path.basename(d))).flatMap((d) => ausPlaywright(JSON.parse(lies(d)))))
     fehler.push(...v.fehler)
     zeilen.push(`E2E samt axe: ${v.gruen + v.wackler.length} grün${v.wackler.length ? `, davon ${v.wackler.length} erst im zweiten Versuch` : ''}`)
-    hinweise.push(...v.wackler)
+    hinweise.push(...v.wackler.map((h) => `Erst im zweiten Versuch grün: ${h}`))
   }
   return { fehler, zeilen, hinweise }
 }
@@ -151,26 +170,26 @@ const hole = (befehl, args) => {
 }
 const playwright = ['node_modules/@playwright/test/cli.js', 'test']
 
-/** Testet ein gebautes Projekt (Release) und legt Liste und Ergebnis ab. */
-function testeProjekt(name, datei, ordner, teil, auswahl) {
+/** Testet ein gebautes Projekt (Release) und legt Liste und Ergebnis ab; `vorsatz` trennt die Dateien des Windows-Läufers. */
+function testeProjekt(name, datei, ordner, teil, auswahl, vorsatz = '') {
   const text = hole('dotnet', ['test', datei, '-c', 'Release', '--no-build', '--nologo', '--list-tests'])
-  fs.writeFileSync(path.join(ordner, `liste-${name}.txt`), text)
+  fs.writeFileSync(path.join(ordner, `liste-${vorsatz}${name}.txt`), text)
   const filter = auswahl?.(ausListe(text)) ?? []
-  return starte('dotnet', ['test', datei, '-c', 'Release', '--no-build', '--nologo', ...filter, '--logger', `trx;LogFileName=${path.join(ordner, `${name}-${teil}.trx`)}`])
+  return starte('dotnet', ['test', datei, '-c', 'Release', '--no-build', '--nologo', ...filter, '--logger', `trx;LogFileName=${path.join(ordner, `${vorsatz}${name}-${teil}.trx`)}`])
 }
 
 /** Klassen gleich schwerer Teile: Jede startet einen eigenen Host, das wiegt so viel wie einige Tests. */
 export const klassenteile = (tests, teile) => verteile([...zaehle(tests.map(klasse))].map(([k, n]) => [k, n + 5]), teile)
 
 function lauf(art, teil, teile, ordner) {
-  if (!Number.isInteger(teil) || !Number.isInteger(teile) || teil < 1 || teil > teile || !ordner) throw new Error('Aufruf: node tools/pruefung.mjs dotnet|datenbank|e2e <teil> <teile> <ordner>')
+  if (!Number.isInteger(teil) || !Number.isInteger(teile) || teil < 1 || teil > teile || !ordner) throw new Error('Aufruf: node tools/pruefung.mjs dotnet|windows|datenbank|e2e <teil> <teile> <ordner>')
   fs.mkdirSync(ordner, { recursive: true })
-  if (art === 'dotnet') {
+  if (art === 'dotnet' || art === 'windows') {
     const alle = projekte()
-    const meine = verteile([...alle.keys()].filter((n) => n !== DATENBANK).map((n) => [n, PROJEKTDAUER[n] ?? 10]), teile)[teil - 1]
+    const meine = art === 'windows' ? WINDOWS : verteile([...alle.keys()].filter((n) => n !== DATENBANK).map((n) => [n, PROJEKTDAUER[n] ?? 10]), teile)[teil - 1]
     // Alle bauen, dann nacheinander testen: Laufzeitvergleiche vertragen keine Nachbarn, und ein rotes Projekt verdeckt die übrigen nicht.
     for (const n of meine) if (starte('dotnet', ['build', alle.get(n), '-c', 'Release', '--nologo', '-v', 'q']) !== 0) return 1
-    return Math.max(0, ...meine.map((n) => testeProjekt(n, alle.get(n), ordner, teil)))
+    return Math.max(0, ...meine.map((n) => testeProjekt(n, alle.get(n), ordner, teil, undefined, art === 'windows' ? 'windows-' : '')))
   }
   if (art === 'datenbank') {
     return testeProjekt(DATENBANK, projekte().get(DATENBANK), ordner, teil, (tests) => ['--filter', klassenteile(tests, teile)[teil - 1].map((k) => `FullyQualifiedName~${k}.`).join('|')])
@@ -188,7 +207,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   try {
     if (art === 'zaehlen') {
       const { fehler, zeilen, hinweise } = zaehlen(path.resolve(rest[0] ?? ''), [...projekte().keys()])
-      const text = [...zeilen, ...hinweise.map((h) => `Erst im zweiten Versuch grün: ${h}`), ...fehler.map((f) => `FEHLER ${f}`), fehler.length ? `${fehler.length} Abweichungen.` : 'Jeder Test ist genau einmal gelaufen.']
+      const text = [...zeilen, ...hinweise, ...fehler.map((f) => `FEHLER ${f}`), fehler.length ? `${fehler.length} Abweichungen.` : 'Jeder Test ist gelaufen, je System genau einmal.']
       console.log(text.join('\n'))
       if (process.env.GITHUB_STEP_SUMMARY) fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text.map((z) => `- ${z}`).join('\n')}\n`)
       process.exitCode = fehler.length ? 1 : 0

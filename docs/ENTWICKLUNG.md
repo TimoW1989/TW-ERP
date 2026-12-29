@@ -1253,6 +1253,7 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
   Tests mit Coverage-Artefakt, Schwachstellen) und Job `web` (Typen, Lint, Kontrast, Unit-Tests).
 - `.github/workflows/pruefung.yml` von Hand und bei Push auf `pruefung/**`: vollständige Prüfung in Teilen (TESTSTRATEGIE „Prüfung in Teilen“). Die CI läuft auf diesen Zweigen nicht
   zusätzlich. Von Hand starten lässt sich der Workflow erst, wenn er auf `main` liegt.
+  Paket und Rauchtest allein: `freigabe.ps1 -NurPaket`.
 - `.github/workflows/e2e.yml` nachts und manuell: Playwright gegen den echten Host mit PostgreSQL 18 als
   Service-Container (Wegwerfpasswort nur für den CI-Lauf, Verbindung als Umgebungsvariable
   `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die

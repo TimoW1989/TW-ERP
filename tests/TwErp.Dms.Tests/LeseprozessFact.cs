@@ -43,3 +43,9 @@ internal sealed class LeseprozessTheoryAttribute : TheoryAttribute
 {
     public LeseprozessTheoryAttribute() => Skip = Leseprozessprobe.Hindernis;
 }
+
+[AttributeUsage(AttributeTargets.Method)]
+internal sealed class WindowsFactAttribute : FactAttribute
+{
+    public WindowsFactAttribute() => Skip = OperatingSystem.IsWindows() ? null : "Prüft ein Verhalten, das es nur unter Windows gibt.";
+}

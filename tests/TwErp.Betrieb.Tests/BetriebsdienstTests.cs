@@ -463,13 +463,9 @@ public sealed class BetriebsdienstTests : IDisposable
         Assert.Equal(Neu, _t.Aktiv("dev"));
     }
 
-    [Fact]
+    [WindowsFact]
     public async Task Mehrfachverweis_auf_eine_fremde_Datei_wird_verworfen_und_die_Datei_bleibt()
     {
-        if (!OperatingSystem.IsWindows())
-        {
-            return;
-        }
         await BeideAsync();
         var auftrag = Auftrag("dev");
         var fremd = Path.Combine(_t.Ordner, "fremd.json");
