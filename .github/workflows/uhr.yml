@@ -23,8 +23,35 @@ env:
   TZ: Europe/Berlin
 
 jobs:
+  # Einer zuerst: Stimmt etwas am Aufbau nicht, scheitert einer statt aller.
+  zuerst:
+    name: silvester, e2e 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      TEIL: e2e 1
+      # Wegwerf-Dienst; das Passwort gilt nur für diesen kurzlebigen Container.
+      TWERP_TEST_DB: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+      ConnectionStrings__TwErp: Host=localhost;Port=5432;Database=twerp;Username=twerp;Password=ci-wegwerf
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: ./.github/actions/uhrentest
+        with:
+          tag: silvester
+          teil: e2e 1
+
   uhr:
     name: ${{ matrix.tag }}, ${{ matrix.teil }}
+    needs: zuerst
+    # Nachts laufen die übrigen auch nach einem roten: Dann zählt, an welchen Tagen etwas rot ist.
+    if: ${{ !cancelled() && (needs.zuerst.result == 'success' || github.event_name == 'schedule') }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     strategy:
@@ -32,6 +59,8 @@ jobs:
       matrix:
         tag: [silvester, neujahr, schalttag, samstag, sommerzeit]
         teil: [dotnet, datenbank 1, datenbank 2, e2e 1, e2e 2]
+        exclude:
+          - { tag: silvester, teil: e2e 1 }
     env:
       TEIL: ${{ matrix.teil }}
       # Wegwerf-Dienst; das Passwort gilt nur für diesen kurzlebigen Container.
@@ -46,57 +75,7 @@ jobs:
         if: steps.code.outcome != 'success'
         timeout-minutes: 4
 
-      - uses: actions/setup-dotnet@v6
+      - uses: ./.github/actions/uhrentest
         with:
-          global-json-file: global.json
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-
-      - run: bash tools/netz.sh 90 npm ci
-
-      # Alles, was das Netz oder den Compiler braucht, noch mit der richtigen Uhr.
-      - name: Bauen
-        run: |
-          case "$TEIL" in
-            e2e*) bash tools/netz.sh 60 npx playwright install --only-shell chromium; npm run build; dotnet build src/Host/TwErp.Host ;;
-            datenbank*) dotnet build tests/TwErp.Datenbank.Tests -c Release ;;
-            *) dotnet build TwErp.slnx -c Release ;;
-          esac
-
-      - name: Datenbank mit verstellter Uhr
-        run: |
-          bash tools/netz.sh 60 sudo apt-get install -y --no-install-recommends libfaketime
-          printf 'FROM postgres:18\nRUN apt-get update && apt-get install -y --no-install-recommends libfaketime\n' > uhr.Dockerfile
-          bash tools/netz.sh 90 docker build -q -t uhr-postgres -f uhr.Dockerfile .github
-          node tools/uhr.mjs versatz ${{ matrix.tag }} >> "$GITHUB_ENV"
-          export "$(tail -1 "$GITHUB_ENV")"
-          node tools/uhr.mjs datenbank uhr-postgres
-          # Beim ersten Start läuft kurz ein vorläufiger Dienst ohne Netz; erst der endgültige nimmt Verbindungen an.
-          for i in $(seq 60); do docker exec uhr-datenbank pg_isready -q -h localhost -U postgres && break; sleep 1; done
-          docker exec uhr-datenbank psql -U postgres -v ON_ERROR_STOP=1 \
-            -c "CREATE ROLE twerp LOGIN PASSWORD 'ci-wegwerf'" -c "CREATE DATABASE twerp OWNER twerp"
-
-      - name: Alle Uhren gehen gleich
-        run: node tools/uhr.mjs pruefen ${{ startsWith(matrix.teil, 'e2e') && '--browser' || '' }}
-
-      - name: Tests
-        run: |
-          case "$TEIL" in
-            e2e*) node tools/uhr.mjs laufen npx playwright test --shard="${TEIL#e2e }/2" '^(?!.*a11y)' ;;
-            datenbank*) node tools/uhr.mjs laufen node tools/pruefung.mjs datenbank "${TEIL#datenbank }" 2 pruefung ;;
-            *) env -u TWERP_TEST_DB -u ConnectionStrings__TwErp node tools/uhr.mjs laufen dotnet test TwErp.slnx -c Release --no-build -m:2 ;;
-          esac
-
-      - name: Spuren roter Tests hochladen
-        if: failure()
-        uses: actions/upload-artifact@v7
-        with:
-          name: spuren-${{ matrix.tag }}-${{ matrix.teil }}
-          path: |
-            test-results/
-            pruefung/
-          if-no-files-found: ignore
-          retention-days: 7
+          tag: ${{ matrix.tag }}
+          teil: ${{ matrix.teil }}
