@@ -148,15 +148,15 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
             </>
           )}
           <td className="tw-nowrap tw-end">
-            {z.storno ? <button type="button" className="tw-link" aria-label={`Doch nicht stornieren, ${name}`} onClick={() => setze(z.id, { storno: null })}>Doch nicht</button> : (
+            {z.storno ? <button type="button" className="tw-link" aria-label={`Doch nicht stornieren, ${name}`} onClick={() => setzeWare(z.id, { storno: null })}>Doch nicht</button> : (
               <>
                 {liefert ? <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={auf} aria-label={`${auf ? 'Weniger' : 'Mehr'} Angaben, ${name}`} onClick={() => klappe(z.id)}>{auf ? 'Weniger' : 'Mehr'}</button> : null}
-                <Menueknopf text="Stornieren" label={`Stornieren, ${name}`} className="tw-btn-transparent" eintraege={GRUENDE} onWahl={(g) => setze(z.id, { storno: g as Stornogrund })} />
+                <Menueknopf text="Stornieren" label={`Stornieren, ${name}`} className="tw-btn-transparent" eintraege={GRUENDE} onWahl={(g) => setzeWare(z.id, { storno: g as Stornogrund, preis: null })} />
               </>
             )}
           </td>
         </tr>
-        {!z.storno && g?.preisfrage && preise ? darunter('preisfrage', (
+        {g?.preisfrage && preise ? darunter('preisfrage', (
           <div className="tw-vo-preisfrage" role="group" aria-label={`Preis zur neuen Menge, ${name}`}>
             <span>{`Zur neuen Menge gehört ein anderer Preis: ${g.position.fundpreis == null ? '–' : formatNumber(g.position.fundpreis)} statt ${p.preis == null ? '–' : formatNumber(p.preis)}.`}</span>
             <button type="button" className="tw-btn" aria-pressed={z.preisBleibt === false && z.preis === null} onClick={() => setze(z.id, { preisBleibt: false, preis: null })}>Neuen Preis nehmen</button>
@@ -190,7 +190,7 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
             {form.zeilen.map((z) => { const p = a.positionen.find((x) => x.id === z.id); return p ? zeile(z, p) : null })}
           </table>
         </div>
-        {form.zeilen.length > 1 && form.zeilen.some((z) => !z.storno) ? <p><Menueknopf text="Alles stornieren" eintraege={GRUENDE} onWahl={(g) => setForm((f) => ({ ...f, zeilen: f.zeilen.map((z) => ({ ...z, storno: g as Stornogrund })), neue: [] }))} /></p> : null}
+        {form.zeilen.length > 1 && form.zeilen.some((z) => !z.storno) ? <p><Menueknopf text="Alles stornieren" eintraege={GRUENDE} onWahl={(g) => setForm((f) => ({ ...f, zeilen: f.zeilen.map((z) => ({ ...z, storno: g as Stornogrund, preis: null, preisBleibt: null })), neue: [] }))} /></p> : null}
         <h3 id="vo-neue-titel" className="tw-label">Position dazu</h3>
         <Auftragspositionen titelId="vo-neue-titel" leertext={null} positionen={form.neue} stand={{ ...a, status: 'Erfasst', abweichungen: [], positionen: antwort?.positionen.filter((x) => x.neu).map((x) => x.position) ?? [] }} gesendet={vorschau?.gesendet ?? []} einheiten={einheiten} fehler={fehler} nurLesen={false} preise={preise} preisAendern={preisAendern}
           rechnet={rechnet} zusagen={{}} onAendern={(f) => { setForm((alt) => ({ ...alt, neue: f(alt.neue) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }} />

@@ -290,8 +290,8 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
                               {p.art === 'Frei' ? angabe('gewichtKg', 'Gewicht je Stück (kg)', 12, { fest: p.fest }) : null}
                               {p.art === 'Artikel' && p.dickentoleranzMm ? angabe('dickentoleranzMm', 'Dickentoleranz (mm)', 16, { fest: p.fest }) : null}
                               {liefert(p.art) ? angabe('lieferzeitAt', 'Lieferzeit (Arbeitstage)', 3, { hinweis: g?.lieferzeitAt != null ? `${g.lieferzeitAt} (Vorschlag)` : g?.lieferzeitVorgabe != null ? `${g.lieferzeitVorgabe} (Vorgabe)` : undefined }) : null}
-                              {liefert(p.art) && !nurLesen && !geteilt ? <Teilfelder teile={p.teile} menge={p.menge} wunschtermin={p.wunschtermin} einheit={einheit} name={name} onAendern={(teile) => setze(p.key, { teile })} /> : null}
                               {liefert(p.art) ? angabe('zeugnis', 'Zeugnis', 100) : null}
+                              {liefert(p.art) && !nurLesen && !geteilt ? <Teilfelder teile={p.teile} menge={p.menge} wunschtermin={p.wunschtermin} einheit={einheit} name={name} onAendern={(teile) => setze(p.key, { teile })} /> : null}
                               {p.art === 'Fertigteil' || p.art === 'Artikel' || p.art === 'Frei' ? <label className="tw-check tw-va-haken"><input type="checkbox" checked={p.beistellung} disabled={fest} aria-label={`Kunde stellt Material bei, ${name}`} onChange={(e) => setze(p.key, { beistellung: e.target.checked })} />Kunde stellt Material bei (Lieferzeit ab dessen Eingang)</label> : null}
                             </>
                           )}

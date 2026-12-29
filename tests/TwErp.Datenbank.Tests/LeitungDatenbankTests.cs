@@ -176,8 +176,8 @@ public sealed class LeitungDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Contains($"Kalkulation → KA02 {kalkulation}", await Treffer(admin, kalkulation), StringComparison.Ordinal);
         Assert.Contains($"Kalkulation → KA02 {kalkulation}/1", await Treffer(admin, $"{kalkulation}/1"), StringComparison.Ordinal);
 
-        // Teile einer Nummer, Leeres und Überlanges finden nichts, statt alles zu durchsuchen.
-        foreach (var nichts in new[] { "5000000", "", "%", "'", new string('9', 500) })
+        // Leeres, Platzhalter und Überlanges finden nichts, statt alles zu durchsuchen.
+        foreach (var nichts in new[] { "", "%", "'", new string('9', 500) })
         {
             Assert.Equal("", await Treffer(admin, nichts));
         }
@@ -185,6 +185,9 @@ public sealed class LeitungDatenbankTests(DatenbankFixture db) : IClassFixture<D
         // Ohne Recht dieselbe leere Antwort wie bei einer unbekannten Nummer; nur lesen öffnet die Anzeige.
         using var lesen = db.Factory.MitBerechtigungen("material.artikel.sehen", "kalkulation.anfrage.sehen", "partner.stamm.sehen", "angebot.angebot.sehen");
         Assert.Equal("Artikel → MM03 50000005", await Treffer(lesen, "50000005"));
+        // Ein Teil einer Nummer öffnet keinen Artikel; er findet nur Belege, in denen er vorkommt, und auch die nur mit Leserecht.
+        Assert.DoesNotContain("Artikel", await Treffer(admin, "5000000"), StringComparison.Ordinal);
+        Assert.Equal("", await Treffer(lesen, "5000000"));
         Assert.Contains($"Partner → BP03 {partner}", await Treffer(lesen, partner), StringComparison.Ordinal);
         Assert.Contains($"Angebot → VA23 {angebot}", await Treffer(lesen, angebot), StringComparison.Ordinal);
         Assert.Contains($"Anfrage → KA23 {anfrage}", await Treffer(lesen, anfrage), StringComparison.Ordinal);

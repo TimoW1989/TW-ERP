@@ -161,7 +161,7 @@ internal static class AenderungEndpunkte
             return Antworten.NichtGefunden(Was, nummer);
         }
         var werte = Antragswerte.Aus(antrag.Werte);
-        if (Auftragsdienst.Anwenden(neu, werte, null, dienst.Benutzername) is { } veraltet)
+        if (Auftragsdienst.Anwenden(neu, werte, dienst.Benutzername) is { } veraltet)
         {
             return Antworten.InVerwendung(Was, veraltet, "ist inzwischen teilweise geliefert");
         }
@@ -222,7 +222,7 @@ internal static class AenderungEndpunkte
         {
             return Results.Problem(title: "Freigabe durch eine zweite Person", detail: "Sie haben an den Preisen dieses Auftrags selbst gearbeitet. Freigeben muss jemand anderes.", statusCode: StatusCodes.Status403Forbidden);
         }
-        if (await dienst.PaarAsync(nummer, ct) is not var (_, neu) || Auftragsdienst.Anwenden(neu, Antragswerte.Aus(antrag.Werte), null, antrag.Von) is not null)
+        if (await dienst.PaarAsync(nummer, ct) is not var (_, neu) || Auftragsdienst.Anwenden(neu, Antragswerte.Aus(antrag.Werte), antrag.Von) is not null)
         {
             return Antworten.Konflikt(Was, null);
         }
@@ -231,11 +231,11 @@ internal static class AenderungEndpunkte
         return await AuftragEndpunkte.FertigAsync(db, a, e.Version, pruefung, ct);
     }
 
-    /// <summary>Verwerfen ändert am Auftrag nichts; der Antrag bleibt mit seinem Grund stehen.</summary>
+    /// <summary>Verwerfen ändert am Auftrag nichts; der Antrag bleibt mit seinem Grund stehen. Das geht auch, wenn inzwischen alles geliefert ist: Sonst bliebe der Antrag für immer offen.</summary>
     private static async Task<IResult> Verwerfen(string nummer, HaltEingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, false, ct);
-        if (OhneAntrag(a, nummer, e.Version) is { } nicht)
+        if ((a?.Antrag is null ? OhneAntrag(a, nummer, e.Version) : a.Version != e.Version ? Antworten.Konflikt(Was, a.Version) : null) is { } nicht)
         {
             return nicht;
         }
@@ -273,7 +273,7 @@ internal static class AenderungEndpunkte
         {
             return (null, Antworten.Konflikt(Was, null));
         }
-        if (Auftragsdienst.Anwenden(neu, werte, a.Antrag.Grund, dienst.Benutzername) is { } veraltet)
+        if (Auftragsdienst.Anwenden(neu, werte, dienst.Benutzername) is { } veraltet)
         {
             return (null, Antworten.InVerwendung(Was, veraltet, "ist inzwischen teilweise geliefert"));
         }
@@ -334,7 +334,7 @@ internal static class AenderungEndpunkte
         }
         var antrag = a.Antrag!;
         var jetzt = DateTimeOffset.UtcNow;
-        if (Auftragsdienst.Anwenden(a, Antragswerte.Aus(antrag.Werte), antrag.Grund, dienst.Benutzername) is not null)
+        if (Auftragsdienst.Anwenden(a, Antragswerte.Aus(antrag.Werte), dienst.Benutzername) is not null)
         {
             return Antworten.Konflikt(Was, null);
         }

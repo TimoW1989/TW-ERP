@@ -336,10 +336,11 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Nutzung“.
    21. ~~**Welle 14**~~ (umgesetzt 28.12., Release v2026.12.33): `auftrag` Paket 2 (Abgleich und Klärung, [Auftrag](konzepte/auftrag.md) Abschnitt 17), mehrere Bestellungen je Angebot, Suche und Termine in `VA05`, Funde der
        Testrunde. Offenes steht unter „Aus der Nutzung“.
-   22. **Welle 15** (gebaut 28.12., Release folgt): `auftrag` Paket 3 (Änderung nach der Bestätigung, Storno, Teillieferung, Halt, Prüfliste) und Funde der Testrunde auf v2026.12.33 mit einer gemeinsamen Freigaberegel.
-       [Auftrag](konzepte/auftrag.md) Abschnitt 17.
-   23. Danach `auftrag` Paket 4 (Leitung und Wiederholteil) → **Fertigungsauftrag** (`fertigung` mit dem, was er aus `technik` braucht; bestätigt vom Inhaber am 28.12.) → `auftrag` Paket 5 (Rahmen und Abruf) und weitere
-       Detailkalkulationen → Ausbau `vorgang` → `lager` → `einkauf` → übrige `fertigung` →
+   22. ~~**Welle 15**~~ (umgesetzt 28.12., Release v2026.12.34): `auftrag` Paket 3 (Änderung nach der Bestätigung, Storno, Teillieferung, Halt, Prüfliste, [Auftrag](konzepte/auftrag.md) Abschnitt 17), Funde der Testrunde mit
+       einer gemeinsamen Freigaberegel, Tippen in der Sammelerfassung. Offenes steht unter „Aus der Nutzung“.
+   23. **Nächster Schritt:** `auftrag` Paket 4 (Leitung und Wiederholteil), darin vorgezogen die **Freigabe vereinbarter Preise** (VK19, [Preise](konzepte/preise.md) 12a) und die Rolle **Vertriebsleitung** (vom Inhaber bestätigt am
+       28.12.). Dann **Fertigungsauftrag** ([Fertigung](konzepte/fertigung.md), mit dem, was er aus `technik` braucht; bestätigt am 28.12.). Dann der Rest: `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen → Ausbau
+       `vorgang` → `lager` → `einkauf` → übrige `fertigung` →
        `plantafel` CNC → `versand` → `faktura`; **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
    Administrator). Ausbau/Komfort laut docs/ARCHITEKTUR.md.
@@ -421,6 +422,12 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+- Offen aus den Paketen der Welle 15 (28.12.):
+  - **Vor der ersten echten Änderung oder Stornierung:** Belegtexte und Stornokosten fachkundig prüfen lassen.
+  - **Bekannte Umgehungen der Freigabe:** Eine Vereinbarung, die ein Kollege anlegt, gilt sofort als gefundener Preis (schließt Paket 4 mit der Freigabe in `VK19`). Wer Preislisten pflegt und selbst freigibt, kann den Standardpreis
+    senken. Die 500 € gelten je Auftrag, ein Geschäft lässt sich auf mehrere verteilen. Wird statt der Übernahme aus dem Angebot ein freier Auftrag erfasst, fehlt der Bezug auf dessen Einmalkosten.
+  - Die Prüfliste zeigt denselben Index nach erneuter Sperre aus demselben Grund nicht noch einmal.
+  - Von Hand erfasste Einmalkosten, die nicht aus dem Angebot stammen, zählen beim Storno nicht als Nachlass; den Storno bestätigt ohnehin nur, wer stornieren darf.
 - Offen aus den Paketen der Welle 14 (28.12.):
   - Die Bestellung wird nicht gelesen: Eine Abweichung, die niemand einträgt, bleibt unbemerkt.
   - Aufgabe „neuen Index bewerten“ an die Kalkulation und Aufgabe „Bestellung trotz Auftragssperre“ fehlen noch.
@@ -980,6 +987,18 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-28 Welle 15: Release v2026.12.34. Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Offene Aufträge mit erteilter Freigabe (Vertrieb, Administrator):** Wird ein solcher Auftrag vor dem Bestätigen noch einmal gesichert, ist er neu freizugeben. Die Freigabe umfasst jetzt mehr Angaben.
+    - **Auftragsbestätigung (Vertrieb):** Lassen Sie den Text über geänderten Bestätigungen und Ihre Regel zu Stornokosten fachkundig prüfen, bevor die erste echte hinausgeht.
+  - **Bestätigten Auftrag ändern:** Mit „Ändern“ passen Sie Menge, Termin, Preis, Index oder Artikel an. Der Kunde bekommt eine neue Auftragsbestätigung, die jede Änderung mit altem und neuem Wert nennt.
+  - **Stornieren:** Einzelne Positionen oder der ganze Auftrag. Bestätigen darf das der Administrator. Ist schon ein Teil geliefert, bleibt genau dieser Teil stehen.
+  - **Teillieferungen:** Eine Position lässt sich auf mehrere Termine verteilen. Die Arbeitsvorbereitung meldet, was mit welchem Lieferschein hinausging.
+  - **Anhalten:** Auftrag oder Position lassen sich mit Grund anhalten und wieder freigeben.
+  - **Prüfliste:** Wird ein Artikel, ein Index oder ein Kunde gesperrt, zeigt `VA05` die betroffenen bestätigten Aufträge.
+  - **Freigabe durch eine zweite Person:** Sie gilt für genau den Auftrag, der freigegeben wurde. Viele kleine Nachlässe zählen zusammen, ebenso der Nachlass aus dem Angebot, entfernte Einmalkosten und von Hand geänderte Bedingungen.
+  - **Werkstoffe:** Das Programm unterscheidet jetzt PA6 und PA66 sowie Neuware und Regenerat, wenn Sie einen Artikel zuordnen.
+  - **Sammelerfassung:** Teile lassen sich jetzt eintippen. Erst Strg+Enter oder der Knopf führt zur Vorschau. Sie sagt vorher, wie viele Positionen und neue Vorartikel entstehen. Einfügen mit Strg+V geht wie bisher.
 - 2026-12-28 Welle 14: Release v2026.12.33. Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Freigabegrenzen (`OVA1`, Administrator):** Ab welcher Abweichung eine zweite Person einen Preis freigibt, stellen Sie jetzt selbst ein. Eingestellt sind wie bisher 5 % und 500 €.

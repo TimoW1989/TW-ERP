@@ -19,6 +19,12 @@ describe('Änderung: Formular und Eingabe', () => {
     expect(aenderungsfehler({ 'positionen[0].menge': 'x', 'positionen[2].neu.artikel': 'y', grund: 'z' }, plaetze)).toEqual({ 'p10.menge': 'x', 'positionen[0].artikel': 'y', grund: 'z' })
   })
 
+  it('Storno des Rests behält die Antwort auf die Preisfrage, auch beim Weiterbearbeiten', () => {
+    const teil = fest({ status: 'Teilgeliefert', einteilungen: [einteilung({ menge: 500, geliefert: 40 })] })
+    const b = auftrag({ status: 'Teilgeliefert', positionen: [teil], aenderung: { ausloeser: 'Kunde', grund: null, positionen: [{ position: teil, neu: false, preisBleibt: true, preisfrage: false, vonHand: false, storno: 'Termin' }] } as never })
+    expect(aenderungZuEingabe(aenderungsformular(b), b).eingabe.positionen).toEqual([{ id: 'p10', storno: 'Termin', preisBleibt: true }])
+  })
+
   it('leere Menge ist kein Storno', () => {
     const f = aenderungsformular(a)
     f.zeilen[0] = { ...f.zeilen[0]!, menge: '' }

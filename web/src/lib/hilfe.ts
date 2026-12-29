@@ -41,7 +41,8 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: [
       'Kunde, Kundenreferenz und Frist im Kopf eintragen.',
       'Die Teileliste des Kunden mit Strg+V einfügen oder Zeichnungen auf die Seite ziehen.',
-      'In der Vorschau rot markierte Zeilen berichtigen oder weglassen.',
+      'Oder eintippen: je Zeile ein Teil, z. B. „Z-2041-07; A; Lagerbuchse; C45; 100“, dann Strg+Enter.',
+      'Die Vorschau sagt, was entsteht, auch neue Vorartikel. Rote Zeilen berichtigen oder weglassen.',
       '„Anfrage anlegen“ legt Kopf und alle Zeilen zusammen an.',
     ],
     tasten: [['Strg+V', 'Teileliste einfügen'], ['Einfg', 'Ein Teil von Hand erfassen'], ['F7', 'Nächstes Feld, das einen Blick braucht'], ['Strg+S', 'Anfrage anlegen'], ZUR_LISTE],
