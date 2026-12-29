@@ -9,9 +9,10 @@ import { Kundenname } from '../partner/Kundenname'
 import { Partnermarke } from '../partner/Partnermarke'
 import { Referenzhinweis } from './Referenzhinweis'
 
-const KOPFFELDER = ['kunde', 'kundenreferenz', 'eingang', 'angebotsfrist', 'wunschtermin', 'vertriebId', 'kalkulatorId', 'bemerkung'] as const
+const HAUPTFELDER = ['kunde', 'kundenreferenz', 'angebotsfrist'] as const
+const WEITERE = ['eingang', 'wunschtermin', 'vertriebId', 'kalkulatorId', 'bemerkung', 'kalkulationsschema'] as const
 
-/** Kopf der Anfrage und die Vorgaben, die für alle Positionen gelten, solange dort nichts anderes steht. */
+/** Kopf der Anfrage: was jede braucht, der Rest auf Wunsch, darunter die Mengen für alle Teile, solange an einem nichts anderes steht. */
 export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinheiten, schemata, kundeFest, nurLesen, hinweis, zugeklappt, anfrage }: {
   form: Kopfformular
   aendern: (teil: Partial<Kopfformular>) => void
@@ -32,8 +33,10 @@ export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinhe
   anfrage: string | null
 }) {
   const [auf, setAuf] = useState(false)
+  const [mehr, setMehr] = useState(false)
   const [sperre, setSperre] = useState<string | null>(null)
-  const offen = !zugeklappt || auf || KOPFFELDER.some((k) => fehler[k])
+  const weitere = mehr || WEITERE.some((k) => fehler[k])
+  const offen = !zugeklappt || auf || weitere || HAUPTFELDER.some((k) => fehler[k])
 
   const text = (feld: 'kundenreferenz' | 'bemerkung' | 'staffel' | 'hauptmenge' | 'eingang' | 'angebotsfrist' | 'wunschtermin', schluessel: string = feld, hint?: string) => ({
     id: `an-${feld}`, value: form[feld], onChange: (e: { target: { value: string } }) => aendern({ [feld]: e.target.value }), ...fieldAria(`an-${feld}`, fehler[schluessel], hint),
@@ -44,13 +47,14 @@ export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinhe
         eintraege={personen.filter((p) => p[art] || p.id === form[feld]).map((p) => ({ wert: p.id, text: p.name }))} />
     </Field>
   )
+  /** Was zugeklappt trotzdem gilt. */
+  const ausgefuellt = [form.wunschtermin && 'Wunschtermin', form.vertriebId && 'Vertrieb', form.kalkulatorId && 'Kalkulation', form.schema && 'Kalkulationsschema', form.bemerkung.trim() && 'Bemerkung'].filter(Boolean)
   const schemaTexte = schemata.map((s) => ({ wert: `${s.kennung}/${s.schemaVersion}`, text: `${s.kennung} ${s.schemaVersion} – ${s.bezeichnung}` }))
   return (
-    <>
-      <Card title="Anfrage" id="card-an-kopf" className={offen ? undefined : 'tw-an-zu'} actions={zugeklappt ? <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={offen} onClick={() => setAuf(!offen)}>{offen ? 'Kopfdaten zuklappen' : `Kopfdaten ${nurLesen ? 'ansehen' : 'bearbeiten'}`}</button> : undefined}>
-        {offen ? (
+      <Card title="Anfrage" id="card-an-kopf" actions={zugeklappt ? <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={offen} onClick={() => { setAuf(!offen); setMehr(false) }}>{offen ? 'Kopfdaten zuklappen' : `Kopfdaten ${nurLesen ? 'ansehen' : 'bearbeiten'}`}</button> : undefined}>
         <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen}>
-          <div className="tw-form-grid tw-form-grid-4">
+          {offen ? (
+          <div className="tw-form-grid tw-form-grid-4 tw-an-kopffelder">
             <div className="tw-field-span-2">
               <Field id="an-kunde" label="Kunde" required error={fehler.kunde ?? sperre} hint={kundeFest ? 'Steht fest, sobald Teile erfasst sind' : null} extra={sperre ? null : <Partnermarke nummer={form.partner} text={form.kunde} ohneSperre />}>
                 {kundeFest
@@ -66,45 +70,44 @@ export function Kopfkarte({ form, aendern, onKunde, fehler, personen, preiseinhe
             <Field id="an-kundenreferenz" label="Kundenreferenz" error={fehler.kundenreferenz} extra={nurLesen ? null : <Referenzhinweis kunde={form.kunde} partner={form.partner} referenz={form.kundenreferenz} ausser={anfrage} />}>
               <input className="tw-input" maxLength={100} autoComplete="off" {...text('kundenreferenz')} />
             </Field>
-            <Field id="an-eingang" label="Eingang" error={fehler.eingang}>
-              <input className="tw-input" type="date" {...text('eingang')} />
-            </Field>
             <Field id="an-angebotsfrist" label="Angebot bis" error={fehler.angebotsfrist}>
               <input className="tw-input" type="date" {...text('angebotsfrist')} />
+            </Field>
+            {weitere ? <>
+            <Field id="an-eingang" label="Eingang" error={fehler.eingang}>
+              <input className="tw-input" type="date" {...text('eingang')} />
             </Field>
             <Field id="an-wunschtermin" label="Wunschtermin" error={fehler.wunschtermin}>
               <input className="tw-input" type="date" {...text('wunschtermin')} />
             </Field>
             {wahl('vertriebId', 'vertrieb', 'Vertrieb')}
             {wahl('kalkulatorId', 'kalkulation', 'Kalkulation')}
+            <Field id="an-schema" label="Kalkulationsschema" error={fehler.kalkulationsschema}>
+              <Auswahlliste id="an-schema" leer="Vorgabe" value={form.schema} onChange={(e) => aendern({ schema: e.target.value })}
+                eintraege={form.schema && !schemaTexte.some((s) => s.wert === form.schema) ? [...schemaTexte, { wert: form.schema, text: form.schema.replace('/', ' ') }] : schemaTexte} />
+            </Field>
             <div className="tw-field-wide">
               <Field id="an-bemerkung" label="Bemerkung" error={fehler.bemerkung}>
                 <input className="tw-input" maxLength={1000} autoComplete="off" {...text('bemerkung')} />
               </Field>
             </div>
+            </> : null}
           </div>
-        </fieldset>
-        ) : null}
-      </Card>
-      <Card title="Für alle Positionen" id="card-an-vorgaben" actions={<span className="tw-caption">{hinweis ?? 'gilt als Vorgabe; je Position übersteuerbar'}</span>}>
-        <fieldset className={nurLesen ? 'tw-fieldset-plain tw-nur-lesen' : 'tw-fieldset-plain'} disabled={nurLesen}>
-          <div className="tw-form-grid tw-form-grid-4">
-            <Field id="an-staffel" label="Staffelmengen" unit="Stk" error={fehler.staffelmengen}>
-              <input className="tw-input" autoComplete="off" placeholder="z. B. 10 50 200" {...text('staffel', 'staffelmengen')} />
+          ) : null}
+          <div className="tw-an-mengen">
+            <Field id="an-staffel" label="Mengen für alle Teile" unit="Stk" error={fehler.staffelmengen} hint={hinweis}>
+              <input className="tw-input" autoComplete="off" placeholder="z. B. 10 50 200" {...text('staffel', 'staffelmengen', hinweis ?? undefined)} />
             </Field>
-            <Field id="an-hauptmenge" label="Hauptmenge" unit="Stk" error={fehler.hauptmenge}>
+            <Field id="an-hauptmenge" label="Preis in der Liste bei" unit="Stk" error={fehler.hauptmenge}>
               <input className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" placeholder="kleinste" {...text('hauptmenge')} />
             </Field>
-            <Field id="an-preiseinheit" label="Preiseinheit" unit="Stk" error={fehler.preiseinheit}>
+            <Field id="an-preiseinheit" label="Preis je" unit="Stk" error={fehler.preiseinheit}>
               <Auswahlliste id="an-preiseinheit" value={String(form.preiseinheit)} onChange={(e) => aendern({ preiseinheit: Number(e.target.value) })} eintraege={preiseinheiten.map((n) => ({ wert: String(n), text: formatNumber(n, 0) }))} />
-            </Field>
-            <Field id="an-schema" label="Kalkulationsschema" error={fehler.kalkulationsschema}>
-              <Auswahlliste id="an-schema" leer="Vorgabe" value={form.schema} onChange={(e) => aendern({ schema: e.target.value })}
-                eintraege={form.schema && !schemaTexte.some((s) => s.wert === form.schema) ? [...schemaTexte, { wert: form.schema, text: form.schema.replace('/', ' ') }] : schemaTexte} />
             </Field>
           </div>
         </fieldset>
+        {offen ? <button type="button" id="an-weitere-kopfdaten" className="tw-btn tw-btn-transparent" aria-expanded={weitere} onClick={() => setMehr(!weitere)}>{weitere ? 'Weitere Kopfdaten zuklappen' : 'Weitere Kopfdaten'}</button> : null}
+        {offen && !weitere && ausgefuellt.length > 0 ? <span className="tw-caption">{`ausgefüllt: ${ausgefuellt.join(', ')}`}</span> : null}
       </Card>
-    </>
   )
 }

@@ -478,6 +478,10 @@ public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<D
         zweite = await Aktion(kalkulator, zweite, "KalkulationVerwenden", 1, new { kalkulation = I(k, "nummer") });
         Assert.Equal(("Freigegeben", preis), (T(Pos(zweite, 1), "status"), T(Pos(zweite, 1)["preis"], "preisJePreiseinheit")));
 
+        // Vor dem Sichern steht da, dem wievielten Index der neue folgt; derselbe und ein offener folgen keinem.
+        var folgen = (await Post(vertrieb, $"{N}/pruefen", new { kunde = "Wieder GmbH", zeilen = new[] { Zeile("WI-1", "B"), Zeile("WI-1", "a"), Zeile("WI-1", null) } }))["zeilen"]!.AsArray();
+        Assert.Equal(["A", null, null], folgen.Select(z => T(z, "bisherigerIndex")));
+
         // Neuer Index: die alte passt nicht, eine neue Version derselben Nummer mit den Mengen der Anfrage schon.
         var dritte = (await Post(vertrieb, N, new { kopf = new { kunde = "Wieder GmbH", staffelmengen = Fuenf, hauptmenge = 25 }, zeilen = new[] { Zeile("WI-1", "B") } }, HttpStatusCode.Created))["anfrage"]!;
         await Aktion(kalkulator, dritte, "KalkulationVerwenden", 1, new { kalkulation = I(k, "nummer") }, HttpStatusCode.Conflict);

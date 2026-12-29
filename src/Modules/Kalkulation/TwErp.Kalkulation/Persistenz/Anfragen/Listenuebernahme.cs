@@ -22,6 +22,9 @@ public sealed record Zeilenpruefung(
 {
     /// <summary>Vorhandene Artikel, die dasselbe Teil sein können (Warnung mit Begründung).</summary>
     public IReadOnlyList<AehnlicherArtikel> Aehnliche { get; init; } = [];
+
+    /// <summary>Der Artikel ist vorhanden, dieser Index noch nicht: der zuletzt angelegte, dem er folgt („offen“ wird ersetzt); sonst null.</summary>
+    public string? BisherigerIndex { get; init; }
 }
 
 /// <summary>Vorschau einer Liste; übernommen wird nur ohne Fehler.</summary>
@@ -112,6 +115,8 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
                 g.Angabe.VerfahrenVorgeschlagen && a?.Vorlage is null, a?.Nummer, a is null ? null : bekannt.GetValueOrDefault(a.Nummer))
             {
                 Aehnliche = fund?.Artikel ?? [],
+                BisherigerIndex = Zeichnungsindex.IstOffen(g.Angabe.Index) || a?.Indizes is not { Count: > 0 } indizes || indizes.Any(x => string.Equals(x.Index, g.Angabe.Index, StringComparison.OrdinalIgnoreCase)) ? null
+                    : (indizes.FirstOrDefault(x => Zeichnungsindex.IstOffen(x.Index)) ?? indizes[0]).Index,
             };
         })], [.. gelesen.Select(g => g.Angabe)], [.. treffer.Select(t => t.Artikel)]);
     }

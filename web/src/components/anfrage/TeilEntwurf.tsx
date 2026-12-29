@@ -1,5 +1,5 @@
 import { memo } from 'react'
-import { bekanntText, eindeutigVorhanden, mitVorhandenem, type Zeilenfeld, type Zeilenpruefung } from '../../lib/anfragen'
+import { artikelfolge, bekanntText, eindeutigVorhanden, mitVorhandenem, type Zeilenfeld, type Zeilenpruefung } from '../../lib/anfragen'
 import { istLeer, nurZahlen, type Teilzeile } from '../../lib/teile'
 import type { AehnlicherArtikel } from '../../lib/vorartikel'
 import { angebote, zuPruefen, type Zeichnungsdatei } from '../../lib/zeichnungen'
@@ -99,6 +99,7 @@ export const TeilEntwurf = memo(function TeilEntwurf({ nr, zeile, mitWahl, letzt
     )
   }
   const meldungen = [...(p?.hinweise ?? []), ...(p?.bekannt ? [bekanntText(p.bekannt, p.index)] : []), ...(getippt && nurZahlen(zeile.werte) ? ['Die Zeile besteht nur aus Zahlen. Stehen sie in den richtigen Spalten?'] : [])]
+  const folge = p && !leer ? artikelfolge(p) : null
   const gewaehltesVerfahren = (zeile.werte.verfahren && verfahren.some((v) => v.wert === zeile.werte.verfahren) ? zeile.werte.verfahren : p?.verfahren) ?? ''
   const zusatz = ZUSATZFELDER.filter(({ feld }) => zeile.werte[feld]?.trim() || zeile.angefasst?.includes(feld) || zuPruefen(zeile.lage?.[feld], zeile.werte[feld]) || p?.fehler[feld])
   return (
@@ -122,7 +123,7 @@ export const TeilEntwurf = memo(function TeilEntwurf({ nr, zeile, mitWahl, letzt
       <td>{eingabe(SPALTENFELDER.werkstoff)}</td>
       <td>{eingabe(SPALTENFELDER.menge)}{zeile.werte.menge?.trim() ? <span className="tw-an-zusatz">(eigene)</span> : null}</td>
       <td className="tw-cell-wrap">
-        {leer ? null : p?.artikel ? <span className="tw-mono">{p.artikel}</span> : null}
+        {folge ? <span>{folge.text}{folge.artikel ? <>{' '}<span className="tw-mono">{folge.artikel}</span></> : null}</span> : null}
         {leer ? null : p?.aehnliche?.map((a) => (
           <span key={a.artikel} className="tw-an-zusatz">
             <span className="tw-an-warnung">Vielleicht vorhanden:</span>{` ${a.artikel} ${a.bezeichnung} (${a.grund})`}

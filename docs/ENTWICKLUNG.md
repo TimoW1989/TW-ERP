@@ -601,6 +601,9 @@ eine leere (`TeilEntwurf`). Tippen, Einfügen und Auslesen ändern nur Zeilen im
   `useTeilpruefung` den aktuellen Stand; eine halbe Zeile hält alles an.
 - Geänderte Zellen merken sich den Wert, von dem sie ausgingen (`Teilaenderung`). Nach „Neu laden“ steht der Wert des anderen daneben, das Getippte bleibt; im Kopf mischt `mischeKopf`.
 - Jede Zeile ist mit `memo` gebaut und bekommt nur stabile Eigenschaften (`useStabil`): Bei 500 Zeilen zeichnet ein Tastendruck eine Zeile neu. Vorschläge bekommen nur getippte Zeilen.
+- Was mit dem Artikel geschieht, sagt die Spalte Artikel vorher (`artikelfolge`, Zähler `standText`): neu, vorhanden oder neuer Index. `Zeilenpruefung.BisherigerIndex` nennt den Index, dem er folgt.
+- Ein PDF ohne Schriftfeld (`OhneAngaben`) wird keine Zeile, sondern steht unter „Dateien zuordnen“ mit dem Ziel „Allgemein zur Anfrage“; Strg+S legt es dort ab.
+- Bis 1400 px steht das Zeichnungsblatt unter der aktiven Zeile. Nach einem Mausklick wandert es erst, wenn der Klick angekommen ist.
 - `Auswahlliste` mit `zeilentasten`: ↑ ↓ Enter und F4 gehören der Tabelle, solange kein Treffer gewählt ist.
 
 **Oberfläche:** `pages/AnfragePage.tsx` mit Bausteinen in `components/anfrage/`; `pages/AnfragepositionPage.tsx` legt die `Positionsleiste` über die `KalkulationPage` (Eigenschaft

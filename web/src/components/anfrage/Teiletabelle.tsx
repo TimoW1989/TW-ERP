@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { Fragment, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import type { Position, Zeilenfeld, Zeilenpruefung } from '../../lib/anfragen'
 import { fokussiere, zeilenrichtung } from '../../lib/tabellentasten'
 import { aendereZeilen, istLeer, type Teilaenderungen, type Teilfeld, type Teilzeile } from '../../lib/teile'
@@ -14,6 +14,14 @@ export const zurLeerenZeile = (): boolean => fokussiere(document.querySelector<H
 /** Feld einer noch nicht gesicherten Zeile. */
 export const teilfeld = (key: number, feld: Zeilenfeld): HTMLElement | null => document.querySelector<HTMLElement>(`.tw-an-teile tr[data-key="${key}"] [data-spalte="${feld}"]`)
 
+/** Unter dieser Breite passt das Blatt nicht mehr neben die Tabelle und steht unter der aktiven Zeile; dieselbe Grenze wie in app.css. */
+const SCHMAL = '(max-width: 1400px)'
+const beiBreite = (melde: () => void) => {
+  const m = window.matchMedia?.(SCHMAL)
+  m?.addEventListener('change', melde)
+  return () => m?.removeEventListener('change', melde)
+}
+
 const nachbar = (zeile: Element, richtung: 1 | -1, spalte: string): HTMLElement | null => {
   for (let z = richtung > 0 ? zeile.nextElementSibling : zeile.previousElementSibling; z; z = richtung > 0 ? z.nextElementSibling : z.previousElementSibling) {
     const feld = z.querySelector<HTMLElement>(`[data-spalte="${spalte}"]`)
@@ -24,8 +32,8 @@ const nachbar = (zeile: Element, richtung: 1 | -1, spalte: string): HTMLElement 
 
 /**
  * Teile der Anfrage: gesicherte Positionen, darunter noch nicht gesicherte Zeilen und immer eine leere. Tab geht ins nächste Feld, Enter ins nächste Teil,
- * ↑ ↓ bleiben in der Spalte, Strg+Entf nimmt die Zeile heraus, F2 öffnet die weiteren Angaben. Mit Zeichnungen steht das Blatt daneben, der Rahmen folgt
- * dem Feld; F7 springt zum nächsten Feld, das einen Blick braucht, F4 übernimmt dort den nächsten angebotenen Wert. Kästchen: ↑/↓ von Zeile zu Zeile,
+ * ↑ ↓ bleiben in der Spalte, Strg+Entf nimmt die Zeile heraus, F2 öffnet die weiteren Angaben. Mit Zeichnungen steht das Blatt daneben, auf schmalen
+ * Bildschirmen unter der aktiven Zeile; der Rahmen folgt dem Feld; F7 springt zum nächsten Feld, das einen Blick braucht, F4 übernimmt dort den nächsten angebotenen Wert. Kästchen: ↑/↓ von Zeile zu Zeile,
  * Umschalt+↑/↓ wählt weiter, Strg+A alle.
  */
 export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkulieren, pflegen, gesperrt, gewaehlt, onWahl, onOeffne, onBefehl, aenderungen, onAendere, teilfehler,
@@ -86,6 +94,18 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
   const mitDateien = zeilen.some((z) => z.dateien?.length)
   /** Feld, in dem gearbeitet wird: Dazu zeigt das Blatt die Fundstelle. */
   const [aktiv, setAktiv] = useState<{ key: number; feld: Zeilenfeld } | null>(null)
+  const schmal = useSyncExternalStore(beiBreite, () => window.matchMedia?.(SCHMAL).matches ?? false)
+  const [blattAuf, setBlattAuf] = useState(true)
+  /** Mit gedrückter Maustaste wandert nichts: Rückte das Blatt schon beim Fokus um, träfe der Klick eine andere Zeile. */
+  const zeigerUnten = useRef(false)
+  const nachKlick = useRef<(() => void) | null>(null)
+  useEffect(() => {
+    // Erst nach dem Klick, den das Loslassen auslöst.
+    const los = () => { zeigerUnten.current = false; const f = nachKlick.current; nachKlick.current = null; if (f) window.setTimeout(f) }
+    window.addEventListener('pointerup', los)
+    window.addEventListener('pointercancel', los)
+    return () => { window.removeEventListener('pointerup', los); window.removeEventListener('pointercancel', los) }
+  }, [])
   const zeile = mitDateien ? zeilen.find((z) => z.key === aktiv?.key && z.dateien?.length) ?? (aktiv && zeilen.some((z) => z.key === aktiv.key && !istLeer(z)) ? null : zeilen.find((z) => z.dateien?.length) ?? null) : null
   const lage = aktiv && zeile?.key === aktiv.key ? zeile.lage?.[aktiv.feld] : undefined
   const wert = aktiv && zeile ? zeile.werte[aktiv.feld] : null
@@ -172,13 +192,28 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
   }
 
   const mitWahl = !gesperrt && anfrage > 0
+  const blattflaeche = mitDateien ? (
+    <div className="tw-an-blatt">
+      {aktiv && lage ? (
+        <p className="tw-an-blatt-feld" role="status">
+          <strong>{feldtext(aktiv.feld)}</strong>{' '}
+          {lage.wert !== null && lage.wert === wert ? lage.pruefen ?? 'sicher gelesen' : zurWahl[0] ? `${zurWahl[0].wert}: ${zurWahl[0].hinweis}` : wert ? 'eingetragen' : 'nicht gefunden'}
+          {zurWahl.length ? <span className="tw-muted">{` · F4 übernimmt „${naechstesAngebot(lage, wert) ?? ''}“`}</span> : null}
+        </p>
+      ) : <p className="tw-an-blatt-feld tw-muted">F7 springt zum nächsten Feld, das einen Blick braucht.</p>}
+      {blatt ? <Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={aktiv ? feldtext(aktiv.feld) : null} ruht={gesendet !== null} /> : <p className="tw-blatt-leer tw-muted">Zu dieser Zeile gibt es keine Zeichnung.</p>}
+    </div>
+  ) : null
   const alleGewaehlt = positionen.length > 0 && positionen.every((p) => gewaehlt.has(p.id))
   const eigeneDateien = useMemo(() => new Map(zeilen.flatMap((z) => (z.dateien?.length ? [[z.key, zeichnungen.filter((d) => z.dateien?.includes(d.id))] as const] : []))), [zeilen, zeichnungen])
   return (
-    <div className={mitDateien ? 'tw-an-flaeche tw-an-neben' : 'tw-an-flaeche'}>
-      <div ref={region} className="tw-tabelle-region tw-an-region" onKeyDown={onTabelle} onFocus={(e) => {
+    <div className={mitDateien && !schmal ? 'tw-an-flaeche tw-an-neben' : 'tw-an-flaeche'}>
+      <div ref={region} className="tw-tabelle-region tw-an-region" onKeyDown={onTabelle} onPointerDown={() => { zeigerUnten.current = true }} onFocus={(e) => {
         const key = Number(e.target.closest<HTMLElement>('tr')?.dataset.key)
-        if (key) setAktiv({ key, feld: ((e.target as HTMLElement).dataset.spalte as Zeilenfeld | undefined) ?? 'zeichnungsnummer' })
+        const neu = { key, feld: ((e.target as HTMLElement).dataset.spalte as Zeilenfeld | undefined) ?? 'zeichnungsnummer' }
+        if (!key) return
+        if (schmal && mitDateien && zeigerUnten.current && key !== aktiv?.key) nachKlick.current = () => setAktiv(neu)
+        else setAktiv(neu)
       }}>
         <table className="tw-table tw-table-form tw-an-teile" aria-labelledby="card-an-teile">
           <thead>
@@ -201,24 +236,23 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
                 gewaehlt={gewaehlt.has(p.id)} aenderung={aenderungen[p.id]} fehler={teilfehler[p.id]} kopfmengen={kopfmengen} onWahl={waehle} onAendere={onAendere} onOeffne={onOeffne} onBefehl={onBefehl} />
             ))}
             {bearbeitbar ? zeilen.map((z, i) => (
-              <TeilEntwurf key={z.key} nr={ersteNr + i} zeile={z} mitWahl={mitWahl} letzte={i === zeilen.length - 1} pruefung={pruefung.get(z.key)} ersteNr={pruefung.get(z.key)?.ersteNr ?? null} mahnen={gemahnt.has(z.key)} verfahren={verfahren} werkstoffe={werkstoffe}
+              <Fragment key={z.key}>
+              <TeilEntwurf nr={ersteNr + i} zeile={z} mitWahl={mitWahl} letzte={i === zeilen.length - 1} pruefung={pruefung.get(z.key)} ersteNr={pruefung.get(z.key)?.ersteNr ?? null} mahnen={gemahnt.has(z.key)} verfahren={verfahren} werkstoffe={werkstoffe}
                 sucheZeichnung={sucheZeichnung} kopfmengen={kopfmengen} ruht={gesendet?.has(z.key) === true} setze={setze} verwende={verwende} weglassen={weglassen} onWeitere={onWeitere} dateien={eigeneDateien.get(z.key)} onDatei={onDatei} />
+              {schmal && blattflaeche && zeile?.key === z.key ? (
+                <tr className="tw-an-blattzeile">
+                  <td colSpan={gesperrt ? 8 : mitWahl ? 10 : 9}>
+                    <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={blattAuf} onClick={() => setBlattAuf(!blattAuf)}>{blattAuf ? 'Zeichnung zuklappen' : 'Zeichnung zeigen'}</button>
+                    {blattAuf ? blattflaeche : null}
+                  </td>
+                </tr>
+              ) : null}
+              </Fragment>
             )) : null}
           </tbody>
         </table>
       </div>
-      {mitDateien ? (
-        <div className="tw-an-blatt">
-          {aktiv && lage ? (
-            <p className="tw-an-blatt-feld" role="status">
-              <strong>{feldtext(aktiv.feld)}</strong>{' '}
-              {lage.wert !== null && lage.wert === wert ? lage.pruefen ?? 'sicher gelesen' : zurWahl[0] ? `${zurWahl[0].wert}: ${zurWahl[0].hinweis}` : wert ? 'eingetragen' : 'nicht gefunden'}
-              {zurWahl.length ? <span className="tw-muted">{` · F4 übernimmt „${naechstesAngebot(lage, wert) ?? ''}“`}</span> : null}
-            </p>
-          ) : <p className="tw-an-blatt-feld tw-muted">F7 springt zum nächsten Feld, das einen Blick braucht.</p>}
-          {blatt ? <Zeichnungsblatt key={blatt.id} datei={blatt} stelle={stelle?.fundstelle ?? null} feld={aktiv ? feldtext(aktiv.feld) : null} ruht={gesendet !== null} /> : <p className="tw-blatt-leer tw-muted">Zu dieser Zeile gibt es keine Zeichnung.</p>}
-        </div>
-      ) : null}
+      {schmal ? null : blattflaeche}
     </div>
   )
 }

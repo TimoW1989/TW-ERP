@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { bekanntText, dateischluessel, dekodiere, folgeText, fristText, istOffen, kopfEingabe, leererKopf, mengenAus, nachkalkulationstext, naechsteOffene, neuNachzukalkulieren, positionZuDatei, schemaAus, schemaWert, zeileAusDatei, type Anfragemappe, type BekannteKalkulation, type Nachkalkulation, type Position, type Zeilenpruefung, type Positionsstatus } from './anfragen'
+import { bekanntText, dateischluessel, dekodiere, fristText, istOffen, kopfEingabe, leererKopf, mengenAus, nachkalkulationstext, naechsteOffene, neuNachzukalkulieren, positionZuDatei, schemaAus, schemaWert, standText, zeileAusDatei, artikelfolge, type Anfragemappe, type BekannteKalkulation, type Nachkalkulation, type Position, type Zeilenpruefung, type Positionsstatus } from './anfragen'
 
 const position = (nr: number, status: Positionsstatus = 'Offen', mehr: Partial<Position> = {}): Position => ({
   id: `p${nr}`, position: nr, version: 1, artikel: `5000000${nr}`, artikelstatus: 'Vorartikel', zeichnungsnummer: `Z-${nr}`, index: 'A', indexOffen: false, bezeichnung: 'Buchse', werkstoff: null, oberflaeche: null, gewichtKg: null, verfahren: 'drehteil',
@@ -89,14 +89,21 @@ describe('Nachkalkulation', () => {
   })
 })
 
-describe('Was mit dem Übernehmen entsteht', () => {
-  const p = (befund: string, artikel: string | null = null) => ({ befund, artikel }) as Zeilenpruefung
-  const zeilen = (...nummern: string[]) => nummern.map((zeichnungsnummer) => ({ werte: { zeichnungsnummer } })) as Parameters<typeof folgeText>[1]
-  it.each<[string, Zeilenpruefung[], string[], string | null]>([
-    ['eine neue Zeichnung', [p('Neu')], ['Z-1'], 'Es entsteht 1 Position: 1 neuer Vorartikel.'],
-    ['dieselbe Zeichnung in zwei Schreibweisen ist ein Artikel', [p('Neu'), p('Neu')], ['Z-1', 'z 1'], 'Es entstehen 2 Positionen: 1 neuer Vorartikel.'],
-    ['neu und vorhanden', [p('Neu'), p('Neu', '50000001'), p('Neu', '50000002')], ['Z-1', 'Z-2', 'Z-3'], 'Es entstehen 3 Positionen: 1 neuer Vorartikel, 2 vorhandene Artikel.'],
-    ['Fehler und Doppelte entstehen nicht', [p('Fehler'), p('Neu')], ['', 'Z-2'], 'Es entsteht 1 Position: 1 neuer Vorartikel.'],
-    ['nichts Neues', [p('Fehler')], [''], null],
-  ])('%s', (_name, pruefung, nummern, text) => expect(folgeText(pruefung, zeilen(...nummern))).toBe(text))
+describe('Was mit dem Sichern entsteht', () => {
+  const p = (befund: string, artikel: string | null = null, bisherigerIndex: string | null = null) => ({ befund, artikel, index: 'C', bisherigerIndex }) as Zeilenpruefung
+  const zeilen = (...nummern: string[]) => nummern.map((zeichnungsnummer) => ({ werte: { zeichnungsnummer } })) as Parameters<typeof standText>[1]
+  it.each<[string, Zeilenpruefung[], string[], string]>([
+    ['eine neue Zeichnung', [p('Neu')], ['Z-1'], '1 Teil: 1 neu.'],
+    ['dieselbe neue Zeichnung in zwei Schreibweisen ist ein Artikel', [p('Neu'), p('Neu')], ['Z-1', 'z 1'], '2 Teile: 1 neu, 1 mit neuem Index.'],
+    ['neu, vorhanden und neuer Index', [p('Neu'), p('Neu', '50000001'), p('Neu', '50000002', 'B')], ['Z-1', 'Z-2', 'Z-3'], '3 Teile: 1 neu, 1 vorhanden, 1 mit neuem Index.'],
+    ['was nichts anlegt, steht dabei', [p('Fehler'), p('Doppelt'), p('SchonInAnfrage', '50000001')], ['', 'Z-2', 'Z-3'], '3 Teile: 2 schon da, 1 unvollständig.'],
+  ])('%s', (_name, pruefung, nummern, text) => expect(standText(pruefung, zeilen(...nummern))).toBe(text))
+
+  it.each<[Zeilenpruefung, string, string | null]>([
+    [p('Neu'), 'wird neu angelegt', null],
+    [p('Fehler'), '', null],
+    [p('Neu', '50000001'), 'vorhanden', '50000001'],
+    [p('Neu', '50000001', 'B'), 'neuer Index C (bisher B) an', '50000001'],
+    [p('IndexNachgereicht', '50000001', 'offen'), 'Index C (bisher offen) an', '50000001'],
+  ])('Artikelspalte %#', (pruefung, text, artikel) => expect(artikelfolge(pruefung)).toEqual({ text, artikel }))
 })

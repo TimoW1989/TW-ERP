@@ -329,8 +329,8 @@ führt zum Artikel; ist der Werkstoff dort zugeordnet, prüft die Freigabe wiede
 
 ## 11 Einfachere Bedienung: eine Tabelle, ein Einstieg (Entwurf 28.12.2026, in Arbeit)
 
-> **Schritt 1 ist gebaut (29.12.2026):** Karte „Teile“ mit Eingabezeile, Mengen je Zeile und Vorschlägen; die Seitenkarte entfällt. Weil die Vorschau mit ihr verschwindet, sind Ablagefläche und
-> Bilanzzeile aus Schritt 2 schon dabei. Verlauf und Entscheidungen: [welle16-anfrage.md](../welle16-anfrage.md).
+> **Schritte 1 und 2 sind gebaut (29.12.2026):** Karte „Teile“ mit Eingabezeile, Mengen je Zeile, Vorschlägen und Klartext in der Spalte Artikel; Ablagefläche oben, Bilanzzeile, kurzer Kopf.
+> Ein Anschreiben ohne Schriftfeld wird als Unterlage angeboten. Verlauf und Entscheidungen: [welle16-anfrage.md](../welle16-anfrage.md).
 
 **Entschieden am 28.12.2026 nach Empfehlung** (Skizze vom Inhaber bestätigt, Einzelfragen im Rahmen seines Auftrags): Sichern mit Strg+S; ungenutzter Vorartikel geht mit der Position; Ersatzkennung für Teile ohne Zeichnung; Zuschnitte vorerst nicht in dieselbe Tabelle.
 

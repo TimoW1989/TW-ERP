@@ -159,7 +159,11 @@ test.describe('Vertrieb', () => {
       await page.keyboard.press('Enter')
       await expect(neu(page, 'Zeichnung', 1)).toHaveValue(`${kennung}-01`)
       await neu(page, 'Index', 1).fill('B')
-      await expect(page.locator('.tw-an-neu')).toContainText(m.positionen[0]?.artikel ?? 'fehlt')
+      await expect(page.locator('.tw-an-neu')).toContainText(`vorhanden ${m.positionen[0]?.artikel}`)
+      // Ein anderer Index ist ein neuer Stand desselben Artikels, und das steht vorher da.
+      await neu(page, 'Index', 1).fill('C')
+      await expect(page.locator('.tw-an-neu')).toContainText(`neuer Index C (bisher B) an ${m.positionen[0]?.artikel}`)
+      await expect(stand(page)).toContainText('1 Teil: 1 mit neuem Index.')
       await neu(page, 'Werkstoff', 1).click()
       await page.keyboard.type('S235')
       await expect(page.getByRole('option').filter({ hasText: 'S235' }).first()).toBeVisible()

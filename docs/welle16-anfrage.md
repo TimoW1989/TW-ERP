@@ -10,3 +10,6 @@ Notizen zum Umbau nach [Konzept Anfragebearbeitung, Abschnitt 11](konzepte/anfra
   geht in einem Zug.
 - **Vorschläge nur in getippten Zeilen.** Eingefügte und ausgelesene Zeilen bekommen einfache Felder; bei 500 Zeilen wäre alles andere träge.
 - **Enter führt immer zur Zeichnung des nächsten Teils**, auch aus einer gesicherten Zeile.
+- **Kopf:** Kunde, Kundenreferenz und „Angebot bis“ stehen immer da, der Rest unter „Weitere Kopfdaten“. Zugeklappt nennt die Zeile, was darin ausgefüllt ist.
+- **Anschreiben:** Ein PDF, auf dem nichts gelesen wurde und dessen Name keine Zeichnungsnummer nennt, ist vorbelegt als Unterlage der Anfrage. Es kann auch eine schlecht gescannte Zeichnung sein,
+  deshalb steht die Frage sichtbar da, und „Neue Position“ macht doch ein Teil daraus.

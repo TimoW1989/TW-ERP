@@ -10,7 +10,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const VORHANDEN = { artikel: '50000001', bezeichnung: 'Buchse', grund: 'Zeichnung anders geschrieben', zeichnungsnummer: 'ALT-1', index: null }
 const pruefe = (z: Positionszeile): Partial<Zeilenpruefung> & { befund: string } => {
   const fehler = { ...(z.zeichnungsnummer ? {} : { zeichnungsnummer: 'Zeichnungsnummer fehlt.' }), ...(z.bezeichnung ? {} : { bezeichnung: 'Bezeichnung fehlt.' }) }
-  return { befund: Object.keys(fehler).length ? 'Fehler' : 'Neu', erste: null, fehler, hinweise: [], index: 'A', indexOffen: !z.index, bezeichnung: z.bezeichnung ?? '', verfahren: 'drehteil', verfahrenVorgeschlagen: false, artikel: z.zeichnungsnummer === 'ALT-1' ? '50000001' : null, bekannt: null, ...(z.zeichnungsnummer?.startsWith('alt') ? { aehnliche: [VORHANDEN] } : {}) } as Partial<Zeilenpruefung> & { befund: string }
+  return { befund: Object.keys(fehler).length ? 'Fehler' : 'Neu', erste: null, fehler, hinweise: [], index: z.index ?? 'A', indexOffen: !z.index, bezeichnung: z.bezeichnung ?? '', verfahren: 'drehteil', verfahrenVorgeschlagen: false, artikel: z.zeichnungsnummer === 'ALT-1' ? '50000001' : z.zeichnungsnummer === 'NEUIDX' ? '50000002' : null, bisherigerIndex: z.zeichnungsnummer === 'NEUIDX' ? 'B' : null, bekannt: null, ...(z.zeichnungsnummer?.startsWith('alt') ? { aehnliche: [VORHANDEN] } : {}) } as Partial<Zeilenpruefung> & { befund: string }
 }
 interface Anlage { kopf: { kunde: string }; zeilen: Positionszeile[] }
 function seite({ tabelle = [], hinweise = [] }: { tabelle?: Positionszeile[]; hinweise?: string[] } = {}) {
@@ -117,6 +117,28 @@ describe('Teile der Anfrage', () => {
     await waitFor(() => expect(screen.queryByRole('region', { name: 'Letztes Einfügen' })).toBeNull())
     expect(feld('Zeichnung').value).toBe('')
     expect(angelegt).toEqual([])
+  })
+
+  it('sagt vor dem Sichern, was aus jeder Zeile wird, und zählt es zusammen', async () => {
+    seite({ tabelle: [{ zeichnungsnummer: 'Z-1', bezeichnung: 'a' }, { zeichnungsnummer: 'ALT-1', bezeichnung: 'b' }, { zeichnungsnummer: 'NEUIDX', index: 'C', bezeichnung: 'c' }] })
+    fuegeEin('a\nb\nc')
+    expect(await screen.findByText('wird neu angelegt')).toBeTruthy()
+    expect(screen.getByText('vorhanden').textContent).toBe('vorhanden 50000001')
+    expect(screen.getByText(/^neuer Index C/).textContent).toBe('neuer Index C (bisher B) an 50000002')
+    expect(screen.getByText(/3 Teile: 1 neu, 1 vorhanden, 1 mit neuem Index\./)).toBeTruthy()
+  })
+
+  it('der Kopf zeigt nur, was jede Anfrage braucht; Weiteres klappt auf und sagt zugeklappt, was darin steht', async () => {
+    seite()
+    expect(screen.queryByLabelText('Bemerkung')).toBeNull()
+    const mehr = screen.getByRole('button', { name: 'Weitere Kopfdaten' })
+    expect(mehr.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(mehr)
+    fireEvent.change(screen.getByLabelText('Bemerkung'), { target: { value: 'eilt' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere Kopfdaten zuklappen' }))
+    expect(await screen.findByText('ausgefüllt: Bemerkung')).toBeTruthy()
+    expect(screen.getByLabelText('Mengen für alle Teile')).toBeTruthy()
+    expect(screen.getByLabelText('Preis in der Liste bei')).toBeTruthy()
   })
 
   it('ein einzelner Text bleibt beim Einfügen im Feld; was keine Liste ist, wird gemeldet', async () => {

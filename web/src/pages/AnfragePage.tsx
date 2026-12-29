@@ -51,7 +51,7 @@ import {
   updateAnfrage,
   updatePosition,
   zeileAusDatei,
-  folgeText,
+  standText,
   zeitenText,
   type Anfragemappe,
   type Anfragespalte,
@@ -76,7 +76,7 @@ import { aendereZeilen, ersterFehler, geaenderteTeile, gefuellt, istLeer, kopfme
 import { useTeilpruefung } from '../lib/teilpruefung'
 import { sucheKundenteile } from '../lib/auswahlsuche'
 import { useZeichnungslauf } from '../lib/zeichnungslauf'
-import { belege, istZeichnungsdatei, reiheEin, zeileZuDatei } from '../lib/zeichnungen'
+import { belege, istStep, istZeichnungsdatei, reiheEin, zeileZuDatei } from '../lib/zeichnungen'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige } from '../lib/rueckfrage'
 import { useStabil } from '../lib/stabil'
@@ -132,8 +132,14 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const [werkstoffe, setWerkstoffe] = useState<{ wert: string; text: string; zellen: string[] }[]>([])
   const [dateien, setDateien] = useState<Dateiziel[]>([])
   /** Gelesene Datei zu ihrer Zeile, oder eine neue Zeile aus ihr. Neu gelesene (Kunde inzwischen bekannt) frischen ihre Zeile auf. */
-  const lauf = useZeichnungslauf((d, alle) => setZeilen((stand) => aendereZeilen(stand, (volle) => {
+  const lauf = useZeichnungslauf((d, alle) => {
     const positionen = mappe?.positionen ?? []
+    // Ein Brief hat kein Schriftfeld: Er wird Unterlage der Anfrage, keine Zeile, die das Sichern aufhält. Nennt sein Name ein Teil der Liste, gehört er dorthin.
+    if (d.ergebnis?.stand === 'OhneAngaben' && !istStep(d.datei.name) && !zeilen.some((z) => z.dateien?.includes(d.id)) && !zeileZuDatei(d, zeilen, alle) && !positionZuDatei(d.datei.name, positionen)) {
+      setDateien((alt) => [...alt, { datei: d.datei, ziel: 'anfrage', erkannt: false, keineZeichnung: true }])
+      return false
+    }
+    setZeilen((stand) => aendereZeilen(stand, (volle) => {
     const hier = volle.find((z) => z.dateien?.includes(d.id)) ?? zeileZuDatei(d, volle, alle)
     const mit = (z: Teilzeile): Teilzeile => belege({
       ...z, dateien: [...new Set([...(z.dateien ?? []), d.id])],
@@ -142,7 +148,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     }, alle, positionen)
     const [neu] = hier ? [] : teilzeilen([{}]).map(mit)
     return neu ? reiheEin(volle, neu, alle) : volle.map((z) => (z === hier ? mit(z) : z))
-  })))
+    }))
+  })
   const gelesenFuer = useRef('')
   const [dateilauf, setDateilauf] = useState<string | null>(null)
   const [dokumentzaehler, setDokumentzaehler] = useState(0)
@@ -171,6 +178,8 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const pruefung = useTeilpruefung({ anfrage: mappe?.id ?? null, kunde: form.kunde.trim(), partner: form.partner ?? null, zeilen, ersteNr })
   const geaenderte = geaenderteTeile(aenderungen, positionen)
   const teileOffen = volle.length > 0 || geaenderte.length > 0 || lauf.dateien.length > 0
+  /** Anschreiben und Mails ohne weitere Frage: Sie gehen mit dem Sichern zur Anfrage. */
+  const unterlagen = dateien.filter((d) => d.ziel === 'anfrage')
   const ungesichert = geaendert || teileOffen || dateien.length > 0
   const freigeben = useUngesichert(ungesichert && bearbeitbar, nummer)
   const sucheZeichnung = useCallback((text: string, signal: AbortSignal) => sucheKundenteile(form.kunde.trim(), form.partner ?? null, text, signal), [form.kunde, form.partner])
@@ -320,7 +329,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   /** Alles auf einmal: Kopf, geänderte Zellen, neue Teile. Eine neue Anfrage entsteht mit ihren Positionen oder gar nicht. */
   const sichern = async () => {
     if (laeuft || !bearbeitbar) return
-    if (mappe && !geaendert && !teileOffen) return
+    if (mappe && !geaendert && !teileOffen && unterlagen.length === 0) return
     const { kopf, fehler: offeneFelder } = kopfEingabe(form)
     if (!kopf) {
       mitFehlerfokus(() => setFehler(offeneFelder))
@@ -382,6 +391,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
         melde(r, false, geaenderte.length)
       } else setMeldung({ tone: 'positive', title: 'Anfrage gesichert.', text: geaenderte.length > 0 ? `${geaenderte.length === 1 ? 'Eine Position' : `${geaenderte.length} Positionen`} geändert.` : '' })
       setZellfehler({})
+      if (unterlagen.length > 0) await legeAb(stand, unterlagen, true)
       frageNach(mappe, stand)
       if (inTabelle && gehen.length > 0) requestAnimationFrame(() => { zurLeerenZeile() })
     } catch (e) {
@@ -676,7 +686,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   /** Aus einer Zeichnung ohne Index wird nur mit einer Entscheidung „Index offen“, nie nebenbei. */
   const ohneIndex = lesend > 0 ? 0 : volle.filter((z) => z.dateien?.length && !z.werte.index?.trim()).length
   const unterwegs = lauf.dateien.filter((d) => d.stand !== 'fertig')
-  const standtext = aktuell ? folgeText(aktuell.zeilen, volle) : volle.length > 0 ? 'Wird geprüft …' : null
+  const standtext = aktuell ? standText(aktuell.zeilen, volle) : volle.length > 0 ? 'Wird geprüft …' : null
   const dialogzeile = dialog?.art === 'Zeile' ? zeilen.find((z) => z.key === dialog.key) : undefined
   const offenerFilter = filter.meine || filter.ohne
   const weitere = useStabil((key: number) => setDialog({ art: 'Zeile', key }))
@@ -700,7 +710,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
           ) : null}
           <div className="tw-objhead-actions tw-objhead-actions-start">
             {naechste ? <button type="button" className={`tw-btn${ungesichert ? '' : ' tw-btn-emphasized'}`} onClick={() => oeffnePosition(naechste)}>Kalkulieren ab nächster offener <span className="tw-btn-key" aria-hidden="true">F8</span></button> : null}
-            {bearbeitbar ? <button type="button" id="an-sichern" className={`tw-btn${naechste && !ungesichert ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || (mappe !== null && !geaendert && !teileOffen)} onClick={() => void sichern()}>Anfrage sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {bearbeitbar ? <button type="button" id="an-sichern" className={`tw-btn${naechste && !ungesichert ? '' : ' tw-btn-emphasized'}`} disabled={laeuft || (mappe !== null && !geaendert && !teileOffen && unterlagen.length === 0)} onClick={() => void sichern()}>Anfrage sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {angebot ? <a className="tw-btn" href={hrefFor({ page: 'angebot', nummer: angebot.nummer, version: angebot.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })}>Angebot {angebot.nummer}</a>
               : mappe && !nurAnzeigen && darf('angebot.angebot.anlegen') && positionen.some((p) => p.status === 'Freigegeben') ? <button type="button" className={`tw-btn${naechste ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void legeAngebot(mappe.nummer)}>Angebot anlegen</button> : null}
             {mappe && positionen.length > 0 ? <a className="tw-btn" href={hrefFor({ page: 'anfrage-staffel', nummer: mappe.nummer })}>Staffelübersicht</a> : null}

@@ -83,6 +83,45 @@ test('Anfrage nur aus Dateien: Kunde, eine Taste für den fehlenden Index, über
   }
 })
 
+test('Brief ohne Schriftfeld: wird Unterlage der Anfrage und hält das Sichern nicht auf', async ({ page, request }, info) => {
+  const kennung = testnummer(info)
+  let nummer = 0
+  try {
+    await page.goto('/#/anfrage-anlegen')
+    await page.locator('#an-kunde').fill(`Demokunde ${kennung}`)
+    await waehleDateien(page, [datei('Anschreiben.pdf', schriftfeld({})), await datei('02-lagerbolzen.pdf')])
+    await expect(page.locator('.tw-an-neu')).toHaveCount(1)
+    await expect(page.getByRole('row', { name: /Anschreiben\.pdf/ })).toContainText('Das ist keine Zeichnung. Als Unterlage zur Anfrage ablegen?')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByRole('region', { name: 'Unterlagen der Anfrage' })).toContainText('Anschreiben.pdf')
+    nummer = Number(/\d+$/.exec(page.url())?.[0])
+    expect((await leseMappe(request, nummer)).positionen).toHaveLength(1)
+    await expect(page.locator('#card-an-dateien')).toHaveCount(0)
+  } finally {
+    if (nummer) await anfrageLoeschen(request, nummer)
+  }
+})
+
+test('1280 px: das Blatt steht unter der aktiven Zeile, folgt ihr und lässt sich zuklappen', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#/anfrage-anlegen')
+  await page.locator('#an-kunde').fill(`Demokunde ${testnummer(info)}`)
+  await waehleDateien(page, [await datei('02-lagerbolzen.pdf'), await datei('03-halteplatte.pdf')])
+  await expect(page.locator('.tw-an-neu')).toHaveCount(2)
+  const unter = page.locator('tr.tw-an-blattzeile')
+  await expect(unter).toHaveCount(1)
+  // Mit der Maus in die andere Zeile: Das Feld bekommt den Klick, erst danach wandert das Blatt.
+  await feld(page, 'Bezeichnung', 2).click()
+  await expect(feld(page, 'Bezeichnung', 2)).toBeFocused()
+  await expect(page.locator('tr[data-key]').nth(1).locator('+ tr.tw-an-blattzeile')).toBeVisible()
+  await expect(page.getByRole('img', { name: /^Zeichnung 03-halteplatte/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Zeichnung zuklappen' }).click()
+  await expect(page.getByRole('img', { name: /^Zeichnung / })).toHaveCount(0)
+  await feld(page, 'Bezeichnung', 2).press('ArrowUp')
+  await expect(feld(page, 'Bezeichnung', 1)).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Zeichnung zeigen' })).toBeVisible()
+})
+
 test.describe('Auslesen scheitert', () => {
   test.use({ expectedConsoleErrors: [/status of 500/] })
   test('an einer Datei: Zeile aus dem Dateinamen, die übrigen sind gelesen, übernehmen geht', async ({ page, request }, info) => {

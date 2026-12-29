@@ -5,7 +5,7 @@ import { anfrage as sende, type Aenderung, type GespeicherteKalkulation, type Sc
 import { formatDate, isoDate, parseIsoDate } from './datum'
 import { formatNumber, parseNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
-import type { AehnlicherArtikel } from './vorartikel'
+import { istIndexOffen, type AehnlicherArtikel } from './vorartikel'
 import type { Protokollnamen } from './protokoll'
 
 const N = '/api/kalkulation/anfragen'
@@ -152,7 +152,15 @@ export interface Zeilenpruefung {
   bekannt: BekannteKalkulation | null
   /** Vorhandene Artikel, die dasselbe Teil sein können. */
   aehnliche?: AehnlicherArtikel[]
+  /** Vorhandener Artikel, neuer Index: der bisher letzte. */
+  bisherigerIndex?: string | null
 }
+/** Was mit dem Artikel der Zeile geschieht; leer, wenn die Zeile nichts anlegt oder noch Fehler hat. */
+export const artikelfolge = (p: Zeilenpruefung): { text: string; artikel: string | null } =>
+  p.artikel === null ? { text: p.befund === 'Neu' ? 'wird neu angelegt' : '', artikel: null }
+  : p.bisherigerIndex && !istIndexOffen(p.bisherigerIndex) ? { text: `neuer Index ${p.index} (bisher ${p.bisherigerIndex}) an`, artikel: p.artikel }
+  : p.bisherigerIndex ? { text: `Index ${p.index} (bisher offen) an`, artikel: p.artikel }
+  : { text: 'vorhanden', artikel: p.artikel }
 /** Zeile auf den vorhandenen Artikel umstellen: seine Schreibweise der Zeichnung, dazu der Index, der in der Nummer stand. */
 export const mitVorhandenem = (z: Positionszeile, a: AehnlicherArtikel): Positionszeile =>
   a.zeichnungsnummer === null ? z : { ...z, zeichnungsnummer: a.zeichnungsnummer, ...(a.index && !z.index?.trim() ? { index: a.index } : {}) }
@@ -161,14 +169,20 @@ export const eindeutigVorhanden = (p: Zeilenpruefung | undefined): AehnlicherArt
   const wahl = (p?.aehnliche ?? []).filter((a) => a.zeichnungsnummer !== null)
   return wahl.length === 1 ? (wahl[0] ?? null) : null
 }
-/** Was mit dem Übernehmen entsteht. Dieselbe Zeichnung mit zwei Indizes sind zwei Positionen, aber ein Artikel. */
-export function folgeText(pruefung: readonly Zeilenpruefung[], zeilen: readonly { werte: Positionszeile }[]): string | null {
-  const neu = pruefung.flatMap((p, i) => (p.befund === 'Neu' ? [{ artikel: p.artikel, zeichnung: (zeilen[i]?.werte.zeichnungsnummer ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '') }] : []))
-  if (neu.length === 0) return null
-  const vorartikel = new Set(neu.filter((z) => z.artikel === null).map((z) => z.zeichnung)).size
-  const vorhandene = new Set(neu.flatMap((z) => z.artikel ?? [])).size
-  const teile = [vorartikel > 0 ? `${vorartikel} ${vorartikel === 1 ? 'neuer' : 'neue'} Vorartikel` : null, vorhandene > 0 ? `${vorhandene} ${vorhandene === 1 ? 'vorhandener' : 'vorhandene'} Artikel` : null].filter(Boolean).join(', ')
-  return `Es ${neu.length === 1 ? 'entsteht 1 Position' : `entstehen ${neu.length} Positionen`}: ${teile}.`
+/** Zähler unter der Tabelle: „3 Teile: 1 neu, 1 vorhanden, 1 mit neuem Index“. Dieselbe neue Zeichnung mit zweitem Index ist kein zweiter Artikel. */
+export function standText(pruefung: readonly Zeilenpruefung[], zeilen: readonly { werte: Positionszeile }[]): string {
+  const neue = new Set<string>()
+  const zahl = { neu: 0, vorhanden: 0, index: 0, da: 0, fehler: 0 }
+  pruefung.forEach((p, i) => {
+    const zeichnung = (zeilen[i]?.werte.zeichnungsnummer ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '')
+    if (p.befund === 'Fehler') zahl.fehler++
+    else if (p.befund === 'SchonInAnfrage' || p.befund === 'Doppelt') zahl.da++
+    else if (p.artikel !== null) zahl[p.bisherigerIndex ? 'index' : 'vorhanden']++
+    else zahl[neue.has(zeichnung) ? 'index' : 'neu']++
+    if (p.artikel === null && p.befund === 'Neu') neue.add(zeichnung)
+  })
+  const teile = [[zahl.neu, 'neu'], [zahl.vorhanden, 'vorhanden'], [zahl.index, 'mit neuem Index'], [zahl.da, 'schon da'], [zahl.fehler, 'unvollständig']] as const
+  return `${pruefung.length} ${pruefung.length === 1 ? 'Teil' : 'Teile'}: ${teile.filter(([n]) => n > 0).map(([n, t]) => `${n} ${t}`).join(', ')}.`
 }
 export interface Listenpruefung { neu: number; nachgereicht: number; uebersprungen: number; fehler: number; zeilen: Zeilenpruefung[] }
 export interface Uebernahme { anfrage: Anfragemappe; angelegt: number; nachgereicht: number; uebersprungen: number; hinweise: { position: number; text: string }[]; abgelegt: number; nichtAbgelegt: { eingang: string; text: string }[] }
