@@ -160,9 +160,11 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
         {
             Buchen(k, Buchungsart.Entnahme, 5, new(ort, Bestandszustand.Neu), null, jetzt.AddDays(-14 * w + 7));
         }
+        // Jede Rückgabe mit eigener Uhrzeit, sonst wechselt ihre Reihenfolge im Verlauf.
+        var minute = 1;
         foreach (var (zustand, menge) in new[] { (Bestandszustand.Gebraucht, t.Gebraucht), (Bestandszustand.ZumSchleifen, t.ZumSchleifen) }.Where(b => b.Item2 > 0))
         {
-            Buchen(k, Buchungsart.Rueckgabe, menge, null, new(ort, zustand), jetzt.AddDays(-7).AddMinutes(1));
+            Buchen(k, Buchungsart.Rueckgabe, menge, null, new(ort, zustand), jetzt.AddDays(-7).AddMinutes(minute++));
         }
     }
 
