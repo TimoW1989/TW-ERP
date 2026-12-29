@@ -433,7 +433,7 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 - [ ] **Vertrieb sieht Papieraufträge nicht:** Steht eine Position auf „Kein Fertigungsauftrag nötig“, sagt der Kundenauftrag nichts darüber. Ändert der Kunde, weiß der Vertrieb nicht, dass in der
   Werkstatt schon mit Papier gearbeitet wird. Empfehlung: Zeile „läuft ohne Fertigungsauftrag“ unter „Stand der Fertigung“.
-- [ ] **Teilmenge von Hand und Automatik:** Legt jemand von Hand 60 von 100 an, bevor das Ereignis des Kundenauftrags ankommt, legt die Automatik zusätzlich 100 an. Empfehlung: nur den Rest.
+- [ ] **`CO01`, „Weiteren anlegen“** nimmt immer die ganze Menge der Position, auch wenn sie schon gedeckt ist. Empfehlung: den offenen Rest vorschlagen, sonst nach der Menge fragen.
 - [ ] **Lieferung melden** schlägt die ganze offene Menge vor, auch wenn erst ein Teil gut gemeldet ist. Empfehlung: auf die Gutmenge hinweisen, nicht sperren.
 - [ ] **Zuschnitte** bekommen keinen Arbeitsplatz und stehen so in keinem Arbeitsvorrat, bis ihn die Arbeitsvorbereitung einträgt. Empfehlung: Vorgabe je Mandant in `OCO1`.
 - [ ] **Ungültige Karte am Gerät:** „Bitte neu drucken“ kann der Werker nicht befolgen. Empfehlung: „Die Arbeitsvorbereitung druckt eine neue.“
@@ -1060,6 +1060,7 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
       prüfen Sie in `OPM1` die Richtwerte je Typ. Was vorher in Wartung war, steht jetzt auf „Gesperrt“.
   - **Fertigungsauftrag (`CO01` bis `CO05`):** Aus dem bestätigten Kundenauftrag entsteht je Teil und Teillieferung ein Fertigungsauftrag mit dem Arbeitsplan der Kalkulation. Sie prüfen ihn und geben
     ihn frei; dabei werden die Karten für die Werkstatt gedruckt. Für Lager und Muster legen Sie ihn von Hand an.
+    Haben Sie zu einem Kundenauftrag schon selbst einen Teil angelegt, entsteht nur noch der Rest. Am Fertigungsauftrag steht, was schon gedeckt ist.
   - **Rückmelden (`CO11`):** Karte scannen, Start, Fertig. Ausschuss, Nacharbeit, Unterbrechung und Störung gehen mit einem Grund zum Antippen. Das geht auch am Handy und Tablet.
   - **Der Kunde ändert, während gefertigt wird:** Vor der Freigabe folgt der Fertigungsauftrag von selbst. Danach fragt er die Arbeitsvorbereitung. Übernimmt sie die Änderung, gelten die alten Karten
     nicht mehr, und das Gerät weist sie ab.

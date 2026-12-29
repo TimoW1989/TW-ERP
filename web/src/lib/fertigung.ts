@@ -166,7 +166,10 @@ export interface Fertigungsauftrag {
   zeichnung: { dokument: string; version: number; dateiname: string } | null
   sollGesamtMin?: number
   istGesamtMin: number
+  /** Stück, die von Hand angelegte derselben Position beitragen; dieser fertigt nur den Rest. */
+  angerechnet?: Anrechnung[]
 }
+export interface Anrechnung { nummer: string; menge: number }
 export interface Mengenzeile { topf: Topf; menge: number; grund?: string | null }
 export interface Meldung {
   id: string
@@ -215,7 +218,7 @@ export interface Rueckmeldung {
   person?: string
 }
 export interface Meldeantwort { meldung: string; stand: number; schongebucht: boolean }
-export interface Neuauftrag { art: Fertigungsart; auftrag?: string; position?: number; artikel?: string; index?: string; bezeichnung?: string; menge: number; endtermin?: string; bemerkung?: string }
+export interface Neuauftrag { art: Fertigungsart; auftrag?: string; position?: number; artikel?: string; index?: string; bezeichnung?: string; menge: number; endtermin?: string; bemerkung?: string; bekannt?: string[] }
 
 // ---- Aufrufe ----
 
@@ -228,7 +231,7 @@ export const getKundenauftrag = (nummer: string, signal?: AbortSignal) => anfrag
 export const ohneAuftragUrl = ({ ausgeblendet, frei, seite, ...f }: { suche?: string; ausgeblendet?: boolean; frei?: boolean; sortierung?: string; seite?: number; groesse?: number }): string => listenUrl(`${F}/ohne-auftrag`, { ...f, ausgeblendet: ausgeblendet || undefined, frei: frei || undefined, seite: (seite ?? 1) > 1 ? seite : undefined })
 export const getOhneAuftrag = (f: Parameters<typeof ohneAuftragUrl>[0], signal?: AbortSignal) => anfrage<Fehlseite>('GET', ohneAuftragUrl(f), undefined, signal)
 const gewaehlte = (wahl: readonly Positionswahl[]) => ({ positionen: wahl.map(({ auftrag, auftragsposition }) => ({ auftrag, auftragsposition })) })
-export const holeNach = (wahl: readonly Positionswahl[]) => anfrage<{ positionen: (Positionswahl & { angelegt: string[]; grund: string | null })[] }>('POST', `${F}/ohne-auftrag/anlegen`, gewaehlte(wahl))
+export const holeNach = (wahl: readonly Positionswahl[]) => anfrage<{ positionen: (Positionswahl & { angelegt: string[]; grund: string | null; angerechnet?: Anrechnung[] })[] }>('POST', `${F}/ohne-auftrag/anlegen`, gewaehlte(wahl))
 export const blendeAus = (wahl: readonly Positionswahl[]) => anfrage<undefined>('POST', `${F}/ohne-auftrag/ausblenden`, gewaehlte(wahl))
 export const blendeEin = (wahl: readonly Positionswahl[]) => anfrage<undefined>('POST', `${F}/ohne-auftrag/einblenden`, gewaehlte(wahl))
 export const gibFrei = (auftraege: readonly { nummer: string; version: number }[]) => anfrage<Freigabeantwort>('POST', `${A}/freigeben`, { auftraege: auftraege.map(({ nummer, version }) => ({ nummer, version })) })

@@ -25,10 +25,14 @@ internal sealed class AuftragAuskunft(AuftragDbContext db) : IAuftragAuskunft
                            where a.Status != Auftragsstatus.Erfasst && p.Status != Positionsstatus.Geliefert && p.Status != Positionsstatus.Berechnet && p.Status != Positionsstatus.Storniert
                                && p.Art != Auftragspositionsart.Einmalkosten && p.Art != Auftragspositionsart.Text
                            select new { p.Id, a.Nummer, a.Kunde, Position = p.Nummer, p.Art, p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, Halt = a.Halt || p.Halt, Teil = t.Nummer, Teilmenge = t.Menge, t.Geliefert, Termin = t.BestaetigterTermin }).ToListAsync(ct);
+        // Was davon schon hinaus ist, braucht die Fertigung nur zu Positionen mit mehreren Teillieferungen: Sonst hielte sie Geliefertes für noch verfügbar.
+        var positionen = teile.Select(t => t.Id).Distinct().ToList();
+        var fertig = (await db.Einteilungen.AsNoTracking().Where(t => positionen.Contains(t.PositionId) && (t.Erledigt || t.Geliefert >= t.Menge))
+            .Select(t => new { t.PositionId, t.Nummer, t.Menge, t.Geliefert, t.BestaetigterTermin }).ToListAsync(ct)).ToLookup(t => t.PositionId, t => new Auftragsteilmenge(t.Nummer, t.Menge, t.Geliefert, t.BestaetigterTermin, true));
         return [.. teile.GroupBy(t => t.Id).Select(g =>
         {
             var p = g.First();
-            return new OffenePosition(p.Nummer, p.Kunde, p.Position, Inhalt(p.Art), p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, p.Halt, [.. g.OrderBy(t => t.Teil).Select(t => new Auftragsteilmenge(t.Teil, t.Teilmenge, t.Geliefert, t.Termin, false))]);
+            return new OffenePosition(p.Nummer, p.Kunde, p.Position, Inhalt(p.Art), p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, p.Halt, [.. g.Select(t => new Auftragsteilmenge(t.Teil, t.Teilmenge, t.Geliefert, t.Termin, false)).Concat(fertig[p.Id]).OrderBy(t => t.Nummer)]);
         })];
     }
 

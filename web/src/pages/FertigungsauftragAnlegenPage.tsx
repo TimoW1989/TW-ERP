@@ -48,7 +48,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
     if (angelegt.length === 0) setMeldung({ titel: 'Nichts angelegt.', text: 'Zu jeder Position, die gefertigt wird, gibt es schon einen Fertigungsauftrag.' })
   }, 'Nichts angelegt.')
   const eine = (a: Kundenauftrag, p: Kundenposition) => tue(async () => {
-    const x = await legeAn({ art: 'Kunde', auftrag: a.nummer, position: p.position, menge: Math.ceil(p.menge) })
+    const x = await legeAn({ art: 'Kunde', auftrag: a.nummer, position: p.position, menge: Math.ceil(p.menge), bekannt: p.fertigungsauftraege })
     onOpen({ page: 'fertigungsauftrag', nummer: x.nummer })
   }, 'Fertigungsauftrag nicht angelegt.')
   const anlegen = () => tue(async () => {

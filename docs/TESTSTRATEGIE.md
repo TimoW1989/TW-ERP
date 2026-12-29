@@ -978,7 +978,8 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Fertigung bleibt im eigenen Mandanten, auch bei gleicher Auftragsnummer (Lesen, Ändern, Karte, Scan, Meldung) | `FertigungDatenbankTests` „Andere_Mandanten…“ |
 | Kundenaufträge ohne Fertigungsauftrag: Rest nach Teillieferung, Storniertes fehlt, Gehaltenes mit Halt, ohne Arbeitsplan entsteht nichts, Abgebrochenes nur durch einen Menschen neu | `AuftragOhneFertigungDatenbankTests` „Ohne_…“, „Bewusst_…“, „Abgeschlossene_…“ |
 | Achtmal zugleich angelegt entsteht jeder Fertigungsauftrag einmal; zugleich angelegt und ausgeblendet gilt nur eines; Ausgeblendetes bleibt auch für die Automatik ohne; zweiter Mandant sieht und ändert nichts | `AuftragOhneFertigungDatenbankTests` „Gleichzeitig_…“, „Zugleich_…“, „Ausgeblendet_…“ |
-| Bricht jemand den Fertigungsauftrag einer von mehreren Teillieferungen ab, fehlt genau ihre Menge; ein Ersatz von Hand deckt sie, ein älterer Zusatz nicht | `DeckungsregelTests`, `AuftragOhneFertigungDatenbankTests` „Abbruch_einer_Teillieferung…“ |
+| Bricht jemand den Fertigungsauftrag einer von mehreren Teillieferungen ab, fehlt genau ihre Menge; ein Ersatz von Hand deckt sie | `DeckungsregelTests`, `AuftragOhneFertigungDatenbankTests` „Abbruch_einer_Teillieferung…“ |
+| Keine Überfertigung: 60 von Hand und die Automatik ergeben 100, auch bei Kundenänderung, Teillieferung, Lieferung, Abbruch und gleichzeitig | `DeckungsregelTests`, `AuftragUeberfertigungDatenbankTests` |
 | Freie Teile zählen nicht als fehlend und stehen für sich | `AuftragOhneFertigungDatenbankTests` „Ohne_Arbeitsplan…“, `FertigungslistenPages.test.tsx` |
 | Abschließen mit Fehlmenge oder Nacharbeit fragt zuerst; ohne Recht steht da, wer über die Kundenänderung entscheidet | `FertigungsauftragPage.test.tsx` |
 | Stand der Fertigung ohne Eingabe nennt, was die Werkstatt gemeldet hat | `AuftragFertigungDatenbankTests` „Stand_ohne_Eingabe…“ |

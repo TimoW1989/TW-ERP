@@ -60,7 +60,7 @@ describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
   const oeffne = (rechte: string[]) => { window.location.hash = '#/fertigungsauftraege?ansicht=ohne'; zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, rechte) }
 
   it('legt die gewählten mit zwei Klicks an und nennt je Position Nummer oder Grund; ein Doppelklick schickt einmal', async () => {
-    const rufe = server((u) => (u.endsWith('/anlegen') ? { positionen: [{ auftrag: '3000001', auftragsposition: 10, angelegt: ['4000011'], grund: null }, { auftrag: '3000002', auftragsposition: 10, angelegt: [], grund: 'Es gibt keinen Arbeitsplan.' }] } : seite([fehlt('3000001'), fehlt('3000002', { termin: null, halt: true })])))
+    const rufe = server((u) => (u.endsWith('/anlegen') ? { positionen: [{ auftrag: '3000001', auftragsposition: 10, angelegt: ['4000011'], grund: null, angerechnet: [{ nummer: '4000007', menge: 60 }] }, { auftrag: '3000002', auftragsposition: 10, angelegt: [], grund: 'Es gibt keinen Arbeitsplan.' }] } : seite([fehlt('3000001'), fehlt('3000002', { termin: null, halt: true })])))
     oeffne(AV)
     expect(await screen.findByText('von 100', { exact: false, selector: 'tr:first-child .tw-caption' })).toBeTruthy()
     expect(screen.getByText('Halt')).toBeTruthy()
@@ -71,6 +71,7 @@ describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
     await screen.findByText('1 Fertigungsauftrag angelegt. 1 Position nicht.')
     expect(screen.getByText('3000002/10 Lagerbuchse: Es gibt keinen Arbeitsplan.')).toBeTruthy()
     expect(screen.getByRole('link', { name: '4000011' }).getAttribute('href')).toBe('#/fertigungsauftraege/4000011')
+    expect(screen.getByText(/60 Stück deckt schon 4000007/)).toBeTruthy()
     const gesendet = rufe.filter((r) => r.methode === 'POST')
     expect(gesendet.map((r) => r.inhalt)).toEqual([{ positionen: [{ auftrag: '3000001', auftragsposition: 10 }, { auftrag: '3000002', auftragsposition: 10 }] }])
     // Danach ist neu geladen und nichts mehr gewählt.
