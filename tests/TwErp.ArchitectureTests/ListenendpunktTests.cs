@@ -222,6 +222,14 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/fertigung/einstellung"] = "eine Zeile je Arbeitsplatzgruppe: " + KleinerStamm,
         ["/api/fertigung/gruende"] = "wenige Gründe: " + KleinerStamm,
 
+        ["/api/pruefmittel/pruefmittel/{nummer}"] = "ein Prüfmittel mit seinen Kalibrierungen und Meldungen, wenige je Jahr",
+        ["/api/pruefmittel/pruefmittel/{nummer}/aenderungen"] = Protokoll,
+        ["/api/pruefmittel/pruefmittel/etiketten.pdf"] = "ein PDF, höchstens 100 Etiketten",
+        ["/api/pruefmittel/kalibrierungen/{vorgang}"] = EinObjekt,
+        ["/api/pruefmittel/kalibrierungen/{vorgang}/aenderungen"] = Protokoll,
+        ["/api/pruefmittel/einstellung"] = EinObjekt,
+        ["/api/pruefmittel/typen"] = "wenige Typen: " + KleinerStamm,
+
         ["/api/ressourcen/arbeitsplaetze"] = KleinerStamm,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}"] = EinObjekt,
         ["/api/ressourcen/arbeitsplaetze/{id:guid}/aenderungen"] = Protokoll,

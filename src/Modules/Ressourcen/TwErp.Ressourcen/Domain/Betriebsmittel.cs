@@ -48,6 +48,9 @@ public static partial class Betriebsmittelregeln
     /// <summary>„Bald fällig“ ab so vielen Tagen vor der Frist (einschließlich des Fristtags).</summary>
     public const int VorlaufTage = 30;
 
+    /// <summary>Wählbare Arten. Prüfmittel führt ein eigenes Modul.</summary>
+    public static IReadOnlyList<Betriebsmittelart> Arten { get; } = [.. Enum.GetValues<Betriebsmittelart>().Where(a => a != Betriebsmittelart.Pruefmittel)];
+
     /// <summary>Erlaubte Dimensionen der Standmenge: Stück (Schuss, Hübe, Teile), Zeit (Betriebsstunden), Länge (Schnittlänge).</summary>
     public static IReadOnlyList<Dimension> StandmengeDimensionen { get; } = [Dimension.Anzahl, Dimension.Zeit, Dimension.Laenge];
 
@@ -105,7 +108,11 @@ public static partial class Betriebsmittelregeln
         }
         if (!Gueltig<Betriebsmittelart>(w.Art))
         {
-            fehler["art"] = "Die Art wählen: Werkzeug, Vorrichtung, Form, Pressform, Prüfmittel oder Sonstiges.";
+            fehler["art"] = "Die Art wählen: Werkzeug, Vorrichtung, Form, Pressform oder Sonstiges.";
+        }
+        else if (w.Art == nameof(Betriebsmittelart.Pruefmittel))
+        {
+            fehler["art"] = "Prüfmittel haben eine eigene Seite: bitte in PM01 anlegen.";
         }
         else if (w.Art == nameof(Betriebsmittelart.Pressform))
         {

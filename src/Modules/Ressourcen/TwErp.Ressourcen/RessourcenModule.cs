@@ -20,7 +20,7 @@ namespace TwErp.Ressourcen;
 
 /// <summary>
 /// Ressourcen (Stammdaten): Arbeitsplätze und Gruppen, Schichtmodelle, Betriebskalender und das daraus folgende
-/// Kapazitätsangebot, Betriebsmittel (Werkzeug, Vorrichtung, Form, Prüfmittel; eigen oder Kundeneigentum) und die
+/// Kapazitätsangebot, Betriebsmittel (Werkzeug, Vorrichtung, Form; eigen oder Kundeneigentum) und die
 /// Kostenart Energie (Energiebedarf je Arbeitsplatz, Energiepreise mit Gültigkeit). Der Anwender legt seinen Maschinenpark selbst an. Bis Release v2026.12.1 hieß das Modul
 /// <c>fertigungsplanung</c> (<see cref="FruehereKennung"/>); Fertigungsaufträge und Plantafel kommen in eigene Module.
 /// </summary>
@@ -67,6 +67,7 @@ public sealed class RessourcenModule : IModule
         // Kern-Schnittstelle für Arbeitstage (Fristen, Termine) anderer Module.
         services.AddScoped<IBetriebskalender, Betriebskalender>();
         services.AddScoped<IBetriebsmittelAuskunft, BetriebsmittelAuskunft>();
+        services.AddScoped<IBetriebsmitteluebergabe, Betriebsmitteluebergabe>();
         services.AddScoped<IEnergieAuskunft, EnergieAuskunft>();
         services.AddScoped<INummernkreisBestand, BetriebsmittelNummernbestand>();
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
@@ -162,6 +163,7 @@ public static class RessourcenBerechtigungen
         ],
         [Systemrollen.Meister] = [ArbeitsplatzSehen, StammdatenSehen, KalenderSehen, BetriebsmittelSehen],
         [Systemrollen.Werker] = [ArbeitsplatzSehen, KalenderSehen, BetriebsmittelSehen],
+        [Systemrollen.Pruefmittelbeauftragter] = [ArbeitsplatzSehen],
         [Systemrollen.NurLesen] = [ArbeitsplatzSehen, StammdatenSehen, KalenderSehen, BetriebsmittelSehen],
     };
 }

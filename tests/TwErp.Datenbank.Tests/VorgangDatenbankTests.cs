@@ -77,7 +77,7 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
 
     private static string? S(JsonElement e, string feld) => e.GetProperty(feld).GetString();
 
-    private static async Task<JsonElement> Betriebsmittel(HttpClient client, DateOnly? faellig, string art = "Pruefmittel") =>
+    private static async Task<JsonElement> Betriebsmittel(HttpClient client, DateOnly? faellig, string art = "Vorrichtung") =>
         await Post(client, "/api/ressourcen/betriebsmittel", new { bezeichnung = "Testmittel", art, status = "Verfuegbar", eigentum = "Eigen", faelligAm = faellig, version = 0 }, HttpStatusCode.Created);
 
     private static async Task<JsonElement> NeueFrist(HttpClient client, JsonElement mittel, DateOnly? faellig)
@@ -580,7 +580,7 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
         await Post(client, "/api/system/anmeldung", new { anmeldename = "demo.av", passwort = "Demo-AV-900-Plan!" });
         await Waechter(db.Factory).LaufAsync(abgleichen: true);
         Assert.True(Zaehler(await Get(client, $"{A}/zaehler")).Item1 >= 2);
-        var a = (await Aufgabe(client, "BM-00007"))!.Value;
+        var a = (await Aufgabe(client, "PM-00001"))!.Value;
         var empfaenger = await Get(client, $"{A}/{a.GetProperty("id").GetGuid()}/empfaenger");
         var personen = empfaenger.GetProperty("personen").EnumerateArray().Select(p => S(p, "name")).ToList();
         Assert.Contains("Demo Arbeitsvorbereitung", personen);
@@ -589,8 +589,8 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal("Demo Arbeitsvorbereitung", S(angenommen.GetProperty("aufgabe"), "zustaendig"));
         // Für Kollegen derselben Rolle ist sie vergeben, aber in der Gruppe noch zu sehen (Vertretung).
         using var kollege = Av();
-        Assert.Null(await Aufgabe(kollege, "BM-00007"));
-        Assert.NotNull(await Aufgabe(kollege, "BM-00007", "&sicht=Gruppe"));
+        Assert.Null(await Aufgabe(kollege, "PM-00001"));
+        Assert.NotNull(await Aufgabe(kollege, "PM-00001", "&sicht=Gruppe"));
         // Der Zähler fragt von selbst nach und hält die gleitende Sitzung nicht am Leben; jede andere Anfrage erneuert sie hier.
         using var liste = await client.GetAsync(U(A));
         Assert.True(liste.Headers.Contains("Set-Cookie"));
@@ -608,7 +608,7 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
         await waechter.LaufAsync(abgleichen: true);
         var vorher = (await Aufgaben(admin, "&sicht=Alle")).Select(a => S(a, "schluessel")).Order().ToList();
         // 3000001 wartet auf den Termin der Arbeitsvorbereitung, 500002 ist das abgelaufene Kundenblatt aus den Demodaten der Preise. Fertigungsauftrag 4000002 wartet auf die Freigabe.
-        Assert.Equal(["3000001", "4000002", "50000001", "50000005", "500002", "BM-00006", "BM-00007"], vorher);
+        Assert.Equal(["3000001", "4000002", "50000001", "50000005", "500002", "BM-00006", "PM-00001", "PM-00002", "PM-00004", "PM-00008"], vorher);
         await Betriebsmittel(admin, InTagen(1));
         await waechter.LaufAsync(abgleichen: true);
         await Post(admin, "/api/system/demo/zuruecksetzen", new { });

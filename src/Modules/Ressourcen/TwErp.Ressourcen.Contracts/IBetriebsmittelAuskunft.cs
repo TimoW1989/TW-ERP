@@ -11,6 +11,8 @@ public enum Betriebsmittelart
 
     /// <summary>Form einer Plattenpresse; trägt das Format der Pressplatte.</summary>
     Pressform,
+
+    /// <summary>Veraltet: Prüfmittel führt das Modul <c>pruefmittel</c>. Nur noch an Sätzen, die dorthin umziehen.</summary>
     Pruefmittel,
     Sonstiges,
 }

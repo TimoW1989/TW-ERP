@@ -83,5 +83,6 @@ public static class VorgangBerechtigungen
         [Systemrollen.Vertrieb] = [AufgabeSehen, AufgabeBearbeiten],
         [Systemrollen.Vertriebsleitung] = [AufgabeSehen, AufgabeBearbeiten],
         [Systemrollen.Meister] = [AufgabeSehen, AufgabeBearbeiten],
+        [Systemrollen.Pruefmittelbeauftragter] = [AufgabeSehen, AufgabeBearbeiten],
     };
 }

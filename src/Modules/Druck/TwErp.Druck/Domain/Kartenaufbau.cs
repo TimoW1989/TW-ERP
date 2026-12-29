@@ -34,24 +34,7 @@ internal static class Kartenaufbau
         Text($"FA {Sauber(k.Nummer)}", 12, 22, true);
         Bis($"Karte {k.Karte} / {k.Von}", 12, 13);
         e.Add(new Linie(Rand, Y(15), Rechts, Y(15), 1));
-        var code = Qrcode.Erzeugen(k.Code);
-        var feld = Codekante * Mm / code.GetLength(0);
-        for (var z = 0; z < code.GetLength(0); z++)
-        {
-            for (var s = 0; s < code.GetLength(1); s++)
-            {
-                var ab = s;
-                while (s < code.GetLength(1) && code[z, s])
-                {
-                    s++;
-                }
-                if (s > ab)
-                {
-                    // Einen Hauch höher, damit zwischen den Zeilen keine hellen Haarlinien bleiben.
-                    e.Add(new Flaeche(Rand + (ab * feld), Y(20) + (z * feld), (s - ab) * feld, feld + (z + 1 < code.GetLength(0) ? 0.05 : 0)));
-                }
-            }
-        }
+        e.AddRange(Code(k.Code, Rand, Y(20), Codekante * Mm));
         Text(k.Code, 59, 11, true);
 
         var links = Rand + ((Codekante + 8) * Mm);
@@ -95,7 +78,31 @@ internal static class Kartenaufbau
         return e;
     }
 
-    private static string Sauber(string? text) => Belegsatz.Saeubern(text, []);
+    /// <summary>Ein 2D-Code als schwarze Flächen, linke obere Ecke.</summary>
+    internal static IEnumerable<Flaeche> Code(string text, double x, double y, double kante)
+    {
+        var code = Qrcode.Erzeugen(text);
+        var feld = kante / code.GetLength(0);
+        for (var z = 0; z < code.GetLength(0); z++)
+        {
+            for (var s = 0; s < code.GetLength(1); s++)
+            {
+                var ab = s;
+                while (s < code.GetLength(1) && code[z, s])
+                {
+                    s++;
+                }
+                if (s > ab)
+                {
+                    // Einen Hauch höher, damit zwischen den Zeilen keine hellen Haarlinien bleiben.
+                    yield return new Flaeche(x + (ab * feld), y + (z * feld), (s - ab) * feld, feld + (z + 1 < code.GetLength(0) ? 0.05 : 0));
+                }
+            }
+        }
+    }
 
-    private static double Passend(string text, double groesse, double breite) => Math.Min(groesse, breite / Schrift.Fett.Breite(text, 1));
+    internal static string Sauber(string? text) => Belegsatz.Saeubern(text, []);
+
+    /// <summary>Größte Schrift bis <paramref name="groesse"/>, mit der der Text in die Breite passt.</summary>
+    internal static double Passend(string text, double groesse, double breite, bool fett = true) => text.Length == 0 ? groesse : Math.Min(groesse, breite / (fett ? Schrift.Fett : Schrift.Normal).Breite(text, 1));
 }

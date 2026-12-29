@@ -51,20 +51,17 @@ public sealed class BetriebsmittelDatenbankTests(DatenbankFixture db) : IClassFi
     };
 
     [DatenbankFact]
-    public async Task Demodaten_mit_Kundenform_und_ueberfaelligem_Pruefmittel()
+    public async Task Demodaten_mit_Kundenform()
     {
         using var client = db.Client();
         var liste = await Liste(client, "/betriebsmittel");
 
-        // Neun Demo-Betriebsmittel BM-00001 … BM-00009 (andere Tests dieser Klasse legen eigene dazu).
-        Assert.Equal([.. Enumerable.Range(1, 9).Select(i => $"BM-{i:00000}")], liste.Take(9).Select(b => S(b, "nummer")));
+        // Sieben Demo-Betriebsmittel BM-00001 … BM-00007 (andere Tests dieser Klasse legen eigene dazu).
+        Assert.Equal([.. Enumerable.Range(1, 7).Select(i => $"BM-{i:00000}")], liste.Take(7).Select(b => S(b, "nummer")));
         var form = liste.Single(b => S(b, "art") == "Form");
         Assert.Equal(("Kunde", "Demokunde 10001", "WZ-4711", "BaldFaellig"), (S(form, "eigentum"), S(form, "kunde"), S(form, "kundenkennzeichnung"), S(form, "frist")));
         Assert.Equal("Stk", S(form, "standmengeAnzeige"));
-        var messschieber = liste.Single(b => S(b, "bezeichnung")!.StartsWith("Messschieber", StringComparison.Ordinal));
-        Assert.Equal(("Ueberfaellig", false), (S(messschieber, "frist"), messschieber.GetProperty("einsetzbar").GetBoolean()));
         Assert.Equal(3, (await Liste(client, "/betriebsmittel?arbeitsplatz=3201")).Count + (await Liste(client, "/betriebsmittel?arbeitsplatz=3101")).Count);
-        Assert.Equal(2, (await Liste(client, "/betriebsmittel?art=Pruefmittel")).Count);
     }
 
     [DatenbankFact]
@@ -123,6 +120,22 @@ public sealed class BetriebsmittelDatenbankTests(DatenbankFixture db) : IClassFi
         var fehler = (await Json(antwort)).GetProperty("errors");
         Assert.Equal(["arbeitsplatz", "art", "bezeichnung", "kunde"], fehler.EnumerateObject().Select(p => p.Name).Order(StringComparer.Ordinal));
         Assert.Contains("9999", fehler.GetProperty("arbeitsplatz")[0].GetString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Weder beim Anlegen noch über einen Wechsel der Art entsteht hier noch ein Prüfmittel.</summary>
+    [DatenbankFact]
+    public async Task Pruefmittel_werden_auf_PM01_verwiesen()
+    {
+        using var client = db.Client();
+        var neu = JsonSerializer.SerializeToNode(Neu("Messschieber"), JsonSerializerOptions.Web)!;
+        neu["art"] = "Pruefmittel";
+        using var anlegen = await client.PostAsJsonAsync(U("/betriebsmittel"), neu);
+        Assert.Equal(HttpStatusCode.BadRequest, anlegen.StatusCode);
+        Assert.Contains("PM01", (await Json(anlegen)).GetProperty("errors").GetProperty("art")[0].GetString(), StringComparison.Ordinal);
+        var da = (await Liste(client, "/betriebsmittel"))[0];
+        neu["version"] = da.GetProperty("version").GetInt32();
+        using var wechsel = await client.PutAsJsonAsync(U($"/betriebsmittel/{da.GetProperty("id").GetGuid()}"), neu);
+        Assert.Equal(HttpStatusCode.BadRequest, wechsel.StatusCode);
     }
 
     [DatenbankFact]

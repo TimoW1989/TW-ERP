@@ -78,7 +78,7 @@ public sealed class RessourcenHostTests(OhneDatenbankFactory factory) : IClassFi
         Assert.Equal(HttpStatusCode.OK, antwort.StatusCode);
         var stamm = await Json(antwort);
 
-        Assert.Equal(["Werkzeug", "Vorrichtung", "Form", "Pressform", "Prüfmittel", "Sonstiges"], stamm.GetProperty("arten").EnumerateArray().Select(a => a.GetProperty("text").GetString()));
+        Assert.Equal(["Werkzeug", "Vorrichtung", "Form", "Pressform", "Sonstiges"], stamm.GetProperty("arten").EnumerateArray().Select(a => a.GetProperty("text").GetString()));
         Assert.Contains(stamm.GetProperty("eigentum").EnumerateArray(), e => e.GetProperty("text").GetString() == "Kundeneigentum");
         Assert.Contains(stamm.GetProperty("standmengeneinheiten").EnumerateArray(), e => e.GetProperty("kennung").GetString() == "STK");
         Assert.DoesNotContain(stamm.GetProperty("standmengeneinheiten").EnumerateArray(), e => e.GetProperty("kennung").GetString() == "KW");

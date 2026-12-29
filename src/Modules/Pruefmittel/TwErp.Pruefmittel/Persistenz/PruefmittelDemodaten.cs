@@ -1,0 +1,134 @@
+using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Persistenz;
+using TwErp.Pruefmittel.Contracts;
+using TwErp.Pruefmittel.Domain;
+using TwErp.Vorgang.Contracts;
+
+namespace TwErp.Pruefmittel.Persistenz;
+
+/// <summary>Acht erfundene Prüfmittel: überfällig, bald fällig, in Ordnung, gesperrt, ungeprüft, zu bewerten, ein Hilfsmittel und ein Normal. Fristen relativ zum Tag des Anlegens.</summary>
+internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
+{
+    private const string Quelle = "Demodaten";
+
+    /// <param name="Kalibriert">Monate vor heute; null = noch nie.</param>
+    private sealed record Mittel(string Nummer, string Typ, string Bezeichnung, string Hersteller, string Seriennummer, int? Kalibriert, string? Arbeitsplatz = null, string? Standort = null, decimal? Von = null, decimal? Bis = null, decimal? Wert = null, string? Labor = null);
+
+    private static readonly Mittel[] Alle =
+    [
+        new("PM-00001", "MESSSCHIEBER", "Messschieber digital 0–150 mm", "Muster Messzeug", "DEMO-1001", 14, "2101", Wert: 95m),
+        new("PM-00002", "BUEGELMESSSCHRAUBE", "Bügelmessschraube 25–50 mm", "Muster Messzeug", "DEMO-1002", 12, "2101", Von: 25m, Bis: 50m, Wert: 145m),
+        new("PM-00003", "HOEHENMESSGERAET", "Höhenmessgerät 600 mm", "Muster Messzeug", "DEMO-1003", 4, Standort: "Messraum", Wert: 2_400m, Labor: "Demolabor Nord"),
+        new("PM-00004", "MESSUHR", "Messuhr 10 mm", "Beispiel Präzision", "DEMO-1004", 5, "2201", Wert: 60m, Labor: "Demolabor Nord"),
+        new("PM-00005", "GRENZLEHRE", "Grenzlehrdorn Ø 25 H7", "Beispiel Präzision", "DEMO-1005", null, Standort: "Messraum", Wert: 110m, Labor: "Demolabor Nord"),
+        new("PM-00006", "MASSBAND", "Maßband 5 m", "Beispiel Präzision", "DEMO-1006", null, "3101", Bis: 5000m, Von: 0m),
+        new("PM-00007", "ENDMASS", "Endmaßsatz 47-teilig", "Muster Messzeug", "DEMO-1007", 8, Standort: "Messraum", Wert: 820m, Labor: "Demolabor Nord"),
+        new("PM-00008", "TIEFENMASS", "Tiefenmessschieber 0–200 mm", "Muster Messzeug", "DEMO-1008", 11, "2201", Wert: 130m),
+    ];
+
+    /// <summary>Idempotent: Fehlendes wird angelegt, Vorhandenes bleibt.</summary>
+    public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
+    {
+        var jetzt = DateTimeOffset.UtcNow;
+        var heute = DateOnly.FromDateTime(jetzt.LocalDateTime);
+        var vorhanden = await db.Pruefmittel.IgnoreQueryFilters().Where(p => p.MandantNummer == mandant).Select(p => p.Nummer).ToListAsync(ct);
+        foreach (var m in Alle.Where(m => !vorhanden.Contains(m.Nummer)))
+        {
+            var typ = Typkatalog.AbWerk.First(t => t.Schluessel == m.Typ);
+            var p = new PruefmittelEintrag
+            {
+                Id = Guid.CreateVersion7(),
+                MandantNummer = mandant,
+                Nummer = m.Nummer,
+                Bezeichnung = m.Bezeichnung,
+                Typ = m.Typ,
+                Klasse = typ.Klasse,
+                Hersteller = m.Hersteller,
+                Seriennummer = m.Seriennummer,
+                MessbereichVon = m.Von ?? typ.Von,
+                MessbereichBis = m.Bis ?? typ.Bis,
+                Einheit = typ.Einheit,
+                Aufloesung = typ.Aufloesung,
+                FehlergrenzeFest = typ.Fehlergrenze?.Fest,
+                Arbeitsplatz = m.Arbeitsplatz,
+                Standort = m.Standort,
+                AnschaffungswertEuro = m.Wert,
+                Weg = typ.Weg,
+                IntervallMonate = typ.IntervallMonate,
+                Labor = m.Labor,
+                ErstelltVon = Quelle,
+                ErstelltAm = jetzt.AddMonths(-24),
+                GeaendertAm = jetzt,
+                Version = 1,
+            };
+            var akte = new Akte(p, [], []);
+            if (m.Kalibriert is { } monate)
+            {
+                akte.Vorgaenge.Add(Kalibrierung(p, await NummerAsync(ct), Kalibrierart.Regel, heute.AddMonths(-monate), jetzt.AddMonths(-monate), abgeschlossen: true));
+            }
+            if (m.Nummer == "PM-00004")
+            {
+                akte.Meldungen.Add(new() { Id = Guid.CreateVersion7(), MandantNummer = mandant, PruefmittelId = p.Id, Grund = Sperrgrund.Heruntergefallen, Tag = heute, Zeit = jetzt, Von = Quelle });
+            }
+            if (m.Nummer == "PM-00008")
+            {
+                akte.Vorgaenge.Add(Kalibrierung(p, await NummerAsync(ct), Kalibrierart.Regel, heute, jetzt, abgeschlossen: false));
+            }
+            Pruefmitteldienst.NeuRechnen(akte);
+            db.Pruefmittel.Add(p);
+            db.Vorgaenge.AddRange(akte.Vorgaenge);
+            db.Meldungen.AddRange(akte.Meldungen);
+        }
+        await db.SaveChangesAsync(ct);
+        await nummern.NachziehenAsync(Pruefmittelregeln.Nummernkreis, Alle[^1].Nummer, ct);
+    }
+
+    public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
+    {
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        // Vorgänge und Meldungen fallen per CASCADE.
+        await db.Pruefmittel.IgnoreQueryFilters().Where(p => p.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Typen.IgnoreQueryFilters().Where(t => t.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        db.ChangeTracker.Clear();
+        await AnlegenAsync(mandant, ct);
+        await transaktion.CommitAsync(ct);
+        foreach (var d in Pruefmittelaufgaben.Definitionen)
+        {
+            aufgaben?.Anstossen(mandant, d.Kennung, null);
+        }
+    }
+
+    private async Task<string> NummerAsync(CancellationToken ct) => (await nummern.NaechsteAsync(Pruefmittelregeln.Vorgangskreis, ct)).Text;
+
+    private static KalibriervorgangEintrag Kalibrierung(PruefmittelEintrag p, string nummer, Kalibrierart art, DateOnly datum, DateTimeOffset zeit, bool abgeschlossen)
+    {
+        var intern = p.Weg == Kalibrierweg.Intern;
+        return new()
+        {
+            Id = Guid.CreateVersion7(),
+            MandantNummer = p.MandantNummer,
+            PruefmittelId = p.Id,
+            Nummer = nummer,
+            Status = abgeschlossen ? Vorgangsstatus.Abgeschlossen : Vorgangsstatus.Erfasst,
+            Art = art,
+            Weg = p.Weg,
+            Datum = datum,
+            Pruefer = intern ? "Demo Meister" : p.Labor,
+            Zeugnisnummer = intern ? null : $"Z-{nummer[^4..]}",
+            Vorgefunden = Kalibrierurteil.Bestanden,
+            Hinterlassen = Kalibrierurteil.Bestanden,
+            GroessteAbweichung = p.FehlergrenzeFest is { } g ? decimal.Round(g / 2m, 3) : null,
+            Einheit = p.Einheit,
+            Fehlergrenze = p.Fehlergrenze?.Bei(p.MessbereichBis ?? 0m),
+            KostenEuro = intern ? null : 48m,
+            NaechsteFaelligkeit = abgeschlossen ? Pruefmittelregeln.Faelligkeit(datum, p.IntervallMonate!.Value) : null,
+            ErfasstVon = Quelle,
+            ErfasstAm = zeit,
+            AbgeschlossenVon = abgeschlossen ? Quelle : null,
+            AbgeschlossenAm = abgeschlossen ? zeit : null,
+            Version = 1,
+        };
+    }
+}

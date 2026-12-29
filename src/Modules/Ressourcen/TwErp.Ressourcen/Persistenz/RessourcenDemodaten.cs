@@ -9,7 +9,7 @@ namespace TwErp.Ressourcen.Persistenz;
 
 /// <summary>
 /// Demodaten des Moduls Ressourcen: Gruppen, Schichtmodelle, sechs Arbeitsplätze mit Energiebedarf, Feiertage 2026 und 2027,
-/// Energiepreise und neun Betriebsmittel (eine Form im Kundeneigentum, ein überfälliges Prüfmittel).
+/// Energiepreise und sieben Betriebsmittel (eine Form im Kundeneigentum).
 /// </summary>
 internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
@@ -162,11 +162,11 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
     /// <summary>Fehlende Demo-Betriebsmittel (nach Bezeichnung) mit Nummern aus dem Kreis; der Mandant kommt aus dem Kontext.</summary>
     private async Task BetriebsmittelAnlegenAsync(string mandant, DateTimeOffset jetzt, CancellationToken ct)
     {
-        var vorhanden = await db.Betriebsmittel.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).Select(b => b.Bezeichnung).ToListAsync(ct);
+        var vorhanden = await db.AlleBetriebsmittel.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).Select(b => b.Bezeichnung).ToListAsync(ct);
         var heute = DateOnly.FromDateTime(DateTime.Now);
         foreach (var m in Demostamm.Betriebsmittel.Where(m => !vorhanden.Contains(m.Bezeichnung)))
         {
-            db.Betriebsmittel.Add(new BetriebsmittelEintrag
+            db.AlleBetriebsmittel.Add(new BetriebsmittelEintrag
             {
                 Id = Guid.CreateVersion7(),
                 MandantNummer = mandant,
@@ -215,7 +215,7 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
-        await db.Betriebsmittel.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.AlleBetriebsmittel.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Energiepreise.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Presszeiten.IgnoreQueryFilters().Where(z => z.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         // Arbeitsplätze zuerst: sie verweisen auf Gruppen und Schichtmodelle (ON DELETE RESTRICT).

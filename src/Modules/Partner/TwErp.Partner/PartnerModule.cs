@@ -147,6 +147,7 @@ public static class PartnerBerechtigungen
         [Systemrollen.Vertriebsleitung] = [StammSehen, StammAnlegen, StammAendern, AnsprechpartnerSehen, KonditionenSehen, VorgabeAendern],
         [Systemrollen.Meister] = [StammSehen],
         [Systemrollen.Werker] = [StammSehen],
+        [Systemrollen.Pruefmittelbeauftragter] = [StammSehen],
         [Systemrollen.NurLesen] = [StammSehen],
     };
 }

@@ -1,0 +1,62 @@
+using TwErp.Pruefmittel.Contracts;
+
+namespace TwErp.Pruefmittel.Domain;
+
+/// <summary>Ein abgeschlossener, nicht stornierter Kalibriervorgang.</summary>
+/// <param name="NaechsteFaelligkeit">Beim Abschluss festgehalten; null, wenn nicht bestanden oder ohne Intervall.</param>
+public sealed record Kalibrierstand(string Nummer, Kalibrierart Art, Kalibrierweg Weg, DateOnly Datum, DateTimeOffset AbgeschlossenAm, Kalibrierurteil Hinterlassen, DateOnly? NaechsteFaelligkeit)
+{
+    /// <summary>Eine Zwischenprüfung ersetzt die Kalibrierung nur, wo der Plan nichts anderes verlangt.</summary>
+    public bool Zaehlt => Art != Kalibrierart.Zwischenpruefung || Weg == Kalibrierweg.NurZwischenpruefung;
+}
+
+/// <summary>Eine Meldung, die sperrt, bis eine spätere Kalibrierung sie erledigt.</summary>
+public sealed record Meldestand(Guid Id, Sperrgrund Grund, string? Text, DateOnly Tag, DateTimeOffset Zeit);
+
+/// <summary>Ergebnis aus allen Vorgängen und Meldungen.</summary>
+/// <param name="Erledigt">Meldung → Vorgang, der sie erledigt.</param>
+public sealed record Verlaufsergebnis(Pruefmittelstatus Status, string? Sperrtext, DateOnly? FaelligAm, IReadOnlyDictionary<Guid, string> Erledigt);
+
+/// <summary>
+/// Leitet Status und Fälligkeit immer aus dem ganzen Verlauf ab. Ein Storno braucht so keine Umkehrbuchung, und die Reihenfolge des Erfassens ist gleich.
+/// </summary>
+public static class Lebenslauf
+{
+    /// <param name="intervall">Geltendes Intervall. Ein kürzeres wirkt sofort, ein längeres erst ab der nächsten Kalibrierung.</param>
+    /// <param name="uebernommen">Frist aus der Zeit vor diesem Modul; gilt, solange es keine Kalibrierung gibt.</param>
+    /// <param name="meldungen">Nur solche, die niemand von Hand erledigt hat.</param>
+    public static Verlaufsergebnis Rechnen(Pruefmittelklasse klasse, int? intervall, DateOnly? uebernommen, IEnumerable<Kalibrierstand> vorgaenge, IEnumerable<Meldestand> meldungen)
+    {
+        var folge = vorgaenge.OrderBy(v => v.Datum).ThenBy(v => v.AbgeschlossenAm).ThenBy(v => v.Nummer, StringComparer.Ordinal).ToList();
+        var erledigt = new Dictionary<Guid, string>();
+        Meldestand? offen = null;
+        foreach (var m in meldungen.OrderBy(m => m.Zeit))
+        {
+            if (folge.FirstOrDefault(v => v.Zaehlt && v.Hinterlassen == Kalibrierurteil.Bestanden && v.Datum >= m.Tag && v.AbgeschlossenAm > m.Zeit) is { } v)
+            {
+                erledigt[m.Id] = v.Nummer;
+            }
+            else
+            {
+                offen = m;
+            }
+        }
+        var gut = folge.FindLastIndex(v => v.Zaehlt && v.Hinterlassen == Kalibrierurteil.Bestanden);
+        var schlecht = folge.FindLast(v => v.Hinterlassen == Kalibrierurteil.NichtBestanden && folge.IndexOf(v) > gut);
+        var faellig = klasse == Pruefmittelklasse.Hilfsmittel ? null : gut >= 0 ? Frist(folge[gut], intervall) : uebernommen;
+        var (status, text) = offen is { Grund: Sperrgrund.Verloren } ? (Pruefmittelstatus.Verloren, "Verloren")
+            : offen is not null ? (Pruefmittelstatus.Gesperrt, Sperrtext(offen.Grund, offen.Text))
+            : schlecht is not null ? (Pruefmittelstatus.Gesperrt, $"Kalibrierung {schlecht.Nummer} nicht bestanden")
+            : klasse == Pruefmittelklasse.Hilfsmittel || gut >= 0 || uebernommen is not null ? (Pruefmittelstatus.Frei, (string?)null)
+            : (Pruefmittelstatus.Ungeprueft, null);
+        return new(status, text, faellig, erledigt);
+    }
+
+    public static string Sperrtext(Sperrgrund grund, string? text) => grund == Sperrgrund.Sonstiges && text is not null ? text : text is null ? Pruefmittelregeln.Text(grund) : $"{Pruefmittelregeln.Text(grund)}: {text}";
+
+    private static DateOnly? Frist(Kalibrierstand v, int? intervall)
+    {
+        DateOnly? nachPlan = intervall is { } i ? Pruefmittelregeln.Faelligkeit(v.Datum, i) : null;
+        return v.NaechsteFaelligkeit is { } n && nachPlan is { } p ? (p < n ? p : n) : v.NaechsteFaelligkeit ?? nachPlan;
+    }
+}

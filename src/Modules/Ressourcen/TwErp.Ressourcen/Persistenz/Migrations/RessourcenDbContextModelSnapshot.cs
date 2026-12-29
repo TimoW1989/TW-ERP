@@ -569,6 +569,10 @@ namespace TwErp.Ressourcen.Persistenz.Migrations
                         .HasColumnType("character varying(20)")
                         .HasColumnName("status");
 
+                    b.Property<DateTimeOffset?>("UebergebenAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("uebergeben_am");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")

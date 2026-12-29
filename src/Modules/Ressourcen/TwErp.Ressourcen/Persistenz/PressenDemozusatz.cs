@@ -81,7 +81,7 @@ internal sealed class PressenDemozusatz(RessourcenDbContext db, INummernkreise n
                 vorhanden++;
                 continue;
             }
-            db.Betriebsmittel.Add(new BetriebsmittelEintrag
+            db.AlleBetriebsmittel.Add(new BetriebsmittelEintrag
             {
                 Id = Guid.CreateVersion7(),
                 Nummer = await BetriebsmittelEndpunkte.NummerAsync(db, nummern, null, ct),

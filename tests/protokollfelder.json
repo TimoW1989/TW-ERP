@@ -907,6 +907,46 @@
     "Bezeichnung": [],
     "Datum": []
   },
+  "Kalibriervorgang": {
+    "Art": [
+      "Erstpruefung",
+      "Regel",
+      "Ausserplanmaessig",
+      "Zwischenpruefung"
+    ],
+    "Bemerkung": [],
+    "Datum": [],
+    "Einheit": [],
+    "Fehlergrenze": [],
+    "GroessteAbweichung": [],
+    "Hinterlassen": [
+      "Bestanden",
+      "NichtBestanden"
+    ],
+    "KostenEuro": [],
+    "NaechsteFaelligkeit": [],
+    "Pruefer": [],
+    "PruefmittelId": [],
+    "Rueckwirkung": [],
+    "Status": [
+      "Erfasst",
+      "Abgeschlossen",
+      "Storniert"
+    ],
+    "Stornogrund": [],
+    "Vorgefunden": [
+      "Bestanden",
+      "NichtBestanden"
+    ],
+    "Weg": [
+      "Intern",
+      "Extern",
+      "ExternAkkreditiert",
+      "NurZwischenpruefung",
+      "Keiner"
+    ],
+    "Zeugnisnummer": []
+  },
   "Kalkulation": {
     "Aenderungsgrund": [],
     "Arbeitsgang 1.Arbeitsplatz": [],
@@ -1261,6 +1301,90 @@
     "Presse": [],
     "VorbereitungMin": [],
     "Werkstoff": []
+  },
+  "Pruefmittel": {
+    "AngeschafftAm": [],
+    "AnschaffungswertEuro": [],
+    "Arbeitsplatz": [],
+    "Aufloesung": [],
+    "Bemerkung": [],
+    "Bezeichnung": [],
+    "Eigentum": [
+      "Eigen",
+      "Kunde",
+      "Mitarbeiter"
+    ],
+    "Einheit": [],
+    "Einschraenkung": [],
+    "FaelligAm": [],
+    "FehlergrenzeFest": [],
+    "FehlergrenzeJeLaenge": [],
+    "Fremdkennzeichnung": [],
+    "Hersteller": [],
+    "IntervallMonate": [],
+    "Klasse": [
+      "Ueberwacht",
+      "Hilfsmittel",
+      "Normal"
+    ],
+    "Kunde": [],
+    "Labor": [],
+    "MessbereichBis": [],
+    "MessbereichVon": [],
+    "Mitarbeiter": [],
+    "Modell": [],
+    "Partner": [],
+    "Seriennummer": [],
+    "Sperrtext": [],
+    "Standort": [],
+    "Status": [
+      "Ungeprueft",
+      "Frei",
+      "Gesperrt",
+      "AusserHaus",
+      "Verloren",
+      "Ausgemustert"
+    ],
+    "Typ": [],
+    "UebersteuertBis": [],
+    "UebersteuertGrund": [],
+    "Weg": [
+      "Intern",
+      "Extern",
+      "ExternAkkreditiert",
+      "NurZwischenpruefung",
+      "Keiner"
+    ]
+  },
+  "Pruefmitteleinstellung": {
+    "UebersteuernTage": [],
+    "VorlaufTage": []
+  },
+  "Pruefmitteltyp": {
+    "Aufloesung": [],
+    "Bezeichnung": [],
+    "Einheit": [],
+    "FehlergrenzeFest": [],
+    "FehlergrenzeJeLaenge": [],
+    "Gesperrt": [],
+    "IntervallMonate": [],
+    "Klasse": [
+      "Ueberwacht",
+      "Hilfsmittel",
+      "Normal"
+    ],
+    "MessbereichBis": [],
+    "MessbereichVon": [],
+    "Messgroesse": [],
+    "Richtlinie": [],
+    "VorEinsatz": [],
+    "Weg": [
+      "Intern",
+      "Extern",
+      "ExternAkkreditiert",
+      "NurZwischenpruefung",
+      "Keiner"
+    ]
   },
   "Richtpreis": {
     "PreisEuro": [],

@@ -78,7 +78,7 @@ public static class Demostamm
         new(Energieart.Druckluft, new DateOnly(2026, 1, 1), new Preis(0.31m, 1m, "KWH")),
     ];
 
-    /// <summary>Betriebsmittel der Demo; <c>FristTage</c> relativ zum Tag des Anlegens (Kundenform bald fällig, Messschieber überfällig).</summary>
+    /// <summary>Betriebsmittel der Demo; <c>FristTage</c> relativ zum Tag des Anlegens (Kundenform bald fällig).</summary>
     public sealed record Mittel(string Bezeichnung, Betriebsmittelart Art, string? Arbeitsplatz, string? Standort, int? FristTage = null, Menge? Standmenge = null,
         decimal? Anschaffungswert = null, string? Kunde = null, string? Kundenkennzeichnung = null, string? Bemerkung = null);
 
@@ -91,8 +91,6 @@ public static class Demostamm
         new("Spannvorrichtung Flansch Ø 120", Betriebsmittelart.Vorrichtung, "2201", "Vorrichtungslager", Anschaffungswert: 1_800m),
         new("Spritzgießform Deckel 2-fach", Betriebsmittelart.Form, null, "Formenlager Regal 3", FristTage: 20, Standmenge: new Menge(250_000m, "STK"),
             Kunde: "Demokunde 10001", Kundenkennzeichnung: "WZ-4711", Bemerkung: "Beistellung des Kunden; Wartung nach Vorgabe des Kunden."),
-        new("Messschieber 0–150 mm digital", Betriebsmittelart.Pruefmittel, null, "Messraum", FristTage: -10, Anschaffungswert: 120m),
-        new("Bügelmessschraube 25–50 mm", Betriebsmittelart.Pruefmittel, null, "Messraum", FristTage: 200, Anschaffungswert: 160m),
         new("Transportgestell Zuschnitte", Betriebsmittelart.Sonstiges, null, "Halle 1"),
     ];
 

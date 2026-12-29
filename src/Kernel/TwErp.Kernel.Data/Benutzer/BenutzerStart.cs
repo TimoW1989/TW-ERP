@@ -38,6 +38,7 @@ public static class Demobenutzer
         new("demo.vertriebsleitung", "Demo Vertriebsleitung", Systemrollen.Vertriebsleitung, "Demo-Vertriebsleitung-900!"),
         new("demo.meister", "Demo Meister", Systemrollen.Meister, "Demo-Meister-900!"),
         new("demo.werker", "Demo Werker", Systemrollen.Werker, "Demo-Werker-900!"),
+        new("demo.pruefmittel", "Demo Prüfmittelbeauftragter", Systemrollen.Pruefmittelbeauftragter, "Demo-Pruefmittel-900!"),
         new("demo.lesen", "Demo Nur lesen", Systemrollen.NurLesen, "Demo-Lesen-900-ok!"),
     ];
 }

@@ -16,6 +16,7 @@ using TwErp.Ressourcen;
 using TwErp.Kalkulation;
 using TwErp.Material;
 using TwErp.Partner;
+using TwErp.Pruefmittel;
 using TwErp.Preise;
 using TwErp.Vorgang;
 using Microsoft.EntityFrameworkCore;
@@ -77,6 +78,7 @@ var catalog = new ModuleCatalog([
     new AngebotModule(),
     new AuftragModule(),
     new FertigungModule(),
+    new PruefmittelModule(),
 ]);
 
 builder.Services.AddSingleton(catalog);

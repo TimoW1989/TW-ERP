@@ -1,0 +1,114 @@
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Dms.Contracts;
+using TwErp.Kernel.Data;
+using TwErp.Kernel.Modules;
+using TwErp.Kernel.Nummern;
+using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Pruefmittel.Contracts;
+using TwErp.Pruefmittel.Domain;
+using TwErp.Pruefmittel.Persistenz;
+using TwErp.Ressourcen.Contracts;
+using TwErp.Vorgang.Contracts;
+
+namespace TwErp.Pruefmittel;
+
+/// <summary>Prüfmittel: Stamm, Kalibrierplan, Kalibriervorgänge als Kopf, Meldung und Sperre, Fälligkeit und Etikett. Belege anderer Module kennt das Modul nicht.</summary>
+public sealed class PruefmittelModule : IModule
+{
+    /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
+    public const string Kennung = "pruefmittel";
+
+    public ModuleManifest Manifest { get; } = new(Kennung, "Prüfmittel", "0.1.0", ["ressourcen"], PruefmittelBerechtigungen.Alle, PruefmittelBerechtigungen.Rollen)
+    {
+        Schicht = Schicht.Stammdaten,
+        Nutzt = ["dms", "druck", "vorgang"],
+        Veroeffentlicht = [typeof(PruefmittelGesperrt), typeof(PruefmittelFreigegeben), typeof(KalibrierungAbgeschlossen)],
+        Vorgangstypen = [Fristaufgabe.Vorgangstyp, Meldungsaufgabe.Vorgangstyp, Bewertungsaufgabe.Vorgangstyp],
+        Automatiken = [.. Pruefmittelaufgaben.Definitionen],
+        Nummernkreise = [new(Pruefmittelregeln.Nummernkreis, "Prüfmittel", Pruefmittelregeln.Nummernformat), new(Pruefmittelregeln.Vorgangskreis, "Kalibrierungen", Pruefmittelregeln.Vorgangsformat)],
+        Transaktionscodes =
+        [
+            new("PM01", "Prüfmittel anlegen", PruefmittelBerechtigungen.Anlegen),
+            new("PM02", "Prüfmittel ändern", PruefmittelBerechtigungen.Sehen),
+            new("PM03", "Prüfmittel anzeigen", PruefmittelBerechtigungen.Sehen),
+            new("PM05", "Prüfmittel und Fälligkeit", PruefmittelBerechtigungen.Sehen),
+            new("PM13", "Kalibrierung anzeigen", PruefmittelBerechtigungen.Sehen),
+            new("OPM1", "Prüfmittel einstellen", PruefmittelBerechtigungen.Sehen),
+        ],
+    };
+
+    public void RegisterServices(IServiceCollection services, IConfiguration configuration)
+    {
+        services.AddModulDbContext<PruefmittelDbContext>();
+        services.AddScoped<Pruefmitteldienst>();
+        services.AddScoped<IPruefmittelAuskunft, PruefmittelAuskunft>();
+        services.AddScoped<IPruefmittelsperre, Pruefmittelsperre>();
+        services.AddScoped<IAufgabenquelle, Fristaufgabe>();
+        services.AddScoped<IAufgabenquelle, Meldungsaufgabe>();
+        services.AddScoped<IAufgabenquelle, Bewertungsaufgabe>();
+        services.AddScoped<IObjektbezugAufloeser, Pruefmittelaufloeser>();
+        services.AddScoped<IDokumentobjekt, PruefmittelDokumente>();
+        services.AddScoped<IDokumentobjekt, KalibrierungDokumente>();
+        services.AddScoped<INummernkreisBestand, Pruefmittelnummernbestand>();
+        services.AddScoped<INummernsuche, Pruefmittelnummernsuche>();
+        services.AddScoped<IPartnerbezug, Partnerbezug>();
+        services.AddScoped<IArbeitsplatzverwendung, Arbeitsplatzverwendung>();
+        services.AddScoped<IDemodaten, PruefmittelDemodaten>();
+        services.AddSingleton<Betriebsmittelumzug>();
+        services.AddHostedService(d => d.GetRequiredService<Betriebsmittelumzug>());
+        services.AddSingleton<IMigrationsnacharbeit>(d => d.GetRequiredService<Betriebsmittelumzug>());
+    }
+
+    public void MapEndpoints(IEndpointRouteBuilder endpoints)
+    {
+        var api = endpoints.MapGroup("/api/pruefmittel").WithTags("Prüfmittel").MapGroup("").ErfordertDatenbankUndMandant();
+        api.MapPruefmittel();
+        api.MapKalibrierungen();
+        api.MapEinstellung();
+    }
+}
+
+/// <summary>Berechtigungen des Moduls und ihre Verteilung auf die mitgelieferten Rollen (Konzept Prüfmittel, Abschnitt 8.2).</summary>
+public static class PruefmittelBerechtigungen
+{
+    public const string Sehen = "pruefmittel.pruefmittel.sehen";
+    public const string Anlegen = "pruefmittel.pruefmittel.anlegen";
+    public const string Aendern = "pruefmittel.pruefmittel.aendern";
+    public const string Sperren = "pruefmittel.pruefmittel.sperren";
+    public const string Freigeben = "pruefmittel.pruefmittel.freigeben";
+    public const string Uebersteuern = "pruefmittel.frist.uebersteuern";
+    public const string Erfassen = "pruefmittel.kalibrierung.erfassen";
+    public const string Abschliessen = "pruefmittel.kalibrierung.abschliessen";
+    public const string EinstellungAendern = "pruefmittel.einstellung.aendern";
+
+    private const string Gruppe = "Prüfmittel";
+
+    public static IReadOnlyList<Berechtigung> Alle { get; } =
+    [
+        new(Sehen, "Prüfmittel mit Status, Frist und Kalibrierungen sehen", Gruppe, AmTerminal: true),
+        new(PruefmittelFeldrechte.KostenSehen, "Anschaffungswert und Kosten der Kalibrierung sehen", Gruppe, IstFeld: true, Voraussetzt: [Sehen], Felder: ["anschaffungswertEuro", "kostenEuro"]),
+        new(Anlegen, "Prüfmittel anlegen", Gruppe, Voraussetzt: [Sehen]),
+        new(Aendern, "Prüfmittel und Kalibrierplan ändern, ausmustern", Gruppe, Voraussetzt: [Sehen]),
+        new(Sperren, "Prüfmittel sperren: Sturz, Schaden, Verdacht oder Verlust melden", Gruppe, AmTerminal: true, Voraussetzt: [Sehen]),
+        new(Freigeben, "Prüfmittel freigeben und seine Klasse ändern", Gruppe, Voraussetzt: [Sehen]),
+        new(Uebersteuern, "Abgelaufene Frist für wenige Tage übersteuern", Gruppe, Voraussetzt: [Sehen]),
+        new(Erfassen, "Kalibrierung eintragen", Gruppe, Voraussetzt: [Sehen]),
+        new(Abschliessen, "Kalibrierung bewerten, abschließen und stornieren", Gruppe, Voraussetzt: [Sehen, Erfassen]),
+        new(EinstellungAendern, "Typen, Vorlauf und Übersteuern pflegen (OPM1)", Gruppe, Voraussetzt: [Sehen]),
+    ];
+
+    public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
+    {
+        [Systemrollen.Werker] = [Sehen, Sperren],
+        [Systemrollen.Meister] = [Sehen, Sperren, Uebersteuern, Erfassen],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, PruefmittelFeldrechte.KostenSehen, Anlegen, Aendern, Sperren, Erfassen],
+        [Systemrollen.Pruefmittelbeauftragter] = [.. Alle.Select(b => b.Schluessel)],
+        [Systemrollen.NurLesen] = [Sehen],
+    };
+}

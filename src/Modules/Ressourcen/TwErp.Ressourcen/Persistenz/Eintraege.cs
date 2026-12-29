@@ -266,6 +266,10 @@ internal sealed class BetriebsmittelEintrag : IMandantEigen, IVersioniert, IPart
 
     public string? Bemerkung { get; set; }
 
+    /// <summary>In ein anderes Modul umgezogen; der Satz hält nur noch die Nummer besetzt.</summary>
+    [NichtProtokolliert]
+    public DateTimeOffset? UebergebenAm { get; set; }
+
     public DateTimeOffset ErstelltAm { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }

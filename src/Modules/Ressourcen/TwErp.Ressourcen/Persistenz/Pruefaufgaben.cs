@@ -42,14 +42,13 @@ internal sealed class Pruefaufgaben(RessourcenDbContext db, TimeProvider zeit) :
         {
             abfrage = abfrage.Where(b => schluessel.Contains(b.Nummer));
         }
-        var faellig = await abfrage.Select(b => new { b.Nummer, b.Art, b.Kunde, Tag = b.FaelligAm!.Value }).ToListAsync(ct);
-        return [.. faellig.Select(b => new Aufgabensoll(b.Nummer, string.Create(CultureInfo.InvariantCulture, $"frist:{b.Tag:yyyy-MM-dd}"), Text(b.Art, b.Kunde, b.Tag), b.Tag))];
+        var faellig = await abfrage.Select(b => new { b.Nummer, b.Kunde, Tag = b.FaelligAm!.Value }).ToListAsync(ct);
+        return [.. faellig.Select(b => new Aufgabensoll(b.Nummer, string.Create(CultureInfo.InvariantCulture, $"frist:{b.Tag:yyyy-MM-dd}"), Text(b.Kunde, b.Tag), b.Tag))];
     }
 
     /// <summary>Ohne „überfällig seit“: das zeigt die Frist, und der Text muss sich nicht täglich ändern.</summary>
-    private static string Text(string art, string? kunde, DateOnly tag) =>
+    private static string Text(string? kunde, DateOnly tag) =>
         $"Prüfung oder Wartung bis {tag.ToString("dd.MM.yyyy", CultureInfo.InvariantCulture)}, danach die nächste Frist eintragen."
-        + (art == nameof(Betriebsmittelart.Pruefmittel) ? " Ein überfälliges Prüfmittel ist nicht einsetzbar." : "")
         + (kunde is null ? "" : $" Eigentum von {kunde}.");
 }
 
@@ -65,7 +64,8 @@ internal sealed class Objektaufloeser(RessourcenDbContext db, IBerechtigungen re
             return new Dictionary<string, Objektanzeige>();
         }
         var code = await rechte.HatAsync(RessourcenBerechtigungen.BetriebsmittelAendern, ct) ? "CF02" : "CF03";
-        var mittel = await db.Betriebsmittel.AsNoTracking().Where(b => schluessel.Contains(b.Nummer)).Select(b => new { b.Nummer, b.Bezeichnung }).ToListAsync(ct);
-        return mittel.ToDictionary(b => b.Nummer, b => new Objektanzeige($"{b.Nummer} {b.Bezeichnung}", $"{code} {b.Nummer}"));
+        // Erledigte Aufgaben zu umgezogenen Prüfmitteln führen auf deren neue Seite.
+        var mittel = await db.AlleBetriebsmittel.AsNoTracking().Where(b => schluessel.Contains(b.Nummer)).Select(b => new { b.Nummer, b.Bezeichnung, Umgezogen = b.UebergebenAm != null }).ToListAsync(ct);
+        return mittel.ToDictionary(b => b.Nummer, b => new Objektanzeige($"{b.Nummer} {b.Bezeichnung}", $"{(b.Umgezogen ? "PM03" : code)} {b.Nummer}"));
     }
 }

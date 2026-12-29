@@ -94,6 +94,7 @@ public static class DmsBerechtigungen
         [Systemrollen.Vertriebsleitung] = [Sehen, Ablegen],
         [Systemrollen.Meister] = [Sehen, Ablegen],
         [Systemrollen.Werker] = [Sehen],
+        [Systemrollen.Pruefmittelbeauftragter] = [Sehen, Ablegen],
         [Systemrollen.NurLesen] = [Sehen],
     };
 }

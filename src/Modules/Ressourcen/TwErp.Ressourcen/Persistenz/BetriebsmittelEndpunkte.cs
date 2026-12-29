@@ -31,7 +31,7 @@ internal static class BetriebsmittelEndpunkte
     /// <summary>Auswahllisten ohne Datenbank (Arten, Status, Eigentum, Einheiten der Standmenge).</summary>
     public static object Stamm() => new
     {
-        Arten = Enum.GetValues<Betriebsmittelart>().Select(a => new { Wert = a.ToString(), Text = Betriebsmittelregeln.Text(a) }),
+        Arten = Betriebsmittelregeln.Arten.Select(a => new { Wert = a.ToString(), Text = Betriebsmittelregeln.Text(a) }),
         Status = Enum.GetValues<Betriebsmittelstatus>().Select(s => new { Wert = s.ToString(), Text = Betriebsmittelregeln.Text(s) }),
         Eigentum = Enum.GetValues<Eigentum>().Select(e => new { Wert = e.ToString(), Text = Betriebsmittelregeln.Text(e) }),
         Standmengeneinheiten = Betriebsmittelregeln.Standmengeneinheiten.Select(e => new { e.Kennung, e.Anzeige, Dimension = e.Dimension.ToString() }),
@@ -89,7 +89,7 @@ internal static class BetriebsmittelEndpunkte
         var jetzt = DateTimeOffset.UtcNow;
         var b = new BetriebsmittelEintrag { Id = Guid.CreateVersion7(), Nummer = await NummerAsync(db, nummern, eingabe.Nummer, ct), ErstelltAm = jetzt, Version = 1 };
         Uebernehmen(b, eingabe, jetzt);
-        db.Betriebsmittel.Add(b);
+        db.AlleBetriebsmittel.Add(b);
         return await Antworten.SichernAsync(db, Was, "nummer", Doppelt(b.Nummer), ct)
             ?? Results.Created($"/api/ressourcen/betriebsmittel/{b.Id}", Ausgabe(b, await PlatznamenAsync(db, ct)));
     }
@@ -105,7 +105,7 @@ internal static class BetriebsmittelEndpunkte
         for (var versuch = 0; ; versuch++)
         {
             var neu = (await nummern.NaechsteAsync(Betriebsmittelregeln.Nummernkreis, ct)).Text;
-            if (versuch >= 100 || !await db.Betriebsmittel.AnyAsync(b => b.Nummer == neu, ct))
+            if (versuch >= 100 || !await db.AlleBetriebsmittel.AnyAsync(b => b.Nummer == neu, ct))
             {
                 return neu;
             }
@@ -150,7 +150,7 @@ internal static class BetriebsmittelEndpunkte
             return Antworten.Konflikt(Was, b.Version);
         }
         // Noch keine Belege mit Betriebsmitteln (Plantafel, Arbeitsplan); mit ihnen kommt ein Erweiterungspunkt wie beim Arbeitsplatz.
-        db.Betriebsmittel.Remove(b);
+        db.AlleBetriebsmittel.Remove(b);
         return await Antworten.SichernAsync(db, Was, "nummer", "", ct) ?? Results.NoContent();
     }
 
@@ -205,7 +205,7 @@ internal static class BetriebsmittelEndpunkte
         {
             fehler["nummer"] = $"Die Nummer eines Betriebsmittels lässt sich nicht ändern ({vorhanden.Nummer}).";
         }
-        else if (vorhanden is null && e.Nummer is { } nr && !fehler.ContainsKey("nummer") && await db.Betriebsmittel.AnyAsync(b => b.Nummer == nr, ct))
+        else if (vorhanden is null && e.Nummer is { } nr && !fehler.ContainsKey("nummer") && await db.AlleBetriebsmittel.AnyAsync(b => b.Nummer == nr, ct))
         {
             fehler["nummer"] = Doppelt(nr);
         }
@@ -303,7 +303,7 @@ internal sealed class BetriebsmittelNummernbestand(RessourcenDbContext db) : INu
     public async Task<long> HoechsteLaufnummerAsync(string kreis, int? jahr, CancellationToken ct = default)
     {
         var anfang = Nummernformat.Anfang(Betriebsmittelregeln.Nummernformat, 0);
-        var vorhandene = await db.Betriebsmittel.AsNoTracking().Where(b => b.Nummer.StartsWith(anfang)).Select(b => b.Nummer).ToListAsync(ct);
+        var vorhandene = await db.AlleBetriebsmittel.AsNoTracking().Where(b => b.Nummer.StartsWith(anfang)).Select(b => b.Nummer).ToListAsync(ct);
         return Betriebsmittelregeln.HoechsteLaufnummer(vorhandene);
     }
 }

@@ -24,7 +24,11 @@ internal sealed class RessourcenDbContext(DbContextOptions<RessourcenDbContext> 
 
     public DbSet<KalendertagEintrag> Kalendertage => Set<KalendertagEintrag>();
 
-    public DbSet<BetriebsmittelEintrag> Betriebsmittel => Set<BetriebsmittelEintrag>();
+    /// <summary>Betriebsmittel, die hier geführt werden.</summary>
+    public IQueryable<BetriebsmittelEintrag> Betriebsmittel => AlleBetriebsmittel.Where(b => b.UebergebenAm == null);
+
+    /// <summary>Auch in ein anderes Modul umgezogene: nur zum Anlegen und für alles, was Nummern vergibt.</summary>
+    public DbSet<BetriebsmittelEintrag> AlleBetriebsmittel => Set<BetriebsmittelEintrag>();
 
     public DbSet<EnergiepreisEintrag> Energiepreise => Set<EnergiepreisEintrag>();
 
