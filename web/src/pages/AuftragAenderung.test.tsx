@@ -65,6 +65,26 @@ describe('Auftrag ändern nach der Bestätigung', () => {
     await waitFor(() => expect(rufe.filter((r) => r.url.endsWith('/rechnen')).at(-1)?.inhalt).toMatchObject({ positionen: [{ id: 'p10', menge: 80, preisBleibt: false }] }))
   })
 
+  it('Rest storniert nach einer Teillieferung: Auch die Preisfrage zur gelieferten Menge lässt sich beantworten', async () => {
+    const teil = { ...position, status: 'Teilgeliefert' as const, einteilungen: [einteilung({ geliefert: 40 })] }
+    const x = antrag({ nummer: 0, storno: true, positionen: [{ position: { ...teil, menge: 40, fundpreis: 25 }, neu: false, preisBleibt: null, preisfrage: true, vonHand: false, storno: 'BedarfEntfallen' }], offen: [{ bei: 'Vertrieb', text: 'Preis entscheiden', position: 10, feld: 'preis', sprungziel: null }] })
+    const offen = { ...fest, status: 'Teilgeliefert', positionen: [teil], aenderung: x }
+    const rufe = server((r) => r.url.endsWith('/rechnen') ? x : /3000001$/.test(r.url) ? offen : undefined)
+    seite(VERTRIEB)
+    fireEvent.click(await screen.findByRole('button', { name: 'Bearbeiten' }))
+    expect(await screen.findByText(/25,00 statt 18,32/)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Alten Preis behalten' }))
+    await waitFor(() => expect(rufe.filter((r) => r.url.endsWith('/rechnen')).at(-1)?.inhalt).toMatchObject({ positionen: [{ id: 'p10', storno: 'BedarfEntfallen', preisBleibt: true }] }))
+  })
+
+  it('inzwischen alles geliefert: Der offene Antrag lässt sich nur noch verwerfen', async () => {
+    server((r) => /3000001$/.test(r.url) ? { ...fest, status: 'Geliefert', positionen: [{ ...position, status: 'Geliefert' }], aenderung: antrag({ positionen: [], darfBestaetigen: false }) } : undefined)
+    seite(VERTRIEB)
+    expect(await screen.findByRole('button', { name: 'Verwerfen …' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Bearbeiten' })).toBeNull()
+    expect(screen.queryByRole('link', { name: 'Vorschau' })).toBeNull()
+  })
+
   it('AV: ein Klick meldet „nicht begonnen“; ohne Vorschlag bleibt der Termin leer, Preise fehlen', async () => {
     const offen = antrag({ brauchtStand: true, darfBestaetigen: false, positionen: [{ position: { ...position, preis: undefined, einteilungen: [einteilung({ bestaetigterTermin: null, vorschlag: null })] }, neu: false, storno: null }] })
     const rufe = server((r) => r.url.endsWith('/stand') ? { ...fest, aenderung: antrag({ standVon: 'av', darfBestaetigen: false }) } : /3000001$/.test(r.url) ? { ...fest, aenderung: offen } : undefined)
