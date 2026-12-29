@@ -17,6 +17,7 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation (Beispiel), Kalkulationsliste, Kalkulation bearbeiten (Demo Konsole und Distanzbuchse), Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx -c Release`, E2E und Visual; Abbruch bei Rot (`-- --alles` macht weiter), Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 | Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf sechzehn Läufern nebeneinander; siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
+| Uhrentests | Workflow „Uhrentests“ (`.github/workflows/uhr.yml`), nachts, von Hand oder bei Push auf `pruefung/uhr-**` | .NET-Tests, Datenbanktests und E2E an fünf heiklen Tagen; siehe [unten](#prüfung-in-teilen) | nach Änderungen an Fristen und Terminen; sonst nachts |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
 
@@ -38,7 +39,9 @@ Den Rest am Arbeitsplatz erledigen `npm run test:all -- --github` und `freigabe.
 **Laufzeit:** Kein Test darf an feste Sekunden oder das Tempo des Rechners gebunden sein. Wer Aufwand prüft, misst im selben Lauf eine kleinere Menge mit und vergleicht das Verhältnis.
 
 **Datum:** Kein Test darf an einem bestimmten Tag ausfallen. Wer ein festes Datum braucht, stellt auch die Uhr fest (`TimeProvider`, `page.clock`) und gibt jedes Datum an, das der Server sonst von heute nähme, etwa den Eingang
-zu einer festen Frist. Sonst rechnet er von heute aus. Zuletzt mit verstellter Uhr geprüft: Jahreswechsel, Samstag, 29.02.
+zu einer festen Frist. Sonst rechnet er von heute aus. Der Workflow „Uhrentests“ (`uhr.yml`, nachts und von Hand) lässt dafür
+alle Tests außer axe und Bildern an fünf Tagen laufen: 31.12., 02.01., 29.02., ein Samstag, Umstellung auf Sommerzeit während des Laufs. Host, Tests, Browser und Datenbank gehen gleich weit vor (`tools/uhr.mjs`), und
+vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus dem falschen Grund rot.
 
 ## Akzeptanzkriterien der ersten Oberfläche und ihre Tests
 

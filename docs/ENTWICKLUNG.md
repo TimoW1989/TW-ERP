@@ -1258,6 +1258,8 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
   Service-Container (Wegwerfpasswort nur für den CI-Lauf, Verbindung als Umgebungsvariable
   `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die
   Arbeitsplatz-Tests. Ist Port 5080 belegt: `$env:TW_E2E_PORT = 5081`.
+- `.github/workflows/bilder.yml` von Hand und bei Push auf `pruefung/bilder-**`: siehe [unten](#bildvorlagen-von-github).
+- `.github/workflows/uhr.yml` nachts und manuell: Tests mit verstellter Uhr (TESTSTRATEGIE „Prüfung in Teilen“, Datum). Rot nachstellen: das Datum im Test festhalten, nicht die Uhr des Rechners verstellen.
 
 ### Bildvorlagen von GitHub
 
