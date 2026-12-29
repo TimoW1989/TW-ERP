@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useSyncExternalStore } from 'react'
 import { Card } from '../components/Card'
 import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
@@ -10,6 +10,7 @@ import { FERTIGUNGSART, FERTIGUNGSSTATUS, fertigungUrl, gibFrei, kartenUrl, mitI
 import { formatNumber } from '../lib/format'
 import { useListe, useListenzustand } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
+import { OhneFertigungsauftragPage } from './OhneFertigungsauftragPage'
 
 type Schalter = Fertigungsstatus | Exclude<Wartet, 'Freigabe'>
 const SCHALTER: readonly { wert: Schalter; text: string }[] = [
@@ -24,8 +25,16 @@ function Pruefung({ z }: { z: Auftragszeile }) {
   return <ul className="tw-list-plain tw-fa-pruefung">{fehlt.map((p) => <li key={p.merkmal}><StatusBadge tone={p.sperrt ? 'negative' : 'warning'}>{p.merkmal}</StatusBadge> <span className="tw-caption">{p.text}</span></li>)}</ul>
 }
 
-/** Fertigungsaufträge (CO05): prüfen, viele auf einmal freigeben und ihre Karten drucken. */
-export function FertigungsauftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
+const beiHash = (neu: () => void) => { window.addEventListener('hashchange', neu); return () => window.removeEventListener('hashchange', neu) }
+const ohneAnsicht = () => new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('ansicht') === 'ohne'
+
+/** CO05 mit zwei Ansichten: die Fertigungsaufträge und, mit `?ansicht=ohne`, die Kundenaufträge ohne einen. */
+export function FertigungsauftraegePage(props: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
+  return useSyncExternalStore(beiHash, ohneAnsicht) && !props.nurAnzeigen ? <OhneFertigungsauftragPage onOpen={props.onOpen} /> : <Auftragsliste {...props} />
+}
+
+/** Fertigungsaufträge: prüfen, viele auf einmal freigeben und ihre Karten drucken. */
+function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const freigeben = darf('fertigung.auftrag.freigeben') && !nurAnzeigen
   const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '', wartetAuf: '', bis: '' }, 'endtermin')
@@ -78,6 +87,7 @@ export function FertigungsauftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?:
         <div className="tw-objhead-actions">
           {freigeben ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || markiert.length === 0} onClick={() => void gibMarkierteFrei()}>{markiert.length === 0 ? 'Freigeben und Karten drucken' : `${markiert.length} freigeben und Karten drucken`}</button> : null}
           {darf('fertigung.rueckmeldung.melden') && !nurAnzeigen ? <a className="tw-btn" href={hrefFor({ page: 'rueckmelden' })}>Rückmelden</a> : null}
+          {nurAnzeigen ? null : <a className="tw-btn" href={`${hrefFor({ page: 'fertigungsauftraege' })}?ansicht=ohne`}>Ohne Fertigungsauftrag</a>}
           {darf('fertigung.auftrag.anlegen') && !nurAnzeigen ? <a className="tw-btn" href={hrefFor({ page: 'fertigungsauftrag-anlegen' })}>Anlegen</a> : null}
         </div>
         {meldung ? (

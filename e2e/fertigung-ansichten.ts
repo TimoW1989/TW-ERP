@@ -14,6 +14,10 @@ const fest = (a: Auftrag): Auftrag => ({ ...a, endtermin: TERMIN, freigegebenAm:
 /** Der erste Arbeitsgang wird gerade gerüstet. */
 export const laeuft = (a: Auftrag): Json => ({ status: 'InArbeit', zeichnung: { dokument: '00000000-0000-0000-0000-000000000000', version: 1, dateiname: 'zeichnung.pdf' }, arbeitsgaenge: a.arbeitsgaenge.map((g, i) => (i === 0 ? { ...g, status: 'Laeuft', phase: 'Ruesten', laeuftSeit: UM } : g)) })
 
+const fehlt = (auftrag: string, auftragsposition: number, bezeichnung: string, artikel: string | null, menge: number, rest: number, termin: string | null, halt = false): Json =>
+  ({ auftrag, auftragsposition, kunde: 'Demokunde 10001', artikel, index: artikel && 'A', bezeichnung, menge, rest, einheit: 'STK', termin, halt, ausgeblendetVon: null, ausgeblendetAm: null })
+const FEHLEN = [fehlt('3000001', 20, 'Lagerbuchse POM-C Ø 40/25 × 30', '50000001', 100, 60, '2027-01-08'), fehlt('3000001', 10, 'Achse C45 Ø 38 × 120', '50000002', 20, 20, TERMIN, true), fehlt('3000002', 10, 'Zuschnitt PE 1000', null, 4, 4, null)]
+
 export async function festeFertigung(p: Page, t: Thema, aendere: (a: Auftrag) => Json = () => ({})) {
   const anders = (a: Auftrag) => { const x = fest(a); return { ...x, ...aendere(x) } }
   await p.clock.setFixedTime(new Date(`${TAG}T10:00:00`))
@@ -30,6 +34,8 @@ export async function festeFertigung(p: Page, t: Thema, aendere: (a: Auftrag) =>
       const demo = (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, endtermin: TERMIN }))
       return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: demo, treffer: demo.length, gesamt: 3, zahlen: { Angelegt: 1, Freigegeben: 1, InArbeit: 1, Fertig: 0, Halt: 0, Kundenaenderung: 0 } } })
     }
+    // Die Demo hat keine Lücke; andere Tests lassen welche stehen. Hier immer dieselben drei.
+    if (weg === '/ohne-auftrag') return r.fulfill({ response: antwort, json: { zeilen: FEHLEN, treffer: 3, gesamt: 3, seite: 1, groesse: 100, offen: 3, ausgeblendet: 2 } })
     if (weg === '/vorrat') return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, endtermin: TERMIN, laeuftSeit: z.laeuftSeit && UM })) } })
     if (weg.endsWith('/meldungen')) return r.fulfill({ response: antwort, json: (json as Json[]).map((m) => ({ ...m, zeit: UM })) })
     return r.fulfill({ response: antwort, json })
@@ -44,6 +50,11 @@ const auf = async (p: Page, t: Thema, hash: string, aendere?: (a: Auftrag) => Js
 
 export const FERTIGUNGSANSICHTEN: { name: string; titel: string; open: (p: Page, t: Thema) => Promise<void> }[] = [
   { name: 'liste', titel: 'Fertigungsaufträge (CO05)', open: async (p, t) => { await auf(p, t, 'fertigungsauftraege'); await expect(p.getByRole('link', { name: '4000002', exact: true })).toBeVisible() } },
+  { name: 'ohne', titel: 'Kundenaufträge ohne Fertigungsauftrag (CO05)', open: async (p, t) => {
+    await auf(p, t, 'fertigungsauftraege?ansicht=ohne')
+    await p.getByRole('checkbox', { name: 'Position 3000001/20 auswählen' }).check()
+    await expect(p.getByRole('button', { name: 'Fertigungsaufträge anlegen (1)' })).toBeEnabled()
+  } },
   { name: 'anlegen', titel: 'Fertigungsauftrag anlegen (CO01)', open: async (p, t) => {
     await auf(p, t, 'fertigungsauftrag-anlegen')
     await p.getByLabel('Nummer des Kundenauftrags').fill('3000003')

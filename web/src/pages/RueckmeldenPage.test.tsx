@@ -79,7 +79,8 @@ describe('Rückmelden (CO11)', () => {
     zeige()
     await scanne()
     const fertig = screen.getByRole('button', { name: 'Fertig' })
-    fertig.focus()
+    // Die Seite setzt den Fokus erst nach dem Zeichnen; vorher getippt, holte sie ihn sich zurück.
+    await waitFor(() => expect(document.activeElement).toBe(fertig))
     fireEvent.keyDown(fertig, { key: 'F' })
     expect(document.activeElement).toBe(scanfeld())
     // Ziffern im Mengenfeld bleiben dort, der erste Buchstabe einer Karte nicht.

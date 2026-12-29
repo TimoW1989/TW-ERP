@@ -51,7 +51,8 @@ internal static class FertigungEndpunkte
         await db.Fertigungsauftraege.AsNoTracking().Where(x => x.Nummer == nummer).Select(x => (DateTimeOffset?)x.ErstelltAm).FirstOrDefaultAsync(ct) is { } seit
             ? Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter(Was, nummer, Von: seit), rechte, ct)) : Antworten.NichtGefunden(Was, nummer);
 
-    private sealed record Positionswahl(int Position, string Bezeichnung, string? Artikel, string? Index, decimal Menge, string Einheit, DateOnly? Termin, bool Fertigbar, IReadOnlyList<string> Fertigungsauftraege);
+    /// <param name="Ohne">Wird ohne Fertigungsauftrag gefertigt; „Alle fehlenden anlegen“ lässt sie aus.</param>
+    private sealed record Positionswahl(int Position, string Bezeichnung, string? Artikel, string? Index, decimal Menge, string Einheit, DateOnly? Termin, bool Fertigbar, bool Ohne, IReadOnlyList<string> Fertigungsauftraege);
 
     /// <summary>Positionen eines bestätigten Kundenauftrags mit den Fertigungsaufträgen, die es dazu gibt.</summary>
     private static async Task<IResult> Kundenauftrag(string nummer, FertigungDbContext db, IServiceProvider dienste, CancellationToken ct)
@@ -61,11 +62,12 @@ internal static class FertigungEndpunkte
             return Results.Problem(title: "Auftrag nicht gefunden", detail: $"Einen bestätigten Auftrag {nummer} gibt es nicht.", statusCode: StatusCodes.Status404NotFound);
         }
         var da = (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag == auftrag.Nummer && a.Status != Fertigungsstatus.Abgebrochen).OrderBy(a => a.Nummer).Select(a => new { a.Auftragsposition, a.Nummer }).ToListAsync(ct)).ToLookup(a => a.Auftragsposition, a => a.Nummer);
+        var ohne = (await db.OhneAuftrag.AsNoTracking().Where(o => o.Auftrag == auftrag.Nummer).Select(o => o.Auftragsposition).ToListAsync(ct)).ToHashSet();
         return Results.Ok(new
         {
             auftrag.Nummer,
             auftrag.Kunde,
-            Positionen = auftrag.Positionen.Where(p => !p.Storniert).Select(p => new Positionswahl(p.Position, p.Bezeichnung, p.Artikel, p.Index, p.Menge, p.Einheit, p.Teilmengen.Min(t => t.Termin), p.Inhalt != Positionsinhalt.Handelsware && !p.Erledigt, [.. da[p.Position]])),
+            Positionen = auftrag.Positionen.Where(p => !p.Storniert).Select(p => new Positionswahl(p.Position, p.Bezeichnung, p.Artikel, p.Index, p.Menge, p.Einheit, p.Teilmengen.Min(t => t.Termin), p.Inhalt != Positionsinhalt.Handelsware && !p.Erledigt, ohne.Contains(p.Position), [.. da[p.Position]])),
         });
     }
 
@@ -78,7 +80,7 @@ internal static class FertigungEndpunkte
         {
             return Antworten.Ungueltig(Was, "auftrag", "Die Nummer des Kundenauftrags fehlt.");
         }
-        if (!await abgleich.AbgleichenAsync(nummer, anlegen: true, ct))
+        if (!await abgleich.AlleFehlendenAsync(nummer, ct))
         {
             return Antworten.Ungueltig(Was, "auftrag", $"Einen bestätigten Auftrag {nummer} gibt es nicht.");
         }

@@ -974,6 +974,10 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Eigene Menge und eigener Termin der Arbeitsvorbereitung überstehen Halt und Lieferung; mit offener Kundenänderung keine Freigabe; Abgelehntes fragt erst nach einer neuen Änderung wieder | `AuftragFertigungDatenbankTests` „Eigene_Menge…“ |
 | Mehrmenge nach „Fertig“ lässt sich melden; ein neuer Index löscht keine Rückmeldungen | `AuftragFertigungDatenbankTests` „Mehrmenge…“, „Neuer_Index…“ |
 | Mehrmenge nach dem Abschluss wird ein neuer Auftrag über den Rest, einmal; kein Abschluss mit offener Kundenänderung | `AuftragFertigungDatenbankTests` „Mehrmenge_nach_dem…“, „Kein_Abschluss…“ |
+| Fertigung bleibt im eigenen Mandanten, auch bei gleicher Auftragsnummer (Lesen, Ändern, Karte, Scan, Meldung) | `FertigungDatenbankTests` „Andere_Mandanten…“ |
+| Kundenaufträge ohne Fertigungsauftrag: Rest nach Teillieferung, Storniertes fehlt, Gehaltenes mit Halt, ohne Arbeitsplan entsteht nichts, Abgebrochenes nur durch einen Menschen neu | `AuftragOhneFertigungDatenbankTests` „Ohne_…“, „Bewusst_…“, „Abgeschlossene_…“ |
+| Achtmal zugleich angelegt entsteht jeder Fertigungsauftrag einmal; Ausgeblendetes bleibt auch für die Automatik ohne; zweiter Mandant sieht und ändert nichts | `AuftragOhneFertigungDatenbankTests` „Gleichzeitig_…“, „Ausgeblendet_…“ |
+| 20.000 Kundenaufträge, 2.000 offen: vier Abfragen, gleich wie viele Zeilen; Klicks: anlegen 3 | `AuftragOhneFertigungDatenbankTests` „…liest_bei_20000…“, `FertigungslistenPages.test.tsx`, `e2e/fertigung.spec.ts` |
 | Arbeitsgänge am Tablet hochkant lesbar | `e2e/fertigung.spec.ts` |
 | Von Hand Angelegtes wird nicht verdoppelt und folgt dem Storno; Geliefertes wird nicht noch einmal gefertigt | `AuftragFertigungDatenbankTests` „Von_Hand…“ |
 | Gemeinsames Gerät: Name gilt nur für eine Karte, ein Scan ins Textfeld bucht nichts | `RueckmeldenPage.test.tsx` |

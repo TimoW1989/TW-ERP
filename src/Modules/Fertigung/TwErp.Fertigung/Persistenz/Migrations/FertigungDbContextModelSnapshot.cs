@@ -248,10 +248,6 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("abbruchgrund");
 
-                    b.Property<string>("Kundenstand")
-                        .HasColumnType("jsonb")
-                        .HasColumnName("kundenstand");
-
                     b.Property<string>("Art")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -370,6 +366,10 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("character varying(200)")
                         .HasColumnName("kunde");
+
+                    b.Property<string>("Kundenstand")
+                        .HasColumnType("jsonb")
+                        .HasColumnName("kundenstand");
 
                     b.Property<string>("Kundensuche")
                         .IsRequired()
@@ -491,7 +491,7 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                     b.HasIndex("MandantNummer", "Auftrag", "Auftragsposition", "Einteilung")
                         .IsUnique()
                         .HasDatabaseName("ix_fertigungsauftrag_einteilung")
-                        .HasFilter("selbsttaetig AND status <> 'Abgeschlossen'");
+                        .HasFilter("selbsttaetig AND status NOT IN ('Abgeschlossen', 'Abgebrochen')");
 
                     b.ToTable("fertigungsauftrag", "fertigung");
                 });
@@ -748,6 +748,51 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasDatabaseName("ix_materialposition_fertigungsauftrag_id_zeile");
 
                     b.ToTable("materialposition", "fertigung");
+                });
+
+            modelBuilder.Entity("TwErp.Fertigung.Persistenz.OhneAuftragEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("Am")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("am");
+
+                    b.Property<string>("Auftrag")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("auftrag");
+
+                    b.Property<int>("Auftragsposition")
+                        .HasColumnType("integer")
+                        .HasColumnName("auftragsposition");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Von")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("von");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ohne_auftrag");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_ohne_auftrag_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Auftrag", "Auftragsposition")
+                        .IsUnique()
+                        .HasDatabaseName("ix_ohne_auftrag_mandant_nummer_auftrag_auftragsposition");
+
+                    b.ToTable("ohne_auftrag", "fertigung");
                 });
 
             modelBuilder.Entity("TwErp.Fertigung.Persistenz.PruefpflichtEintrag", b =>

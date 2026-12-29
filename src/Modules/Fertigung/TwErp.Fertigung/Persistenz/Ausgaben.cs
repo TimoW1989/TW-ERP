@@ -21,6 +21,16 @@ internal sealed record Auftragszeile(string Nummer, int Version, Fertigungsart A
 /// <summary>Treffer der Liste; <c>Aehnlich</c>: nichts passte genau, gezeigt sind ähnliche.</summary>
 internal sealed record Fertigungsseite(IReadOnlyList<Auftragszeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich, IReadOnlyDictionary<string, int> Zahlen) : Listenseite<Auftragszeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
+/// <summary>Position eines Kundenauftrags, zu der kein Fertigungsauftrag besteht.</summary>
+/// <param name="Halt">Position oder Kundenauftrag ruht.</param>
+/// <param name="AusgeblendetVon">Wer entschieden hat, dass sie ohne Fertigungsauftrag gefertigt wird.</param>
+internal sealed record Fehlzeile(string Auftrag, int Auftragsposition, string? Kunde, string? Artikel, string? Index, string Bezeichnung, decimal Menge, decimal Rest, string Einheit, DateOnly? Termin, bool Halt,
+    string? AusgeblendetVon, DateTimeOffset? AusgeblendetAm);
+
+/// <param name="Offen">Alle, die noch fehlen, gleich was gesucht ist.</param>
+/// <param name="Ausgeblendet">Alle, die ohne Fertigungsauftrag gefertigt werden.</param>
+internal sealed record Fehlseite(IReadOnlyList<Fehlzeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, int Offen, int Ausgeblendet) : Listenseite<Fehlzeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
+
 /// <param name="Offen">Stück, die der Arbeitsgang noch zu melden hat; Vorbelegung der Rückmeldung.</param>
 /// <param name="SollMin">Bei der Fertigungsmenge.</param>
 /// <param name="SollGemeldetMin">Bei der gemeldeten Menge; daran misst sich die Abweichung.</param>

@@ -18,7 +18,8 @@ public enum Positionsinhalt
 
 /// <summary>Teillieferung mit ihrem Stand.</summary>
 /// <param name="Termin">Bestätigter Versandtag ab Werk; null, solange keiner zugesagt ist.</param>
-public sealed record Auftragsteilmenge(int Nummer, decimal Menge, decimal Geliefert, DateOnly? Termin);
+/// <param name="Erledigt">Geliefert, auch mit weniger als bestellt: Es kommt nichts mehr nach.</param>
+public sealed record Auftragsteilmenge(int Nummer, decimal Menge, decimal Geliefert, DateOnly? Termin, bool Erledigt);
 
 /// <summary>Bestätigte Position, wie sie jetzt gilt, ohne Preis.</summary>
 /// <param name="Masse">Zuschnitt in Klartext, z. B. „PE-HD 500 × 300 × 20 mm“.</param>
@@ -33,11 +34,20 @@ public sealed record AuftragspositionInfo(int Position, Positionsinhalt Inhalt, 
 /// <param name="Positionen">Nur zu liefernde, ohne Einmalkosten und Texte.</param>
 public sealed record AuftragInfo(string Nummer, string Partner, string Kunde, string? Bestellnummer, IReadOnlyList<AuftragspositionInfo> Positionen);
 
+/// <summary>Bestätigte Position, von der noch etwas zu liefern ist.</summary>
+/// <param name="Rest">Über alle Teillieferungen, ohne Geliefertes.</param>
+/// <param name="Termin">Frühester zugesagter Versandtag des Rests; null, solange keiner zugesagt ist.</param>
+/// <param name="Halt">Position oder Auftrag ruht.</param>
+public sealed record OffenePosition(string Auftrag, string Kunde, int Position, Positionsinhalt Inhalt, string? Artikel, string? Index, string Bezeichnung, decimal Menge, string Einheit, decimal Rest, DateOnly? Termin, bool Halt);
+
 /// <summary>Kundenaufträge des aktiven Mandanten, ohne Preise.</summary>
 public interface IAuftragAuskunft
 {
     /// <summary>Null, wenn es den Auftrag nicht gibt oder er noch nicht bestätigt ist.</summary>
     Task<AuftragInfo?> LesenAsync(string nummer, CancellationToken ct = default);
+
+    /// <summary>Alle Positionen, von denen noch etwas zu liefern ist, in einer Abfrage und ohne Reihenfolge.</summary>
+    Task<IReadOnlyList<OffenePosition>> OffeneAsync(CancellationToken ct = default);
 }
 
 /// <summary>Erweiterungspunkt „Was ist zu diesem Auftrag schon geschehen?“: Fertigung, später Einkauf und Versand, antworten in Klartext, bevor jemand den Auftrag ändert oder storniert.</summary>

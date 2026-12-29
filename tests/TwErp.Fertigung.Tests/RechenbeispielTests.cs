@@ -88,20 +88,24 @@ public sealed class RechenbeispielTests
     [Fact]
     public void Nr13_Auftrag_gesamt() => Assert.Equal(new Zeitabweichung(31m, 6.34m), Zeitrechnung.Abweichung(297m + 192m, 315m + 205m));
 
-    /// <summary>Kalkulation und Fertigung rechnen dieselbe Sollzeit, sonst wäre jede Nachkalkulation falsch.</summary>
+    /// <summary>
+    /// Kalkulation und Fertigung rechnen dieselbe Sollzeit, sonst wäre jede Nachkalkulation falsch. Beide teilen sich den Rechenweg; deshalb stehen Menge und Zeiten (17 min + Anzahl × 1,3 min je Teil,
+    /// Zuschnitt und Aufspannung) von Hand gerechnet da. Verglichen nur miteinander fiele ein gemeinsamer Fehler nicht auf.
+    /// </summary>
     [Theory]
-    [InlineData(1, 0, 0, 1, 1)]
-    [InlineData(100, 2, 3, 4, 4)]
-    [InlineData(7, 1, 12.5, 3, 5)]
-    [InlineData(999, 10, 0.1, 8, 6)]
-    public void Rechnet_wie_die_Kalkulation(int los, int einstell, double ausschuss, int jeZuschnitt, int jeAufspannung)
+    [InlineData(1, 0, 0, 1, 1, 1, 18.3, 18.3, 18.3)]
+    [InlineData(100, 2, 3, 4, 4, 105, 153.5, 52.1, 52.1)] // 27 Zuschnitte
+    [InlineData(7, 1, 12.5, 3, 5, 9, 28.7, 20.9, 19.6)] // 0,875 Ausschuss → 1; 3 Zuschnitte, 2 Aufspannungen
+    [InlineData(999, 10, 0.1, 8, 6, 1010, 1330, 182.1, 236.7)] // 0,999 Ausschuss → 1; 127 Zuschnitte, 169 Aufspannungen
+    public void Rechnet_wie_die_Kalkulation(int los, int einstell, double ausschuss, int jeZuschnitt, int jeAufspannung, int erwartet, double jeTeilMin, double jeZuschnittMin, double jeAufspannungMin)
     {
         var menge = Rechenkern.Fertigungsmenge(los, einstell, (decimal)ausschuss);
-        Assert.Equal(menge, Losrechnung.Fertigungsmenge(los, einstell, (decimal)ausschuss));
-        foreach (var (bezug, je) in new[] { (Zeitbezug.JeTeil, 1), (Zeitbezug.JeZuschnitt, jeZuschnitt), (Zeitbezug.JeAufspannung, jeAufspannung) })
+        Assert.Equal((erwartet, erwartet), (menge, Losrechnung.Fertigungsmenge(los, einstell, (decimal)ausschuss)));
+        foreach (var (bezug, je, soll) in new[] { (Zeitbezug.JeTeil, 1, jeTeilMin), (Zeitbezug.JeZuschnitt, jeZuschnitt, jeZuschnittMin), (Zeitbezug.JeAufspannung, jeAufspannung, jeAufspannungMin) })
         {
             var gang = new Arbeitsgang("0010", "Sägen", 17m, 1.3m, 60m, Zeitbezug: bezug, TeileJeAufspannung: bezug == Zeitbezug.JeAufspannung ? jeAufspannung : null);
-            Assert.Equal(17m + (Rechenkern.Laufmenge(gang, [menge], jeZuschnitt) * 1.3m), Zeitrechnung.Soll(17m, 1.3m, menge, je));
+            Assert.Equal((decimal)soll, 17m + (Rechenkern.Laufmenge(gang, [menge], jeZuschnitt) * 1.3m));
+            Assert.Equal((decimal)soll, Zeitrechnung.Soll(17m, 1.3m, menge, je));
         }
     }
 

@@ -8,6 +8,15 @@ internal sealed record Neueingabe(Fertigungsart? Art, string? Auftrag, int? Posi
 
 internal sealed record Auftragsnummer(string? Auftrag);
 
+internal sealed record Positionswunsch(string? Auftrag, int Auftragsposition);
+
+/// <summary>In CO05 gewählte Positionen von Kundenaufträgen, höchstens eine Seite.</summary>
+internal sealed record Positionsauswahl(IReadOnlyList<Positionswunsch?>? Positionen);
+
+/// <param name="Angelegt">Nummern; mehrere, wenn die Position in Teillieferungen kommt.</param>
+/// <param name="Grund">Warum nichts entstanden ist.</param>
+internal sealed record Anlegeergebnis(string Auftrag, int Auftragsposition, IReadOnlyList<string> Angelegt, string? Grund);
+
 /// <summary>Kopf, Arbeitsgänge und Material, wie sie danach sein sollen.</summary>
 /// <param name="Grund">Nach der Freigabe Pflicht; steht im Änderungsprotokoll.</param>
 internal sealed record Aenderungseingabe(int Version, int? Menge, int? Einstellteile, decimal? AusschussProzent, DateOnly? Endtermin, string? Bemerkung, string? Grund, IReadOnlyList<Gangeingabe>? Arbeitsgaenge, IReadOnlyList<Materialeingabe>? Material);
