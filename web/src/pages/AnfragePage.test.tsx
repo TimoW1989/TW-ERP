@@ -1,59 +1,163 @@
 // @vitest-environment jsdom
-import { cleanup, createEvent, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, createEvent, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Zeilenpruefung } from '../lib/anfragen'
+import type { Positionszeile, Zeilenpruefung } from '../lib/anfragen'
 import { mitRechten } from '../testdaten/ich'
 import { AnfragePage } from './AnfragePage'
 
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
-const pruefung = (teil: Partial<Zeilenpruefung> = {}): Zeilenpruefung => ({ befund: 'Neu', erste: null, fehler: {}, hinweise: [], index: 'A', indexOffen: false, bezeichnung: 'Buchse', verfahren: 'drehteil', verfahrenVorgeschlagen: false, artikel: null, bekannt: null, ...teil })
-function seite(zeilen: Zeilenpruefung[] = [pruefung()], hinweise: string[] = []) {
+/** Vorhandener Artikel zu Zeichnungen mit „alt“; mit der Schreibweise „ALT-1“ ist er gefunden. */
+const VORHANDEN = { artikel: '50000001', bezeichnung: 'Buchse', grund: 'Zeichnung anders geschrieben', zeichnungsnummer: 'ALT-1', index: null }
+const pruefe = (z: Positionszeile): Partial<Zeilenpruefung> & { befund: string } => {
+  const fehler = { ...(z.zeichnungsnummer ? {} : { zeichnungsnummer: 'Zeichnungsnummer fehlt.' }), ...(z.bezeichnung ? {} : { bezeichnung: 'Bezeichnung fehlt.' }) }
+  return { befund: Object.keys(fehler).length ? 'Fehler' : 'Neu', erste: null, fehler, hinweise: [], index: z.index ?? 'A', indexOffen: !z.index, bezeichnung: z.bezeichnung ?? '', verfahren: 'drehteil', verfahrenVorgeschlagen: false, artikel: z.zeichnungsnummer === 'ALT-1' ? '50000001' : z.zeichnungsnummer === 'NEUIDX' ? '50000002' : null, bisherigerIndex: z.zeichnungsnummer === 'NEUIDX' ? 'B' : null, bekannt: null, ...(z.zeichnungsnummer?.startsWith('alt') ? { aehnliche: [VORHANDEN] } : {}) } as Partial<Zeilenpruefung> & { befund: string }
+}
+interface Anlage { kopf: { kunde: string }; zeilen: Positionszeile[] }
+function seite({ tabelle = [], hinweise = [] }: { tabelle?: Positionszeile[]; hinweise?: string[] } = {}) {
   const gelesen: string[] = []
-  vi.stubGlobal('fetch', vi.fn((_url: string, init?: RequestInit) => {
-    const inhalt = typeof init?.body === 'string' ? JSON.parse(init.body) as { text?: string } : {}
+  const geprueft: Positionszeile[][] = []
+  const angelegt: Anlage[] = []
+  vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+    const inhalt = typeof init?.body === 'string' ? JSON.parse(init.body) as { text?: string } & Partial<Anlage> : {}
     let antwort: unknown = []
     if (inhalt.text !== undefined) {
       gelesen.push(inhalt.text)
-      antwort = { trennung: 'Semikolon', mitKopf: false, spalten: [{ titel: null, feld: 'Zeichnungsnummer', beispiele: ['Z-1'] }], zeilen: zeilen.map((_, i) => ({ zeichnungsnummer: `Z-${i + 1}`, index: 'A' })), quellzeilen: zeilen.map((_, i) => i + 1), hinweise }
-    } else if (init?.method === 'POST') antwort = { neu: zeilen.filter((z) => z.befund === 'Neu').length, nachgereicht: 0, uebersprungen: 0, fehler: 0, zeilen }
+      antwort = { trennung: 'Tabulator', mitKopf: true, spalten: [{ titel: null, feld: 'Zeichnungsnummer', beispiele: ['Z-1'] }], zeilen: tabelle, quellzeilen: tabelle.map((_, i) => i + 1), hinweise }
+    } else if (url.endsWith('/pruefen')) {
+      geprueft.push(inhalt.zeilen ?? [])
+      const zeilen = (inhalt.zeilen ?? []).map(pruefe)
+      const fehler = zeilen.filter((z) => z.befund === 'Fehler').length
+      antwort = { neu: zeilen.length - fehler, nachgereicht: 0, uebersprungen: 0, fehler, zeilen }
+    } else if (init?.method === 'POST') {
+      angelegt.push(inhalt as Anlage)
+      return Promise.resolve(new Response(JSON.stringify({ title: 'Test zu Ende' }), { status: 500, headers: { 'Content-Type': 'application/problem+json' } }))
+    }
     return Promise.resolve(new Response(JSON.stringify(antwort), { headers: { 'Content-Type': 'application/json' } }))
   }))
   render(<>{mitRechten(['kalkulation.anfrage.sehen', 'kalkulation.anfrage.aendern'], <AnfragePage nummer={null} onOpen={() => undefined} />)}</>)
-  return { gelesen, feld: screen.getByLabelText<HTMLTextAreaElement>('Zeilen eintippen oder aus Tabelle oder CSV einfügen') }
+  return { gelesen, geprueft, angelegt }
+}
+const feld = (name: string, zeile = 1) => screen.getByLabelText<HTMLInputElement>(`${name}, Zeile ${zeile}`)
+const tippe = (name: string, text: string, zeile = 1) => { feld(name, zeile).focus(); fireEvent.change(feld(name, zeile), { target: { value: text } }) }
+const sichere = () => fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+const fuegeEin = (text: string) => {
+  const e = createEvent.paste(feld('Zeichnung'), { clipboardData: { getData: () => text } })
+  fireEvent(feld('Zeichnung'), e)
+  return e
 }
 
-describe('Sammelerfassung', () => {
-  it('Tippen bleibt im Feld; erst Strg+Enter liest es, danach ist das Feld leer', async () => {
-    const { gelesen, feld } = seite()
-    for (const text of ['Z', 'Z-1;A', 'Z-1;A\nZ-2']) fireEvent.change(feld, { target: { value: text } })
-    fireEvent.keyDown(feld, { key: 'Enter' })
-    expect(feld.value).toBe('Z-1;A\nZ-2')
-    expect(gelesen).toEqual([])
-    expect(screen.queryByRole('heading', { name: /^Vorschau/ })).toBeNull()
-    fireEvent.keyDown(feld, { key: 'Enter', ctrlKey: true })
-    await screen.findByRole('heading', { name: 'Vorschau: 1 Zeile' })
-    expect(gelesen).toEqual(['Z-1;A\nZ-2'])
-    expect(feld.value).toBe('')
+describe('Teile der Anfrage', () => {
+  it('eine leere Zeile steht immer am Ende; Tippen legt nichts an, und Enter führt zum nächsten Teil', async () => {
+    const { angelegt, geprueft } = seite()
+    tippe('Zeichnung', 'Z-1')
+    tippe('Bezeichnung', 'Buchse')
+    expect(screen.queryByLabelText('Zeichnung, Zeile 3')).toBeNull()
+    fireEvent.keyDown(feld('Bezeichnung'), { key: 'Enter' })
+    expect(document.activeElement).toBe(feld('Zeichnung', 2))
+    fireEvent.keyDown(feld('Zeichnung', 2), { key: 'ArrowUp' })
+    expect(document.activeElement).toBe(feld('Zeichnung'))
+    await screen.findByText(/Bis dahin ist nichts angelegt, auch kein Artikel/)
+    // Die leere Zeile wird nie geprüft.
+    await waitFor(() => expect(geprueft.at(-1)).toEqual([{ zeichnungsnummer: 'Z-1', bezeichnung: 'Buchse' }]))
+    expect(angelegt).toEqual([])
   })
 
-  it('der Knopf tut dasselbe und ist ohne Text gesperrt; was die Erkennung nicht versteht, bleibt stehen', async () => {
-    const { gelesen, feld } = seite([])
-    const knopf = screen.getByRole<HTMLButtonElement>('button', { name: /^Zeilen zur Vorschau/ })
-    expect(knopf.disabled).toBe(true)
-    fireEvent.change(feld, { target: { value: ';;' } })
-    fireEvent.click(knopf)
-    await screen.findByText('Keine Zeilen erkannt.')
-    expect([gelesen, feld.value]).toEqual([[';;'], ';;'])
+  it('Strg+S sichert Kopf und Teile zusammen, ohne auf die Prüfung im Hintergrund zu warten', async () => {
+    const { angelegt } = seite()
+    fireEvent.change(document.querySelector('#an-kunde')!, { target: { value: 'Kunde A' } })
+    tippe('Zeichnung', 'Z-1')
+    tippe('Bezeichnung', 'Buchse')
+    tippe('Mengen', '10/50')
+    sichere()
+    await waitFor(() => expect(angelegt).toHaveLength(1))
+    expect(angelegt[0]).toMatchObject({ kopf: { kunde: 'Kunde A' }, zeilen: [{ zeichnungsnummer: 'Z-1', bezeichnung: 'Buchse', menge: '10/50' }] })
+    // Der Server hat abgelehnt: Das Getippte steht noch da.
+    await screen.findByText('Nicht gesichert.')
+    expect(feld('Zeichnung').value).toBe('Z-1')
   })
 
-  it('Einfügen geht wie bisher gleich in die Vorschau; sie sagt vorher, was entsteht', async () => {
-    const { gelesen, feld } = seite([pruefung(), pruefung({ artikel: '50000001' })], ['Nur Zahlen'])
-    const einfuegen = createEvent.paste(feld, { clipboardData: { getData: () => 'Z-1\tA\nZ-2\tA' } })
-    fireEvent(feld, einfuegen)
-    expect(einfuegen.defaultPrevented).toBe(true)
-    expect(await screen.findByText('Es entstehen 2 Positionen: 1 neuer Vorartikel, 1 vorhandener Artikel.')).toBeTruthy()
-    expect(screen.getByText('Nur Zahlen')).toBeTruthy()
+  it('eine halb ausgefüllte Zeile hält das Sichern an und bekommt den Fokus am fehlenden Feld', async () => {
+    const { angelegt } = seite()
+    fireEvent.change(document.querySelector('#an-kunde')!, { target: { value: 'Kunde A' } })
+    tippe('Zeichnung', 'Z-1')
+    tippe('Bezeichnung', 'Buchse')
+    tippe('Zeichnung', 'Z-2', 2)
+    // Beim Tippen mahnt die Zeile noch nicht.
+    await waitFor(() => expect(screen.queryByText('Wird geprüft …')).toBeNull())
+    expect(screen.queryByText('Bezeichnung fehlt.')).toBeNull()
+    sichere()
+    await screen.findByText('Zeile 2: Bezeichnung fehlt. Ausfüllen oder die Zeile mit Strg+Entf herausnehmen.')
+    await waitFor(() => expect(document.activeElement).toBe(feld('Bezeichnung', 2)))
+    expect(feld('Bezeichnung', 2).getAttribute('aria-invalid')).toBe('true')
+    expect(angelegt).toEqual([])
+    fireEvent.keyDown(feld('Bezeichnung', 2), { key: 'Delete', ctrlKey: true })
+    expect(feld('Zeichnung', 2).value).toBe('')
+    sichere()
+    await waitFor(() => expect(angelegt[0]?.zeilen).toHaveLength(1))
+  })
+
+  it('eine Zeile nur aus Zahlen fällt auf', async () => {
+    seite()
+    for (const [i, name] of ['Zeichnung', 'Index', 'Bezeichnung', 'Werkstoff'].entries()) tippe(name, String(i + 1))
+    expect(await screen.findByText(/Zeile besteht nur aus Zahlen/)).toBeTruthy()
+  })
+
+  it('Eingefügtes steht als „nicht gesichert“ in der Tabelle, samt Bilanz, und lässt sich zurücknehmen', async () => {
+    const { gelesen, angelegt } = seite({ tabelle: [{ zeichnungsnummer: 'Z-1', bezeichnung: 'a' }, { zeichnungsnummer: 'ALT-1', bezeichnung: 'b' }, { zeichnungsnummer: 'Z-3' }], hinweise: ['Nur Zahlen'] })
+    expect(fuegeEin('Z-1\ta\nALT-1\tb\nZ-3').defaultPrevented).toBe(true)
+    const bilanz = within(await screen.findByRole('region', { name: 'Letztes Einfügen' }))
+    expect(await bilanz.findByText('3 Zeilen eingefügt: 1 neu, 1 vorhanden, 1 mit Fehler')).toBeTruthy()
+    expect(bilanz.getByText('Nur Zahlen')).toBeTruthy()
+    // Eingefügtes meldet Fehlendes sofort.
+    expect(screen.getByText('Bezeichnung fehlt.')).toBeTruthy()
     expect(gelesen).toHaveLength(1)
-    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: /^Anfrage anlegen/ }).disabled).toBe(false))
+    fireEvent.click(bilanz.getByRole('button', { name: 'Fehlerhafte herausnehmen' }))
+    await bilanz.findByText('2 Zeilen eingefügt: 1 neu, 1 vorhanden, 0 mit Fehler')
+    fireEvent.click(bilanz.getByRole('button', { name: 'Einfügen zurücknehmen' }))
+    await waitFor(() => expect(screen.queryByRole('region', { name: 'Letztes Einfügen' })).toBeNull())
+    expect(feld('Zeichnung').value).toBe('')
+    expect(angelegt).toEqual([])
+  })
+
+  it('sagt vor dem Sichern, was aus jeder Zeile wird, und zählt es zusammen', async () => {
+    seite({ tabelle: [{ zeichnungsnummer: 'Z-1', bezeichnung: 'a' }, { zeichnungsnummer: 'ALT-1', bezeichnung: 'b' }, { zeichnungsnummer: 'NEUIDX', index: 'C', bezeichnung: 'c' }] })
+    fuegeEin('a\nb\nc')
+    expect(await screen.findByText('wird neu angelegt')).toBeTruthy()
+    expect(screen.getByText('vorhanden').textContent).toBe('vorhanden 50000001')
+    expect(screen.getByText(/^neuer Index C/).textContent).toBe('neuer Index C (bisher B) an 50000002')
+    expect(screen.getByText(/3 Teile: 1 neu, 1 vorhanden, 1 mit neuem Index\./)).toBeTruthy()
+  })
+
+  it('der Kopf zeigt nur, was jede Anfrage braucht; Weiteres klappt auf und sagt zugeklappt, was darin steht', async () => {
+    seite()
+    expect(screen.queryByLabelText('Bemerkung')).toBeNull()
+    const mehr = screen.getByRole('button', { name: 'Weitere Kopfdaten' })
+    expect(mehr.getAttribute('aria-expanded')).toBe('false')
+    fireEvent.click(mehr)
+    fireEvent.change(screen.getByLabelText('Bemerkung'), { target: { value: 'eilt' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Weitere Kopfdaten zuklappen' }))
+    expect(await screen.findByText('ausgefüllt: Bemerkung')).toBeTruthy()
+    expect(screen.getByLabelText('Mengen für alle Teile')).toBeTruthy()
+    expect(screen.getByLabelText('Preis in der Liste bei')).toBeTruthy()
+  })
+
+  it('ein einzelner Text bleibt beim Einfügen im Feld; was keine Liste ist, wird gemeldet', async () => {
+    const { gelesen } = seite()
+    expect(fuegeEin('1 2 3 4').defaultPrevented).toBe(false)
+    expect(gelesen).toEqual([])
+    fuegeEin(';\n;')
+    await screen.findByText('Keine Zeilen erkannt.')
+  })
+
+  it('stellt eine Zeile oder alle auf den vorhandenen Artikel um', async () => {
+    const { geprueft } = seite({ tabelle: ['alt1', 'Z-2', 'alt 1'].map((zeichnungsnummer) => ({ zeichnungsnummer, bezeichnung: 'Buchse' })) })
+    fuegeEin('a\nb')
+    await screen.findByText('2 Teile gibt es vermutlich schon.')
+    fireEvent.click(screen.getByRole('button', { name: 'Artikel 50000001 verwenden, Zeile 1' }))
+    await screen.findByText('Ein Teil gibt es vermutlich schon.')
+    expect(geprueft.at(-1)?.map((z) => z.zeichnungsnummer)).toEqual(['ALT-1', 'Z-2', 'alt 1'])
+    fireEvent.click(screen.getByRole('button', { name: 'Vorhandenen Artikel verwenden' }))
+    await waitFor(() => expect(geprueft.at(-1)?.map((z) => z.zeichnungsnummer)).toEqual(['ALT-1', 'Z-2', 'ALT-1']))
+    await waitFor(() => expect(screen.queryByText(/vermutlich schon/)).toBeNull())
   })
 })

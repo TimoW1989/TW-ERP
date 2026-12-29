@@ -38,6 +38,16 @@ public enum Anfragestatus
     Abgelehnt,
 }
 
+/// <summary>Was eine Position beim Sichern am Stamm angelegt hat; nur das entfällt mit ihr, und nur, wenn nichts daran hängt.</summary>
+public enum Stammanteil
+{
+    /// <summary>Den Vorartikel samt Index.</summary>
+    Artikel,
+
+    /// <summary>Nur den Index an einem Artikel, den es schon gab.</summary>
+    Index,
+}
+
 /// <summary>Auswahlgrund mit Klartext; mit <paramref name="TextPflicht"/> verlangt er eine Erläuterung.</summary>
 public sealed record Grund(string Kennung, string Text, bool TextPflicht = false);
 
@@ -61,6 +71,7 @@ public static class Positionsregeln
     public const int PositionenMax = 500;
     public const int TextMaxLaenge = 500;
     public const string IndexOffen = "IndexOffen";
+    public const string ZeichnungFehlt = "Zeichnung";
     public const string Sonstiges = "Sonstiges";
 
     public static IReadOnlyList<Grund> Rueckfragegruende { get; } =
@@ -70,7 +81,7 @@ public static class Positionsregeln
         new("Werkstoff", "Werkstoff oder Zustand unklar", true),
         new("Oberflaeche", "Oberfläche oder Behandlung unklar", true),
         new("Menge", "Menge oder Termin unklar", true),
-        new("Zeichnung", "Zeichnung fehlt oder ist unlesbar", true),
+        new(ZeichnungFehlt, "Zeichnung fehlt oder ist unlesbar", true),
         new(Sonstiges, "Sonstiges", true),
     ];
 
@@ -218,6 +229,32 @@ public readonly record struct Positionsschluessel(string Zeichnung, string Index
     public static Positionsschluessel Aus(string zeichnung, string? index) => new(zeichnung, (index ?? "").Trim().ToUpperInvariant());
 
     public Positionsschluessel MitOffenem() => this with { Index = Offen };
+}
+
+/// <summary>Teil ohne Zeichnung: Seine Kennung entsteht aus Anfrage und Position und steht dort, wo sonst die Zeichnungsnummer steht.</summary>
+public static class Ersatzkennung
+{
+    /// <summary>So oft weicht die Vergabe aus: „OZ-1000012-3“, dann „OZ-1000012-3B“ bis „…Z“.</summary>
+    public const int Versuche = 26;
+
+    public static string Fuer(int anfrage, int position, int versuch = 0) =>
+        string.Create(System.Globalization.CultureInfo.InvariantCulture, $"OZ-{anfrage}-{position}{(versuch == 0 ? "" : ((char)('A' + versuch)).ToString())}");
+
+    /// <summary>
+    /// Schlüssel im Übernahmeplan, je Bezeichnung und Werkstoff fortlaufend: Dieselbe Liste noch einmal einzufügen legt nichts doppelt an, zwei gleich benannte Zeilen einer Liste
+    /// bleiben zwei Teile.
+    /// </summary>
+    public static IReadOnlyList<Positionsschluessel> Schluessel(IEnumerable<(string Bezeichnung, string? Werkstoff)> teile)
+    {
+        ArgumentNullException.ThrowIfNull(teile);
+        var zahl = new Dictionary<string, int>(StringComparer.Ordinal);
+        return [.. teile.Select(t =>
+        {
+            var gleich = $"{t.Bezeichnung.Trim().ToUpperInvariant()}|{t.Werkstoff?.Trim().ToUpperInvariant()}";
+            var n = zahl[gleich] = zahl.GetValueOrDefault(gleich) + 1;
+            return Positionsschluessel.Aus($"~ohne|{gleich}|{n}", Zeichnungsindex.Ohne);
+        })];
+    }
 }
 
 /// <summary>Eine geplante Zeile. <paramref name="Erste"/>: bei <see cref="Zeilenbefund.Doppelt"/> die Stelle (ab 0) der gleichen Zeile, die zählt.</summary>

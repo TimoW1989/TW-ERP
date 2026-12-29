@@ -57,6 +57,9 @@ internal sealed class Artikelverwendung(AuftragDbContext db) : IArtikelverwendun
         [.. (await Laufende.SelectMany(a => a.Positionen.Where(p => p.Artikel == artikel && p.ArtikelIndex != null && p.Status != Positionsstatus.Storniert && p.Status != Positionsstatus.Geliefert), (a, p) => new { a.Nummer, a.Status, Index = p.ArtikelIndex!, Position = p.Nummer })
             .OrderBy(x => x.Nummer).ThenBy(x => x.Position).ToListAsync(ct)).Select(x => new Indexverwendung($"Auftrag {x.Nummer}, Position {x.Position}", x.Index, Auftragsregeln.Text(x.Status), $"VA03 {x.Nummer}"))];
 
+    public async Task<IReadOnlyList<string>> BelegeAsync(string artikel, string index, CancellationToken ct = default) =>
+        [.. (await db.Auftraege.AsNoTracking().Where(a => a.Positionen.Any(p => p.Artikel == artikel && p.ArtikelIndex == index)).Select(a => a.Nummer).OrderBy(n => n).ToListAsync(ct)).Select(n => $"Auftrag {n}")];
+
     private static async Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> LesenAsync(IQueryable<AuftragEintrag> auftraege, IReadOnlyCollection<string> artikelnummern, CancellationToken ct) =>
         artikelnummern.Count == 0 ? new Dictionary<string, IReadOnlyList<string>>()
             : (await auftraege.SelectMany(a => a.Positionen.Where(p => p.Artikel != null && artikelnummern.Contains(p.Artikel)), (a, p) => new { Artikel = p.Artikel!, a.Nummer }).Distinct().ToListAsync(ct))

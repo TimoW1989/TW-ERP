@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react'
-import { istFremd, POSITIONSSTATUS, zeitenText, type Anfragemappe } from '../../lib/anfragen'
+import { istFremd, POSITIONSSTATUS, zeitenText, zeichnungText, type Anfragemappe } from '../../lib/anfragen'
+import { istOhneZeichnung } from '../../lib/vorartikel'
 import { hrefFor } from '../../lib/router'
 import { Fortschrittsbalken } from './Fortschrittsbalken'
 
@@ -30,10 +31,10 @@ export function Positionsliste({ mappe, position, ich }: { mappe: Anfragemappe; 
           return (
             <li key={p.id}>
               <a className="tw-pos-zeile" href={hrefFor({ page: 'anfrage-position', nummer: mappe.nummer, position: p.position })} aria-current={p.position === position ? 'page' : undefined} data-status={p.status} data-fremd={istFremd(p, ich) || undefined}
-                title={`${p.zeichnungsnummer} ${p.indexOffen ? '' : p.index} ${p.bezeichnung}: ${stand}`}>
+                title={`${zeichnungText(p)} ${p.bezeichnung}: ${stand}`}>
                 <span className="tw-pos-nr">{p.position}</span>
                 <span className="tw-pos-text">
-                  <span className="tw-mono">{`${p.zeichnungsnummer} ${p.indexOffen ? '?' : p.index}`}</span>
+                  <span className="tw-mono">{istOhneZeichnung(p.index) ? p.zeichnungsnummer : `${p.zeichnungsnummer} ${p.indexOffen ? '?' : p.index}`}</span>
                   <span className="tw-caption">{p.bezeichnung}</span>
                 </span>
                 <span className="tw-pos-punkt" aria-hidden="true" />

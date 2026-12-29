@@ -29,7 +29,7 @@ erst zum Auftrag vervollständigt.
 | Schritt | Wer | Was |
 |---|---|---|
 | 1 Anfrage anlegen | Vertrieb | Kopf: Kunde, Kundenreferenz, Eingang, Angebotsfrist. Vorgaben **für alle Positionen**: Staffelmengen, Hauptmenge, Preiseinheit, Schema, Stand der Materialpreise. |
-| 2 Sammelerfassung | Vertrieb | Positionen als Tabelle: Zeichnungsnummer, Index, Bezeichnung, Werkstoff, optional Menge und Verfahren. Eintippen (zur Vorschau erst mit Knopf oder `Strg+Enter`), **Einfügen aus der Zwischenablage** (Tabellenzeilen) oder CSV, beides gleich in die Vorschau. Sie nennt vorher Positionen, neue Vorartikel und vorhandene Artikel. Später: Zeichnungen aus `dms` hineinziehen, Zeichnungsnummer und Index werden aus dem Dateinamen vorgeschlagen (Muster je Mandant, z. B. `<Nummer>_<Index>.pdf`) und immer bestätigt. |
+| 2 Sammelerfassung (Eingabe seit 29.12.2026 nach Abschnitt 11) | Vertrieb | Positionen als Tabelle: Zeichnungsnummer, Index, Bezeichnung, Werkstoff, optional Menge und Verfahren. Eintippen (zur Vorschau erst mit Knopf oder `Strg+Enter`), **Einfügen aus der Zwischenablage** (Tabellenzeilen) oder CSV, beides gleich in die Vorschau. Sie nennt vorher Positionen, neue Vorartikel und vorhandene Artikel. Später: Zeichnungen aus `dms` hineinziehen, Zeichnungsnummer und Index werden aus dem Dateinamen vorgeschlagen (Muster je Mandant, z. B. `<Nummer>_<Index>.pdf`) und immer bestätigt. |
 | 3 Prüfung beim Übernehmen | System | Je Zeile Dublettenprüfung (3.3), Vorartikel anlegen oder vorhandenen Artikel finden, Kalkulation mit den Vorgaben der Anfrage anlegen. Eine bekannte Zeichnung zeigt „schon kalkuliert, Index B“ und bietet die alte Kalkulation als Kopie an. |
 | 4 Aufteilen | Kalkulator, AV | Jede Position hat einen **Bearbeiter**. Zuweisen einzeln, für markierte Zeilen oder „nehme ich“ beim Öffnen; Filter „meine“ und „ohne Bearbeiter“. |
 | 5 Schnellkalkulation | Kalkulator, AV | Eine Seite: Positionsliste links, Position in der Mitte, Preis je Staffel rechts. Kein Seitenwechsel: `Strg+Enter` sichert und springt zur nächsten offenen eigenen Position, `Alt+↑/↓` blättert, `F3` zurück zur Anfrage. |
@@ -326,3 +326,175 @@ Fassung rechnet damit. Die freigegebene Fassung bleibt unverändert gültig.
 
 Kennt der Stamm den Werkstofftext nicht und hat auch der Artikel keinen, verlangt die Freigabe eine Bestätigung („Werkstoff der Anfrage konnte nicht geprüft werden“). Der Dialog
 führt zum Artikel; ist der Werkstoff dort zugeordnet, prüft die Freigabe wieder selbst. Die Bestätigung steht im Protokoll. Ohne Materialpositionen gibt es nichts zu vergleichen.
+
+## 11 Einfachere Bedienung: eine Tabelle, ein Einstieg (Entwurf 28.12.2026, in Arbeit)
+
+> **Schritte 1 bis 4 sind gebaut (29.12.2026):** Karte „Teile“ mit Eingabezeile, Mengen je Zeile, Vorschlägen und Klartext in der Spalte Artikel; Ablagefläche oben, Bilanzzeile, kurzer Kopf.
+> Ein Anschreiben ohne Schriftfeld wird als Unterlage angeboten. Entfernen nimmt den unbenutzten Vorartikel mit, die Zeichnungsnummer lässt sich in der Zeile berichtigen, eine Zahl heißt „nur diese Menge“. Ein Teil ohne Zeichnung bekommt eine Ersatzkennung und keine Rückfrage. Verlauf und Entscheidungen: [welle16-anfrage.md](../welle16-anfrage.md).
+
+**Entschieden am 28.12.2026 nach Empfehlung** (Skizze vom Inhaber bestätigt, Einzelfragen im Rahmen seines Auftrags): Sichern mit Strg+S; ungenutzter Vorartikel geht mit der Position; Ersatzkennung für Teile ohne Zeichnung; Zuschnitte vorerst nicht in dieselbe Tabelle.
+
+Anlass: Der Inhaber findet das Hinzufügen von Positionen von Hand nicht eingängig; nicht jeder Kunde schickt eine Tabelle mit Staffelmengen. Die Richtung (eine Ablagefläche,
+eine Tabelle zum direkten Eintippen, Mengen je Zeile) hat er an einer Skizze bestätigt. Grundlage ist ein Durchspielen von acht Fällen am 28.12.2026 an der Oberfläche
+(1707 × 960, Rolle mit allen Rechten, erfundene Unterlagen). Leitplanken: B4, B13, B14, F13, F16, S12, T15.
+
+### 11.1 Befund aus dem Durchspielen
+
+Gezählt sind Handgriffe (Klick, Taste, Datei ablegen) und getippte Felder; „Stellen“ sind Punkte, an denen ein Neuling nicht weiterweiß.
+
+| Fall | Heute | Stellen heute | Geplant |
+|---|---|---|---|
+| a Mail + 1 Zeichnung, „Preis für 10/50/100 Stück“ | 2 Handgriffe, 3 Felder (Kunde, Mengen, Frist). Die Zeichnung wird vollständig gelesen, die Mail nur abgelegt | 0 | 2 Handgriffe, 0–1 Felder: Mengen, Frist und Ansprechpartner kommen aus der Mail und werden angesehen |
+| b 3 Zeichnungen, Mengen je Teil im Mailtext | 5 Handgriffe + je Teil 4 (Befehle → „Angaben und Mengen“ → Feld → Sichern) = 17, 4 Felder | 2: Mengenspalte fehlt neben dem Blatt; Mengen je Teil liegen hinter einem Menü | 4 Handgriffe, 0–1 Felder mit Mailtext; ohne Auslesen 7 (Mengen direkt in der Zeile) |
+| c Telefon, 2 Teile von Hand | 5 Tasten, 12 Felder | 2: Ohne Zeichnungsnummer geht keine Zeile, man erfindet eine; Menge gibt es erst in der Vorschau | 3 Tasten, 7 Felder (Bezeichnung, Werkstoff, Menge je Teil; Kunde) |
+| d Anfrage als PDF-Brief mit Tabelle | Der Brief wird als Zeichnung behandelt: eine Fehlerzeile „kein Schriftfeld erkannt“. Danach alles von Hand: 23 Felder | 1 | 2 Handgriffe, 0 Felder (Stufe 2); bis dahin Tabelle im PDF markieren und einfügen: 3 Handgriffe |
+| e 20 Teile aus einer Tabelle | 3 Handgriffe, 1 Feld (Kunde) | 0 | unverändert 3 |
+| f Zuschnitte ohne Zeichnung | Hinweis führt aus der Anfrage hinaus ins Angebot; Kunde dort noch einmal | 1 | Verweis nimmt Kunde und Anfrage mit (11.8 Schritt 7) |
+| g Teil bekannt, neuer Index | 3 Handgriffe. Die Zeile sagt „neu · Artikel …“, nicht dass nur der Index neu ist | 1 | 3; Spalte Artikel sagt „vorhanden, neuer Index C (bisher B)“ |
+| h Berichtigen und Entfernen | Bezeichnung, Werkstoff, Index: 4 Handgriffe im Dialog. Zeichnungsnummer: nur in `MM05` („Berichtigen“), rund 6 mit Modulwechsel. Entfernen: 3, der Vorartikel bleibt und ist einzeln in `MM02` zu löschen (5) | 2 | Zelle ändern und sichern: 2–3. Entfernen: 2, ein ungenutzter Vorartikel geht mit |
+
+Die größten Hürden heute: (1) Drei Eingabewege an drei Orten (Textfeld, vier Einzelfelder, Dateifläche) in einer Seitenkarte, das Ergebnis erscheint woanders als „Vorschau“.
+(2) Mengen je Teil sind nicht dort, wo das Teil steht; die Positionsliste zeigt Mengen gar nicht. (3) Ein Teil ohne Zeichnungsnummer lässt sich nicht erfassen.
+(4) Mailtext und Anschreiben werden nicht gelesen. (5) Ein falscher Vorartikel bleibt beim Entfernen der Position zurück.
+
+**Was heute schon gelesen wird:** aus der Zeichnung (PDF mit Text, Scan, Dateiname, STEP) Zeichnungsnummer, Index, Benennung, Werkstofftext, Gewicht, Oberfläche, mit Fundstelle auf dem
+Blatt und Stufe der Verlässlichkeit; aus Tabellen alle Spalten samt Menge und Staffel je Zeile; das Verfahren aus der Benennung; der Werkstoff wird dem Stamm zugeordnet; bekannte
+Zeichnungen und andere Schreibweisen werden erkannt. Je Kunde gelernt: Lage des Schriftfelds und die Mengen seiner letzten Anfrage.
+**Was fehlt:** Mengen, Frist, Kundenreferenz, Kunde und Ansprechpartner aus Mail oder Anschreiben; Positionstabelle aus einem PDF; Zuordnung Menge zu Zeichnung; Maße (kein Geometriekern).
+
+### 11.2 Seite nach dem Umbau
+
+```
+Anfrage anlegen                                   [Anfrage sichern  Strg+S]  [Zur Liste F3]
+┌────────────────────────────────────────────────────────────────────────────────────────┐
+│  Mail, PDF, STEP oder Tabelle hier hineinziehen oder einfügen (Strg+V)  [Dateien …]   │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+Kunde* [ ……………… ]  Referenz [ …… ]  Angebot bis [ …… ]              [weitere Kopfdaten ▾]
+Mengen für alle Teile [ 10 / 50 / 100 ] Stk   Preis in der Liste bei [ 10 ]   je [ 1 ] Stk
+┌─Teile──────────────────────────────────────────────────────────────────────────────────┐
+│Pos Zeichnung  Index Bezeichnung        Werkstoff  Mengen          Artikel              │
+│ 1  ZN-1001    B     Flansch            1.4301     10 / 50 / 100   wird neu angelegt  ● │
+│ 2  ZN-1002    C     Distanzhülse       42CrMo4    500 / 1000 (eigene) vorhanden 5000…  │
+│ 3  ZN-1003    offen Abdeckblech        EN AW-5754 50 (eigene)     neuer Index an 5000… │
+│ +  [        ] [   ] [                ] [        ] [             ]                      │
+└────────────────────────────────────────────────────────────────────────────────────────┘
+ ● noch nicht gesichert · 3 Teile: 1 neu, 1 vorhanden, 1 mit neuem Index · gesichert wird mit Strg+S
+ Herkunft (Zeile 2, Mengen): aus der Mail „NK … Distanzhülse: 500 / 1000 Stk“ · unsicher: F4 bestätigt
+```
+
+- **Ein Einstieg.** Die Ablagefläche nimmt alles: Zeichnungen und STEP werden gelesen, Tabellen (Datei oder Zwischenablage) werden Zeilen, Mails und Anschreiben werden abgelegt und ab
+  Stufe 1 gelesen. Die Seitenkarte „Sammelerfassung“, „Zur Vorschau“ und die eigene Karte „Vorschau“ entfallen. Sind Teile da, schrumpft die Fläche auf eine Zeile (B13).
+- **Eintippen in der Tabelle.** Die letzte Zeile ist immer leer. `Tab` nächstes Feld, `Enter` nächstes Teil (neue leere Zeile, Fokus auf Zeichnung), `↑ ↓` gleiche Spalte, `Einfg` springt
+  in die leere Zeile (bisher: in die Einzelerfassung), `Strg+Entf` nimmt die Zeile heraus. `Strg+S` sichert; `Strg+Enter`, `F4`, `F7`, `F8`, `Strg+B`, `F3` bleiben, wie sie sind.
+- **Vorschläge beim Tippen.** Zeichnung: vorhandene Artikel dieses Kunden (die Prüfung gibt es schon, sie läuft je Zeile im Hintergrund). Werkstoff: Auswahl aus dem Stamm, freier Text
+  bleibt erlaubt (9 Nr. 3). Das Verfahren steht klein unter der Bezeichnung und ist dort änderbar; eine eigene Spalte kostet Breite.
+- **Die Vorschau wird ein Zustand, kein Ort.** Neue Zeilen stehen in derselben Tabelle mit Marke „noch nicht gesichert“; Fehler und Hinweise stehen an der Zelle wie bisher.
+- **Mehr Angaben** (Oberfläche, Gewicht, Kunden-Sachnummer, Termin, Beistellung, Preiseinheit, Schema) öffnet `F2` an der Zeile; das ist der heutige Dialog „Angaben und Mengen“.
+
+### 11.3 Sichern und Vorartikel
+
+**Empfehlung: Gesichert wird mit `Strg+S`, nicht je Zeile; der Vorartikel entsteht mit diesem Sichern.** Das ist der heutige Zeitpunkt (7 Frage 2, „beim Übernehmen“), nur ohne Umweg.
+Sichern je `Enter` wäre bequemer, legte aber mit jedem halb überlegten Teil sofort einen Artikel mit endgültiger Nummer an; genau das hat den Inhaber überrascht.
+
+| Zustand der Zeile | Spalte Artikel | In der Datenbank |
+|---|---|---|
+| getippt oder eingelesen | „wird neu angelegt“ · „vorhanden 5000…“ · „neuer Index an 5000…“ · „vielleicht vorhanden: … verwenden?“ | nichts |
+| gesichert | Artikelnummer als Verweis | Position, Vorartikel bzw. neue Indexzeile, Dateien am Artikelindex |
+| entfernt (`Strg+Entf`, Menü) | – | Position weg; Vorartikel bzw. Indexzeile weg, **wenn nichts daran hängt** |
+
+- **Rückgängig vor dem Sichern:** Zeile leeren oder herausnehmen, „Einfügen zurücknehmen“ für einen ganzen Schwung; es ist nichts entstanden. Verlassen der Seite fragt nach.
+- **Rückgängig nach dem Sichern:** Entfernen nennt vorher, was geschieht („Der Vorartikel 5000… wird mit entfernt“ oder „… bleibt: Er steht in Anfrage 1000012“). „Nichts hängt daran“ heißt:
+  durch diese Position entstanden, keine Kalkulation, keine andere Anfrageposition, kein Beleg, nicht freigegeben (Auskunft über `IArtikelverwendung`). Zeichnungsdateien wandern zu den
+  Unterlagen der Anfrage, sie gehen nicht verloren. Das erweitert die Regel „Löschen nur bei Irrtum“ (3.5) um diesen einen, geprüften Fall; die Nummer bleibt verbraucht (F13).
+- **Zeichnungsnummer berichtigen** geht in der Zeile, solange die Position nicht kalkuliert ist (9 Nr. 4); dahinter steht das vorhandene „Berichtigen“ aus `MM05`.
+- **Gesicherte Zeilen** bleiben in den Zellen änderbar, die der Dialog heute erlaubt. Kalkulierte Positionen fragen wie bisher „Nachkalkulieren lassen?“ (10); fremde und abgeschlossene sind
+  schreibgeschützt; jede Position behält ihre Zeilenversion (B9).
+- **Halb ausgefüllte Zeile:** Die leere letzte Zeile zählt nie. Fehlt in einer begonnenen Zeile etwas, sichert `Strg+S` nichts und setzt den Fokus auf das erste fehlende Feld
+  („Zeile 3: Bezeichnung fehlt. Ausfüllen oder Zeile mit Strg+Entf herausnehmen“). Ganz oder gar nicht bleibt.
+- **Teil ohne Zeichnung** (Telefon, Muster): Zeichnung leer und Bezeichnung gefüllt ergibt „ohne Zeichnung“; das System vergibt eine Ersatzkennung aus Anfrage und Position, der Index
+  entfällt, und es entsteht keine Rückfrage „Index fehlt auf der Zeichnung“. Kommt die Zeichnung später, ersetzt „Zeichnung nachreichen“ die Kennung (wie „Index nachreichen“).
+
+### 11.4 Staffelmengen
+
+- Oben stehen die **Mengen für alle Teile**. In der Spalte Mengen stehen sie je Zeile grau; getippte Mengen stehen normal mit „(eigene)“. Feld leeren heißt wieder „wie alle“.
+- Eine einzelne Zahl in der Zeile heißt „nur diese Menge“. Heute wird sie zur Hauptmenge innerhalb der Staffel der Anfrage (Mengen für alle „1“, Zeile „5“ ergibt „1 / 5“); das
+  versteht niemand ohne Erklärung.
+- „Hauptmenge“ heißt in der Oberfläche „Preis in der Liste bei“; es ist die Menge, deren Preis in Liste und Kennzahl steht.
+- Ändert man die Mengen für alle, folgen alle Zeilen ohne eigene Mengen; kalkulierte fragen nach (10). Die Positionsliste zeigt die Mengen immer, auch neben dem Zeichnungsblatt.
+
+### 11.5 Viele Zeilen, schmale Bildschirme
+
+- **20 und mehr eingefügte Zeilen brauchen keine eigene Vorschau.** Sie landen als ungesicherte Zeilen in der Tabelle. Darüber steht eine Zeile Bilanz: „20 Zeilen eingefügt: 18 neu,
+  2 vorhanden, 0 mit Fehler · Spalten 5 von 5 erkannt [ändern] · [Einfügen zurücknehmen]“. Die Spaltenzuordnung klappt nur von selbst auf, wenn keine Zeichnungsspalte erkannt ist oder ohne
+  Überschriften mehr als eine Spalte offen bleibt (heutige Regel). `F7` springt zur nächsten Zelle, die einen Blick braucht. Die Grenze von 500 Positionen bleibt.
+- **1280 px:** Spalten Pos, Zeichnung, Index, Bezeichnung (mit Verfahren darunter), Werkstoff, Mengen, Artikel, Status; Bearbeiter und Preis rücken unter Status, Befehle bleiben als Menü.
+  Das Zeichnungsblatt steht unter 1400 px nicht neben, sondern unter der aktiven Zeile und lässt sich zuklappen. Kein waagerechtes Scrollen der Seite (vorhandener Test je Breite).
+
+### 11.6 Automatisches Auslesen in Stufen
+
+Für alle Stufen gilt F16 „vorschlagen und bestätigen“: Jede gelesene Angabe trägt ihre **Fundstelle** (Rahmen auf dem Blatt, Zitat aus der Mail, „Spalte Menge, Zeile 4“) und eine Stufe
+sicher / wahrscheinlich / unsicher wie beim Schriftfeld. Sicheres wird vorbelegt, Wahrscheinliches vorbelegt und markiert, Unsicheres nur angeboten (`F4`). In der Zeile steht nur die Marke,
+der Wortlaut in der Statuszeile zum aktiven Feld; sonst wird die Tabelle bei 20 Zeilen unlesbar. Nichts wird still übernommen, und was der Mensch getippt hat, überschreibt kein Auslesen.
+
+| Stufe | Quelle | Liest | Grenzen |
+|---|---|---|---|
+| 0 vorhanden | Zeichnung, STEP, Tabelle, Dateiname | siehe 11.1 | keine Maße |
+| 1 Regeln | Mailtext (eingefügt, `.eml`, `.msg`) | Mengen („10/50/100 Stück“, „je 20 und 100 Stk“, „Losgröße 500“), Frist („bis 15.01.“, „KW 8“), Kundenreferenz (Betreff), Eingang (Datum), Absender → Kunde und Ansprechpartner (über die Mailadresse im Partnerstamm, sonst Signatur als Vorschlag); Anhänge der Mail laufen wie abgelegte Dateien | freie Sätze ohne Zahlmuster; mehrere Fristen → unsicher |
+| 1 Regeln | Zuordnung Menge zu Teil | Steht in derselben Textzeile eine Zeichnungsnummer oder Benennung einer Zeile, gehören die Mengen zu ihr; Mengen ohne Bezug gelten für alle Teile | zwei mögliche Zeilen → unsicher, beide anbieten |
+| 2 Regeln | PDF-Anschreiben mit Positionstabelle | Blatt ohne Schriftfeld, aber mit Überschriftenzeile (Pos, Zeichnung, Benennung, Menge …): Textzeilen werden nach ihrer Lage zu Spalten und laufen durch das vorhandene Tabelleneinlesen; dazu Anfragenummer, Datum, Frist aus dem Kopf | Scans nur mit guter Texterkennung, verbundene Zellen, Tabellen über mehrere Seiten zuerst nur mit Hinweis |
+| 3 Lernen | Bestätigungen je Kunde | Spaltenzuordnung seiner Tabellen und Anschreiben, Lage des Schriftfelds (vorhanden), Mengen der letzten Anfrage (vorhanden), bestätigter Ansprechpartner | wirkt wie beim Schriftfeld erst ab zwei Bestätigungen und macht nie „sicher“ |
+| 4 lokale KI, Option | Mailtext, Scans, ungewöhnliche Anschreiben | dieselben Felder über die KI-Schnittstelle (S12), gekennzeichnet „KI“, gleiche Bestätigung | läuft nur auf eigener Hardware (T15); schlägt vor, rechnet nicht |
+
+Hardware für Stufe 4, grob: Ein kleines Sprachmodell für Text läuft ohne Grafikkarte auf einem Rechner mit 16–32 GB Arbeitsspeicher, braucht aber je Mail eher eine Minute als Sekunden. Zügig
+wird es mit einer Grafikkarte ab etwa 12–16 GB Speicher; Modelle, die Scans und Zeichnungen als Bild lesen, brauchen eher 16–24 GB. Ohne KI bleibt alles bedienbar. Das verfeinert
+[automatisierung.md](automatisierung.md) Nr. 19: Die üblichen Formulierungen für Mengen und Fristen gehen mit Regeln, erst der freie Rest braucht KI.
+
+### 11.7 Benennungen, leere Zustände, Hilfetexte
+
+| Heute | Neu |
+|---|---|
+| Sammelerfassung, Zeilen aus Tabelle oder CSV einfügen | „Mail, PDF, STEP oder Tabelle hier hineinziehen oder einfügen“ |
+| Vorschau, Zur Vorschau, Übernehmen | entfällt; „noch nicht gesichert“, „Sichern“ |
+| Für alle Positionen, Staffelmengen | „Mengen für alle Teile“ |
+| Eigene Vorgabe: 10 / 20 Stk | „10 / 20 (eigene)“ |
+| Hauptmenge | „Preis in der Liste bei“ |
+| neu · Artikel 5000… | „wird neu angelegt“, „vorhanden 5000…“, „neuer Index an 5000…“ |
+| Befehle → Angaben und Mengen | Zelle ändern; „Weitere Angaben“ `F2` |
+| Positionen | „Teile“ in der Karte, „Position“ bleibt für die Nummer |
+
+- Leere Tabelle: „Noch kein Teil. Unterlagen oben hineinziehen oder hier die erste Zeile eintippen: Zeichnung, Index, Bezeichnung, Werkstoff, Mengen.“
+- Unter der Tabelle, solange etwas ungesichert ist: „Gesichert wird mit Strg+S. Bis dahin ist nichts angelegt, auch kein Artikel.“
+- Anschreiben ohne Schriftfeld: statt der Fehlerzeile „Das ist keine Zeichnung. Als Unterlage zur Anfrage ablegen?“ (ab Stufe 2: „Positionstabelle mit 4 Zeilen gefunden: übernehmen?“).
+
+### 11.8 Schwächen der Skizze
+
+1. **Zeile anklicken** öffnet heute die Kalkulation. Mit Eingabezellen geht das nicht mehr; geöffnet wird über die Positionsnummer, `F8` und das Menü. Das ist eine Umgewöhnung.
+2. **Gesicherte und ungesicherte Zeilen in einer Tabelle** verwechselt man, wenn die Marke zu leise ist; deshalb Marke je Zeile, Zähler unter der Tabelle und „nicht gesichert“ im Kopf.
+3. **Sieben Spalten reichen nicht:** Status, Bearbeiter, Preis und Verfahren gibt es schon; sie müssen bei 1280 px unter andere Zellen (11.5).
+4. **Herkunft an jeder Angabe** ist bei vielen Zeilen zu viel Text; daher Marke in der Zelle und Wortlaut in der Statuszeile.
+5. **Direktes Ändern gesicherter Zeilen** berührt Nachkalkulation, fremde Bearbeiter und Zeilenversionen; die Regeln bleiben, die Oberfläche muss sie je Zelle zeigen.
+6. **Zuschnitte** haben keinen Vorartikel und werden aus der Preisliste gerechnet; sie passen nicht ohne Weiteres in dieselbe Tabelle (Frage 4).
+
+### 11.9 Bauschritte
+
+Aufwand: klein = bis 1 Tag, mittel = 2–3 Tage, groß = eine Woche, jeweils mit Tests. Der erste Schritt bringt am meisten und ändert keinen Vertrag.
+
+| Nr | Schritt | Aufwand | Dateien, Verträge | Prüffälle |
+|---|---|---|---|---|
+| 1 | Eingabezeile am Ende der Tabelle mit Mengen; Spalte Mengen in der Positionsliste; Seitenkarte entfällt; `Einfg` springt in die Zeile | klein | `web/src/pages/AnfragePage.tsx`, `components/anfrage/Positionstabelle.tsx`, `Listenvorschau.tsx`, `lib/anfragen.ts`, `styles/app.css`; Server unverändert (`/pruefen`, `/positionen`) | E2E nur Tastatur: zwei Teile mit eigenen Mengen ohne Maus; Tippen „1 2 3 4“ legt nichts an; halbe Zeile sichert nicht; 1280 px ohne Überlauf; axe, Visual hell und dunkel |
+| 2 | Ablagefläche oben, Vorschau geht in der Tabelle auf (Bilanzzeile, Spalten nur bei Bedarf, „Einfügen zurücknehmen“), Spalte Artikel mit Klartext, Benennungen und leere Zustände, Mengenspalte auch neben dem Blatt | mittel | wie 1, dazu `components/dokumente/Dateiannahme.tsx`, `lib/zeichnungen.ts`; `e2e/anfragen.spec.ts`, `zeichnungen.spec.ts`, `praxisweg.spec.ts` | 40 und 500 Zeilen einfügen; zweimal einfügen ändert nichts; Zeichnung kommt während des Sicherns dazu; neuer Index zeigt „bisher B“ |
+| 3 | Entfernen nimmt den ungenutzten Vorartikel mit; Zeichnungsnummer in der Zeile berichtigen; einzelne Zahl = nur diese Menge | mittel | neu `IVorartikel.VerwerfenAsync(artikel, index)` in `TwErp.Material.Contracts` und `Material`; `Persistenz/Anfragen/AnfrageEndpunkte.cs` (Aktion Entfernen), `Domain/Anfragen/Positionszeile.cs` (Mengen) | Datenbank: Vorartikel mit zweiter Position, Kalkulation oder Freigabe bleibt; nur die Indexzeile geht, wenn der Artikel älter ist; Dateien liegen danach an der Anfrage; FsCheck Mengenregel |
+| 4 | Teil ohne Zeichnung mit Ersatzkennung und „Zeichnung nachreichen“ | klein bis mittel | `Material/Domain/Vorartikel.cs`, `IVorartikel` (Auftrag mit Kennzeichen), `Positionsregeln.cs`, `Positionsdialoge.tsx` | keine Rückfrage „Index fehlt“; Nachreichen ersetzt die Kennung, kein zweiter Artikel; Dublettenprüfung greift danach |
+| 5 | Stufe 1: Mailtext lesen, `.eml`/`.msg` mit Anhängen, Zuordnung Menge zu Teil, Fundstellen | mittel | neu `Kalkulation/Domain/Anfragen/Anfragetext.cs` (persistenzfrei); neu `IMailauslesung` in `TwErp.Dms.Contracts` (Kopf, Text, Anhänge), Lesen im eingesperrten Leseprozess; Endpunkt `POST /api/kalkulation/anfragen/text` | Tabelle von Formulierungen mit Sollwert (deutsch, englisch); Eigenschaftstest: wirft nie, erfindet keine Zahl; Mail mit zwei Fristen → unsicher; fremde Mail als nicht vertrauenswürdige Datei |
+| 6 | Stufe 2: Positionstabelle aus PDF-Anschreiben; Unterscheidung Zeichnung / Anschreiben | mittel bis groß | `src/Auslesen/TwErp.Auslesen/PdfLeser.cs` und `Rohformat.cs` (Textzeilen mit Lage), neu `Dms/Domain/Auslesen/Tabellenleser.cs`, `Ausleseergebnis` um `Tabelle` erweitern, `Tabelleneinlesen.cs` wiederverwenden | erfundene Anschreiben in mehreren Formen; Messung mit eigenen Unterlagen außerhalb des Repos; mehrseitig → Hinweis |
+| 7 | Stufe 3: Spaltenzuordnung und Ansprechpartner je Kunde merken; Zuschnitt-Verweis nimmt Kunde und Anfrage mit | klein | neue Tabelle im Schema `kalkulation` mit Migration; `AngebotAnlegenPage.tsx` | wirkt ab zwei Bestätigungen; „Vergessen“ je Kunde |
+| 8 | Stufe 4: lokale KI über die KI-Schnittstelle | groß, zurückgestellt | Vertrag im Kern nach [automatisierung.md](automatisierung.md) | ohne KI bleibt alles bedienbar; Vorschlag immer gekennzeichnet |
+
+### 11.10 Fragen an den Nutzer
+
+1. **Sichern mit `Strg+S` statt je Zeile; der Vorartikel entsteht erst dann?** *Empfehlung: ja.* Man sieht vorher „wird neu angelegt“, und bis zum Sichern ist nichts entstanden.
+2. **Darf ein ungenutzter Vorartikel mit der Position verschwinden, auch nach mehr als 24 Stunden?** *Empfehlung: ja, wenn er durch diese Position entstand und nichts daran hängt.* Sonst
+   sammeln sich Karteileichen; die Nummer bleibt verbraucht.
+3. **Teile ohne Zeichnung mit Ersatzkennung zulassen?** *Empfehlung: ja.* Telefonische Anfragen und Musterteile sind Alltag; eine erfundene Nummer führt später zu Dubletten.
+4. **Zuschnitte in dieselbe Tabelle der Anfrage?** *Empfehlung: vorerst nein, nur den Weg ins Angebot verkürzen (Schritt 7).* Zuschnitte haben keinen Vorartikel und keinen Kalkulator;
+   gemischte Anfragen würden sonst zwei Rechenwege in einer Liste zeigen.

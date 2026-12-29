@@ -14,6 +14,7 @@ import { StatusBadge } from '../StatusBadge'
 import { Dickenwahl } from '../preise/Dickenwahl'
 import { Plattenvorschlag } from '../preise/Plattenvorschlag'
 import { Artikelfeld, Einheitenfeld, useWerkstoffe, Zuschnittfelder } from './Zuschnittfelder'
+import { istOhneZeichnung } from '../../lib/vorartikel'
 
 const ANGABEN = ['bezeichnung', 'mengen', 'art', 'zeichnungsnummer', 'index', 'kundenSachnummer', 'text', 'lieferzeitAt', 'preisgrund', 'werkstoff', 'oberflaeche', 'gewichtKg', 'bezeichnungEn', 'artikel', 'zaehlweise', 'sorte', 'farbe', 'rezyklat', 'laengeMm', 'breiteMm', 'staerkeMm', 'ausgangsdickeMm', 'dickentoleranzMm', 'masstoleranzMm', 'kante'] as const
 const MENGENFELDER = ['menge', 'einheit', 'preiseinheit', 'nachlass', 'preis'] as const
@@ -129,7 +130,7 @@ export function Angebotspositionen({ positionen, stand, gesendet, stamm, fehler,
               const alt = gerechnet.flatMap((g) => (g && altpreisText(g)) || [])
               const herkunft = [
                 p.zaehlweise === 'Alternative' ? `Alternative zu ${hauptname || '…'}` : p.zaehlweise === 'Optional' ? `auf Wunsch${hauptname ? ` zu ${hauptname}` : ''}` : null,
-                [p.zeichnungsnummer, p.index ? `Index ${p.index}` : null].filter(Boolean).join(' '),
+                istOhneZeichnung(p.index) ? 'ohne Zeichnung' : [p.zeichnungsnummer, p.index ? `Index ${p.index}` : null].filter(Boolean).join(' '),
                 p.art === 'Einmalkosten' ? `Einmalkosten${bezug ? ` zu Position ${bezug}` : ''}` : p.art === 'Text' ? 'Text' : [p.werkstoff, p.sorte].filter(Boolean).join(' ') || null,
                 zuschnitt && p.laengeMm && p.breiteMm ? `${p.laengeMm} × ${p.breiteMm} × ${p.staerkeMm || p.ausgangsdickeMm || '…'} mm` : null, p.lieferzeitAt && p.art !== 'Text' ? `${p.lieferzeitAt} AT` : null,
               ].filter(Boolean)

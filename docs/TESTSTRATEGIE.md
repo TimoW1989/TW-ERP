@@ -345,7 +345,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Gewicht aus Maß und Dichte mit Rechenweg (37,2 kg) | `ArtikelbezeichnungTests` (FsCheck), `HalbzeugTests`, `e2e/artikelanlage.spec.ts` |
 | Dublettenregel: symmetrisch, unabhängig von der Schreibweise, Größen einer Reihe verschieden; jeder Treffer teilt einen Schlüssel; Grenzen für Treffer und Fehlalarme an zwei Beispiellisten | `ArtikeldublettenTests` (FsCheck, `tests/dublettenbeispiele.json`) |
 | Sicherer Treffer verlangt vom Server einen Grund (Anlegen, Ändern, Freigabe), auch bei zwei gleichzeitigen Anlagen; Migration mit Bestand; Kundennamen nur für Berechtigte | `DublettenDatenbankTests` |
-| Vorhandenen verwenden, Eingaben gehen mit und zurück; MM07 mit „kein Duplikat“, Wiederaufleben, Ersetzen; Teileliste umstellen | `e2e/dubletten.spec.ts`, `dubletten.test.ts`, `DublettenPage.test.tsx`, `Listenvorschau.test.tsx` |
+| Vorhandenen verwenden, Eingaben gehen mit und zurück; MM07 mit „kein Duplikat“, Wiederaufleben, Ersetzen; Teileliste umstellen | `e2e/dubletten.spec.ts`, `dubletten.test.ts`, `DublettenPage.test.tsx`, `AnfragePage.test.tsx` |
 | Kennzeichen im Stamm gilt, sonst der Name (REIN = Neuware) – Server, Browser und Migration gleich (`tests/sortenfaelle.json`), auch im leeren Mandanten; Haken für REIN vorbelegt; Pflege widerspricht keinem Artikel; Protokoll, 409, Rechte | `SortenTests`, `SortenDatenbankTests`, `MaterialHostTests`, `material.test.ts`, `Sortenkarte.test.tsx`, `e2e/artikelanlage.spec.ts` „Sortenstamm“ |
 | Migration eines Mandanten ohne Demodaten: Stamm aus Freitext, Artikel zeilengleich, zweimal und nach Down gleich; Bestand bleibt änderbar | `SortenDatenbankTests` „Migration …“ |
 | Dickentoleranz, Kanten, Hersteller-Teilenummer nur bei den Vorlagen des Konzepts | `ArtikelartenTests` (Tabelle 3.2), `SortenDatenbankTests` |
@@ -777,7 +777,10 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Summe aller Abweichungen: 400 € frei, 600 € mit zweiter Person; Aufschläge gleichen nichts aus; jede Änderung am Stand lässt die Freigabe verfallen | `AenderungTests` „Kleine_Abweichungen…“, `AuftragAenderungDatenbankTests` |
 | Eine Freigaberegel auch für die Änderung: Nachlass im Angebot 7,72 %, stornierte Einmalkosten, selbst angelegte Vereinbarung, anderer Artikel nach der Freigabe, PA66 statt PA6 | `AenderungTests`, `AuftragAenderungFreigabeDatenbankTests` |
 | Änderung: Vermerk mit Preis bleibt der Arbeitsvorbereitung verborgen, Antrag auch nach vollständiger Lieferung verwerfbar, andere Preiseinheit versteckt keinen Nachlass, Storno des Rests mit Preisfrage, Gesamtgewicht folgt der neuen Menge | `AuftragAenderungLueckenDatenbankTests`, `AuftragAenderung.test.tsx` |
-| Sammelerfassung: Tippen löst nichts aus, Strg+Enter oder Knopf zur Vorschau, Einfügen direkt, Vorschau nennt vorher neue Vorartikel, reine Zahlen fallen auf | `AnfragePage.test.tsx`, `Listenvorschau.test.tsx`, `AnfrageTests`, `e2e/anfragen.spec.ts` |
+| Anfrage: Teil ohne Zeichnung mit Ersatzkennung, keine Rückfrage, kalkulierbar und freigebbar; zweimal eingefügt nichts doppelt, gleichzeitig verschiedene Teile je ein Artikel; Nachreichen ersetzt die Kennung am selben Artikel, Dokument und Kalkulation ziehen mit, danach greift die Dublettenprüfung | `AnfrageTests` (FsCheck), `AnfrageDatenbankTests`, `anfragen.test.ts`, `teile.test.ts`, `e2e/anfragen.spec.ts` |
+| Anfrage: Entfernen nimmt den unbenutzten Vorartikel oder nur seinen Index mit, sonst steht da, warum er bleibt; Zeichnung liegt danach an der Anfrage; gleichzeitig wieder angefragt bleibt keine Position ohne Artikel; Zeichnungsnummer in der Zeile berichtigen; eine Zahl = nur diese Menge | `VorartikelTests`, `AnfrageTests` (FsCheck), `AnfrageDatenbankTests`, `teile.test.ts`, `e2e/anfragen.spec.ts` |
+| Anfrage: Brief ohne Schriftfeld hält das Sichern nicht auf; Spalte Artikel sagt vorher neu, vorhanden oder neuer Index samt bisherigem; Blatt bei 1280 px unter der aktiven Zeile | `anfragen.test.ts`, `AnfragePage.test.tsx`, `AnfrageDatenbankTests`, `e2e/zeichnungen.spec.ts`, `e2e/anfragen.spec.ts` |
+| Teile der Anfrage: Tippen und Einfügen legen nichts an, Strg+S sichert Kopf und Teile zusammen, halbe Zeile hält an und bekommt den Fokus, Einfügen zurücknehmen, Zelle gleichzeitig geändert, reine Zahlen fallen auf | `AnfragePage.test.tsx`, `teile.test.ts`, `AnfrageTests`, `e2e/anfragen.spec.ts` |
 | Änderung ohne Lieferzeit hat keinen vorbelegten Termin; „bei:“, Liste, Aufgabe, Titel und Bedarf stimmen für Änderung, Halt und Storno; betont ist nur der nächste Schritt, danach „Nächster Auftrag“ | `AuftragAenderungFreigabeDatenbankTests` „Aenderung_ohne_Lieferzeit…“, `AuftragAenderung.test.tsx` |
 | Alter Stand gilt bis zur Bestätigung; jede Version bleibt abrufbar; zwei Personen zugleich | `AuftragAenderungDatenbankTests` „Gleichzeitige_Aenderungen…“, `e2e/auftrag-aenderung.spec.ts` |
 | Storno: 340,02 € − 302,24 € + 212,22 € Mindermenge = 250,00 €; Menge am Angebot nicht noch einmal bestellbar | `AuftragAenderungDatenbankTests` „Storno_…“ |
@@ -846,7 +849,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Kriterium | Test |
 | --- | --- |
 | Einfügen: Trennzeichen, Überschriften, deutsche Zahlen, Anführungszeichen; Spalten erkannt und änderbar | `AnfrageTests` (mit FsCheck), `e2e/anfragen.spec.ts` |
-| Übernehmen ganz oder gar nicht, zweimal und gleichzeitig ohne Dublette, 200 Zeilen in einem Zug | `AnfrageDatenbankTests`, `Listenvorschau.test.tsx`, `e2e/anfragen.spec.ts` (40 Zeilen) |
+| Übernehmen ganz oder gar nicht, zweimal und gleichzeitig ohne Dublette, 200 Zeilen in einem Zug | `AnfrageDatenbankTests`, `AnfragePage.test.tsx`, `e2e/anfragen.spec.ts` (40 Zeilen; 500 Zeilen tippen, am eigenen kleinen Fall gemessen) |
 | „Index offen“: kalkulierbar, nicht freigebbar; nachgereichter Index ersetzt ihn überall, Dokumente ziehen mit | `AnfrageDatenbankTests`, `e2e/anfragen.spec.ts` (Mappe, MM05) |
 | Zwei Bearbeiter: fremde Position nur lesend bis zum Übernehmen, danach 409 beim anderen | `AnfrageDatenbankTests`, `e2e/anfragen.spec.ts` |
 | Export ohne Kosten, keine Formeln aus Kundentext; Rechte je Rolle | `AnfrageTests`, `AnfrageDatenbankTests` „Staffeluebersicht_und_Export…“, „Rechte_je_Rolle“ |
@@ -914,7 +917,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | --- | --- |
 | Leseprozess endet mit der Frist, nicht erst mit der Rechenzeitgrenze des Betriebssystems | `LeseprozessTests` „Nach_der_Frist…“ |
 | Vier gleichzeitige Demo-Rücksetzungen gelingen; eine begonnene läuft zu Ende, die nächste wartet | `DatenbankTests` „Gleichzeitige_Demo…“, „Eine_begonnene_Demo…“ |
-| Datei weggelassen oder übernommen, bevor das Vorschaubild da ist: kein Abruf ins Leere, keine falsche Meldung | `Zeichnungsblatt.test.tsx`, `e2e/anfragen.spec.ts` „Weggelassen und übernommen…“ |
+| Datei weggelassen oder übernommen, bevor das Vorschaubild da ist: kein Abruf ins Leere, keine falsche Meldung | `Zeichnungsblatt.test.tsx`, `e2e/anfragen.spec.ts` „Weggelassen und gesichert…“ |
 | Sperre und gezielter Testlauf: unbekanntes Projekt, belegt, verwaist, Abbruch | `tools/sperre.test.mjs` |
 
 ## Funde nach v2026.12.25 (Welle 9)

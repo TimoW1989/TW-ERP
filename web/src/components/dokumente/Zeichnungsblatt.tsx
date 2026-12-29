@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type CSSProperties } from 'react'
 import { groesseText } from '../../lib/dokumente'
+import { zuletztTastatur } from '../../lib/fokus'
 import { hinweisangaben, istStep, seiteUrl, type Fundstelle, type Zeichnungsdatei } from '../../lib/zeichnungen'
 
 const STUFEN = [1, 1.5, 2.2, 3.2, 4.5] as const
@@ -45,12 +46,16 @@ export function Blattbild({ url, name, seite, zoom, stelle, feld = null, ruht = 
   // Ohne Fundstelle zeigt der Ausschnitt die Ecke, in der das Schriftfeld fast immer steht.
   const [x, y] = stelle ? [stelle.x + stelle.breite / 2, stelle.y + stelle.hoehe / 2] : [0.85, 0.9]
   const geladen = da === url
+  const gezeigt = stelle !== null
   useEffect(() => {
     const f = flaeche.current
     if (!f || !geladen) return
     f.scrollLeft = x * f.scrollWidth - f.clientWidth / 2
     f.scrollTop = y * f.scrollHeight - f.clientHeight / 2
-  }, [x, y, zoom, geladen])
+    // Meldung und Ablage schieben das Blatt unter den Rand: Wer mit der Tastatur ins Feld geht, soll die Fundstelle sehen, ohne zu blättern.
+    // Nach der Maus nie: Die Seite rückte unter dem Zeiger weg, und der Klick ginge daneben.
+    if (gezeigt && zuletztTastatur()) f.scrollIntoView?.({ block: 'nearest' })
+  }, [x, y, zoom, geladen, gezeigt])
   return (
     // Mit den Pfeiltasten verschiebbar, deshalb erreichbar.
     <div ref={flaeche} className="tw-blatt-flaeche" tabIndex={0} role="group" aria-label={`Zeichnung ${name}`}>

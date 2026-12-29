@@ -66,6 +66,7 @@ public sealed class PreiseModule : IModule
         services.AddScoped<INummernkreisBestand, Listennummernbestand>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
+        services.AddScoped<IIndexverwendung, Artikelverwendung>();
         services.AddScoped<IWerkstoffverwendung, Werkstoffverwendung>();
     }
 

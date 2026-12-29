@@ -152,7 +152,7 @@ internal sealed class Auftragsangaben(IServiceProvider dienste)
         {
             Verbinde(z is null ? p.Werkstoff : Verbinde(z.Werkstoff, z.Sorte, z.Farbe), z is null ? p.Oberflaeche : z.Oberflaeche),
             z is { LaengeMm: { } l, BreiteMm: { } b } ? $"{Mass(l)} × {Mass(b)}{((z.StaerkeMm ?? z.AusgangsdickeMm) is { } d ? $" × {Mass(d)}" : "")}\u00a0mm" : null,
-            Verbinde(p.Zeichnungsnummer is { } nr ? $"{(en ? "Drawing" : "Zeichnung")} {nr}{(p.ArtikelIndex is { } i ? $", {(en ? "revision" : "Index")} {i}" : "")}" : null, p.KundenSachnummer is { } s ? $"{(en ? "Your part no." : "Ihre Sachnummer")} {s}" : null),
+            Verbinde(p.Zeichnungsnummer is { } nr && !Zeichnungsindex.IstOhne(p.ArtikelIndex) ? $"{(en ? "Drawing" : "Zeichnung")} {nr}{(p.ArtikelIndex is { } i ? $", {(en ? "revision" : "Index")} {i}" : "")}" : null, p.KundenSachnummer is { } s ? $"{(en ? "Your part no." : "Ihre Sachnummer")} {s}" : null),
             Zeugnis(a, p),
         }.OfType<string>()];
     }

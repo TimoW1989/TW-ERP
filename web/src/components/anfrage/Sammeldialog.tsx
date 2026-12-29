@@ -60,10 +60,10 @@ export function Sammeldialog({ mappe, positionen, schemata, onFertig, onAbbruch 
       <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); void sende() }}>
         {meldung ? <MessageStrip tone="negative" title="Nichts geändert.">{meldung}</MessageStrip> : null}
         <div className="tw-form-grid">
-          <Field id="sa-staffel" label="Staffelmengen" unit="Stk" error={fehler.staffelmengen} hint={`Anfrage: ${mappe.vorgabe.staffelmengen.join(' / ')}`}>
+          <Field id="sa-staffel" label="Mengen" unit="Stk" error={fehler.staffelmengen} hint={`Anfrage: ${mappe.vorgabe.staffelmengen.join(' / ')}`}>
             <input id="sa-staffel" className="tw-input" data-startfokus autoComplete="off" value={f.staffel} onChange={(e) => setze({ staffel: e.target.value })} {...fieldAria('sa-staffel', fehler.staffelmengen, 'hint')} />
           </Field>
-          <Field id="sa-hauptmenge" label="Hauptmenge" unit="Stk" number error={fehler.hauptmenge} hint={`Anfrage: ${formatNumber(mappe.vorgabe.hauptmenge, 0)}`}>
+          <Field id="sa-hauptmenge" label="Preis in der Liste bei" unit="Stk" number error={fehler.hauptmenge} hint={`Anfrage: ${formatNumber(mappe.vorgabe.hauptmenge, 0)}`}>
             <input id="sa-hauptmenge" className="tw-input tw-input-end" inputMode="numeric" data-gruppiert autoComplete="off" value={f.hauptmenge} onChange={(e) => setze({ hauptmenge: e.target.value })} {...fieldAria('sa-hauptmenge', fehler.hauptmenge, 'hint')} />
           </Field>
           {darfSchema ? (

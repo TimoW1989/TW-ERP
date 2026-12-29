@@ -592,7 +592,8 @@ löscht nur Text.
 | POST | `/einlesen` | Text aus Zwischenablage oder CSV → Spalten und `Positionszeile`n; sichert nichts |
 | POST | `/pruefen` | Zeilen → Befund, Fehler je Feld, bekannter Artikel und letzte Kalkulation; sichert nichts |
 | POST | `` , `/{id}/positionen` | Anfrage mit Zeilen bzw. weitere Zeilen; ganz oder gar nicht, wiederholbar ohne Dublette; `dateien` (`{ eingang, zeile }`) hängen danach am Index ihres Teils, auch bei übersprungenen Zeilen; was sich nicht ablegen lässt, steht in `nichtAbgelegt` |
-| POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index nachreichen; Abschluss mit Grund |
+| POST | `/{id}/positionen/aktion`, `/{id}/positionen/{pid}/index`, `…/zeichnung`, `/{id}/abschluss` | Übernehmen, Zuweisen, Rückfrage, Antwort, Nicht machbar …; Index bzw. Zeichnung nachreichen; Abschluss mit Grund |
+| POST | `/{id}/positionen/entfernen/vorschau` | je Position, ob ihr Vorartikel oder Index mit entfällt oder warum er bleibt; ändert nichts |
 | PUT, DELETE | `/{id}`, `/{id}/positionen/{pid}` | Kopf bzw. Angaben der Position (je eigene Zeilenversion); Löschen nur ohne Positionen |
 | POST | `/{id}/nachkalkulation`, `/{id}/nachkalkulation/ruecknahme` | Geänderte Angaben nachkalkulieren lassen bzw. zurücknehmen |
 | GET, POST | `/{id}/positionen/{pid}/nachkalkulation`, `…/uebernehmen` | Bisher gegen neu; neue Angaben in die nächste Fassung (Regeln in `docs/konzepte/anfragebearbeitung.md` Abschnitt 10) |
@@ -601,9 +602,30 @@ löscht nur Text.
 Position, kommt 409. `GET /api/kalkulation/bekannt?artikel=…` nennt die letzte Kalkulation je Artikel (Preis nur mit Recht).
 
 **Zeichnungen (Paket A5):** `useZeichnungslauf` (`lib/zeichnungslauf.ts`) legt Dateien in den Eingang und liest sie, zwei zugleich, jede mit eigener Zeitgrenze. `lib/zeichnungen.ts` entscheidet
-ohne Netz und getestet, was vorbelegt, was nur angeboten wird und welche Dateien zu einem Teil gehören. Das Ergebnis sind Zeilen derselben `Listenvorschau` wie bei einer eingefügten Liste; `eigene`
+ohne Netz und getestet, was vorbelegt, was nur angeboten wird und welche Dateien zu einem Teil gehören. Das Ergebnis sind Zeilen derselben Tabelle wie bei einer eingefügten Liste; `eigene`
 nennt die Felder, die der Benutzer oder seine Liste gefüllt hat, daran ändert das Auslesen nichts. Ein Index wird nie zu „offen“, ohne dass es jemand bestätigt. F7 springt zur nächsten Stelle zum
 Prüfen, F4 übernimmt den nächsten angebotenen Wert.
+
+**Karte „Teile“ (Konzept Abschnitt 11):** Eine Tabelle für alles, `components/anfrage/Teiletabelle.tsx`: gesicherte Positionen (`TeilGesichert`), darunter noch nicht gesicherte Zeilen und immer
+eine leere (`TeilEntwurf`). Tippen, Einfügen und Auslesen ändern nur Zeilen im Browser; `lib/teile.ts` hält die Regeln dazu ohne Oberfläche.
+
+- Gesichert wird mit Strg+S in dieser Reihenfolge: Kopf, geänderte Zellen einzeln mit ihrer Zeilenversion, neue Zeilen. Eine neue Anfrage geht mit ihren Zeilen in einem Aufruf. Vorher prüft
+  `useTeilpruefung` den aktuellen Stand; eine halbe Zeile hält alles an.
+- Geänderte Zellen merken sich den Wert, von dem sie ausgingen (`Teilaenderung`). Nach „Neu laden“ steht der Wert des anderen daneben, das Getippte bleibt; im Kopf mischt `mischeKopf`.
+- Jede Zeile ist mit `memo` gebaut und bekommt nur stabile Eigenschaften (`useStabil`): Bei 500 Zeilen zeichnet ein Tastendruck eine Zeile neu. Vorschläge bekommen nur getippte Zeilen.
+- Was mit dem Artikel geschieht, sagt die Spalte Artikel vorher (`artikelfolge`, Zähler `standText`): neu, vorhanden oder neuer Index. `Zeilenpruefung.BisherigerIndex` nennt den Index, dem er folgt.
+- Ein PDF ohne Schriftfeld (`OhneAngaben`) wird keine Zeile, sondern steht unter „Dateien zuordnen“ mit dem Ziel „Allgemein zur Anfrage“; Strg+S legt es dort ab.
+- Bis 1400 px steht das Zeichnungsblatt unter der aktiven Zeile. Nach einem Mausklick wandert es erst, wenn der Klick angekommen ist.
+- **Entfernen nimmt mit, was die Position angelegt hat:** `Angelegt` (`Stammanteil`) an der Position sagt, ob der ganze Vorartikel oder nur sein Index durch sie entstand; ältere Positionen haben
+  nichts, ihr Artikel bleibt. `IVorartikel.VerwerfenAsync` prüft unter der Sperre der Zeichnung: Vorartikel, nicht gesperrt, kein Index freigegeben, keine Charge, kein Zuschnitt, kein Beleg
+  (`IArtikelverwendung`, für einen Index `IIndexverwendung.BelegeAsync`). Dokumente ziehen vorher zur Anfrage um. Wer gerade noch einmal angefragt ist, bleibt: Dessen Position wird vielleicht eben gesichert.
+- **Teil ohne Zeichnung:** Zeichnung und Index leer, Bezeichnung gefüllt, keine Datei. Der Index heißt dann `ohne` (`Zeichnungsindex.Ohne`), die Zeichnungsnummer ist eine `Ersatzkennung`
+  (`OZ-<Anfrage>-<Position>`, belegt: Buchstabe dahinter), vergeben in `Listenuebernahme`. Anders als bei „offen“ entsteht keine Rückfrage, und freigeben geht. Der Übernahmeplan zählt gleiche Teile
+  nach Bezeichnung und Werkstoff, damit zweimal Einfügen nichts verdoppelt; die Dublettensuche vergleicht die Ersatzkennung nicht, Belege drucken sie nicht. „Zeichnung nachreichen“
+  (`IVorartikel.ZeichnungNachreichenAsync`) ersetzt beides am selben Artikel; das Ereignis `ArtikelindexNachgereicht` trägt dann auch die Nummer.
+- **Zeichnungsnummer berichtigen** geht in der Zelle bis zur ersten Kalkulation, mit den Rechten von „Berichtigen“ in MM05 (`ZeichnungsnummerBerichtigenAsync`), und gilt für alle offenen Positionen des Artikels.
+- **Mengen:** Eine Zahl in der Zeile heißt „nur diese Menge“, mehrere ersetzen die Mengen für alle, leer heißt „wie alle“. Die Hauptmenge heißt in der Oberfläche „Preis in der Liste bei“.
+- `Auswahlliste` mit `zeilentasten`: ↑ ↓ Enter und F4 gehören der Tabelle, solange kein Treffer gewählt ist.
 
 **Oberfläche:** `pages/AnfragePage.tsx` mit Bausteinen in `components/anfrage/`; `pages/AnfragepositionPage.tsx` legt die `Positionsleiste` über die `KalkulationPage` (Eigenschaft
 `position`), Strg+Enter kennzeichnet als kalkuliert und öffnet die nächste offene, Alt+↑/↓ blättert, F3 führt zur Anfrage.

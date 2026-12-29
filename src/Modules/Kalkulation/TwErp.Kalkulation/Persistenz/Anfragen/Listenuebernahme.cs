@@ -22,6 +22,9 @@ public sealed record Zeilenpruefung(
 {
     /// <summary>Vorhandene Artikel, die dasselbe Teil sein können (Warnung mit Begründung).</summary>
     public IReadOnlyList<AehnlicherArtikel> Aehnliche { get; init; } = [];
+
+    /// <summary>Der Artikel ist vorhanden, dieser Index noch nicht: der zuletzt angelegte, dem er folgt („offen“ wird ersetzt); sonst null.</summary>
+    public string? BisherigerIndex { get; init; }
 }
 
 /// <summary>Vorschau einer Liste; übernommen wird nur ohne Fehler.</summary>
@@ -70,6 +73,8 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         var heute = Materialstamm.Heute();
         var gelesen = zeilen.Select(z => Positionsleser.Lesen(z, heute)).ToList();
         var treffer = await dienste.GetRequiredService<IVorartikel>().BekannteAsync(kunde, partner, [.. gelesen.Select(g => g.Angabe.Zeichnungsnummer)], ct);
+        // Wer die Ersatzkennung eines Teils ohne Zeichnung nennt, meint dieses Teil; ein Index fehlt dann nicht.
+        gelesen = [.. gelesen.Zip(treffer, (g, t) => OhneZeichnung(t.Artikel) && Zeichnungsindex.IstOffen(g.Angabe.Index) ? g with { Angabe = g.Angabe with { Index = Zeichnungsindex.Ohne } } : g)];
         var bekannt = await Kalkulationsbezug.LetzteAsync(db, [.. treffer.Select(t => t.Artikel?.Nummer).OfType<string>().Distinct()], ct);
 
         var fehler = gelesen.Zip(treffer, (g, t) =>
@@ -83,11 +88,18 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
             {
                 f["index"] = $"Index {gesperrt.Index} ist am Artikel {t.Artikel.Nummer} gesperrt.";
             }
+            else if (OhneZeichnung(t.Artikel) && !Zeichnungsindex.IstOhne(g.Angabe.Index))
+            {
+                f["index"] = $"Artikel {t.Artikel!.Nummer} hat keine Zeichnung; sie erst an seiner Position nachreichen.";
+            }
             return f;
         }).ToList();
         // Bekannte Teile zählen über den Artikel, neue über die Vergleichsform der Zeichnung.
-        var plan = Uebernahmeplan.Planen(vorhanden.Select(p => Positionsschluessel.Aus(p.Artikel, p.Zeichnungsindex)),
-            gelesen.Select((g, i) => fehler[i].Count > 0 ? (Positionsschluessel?)null : Positionsschluessel.Aus(treffer[i].Artikel?.Nummer ?? "~" + treffer[i].Schluessel, g.Angabe.Index)));
+        var ohne = new Queue<Positionsschluessel>(Ersatzkennung.Schluessel(gelesen.Where((g, i) => g.Angabe.OhneZeichnung && fehler[i].Count == 0).Select(g => (g.Angabe.Bezeichnung, g.Angabe.Werkstoff))));
+        var plan = Uebernahmeplan.Planen(
+            vorhanden.Select(p => Positionsschluessel.Aus(p.Artikel, p.Zeichnungsindex))
+                .Concat(Ersatzkennung.Schluessel(vorhanden.Where(p => Zeichnungsindex.IstOhne(p.Zeichnungsindex)).OrderBy(p => p.Position).Select(p => (p.Bezeichnung, p.Werkstoff)))),
+            gelesen.Select((g, i) => fehler[i].Count > 0 ? (Positionsschluessel?)null : g.Angabe.OhneZeichnung ? ohne.Dequeue() : Positionsschluessel.Aus(treffer[i].Artikel?.Nummer ?? "~" + treffer[i].Schluessel, g.Angabe.Index)));
 
         // Nur für Zeilen, die einen neuen Artikel anlegen würden.
         var neue = plan.Select((p, i) => (p.Befund, i)).Where(x => x.Befund == Zeilenbefund.Neu && treffer[x.i].Artikel is null).Select(x => x.i).ToList();
@@ -112,8 +124,46 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
                 g.Angabe.VerfahrenVorgeschlagen && a?.Vorlage is null, a?.Nummer, a is null ? null : bekannt.GetValueOrDefault(a.Nummer))
             {
                 Aehnliche = fund?.Artikel ?? [],
+                BisherigerIndex = Zeichnungsindex.IstOffen(g.Angabe.Index) || a?.Indizes is not { Count: > 0 } indizes || indizes.Any(x => string.Equals(x.Index, g.Angabe.Index, StringComparison.OrdinalIgnoreCase)) ? null
+                    : (indizes.FirstOrDefault(x => Zeichnungsindex.IstOffen(x.Index)) ?? indizes[0]).Index,
             };
         })], [.. gelesen.Select(g => g.Angabe)], [.. treffer.Select(t => t.Artikel)]);
+    }
+
+    private static bool OhneZeichnung(ArtikelInfo? artikel) => artikel?.Indizes is { Count: > 0 } indizes && indizes.All(i => Zeichnungsindex.IstOhne(i.Index));
+
+    /// <summary>
+    /// Ersatzkennung je Zeile ohne Zeichnung. Eine Kennung, die schon ein anderes Teil trägt, ist vergeben; ein gleich benanntes ohne Position stammt aus einem
+    /// abgebrochenen Versuch und wird fertig gemacht. null = keine mehr frei.
+    /// </summary>
+    private async Task<Dictionary<int, string>?> ErsatzkennungenAsync(AnfrageEintrag kopf, Plan plan, List<(int Zeile, int Position)> teile, HashSet<string> vergeben, CancellationToken ct)
+    {
+        var ergebnis = new Dictionary<int, string>();
+        for (var n = 0; teile.Count > 0; n++)
+        {
+            if (n == Ersatzkennung.Versuche)
+            {
+                return null;
+            }
+            var kennungen = teile.ConvertAll(t => Ersatzkennung.Fuer(kopf.Nummer, t.Position, n));
+            var treffer = await dienste.GetRequiredService<IVorartikel>().BekannteAsync(kopf.Kunde, kopf.Partner, kennungen, ct);
+            var artikel = treffer.Select(t => t.Artikel?.Nummer).OfType<string>().ToList();
+            var belegt = artikel.Count == 0 ? [] : await db.Anfragepositionen.Where(p => artikel.Contains(p.Artikel)).Select(p => p.Artikel).Distinct().ToListAsync(ct);
+            var weiter = new List<(int, int)>();
+            for (var i = 0; i < teile.Count; i++)
+            {
+                if (!vergeben.Contains(kennungen[i]) && (treffer[i].Artikel is not { } a || (!belegt.Contains(a.Nummer) && a.Bezeichnung == plan.Zeilen[teile[i].Zeile].Bezeichnung)))
+                {
+                    ergebnis[teile[i].Zeile] = kennungen[i];
+                }
+                else
+                {
+                    weiter.Add(teile[i]);
+                }
+            }
+            teile = weiter;
+        }
+        return ergebnis;
     }
 
     private static string Bezeichnung(Positionsangabe a, ArtikelInfo? artikel) => a.Bezeichnung.Length > 0 ? a.Bezeichnung : artikel?.Bezeichnung ?? "";
@@ -129,6 +179,9 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         AnfrageEintrag kopf, bool neu, IReadOnlyList<Positionszeile> zeilen, CancellationToken ct)
     {
         var wer = (await Kalkulationsbezug.IchAsync(dienste, ct)).Name;
+        // Beim zweiten Versuch gibt es die Vorartikel des ersten schon; entstanden sind sie trotzdem durch diese Zeilen.
+        var angelegt = new Dictionary<(string Artikel, string Index), Stammanteil>();
+        var vergeben = new HashSet<string>(StringComparer.Ordinal);
         for (var versuch = 1; ; versuch++)
         {
             var vorhanden = neu ? [] : await VorhandeneAsync(kopf.Id, ct);
@@ -143,6 +196,13 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
             {
                 return (null, AnfrageAntworten.Ungueltig("zeilen", $"Eine Anfrage hat höchstens {Positionsregeln.PositionenMax} Positionen; die übrigen als zweite Anfrage erfassen."));
             }
+            var position = vorhanden.Count == 0 ? 0 : vorhanden.Max(p => p.Position);
+            var ohneZeichnung = nehmen.Where(i => plan.Zeilen[i].Befund == Zeilenbefund.Neu).Select((i, n) => (Zeile: i, Position: position + n + 1)).Where(x => plan.Angaben[x.Zeile].OhneZeichnung).ToList();
+            if (await ErsatzkennungenAsync(kopf, plan, ohneZeichnung, vergeben, ct) is not { } kennungen)
+            {
+                return (null, AnfrageAntworten.Ungueltig("zeilen", "Für ein Teil ohne Zeichnung ist keine Kennung mehr frei. Bitte eine eigene Nummer in die Spalte Zeichnung schreiben."));
+            }
+            plan = plan with { Angaben = [.. plan.Angaben.Select((a, i) => kennungen.TryGetValue(i, out var k) ? a with { Zeichnungsnummer = k } : a)] };
             var ergebnisse = nehmen.Count == 0 ? [] : await dienste.GetRequiredService<IVorartikel>().AlleAnlegenOderFindenAsync([.. nehmen.Select(i => Auftrag(kopf, plan, i))], ct);
             if (ergebnisse.Any(e => e.Befund == Vorartikelbefund.Abgelehnt))
             {
@@ -154,13 +214,26 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
                 return (null, Fehler(je) ?? AnfrageAntworten.Ungueltig("zeilen", "Die Teile lassen sich nicht anlegen."));
             }
 
+            foreach (var e in ergebnisse)
+            {
+                if (Anteil(e) is { } anteil)
+                {
+                    angelegt.TryAdd((e.Artikel!, e.Index!), anteil);
+                }
+            }
+            // Zwei haben gleichzeitig dieselbe Kennung gewählt und verschiedene Teile gemeint: Der Zweite nimmt die nächste.
+            var doppelt = nehmen.Zip(ergebnisse).Where(x => kennungen.ContainsKey(x.First) && x.Second.Abweichungen.Any(a => a.Feld == "bezeichnung")).Select(x => kennungen[x.First]).ToList();
+            if (doppelt.Count > 0)
+            {
+                vergeben.UnionWith(doppelt);
+                continue;
+            }
             var hinweise = new List<Uebernahmehinweis>();
             var jetzt = DateTimeOffset.UtcNow;
             if (neu)
             {
                 db.Anfragen.Add(kopf);
             }
-            var position = vorhanden.Count == 0 ? 0 : vorhanden.Max(p => p.Position);
             foreach (var (i, e) in nehmen.Zip(ergebnisse))
             {
                 AnfragepositionEintrag p;
@@ -172,6 +245,7 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
                 else
                 {
                     p = Position(kopf, ++position, plan.Angaben[i], plan.Zeilen[i], e, jetzt, wer);
+                    p.Angelegt = angelegt.TryGetValue((p.Artikel, p.Zeichnungsindex), out var anteil) ? anteil : null;
                     db.Anfragepositionen.Add(p);
                 }
                 hinweise.AddRange(Hinweise(p.Position, e));
@@ -247,6 +321,13 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
         return werte.Where(w => !string.IsNullOrWhiteSpace(w.Wert)).ToDictionary(w => w.Feld, w => w.Wert!);
     }
 
+    internal static Stammanteil? Anteil(Vorartikelergebnis e) => e.Befund switch
+    {
+        Vorartikelbefund.Angelegt => Stammanteil.Artikel,
+        Vorartikelbefund.IndexErgaenzt => Stammanteil.Index,
+        _ => null,
+    };
+
     private static Vorartikelauftrag Auftrag(AnfrageEintrag kopf, Plan plan, int i)
     {
         var a = plan.Angaben[i];
@@ -273,8 +354,9 @@ internal sealed class Listenuebernahme(KalkulationDbContext db, IServiceProvider
             Verfahren = z.Verfahren,
             KundenSachnummer = a.KundenSachnummer,
             Bemerkung = a.Bemerkung,
-            Staffelmengen = a.Staffelmengen is null ? null : AnfrageEintrag.MengenText(a.Staffelmengen),
-            Hauptmenge = a.Menge == kopf.Hauptmenge && a.Staffelmengen is null ? null : a.Menge,
+            // Eine einzelne Zahl, die genau der Menge für alle entspricht, ist keine eigene.
+            Staffelmengen = a.Staffelmengen is null || (a.Staffelmengen.Count == 1 && AnfrageEintrag.MengenText(a.Staffelmengen) == kopf.Staffelmengen) ? null : AnfrageEintrag.MengenText(a.Staffelmengen),
+            Hauptmenge = a.Menge,
             Wunschtermin = a.Wunschtermin == kopf.Wunschtermin ? null : a.Wunschtermin,
             RueckfrageOffen = offen,
             Rueckfragegrund = offen ? Positionsregeln.IndexOffen : null,

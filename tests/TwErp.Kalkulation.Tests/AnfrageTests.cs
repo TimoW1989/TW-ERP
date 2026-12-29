@@ -12,6 +12,33 @@ namespace TwErp.Kalkulation.Tests;
 /// <summary>Teileliste einlesen: Trennzeichen, Kopfzeile, Spalten, deutsche Schreibweisen (Konzept Anfragebearbeitung 2, Paket A2).</summary>
 public class TabelleneinlesenTests
 {
+    [Theory]
+    [InlineData("", "", "Griff", null, "ohne")]
+    [InlineData(null, "-", "Griff", null, "ohne")]
+    [InlineData("", "B", "Griff", "zeichnungsnummer", "B")]
+    [InlineData("", "", "", "zeichnungsnummer", "offen")]
+    [InlineData("Z-1", "", "Griff", null, "offen")]
+    [InlineData("Z-1", "ohne", "Griff", null, "offen")]
+    public void Ohne_Zeichnung_ist_nur_ein_Teil_mit_Namen_und_ohne_Index(string? nummer, string index, string bezeichnung, string? fehler, string erwartet)
+    {
+        var r = Positionsleser.Lesen(new(nummer, index, bezeichnung), new DateOnly(2026, 12, 22));
+        Assert.Equal(fehler is null ? [] : [fehler], r.Fehler.Keys);
+        Assert.Equal((erwartet, erwartet == "ohne"), (r.Angabe.Index, r.Angabe.OhneZeichnung));
+    }
+
+    /// <summary>Beliebig viele gleich benannte Zeilen: jede ein eigener Schlüssel, und zweimal dieselbe Liste ergibt dieselben.</summary>
+    [Property]
+    public void Teile_ohne_Zeichnung_doppeln_sich_beim_zweiten_Einfuegen_nicht(byte[] art)
+    {
+        ArgumentNullException.ThrowIfNull(art);
+        var teile = art.Select(b => (Bezeichnung: $"Griff {b % 3}", Werkstoff: b % 2 == 0 ? "C45" : null)).ToList();
+        var schluessel = Ersatzkennung.Schluessel(teile);
+        Assert.Equal(teile.Count, schluessel.Distinct().Count());
+        Assert.All(Uebernahmeplan.Planen([], schluessel.Select(s => (Positionsschluessel?)s)), z => Assert.Equal(Zeilenbefund.Neu, z.Befund));
+        Assert.All(Uebernahmeplan.Planen(schluessel, Ersatzkennung.Schluessel(teile).Select(s => (Positionsschluessel?)s)), z => Assert.Equal(Zeilenbefund.SchonInAnfrage, z.Befund));
+        Assert.Equal(("OZ-1000012-3", "OZ-1000012-3B"), (Ersatzkennung.Fuer(1000012, 3), Ersatzkennung.Fuer(1000012, 3, 1)));
+    }
+
     private static readonly DateOnly Heute = new(2026, 12, 23);
 
     private static Positionsangabe Lies(Positionszeile z)
@@ -34,7 +61,8 @@ public class TabelleneinlesenTests
         Assert.Equal(("MA-4711-01", "B", "Distanzbuchse", "C45 (1.0503)", 0.150m, "brüniert"), (a.Zeichnungsnummer, a.Index, a.Bezeichnung, a.Werkstoff, a.GewichtKg, a.Oberflaeche));
         Assert.Equal([10, 50], a.Staffelmengen);
         var b = Lies(t.Zeilen[1]);
-        Assert.Equal(("03", 1000, null), (b.Index, b.Menge, b.Staffelmengen));
+        Assert.Equal(("03", null), (b.Index, b.Menge));
+        Assert.Equal([1000], b.Staffelmengen);
         Assert.Equal([2, 3], t.Quellzeilen);
     }
 
@@ -156,15 +184,15 @@ public class TabelleneinlesenTests
         var (a, b) = ((null0 ? "0" : "") + (erste % 2000), (zweite % 1000).ToString(System.Globalization.CultureInfo.InvariantCulture).PadLeft((stellen % 4) + 1, '0'));
         var echt = a.Length <= 3 && a[0] != '0' && b.Length == 3;
         var r = Positionsleser.Lesen(new("1", "A", "x", Menge: $"{a}.{b}"), Heute);
-        return echt ? r.Angabe.Menge == int.Parse(a + b, System.Globalization.CultureInfo.InvariantCulture) : r.Angabe.Menge is null && r.Fehler.ContainsKey("menge");
+        return echt ? r.Angabe.Staffelmengen is [var n] && n == int.Parse(a + b, System.Globalization.CultureInfo.InvariantCulture) : r.Angabe.Staffelmengen is null && r.Fehler.ContainsKey("menge");
     }
 
     [Theory]
-    [InlineData("50", 50, null)]
-    [InlineData("1.000 Stk", 1000, null)]
-    [InlineData("1 000", 1000, null)]
-    [InlineData("50,00", 50, null)]
-    [InlineData("1.000,00", 1000, null)]
+    [InlineData("50", null, "50")]
+    [InlineData("1.000 Stk", null, "1000")]
+    [InlineData("1 000", null, "1000")]
+    [InlineData("50,00", null, "50")]
+    [InlineData("1.000,00", null, "1000")]
     [InlineData("50 200 500", null, "50 200 500")]
     [InlineData("200/50 / 10", null, "10 50 200")]
     [InlineData("10; 50 Stück", null, "10 50")]
@@ -311,7 +339,7 @@ public class TabelleneinlesenTests
         foreach (var z in t.Zeilen)
         {
             var r = Positionsleser.Lesen(z, Heute);
-            Assert.True(r.Fehler.Count > 0 || r.Angabe.Zeichnungsnummer.Length is > 0 and <= Positionsleser.ZeichnungsnummerMaxLaenge);
+            Assert.True(r.Fehler.Count > 0 || (r.Angabe.OhneZeichnung ? r.Angabe.Bezeichnung.Length > 0 : r.Angabe.Zeichnungsnummer.Length is > 0 and <= Positionsleser.ZeichnungsnummerMaxLaenge));
             Assert.Contains(r.Angabe.Verfahren, Verfahrensvorschlag.Alle);
         }
     }
@@ -422,6 +450,20 @@ public class AnfrageregelnTests
         Assert.Equal((500, 100, true), (eigen.Hauptmenge, eigen.Preiseinheit, eigen.Abweichend));
         // Eigene Hauptmenge kommt zur Staffel der Anfrage dazu.
         Assert.Equal([10, 50, 75, 200], Positionsregeln.Vorgabe([10, 50, 200], 50, 1, null, null, 75, null, null).Staffelmengen);
+    }
+
+    /// <summary>Konzept 11.4: Eine Zahl in der Zeile heißt „nur diese Menge“, gleich welche Mengen für alle gelten; mehrere ersetzen sie ganz.</summary>
+    [FsCheck.Xunit.Property]
+    public bool Eigene_Mengen_gelten_allein(FsCheck.PositiveInt[] eigene, FsCheck.PositiveInt[] kopf, FsCheck.PositiveInt haupt)
+    {
+        ArgumentNullException.ThrowIfNull(eigene);
+        ArgumentNullException.ThrowIfNull(kopf);
+        ArgumentNullException.ThrowIfNull(haupt);
+        int[] mengen = [.. eigene.Take(5).Select(m => m.Get).Distinct().Order()];
+        int[] alle = [.. kopf.Take(5).Select(m => m.Get).Append(haupt.Get).Distinct().Order()];
+        var a = Positionsleser.Lesen(new("1", "A", "x", Menge: string.Join(" / ", mengen)), new DateOnly(2026, 12, 22)).Angabe;
+        var v = Positionsregeln.Vorgabe(alle, haupt.Get, 1, null, a.Staffelmengen, a.Menge, null, null);
+        return mengen.Length == 0 ? !v.Abweichend && v.Staffelmengen.SequenceEqual(alle) : v.Staffelmengen.SequenceEqual(mengen) && mengen.Contains(v.Hauptmenge);
     }
 
     [Fact]

@@ -19,9 +19,9 @@ const ohne = (meldung: string): Ausleseergebnis => ({ stand: 'Fehlgeschlagen', m
 /**
  * Dateien nacheinander in den Eingang legen und auslesen. Jede läuft für sich: Fehler und Zeitgrenze einer Datei halten die anderen nicht auf, und
  * eine nicht gelesene bleibt mit ihrer Meldung nutzbar. `onGelesen` kommt je Datei einmal, sobald sie im Eingang liegt und gelesen (oder gescheitert)
- * ist. Beim Verlassen der Seite räumt der Hook den Eingang; was dabei liegen bleibt, löscht der Server nach einigen Tagen.
+ * ist; mit `false` als Antwort nimmt der Hook sie wieder heraus (keine Zeichnung). Beim Verlassen der Seite räumt der Hook den Eingang; was dabei liegen bleibt, löscht der Server nach einigen Tagen.
  */
-export function useZeichnungslauf(onGelesen: (d: Zeichnungsdatei, alle: readonly Zeichnungsdatei[]) => void) {
+export function useZeichnungslauf(onGelesen: (d: Zeichnungsdatei, alle: readonly Zeichnungsdatei[]) => void | false) {
   const [dateien, zeige] = useState<readonly Zeichnungsdatei[]>([])
   /** Derselbe Stand ohne Warten auf das Zeichnen: Zwei Dateien können im selben Augenblick fertig werden. */
   const alle = useRef<readonly Zeichnungsdatei[]>([])
@@ -62,7 +62,11 @@ export function useZeichnungslauf(onGelesen: (d: Zeichnungsdatei, alle: readonly
     if (ctrl.signal.aborted) return
     const fertig: Zeichnungsdatei = { ...d, stand: 'fertig', verweis, ergebnis, meldung: ergebnis.meldung }
     setze(fertig)
-    melde.current(fertig, alle.current)
+    if (melde.current(fertig, alle.current) === false) {
+      offen.delete(d.id)
+      void verwirf(d.id).catch(() => undefined)
+      setDateien((l) => l.filter((x) => x.id !== d.id))
+    }
   }, [setDateien])
 
   const starte = useCallback(() => {

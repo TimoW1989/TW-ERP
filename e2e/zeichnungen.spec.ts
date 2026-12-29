@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { AN, anfrageLoeschen, anfragePerApi, leseMappe, type Position } from './anfrage-ansichten'
-import { artikelLoeschen, expect, mitDatenbank, OHNE_DB, test, testnummer, waehle } from './fixtures'
+import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, test, testnummer, waehle } from './fixtures'
 import { datei, schriftfeld, STEP } from './zeichnungsdateien'
 
 // Zeichnungen auslesen (Paket A5) mit dem echten Leseprozess: Anfrage nur aus Dateien, Bestätigen mit wenigen Tasten, Fehler je Datei, MM05.
@@ -16,7 +16,7 @@ test.beforeAll(async ({ request }) => {
 })
 test.beforeEach(() => { test.skip(nichtHier !== null, nichtHier ?? '') })
 
-const zeile = (page: Page, nr: number) => page.locator('.tw-an-tabelle tbody tr').nth(nr - 1)
+const zeile = (page: Page, nr: number) => page.locator('.tw-an-teile tbody tr[data-key]').nth(nr - 1)
 const feld = (page: Page, name: string, nr: number) => page.getByLabel(`${name}, Zeile ${nr}`, { exact: true })
 const waehleDateien = (page: Page, dateien: { name: string; mimeType: string; buffer: Buffer }[]) => page.getByTestId('an-dateien-dateien').setInputFiles(dateien)
 const amIndex = async (request: APIRequestContext, p: Position | undefined) =>
@@ -35,7 +35,7 @@ test('Anfrage nur aus Dateien: Kunde, eine Taste für den fehlenden Index, über
       await datei('02-lagerbolzen.pdf'), datei('Bolzen-Modell.stp', STEP('MA-4711-02')), datei('ohne.pdf', schriftfeld({ Zeichnungsnummer: 'OI-7700-01', Index: '-', Benennung: 'Flansch', Werkstoff: '1.4301' })),
       datei('Anschreiben.eml', Buffer.from('From: kunde@example.org\nSubject: Anfrage\n\nBitte anbieten.')),
     ])
-    await expect(page.getByRole('heading', { name: 'Vorschau: 2 Zeilen' })).toBeVisible()
+    await expect(page.locator('.tw-an-neu')).toHaveCount(2)
     // PDF und Modell sind ein Teil; die Reihenfolge der Dateien bleibt.
     await expect(feld(page, 'Zeichnung', 1)).toHaveValue('MA-4711-02')
     await expect(feld(page, 'Index', 1)).toHaveValue('A')
@@ -45,7 +45,10 @@ test('Anfrage nur aus Dateien: Kunde, eine Taste für den fehlenden Index, über
     // „Index offen“ steht nicht von selbst da, und ohne Entscheidung geht es nicht weiter.
     await expect(feld(page, 'Index', 2)).toHaveValue('')
     await expect(page.getByText('Ein Teil hat keinen Index.')).toBeVisible()
-    await expect(page.locator('#an-uebernehmen')).toBeDisabled()
+    await page.keyboard.press('Control+s')
+    await expect(page.getByText('Zeile 2: Auf der Zeichnung steht kein Index.')).toBeVisible()
+    await expect(feld(page, 'Index', 2)).toBeFocused()
+    await page.locator('#an-kunde').focus()
 
     await page.keyboard.press('F7')
     await expect(feld(page, 'Index', 2)).toBeFocused()
@@ -58,7 +61,6 @@ test('Anfrage nur aus Dateien: Kunde, eine Taste für den fehlenden Index, über
     await expect(page.getByRole('img', { name: 'Zeichnung 02-lagerbolzen.pdf, Seite 1' })).toBeVisible()
     await expect(page.getByTestId('fundstelle')).toBeInViewport()
 
-    await expect(page.locator('#an-uebernehmen')).toBeEnabled()
     await page.keyboard.press('Control+Enter')
     await expect(page.getByRole('status').filter({ hasText: '2 Positionen angelegt. 3 Dateien hängen am Artikel.' })).toBeVisible()
     await expect(page).toHaveURL(/#\/anfragen\/\d+$/)
@@ -72,7 +74,6 @@ test('Anfrage nur aus Dateien: Kunde, eine Taste für den fehlenden Index, über
     // Dieselbe Zeichnung unter anderem Namen: die vorhandene Position, keine zweite.
     await waehleDateien(page, [{ ...(await datei('02-lagerbolzen.pdf')), name: 'Kopie von Bolzen.pdf', buffer: Buffer.concat([await readFile('e2e/dateien/02-lagerbolzen.pdf'), Buffer.from('\n%2')]) }])
     await expect(zeile(page, 1)).toContainText('schon in der Anfrage')
-    await expect(page.locator('#an-uebernehmen')).toBeEnabled()
     await page.keyboard.press('Control+Enter')
     await expect(page.getByRole('status').filter({ hasText: 'Eine Datei hängt am Artikel.' })).toBeVisible()
     expect((await leseMappe(request, nummer)).positionen).toHaveLength(2)
@@ -80,6 +81,45 @@ test('Anfrage nur aus Dateien: Kunde, eine Taste für den fehlenden Index, über
   } finally {
     if (nummer) await anfrageLoeschen(request, nummer)
   }
+})
+
+test('Brief ohne Schriftfeld: wird Unterlage der Anfrage und hält das Sichern nicht auf', async ({ page, request }, info) => {
+  const kennung = testnummer(info)
+  let nummer = 0
+  try {
+    await page.goto('/#/anfrage-anlegen')
+    await page.locator('#an-kunde').fill(`Demokunde ${kennung}`)
+    await waehleDateien(page, [datei('Anschreiben.pdf', schriftfeld({})), await datei('02-lagerbolzen.pdf')])
+    await expect(page.locator('.tw-an-neu')).toHaveCount(1)
+    await expect(page.getByRole('row', { name: /Anschreiben\.pdf/ })).toContainText('Das ist keine Zeichnung. Als Unterlage zur Anfrage ablegen?')
+    await page.keyboard.press('Control+s')
+    await expect(page.getByRole('region', { name: 'Unterlagen der Anfrage' })).toContainText('Anschreiben.pdf')
+    nummer = Number(/\d+$/.exec(page.url())?.[0])
+    expect((await leseMappe(request, nummer)).positionen).toHaveLength(1)
+    await expect(page.locator('#card-an-dateien')).toHaveCount(0)
+  } finally {
+    if (nummer) await anfrageLoeschen(request, nummer)
+  }
+})
+
+test('1280 px: das Blatt steht unter der aktiven Zeile, folgt ihr und lässt sich zuklappen', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await page.goto('/#/anfrage-anlegen')
+  await page.locator('#an-kunde').fill(`Demokunde ${testnummer(info)}`)
+  await waehleDateien(page, [await datei('02-lagerbolzen.pdf'), await datei('03-halteplatte.pdf')])
+  await expect(page.locator('.tw-an-neu')).toHaveCount(2)
+  const unter = page.locator('tr.tw-an-blattzeile')
+  await expect(unter).toHaveCount(1)
+  // Mit der Maus in die andere Zeile: Das Feld bekommt den Klick, erst danach wandert das Blatt.
+  await feld(page, 'Bezeichnung', 2).click()
+  await expect(feld(page, 'Bezeichnung', 2)).toBeFocused()
+  await expect(page.locator('tr[data-key]').nth(1).locator('+ tr.tw-an-blattzeile')).toBeVisible()
+  await expect(page.getByRole('img', { name: /^Zeichnung 03-halteplatte/ })).toBeVisible()
+  await page.getByRole('button', { name: 'Zeichnung zuklappen' }).click()
+  await expect(page.getByRole('img', { name: /^Zeichnung / })).toHaveCount(0)
+  await feld(page, 'Bezeichnung', 2).press('ArrowUp')
+  await expect(feld(page, 'Bezeichnung', 1)).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Zeichnung zeigen' })).toBeVisible()
 })
 
 test.describe('Auslesen scheitert', () => {
@@ -103,7 +143,7 @@ test.describe('Auslesen scheitert', () => {
       await expect(feld(page, 'Index', 1)).toHaveValue('C')
       await expect(zeile(page, 1)).toContainText('Auslesen gestört.')
       await feld(page, 'Bezeichnung', 1).fill('Welle')
-      await page.locator('#an-uebernehmen').click()
+      await page.locator('#an-sichern').click()
       await expect(page.getByRole('status').filter({ hasText: '2 Positionen angelegt. 2 Dateien hängen am Artikel.' })).toBeVisible()
       nummer = Number(/\d+$/.exec(page.url())?.[0])
     } finally {
@@ -121,8 +161,8 @@ test('ausgeschaltet bleibt alles bedienbar', async ({ page, request }, info) => 
     await page.goto(`/#/anfragen/${m.nummer}`)
     await waehleDateien(page, [datei(`${kennung}-02.pdf`, schriftfeld({ Zeichnungsnummer: 'X' }))])
     // Der Dateiname nennt Position 2, samt ihrem Index.
-    await expect(feld(page, 'Zeichnung', 1)).toHaveValue(`${kennung}-02`)
-    await expect(feld(page, 'Index', 1)).toHaveValue('A')
+    await expect(feld(page, 'Zeichnung', 6)).toHaveValue(`${kennung}-02`)
+    await expect(feld(page, 'Index', 6)).toHaveValue('A')
     await expect(zeile(page, 1)).toContainText('schon in der Anfrage')
     await expect(zeile(page, 1)).toContainText('ist ausgeschaltet')
     await expect(page.getByRole('img', { name: /^Zeichnung / })).toBeVisible()
@@ -140,15 +180,16 @@ test('Verwerfen und Weglassen lassen nichts im Eingang zurück und nichts anlege
   await page.goto('/#/anfrage-anlegen')
   await page.locator('#an-kunde').fill(`Demokunde ${kennung}`)
   await waehleDateien(page, [await datei('02-lagerbolzen.pdf'), await datei('03-halteplatte.pdf'), datei('dritte.pdf', schriftfeld({ Zeichnungsnummer: 'D-3', Index: 'A' }))])
-  await expect(page.getByRole('heading', { name: 'Vorschau: 3 Zeilen' })).toBeVisible()
-  await page.getByRole('button', { name: 'Zeile 1 weglassen' }).click()
+  await expect(page.locator('.tw-an-neu')).toHaveCount(3)
+  await page.getByRole('button', { name: 'Zeile 1 herausnehmen' }).click()
   await expect.poll(() => geloescht.length).toBe(1)
   await page.getByRole('button', { name: /^Datei dritte\.pdf/ }).click()
   await page.getByRole('menuitem', { name: 'Weglassen' }).click()
-  await expect(page.getByRole('heading', { name: 'Vorschau: 1 Zeile' })).toBeVisible()
+  await expect(page.locator('.tw-an-neu')).toHaveCount(1)
   await page.getByRole('button', { name: 'Verwerfen' }).click()
+  await bestaetige(page, 'Nicht Gesichertes verwerfen?', 'Verwerfen')
   await expect.poll(() => geloescht).toEqual(['204', '204', '204'])
-  await expect(page.locator('#card-an-vorschau')).toHaveCount(0)
+  await expect(page.locator('.tw-an-neu')).toHaveCount(0)
   expect(((await (await request.get(`${AN}?suche=${kennung}`)).json()) as { treffer: number }).treffer).toBe(0)
 })
 
@@ -160,14 +201,12 @@ test('eine Zeichnung, die während des Übernehmens dazukommt, bleibt zum Übern
     await page.route(`**/anfragen/${m.id}/positionen`, async (r) => { await gehalten; await r.continue() })
     await page.goto(`/#/anfragen/${m.nummer}`)
     await waehleDateien(page, [await datei('02-lagerbolzen.pdf')])
-    await expect(page.locator('#an-uebernehmen')).toBeEnabled()
-    await page.locator('#an-uebernehmen').click()
+    await page.locator('#an-sichern').click()
     await waehleDateien(page, [await datei('03-halteplatte.pdf')])
     await expect(feld(page, 'Zeichnung', 2)).toHaveValue('10023456')
     weiter()
     await expect(page.getByText('Eine Position angelegt. Eine Datei hängt am Artikel.')).toBeVisible()
-    await expect(feld(page, 'Zeichnung', 1)).toHaveValue('10023456')
-    await expect(page.locator('#an-uebernehmen')).toBeEnabled()
+    await expect(feld(page, 'Zeichnung', 2)).toHaveValue('10023456')
     await page.keyboard.press('Control+Enter')
     await expect.poll(async () => (await leseMappe(request, m.nummer)).positionen.length).toBe(2)
     expect(await amIndex(request, (await leseMappe(request, m.nummer)).positionen[1])).toEqual(['03-halteplatte.pdf'])

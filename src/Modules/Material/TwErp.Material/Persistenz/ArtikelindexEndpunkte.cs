@@ -95,6 +95,10 @@ internal static class ArtikelindexEndpunkte
         {
             fehler["index"] = $"Artikel {a.Nummer} ist kein Zeichnungsteil mit Zeichnungsnummer.";
         }
+        else if (Zeichnungsindex.IstOhne(e.Index))
+        {
+            fehler["index"] = "„Ohne“ steht für ein Teil ohne Zeichnung; hier den Index der Zeichnung eintragen.";
+        }
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig(Was, fehler);
