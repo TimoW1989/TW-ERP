@@ -33,7 +33,8 @@ internal sealed record Kundenwunsch(int? Menge = null, string? Artikel = null, s
 
 /// <summary>Was der Kundenauftrag zuletzt verlangte und hier berücksichtigt ist. Nur was davon abweicht, ist eine Änderung des Kunden; eigene Mengen und Termine der Arbeitsvorbereitung sind keine.</summary>
 /// <param name="Geliefert">Schon beim Anlegen geliefert, wird also nicht gefertigt.</param>
-internal sealed record Kundenstand(int Menge, DateOnly? Termin, string? Artikel, string? Index, int Geliefert = 0, bool Storno = false);
+/// <param name="Angerechnet">Stück, die von Hand angelegte Fertigungsaufträge derselben Position beitragen; <paramref name="Menge"/> ist nur der Rest.</param>
+internal sealed record Kundenstand(int Menge, DateOnly? Termin, string? Artikel, string? Index, int Geliefert = 0, bool Storno = false, IReadOnlyList<Anrechnung>? Angerechnet = null);
 
 /// <summary>
 /// Tabelle <c>fertigung.fertigungsauftrag</c>. Teil, Menge und Forderungen des Kunden sind ein Abbild und folgen den Stammdaten nicht. Kosten gibt es im ganzen Schema nicht.

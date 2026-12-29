@@ -60,7 +60,7 @@ internal sealed record Auftragsausgabe(string Nummer, int Version, Fertigungsart
     int Menge, int Einstellteile, decimal AusschussProzent, int Fertigungsmenge, DateOnly? Endtermin, string? Partner, string? Kunde, string? Bestellnummer, string? Auftrag, int? Auftragsposition, int? Einteilung,
     int? Kalkulation, int? Kalkulationsversion, bool Beistellung, bool Erstmuster, string? Zeugnis, IReadOnlyList<Kundenforderung> Forderungen, Kundenwunsch? Wunsch, string? Bemerkung,
     string? FreigegebenVon, DateTimeOffset? FreigegebenAm, string? Abbruchgrund, string ErstelltVon, DateTimeOffset ErstelltAm, bool Begonnen, IReadOnlyList<Gangausgabe> Arbeitsgaenge, IReadOnlyList<Materialausgabe> Material,
-    IReadOnlyList<Haltausgabe> Halte, IReadOnlyList<Kartenausgabe> Karten, IReadOnlyList<Pruefzeile> Pruefung, Zeichnungsausgabe? Zeichnung, decimal SollGesamtMin, decimal IstGesamtMin);
+    IReadOnlyList<Haltausgabe> Halte, IReadOnlyList<Kartenausgabe> Karten, IReadOnlyList<Pruefzeile> Pruefung, Zeichnungsausgabe? Zeichnung, decimal SollGesamtMin, decimal IstGesamtMin, IReadOnlyList<Anrechnung> Angerechnet);
 
 /// <summary>Antwort auf einen Scan.</summary>
 /// <param name="Kartenfehler">Karte ist ersetzt oder unbekannt; dann lässt sich mit ihr nichts melden.</param>
@@ -96,7 +96,7 @@ internal sealed class Ausgabedienst(Fertigungsdienst dienst, IServiceProvider di
             [.. a.Material.OrderBy(m => m.Zeile).Select(m => Material(m, a.Fertigungsmenge))],
             [.. a.Halte.OrderBy(h => h.Seit).Select(h => new Haltausgabe(h.Grund, h.Seit, h.Modul == FertigungModule.Kennung))],
             [.. a.Karten.OrderBy(k => k.Nummer).Select(k => new Kartenausgabe(k.Nummer, k.Behaelter, k.Von, k.Stand, k.GedrucktAm, k.ErsetztAm is null))],
-            pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin));
+            pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin), a.Stand.Angerechnet ?? []);
     }
 
     private static Gangausgabe Gang(FertigungsauftragEintrag a, ArbeitsgangEintrag g, string? platz, EinstellungEintrag einstellung)

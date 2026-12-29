@@ -168,6 +168,8 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     if (dauer !== undefined && Number.isNaN(dauer)) { setFehler({ dauerMin: 'Bitte die Minuten als Zahl.' }); return }
     sende(art, { zeilen: [...(gut > 0 ? [{ topf: 'Gut' as const, menge: gut }] : []), ...eingabe.weitere], ...(eingabe.mehrgrund.trim() ? { mehrgrund: eingabe.mehrgrund.trim() } : {}), ...(dauer === undefined ? {} : { dauerMin: dauer }) })
   }
+  /** Den Text sofort lesen: Setzt die Seite währenddessen den Fokus, stellt React das Feld auf den alten Wert zurück, bevor es die Änderung ausrechnet. */
+  const tippe = (feld: 'gut' | 'dauer' | 'mehrgrund', wert: string) => setEingabe((x) => ({ ...x, [feld]: wert }))
   const nimmAbweichung = (grund: string) => {
     const n = parseNumber(anzahl)
     if (!Number.isInteger(n) || n < 1) { setFehler({ anzahl: 'Bitte eine ganze Zahl ab 1.' }); richte('menge'); return }
@@ -239,10 +241,10 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                   <form className="tw-rm-form" noValidate onSubmit={(e) => { e.preventDefault(); const naechste = scanIn(person) ?? scanIn(eingabe.mehrgrund); if (naechste) scanne1(naechste); else if (mengen && !halt) sendeMenge('Fertig') }}>
                     {mengen ? (
                       <div className="tw-rm-mengen">
-                        <label className="tw-rm-feld">Gut<input ref={mengenfeld} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={9} aria-invalid={fehler.gut ? true : undefined} value={gutText} onChange={(e) => setEingabe((x) => ({ ...x, gut: e.target.value }))} />{fehler.gut ? <span className="tw-msg-error" role="alert">{fehler.gut}</span> : null}</label>
-                        {g.nurFertig ? <label className="tw-rm-feld">Minuten (freiwillig)<input className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={8} aria-invalid={fehler.dauerMin ? true : undefined} value={eingabe.dauer} onChange={(e) => setEingabe((x) => ({ ...x, dauer: e.target.value }))} />{fehler.dauerMin ? <span className="tw-msg-error" role="alert">{fehler.dauerMin}</span> : null}</label> : null}
+                        <label className="tw-rm-feld">Gut<input ref={mengenfeld} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={9} aria-invalid={fehler.gut ? true : undefined} value={gutText} onChange={(e) => tippe('gut', e.target.value)} />{fehler.gut ? <span className="tw-msg-error" role="alert">{fehler.gut}</span> : null}</label>
+                        {g.nurFertig ? <label className="tw-rm-feld">Minuten (freiwillig)<input className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={8} aria-invalid={fehler.dauerMin ? true : undefined} value={eingabe.dauer} onChange={(e) => tippe('dauer', e.target.value)} />{fehler.dauerMin ? <span className="tw-msg-error" role="alert">{fehler.dauerMin}</span> : null}</label> : null}
                         {eingabe.weitere.length > 0 ? <ul className="tw-list-plain tw-rm-weitere" aria-label="Abweichungen">{eingabe.weitere.map((z) => <li key={`${z.topf}${z.grund ?? ''}`}>{`${formatNumber(z.menge, 0)} ${TOPF[z.topf]}: ${name(z.grund)}`} <button type="button" className="tw-link" aria-label={`${TOPF[z.topf]} ${name(z.grund)} entfernen`} onClick={() => { setEingabe((x) => ({ ...x, weitere: x.weitere.filter((y) => y !== z) })); richte('haupt') }}>Entfernen</button></li>)}</ul> : null}
-                        {zuViel || fehler.mehrgrund ? <label className="tw-rm-feld tw-rm-breit">{`Offen sind nur ${stueck(g.offen)}. Warum mehr?`}<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={500} aria-invalid={fehler.mehrgrund ? true : undefined} value={eingabe.mehrgrund} onChange={(e) => setEingabe((x) => ({ ...x, mehrgrund: e.target.value }))} />{fehler.mehrgrund ? <span className="tw-msg-error" role="alert">Bitte den Grund angeben.</span> : null}</label> : null}
+                        {zuViel || fehler.mehrgrund ? <label className="tw-rm-feld tw-rm-breit">{`Offen sind nur ${stueck(g.offen)}. Warum mehr?`}<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={500} aria-invalid={fehler.mehrgrund ? true : undefined} value={eingabe.mehrgrund} onChange={(e) => tippe('mehrgrund', e.target.value)} />{fehler.mehrgrund ? <span className="tw-msg-error" role="alert">Bitte den Grund angeben.</span> : null}</label> : null}
                       </div>
                     ) : null}
                     {personfeld}
