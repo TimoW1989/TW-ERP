@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Auftrag.Persistenz;
 using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Tenancy;
@@ -27,10 +28,24 @@ public sealed partial class AuftragDatenbankTests
         return await frage(scope.ServiceProvider.GetRequiredService<IBetriebskalender>());
     }
 
-    /// <summary>Versandtag, der heute genau so viele Arbeitstage überschritten ist; negativ = so viele Arbeitstage voraus.</summary>
+    /// <summary>
+    /// Versandtag, der heute genau so viele Arbeitstage überschritten ist; negativ = so viele Arbeitstage voraus. Rückwärts Tag für Tag gesucht, nicht so gerechnet wie im Programm:
+    /// Sonst machte der Test denselben Fehler wie das, was er prüft.
+    /// </summary>
     private Task<DateOnly> Versandtag(int verzug) => Kalender(async k => verzug < 0
         ? await k.ArbeitstagAsync(Heute, -verzug)
-        : await k.ArbeitstagAsync(await k.ArbeitstagAsync(Heute.AddDays(1), -1), -verzug));
+        : await Zurueck(k, Heute, verzug));
+
+    private static async Task<DateOnly> Zurueck(IBetriebskalender k, DateOnly tag, int arbeitstage)
+    {
+        for (; ; tag = tag.AddDays(-1))
+        {
+            if (await k.IstArbeitstagAsync(tag) && arbeitstage-- == 0)
+            {
+                return tag;
+            }
+        }
+    }
 
     /// <summary>Neuer Partner, schon Kunde (nicht mehr Interessent): Sonst ließe sich sein Auftrag nicht bestätigen.</summary>
     private async Task<JsonNode> NeuerKunde(HttpClient c, string name)
@@ -111,6 +126,80 @@ public sealed partial class AuftragDatenbankTests
         Assert.Empty(Liste(await Get(vertrieb, $"{VT}?zeitraum=Alle&kunde={kunde}"), "zeilen"));
         r = await Get(vertrieb, VT + "/rueckstand");
         Assert.Equal((0, 0, 50, 2), (I(r, "lieferungen"), I(r, "verzug"), I(r, "termintreue"), I(r, "treueAlle")));
+    }
+
+    /// <summary>
+    /// Stichtag des Rückstands ist der letzte Arbeitstag bis heute. Kalender: Neujahr, Karfreitag 26.03. und Ostermontag 29.03.2027, Betriebsruhe 02. bis 13.08.2027.
+    /// An jedem dieser Tage gilt außerdem: Überfällig ist genau, was mindestens einen Arbeitstag Verzug hat.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Stichtag_ist_der_letzte_Arbeitstag_bis_heute()
+    {
+        await db.MandantAnlegenAsync("962");
+        using var admin = db.Client("962");
+        foreach (var (von, bis) in new[] { ("2027-01-01", "2027-01-01"), ("2027-03-26", "2027-03-26"), ("2027-03-29", "2027-03-29"), ("2027-08-02", "2027-08-13") })
+        {
+            await Post(admin, "/api/ressourcen/kalender/zeitraum", new { von, bis, bezeichnung = "frei" });
+        }
+        await using var scope = Systemkontext.Beginnen(db.Factory.Services, "962", "Test");
+        var termine = scope.ServiceProvider.GetRequiredService<Termindienst>();
+        var falsch = new List<string>();
+        foreach (var (heute, erwartet) in new[]
+        {
+            ("2026-12-30", "2026-12-30"), ("2026-12-31", "2026-12-31"), ("2027-01-01", "2026-12-31"), ("2027-01-02", "2026-12-31"), ("2027-01-03", "2026-12-31"), ("2027-01-04", "2027-01-04"), // Mi bis Mo
+            ("2027-01-14", "2027-01-14"), ("2027-01-15", "2027-01-15"), ("2027-01-16", "2027-01-15"), ("2027-01-17", "2027-01-15"), ("2027-01-18", "2027-01-18"), // gewöhnliche Woche, Do bis Mo
+            ("2027-03-25", "2027-03-25"), ("2027-03-26", "2027-03-25"), ("2027-03-28", "2027-03-25"), ("2027-03-29", "2027-03-25"), ("2027-03-30", "2027-03-30"), // Ostern
+            ("2027-07-30", "2027-07-30"), ("2027-08-02", "2027-07-30"), ("2027-08-13", "2027-07-30"), ("2027-08-15", "2027-07-30"), ("2027-08-16", "2027-08-16"), // Betriebsruhe
+        })
+        {
+            var tag = DateOnly.Parse(heute, System.Globalization.CultureInfo.InvariantCulture);
+            var stichtag = await termine.StichtagAsync(tag, default);
+            if (Tag(stichtag) != erwartet)
+            {
+                falsch.Add($"{heute}: {Tag(stichtag)} statt {erwartet}");
+            }
+            foreach (var (termin, verzug) in await termine.VerzugAsync(Enumerable.Range(0, 25).Select(i => tag.AddDays(-i)), tag, default))
+            {
+                if (await termine.ArbeitstagAsync(termin, default) && termin < stichtag != verzug > 0)
+                {
+                    falsch.Add($"{heute}: zugesagt {Tag(termin)}, Verzug {verzug}");
+                }
+            }
+        }
+        Assert.Empty(falsch);
+    }
+
+    /// <summary>Wie an einem Freitag, an jedem Tag prüfbar, weil morgen frei ist: Zugesagt am letzten Arbeitstag davor und nicht geliefert ist überall ein Arbeitstag Verzug, und zuerst wird die Arbeitsvorbereitung gefragt.</summary>
+    [DatenbankFact]
+    public async Task Vor_einem_freien_Tag_steht_der_Rueckstand_von_gestern_ueberall()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var kunde = T(await NeuerKunde(admin, "Muster Freitag"), "nummer")!;
+        var a = await Handrechnung11(vertrieb, kunde);
+        await db.AusfuehrenAsync($$"""update "{p}auftrag".einteilung set bestaetigter_termin = current_date + 60 where bestaetigter_termin < current_date + 1""");
+        await Post(admin, "/api/ressourcen/kalender/zeitraum", new { von = Tag(Heute.AddDays(1)), bis = Tag(Heute.AddDays(1)), bezeichnung = "Freitagstest" });
+        try
+        {
+            var tag = await Versandtag(1);
+            await Verlegen(a, tag);
+            var zeile = Assert.Single(Liste(await Get(vertrieb, $"{VT}?zeitraum=Ueberfaellig"), "zeilen"));
+            Assert.Equal((T(a, "nummer"), 1, 1, Tag(tag)), (T(zeile, "auftrag"), I(zeile, "einteilung"), I(zeile, "verzug"), T(zeile, "termin")));
+            var r = await Get(vertrieb, VT + "/rueckstand");
+            Assert.Equal((1, 1, 0, 1), (I(r, "lieferungen"), I(r, "verzug"), I(r, "termintreue"), I(r, "treueAlle")));
+            Assert.Equal(kunde, T(Assert.Single(Liste(r, "kunden")), "partner"));
+            Assert.Equal(1, I(await Get(vertrieb, $"/api/auftrag/kunden/{kunde}"), "ueberfaellig"));
+            Assert.Equal(($"lieferung:{Tag(tag)}", null), ((await Aufgabe(Liefererinnerung, a))?.Anlass, (await Aufgabe(Terminmeldung, a))?.Anlass));
+
+            // Heute zugesagt ist noch nicht überfällig.
+            await Verlegen(a, await Versandtag(0));
+            Assert.Empty(Liste(await Get(vertrieb, $"{VT}?zeitraum=Ueberfaellig"), "zeilen"));
+            Assert.Equal((null, null), ((await Aufgabe(Liefererinnerung, a))?.Anlass, (await Aufgabe(Terminmeldung, a))?.Anlass));
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("""delete from "{p}ressourcen".kalendertag where bezeichnung = 'Freitagstest'""");
+        }
     }
 
     /// <summary>Überfälliges gehört zu jedem Zeitraum; Unbestätigtes nie, denn es ist dem Kunden nicht zugesagt.</summary>

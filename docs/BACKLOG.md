@@ -1023,6 +1023,13 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Erledigt
 
+- 2026-12-29 Korrektur: Release v2026.12.36. Für Anwender:
+  - **Was ist nach dem Update zu tun?** Nichts einzustellen. Sehen Sie in `VA06` einmal unter „nur überfällig“ nach: Vor einem Wochenende oder Feiertag können dort jetzt Lieferungen stehen, die bisher fehlten.
+  - **Überfällige Lieferungen (`VA06`):** War der nächste Tag frei, also jeden Freitag und vor Feiertagen, fehlten die Lieferungen vom Arbeitstag davor unter „nur überfällig“, im Rückstand und beim Kunden. Am
+    Samstag und an Feiertagen war es ebenso. Jetzt stehen sie an jedem Tag dort.
+  - **Aufgabe „Lieferung melden“:** War eine Lieferung am Donnerstag fällig, bekam die Arbeitsvorbereitung diese Aufgabe nicht; am Montag ging es gleich an den Betreuer. Jetzt wird am Freitag zuerst die
+    Arbeitsvorbereitung gefragt.
+  - Zugesagte Termine, Liefermeldungen und Belege waren nicht betroffen.
 - 2026-12-29 Welle 16: Release v2026.12.35. Für Anwender:
   - **Was ist nach dem Update zu tun?** (Administrator)
     - **Wer gibt Preise frei?** Mindestens zwei Personen brauchen das Recht. Neu ist dafür die Rolle „Vertriebsleitung“; vergeben Sie sie in `SU01`. Arbeitet nur eine Person mit Preisen, stellen Sie die Grenze in `OVK1` auf 100 %.

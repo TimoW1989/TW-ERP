@@ -1,5 +1,7 @@
 using FsCheck.Xunit;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Auftrag.Domain;
+using TwErp.Auftrag.Persistenz;
 
 namespace TwErp.Auftrag.Tests;
 
@@ -24,6 +26,18 @@ public sealed class RueckstandTests
         };
         Assert.Equal([true, false], gehalten);
         Assert.Equal(50, Rueckstandsregel.Termintreue(gehalten.Count(x => x), gehalten.Length));
+    }
+
+    [Theory] // Ohne Betriebskalender: Montag bis Freitag. Mit Kalender prüft es Stichtag_ist_der_letzte_Arbeitstag_bis_heute.
+    [InlineData(18, 18)] // Donnerstag
+    [InlineData(19, 19)]
+    [InlineData(20, 19)]
+    [InlineData(21, 19)]
+    [InlineData(22, 22)] // Montag
+    public async Task Stichtag_ist_der_letzte_Arbeitstag_bis_heute(int heute, int erwartet)
+    {
+        await using var ohneKalender = new ServiceCollection().BuildServiceProvider();
+        Assert.Equal(new DateOnly(2027, 3, erwartet), await new Termindienst(null!, ohneKalender).StichtagAsync(new(2027, 3, heute), default));
     }
 
     [Theory] // 300 Stück, 10 % Unterlieferung erlaubt: ab 270 ist die Lieferung erledigt.
