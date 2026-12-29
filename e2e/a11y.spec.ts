@@ -218,22 +218,39 @@ test.describe('nur lesen', () => {
   pruefe(NUR_LESEN)
 })
 
+/** Schaltet um wie der Knopf in der Kopfleiste. Der Klick endet an der Anwendung: Offene Listen und Menüs, die auf Klicks daneben hören, bleiben offen. */
+async function schalteDunkel(page: Page) {
+  await page.evaluate(() => {
+    const knopf = document.querySelector<HTMLElement>('button[aria-label="Dunkle Darstellung"][aria-pressed="false"]')
+    if (!knopf) throw new Error('Der Knopf für die dunkle Darstellung fehlt.')
+    document.body.addEventListener('click', (e) => e.stopPropagation(), { once: true })
+    knopf.click()
+  })
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark')
+  // Farben laufen über; mitten darin gemessene Kontraste gibt es in keinem der beiden Schemata.
+  await page.evaluate(() => Promise.all(document.getAnimations().filter((x) => x.effect?.getComputedTiming().endTime !== Infinity).map((x) => x.finished.catch(() => undefined))))
+}
+
+/** Eine Ansicht, einmal geöffnet und in beiden Farbschemata geprüft. Der Vermerk je Schema geht in die Zählung der Prüfung auf GitHub (tools/pruefung.mjs). */
 function pruefe(views: typeof VIEWS) {
-for (const theme of ['light', 'dark'] as const) {
   for (const view of views) {
-    test(`axe · ${view.name} · ${theme === 'light' ? 'Hell' : 'Dunkel'}`, async ({ page, request }, info) => {
+    test(`axe · ${view.name} · Hell und Dunkel`, async ({ page, request }, info) => {
       if (view.db) test.skip(!(await mitDatenbank(request)), OHNE_DB)
-      await view.open(page, theme)
-      await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
-      const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
-      const relevant = result.violations.filter((v) => !(v.id in KNOWN_EXCEPTIONS))
-      const blocking = relevant.filter((v) => v.impact === 'critical' || v.impact === 'serious')
-      const summary = relevant.map((v) => `${v.impact} ${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')})`)
-      if (summary.length) await info.attach('axe', { body: summary.join('\n'), contentType: 'text/plain' })
-      expect(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([])
+      await view.open(page, 'light')
+      for (const theme of ['light', 'dark'] as const) {
+        if (theme === 'dark') await schalteDunkel(page)
+        await expect(page.locator('html')).toHaveAttribute('data-theme', theme)
+        const result = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+        const relevant = result.violations.filter((v) => !(v.id in KNOWN_EXCEPTIONS))
+        const blocking = relevant.filter((v) => v.impact === 'critical' || v.impact === 'serious')
+        const summary = relevant.map((v) => `${v.impact} ${v.id}: ${v.help} (${v.nodes.map((n) => n.target.join(' ')).slice(0, 3).join(' | ')})`)
+        if (summary.length) await info.attach(`axe ${theme}`, { body: summary.join('\n'), contentType: 'text/plain' })
+        info.annotations.push({ type: 'axe', description: theme })
+        // soft: Ein Verstoß im hellen Schema verdeckt keinen im dunklen.
+        expect.soft(blocking.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`), theme).toEqual([])
+      }
     })
   }
-}
 }
 
 test.describe('ohne Anmeldung', () => {
