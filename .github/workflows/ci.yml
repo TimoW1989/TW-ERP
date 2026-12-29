@@ -1,8 +1,14 @@
 name: CI
 
-# Bei jedem Push und Pull Request: .NET-Prüfstufen und Web-Prüfstufen getrennt.
+# Bei jedem Push und Pull Request: .NET-Prüfstufen und Web-Prüfstufen getrennt. Auf pruefung/** läuft stattdessen pruefung.yml mit denselben
+# Stufen und mehr.
 on:
   push:
+    branches-ignore:
+      - "pruefung/**"
+    # Ohne diese Angabe liefe die CI wegen branches-ignore nicht mehr für Tags.
+    tags:
+      - "**"
   pull_request:
 
 permissions:

@@ -439,25 +439,38 @@ public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db) : IClassFix
         Assert.Equal(andererArtikel, T(await Get(c, $"{V}/bekannt?kunde=x&zeichnungsnummer=dp1&partner={zwei}"), "artikel"));
     }
 
+    /// <summary>
+    /// Grenze für die zehnfache Menge, gemessen am kleinen Lauf davor: Gleichmäßiger Aufwand braucht das Zehnfache, jede Zeile mit jeder
+    /// verglichen das Hundertfache. Feste Sekunden messen nur, wie beschäftigt der Rechner ist.
+    /// </summary>
+    private static TimeSpan Grenze(TimeSpan klein) => (50 * klein) + TimeSpan.FromSeconds(1);
+
     /// <summary>10.000 Artikel und 3.000 Kalkulationen eines Namens: ein Lauf hin und zurück bleibt flott und vollständig.</summary>
     [DatenbankFact]
     public async Task Grosse_Bestaende_lassen_sich_in_einem_Lauf_zuordnen_und_zuruecknehmen()
     {
-        using var c = await Mandant("980");
-        var nummer = await Partner(c, "Muster Gross GmbH");
-        await Vorartikel(c, "Gross alt", "GR-0", partner: "");
-        await Post(c, K, Ueberschlag("Gross alt"), HttpStatusCode.Created);
-        await Vervielfachen("material", "artikel", "980", 9_999, "'id', gen_random_uuid(), 'nummer', 'G' || i, 'zeichnungsnummer', 'GR-' || i, 'zeichnung_schluessel', 'GR' || i");
-        await Vervielfachen("kalkulation", "kalkulation", "980", 2_999, "'id', gen_random_uuid(), 'nummer', 1000 + i");
-        var uhr = Stopwatch.StartNew();
-        Assert.Equal(13_000, N(await Get(c, Z), "objekte"));
-        Assert.Equal(13_000, N(await Post(c, Z, Wahl(("Gross alt", nummer))), "objekte"));
-        var l = (await Get(c, $"{Z}/laeufe"))[0]!;
-        await Post(c, $"{Z}/laeufe/{T(l, "id")}/zuruecknehmen", new { version = N(l, "version") }, HttpStatusCode.NoContent);
-        Assert.Equal(13_000, N(await Get(c, Z), "objekte"));
-        Assert.Equal(20_000, await db.ZaehleAsync("select count(*) from \"{p}material\".aenderung where mandant_nummer = '980' and aktion = 'Geändert'"));
-        // Großzügig für ausgelastete Rechner; einzeln gemessen rund 10 s für beides.
-        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(90), $"{uhr.Elapsed}");
+        var klein = await Lauf("981", 1_000, 300);
+        var gross = await Lauf("980", 10_000, 3_000);
+        Assert.True(gross < Grenze(klein), $"{gross}, ein Zehntel davon {klein}");
+
+        async Task<TimeSpan> Lauf(string mandant, int artikel, int kalkulationen)
+        {
+            using var c = await Mandant(mandant);
+            var nummer = await Partner(c, "Muster Gross GmbH");
+            await Vorartikel(c, "Gross alt", "GR-0", partner: "");
+            await Post(c, K, Ueberschlag("Gross alt"), HttpStatusCode.Created);
+            await Vervielfachen("material", "artikel", mandant, artikel - 1, "'id', gen_random_uuid(), 'nummer', 'G' || i, 'zeichnungsnummer', 'GR-' || i, 'zeichnung_schluessel', 'GR' || i");
+            await Vervielfachen("kalkulation", "kalkulation", mandant, kalkulationen - 1, "'id', gen_random_uuid(), 'nummer', 1000 + i");
+            var uhr = Stopwatch.StartNew();
+            Assert.Equal(artikel + kalkulationen, N(await Get(c, Z), "objekte"));
+            Assert.Equal(artikel + kalkulationen, N(await Post(c, Z, Wahl(("Gross alt", nummer))), "objekte"));
+            var l = (await Get(c, $"{Z}/laeufe"))[0]!;
+            await Post(c, $"{Z}/laeufe/{T(l, "id")}/zuruecknehmen", new { version = N(l, "version") }, HttpStatusCode.NoContent);
+            Assert.Equal(artikel + kalkulationen, N(await Get(c, Z), "objekte"));
+            uhr.Stop();
+            Assert.Equal(2 * artikel, await db.ZaehleAsync($"select count(*) from \"{{p}}material\".aenderung where mandant_nummer = '{mandant}' and aktion = 'Geändert'"));
+            return uhr.Elapsed;
+        }
     }
 
     /// <summary>Kopien der einen Zeile des Mandanten; berechnete Spalten füllt die Datenbank.</summary>
@@ -566,27 +579,33 @@ public sealed class UeberfuehrungDatenbankTests(DatenbankFixture db) : IClassFix
     [DatenbankFact]
     public async Task Import_von_5000_Zeilen_ist_flott_und_gleichzeitig_nur_einmal_wirksam()
     {
-        using var c = await Mandant("978");
-        // Ziffern unterscheiden die Namen: 5.000 verschiedene Firmen.
-        var text = "Name;Straße;PLZ;Ort;Telefon;E-Mail;Debitorennummer\r\n" + string.Concat(Enumerable.Range(1, 5000).Select(i => $"Muster Firma {i} GmbH;Musterweg {i};{i % 90:00000};Musterstadt;+49 000 {70000 + i};info@firma{i}.example.com;D{i}\r\n"));
-        var uhr = Stopwatch.StartNew();
-        var v = await Post(c, $"{I}/vorschau", Datei(text));
-        var vorschau = uhr.Elapsed;
-        Assert.Equal((5000, 5000, 50), (N(v, "gesamt"), N(v, "neu"), v["zeilen"]!.AsArray().Count));
-        uhr.Restart();
-        var antworten = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => c.PostAsJsonAsync(U(I), Datei(text, new { erwartet = 5000, aktivWennVollstaendig = true }))));
-        var lauf = uhr.Elapsed;
-        Assert.Equal(1, antworten.Count(a => a.StatusCode == HttpStatusCode.OK));
-        Assert.All(antworten.Where(a => a.StatusCode != HttpStatusCode.OK), a => Assert.Equal(HttpStatusCode.Conflict, a.StatusCode));
-        Assert.Equal(5000, await db.ZaehleAsync("select count(distinct nummer) from \"{p}partner\".partner where mandant_nummer = '978'"));
-        Assert.Equal(5000, await db.ZaehleAsync("select count(*) from \"{p}partner\".adresse where mandant_nummer = '978'"));
-        // Großzügig für ausgelastete Rechner; einzeln gemessen: Vorschau unter 1 s, Lauf rund 5 s.
-        Assert.True(vorschau < TimeSpan.FromSeconds(10), $"Vorschau {vorschau}");
-        Assert.True(lauf < TimeSpan.FromSeconds(60), $"Lauf {lauf}");
-        uhr.Restart();
-        v = await Post(c, $"{I}/vorschau", Datei(text));
-        Assert.Equal((0, 5000), (N(v, "neu"), N(v, "vorhanden")));
-        Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(10), $"Zweite Vorschau {uhr.Elapsed}");
+        var klein = await Lauf("982", 500);
+        var gross = await Lauf("978", 5000);
+        Assert.True(gross.Vorschau < Grenze(klein.Vorschau), $"Vorschau {gross.Vorschau}, ein Zehntel davon {klein.Vorschau}");
+        Assert.True(gross.Import < Grenze(klein.Import), $"Lauf {gross.Import}, ein Zehntel davon {klein.Import}");
+        Assert.True(gross.Zweite < Grenze(klein.Zweite), $"Zweite Vorschau {gross.Zweite}, ein Zehntel davon {klein.Zweite}");
+
+        async Task<(TimeSpan Vorschau, TimeSpan Import, TimeSpan Zweite)> Lauf(string mandant, int zeilen)
+        {
+            using var c = await Mandant(mandant);
+            // Ziffern unterscheiden die Namen: lauter verschiedene Firmen.
+            var text = "Name;Straße;PLZ;Ort;Telefon;E-Mail;Debitorennummer\r\n" + string.Concat(Enumerable.Range(1, zeilen).Select(i => $"Muster Firma {i} GmbH;Musterweg {i};{i % 90:00000};Musterstadt;+49 000 {70000 + i};info@firma{i}.example.com;D{i}\r\n"));
+            var uhr = Stopwatch.StartNew();
+            var v = await Post(c, $"{I}/vorschau", Datei(text));
+            var vorschau = uhr.Elapsed;
+            Assert.Equal((zeilen, zeilen, 50), (N(v, "gesamt"), N(v, "neu"), v["zeilen"]!.AsArray().Count));
+            uhr.Restart();
+            var antworten = await Task.WhenAll(Enumerable.Range(0, 3).Select(_ => c.PostAsJsonAsync(U(I), Datei(text, new { erwartet = zeilen, aktivWennVollstaendig = true }))));
+            var lauf = uhr.Elapsed;
+            Assert.Equal(1, antworten.Count(a => a.StatusCode == HttpStatusCode.OK));
+            Assert.All(antworten.Where(a => a.StatusCode != HttpStatusCode.OK), a => Assert.Equal(HttpStatusCode.Conflict, a.StatusCode));
+            Assert.Equal(zeilen, await db.ZaehleAsync($"select count(distinct nummer) from \"{{p}}partner\".partner where mandant_nummer = '{mandant}'"));
+            Assert.Equal(zeilen, await db.ZaehleAsync($"select count(*) from \"{{p}}partner\".adresse where mandant_nummer = '{mandant}'"));
+            uhr.Restart();
+            v = await Post(c, $"{I}/vorschau", Datei(text));
+            Assert.Equal((0, zeilen), (N(v, "neu"), N(v, "vorhanden")));
+            return (vorschau, lauf, uhr.Elapsed);
+        }
     }
 
     [DatenbankFact]

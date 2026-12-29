@@ -30,14 +30,14 @@ describe('Sperre für schwere Läufe', () => {
   it('hält während des Laufs, reicht Argumente und Ergebnis durch und ist danach frei, auch bei rotem Lauf', () => {
     const r = starte(...node(`console.log(require('fs').readFileSync(${JSON.stringify(path.join(ort, 'wer'))}, 'utf8'), process.argv[1]); process.exit(3)`), 'a b|c')
     expect([r.status, fs.existsSync(ort)]).toEqual([3, false])
-    expect(r.stdout).toMatch(/Paket: test\nSeit: .*\nProzesse: \d+/)
+    expect(r.stdout).toMatch(/Paket: test\nSeit: .*\nProzesse \(sperre\.mjs\): \d+/)
     expect(r.stdout).toContain('a b|c')
     expect(starte('test', 'gibt-es-nicht').status).toBe(127)
     expect(fs.existsSync(ort)).toBe(false)
   })
 
   it('lässt eine fremde Sperre in Ruhe, ob mit lebendem Prozess oder von Hand angelegt', () => {
-    for (const text of [`Paket: anderes\nProzesse: ${tot()} ${process.pid}\n`, 'anderes 20:15', '']) {
+    for (const text of [`Paket: anderes\nProzesse (sperre.mjs): ${tot()} ${process.pid}\n`, 'anderes 20:15', '']) {
       fremd(text)
       const r = starte(...node('console.log("lief")'))
       expect([r.status, r.stdout, wer()]).toEqual([BELEGT, '', text])
@@ -45,8 +45,16 @@ describe('Sperre für schwere Läufe', () => {
     }
   })
 
+  it('übernimmt eine Sperre von anderer Hand auch dann nicht, wenn ihre Nummer keinem Prozess gehört, und meldet das beim Warten', () => {
+    const text = `Paket: release\nProzesse: ${tot()}\n`
+    fremd(text)
+    const r = spawnSync(process.execPath, [skript, ...node('console.log("lief")')], { env: { ...env, TW_SPERRE_WARTEN: '1' }, encoding: 'utf8' })
+    expect([r.status, r.stdout, wer()]).toEqual([BELEGT, '', text])
+    expect(r.stderr).toMatch(/warte:\nPaket: release[\s\S]*Nicht von sperre\.mjs angelegt/)
+  })
+
   it('übernimmt eine verwaiste Sperre', () => {
-    fremd(`Paket: abgebrochen\nProzesse: ${tot()}\n`)
+    fremd(`Paket: abgebrochen\nProzesse (sperre.mjs): ${tot()}\n`)
     const r = starte(...node('console.log("lief")'))
     expect([r.status, r.stdout.trim(), fs.existsSync(ort)]).toEqual([0, 'lief', false])
     expect(r.stderr).toContain('abgebrochen')
@@ -54,8 +62,8 @@ describe('Sperre für schwere Läufe', () => {
 
   it('ein hart beendeter Lauf hinterlässt eine Sperre, die als verwaist gilt, sobald auch sein Befehl endet', async () => {
     const p = spawn(process.execPath, [skript, ...node('setTimeout(() => {}, 60000)')], { env, stdio: 'ignore' })
-    await expect.poll(() => fs.existsSync(ort) && /Prozesse: \d+ \d+/.test(wer()), { timeout: 10_000 }).toBe(true)
-    const kind = Number(/Prozesse: \d+ (\d+)/.exec(wer())[1])
+    await expect.poll(() => fs.existsSync(ort) && /Prozesse \(sperre\.mjs\): \d+ \d+/.test(wer()), { timeout: 10_000 }).toBe(true)
+    const kind = Number(/Prozesse \(sperre\.mjs\): \d+ (\d+)/.exec(wer())[1])
     const ende = new Promise((r) => { p.on('exit', r) })
     p.kill('SIGKILL')
     await ende
@@ -69,6 +77,9 @@ describe('Sperre für schwere Läufe', () => {
     fs.writeFileSync(path.join(ort, 'wer'), 'jemand anderes')
     gibFrei(sperre)
     expect(wer()).toBe('jemand anderes')
+    fs.rmSync(ort, { recursive: true })
+    gibFrei(sperre)
+    expect(fs.existsSync(ort)).toBe(false)
   })
 })
 

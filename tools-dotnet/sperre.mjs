@@ -2,7 +2,8 @@
 //   node tools-dotnet/sperre.mjs <paket> <befehl> [argumente …]
 //   TW_SPERRE_WARTEN=<Sekunden>: so lange auf eine belegte Sperre warten (Standard 0), danach Ende mit Code 75.
 // Die Sperre ist der Ordner <Hauptkopie>-wt/.db-test mit der Datei „wer“. Wird dieser Prozess hart beendet, bleibt sie liegen; der nächste Aufruf erkennt
-// das an den Prozessnummern und übernimmt sie. Eine Sperre ohne Prozessnummer (von Hand angelegt) oder mit lebendem Prozess fasst er nie an.
+// das an den Prozessnummern und übernimmt sie. Eine von Hand oder von einem anderen Skript angelegte Sperre fasst er nie an, auch wenn darin eine Nummer
+// steht: `$$` der Git Bash ist keine Windows-Nummer, der Lauf sähe beendet aus.
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -25,7 +26,7 @@ function lebt(pid) {
 const lies = (ort) => { try { return fs.readFileSync(path.join(ort, 'wer'), 'utf8') } catch { return '' } }
 
 /** Prozessnummern aus „wer“; leer, wenn die Sperre nicht von diesem Skript stammt. */
-const prozesse = (wer) => (/^Prozesse: ([\d ]+)$/m.exec(wer)?.[1] ?? '').split(' ').filter(Boolean).map(Number)
+const prozesse = (wer) => (/^Prozesse \(sperre\.mjs\): ([\d ]+)$/m.exec(wer)?.[1] ?? '').split(' ').filter(Boolean).map(Number)
 
 export function verwaist(wer) {
   const p = prozesse(wer)
@@ -66,7 +67,7 @@ export function hole(ort, paket) {
 }
 
 function schreibe(sperre, pids) {
-  sperre.inhalt = `${sperre.kopf}Prozesse: ${pids.join(' ')}\n`
+  sperre.inhalt = `${sperre.kopf}Prozesse (sperre.mjs): ${pids.join(' ')}\n`
   fs.writeFileSync(path.join(sperre.ort, 'wer'), sperre.inhalt)
 }
 
@@ -102,6 +103,10 @@ async function main([paket, ...befehl]) {
   const ort = process.env.TW_SPERRE_ORT || sperrort()
   const ende = Date.now() + (Number(process.env.TW_SPERRE_WARTEN) || 0) * 1000
   let versuch = hole(ort, paket)
+  if (!versuch.sperre && Date.now() < ende) {
+    const hinweis = prozesse(versuch.wer).length ? '' : '\nNicht von sperre.mjs angelegt: wird nie übernommen. Ist ihr Lauf beendet, muss sie weg, wer sie angelegt hat.'
+    console.error(`[sperre] Belegt, warte:\n${versuch.wer.trim() || 'ohne Angabe'}${hinweis}`)
+  }
   while (!versuch.sperre && Date.now() < ende) { await warte(TAKT_MS); versuch = hole(ort, paket) }
   if (!versuch.sperre) { console.error(`[sperre] Belegt (${ort}), nichts gestartet:\n${versuch.wer.trim() || 'ohne Angabe'}`); return BELEGT }
   try { return await lauf(versuch.sperre, befehl) } finally { gibFrei(versuch.sperre) }

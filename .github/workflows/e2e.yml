@@ -22,7 +22,7 @@ jobs:
     # Das Passwort gilt nur für diesen kurzlebigen Container im CI-Lauf.
     services:
       postgres:
-        image: postgres:17
+        image: postgres:18
         env:
           POSTGRES_USER: twerp
           POSTGRES_PASSWORD: ci-wegwerf

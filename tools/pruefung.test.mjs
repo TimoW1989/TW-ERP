@@ -1,0 +1,115 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { afterAll, beforeEach, describe, expect, it } from 'vitest'
+import { projekte } from '../tools-dotnet/testen.mjs'
+import { ausListe, ausPlaywright, ausTrx, klassenteile, NUR_LOKAL, teileE2e, vergleicheDotnet, vergleicheE2e, verteile, zaehlen } from './pruefung.mjs'
+
+const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
+const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-pruefung-'))
+afterAll(() => fs.rmSync(ordner, { recursive: true, force: true }))
+
+const ok = (name) => ({ name, ergebnis: 'Passed' })
+const trx = (tests) => `<TestRun><Results>${tests.map((t) => `<UnitTestResult testName="${t.name}" outcome="${t.ergebnis}" />`).join('')}</Results></TestRun>`
+const liste = (tests) => `Die folgenden Tests sind verfügbar:\n${tests.map((t) => `    ${t}\n`).join('')}`
+const bericht = (tests) => ({ suites: Object.entries(Object.groupBy(tests, (t) => t.datei)).map(([datei, ts]) => ({ title: datei, file: datei, specs: ts.map((t) => ({ title: t.titel, id: t.titel, file: datei, tests: [{ projectName: 'chromium', status: t.status ?? 'skipped' }] })) })) })
+
+describe('Aufteilung', () => {
+  it('jeder Eintrag in genau einem Teil, überall gleich, etwa gleich schwer', () => {
+    const e = Array.from({ length: 61 }, (_, i) => [`K${i}`, (i * 7) % 23 + 1])
+    const teile = verteile(e, 4)
+    expect(teile.flat().sort()).toEqual(e.map(([n]) => n).sort())
+    expect(verteile([...e].reverse(), 4)).toEqual(teile)
+    const summen = teile.map((t) => t.reduce((s, n) => s + e.find(([x]) => x === n)[1], 0))
+    expect(Math.max(...summen) - Math.min(...summen)).toBeLessThanOrEqual(23)
+  })
+
+  it('mehr Teile als Einträge: leere Teile statt Verlust', () => expect(verteile([['a', 1]], 3)).toEqual([['a'], [], []]))
+
+  it('Datenbanktests: Klassen bleiben ganz', () => {
+    const teile = klassenteile(['T.A.eins', 'T.A.zwei(x: "a.b")', 'T.B.eins', 'T.C.eins'], 2)
+    expect(teile.flat().sort()).toEqual(['T.A', 'T.B', 'T.C'])
+  })
+
+  it('E2E: Dateien bleiben ganz, nur axe wird geteilt', () => {
+    const tests = ausPlaywright(bericht([...Array.from({ length: 40 }, (_, i) => ({ datei: 'a11y.spec.ts', titel: `axe ${i}` })), ...['x', 'y', 'z'].map((t) => ({ datei: 'b.spec.ts', titel: t }))]))
+    const teile = teileE2e(tests, 3)
+    expect(teile.flat().map((t) => t.id).sort()).toEqual(tests.map((t) => t.id).sort())
+    expect(teile.filter((t) => t.some((x) => x.datei === 'b.spec.ts'))).toHaveLength(1)
+    expect(teile.every((t) => t.some((x) => x.datei === 'a11y.spec.ts'))).toBe(true)
+  })
+})
+
+describe('Zählung', () => {
+  it('liest Liste und TRX', () => {
+    expect(ausListe('Testlauf\r\nThe following Tests are available:\r\n    T.A.b(x: "1")\r\n')).toEqual(['T.A.b(x: "1")'])
+    expect(ausTrx(trx([{ name: 'T.A.b(x: &quot;&lt;&amp;lt;&quot;)', ergebnis: 'Failed' }]))).toEqual([{ name: 'T.A.b(x: "<&lt;")', ergebnis: 'Failed' }])
+  })
+
+  it('.NET: fehlend, doppelt, unbekannt, rot, übersprungen', () => {
+    const soll = ['T.A.a', 'T.A.b(x: 1)', 'T.A.b(x: 2)', 'T.A.offen']
+    // Tage in den Angaben dürfen abweichen, die Anzahl nicht; „offen“ steht in der Liste ohne Fälle.
+    const gut = [ok('T.A.a'), ok('T.A.b(x: 1)'), ok('T.A.b(x: 3)'), ok('T.A.offen(1)'), ok('T.A.offen(2)')]
+    expect(vergleicheDotnet('P', soll, gut)).toEqual({ fehler: [], gruen: 5, lokal: 0 })
+    expect(vergleicheDotnet('P', soll, gut.slice(1)).fehler).toEqual(['T.A.a: nicht gelaufen'])
+    expect(vergleicheDotnet('P', soll, gut.toSpliced(1, 1)).fehler).toEqual(['T.A.b: 1 Ergebnisse statt 2'])
+    expect(vergleicheDotnet('P', soll, [...gut, gut[1]]).fehler).toEqual(['T.A.b: 3 Ergebnisse statt 2'])
+    expect(vergleicheDotnet('P', soll, [...gut, ok('T.B.neu')]).fehler).toEqual(['T.B.neu: gelaufen, steht aber nicht in der Liste'])
+    expect(vergleicheDotnet('P', soll, gut.with(0, { name: 'T.A.a', ergebnis: 'NotExecuted' })).fehler).toEqual(['T.A.a: übersprungen'])
+    expect(vergleicheDotnet('P', soll, gut.with(0, { name: 'T.A.a', ergebnis: 'Failed' })).fehler).toEqual(['T.A.a: Failed'])
+    expect(vergleicheDotnet('P', [], []).fehler).toEqual(['P: leere Testliste'])
+  })
+
+  it('übersprungen nur in den genannten Klassen, und die gibt es wirklich', () => {
+    const name = `${NUR_LOKAL[0]}.x`
+    expect(vergleicheDotnet('P', [name], [{ name, ergebnis: 'NotExecuted' }])).toEqual({ fehler: [], gruen: 0, lokal: 1 })
+    for (const k of NUR_LOKAL) expect(fs.existsSync(path.join(wurzel, 'tests', k.split('.').slice(0, 3).join('.'), `${k.split('.')[3]}.cs`)), k).toBe(true)
+  })
+
+  it('E2E: fehlend, doppelt, rot, übersprungen; Wackler zählen', () => {
+    const t = (id, ergebnis) => ({ id, zeile: id, ergebnis })
+    const soll = [t('a'), t('b')]
+    expect(vergleicheE2e(soll, [t('a', 'expected'), t('b', 'flaky')])).toEqual({ fehler: [], gruen: 1, wackler: ['b'] })
+    expect(vergleicheE2e(soll, [t('a', 'expected')]).fehler).toEqual(['b: nicht gelaufen'])
+    expect(vergleicheE2e(soll, [t('a', 'expected'), t('a', 'expected'), t('b', 'expected')]).fehler).toEqual(['a: 2-mal gelaufen'])
+    expect(vergleicheE2e(soll, [t('a', 'unexpected'), t('b', 'skipped')]).fehler).toEqual(['a: rot', 'b: übersprungen'])
+    expect(vergleicheE2e(soll, [t('a', 'expected'), t('b', 'expected'), t('c', 'expected')]).fehler).toEqual(['c: gelaufen, steht aber nicht in der Liste'])
+  })
+
+  describe('über alle Teile', () => {
+    const schreibe = (teil, name, text) => { fs.mkdirSync(path.join(ordner, teil), { recursive: true }); fs.writeFileSync(path.join(ordner, teil, name), text) }
+    const e2e = ['a', 'b'].map((titel) => ({ datei: 'x.spec.ts', titel }))
+    beforeEach(() => {
+      fs.rmSync(ordner, { recursive: true, force: true })
+      for (const i of [1, 2]) {
+        schreibe(`db-${i}`, 'liste-D.txt', liste(['T.A.a', 'T.B.b']))
+        schreibe(`db-${i}`, `D-${i}.trx`, trx([ok(i === 1 ? 'T.A.a' : 'T.B.b')]))
+        schreibe(`e2e-${i}`, 'liste-e2e.json', JSON.stringify(bericht(e2e)))
+        schreibe(`e2e-${i}`, `e2e-${i}.json`, JSON.stringify(bericht([{ ...e2e[i - 1], status: 'expected' }])))
+      }
+    })
+    it('alles da', () => expect(zaehlen(ordner, ['D'])).toEqual({ fehler: [], zeilen: ['D: 2 grün', 'E2E samt axe: 2 grün'], hinweise: [] }))
+    it('ein Teil ohne Ergebnis', () => { fs.rmSync(path.join(ordner, 'db-2'), { recursive: true }); expect(zaehlen(ordner, ['D']).fehler).toEqual(['T.B.b: nicht gelaufen']) })
+    it('ein Testprojekt, das niemand startet', () => expect(zaehlen(ordner, ['D', 'Neu']).fehler).toEqual(['Neu: keine Testliste, kein Teil ist gelaufen']))
+    it('kein E2E', () => { for (const i of [1, 2]) fs.rmSync(path.join(ordner, `e2e-${i}`), { recursive: true }); expect(zaehlen(ordner, ['D']).fehler).toEqual(['E2E: keine Testliste, kein Teil ist gelaufen']) })
+    it('verschiedene Listen', () => { schreibe('db-2', 'liste-D.txt', liste(['T.A.a'])); expect(zaehlen(ordner, ['D']).fehler).toContain('D: Die Teile haben verschiedene Testlisten') })
+  })
+})
+
+describe('Workflow', () => {
+  const yml = fs.readFileSync(path.join(wurzel, '.github', 'workflows', 'pruefung.yml'), 'utf8')
+  it('startet genau die Teile, in die geteilt wird', () => {
+    const jobs = yml.split(/\n {2}(?=\w+:\n {4}name:)/)
+    for (const art of ['dotnet', 'datenbank', 'e2e']) {
+      const job = jobs.find((j) => j.startsWith(`${art}:`))
+      const teile = JSON.parse(/teil: (\[.*\])/.exec(job)[1])
+      expect(teile, art).toEqual(teile.map((_, i) => i + 1))
+      expect(job).toContain(`pruefung.mjs ${art} \${{ matrix.teil }} ${teile.length} pruefung`)
+    }
+  })
+  it('die Datenbanktests liegen im eigenen Teil, alle übrigen Projekte in „dotnet“', () => {
+    expect([...projekte().keys()]).toContain('TwErp.Datenbank.Tests')
+    expect(yml).toMatch(/needs: \[bau, web, dotnet, datenbank, e2e\]/)
+  })
+})
