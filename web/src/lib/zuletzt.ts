@@ -20,7 +20,7 @@ type Art = 'anfrage' | 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | '
 export interface Verweis { art: Art; nummer: string }
 export interface ZuletztEintrag { verweis: Verweis; route: Route; tcode: string; text: string }
 
-export const HOECHSTENS = 6
+export const HOECHSTENS = 3
 /** Mehr merken als anzeigen: gelöschte Objekte sollen keine Lücke lassen. */
 const GEMERKT = 12
 const ARTEN: readonly Art[] = ['anfrage', 'kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner', 'preisliste', 'angebot', 'fertigungsauftrag', 'pruefmittel', 'werkzeugkomponente', 'komplettwerkzeug', 'werkzeugliste']
@@ -72,14 +72,20 @@ const namen: Readonly<Record<Art, (nummern: string[], s: AbortSignal) => Promise
   angebot: async (nummern, s) => (await getAngebote({ nummern, groesse: 100 }, s)).zeilen.map((a) => ({ nummer: a.nummer, text: a.kunde })),
 }
 
-/** Einträge für die Startseite: nur Objekte, die es noch gibt und die der Benutzer sehen darf, höchstens sechs. */
+/**
+ * Einträge für die Startseite: nur Objekte, die es noch gibt und die der Benutzer sehen darf, höchstens drei. Antwortet keine einzige Liste, ist das ein Fehler
+ * und nicht „nichts bearbeitet“.
+ */
 export async function ladeZuletzt(speicher: Speicher, ich: Ich, signal: AbortSignal): Promise<ZuletztEintrag[]> {
   const verweise = gemerkte(speicher, ich).filter((v) => {
     const noetig = berechtigungFuer(routeZu(v))
     return noetig === null || darf(ich, noetig)
   })
   const arten = [...new Set(verweise.map((v) => v.art))]
-  const listen = new Map(await Promise.all(arten.map(async (a) => [a, await namen[a](verweise.filter((v) => v.art === a).map((v) => v.nummer), signal).catch(() => [])] as const)))
+  const antworten = await Promise.allSettled(arten.map(async (a) => [a, await namen[a](verweise.filter((v) => v.art === a).map((v) => v.nummer), signal)] as const))
+  const gescheitert = antworten.find((a) => a.status === 'rejected')
+  if (gescheitert && antworten.every((a) => a.status === 'rejected')) throw gescheitert.reason
+  const listen = new Map(antworten.flatMap((a) => (a.status === 'fulfilled' ? [a.value] : [])))
   return verweise.flatMap((v): ZuletztEintrag[] => {
     const treffer = listen.get(v.art)?.find((x) => String(x.nummer) === v.nummer)
     if (!treffer) return []

@@ -53,14 +53,16 @@ vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus
 
 | Kriterium | Test |
 | --- | --- |
-| Launchpad zeigt Mandant und DEMO-Kennzeichen | `e2e/app.spec.ts` „lädt mit Mandant und DEMO-Kennzeichen“ |
-| Kachel KA01 öffnet die Kalkulation | „Kachel öffnet die Kalkulation“ |
+| Startseite zeigt Mandant und DEMO-Kennzeichen | `e2e/app.spec.ts` „lädt mit Mandant und DEMO-Kennzeichen“ |
+| „+“ an der Kachel öffnet eine neue Kalkulation | „„+“ an der Kachel öffnet eine neue Kalkulation“ |
 | `/nKA01` im Transaktionscode-Feld | „Transaktionscode /nKA01 …“, `router.test.ts` |
 | Losgröße 50 → 25,03 €, 1 → höherer Preis, 0 → Meldung des Servers | `e2e/app.spec.ts` (Kalkulation), `api.test.ts` |
 | Zahlen deutsch (1.234,56 €) | `format.test.ts` (inkl. fast-check) |
 | Kalkulationsschema mit Rechenweg, Zwischensummen, Ergebnis | `CalcSchema.test.tsx` |
 | Hell/Dunkel umschaltbar und gemerkt | „Theme-Umschalter …“, `theme.test.ts` |
-| Kein Seitenscrollen bei 1707×960 auf der Startseite | „kein Seitenscrollen bei 1707×960“ |
+| Startseite je Rolle (B13): genau das Erlaubte, „Heute“ und „Häufig“ ohne Scrollen von 400 bis 2000 px, alles ab 1707×960, gleiche Breite, keine gekürzten Namen | `e2e/startseite.spec.ts` „Startseite als …“ |
+| Startseite: nichts springt beim Laden, „Einrichten“ bleibt offen, Fehlerzustand, Tastatur, Ziele ab 44 px in der Werkstatt | `e2e/startseite.spec.ts`, `LaunchpadPage.test.tsx` |
+| Funktionskatalog vollständig, Rechte je Funktion gegen eine von Hand gepflegte Tabelle | `funktionen.test.ts` |
 | Barrierefreiheit, Kontrast | `e2e/a11y.spec.ts`, `npm run contrast` |
 | Nur Tokens im eigenen CSS | `npm run lint` (`tools/lint-design.test.mjs`) |
 
@@ -76,7 +78,7 @@ vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus
 | Satz €/h in der Auswahl nur mit Recht | `e2e/rahmen.spec.ts` „ohne Recht auf Sätze …“ (API), `KalkulationArbeitsplatzDatenbankTests` |
 | Kein `select`, `datalist`, `confirm`, `prompt`, `alert` in `web/src` | `tools/browser-elemente.test.mjs` |
 | Rückfrage: Fokus auf Abbrechen, Esc und Seitenwechsel = nein, Pflichttext | `Rahmen.test.tsx`, E2E Löschen je Modul, `e2e/material.spec.ts` (Sperrgrund) |
-| „Zuletzt bearbeitet“: je Benutzer und Mandant, höchstens sechs, ohne gelöschte und nicht erlaubte, keine Bezeichnungen im Browser | `zuletzt.test.ts`, `e2e/rahmen.spec.ts` |
+| „Zuletzt bearbeitet“: je Benutzer und Mandant, höchstens drei, ohne gelöschte und nicht erlaubte, keine Bezeichnungen im Browser | `zuletzt.test.ts`, `e2e/rahmen.spec.ts` |
 | Modultabelle unter System (SM01) | `e2e/app.spec.ts`, `router.test.ts`, `PlattformTests` (T-Codes Manifest = Oberfläche) |
 | Trefferzahl, „Filter zurücksetzen“, Enter öffnet den einzigen Treffer | `Rahmen.test.tsx`, `e2e/rahmen.spec.ts` |
 | Startfokus, Fokus nach Fehler, CR02 ohne sofortige Meldung, Esc in MSC1 fragt, Anzeigemodus erkennbar, Meldung nach Anlegen/Löschen | `Rahmen.test.tsx`, `e2e/rahmen.spec.ts`, `e2e/chargen.spec.ts` |
@@ -101,7 +103,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Referenzen 25,03 / 202,35 / 217,27 / 29,62 € | `e2e/kalkulationsseite.spec.ts` „Referenzen centgleich“, `ReferenzkalkulationTests` |
 | „Rüsten/Laufen teilen“ rechnet gleich, verteilte Teile sperren den Schalter | `KalkulationsschemaEigenschaftsTests` „Ruesten_und_Laufen_geteilt …“, `schema.test.ts` (fast-check), `e2e/kalkulationsseite.spec.ts` |
 | Stilllegen nur aktiv, unbenutzt, nicht Vorgabe, mit Recht; danach nicht mehr wählbar | `KalkulationsschemaDatenbankTests` „Stilllegen …“, `e2e/kalkulationsseite.spec.ts` |
-| Kachel Kalkulationsschemata nur mit Recht | `Berechtigungen.test.tsx`, `e2e/kalkulationsseite.spec.ts` „Rolle …“ |
+| Kalkulationsschemata auf der Startseite nur mit Recht | `funktionen.test.ts`, `e2e/kalkulationsseite.spec.ts` „Rolle …“ |
 | Änderungsprotokoll mit fachlichen Bezeichnungen und Einheiten, übersteuerte Sätze je Zeile, neue Kindzeilen ohne leere Felder | `protokoll.test.ts`, `Berechtigungen.test.tsx`, `PaketBDatenbankTests` „Neue_Kindzeile …“, `e2e/kalkulationsseite.spec.ts` „Änderungsprotokoll …“ |
 | Barrierefreiheit Hell/Dunkel (auf- und zugeklappt), Aussehen 1707 und 1280 px | `e2e/a11y.spec.ts`, `e2e/visual/kalkulationen.visual.ts` |
 
@@ -143,7 +145,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Material passt nicht zum Rohteil: Warnung in KA01 und vor der Freigabe | `MaterialpassungTests`, `Ergebnis.test.tsx` |
 | Einmalkosten zwischen „umlegen“ und „separat“ gewechselt: Grund und vergleichbare Änderung | `kalkulationsteil.test.ts`, `KalkulationVersionenDatenbankTests` |
 | Deaktivieren und neues Startpasswort beenden Sitzungen mit der nächsten Anfrage, auch nach dem Reaktivieren (Prüfabstand 5 min) | `BenutzerDatenbankTests` |
-| Arbeitsplatz ohne Stammdatenrecht: Namen statt Kennungen, keine Fehlermeldung; Titel, Pfad und Kacheln „anzeigen“ | `ArbeitsplatzPage.test.tsx`, `pfad.test.ts`, `Berechtigungen.test.tsx` |
+| Arbeitsplatz ohne Stammdatenrecht: Namen statt Kennungen, keine Fehlermeldung; Titel und Pfad „anzeigen“, Startseite ohne „ändern“ | `ArbeitsplatzPage.test.tsx`, `pfad.test.ts`, `funktionen.test.ts` |
 | Unbekannte Adresse zeigt „Seite nicht gefunden“ | `router.test.ts`, `Berechtigungen.test.tsx` |
 | Detaildialog bei 1280 × 800 ohne Überlauf | `e2e/detailkalkulation.spec.ts` |
 
@@ -282,8 +284,8 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Vertrieb: Liste und VK ja, Sätze/Zuschläge/Schema nein, Sichern 403; Arbeitsplatz ändern ohne Satzrecht behält die Sätze | `PaketBDatenbankTests`, `e2e/berechtigungen.spec.ts` |
 | Änderung wird in derselben Transaktion protokolliert (wer, wann, Feld alt/neu), scheitert das Sichern, bleibt kein Eintrag; Felder ohne Recht ausgeblendet und gezählt; Demodaten-Reset nur als Hinweis | `PaketBDatenbankTests` |
 | Mandant anlegen (doppelt 409), umbenennen, sperren (aktiver nicht), wechseln; nur Systemverwalter; Anmeldeprotokoll; Einrichtung ohne Mandant legt den ersten an | `PaketBDatenbankTests` |
-| Seiten-Schlüssel je Route und T-Code, `darf('systemverwalter')`, Launchpad ohne leere Gruppen, „Keine Berechtigung“, Anzeige der Änderungen | `router.test.ts`, `benutzer.test.ts`, `Berechtigungen.test.tsx`, `Kalkulationen.test.tsx` |
-| Vertrieb: Kacheln, T-Code KA01 abgewiesen, Direktaufruf → „Keine Berechtigung“, KA02 nur lesen; Nur lesen: CR02 schreibgeschützt; Kalkulator: Zuschlag ändern und im Abschnitt „Änderungen“ finden | `e2e/berechtigungen.spec.ts` |
+| Seiten-Schlüssel je Route und T-Code, `darf('systemverwalter')`, Startseite ohne leere Gruppen, „Keine Berechtigung“, Anzeige der Änderungen | `router.test.ts`, `benutzer.test.ts`, `funktionen.test.ts`, `Berechtigungen.test.tsx`, `Kalkulationen.test.tsx` |
+| Vertrieb: Startseite, T-Code KA01 abgewiesen, Direktaufruf → „Keine Berechtigung“, KA02 nur lesen; Nur lesen: CR02 schreibgeschützt; Kalkulator: Zuschlag ändern und im Abschnitt „Änderungen“ finden | `e2e/berechtigungen.spec.ts` |
 
 
 ## Akzeptanzkriterien Kern-Datenmodell Paket B1 (Chargen, Genealogie, Regeneratanteil, Zeugnis) und ihre Tests
@@ -490,7 +492,7 @@ Dienstkonten `NT SERVICE\TwErp-*`, `initdb` auf dem abgesicherten Ordner. Einmal
 | Artikelsuche mit Maß: genau diese Dicke oder dieses Format zuerst, gleiche Treffer wie nach Nummer, Seiten ohne Lücken, eigene Sortierung geht vor; „PE 1000“ und „PA 6“ sind keine Dicke | `SuchmasseTests`, `LagerplattenDatenbankTests` „Suche_mit_Mass…“, `e2e/suche.spec.ts` |
 | Toleranz ganzer gehobelter Platten an den Grenzen 30, 30,1, 120, 120,1 mm; pressblank und Zuschnitt unverändert; je Position änderbar, im PDF, in der neuen Version; Recht, Konflikt, verdrehte Grenzen | `BelegangabenTests`, `AngebotDatenbankTests` „Ganze_gehobelte_Platte…“, `BelegangabenPage.test.tsx`, `Angebotspositionen.test.tsx`, `e2e/angebot-telefon.spec.ts` |
 | Preisliste als PDF: Mengenstufen statt Beträge, Demobeleg, Anschrift, nichts Internes, nicht mehr nach Ablauf oder Rückzug, Recht | `AufbauTests`, `PreisePflegeDatenbankTests` „Preisliste_als_PDF…“, `e2e/preise.spec.ts` |
-| Startseite mit Kachel VA25 ohne Scrollen bei 1707×960 | `e2e/leitung.spec.ts`, `e2e/app.spec.ts` |
+| Startseite der Leitung mit VA25 ohne Scrollen bei 1707×960 | `e2e/leitung.spec.ts` |
 | VA22: × ganz sichtbar bei 1280 px, auch mit Rollbalken | `e2e/angebot.spec.ts` |
 
 ## Pressen (`ressourcen`, Paket P1)
@@ -775,7 +777,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Fremde Währung: Angebot in anderer Währung nennt keinen Preis; jeder Preis von Hand ohne Vergleich braucht eine zweite Person; die Freigabe nennt den Wert in der Währung des Angebots | `AuftragDatenbankTests` „Angebot_in_anderer_Waehrung…“, `PreisfindungTests` „In_anderer_Waehrung…“, `FreigabeTests` „Angebotswert_steht…“ |
 | Andere Preiseinheit ist ein anderer Preis (Vier-Augen); gleiche Telefonbestellung am selben Tag ist ein Hinweis | `AuftragDatenbankTests` „Eine_andere_Preiseinheit…“, „Gleiche_Telefonbestellung…“ |
 | Zugleich bestätigen gibt eine Bestätigung und Konflikte, kein Beleg mit ungesehenem Termin; Vorschlag ist immer ein Arbeitstag | `AuftragDatenbankTests` „Bestaetigen_zugleich…“, „Vorschlag_ist_ein_Arbeitstag…“ |
-| Kachel der Arbeitsvorbereitung zählt Aufträge ohne Termin; angehängte Bestellung gilt als ungesichert | `Berechtigungen.test.tsx`, `AuftragPage.test.tsx` |
+| Startseite der Arbeitsvorbereitung zählt Aufträge ohne Termin; angehängte Bestellung gilt als ungesichert | `LaunchpadPage.test.tsx`, `AuftragPage.test.tsx` |
 | Zugesagte Lieferungen je Woche: Laden und Fehler heißen nicht „nichts zugesagt“ | `Terminlastkarte.test.tsx` |
 | Zusage und Änderung zugleich; früher als möglich nur mit Grund; Beistellung ab Materialeingang | `AuftragDatenbankTests` „Zusage_und_Aenderung…“, `TerminUndStatusTests` |
 | Sperrmatrix; Mandanten; Nur-Lesen und Arbeitsvorbereitung ohne Preis in Antwort, Ereignis und Protokoll | `AuftragDatenbankTests`, `AuftragHostTests` (je Rolle und Endpunkt), `EndpunktschutzTests` |

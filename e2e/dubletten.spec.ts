@@ -1,6 +1,6 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { anfrageLoeschen, fuegeEin } from './anfrage-ansichten'
-import { artikelLoeschen, bestaetige, bisAngaben, expect, listenzeilen, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, vorartikelPerApi } from './fixtures'
+import { artikelLoeschen, bestaetige, bisAngaben, expect, listenzeilen, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, testnummer, vorartikelPerApi, funktion } from './fixtures'
 
 // Artikeldubletten gegen den Host mit Datenbank, Demomandant 900: Anlage hält an, Bestandsliste MM07, Teileliste. Angelegtes wird gelöscht.
 const MAT = '/api/material'
@@ -110,7 +110,7 @@ test.describe('Vertrieb', () => {
     let mappe = 0
     try {
       await openLaunchpad(page)
-      await expect(page.getByRole('button', { name: /MM07/ })).toHaveCount(0)
+      await expect(funktion(page, 'MM07')).toHaveCount(0)
       await page.goto('/#/anfrage-anlegen')
       await page.locator('#an-kunde').fill(kunde)
       await fuegeEin(page, `Zeichnung\tIndex\tBezeichnung\nFL-${k}-10-B\t\tFlansch\nFL-${k}-20\tA\tDeckel`)

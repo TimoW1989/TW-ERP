@@ -546,6 +546,6 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'firmendaten': return <FirmendatenPage />
     case 'unbekannt': return <UnbekannteSeitePage adresse={route.adresse} />
     case 'abmelden':
-    case 'launchpad': return <LaunchpadPage ich={ich} onOpen={navigate} />
+    case 'launchpad': return <LaunchpadPage ich={ich} />
   }
 }

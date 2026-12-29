@@ -1,11 +1,11 @@
-import { ANONYM, DEV_MIT_PARTNER, euro, expect, losgroesse, mitDatenbank, OHNE_DB, openAnmeldung, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis, waehle } from './fixtures'
+import { ANONYM, DEV_MIT_PARTNER, euro, expect, losgroesse, mitDatenbank, OHNE_DB, oeffneFunktion, openAnmeldung, openKalkulation, openLaunchpad, tcodeFeld, test, verkaufspreis, waehle } from './fixtures'
 
 test.describe('Launchpad', () => {
   test('lädt mit Mandant und DEMO-Kennzeichen', async ({ page }) => {
     await openLaunchpad(page)
     await expect(page.getByText('DEMO', { exact: true })).toBeVisible()
     await expect(page.locator('.tw-shellbar').getByText(/900 · Demo Lohnfertigung GmbH/)).toBeVisible()
-    await expect(page.getByRole('button', { name: /Kalkulation anlegen/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: 'Häufig' }).getByRole('link', { name: 'Kalkulation anlegen, KA01' })).toBeVisible()
   })
 
   for (const width of [1707, 1280]) test(`Mandanten (SCC4): „Lagerplatten anlegen“ liegt frei und läuft bei ${width} px`, async ({ page, request }) => {
@@ -38,33 +38,21 @@ test.describe('Launchpad', () => {
 
   test('Module (SM01): installierte Module und geplante auf eigener Seite unter System', async ({ page }) => {
     await openLaunchpad(page)
-    await page.getByRole('button', { name: /^Module/ }).click()
+    await oeffneFunktion(page, 'SM01')
     await expect(page.getByRole('navigation', { name: 'Pfad' })).toHaveText('StartseiteSystemModule SM01')
     for (const modul of ['Kalkulation', 'Auftrag']) await expect(page.getByRole('table', { name: 'Installierte Module' }).getByRole('cell', { name: modul, exact: true })).toBeVisible()
     await expect(page.getByRole('list', { name: 'Geplante Module' }).getByRole('listitem')).toContainText(['Arbeitspläne pflegen', 'Schachtelplan erstellen', 'Werker-Terminal'])
   })
 
-  test('Kachel öffnet die Kalkulation', async ({ page }) => {
+  test('„+“ an der Kachel öffnet eine neue Kalkulation', async ({ page }) => {
     await openLaunchpad(page)
-    await page.getByRole('button', { name: /Kalkulation anlegen/ }).click()
+    await page.getByRole('region', { name: 'Häufig' }).getByRole('link', { name: 'Kalkulation anlegen, KA01' }).click()
     await expect(page).toHaveURL(/#\/kalkulation$/)
     // KA01 legt neu an: leeres Formular mit den Sätzen des Vorgabeschemas, noch nichts gerechnet.
     await expect(page.getByRole('heading', { level: 1, name: 'Kalkulation anlegen' })).toBeVisible()
     await expect(page.getByText('Neu, nicht gesichert', { exact: true })).toBeVisible()
     await expect(page.getByRole('textbox', { name: 'Gewinn' })).toHaveValue('12')
     await expect(verkaufspreis(page)).toContainText('–')
-  })
-
-  test('kein Seitenscrollen bei 1707×960', async ({ page }) => {
-    await openLaunchpad(page)
-    const m = await page.evaluate(() => ({
-      sh: document.documentElement.scrollHeight, ch: document.documentElement.clientHeight,
-      sw: document.documentElement.scrollWidth, cw: document.documentElement.clientWidth,
-      main: (() => { const el = document.querySelector('main'); return el ? el.scrollHeight - el.clientHeight : -1 })(),
-    }))
-    expect(m.sh).toBeLessThanOrEqual(m.ch)
-    expect(m.sw).toBeLessThanOrEqual(m.cw)
-    expect(m.main).toBe(0)
   })
 })
 

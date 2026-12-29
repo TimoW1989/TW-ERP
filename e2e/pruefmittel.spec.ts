@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { alsAdmin, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, waehle } from './fixtures'
+import { alsAdmin, expect, mitDatenbank, OHNE_DB, tcodeFeld, test, waehle, funktion } from './fixtures'
 
 // Prüfmittel: anlegen, sperren, kalibrieren, übersteuern, mit gezählten Klicks (Konzept Prüfmittel). Jeder Test legt eigene an; sie bleiben stehen.
 test.beforeEach(async ({ request }) => { test.skip(!(await mitDatenbank(request)), OHNE_DB) })
@@ -184,18 +184,18 @@ test('Esc im Dialog „Sperren“ lässt alles stehen', async ({ page }) => {
 for (const rolle of ['pruefmittel', 'meister', 'werker', 'lesen'] as const) {
   test.describe(`Startseite als ${rolle}`, () => {
     test.use({ rolle })
-    test('zeigt die Kachel und passt ohne Scrollen', async ({ page }) => {
+    test('zeigt „Prüfmittel“ und passt ohne Scrollen', async ({ page }) => {
       await page.goto('/#/')
-      await expect(page.getByRole('button', { name: /^Prüfmittel/ })).toBeInViewport({ ratio: 1 })
+      await expect(funktion(page, 'PM05')).toBeInViewport({ ratio: 1 })
       expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
     })
   })
 }
 test.describe('Arbeitsvorbereitung', () => {
   test.use({ rolle: 'av' })
-  test('kommt aus der Liste der Betriebsmittel; die Startseite passt ohne Scrollen', async ({ page }) => {
+  test('kommt von der Startseite und aus der Liste der Betriebsmittel; die Startseite passt ohne Scrollen', async ({ page }) => {
     await page.goto('/#/')
-    await expect(page.getByRole('button', { name: /^Betriebsmittel/ })).toBeInViewport({ ratio: 1 })
+    await expect(funktion(page, 'PM05')).toBeInViewport({ ratio: 1 })
     expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
     await page.goto('/#/betriebsmittel-anzeigen')
     await page.getByRole('link', { name: 'Prüfmittel', exact: true }).click()

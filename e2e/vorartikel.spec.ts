@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, openLaunchpad, test, testnummer, waehle, listenzeilen } from './fixtures'
+import { artikelLoeschen, bestaetige, expect, mitDatenbank, OHNE_DB, openLaunchpad, test, testnummer, waehle, listenzeilen, funktion } from './fixtures'
 
 // Vorartikel (MM05, Paket A1) gegen den Host mit Datenbank, Demomandant 900: erfassen, Dublette mit neuem Index, Freigabe
 // durch die AV, Archiv. Eigene Artikel werden am Ende gelöscht.
@@ -25,7 +25,7 @@ test.describe('Vorartikel als Vertrieb', () => {
     const nummern: string[] = []
     try {
       await openLaunchpad(page)
-      await page.getByRole('button', { name: /Vorartikel.*MM05/ }).click()
+      await funktion(page, 'MM05').click()
       await expect(page.locator('#va-suche')).toBeFocused()
       await page.keyboard.press('Insert')
       await expect(page.locator('#ve-kunde')).toBeFocused()
@@ -152,9 +152,9 @@ test.describe('Freigabe als Arbeitsvorbereitung', () => {
 test.describe('Vorartikel ohne Recht', () => {
   test.use({ rolle: 'lesen' })
 
-  test('Nur lesen: keine Kachel, Direktaufruf abgewiesen, Filter in der Artikelliste geht', async ({ page }) => {
+  test('Nur lesen: nicht auf der Startseite, Direktaufruf abgewiesen, Filter in der Artikelliste geht', async ({ page }) => {
     await openLaunchpad(page)
-    await expect(page.getByRole('button', { name: /MM05/ })).toHaveCount(0)
+    await expect(funktion(page, 'MM05')).toHaveCount(0)
     await page.goto('/#/vorartikel')
     await expect(page.getByRole('heading', { name: 'Keine Berechtigung' })).toBeVisible()
     await page.goto('/#/artikel')

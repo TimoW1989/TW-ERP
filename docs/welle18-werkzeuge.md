@@ -54,7 +54,7 @@ Ein Umzug vorhandener Daten ist nicht nötig: Die Art „Werkzeug“ am Betriebs
 | Bestellnummer | je Hersteller einmal, ohne Rücksicht auf Groß- und Kleinschreibung; die Datenbank sichert es ab (`bestellkennung`, eindeutig je Mandant), auch wenn zwei dasselbe Teil zugleich anlegen |
 | Tabelle einfügen | mehrdeutige Zahlen wie „1.250“ werden gemeldet, nicht geraten; Doppelte (Hersteller und Bestellnummer, ohne Rücksicht auf Groß- und Kleinschreibung) übersprungen; zwei gleichzeitige Übernahmen warten aufeinander |
 | Maße in Listen | mit den Kürzeln aus dem Katalog (`APMX 26 mm`), damit sie auf das Etikett passen; in der Maske steht der deutsche Name und darunter das Kürzel |
-| Startseite | Kacheln „Werkzeuge“ und „Werkzeuge bestellen“ für alle, die keine Betriebsmittel pflegen. Bei Arbeitsvorbereitung und Verwaltung ist die Reihe voll; sie kommen über den Knopf „Fräser, Bohrer, Platten“ in der Betriebsmittelliste oder WZ05 dorthin |
+| Startseite | „Werkzeuge“ und „Werkzeuge bestellen“ für alle, die sie öffnen dürfen ([Startseite](welle18-startseite.md)) |
 | Arbeitsgang | steht dort eine Nummer `WL-…`, führt sie in CO02 und CO11 zu WZ23; freie Texte bleiben Text |
 
 ## Abweichungen vom Konzept

@@ -57,7 +57,18 @@ export async function openLaunchpad(page: Page, theme: 'light' | 'dark' = 'light
   await page.addInitScript((t) => { if (!window.localStorage.getItem('tw-erp.theme')) window.localStorage.setItem('tw-erp.theme', t) }, theme)
   await page.goto('/#/')
   await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
-  await expect(page.getByRole('heading', { level: 2, name: 'Kalkulation und Preise' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 2, name: 'Alle Funktionen' })).toBeVisible()
+}
+
+/** Zeile im Verzeichnis „Alle Funktionen“, auch unter zugeklapptem „Einrichten“: `toHaveCount(0)` heißt, dass es sie wirklich nicht gibt. */
+export const funktion = (page: Page, tcode: string): Locator => page.locator(`.tw-verz .tw-fn-link:has(.tw-fn-code:text-is("${tcode}"))`)
+
+/** Funktion über das Verzeichnis öffnen; „Einrichten“ ihrer Gruppe klappt vorher auf. */
+export async function oeffneFunktion(page: Page, tcode: string) {
+  const zeile = funktion(page, tcode)
+  await expect(zeile).toHaveCount(1)
+  if (!(await zeile.isVisible())) await page.locator('.tw-verz details').filter({ has: page.locator(`.tw-fn-code:text-is("${tcode}")`) }).locator('summary').click()
+  await zeile.click()
 }
 
 /** Wert (oder sichtbaren Text) in einer Auswahlliste wählen: öffnen, Eintrag anklicken. Ersetzt selectOption der nativen Auswahl. */

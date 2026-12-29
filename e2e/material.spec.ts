@@ -16,10 +16,10 @@ async function werkstoffLoeschen(request: APIRequestContext, nummer: string) {
 const zeile = (page: Page, tabelle: string, text: RegExp) => page.getByRole('table', { name: tabelle }).getByRole('row', { name: text })
 
 test.describe('Material', () => {
-  test('Kacheln und Transaktionscodes, Einheiten (CUNI) mit festen und eigenen', async ({ page }) => {
+  test('Startseite und Transaktionscodes, Einheiten (CUNI) mit festen und eigenen', async ({ page }) => {
     await openLaunchpad(page)
     const gruppe = page.getByRole('region', { name: 'Material' })
-    await expect(gruppe.getByRole('button')).toHaveText([/Artikel anlegen.*MM01/, /Artikel.*MM03/, /Vorartikel.*MM05/, /Mögliche Dubletten.*MM07/, /Chargen.*MSC3/, /Werkstoffe.*MW02/, /Mengeneinheiten.*CUNI/])
+    await expect(gruppe.locator('.tw-fn-link')).toHaveText([/MM03.*Artikel/, /MM05.*Vorartikel/, /MM07.*Mögliche Dubletten/, /MSC3.*Chargen/, /MB56.*Verwendungsnachweis/, /MW02.*Werkstoffe/, /CUNI.*Mengeneinheiten/, /OMB1.*Belegangaben/, /OMB2.*Zuschnittvorgaben/])
     await tcodeFeld(page).fill('/nCUNI')
     await tcodeFeld(page).press('Enter')
     await expect(page).toHaveURL(/#\/einheiten$/)

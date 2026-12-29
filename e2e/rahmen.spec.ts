@@ -318,16 +318,16 @@ test.describe('nur Anzeige', () => {
 test.describe('Zuletzt bearbeitet', () => {
   const zuletzt = (page: Page) => page.getByRole('navigation', { name: 'Zuletzt bearbeitet' })
 
-  test('neueste zuerst, höchstens sechs, gelöschte fehlen; im Browser stehen keine Bezeichnungen', async ({ page, request }) => {
+  test('neueste zuerst, höchstens drei, gelöschte fehlen; im Browser stehen keine Bezeichnungen', async ({ page, request }) => {
     const nr = await artikelPerApi(request, { bezeichnung: 'E2E vergänglich', vorlage: 'handelsware' })
     await openLaunchpad(page)
-    await expect(zuletzt(page)).toHaveCount(0)
+    await expect(zuletzt(page)).toContainText('Hier steht, was Sie zuletzt geöffnet haben.')
     for (const hash of ['artikel/20000001', 'artikel/20000002', 'artikel/20000003', 'artikel/20000004', 'arbeitsplaetze/2101', 'werkstoffe/1.0503', `artikel/${nr}`]) {
       await page.goto(`/#/${hash}`)
       await expect(page.locator('h1')).toContainText(hash.split('/')[1] ?? '')
     }
     await startseite(page).click()
-    await expect(zuletzt(page).getByRole('link')).toHaveText([new RegExp(`^MM02${nr} E2E vergänglich$`), /^MW021\.0503 C45/, /^CR022101 Drehen CNC$/, /^MM0220000004/, /^MM0220000003/, /^MM0220000002/])
+    await expect(zuletzt(page).getByRole('link')).toHaveText([new RegExp(`^MM02${nr} E2E vergänglich$`), /^MW021\.0503 C45/, /^CR022101 Drehen CNC$/])
     const gespeichert = await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)))
     expect(gespeichert).toContain('20000004')
     expect(gespeichert).not.toMatch(/Drehen|Rundstahl|vergänglich/)
@@ -340,7 +340,7 @@ test.describe('Zuletzt bearbeitet', () => {
     await expect(page.getByRole('status').filter({ hasText: `Artikel ${nr} gelöscht.` })).toBeVisible()
     await startseite(page).click()
     await expect(zuletzt(page).getByRole('link').first()).toHaveText(/^MW02/)
-    await expect(zuletzt(page).getByRole('link')).toHaveCount(6)
+    await expect(zuletzt(page).getByRole('link')).toHaveCount(3)
     await page.goto('/#/artikel')
     await expect(page.getByText(`Artikel ${nr} gelöscht.`)).toHaveCount(0)
   })

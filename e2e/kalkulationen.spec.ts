@@ -44,7 +44,7 @@ async function kalkulationPerApi(request: APIRequestContext, bezeichnung: string
 test.describe('Kalkulationen', () => {
   test('Kachel KA03 zeigt die Liste; Zeile öffnet die Demo-Kalkulation mit Arbeitsplätzen', async ({ page }) => {
     await openLaunchpad(page)
-    await page.getByRole('button', { name: /Kalkulationen anzeigen/ }).click()
+    await page.getByRole('region', { name: 'Häufig' }).getByRole('link', { name: 'Kalkulationen', exact: true }).click()
     await expect(page).toHaveURL(/#\/kalkulationen$/)
     const liste = page.getByRole('table', { name: 'Kalkulationsliste' })
     await expect(liste.getByRole('columnheader')).toHaveText(['Nummer', 'Bezeichnung', 'Artikel, Index', 'Kunde', 'Status', 'Schema', 'Losgröße Stk', 'HK je Stk', 'Preis', 'PE Stk', 'Positionswert', 'Geändert am'])

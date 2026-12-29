@@ -1,0 +1,106 @@
+import { describe, expect, it } from 'vitest'
+import { ANLEGERECHTE, erwarteteCodes, FUNKTIONSRECHTE } from '../testdaten/funktionsrechte'
+import { testIch } from '../testdaten/ich'
+import { aufSpalten, erlaubteFunktionen, FUNKTIONEN, haeufigeFunktionen, merkeOffeneGruppen, offeneGruppen, verzeichnis, type Verzeichnisgruppe } from './funktionen'
+import { TCODES } from './router'
+
+const codes = (rechte: string[], systemverwalter = false) => erlaubteFunktionen(testIch(rechte, systemverwalter)).map((f) => f.tcode).sort()
+const plus = (rechte: string[]) => erlaubteFunktionen(testIch(rechte)).flatMap((f) => f.anlegen?.tcode ?? []).sort()
+const haeufig = (rechte: string[]) => { const ich = testIch(rechte); return haeufigeFunktionen(ich, erlaubteFunktionen(ich)).map((f) => f.tcode) }
+
+describe('Funktionskatalog', () => {
+  it('jede Seite mit Transaktionscode, die ohne Nummer aufgeht, steht im Katalog', () => {
+    // Abmelden ist keine Seite; CR02 fragt nur nach der Nummer und steht als „Arbeitsplätze“ (CR01) im Katalog.
+    const ausnahmen = ['abmelden', 'arbeitsplatz-einstieg']
+    const drin = new Set(FUNKTIONEN.flatMap((f) => [f.route.page, ...(f.anlegen ? [f.anlegen.route.page] : [])]))
+    expect(Object.entries(TCODES).filter(([, r]) => !drin.has(r.page) && !ausnahmen.includes(r.page)).map(([c]) => c)).toEqual([])
+  })
+
+  it('Kürzel und Seite passen zusammen, jede Funktion steht einmal, und die Tabelle der Rechte ist vollständig', () => {
+    for (const f of FUNKTIONEN) {
+      expect(TCODES[f.tcode]?.page, f.tcode).toBe(f.route.page)
+      if (f.anlegen) expect(TCODES[f.anlegen.tcode]?.page, f.anlegen.tcode).toBe(f.anlegen.route.page)
+    }
+    expect(new Set(FUNKTIONEN.map((f) => f.route.page)).size).toBe(FUNKTIONEN.length)
+    expect(new Set(FUNKTIONEN.map((f) => f.titel)).size).toBe(FUNKTIONEN.length)
+    expect(FUNKTIONEN.map((f) => f.tcode).sort()).toEqual(Object.keys(FUNKTIONSRECHTE).sort())
+    expect(FUNKTIONEN.flatMap((f) => f.anlegen?.tcode ?? []).sort()).toEqual(Object.keys(ANLEGERECHTE).sort())
+  })
+
+  it('jedes Recht für sich zeigt genau seine Funktionen', () => {
+    for (const recht of new Set(Object.values(FUNKTIONSRECHTE).filter((r) => r !== '' && r !== 'systemverwalter')))
+      for (const sv of [false, true]) expect(codes([recht], sv), `${recht} ${sv}`).toEqual(erwarteteCodes(FUNKTIONSRECHTE, [recht], sv))
+    for (const recht of new Set(Object.values(ANLEGERECHTE)))
+      expect(plus([recht, ...Object.values(FUNKTIONSRECHTE)]), recht).toEqual(erwarteteCodes(ANLEGERECHTE, [recht, ...Object.values(FUNKTIONSRECHTE)], false))
+  })
+
+  it('nichts fehlt mehr aus Platzgründen: die fünf früheren Ausnahmen', () => {
+    expect(codes(['pruefmittel.pruefmittel.sehen', 'werkzeuge.stamm.sehen', 'ressourcen.betriebsmittel.aendern'])).toEqual(expect.arrayContaining(['PM05', 'WZ05']))
+    expect(codes(['fertigung.rueckmeldung.melden', 'fertigung.auftrag.aendern'])).toContain('CO11')
+    expect(codes(['kalkulation.kalkulation.sehen'])).toContain('KA14')
+    expect(codes(['system.update.ausfuehren', 'system.benutzer.sehen'], true)).toEqual(expect.arrayContaining(['SU3', 'SM01', 'SPAM']))
+  })
+
+  it('ohne Datenbank gibt es kein Passwort zu ändern', () => {
+    expect(erlaubteFunktionen({ ...testIch([]), art: 'gast' }).map((f) => f.tcode)).toEqual(['SM01'])
+    expect(erlaubteFunktionen(null)).not.toContainEqual(expect.objectContaining({ tcode: 'SU3' }))
+  })
+
+  it('wer nur ansehen darf, liest nichts vom Ändern', () => {
+    const texte = (rechte: string[]) => new Map(erlaubteFunktionen(testIch(rechte)).map((f) => [f.tcode, f.text]))
+    const sehen = ['kalkulation.kalkulation.sehen', 'material.artikel.sehen', 'fertigung.auftrag.sehen', 'pruefmittel.pruefmittel.sehen', 'werkzeuge.stamm.sehen', 'auftrag.auftrag.sehen', 'angebot.angebot.sehen']
+    for (const c of ['KA03', 'MM03', 'CO05', 'PM05', 'WZ05', 'VA05', 'VA22']) expect(texte(sehen).get(c), c).not.toMatch(/ändern|freigeben|sperren|buchen|annehmen|anlegen/i)
+    expect(texte([...sehen, 'material.artikel.aendern']).get('MM03')).toBe('Suchen, ändern, Umrechnung prüfen')
+  })
+})
+
+describe('Häufig', () => {
+  const alle = Object.values(FUNKTIONSRECHTE).filter(Boolean)
+  it('höchstens acht, nur Erlaubtes, nichts zum Einrichten', () => {
+    expect(haeufig(alle)).toHaveLength(8)
+    expect(haeufig(['material.artikel.sehen', 'material.werkstoff.sehen'])).toEqual(['MM03'])
+    expect(haeufig([])).toEqual([])
+  })
+
+  it('je nach Aufgabe: Vertrieb, Arbeitsvorbereitung, Kalkulation', () => {
+    const lesen = alle.filter((r) => r.endsWith('.sehen') && !r.startsWith('system.'))
+    expect(haeufig([...lesen, 'angebot.angebot.anlegen']).slice(0, 3)).toEqual(['KA22', 'VA22', 'VA25'])
+    expect(haeufig([...lesen, 'fertigung.auftrag.aendern', 'fertigung.rueckmeldung.melden']).slice(0, 3)).toEqual(['VA05', 'CO05', 'CM01'])
+    expect(haeufig([...lesen, 'kalkulation.kalkulation.freigeben']).slice(0, 3)).toEqual(['KA22', 'KA03', 'VK33'])
+  })
+
+  it('Werkstatt: kurz, mit „Rückmelden“ zuerst', () => {
+    expect(haeufig(['fertigung.rueckmeldung.melden', 'fertigung.auftrag.sehen', 'werkzeuge.stamm.sehen', 'material.artikel.sehen'])).toEqual(['CO11', 'CO05', 'WZ05'])
+  })
+})
+
+describe('Verzeichnis', () => {
+  const gruppe = (id: string, zeilen: number): Verzeichnisgruppe => ({ id: id as Verzeichnisgruppe['id'], titel: id, funktionen: FUNKTIONEN.slice(0, zeilen), einrichten: [] })
+  const ids = (satz: Verzeichnisgruppe[][]) => satz.map((s) => s.map((g) => g.id).join(''))
+
+  it('leere Gruppen entfallen, Einrichten steht getrennt', () => {
+    const v = verzeichnis(erlaubteFunktionen(testIch(['material.artikel.sehen'])))
+    expect(v.map((g) => [g.titel, g.funktionen.map((f) => f.tcode), g.einrichten.map((f) => f.tcode)])).toEqual([['Material', ['MM03'], ['OMB1']], ['System', [], ['SM01', 'SU3']]])
+  })
+
+  it('Spalten: Reihenfolge bleibt, die längste ist so kurz wie möglich', () => {
+    const g = [gruppe('a', 4), gruppe('b', 4), gruppe('c', 8), gruppe('d', 1)]
+    expect(ids(aufSpalten(g, 1))).toEqual(['abcd'])
+    expect(ids(aufSpalten(g, 2))).toEqual(['ab', 'cd'])
+    expect(ids(aufSpalten([gruppe('a', 4), gruppe('b', 4), gruppe('c', 7), gruppe('d', 7)], 3))).toEqual(['ab', 'c', 'd'])
+    expect(ids(aufSpalten(g, 9))).toHaveLength(4)
+    expect(aufSpalten([], 3)).toEqual([])
+  })
+
+  it('aufgeklapptes Einrichten merkt sich der Browser je Benutzer und Mandant; Kaputtes stört nicht', () => {
+    const m = new Map<string, string>()
+    const s = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) }
+    const ich = testIch([])
+    merkeOffeneGruppen(s, ich, ['material', 'preise'])
+    expect(offeneGruppen(s, ich)).toEqual(['preise', 'material'])
+    expect(offeneGruppen(s, { ...ich, benutzer: { ...ich.benutzer, id: 'u2' } })).toEqual([])
+    expect(offeneGruppen(s, { ...ich, mandant: { ...ich.mandant, nummer: '100' } })).toEqual([])
+    expect(offeneGruppen({ getItem: () => '{kaputt', setItem: () => undefined }, ich)).toEqual([])
+    expect(() => merkeOffeneGruppen({ getItem: () => null, setItem: () => { throw new Error('voll') } }, ich, ['preise'])).not.toThrow()
+  })
+})

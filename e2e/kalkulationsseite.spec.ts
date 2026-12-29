@@ -17,6 +17,7 @@ import {
   waehle,
   KA_ALTE_ZUERST,
   listenzeilen,
+  funktion, oeffneFunktion,
 } from './fixtures'
 
 // Kalkulationsseite (Paket G2): kompakter Kopf, einzeilige Arbeitsgänge ohne Überlauf, Werte unter ihren Köpfen, Tastaturfluss,
@@ -291,14 +292,14 @@ test.describe('Kalkulator', () => {
     await expect(page.getByRole('row').filter({ has: page.getByRole('textbox', { name: 'Bezeichnung Zeile 80' }) })).toContainText('Herstellkosten')
   })
 
-  test('Kachel Kalkulationsschemata; aktives, unbenutztes Schema stilllegen', async ({ page, request }, info) => {
+  test('Kalkulationsschemata über „Einrichten“; aktives, unbenutztes Schema stilllegen', async ({ page, request }, info) => {
     const kennung = `E2E-S${testnummer(info)}`
     const vorlage = ((await (await request.get(`${KA}/schemata/auswahl`)).json()) as { zeilen: object[]; vorgabe: boolean }[]).find((s) => s.vorgabe)
     const s = (await (await request.post(`${KA}/schemata`, { data: { kennung, bezeichnung: 'E2E Fehlanlage', zeilen: vorlage?.zeilen } })).json()) as { id: string; version: number }
     expect((await request.post(`${KA}/schemata/${s.id}/aktivieren`, { data: { version: s.version } })).status()).toBe(200)
 
     await page.goto('/#/')
-    await page.getByRole('button', { name: /^Kalkulationsschemata/ }).click()
+    await oeffneFunktion(page, 'KS02')
     await page.getByRole('link', { name: kennung }).click()
     await page.getByRole('button', { name: 'Stilllegen' }).click()
     await bestaetige(page, `Schema ${kennung} 1 stilllegen?`, 'Stilllegen')
@@ -319,11 +320,11 @@ test.describe('Kalkulator', () => {
 // Spalten nach Recht: ohne Kosten keine leeren Spalten, ohne Schreibrecht keine Knöpfe.
 const KOSTENSPALTEN = ['Nebenwerte', 'AG', 'Arbeitsplatz', 'Arbeitsgang', 'tr min', 'te min', 'Zeit ist', 'Maschine €/h', 'Lohn €/h', 'Laufsatz €/h', 'Rüsten €', 'Laufen €', 'Detailkalkulation', 'Entfernen']
 const OHNE_KOSTEN = ['Nebenwerte', 'AG', 'Arbeitsplatz', 'Arbeitsgang', 'tr min', 'te min', 'Zeit ist']
-for (const [rolle, spalten, kachel] of [['kalkulator', KOSTENSPALTEN, 1], ['av', KOSTENSPALTEN, 0], ['vertrieb', OHNE_KOSTEN, 0], ['lesen', OHNE_KOSTEN, 1]] as const) {
+for (const [rolle, spalten, schemata] of [['kalkulator', KOSTENSPALTEN, 1], ['av', KOSTENSPALTEN, 0], ['vertrieb', OHNE_KOSTEN, 0], ['lesen', OHNE_KOSTEN, 1]] as const) {
   test.describe(`Rolle ${rolle}`, () => {
     test.use({ rolle })
 
-    test('Spalten, Kopf, Tastatur und Kachel nach Recht; keine leeren Spalten, kein Überlauf', async ({ page, request }) => {
+    test('Spalten, Kopf, Tastatur und Startseite nach Recht; keine leeren Spalten, kein Überlauf', async ({ page, request }) => {
       await page.setViewportSize({ width: 1280, height: 960 })
       const mitKosten = spalten === KOSTENSPALTEN
       await openKalkulationBearbeiten(page, await demoKalkulation(request))
@@ -347,8 +348,8 @@ for (const [rolle, spalten, kachel] of [['kalkulator', KOSTENSPALTEN, 1], ['av',
         await expect(agTabelle(page).getByText('Lieferzeit 5 AT')).toBeVisible()
       }
       await page.goto('/#/')
-      await expect(page.getByRole('heading', { level: 2, name: 'Kalkulation und Preise' })).toBeVisible()
-      await expect(page.getByRole('button', { name: /^Kalkulationsschemata/ })).toHaveCount(kachel)
+      await expect(page.getByRole('heading', { level: 2, name: 'Alle Funktionen' })).toBeVisible()
+      await expect(funktion(page, 'KS02')).toHaveCount(schemata)
     })
   })
 }

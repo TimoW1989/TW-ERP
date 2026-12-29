@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { ROLLEN } from './anmeldung-zustand'
-import { expect, mitDatenbank, test, verkaufspreis, bestaetige } from './fixtures'
+import { expect, mitDatenbank, test, verkaufspreis, bestaetige, funktion } from './fixtures'
 
 // Anmeldung ohne gespeicherte Sitzung: Anmelden, falsches Passwort, Abmelden, Direktlink, SU01 und PFCG.
 // Ohne Datenbank (Gast-Modus in Development) gibt es keine Anmeldung – dann übersprungen.
@@ -33,7 +33,7 @@ test('Anmelden, falsches Passwort, Abmelden', async ({ page }) => {
   await expect(page.getByRole('heading', { level: 1, name: 'Startseite' })).toBeVisible()
   const menue = page.locator('.tw-shell-user')
   await expect(menue).toContainText('Kalkulator')
-  await expect(page.getByRole('button', { name: /Benutzer\s+Anmeldung/ })).toHaveCount(0) // keine SU01-Kachel ohne Berechtigung
+  await expect(funktion(page, 'SU01')).toHaveCount(0) // ohne Berechtigung nicht auf der Startseite
 
   await menue.locator('summary').click()
   await page.getByRole('button', { name: 'Abmelden' }).click()

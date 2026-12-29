@@ -1,13 +1,14 @@
 // @vitest-environment jsdom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { Aufgabenvorrat } from '../components/Aufgabenvorrat'
+import { Aufgabenvorrat } from '../components/start/Aufgabenvorrat'
 import { Aufgabenzaehler } from '../components/Aufgabenzaehler'
 import { aufgabenGeaendert, type Aufgabe, type Aufgabendetail } from '../lib/aufgaben'
 import { anfrage } from '../lib/api'
 import { mitRechten, testIch } from '../testdaten/ich'
 import { AufgabenPage } from './AufgabenPage'
 import { AutomatikenPage } from './AutomatikenPage'
+import { LaunchpadPage } from './LaunchpadPage'
 
 const AV = ['vorgang.aufgabe.sehen', 'vorgang.aufgabe.bearbeiten']
 const aufgabe = (x: Partial<Aufgabe> = {}): Aufgabe => ({
@@ -184,12 +185,12 @@ describe('Zähler und Startseite', () => {
   })
 
   it('ohne Recht weder Zähler noch Anfrage', () => {
-    render(<><Aufgabenzaehler ich={testIch([])} seite="#/" /><Aufgabenvorrat ich={testIch([])} /></>)
-    expect(screen.queryByRole('link')).toBeNull()
+    render(<><Aufgabenzaehler ich={testIch([])} seite="#/" /><LaunchpadPage ich={testIch([])} /></>)
+    expect(screen.queryByRole('link', { name: /Aufgaben/ })).toBeNull()
     expect(gelesen).toEqual([])
   })
 
-  it('Startseite: Link direkt zum Objekt und zur ganzen Liste; ohne Aufgaben fehlt die Zeile', async () => {
+  it('Startseite: Link direkt zum Objekt und zur ganzen Liste; ohne Aufgaben ein ruhiger Satz', async () => {
     zeilen = [aufgabe({ ueberfaellig: true })]
     const { unmount } = render(<Aufgabenvorrat ich={testIch(AV)} />)
     expect((await screen.findByRole('link', { name: /überfällig\s*Artikel freigeben: 50000005 Halteplatte/ })).getAttribute('href')).toBe('#/vorartikel/50000005')
@@ -198,8 +199,8 @@ describe('Zähler und Startseite', () => {
     zeilen = []
     gelesen = []
     render(<Aufgabenvorrat ich={testIch(AV)} />)
-    await waitFor(() => expect(gelesen).toHaveLength(1))
-    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(await screen.findByText('Nichts offen.')).toBeTruthy()
+    expect(gelesen).toHaveLength(1)
   })
 })
 

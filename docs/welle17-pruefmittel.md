@@ -49,7 +49,7 @@ Neu bei `ressourcen`: `IBetriebsmitteluebergabe`. Darüber gehen die vorhandenen
 | Wer erfasst, wer bewertet | Meister und Arbeitsvorbereitung halten eine Kalibrierung fest, der Prüfmittelbeauftragte schließt ab |
 | Aufgaben | „Kalibrierung veranlassen“ geht an die Arbeitsvorbereitung wie bisher bei den Betriebsmitteln, weil nach dem Update noch niemand die neue Rolle hat; Meldungen und „Kalibrierung bewerten“ gehen an den Prüfmittelbeauftragten, sonst eskalieren sie an den Administrator |
 | Etikett | schwarz auf weiß; Monat und Jahr, bei einer übernommenen Frist mitten im Monat der volle Tag; „GESPERRT“ und „UNGEPRÜFT“ groß statt der Frist, bei Hilfsmitteln „nicht für Abnahme“ |
-| Startseite | Kachel „Prüfmittel“ für alle außer Arbeitsvorbereitung und Verwaltung; bei ihnen ist die Reihe voll, sie kommen über den Knopf in der Betriebsmittelliste oder PM05 dorthin |
+| Startseite | „Prüfmittel“ für alle, die sie sehen dürfen (seit [Welle 18](welle18-startseite.md)) |
 
 ## Klicks (gezählt in `e2e/pruefmittel.spec.ts`)
 

@@ -424,9 +424,9 @@ test.describe('Vorartikel geführt freigeben', () => {
 test.describe('ohne Recht', () => {
   test.use({ rolle: 'vertrieb' })
 
-  test('Vertrieb: keine Kachel, Direktaufruf und Transaktionscode abgewiesen', async ({ page }) => {
+  test('Vertrieb: kein „+“ am Artikel, Direktaufruf und Transaktionscode abgewiesen', async ({ page }) => {
     await openLaunchpad(page)
-    await expect(page.getByRole('button', { name: /MM01/ })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /MM01/ })).toHaveCount(0)
     await page.goto('/#/artikel-anlegen')
     await expect(page.getByRole('heading', { name: 'Keine Berechtigung' })).toBeVisible()
     await page.goto('/#/vorartikel/50000004')

@@ -1,5 +1,5 @@
 import type { APIRequestContext } from '@playwright/test'
-import { expect, FP, mitDatenbank, OHNE_DB, openArbeitsplatz, tcodeFeld, test, testnummer, waehle, bestaetige } from './fixtures'
+import { expect, FP, mitDatenbank, OHNE_DB, openArbeitsplatz, tcodeFeld, test, testnummer, waehle, bestaetige, funktion } from './fixtures'
 
 // Betriebsmittel und Energie (Kern-Datenmodell Paket B2): CF01–CF03, OP4E und der Energiebedarf in CR02 auf den
 // Demodaten des Mandanten 900 (Kundenform BM-00006 „Demokunde 10001“, Laser 3101).
@@ -113,7 +113,7 @@ test.describe('Betriebsmittel und Energie nur lesen', () => {
 
   test('Liste und Anzeige ja, Preise und Pflege nein', async ({ page }) => {
     await page.goto('/#/')
-    await expect(page.getByRole('region', { name: 'Ressourcen' }).getByRole('button', { name: /Betriebsmittel.*CF03/ })).toBeVisible()
+    await expect(funktion(page, 'CF03')).toBeVisible()
     await page.goto('/#/betriebsmittel-anzeigen')
     await expect(page.getByRole('button', { name: 'Betriebsmittel anlegen' })).toHaveCount(0)
     await page.getByRole('link', { name: 'BM-00002', exact: true }).click()

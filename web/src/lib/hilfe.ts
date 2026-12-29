@@ -23,7 +23,8 @@ export const STARTHILFE: Hilfe = {
   titel: 'Startseite',
   wozu: 'Von hier geht es zu allem, was Sie tun dürfen. Oben stehen Ihre dringendsten Aufgaben und was Sie zuletzt bearbeitet haben.',
   schritte: [
-    'Eine Kachel anklicken, um eine Anwendung zu öffnen.',
+    'Unter „Häufig“ eine Kachel öffnen; „+“ legt gleich etwas Neues an.',
+    'Unter „Alle Funktionen“ steht alles, was Sie öffnen dürfen. „Einrichten“ klappt die Einstellungen auf.',
     'Schneller geht es mit dem Feld im Kopf: Kürzel wie KA21 oder die Nummer eines Belegs eintippen und Enter drücken.',
     'Unter „Meine Aufgaben“ das Überfällige zuerst öffnen.',
     'Mit „TW-ERP“ links oben kommen Sie jederzeit hierher zurück.',
