@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { request, type FullConfig } from '@playwright/test'
 import { authDatei, ROLLEN, type Rollenname } from './anmeldung-zustand'
+import { leserVorbereiten } from './zeichnungsdateien'
 
 /** Je Rolle einmal per API anmelden und das Sitzungscookie speichern; im Gast-Modus (ohne Datenbank) leere Zustände. */
 export default async function globalSetup(config: FullConfig) {
@@ -25,6 +26,7 @@ export default async function globalSetup(config: FullConfig) {
       if (rolle === 'admin') {
         const reset = await ctx.post('/api/system/demo/zuruecksetzen', { timeout: 60_000 })
         if (!reset.ok()) throw new Error(`Demodaten zurücksetzen: ${reset.status()} ${await reset.text()}`)
+        await leserVorbereiten(ctx)
       }
       await ctx.dispose()
     }
