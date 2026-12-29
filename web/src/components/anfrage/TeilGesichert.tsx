@@ -93,7 +93,7 @@ export const TeilGesichert = memo(function TeilGesichert({ anfrage, position: p,
         {(p.kalkulation === null || ohne ? zelle('zeichnungsnummer', ohne ? 'ohne Zeichnung' : undefined) : null) ?? (ohne ? 'ohne Zeichnung' : <span className="tw-mono">{p.zeichnungsnummer}</span>)}
         {ohne ? <span className="tw-an-zusatz tw-mono">{p.zeichnungsnummer}</span> : null}
       </td>
-      <td>{zelle('index', ohne ? undefined : 'offen') ?? (p.indexOffen || ohne ? null : <span className="tw-mono">{p.index}</span>)}{p.indexOffen ? <StatusBadge tone="warning">Index offen</StatusBadge> : null}</td>
+      <td>{zelle('index', ohne ? undefined : 'offen') ?? (p.indexOffen || ohne ? null : <span className="tw-mono">{p.index}</span>)}{p.indexOffen ? <span className="tw-an-zusatz tw-an-warnung">Index offen</span> : null}</td>
       <td className="tw-cell-wrap">
         {zelle('bezeichnung') ?? p.bezeichnung}
         <span className="tw-an-zusatz">{[verfahren, p.beigestellt ? 'Material vom Kunden beigestellt' : null, p.oberflaeche ? `Oberfläche ${p.oberflaeche}` : null].filter(Boolean).join(' · ')}</span>

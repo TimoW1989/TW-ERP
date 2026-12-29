@@ -1190,15 +1190,18 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-an-teile { min-width: 960px; table-layout: fixed; }
 .tw-an-teile thead th { position: sticky; top: 0; z-index: 2; }
 .tw-an-teile td { vertical-align: top; }
+/* Den Rest bekommt die Bezeichnung; mit dem Innenabstand obendrauf bliebe ihr bei 1280 px nichts. */
+.tw-an-teile thead th { box-sizing: border-box; }
+.tw-an-teile td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
 .tw-an-teile .tw-an-wahl { width: 32px; }
-.tw-an-teile .tw-an-pos { width: 44px; }
+.tw-an-teile .tw-an-pos { width: 52px; }
 .tw-an-teile .tw-an-zeichnungsnummer { width: 14%; }
-.tw-an-teile .tw-an-index { width: 72px; }
-.tw-an-teile .tw-an-werkstoff { width: 13%; }
-.tw-an-teile .tw-an-menge { width: 13%; }
-.tw-an-teile .tw-an-artikel { width: 12%; }
-.tw-an-teile .tw-an-status { width: 15%; }
-.tw-an-teile .tw-an-befehle { width: 96px; }
+.tw-an-teile .tw-an-index { width: 84px; }
+.tw-an-teile .tw-an-werkstoff { width: 12%; }
+.tw-an-teile .tw-an-menge { width: 10%; }
+.tw-an-teile .tw-an-artikel { width: 11%; }
+.tw-an-teile .tw-an-status { width: 13%; }
+.tw-an-teile .tw-an-befehle { width: 112px; }
 .tw-an-teile .tw-cell-msg { display: block; white-space: normal; overflow-wrap: anywhere; }
 .tw-an-nummer { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; line-height: var(--control-compact); }
 .tw-an-neu > td:first-child { box-shadow: inset 3px 0 0 var(--warning); }
@@ -1235,7 +1238,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-blatt { margin: 0; display: flex; flex-direction: column; gap: var(--space-2); min-width: 0; }
 .tw-blatt-kopf { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-1) var(--space-3); }
 .tw-blatt-name { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
-.tw-blatt-flaeche { height: 340px; overflow: auto; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface-alt); }
+.tw-blatt-flaeche { scroll-margin-block: 64px var(--space-3); height: 340px; overflow: auto; border: 1px solid var(--control-line); border-radius: var(--radius-sm); background: var(--surface-alt); }
 .tw-blatt-seite { --zoom: 100%; position: relative; width: var(--zoom); }
 .tw-blatt-seite img { display: block; width: 100%; height: auto; }
 .tw-blatt-rahmen { --x: 0; --y: 0; --b: 0; --h: 0; position: absolute; left: var(--x); top: var(--y); width: var(--b); height: var(--h); outline: 2px solid var(--negative); outline-offset: 3px; pointer-events: none; }

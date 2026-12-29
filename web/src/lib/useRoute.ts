@@ -78,6 +78,8 @@ export function useRoute(): [Route, (r: Route, angelegt?: boolean) => void, Verl
         uebergehen.current = false
         return
       }
+      // Nachlauf zu navigate: Die Seite steht schon da. Was auf ihr noch offen ist (Dateien nach dem Anlegen), wird nicht verlassen.
+      if (window.location.hash === gezeigt.current) { merke(); return }
       const nummer = eintragsnummer()
       const schritt = nummer === null ? 1 : nummer - verlauf.position
       if (hatUngesichertes() && schritt !== 0) {
@@ -90,7 +92,6 @@ export function useRoute(): [Route, (r: Route, angelegt?: boolean) => void, Verl
       }
       merke()
       const adresse = window.location.hash
-      if (adresse === gezeigt.current) return
       gezeigt.current = adresse
       setSeite((alt) => naechsteSeite(alt, parseHash(adresse)))
     }

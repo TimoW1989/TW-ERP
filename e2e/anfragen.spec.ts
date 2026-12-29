@@ -104,7 +104,7 @@ test.describe('Vertrieb', () => {
 
       // Halb ausgefüllt: Es entsteht nichts, der Fokus springt ans fehlende Feld.
       await page.keyboard.press('Control+s')
-      await expect(page.getByText('Zeile 2: Bezeichnung fehlt. Ausfüllen oder die Zeile mit Strg+Entf herausnehmen.')).toBeVisible()
+      await expect(page.getByText('Zeile 2: Die Bezeichnung fehlt. Ausfüllen oder die Zeile mit Strg+Entf herausnehmen.')).toBeVisible()
       await expect(neu(page, 'Bezeichnung', 2)).toBeFocused()
       expect(await treffer()).toBe(0)
       await teil('Bolzen', 'C45', '20/200')
@@ -118,7 +118,7 @@ test.describe('Vertrieb', () => {
       await zelle(page, 'Bezeichnung', 1).fill('Lagerbuchse')
       await zelle(page, 'Mengen', 2).fill('')
       await page.keyboard.press('Control+s')
-      await expect(page.getByText('2 Positionen geändert.')).toBeVisible()
+      await expect(page.getByText('Anfrage gesichert.')).toBeVisible()
       const danach = await leseMappe(request, nummer)
       expect(danach.positionen.map((p) => p.bezeichnung)).toEqual(['Lagerbuchse', 'Bolzen'])
       expect(danach.positionen[1]?.vorgabe.staffelmengen).toEqual([1])
@@ -187,23 +187,26 @@ test.describe('Vertrieb', () => {
     }
   })
 
-  test('Zelle gleichzeitig geändert: das Getippte bleibt, der andere Wert steht daneben', async ({ page, request }, info) => {
-    const m = await anfragePerApi(request, testnummer(info), {}, TEILE.slice(0, 1))
-    try {
-      await page.goto(`/#/anfragen/${m.nummer}`)
-      await zelle(page, 'Werkstoff', 1).fill('C60')
-      const p = m.positionen[0]!
-      expect((await request.put(`${AN}/${m.id}/positionen/${p.id}`, { data: { version: p.version, bezeichnung: p.bezeichnung, werkstoff: '1.4301' } })).ok()).toBe(true)
-      await page.keyboard.press('Control+s')
-      await page.getByRole('button', { name: 'Neu laden' }).click()
-      await expect(zeile(page, 1)).toContainText('Inzwischen geändert: 1.4301. Sichern überschreibt es.')
-      await expect(zelle(page, 'Werkstoff', 1)).toHaveValue('C60')
-      await page.keyboard.press('Control+s')
-      await expect(page.getByText('Anfrage gesichert.')).toBeVisible()
-      expect((await leseMappe(request, m.nummer)).positionen[0]?.werkstoff).toBe('C60')
-    } finally {
-      await anfrageLoeschen(request, m.nummer)
-    }
+  test.describe('mit Versionskonflikt', () => {
+    test.use({ expectedConsoleErrors: [/status of 409/] })
+    test('Zelle gleichzeitig geändert: das Getippte bleibt, der andere Wert steht daneben', async ({ page, request }, info) => {
+      const m = await anfragePerApi(request, testnummer(info), {}, TEILE.slice(0, 1))
+      try {
+        await page.goto(`/#/anfragen/${m.nummer}`)
+        await zelle(page, 'Werkstoff', 1).fill('C60')
+        const p = m.positionen[0]!
+        expect((await request.put(`${AN}/${m.id}/positionen/${p.id}`, { data: { version: p.version, bezeichnung: p.bezeichnung, werkstoff: '1.4301' } })).ok()).toBe(true)
+        await page.keyboard.press('Control+s')
+        await page.getByRole('button', { name: 'Neu laden' }).click()
+        await expect(zeile(page, 1)).toContainText('Inzwischen geändert: 1.4301. Sichern überschreibt es.')
+        await expect(zelle(page, 'Werkstoff', 1)).toHaveValue('C60')
+        await page.keyboard.press('Control+s')
+        await expect(page.getByText('Anfrage gesichert.')).toBeVisible()
+        expect((await leseMappe(request, m.nummer)).positionen[0]?.werkstoff).toBe('C60')
+      } finally {
+        await anfrageLoeschen(request, m.nummer)
+      }
+    })
   })
 
   test('Vorschläge: vorhandenes Teil dieses Kunden und Werkstoffe aus dem Stamm; Einfügen zurücknehmen lässt nichts zurück', async ({ page, request }, info) => {

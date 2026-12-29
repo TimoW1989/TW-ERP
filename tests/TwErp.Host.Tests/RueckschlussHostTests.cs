@@ -72,6 +72,8 @@ public sealed class RueckschlussHostTests(OhneDatenbankFactory factory) : IClass
             "DELETE /anfragen/{id:guid}", "POST /anfragen", "POST /anfragen/einlesen", "POST /anfragen/pruefen", "POST /anfragen/{id:guid}/abschluss", "POST /anfragen/{id:guid}/nachkalkulation",
             "POST /anfragen/{id:guid}/nachkalkulation/ruecknahme", "POST /anfragen/{id:guid}/positionen", "POST /anfragen/{id:guid}/positionen/aktion", "POST /anfragen/{id:guid}/positionen/{position:guid}/index",
             "PUT /anfragen/{id:guid}", "PUT /anfragen/{id:guid}/positionen/{position:guid}",
+            // Vorschau: Artikel und Grund, warum er bleibt; Zeichnung nachreichen: dieselbe Anfragemappe wie beim Index.
+            "POST /anfragen/{id:guid}/positionen/entfernen/vorschau", "POST /anfragen/{id:guid}/positionen/{position:guid}/zeichnung",
             // Schnitt- und Richtwerte, Bausteine, Folgen: Zeiten und Bezeichnungen.
             "DELETE /arbeitsgangfolgen/{id:guid}", "DELETE /detail/vorlagen/{id:guid}", "POST /arbeitsgangfolgen", "POST /detail/vorlagen", "POST /kostenbausteine/vorlagen", "POST /schnittwerte/richtwerte",
             "PUT /arbeitsgangfolgen/{id:guid}", "PUT /richtwerte/{id:guid}", "PUT /schnittwerte/{id:guid}",

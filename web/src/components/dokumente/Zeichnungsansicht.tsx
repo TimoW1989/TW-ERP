@@ -4,6 +4,7 @@ import { getDokumente, indexbezug, inhaltUrl, type Dokument } from '../../lib/do
 import { istStep, istZeichnungsdatei, seiteUrl } from '../../lib/zeichnungen'
 import { Auswahlliste } from '../Auswahlliste'
 import { Blattbild, useBlattzoom } from './Zeichnungsblatt'
+import { istOhneZeichnung } from '../../lib/vorartikel'
 
 /** Dokumente mit einem Bild, Zeichnungen zuerst; Zeugnisse, Mails und 3D-Modelle nicht. */
 const blaetter = (l: readonly Dokument[]) => l.filter((d) => !d.entfernt && istZeichnungsdatei(d.dateiname) && !istStep(d.dateiname) && d.art !== 'Zeugnis' && d.art !== 'EMail').sort((a, b) => Number(b.art === 'Zeichnung') - Number(a.art === 'Zeichnung'))
@@ -34,7 +35,7 @@ export function Zeichnungsansicht({ artikel, index, onSchliessen }: { artikel: s
         <button type="button" className="tw-btn tw-btn-transparent" onClick={onSchliessen}>Ausblenden <span className="tw-btn-key" aria-hidden="true">F9</span></button>
       </div>
       {!liste ? <p className="tw-muted">Zeichnung wird geladen …</p>
-        : !d ? <p className="tw-muted">{stand?.fehler ?? `Zu Index ${index} ist keine Zeichnung abgelegt.`}</p>
+        : !d ? <p className="tw-muted">{stand?.fehler ?? istOhneZeichnung(index) ? 'Zu diesem Teil gibt es noch keine Zeichnung.' : `Zu Index ${index} ist keine Zeichnung abgelegt.`}</p>
         : (
           <>
             <div className="tw-blatt-kopf">

@@ -21,4 +21,22 @@ Notizen zum Umbau nach [Konzept Anfragebearbeitung, Abschnitt 11](konzepte/anfra
 - **Zeichnung kommt, während kalkuliert wird:** Die Kalkulation in Arbeit bekommt Nummer und Index, und der Bearbeiter sieht „Antwort: Zeichnung …“. Eine freigegebene Fassung bleibt, die Position
   zeigt dann die Abweichung und lässt sich nachkalkulieren.
 - **Ist der Artikel schon freigegeben,** trägt die Arbeitsvorbereitung die Zeichnung in MM02 ein.
-- **Offen:** Wird die Ersatzkennung nicht an der Position, sondern in MM05 mit „Berichtigen“ ersetzt, bleibt der Index „ohne“ stehen.
+- **Ersatzkennung in MM05 ersetzt** („Berichtigen“): Der Index wird „offen“, und die Anfrage bekommt die Rückfrage danach.
+- **Blättern zur Fundstelle nur nach der Tastatur** (`zuletztTastatur` in `lib/fokus.ts`): Mit der Maus rückte die Seite unter dem Zeiger weg, und der Klick ging daneben.
+- **Nach dem Anlegen mit Anschreiben** fragte die Seite „Ungesicherte Änderungen“, obwohl alles gesichert war: Das nachlaufende `hashchange` zur schon gezeigten Adresse zählt nicht mehr als Verlassen.
+
+## Nachgezählt
+
+Handgriffe (Klick, Ziehen, Befehlstaste) und Felder je Fall aus Abschnitt 11.1, am 29.12.2026 im Browser gespielt; Tab zählt nicht.
+
+| Fall | vorher | Ziel | jetzt |
+| --- | --- | --- | --- |
+| a Mail mit Zeichnung | 2 / 3 | 2 / 0–1 | 2 / 2, die Mengen liest erst Schritt 5 aus der Mail |
+| b drei Zeichnungen, je eigene Mengen | 17 / 4 | 7 ohne Auslesen | 5 / 4 |
+| c zwei Teile vom Telefon | 5 / 12 | 3 / 7 | 3 / 7 |
+| e Tabelle mit 20 Zeilen | 3 / 1 | 3 | 2 / 1 |
+| g neuer Index | 3 | 3, mit Klartext | 2 / 1 |
+| h berichtigen | 4–6 | 2–3 | 2 / 1 |
+| h entfernen samt Vorartikel | 3 + 5 | 2 | 2 / 0 |
+
+Nicht gespielt: d (Tabelle im PDF markieren und einfügen, läuft über denselben Weg wie e) und f (Verweis auf ein früheres Angebot, Schritt 7).

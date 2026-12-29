@@ -5,6 +5,7 @@ import { getTeile, type Teilauswahl } from '../../lib/kalkulationsteil'
 import { Auswahlliste, type Auswahltreffer } from '../Auswahlliste'
 import { Field, fieldAria } from '../Field'
 import { Kundenname } from '../partner/Kundenname'
+import { istOhneZeichnung } from '../../lib/vorartikel'
 
 const INDEXSTATUS: Readonly<Record<string, string>> = { InArbeit: 'in Arbeit', Freigegeben: 'freigegeben', Gesperrt: 'gesperrt' }
 const SPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung' }, { kopf: 'Kunde', gedaempft: true }, { kopf: 'Status', gedaempft: true }]
@@ -21,7 +22,7 @@ export function Teilangaben({ teil, index }: { teil: Teilauswahl; index: string 
     <p className="tw-caption tw-kopf-hinweis">
       {[
         teil.zeichnungsnummer ? `Zeichnung ${teil.zeichnungsnummer}` : null,
-        index ? `Index ${index} ${INDEXSTATUS[teil.indizes.find((i) => i.index === index)?.status ?? ''] ?? ''}`.trim() : null,
+        istOhneZeichnung(index) ? 'ohne Zeichnung' : index ? `Index ${index} ${INDEXSTATUS[teil.indizes.find((i) => i.index === index)?.status ?? ''] ?? ''}`.trim() : null,
         teil.status === 'Freigegeben' ? null : teil.status,
         teil.werkstoff ? `Werkstoff ${teil.werkstoffbezeichnung ?? teil.werkstoff}` : teil.lautZeichnung?.werkstoff ? `Werkstoff laut Zeichnung ${teil.lautZeichnung.werkstoff}, noch nicht zugeordnet` : 'Werkstoff noch offen',
         teil.lautZeichnung?.oberflaeche ? `Oberfläche ${teil.lautZeichnung.oberflaeche}` : null,

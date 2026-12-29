@@ -7,6 +7,20 @@ namespace TwErp.Material.Persistenz;
 /// <summary>Teil ohne Zeichnung: Die Zeichnung kommt nach und ersetzt die Ersatzkennung.</summary>
 internal sealed partial class Vorartikeldienst
 {
+    /// <summary>In MM05 kam statt der Ersatzkennung eine Zeichnungsnummer: Jetzt gibt es eine Zeichnung, und ihr Index ist offen (nicht gesichert).</summary>
+    internal bool ErsatzkennungErsetzt(ArtikelEintrag a)
+    {
+        if (a.Indizes.FirstOrDefault(x => Zeichnungsindex.IstOhne(x.Index)) is not { Status: Indexstatus.InArbeit } ohne || a.Zeichnungsnummer is not { } nummer)
+        {
+            return false;
+        }
+        db.Veroeffentlichen(new ArtikelindexNachgereicht(a.Nummer, IndexErsetzen(a, ohne, Zeichnungsindex.Offen, "Zeichnung nachgereicht", null, null), nummer));
+        return true;
+    }
+
+    internal Task DokumenteDerErsatzkennungAsync(string artikel, CancellationToken ct) =>
+        ArtikelindexDokumente.NachgereichtAsync(dienste, artikel, Zeichnungsindex.Offen, ct, Zeichnungsindex.Ohne);
+
     public async Task<IReadOnlyDictionary<string, string>> ZeichnungNachreichenAsync(string artikel, string zeichnungsnummer, string? index, CancellationToken ct = default)
     {
         static Dictionary<string, string> Schlecht(string feld, string meldung) => new() { [feld] = meldung };

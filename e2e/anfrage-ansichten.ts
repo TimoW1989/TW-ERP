@@ -142,6 +142,15 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await expect(p.getByText(/6 Zeilen eingefügt: .*1 mit Fehler/)).toBeVisible()
     await p.locator('.tw-an-bilanz summary').click()
   } },
+  { name: 'Anfrage anlegen, Teile vom Telefon', datei: 'anfrage-telefon', open: async (p, t) => {
+    await thema(p, t)
+    await p.goto('/#/anfrage-anlegen')
+    await p.locator('#an-kunde').fill('Demokunde 10001')
+    await p.getByLabel('Bezeichnung, Zeile 1', { exact: true }).fill('Griffstange 200 lang')
+    await p.getByLabel('Mengen, Zeile 1', { exact: true }).fill('5')
+    await expect(p.getByText('wird neu angelegt, ohne Zeichnung')).toBeVisible()
+    await p.getByLabel('Bezeichnung, Zeile 2', { exact: true }).focus()
+  } },
   { name: 'Anfrage aus Zeichnungen', datei: 'anfrage-zeichnungen', open: async (p, t) => {
     await thema(p, t)
     const dateien = await mitFesterLesung(p, BLAETTER)

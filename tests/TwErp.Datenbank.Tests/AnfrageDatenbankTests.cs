@@ -705,6 +705,18 @@ public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal(artikel, T(Pos(b, 1), "artikel"));
     }
 
+    [DatenbankFact]
+    public async Task Ersatzkennung_in_MM05_berichtigt_heisst_Zeichnung_da_Index_offen()
+    {
+        using var vertrieb = await Vertrieb();
+        var a = await Neu(vertrieb, "Berichtigt GmbH", Zeile("", null, "Hebel"));
+        var artikel = (await Get(vertrieb, $"{A}?nummern={T(Pos(a, 1), "artikel")}&auswahl=Alle"))["zeilen"]!.AsArray().Single()!;
+        await Put(vertrieb, $"/api/material/vorartikel/{T(artikel, "id")}", new { version = I(artikel, "version"), zeichnungsnummer = "BE-5" });
+        await db.Factory.Services.GetRequiredService<Ereigniszusteller>().ZustellenAsync();
+        var p = Pos(await Mappe(vertrieb, a), 1);
+        Assert.Equal(("BE-5", "offen", "Rueckfrage"), (T(p, "zeichnungsnummer"), T(p, "index"), T(p, "status")));
+    }
+
     /// <summary>Konzept 11.4: Eine Zahl in der Zeile gilt allein; ohne Zahl folgen die Zeilen den Mengen für alle.</summary>
     [DatenbankFact]
     public async Task Eine_Menge_in_der_Zeile_heisst_nur_diese_Menge()
