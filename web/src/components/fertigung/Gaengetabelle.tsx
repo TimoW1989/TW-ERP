@@ -43,7 +43,7 @@ export function Gaengetabelle({ a, gaenge, fehler, nurLesen, zeiten, klaeren, on
     <>
       {fehler.arbeitsgaenge ? <MessageStrip tone="negative">{fehler.arbeitsgaenge}</MessageStrip> : null}
       <div className="tw-tabelle-region">
-        <table className="tw-table tw-table-form tw-fa-gaenge" aria-label="Arbeitsgänge">
+        <table className={`tw-table tw-table-form tw-fa-gaenge${nurLesen ? ' tw-fa-lesen' : ''}`} aria-label="Arbeitsgänge">
           <thead>
             <tr><th scope="col" className="tw-fa-nr">Nr.</th><th scope="col">Arbeitsgang</th><th scope="col" className="tw-fa-platz">Arbeitsplatz</th>
               {zeiten ? <><th scope="col" className="tw-end tw-fa-zeit">Rüsten min</th><th scope="col" className="tw-end tw-fa-zeit">Stück min</th></> : null}

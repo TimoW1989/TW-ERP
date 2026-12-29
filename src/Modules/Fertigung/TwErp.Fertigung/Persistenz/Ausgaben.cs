@@ -15,7 +15,7 @@ namespace TwErp.Fertigung.Persistenz;
 internal sealed record Auftragszeile(string Nummer, int Version, Fertigungsart Art, Fertigungsstatus Status, string? Artikel, string? Index, string Bezeichnung, int Menge, int Gut, DateOnly? Endtermin,
     string? Auftrag, int? Auftragsposition, string? Kunde, string? Arbeitsgang, IReadOnlyList<string> Halt, bool Kundenaenderung, IReadOnlyList<Pruefzeile>? Pruefung = null)
 {
-    public bool Freigebbar => Status == Fertigungsstatus.Angelegt && Halt.Count == 0 && Pruefung?.Any(p => p is { Sperrt: true, Text: not null }) == false;
+    public bool Freigebbar => Status == Fertigungsstatus.Angelegt && Halt.Count == 0 && !Kundenaenderung && Pruefung?.Any(p => p is { Sperrt: true, Text: not null }) == false;
 }
 
 /// <summary>Treffer der Liste; <c>Aehnlich</c>: nichts passte genau, gezeigt sind ähnliche.</summary>

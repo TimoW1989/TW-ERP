@@ -248,9 +248,9 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasColumnType("character varying(500)")
                         .HasColumnName("abbruchgrund");
 
-                    b.Property<string>("Abgelehnt")
+                    b.Property<string>("Kundenstand")
                         .HasColumnType("jsonb")
-                        .HasColumnName("abgelehnt");
+                        .HasColumnName("kundenstand");
 
                     b.Property<string>("Art")
                         .IsRequired()
@@ -491,7 +491,7 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                     b.HasIndex("MandantNummer", "Auftrag", "Auftragsposition", "Einteilung")
                         .IsUnique()
                         .HasDatabaseName("ix_fertigungsauftrag_einteilung")
-                        .HasFilter("selbsttaetig");
+                        .HasFilter("selbsttaetig AND status <> 'Abgeschlossen'");
 
                     b.ToTable("fertigungsauftrag", "fertigung");
                 });

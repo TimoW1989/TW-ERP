@@ -144,6 +144,16 @@ test.describe('Werkstatt', () => {
 
 test.describe('Meister', () => {
   test.use({ rolle: 'meister' })
+  test('am Tablet hochkant bleiben die Arbeitsgänge lesbar', async ({ page }) => {
+    const nummer = await freigegeben(`Prüfteil ${kennung()}`)
+    await page.setViewportSize({ width: 800, height: 1280 })
+    await page.goto(`/#/fertigungsauftraege/${nummer}`)
+    const zelle = page.getByRole('table', { name: 'Arbeitsgänge' }).getByRole('cell', { name: 'Entgraten', exact: true })
+    await expect(zelle).toBeVisible()
+    // Zwei Zeilen: die zweite trägt der Name des Arbeitsplatzes daneben.
+    expect((await zelle.boundingBox())!.height).toBeLessThan(60)
+  })
+
   test('Halt sperrt das Gerät, eine falsche Menge wird berichtigt', async ({ page }) => {
     const nummer = await freigegeben(`Prüfteil ${kennung()}`)
     await page.goto('/#/rueckmelden')

@@ -117,6 +117,23 @@ describe('Rückmelden (CO11)', () => {
     expect(screen.getByRole('button', { name: 'Start' }).hasAttribute('disabled')).toBe(true)
   })
 
+  it('gemeinsames Gerät: Der Name gilt nur für die eigene Meldung, und eine Karte im Namensfeld bucht nichts', async () => {
+    const meldungen = server(() => scan(fertigungsauftrag({ status: 'InArbeit', arbeitsgaenge: [gang({ ...LAEUFT, personErfassen: true })] })))
+    zeige()
+    await scanne()
+    fireEvent.change(screen.getByLabelText('Ihr Name'), { target: { value: 'Erika Beispiel' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+    await screen.findByText(/Fertig gemeldet/)
+    expect(meldungen[0]?.person).toBe('Erika Beispiel')
+    await scanne()
+    const name = screen.getByLabelText<HTMLInputElement>('Ihr Name')
+    expect(name.value).toBe('')
+    fireEvent.change(name, { target: { value: 'MaxFA4000002-01' } })
+    fireEvent.submit(name)
+    await waitFor(() => expect(vi.mocked(fetch).mock.calls.some(([u]) => String(u).includes('FA4000002-01'))).toBe(true))
+    expect(meldungen).toHaveLength(1)
+  })
+
   it('höchstens sechs Tasten je Schritt', async () => {
     server(() => scan(fertigungsauftrag({ status: 'InArbeit', zeichnung: { dokument: 'd1', version: 1, dateiname: 'z.pdf' }, arbeitsgaenge: [gang({ ...LAEUFT, phase: 'Ruesten' })] })))
     zeige()

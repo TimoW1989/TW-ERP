@@ -960,6 +960,12 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Dieselbe Meldung achtmal zugleich bucht einmal; zwei Geräte zugleich buchen nicht doppelt | `FertigungDatenbankTests` „Dieselbe_Meldung…“, „Zwei_Terminals…“ |
 | Netzabbruch: Schlüssel und Inhalt bleiben gleich, eine neue Meldung ist so lange gesperrt | `RueckmeldenPage.test.tsx`, `e2e/fertigung.spec.ts` „Netzabbruch…“ |
 | Bestätigter Auftrag legt einmal an, nach der Freigabe fragt er | `AuftragFertigungDatenbankTests` |
+| Eigene Menge und eigener Termin der Arbeitsvorbereitung überstehen Halt und Lieferung; mit offener Kundenänderung keine Freigabe; Abgelehntes fragt erst nach einer neuen Änderung wieder | `AuftragFertigungDatenbankTests` „Eigene_Menge…“ |
+| Mehrmenge nach „Fertig“ lässt sich melden; ein neuer Index löscht keine Rückmeldungen | `AuftragFertigungDatenbankTests` „Mehrmenge…“, „Neuer_Index…“ |
+| Mehrmenge nach dem Abschluss wird ein neuer Auftrag über den Rest, einmal; kein Abschluss mit offener Kundenänderung | `AuftragFertigungDatenbankTests` „Mehrmenge_nach_dem…“, „Kein_Abschluss…“ |
+| Arbeitsgänge am Tablet hochkant lesbar | `e2e/fertigung.spec.ts` |
+| Von Hand Angelegtes wird nicht verdoppelt und folgt dem Storno; Geliefertes wird nicht noch einmal gefertigt | `AuftragFertigungDatenbankTests` „Von_Hand…“ |
+| Gemeinsames Gerät: Name gilt nur für eine Karte, ein Scan ins Textfeld bucht nichts | `RueckmeldenPage.test.tsx` |
 | Ersetzte Karte nimmt keine Meldung an; Halt sperrt jedes Gerät | `FertigungDatenbankTests`, `e2e/fertigung.spec.ts` |
 | Werkstatt sieht keinen Kunden, niemand Kosten; fehlende Vorgabezeit löscht beim Sichern nichts | `FertigungDatenbankTests` „Niemand_sieht_Kosten…“, „Fehlende_Vorgabezeit…“, `FertigungHostTests` |
 | 20.000 erledigte Aufträge: Liste, Suche, Vorrat und Scan fassen nur wenige Zeilen an | `FertigungDatenbankTests` „Viele_erledigte…“ |

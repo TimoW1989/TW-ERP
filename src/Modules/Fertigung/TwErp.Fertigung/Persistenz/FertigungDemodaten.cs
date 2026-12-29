@@ -27,6 +27,7 @@ internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise n
             new("Drehen", "2101", "2100", 45m, 3.2m, "O1001"), new("Entgraten", "3301", "3300", 5m, 0.5m));
         (buchse.Auftrag, buchse.Auftragsposition, buchse.Einteilung, buchse.Partner, buchse.Kunde, buchse.Bestellnummer) = ("3000003", 10, 1, "100001", "Demokunde 10001", "Demo-Bestellung 4990");
         (buchse.ArtikelIndex, buchse.Zeichnungsnummer, buchse.Werkstoff, buchse.Masse, buchse.Oberflaeche, buchse.Selbsttaetig) = ("B", "DEMO-1001", "C45 (1.0503)", "Ø 40 × 32", "brüniert", true);
+        buchse.Stand = new(buchse.Menge, buchse.Endtermin, buchse.Artikel, buchse.ArtikelIndex);
         Material(buchse, "Rundstahl Ø 40 C45", "20000001", "1.0503", "Ø 40 × 32", 0.316m);
         Freigeben(buchse, jetzt.AddDays(-2));
 

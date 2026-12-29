@@ -31,6 +31,10 @@ internal sealed record Kundenwunsch(int? Menge = null, string? Artikel = null, s
     public bool Leer => this == new Kundenwunsch();
 }
 
+/// <summary>Was der Kundenauftrag zuletzt verlangte und hier berücksichtigt ist. Nur was davon abweicht, ist eine Änderung des Kunden; eigene Mengen und Termine der Arbeitsvorbereitung sind keine.</summary>
+/// <param name="Geliefert">Schon beim Anlegen geliefert, wird also nicht gefertigt.</param>
+internal sealed record Kundenstand(int Menge, DateOnly? Termin, string? Artikel, string? Index, int Geliefert = 0, bool Storno = false);
+
 /// <summary>
 /// Tabelle <c>fertigung.fertigungsauftrag</c>. Teil, Menge und Forderungen des Kunden sind ein Abbild und folgen den Stammdaten nicht. Kosten gibt es im ganzen Schema nicht.
 /// </summary>
@@ -130,9 +134,9 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public string? Wunsch { get; set; }
 
-    /// <summary>jsonb: zuletzt abgelehnter <see cref="Kundenwunsch"/>. Derselbe kommt nicht mit jedem Ereignis des Auftrags wieder.</summary>
+    /// <summary>jsonb: <see cref="Persistenz.Kundenstand"/>; null, solange er dem Auftrag selbst gleicht.</summary>
     [NichtProtokolliert]
-    public string? Abgelehnt { get; set; }
+    public string? Kundenstand { get; set; }
 
     [AuchBeimAnlegen]
     public string? Bemerkung { get; set; }
@@ -182,7 +186,11 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
 
     public bool Begonnen => Arbeitsgaenge.Exists(g => g.Status != Gangstatus.Offen && g.Status != Gangstatus.Entfallen);
 
-    public Kundenwunsch Ablehnung => Fertigungsjson.Lies<Kundenwunsch>(Abgelehnt) ?? new();
+    public Kundenstand Stand
+    {
+        get => Fertigungsjson.Lies<Kundenstand>(Kundenstand) ?? new(Menge, Endtermin, Artikel, ArtikelIndex);
+        set => Kundenstand = Fertigungsjson.Schreibe(value);
+    }
 
     public Kundenwunsch? Offen => Fertigungsjson.Lies<Kundenwunsch>(Wunsch);
 
@@ -193,6 +201,21 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
 
     /// <summary>Stück, die der Arbeitsgang höchstens bekommt.</summary>
     public int Eingang(ArbeitsgangEintrag g) => Vorher(g)?.Gut ?? Fertigungsmenge;
+
+    /// <summary>Nach einer größeren Menge: Ist der erste Arbeitsgang schon fertig gemeldet, fehlen dort Stück. Fertige Arbeitsgänge gehen dann weiter, sonst ließe sich die Mehrmenge nirgends melden.</summary>
+    public void Weiterfertigen()
+    {
+        if (Folge.FirstOrDefault(g => g.Status != Gangstatus.Entfallen) is not { Status: Gangstatus.Fertig } erster || erster.Mengen.Summe >= Fertigungsmenge)
+        {
+            return;
+        }
+        foreach (var g in Arbeitsgaenge.Where(g => g.Status == Gangstatus.Fertig))
+        {
+            g.Status = Gangstatus.Unterbrochen;
+            g.Version++;
+        }
+        Status = Fertigungsregeln.Status(Status, Folge.Select(g => g.Status));
+    }
 
     public void Mengen(int menge, int einstellteile, decimal ausschuss)
     {

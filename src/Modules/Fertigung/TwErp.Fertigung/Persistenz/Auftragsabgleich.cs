@@ -33,25 +33,38 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
         foreach (var p in auftrag.Positionen)
         {
             var zur = vorhanden.Where(a => a.Auftragsposition == p.Position).ToList();
+            // Von Hand angelegte zählen mit, solange es zur Position nur sie gibt; daneben sind sie Zusatz oder Ersatz.
+            var vonHand = zur.Exists(a => a.Selbsttaetig) ? 0 : zur.Where(a => a.Status != Fertigungsstatus.Abgebrochen).Sum(a => (long)a.Menge);
             foreach (var t in p.Teilmengen)
             {
-                if (zur.Find(a => a.Selbsttaetig && a.Einteilung == t.Nummer) is { } a)
+                var bisher = zur.Where(a => a.Selbsttaetig && a.Einteilung == t.Nummer).ToList();
+                // Abgeschlossenes bleibt, wie es ist: Was der Kunde darüber hinaus will, wird ein neuer Auftrag.
+                var erledigt = bisher.Where(a => a.Status == Fertigungsstatus.Abgeschlossen).Select(a => a.Stand.Geliefert + (long)Math.Max(a.Menge, a.Stand.Menge)).DefaultIfEmpty().Max();
+                if (bisher.Find(a => a.Status != Fertigungsstatus.Abgeschlossen) is { } a)
                 {
                     Angleichen(a, p, t);
                 }
-                else if (anlegen && !p.Storniert && !p.Erledigt && t.Geliefert < t.Menge && p.Inhalt is Positionsinhalt.Fertigteil or Positionsinhalt.Zuschnitt)
+                else if (anlegen && !p.Storniert && !p.Erledigt && Math.Max(t.Geliefert, erledigt) < t.Menge && p.Inhalt is Positionsinhalt.Fertigteil or Positionsinhalt.Zuschnitt)
                 {
+                    var gedeckt = Math.Max(t.Geliefert, erledigt);
+                    var (geliefert, menge) = ((int)Math.Clamp(gedeckt, 0m, Fertigungsregeln.MengeMax), Stueck(t.Menge - gedeckt));
+                    if (vonHand >= menge)
+                    {
+                        vonHand -= menge;
+                        continue;
+                    }
                     var neu = await dienst.NeuAsync(Fertigungsart.Kunde, ct);
                     await dienst.AusAuftragAsync(neu, auftrag, p, ct);
                     (neu.Einteilung, neu.Endtermin, neu.Selbsttaetig) = (t.Nummer, t.Termin, true);
-                    await dienst.UebernehmenAsync(neu, await dienst.PlanAsync(p.Kalkulation, p.Kalkulationsversion, p.Artikel, p.Index, ct), Stueck(t.Menge), ct);
+                    await dienst.UebernehmenAsync(neu, await dienst.PlanAsync(p.Kalkulation, p.Kalkulationsversion, p.Artikel, p.Index, ct), menge, ct);
+                    neu.Stand = new(menge, t.Termin, p.Artikel, p.Index, geliefert);
                     db.Fertigungsauftraege.Add(neu);
                     zur.Add(neu);
                 }
             }
             foreach (var a in zur.Where(a => Fertigungsregeln.Offen(a.Status)))
             {
-                if (a.Selbsttaetig && (p.Storniert || !p.Teilmengen.Any(t => t.Nummer == a.Einteilung)))
+                if (p.Storniert || (a.Selbsttaetig && !p.Teilmengen.Any(t => t.Nummer == a.Einteilung)))
                 {
                     Storniert(a);
                 }
@@ -70,19 +83,34 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
             return;
         }
         var geaendert = false;
-        if (a.Endtermin != t.Termin)
+        var (alt, menge) = (a.Stand, Stueck(t.Menge - a.Stand.Geliefert));
+        var stand = alt;
+        if (alt.Termin != t.Termin)
         {
-            (a.Endtermin, geaendert) = (t.Termin, true);
+            geaendert = a.Endtermin != t.Termin;
+            (a.Endtermin, stand) = (t.Termin, stand with { Termin = t.Termin });
         }
-        var menge = Stueck(t.Menge);
-        if (a.Status == Fertigungsstatus.Angelegt && a.Menge != menge)
+        // Ohne eigene Menge der Arbeitsvorbereitung folgt er bis zur Freigabe still; sonst entscheidet sie.
+        if (a.Status == Fertigungsstatus.Angelegt && a.Menge == alt.Menge && alt.Menge != menge)
         {
             a.Mengen(menge, a.Einstellteile, a.AusschussProzent);
             geaendert = true;
         }
-        var teil = a.Artikel != p.Artikel || a.ArtikelIndex != p.Index;
-        var wunsch = new Kundenwunsch(a.Menge == menge ? null : menge, teil ? p.Artikel : null, teil ? p.Index : null, teil ? p.Kalkulation : null, teil ? p.Kalkulationsversion : null);
-        if (wunsch != a.Ablehnung && wunsch != (a.Offen ?? new()))
+        if (a.Menge == menge)
+        {
+            stand = stand with { Menge = menge };
+        }
+        if (a.Artikel == p.Artikel && a.ArtikelIndex == p.Index)
+        {
+            stand = stand with { Artikel = p.Artikel, Index = p.Index };
+        }
+        if (stand != alt)
+        {
+            a.Stand = stand;
+        }
+        var teil = stand.Artikel != p.Artikel || stand.Index != p.Index;
+        var wunsch = new Kundenwunsch(stand.Menge == menge ? null : menge, teil ? p.Artikel : null, teil ? p.Index : null, teil ? p.Kalkulation : null, teil ? p.Kalkulationsversion : null);
+        if (wunsch != (a.Offen ?? new()))
         {
             (a.Wunsch, geaendert) = (wunsch.Leer ? null : Fertigungsjson.Schreibe(wunsch), true);
         }
@@ -101,7 +129,7 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
             dienst.Abbrechen(a, "Der Kunde hat storniert.");
             Fortschreiben(a);
         }
-        else if (a.Offen?.Storno != true && !a.Ablehnung.Storno)
+        else if (a.Offen?.Storno != true && !a.Stand.Storno)
         {
             a.Wunsch = Fertigungsjson.Schreibe(new Kundenwunsch(Storno: true));
             Fortschreiben(a);

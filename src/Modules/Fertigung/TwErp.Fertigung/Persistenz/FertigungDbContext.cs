@@ -78,8 +78,8 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             a.HasKey(x => x.Id);
             a.Property(x => x.Id).ValueGeneratedNever();
             a.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
-            // Ein Ereignis darf doppelt ankommen: Je Teillieferung entsteht selbsttätig nur ein Fertigungsauftrag.
-            a.HasIndex(x => new { x.MandantNummer, x.Auftrag, x.Auftragsposition, x.Einteilung }).IsUnique().HasFilter("selbsttaetig").HasDatabaseName("ix_fertigungsauftrag_einteilung");
+            // Ein Ereignis darf doppelt ankommen: Je Teillieferung läuft selbsttätig nur ein Fertigungsauftrag; nach dem Abschluss darf für mehr ein weiterer entstehen.
+            a.HasIndex(x => new { x.MandantNummer, x.Auftrag, x.Auftragsposition, x.Einteilung }).IsUnique().HasFilter("selbsttaetig AND status <> 'Abgeschlossen'").HasDatabaseName("ix_fertigungsauftrag_einteilung");
             a.HasIndex(x => new { x.MandantNummer, x.Auftrag }).HasFilter("auftrag IS NOT NULL").HasDatabaseName("ix_fertigungsauftrag_kundenauftrag");
             a.HasIndex(x => new { x.MandantNummer, x.Status, x.Endtermin }).HasFilter(Offen).HasDatabaseName("ix_fertigungsauftrag_offen");
             a.HasIndex(x => new { x.MandantNummer, x.Artikel, x.ArtikelIndex }).HasFilter("artikel IS NOT NULL").HasDatabaseName("ix_fertigungsauftrag_artikel");
@@ -88,7 +88,7 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             a.Ignore(x => x.Letzter);
             a.Ignore(x => x.Begonnen);
             a.Ignore(x => x.Offen);
-            a.Ignore(x => x.Ablehnung);
+            a.Ignore(x => x.Stand);
             a.Property(x => x.Nummer).HasMaxLength(Fertigungsregeln.NummerMaxLaenge).IsRequired();
             a.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             a.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
@@ -107,7 +107,7 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             a.Property(x => x.Zeugnis).HasMaxLength(Fertigungsregeln.ReferenzMaxLaenge);
             a.Property(x => x.Forderungen).HasColumnType("jsonb");
             a.Property(x => x.Wunsch).HasColumnType("jsonb");
-            a.Property(x => x.Abgelehnt).HasColumnType("jsonb");
+            a.Property(x => x.Kundenstand).HasColumnType("jsonb");
             a.Property(x => x.Bemerkung).HasMaxLength(Fertigungsregeln.BemerkungMaxLaenge);
             a.Property(x => x.FreigegebenVon).HasMaxLength(Fertigungsregeln.NameMaxLaenge);
             a.Property(x => x.Abbruchgrund).HasMaxLength(Fertigungsregeln.GrundMaxLaenge);
