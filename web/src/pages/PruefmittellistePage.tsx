@@ -50,7 +50,7 @@ export function PruefmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: bo
           {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={filter.zustand === wert} onClick={() => setze({ zustand: filter.zustand === wert ? '' : wert })}>{text}{wert === 'Ausgemustert' ? null : <> <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></>}</button>)}
         </div>
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="pm-suche" placeholder="Nummer, Bezeichnung, Seriennummer, Ort" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z))} />
+          <Suchfeld id="pm-suche" placeholder="Nummer, Seriennummer, Ort …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z))} />
           <div className="tw-field">
             <label htmlFor="pm-typwahl" className="tw-label">Typ</label>
             <div className="tw-control tw-control-select"><Auswahlliste id="pm-typwahl" filter wirktSofort leer="Alle Typen" keineTreffer="Keinen Typ gefunden." value={filter.typ} onChange={(e) => setze({ typ: e.target.value })} eintraege={typen.map((t) => ({ wert: t.schluessel, text: t.bezeichnung }))} /></div>

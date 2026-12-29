@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Testhilfen;
@@ -13,8 +14,8 @@ public sealed partial class AuftragDatenbankTests
     private static object Wahl(params JsonNode[] auftraege) => new { positionen = auftraege.Select(a => new { auftrag = T(a, "nummer"), auftragsposition = 10 }) };
 
     /// <summary>Zeile des Auftrags in der Liste; null, wenn er nicht darin steht.</summary>
-    private static async Task<JsonNode?> Fehlend(HttpClient c, JsonNode a, bool ausgeblendet = false) =>
-        Liste(await Get(c, $"{OF}?suche={T(a, "nummer")}&ausgeblendet={(ausgeblendet ? "true" : "false")}"), "zeilen").SingleOrDefault();
+    private static async Task<JsonNode?> Fehlend(HttpClient c, JsonNode a, bool ausgeblendet = false, bool frei = false) =>
+        Liste(await Get(c, $"{OF}?suche={T(a, "nummer")}&ausgeblendet={(ausgeblendet ? "true" : "false")}&frei={(frei ? "true" : "false")}"), "zeilen").SingleOrDefault();
 
     private static async Task<JsonNode> Nachholen(HttpClient c, params JsonNode[] auftraege) => await Post(c, OF + "/anlegen", Wahl(auftraege));
 
@@ -94,7 +95,10 @@ public sealed partial class AuftragDatenbankTests
         Assert.Single(await Fertigungsauftraege(ganz));
     }
 
-    /// <summary>Ein freies Teil ohne Kalkulation hat keinen Arbeitsplan: Es entsteht kein leerer Fertigungsauftrag, und die Position bleibt stehen.</summary>
+    /// <summary>
+    /// Ob ein freies Teil gefertigt oder zugekauft wird, weiß das Programm nicht: Es zählt nicht als fehlend, sondern steht für sich.
+    /// Ohne Kalkulation hat es keinen Arbeitsplan: Es entsteht kein leerer Fertigungsauftrag, und die Position bleibt stehen.
+    /// </summary>
     [DatenbankFact]
     public async Task Ohne_Arbeitsplan_wird_nichts_angelegt()
     {
@@ -106,7 +110,78 @@ public sealed partial class AuftragDatenbankTests
         Assert.Empty(Liste(e, "angelegt"));
         Assert.StartsWith("Es gibt keinen Arbeitsplan", T(e, "grund"), StringComparison.Ordinal);
         Assert.Empty(await Fertigungsauftraege(a));
+        Assert.Null(await Fehlend(av, a));
+        Assert.NotNull(await Fehlend(av, a, frei: true));
+
+        // Zugekauft: Nach dem Ausblenden steht es nur noch dort, und die Zahlen an den Schaltern stimmen.
+        var vorher = await Get(av, OF);
+        await Post(av, OF + "/ausblenden", Wahl(a), HttpStatusCode.NoContent);
+        Assert.Null(await Fehlend(av, a, frei: true));
+        Assert.NotNull(await Fehlend(av, a, ausgeblendet: true));
+        var nachher = await Get(av, OF);
+        Assert.Equal((I(vorher, "offen"), I(vorher, "frei") - 1, I(vorher, "ausgeblendet") + 1), (I(nachher, "offen"), I(nachher, "frei"), I(nachher, "ausgeblendet")));
+    }
+
+    /// <summary>
+    /// 100 Stück in zwei Teillieferungen zu 60 und 40. Wird nur der Fertigungsauftrag über 40 abgebrochen, fehlen genau 40 mit ihrem Termin: Die anderen 60 verdecken das nicht.
+    /// Ein Ersatz von Hand deckt sie.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Abbruch_einer_Teillieferung_laesst_nur_ihre_Menge_fehlen()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = (await Altauftraege(admin, () => Bestaetigt("OF-8")))[0];
+        Assert.Equal(100m, D(Position(a), "menge"));
+        await db.AusfuehrenAsync($$"""
+            insert into "{p}auftrag".einteilung select (jsonb_populate_record(e, jsonb_build_object('id', gen_random_uuid(), 'nummer', 2, 'menge', 40, 'bestaetigter_termin', e.bestaetigter_termin + 14))).* from "{p}auftrag".einteilung e join "{p}auftrag".auftrag a on a.id = e.auftrag_id where a.nummer = '{{T(a, "nummer")}}';
+            update "{p}auftrag".einteilung e set menge = 60 from "{p}auftrag".auftrag a where a.id = e.auftrag_id and a.nummer = '{{T(a, "nummer")}}' and e.nummer = 1;
+            """);
+        Assert.Equal(100m, D((await Fehlend(av, a))!, "rest"));
+        Assert.Equal(2, Liste(Ergebnis(await Nachholen(av, a), a), "angelegt").Count);
+        Assert.Null(await Fehlend(av, a));
+
+        async Task<string> BrichVierzigAb()
+        {
+            var f = (await Fertigungsauftraege(a)).Single(x => T(x, "status") == "Angelegt" && I(x, "menge") == 40);
+            await Post(av, $"{FA}/{T(f, "nummer")}/abbrechen", new { version = I(f, "version"), grund = "Falsche Zeichnung" });
+            return T(f, "endtermin")!;
+        }
+        var termin = await BrichVierzigAb();
+        var z = (await Fehlend(av, a))!;
+        Assert.Equal((100m, 40m, termin), (D(z, "menge"), D(z, "rest"), T(z, "termin")));
+        var e = Ergebnis(await Nachholen(av, a), a);
+        Assert.Single(Liste(e, "angelegt"));
+        Assert.Null(T(e, "grund"));
+        Assert.Null(await Fehlend(av, a));
+        Assert.Equal([40, 60], (await Fertigungsauftraege(a)).Where(x => T(x, "status") == "Angelegt").Select(x => I(x, "menge")).Order());
+
+        await BrichVierzigAb();
         Assert.NotNull(await Fehlend(av, a));
+        await Post(av, FA, new { art = "Kunde", auftrag = T(a, "nummer"), position = 10, menge = 40 }, HttpStatusCode.Created);
+        Assert.Null(await Fehlend(av, a));
+        Assert.Empty(Liste(Ergebnis(await Nachholen(av, a), a), "angelegt"));
+        Assert.Empty(Liste(await Post(av, $"{FA}/aus-auftrag", new { auftrag = T(a, "nummer") }), "angelegt"));
+    }
+
+    /// <summary>Einer legt an, ein anderer blendet im selben Augenblick aus: Eines von beidem gilt, nie beides.</summary>
+    [DatenbankFact]
+    public async Task Zugleich_angelegt_und_ausgeblendet_gilt_nur_eines()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var alle = await Altauftraege(admin, [.. Enumerable.Range(0, 12).Select(i => (Func<Task<JsonNode>>)(() => AltZuschnitt(3)))]);
+        foreach (var a in alle)
+        {
+            // Wer zu spät kommt, darf abgewiesen werden; ein Serverfehler ist es nie.
+            var antworten = await Task.WhenAll(av.PostAsJsonAsync(U(OF + "/anlegen"), Wahl(a)), av.PostAsJsonAsync(U(OF + "/ausblenden"), Wahl(a)), av.PostAsJsonAsync(U($"{FA}/aus-auftrag"), new { auftrag = T(a, "nummer") }));
+            Assert.All(antworten, x => Assert.InRange((int)x.StatusCode, 200, 409));
+        }
+        foreach (var a in alle)
+        {
+            var p = Liste(await Get(av, $"/api/fertigung/kundenauftraege/{T(a, "nummer")}"), "positionen").Single();
+            Assert.Equal(1, Liste(p, "fertigungsauftraege").Count + (p["ohne"]!.GetValue<bool>() ? 1 : 0));
+        }
     }
 
     /// <summary>Ein Abbruch ist eine Entscheidung: Kein Ereignis legt noch einmal an, aber die Position fehlt wieder in der Fertigung und lässt sich nachholen.</summary>
@@ -170,7 +245,7 @@ public sealed partial class AuftragDatenbankTests
         await Halten(admin, a, false);
         Assert.Empty(await Fertigungsauftraege(a));
         Assert.Empty(Liste(await Post(av, $"{FA}/aus-auftrag", new { auftrag = T(a, "nummer") }), "angelegt"));
-        Assert.StartsWith("Wird ohne Fertigungsauftrag gefertigt", T(Ergebnis(await Nachholen(av, a), a), "grund"), StringComparison.Ordinal);
+        Assert.StartsWith("Ausgeblendet: kein Fertigungsauftrag nötig", T(Ergebnis(await Nachholen(av, a), a), "grund"), StringComparison.Ordinal);
 
         await Post(av, OF + "/einblenden", Wahl(a), HttpStatusCode.NoContent);
         Assert.Null(await Fehlend(av, a, ausgeblendet: true));

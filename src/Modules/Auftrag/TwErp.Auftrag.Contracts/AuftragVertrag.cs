@@ -35,10 +35,9 @@ public sealed record AuftragspositionInfo(int Position, Positionsinhalt Inhalt, 
 public sealed record AuftragInfo(string Nummer, string Partner, string Kunde, string? Bestellnummer, IReadOnlyList<AuftragspositionInfo> Positionen);
 
 /// <summary>Bestätigte Position, von der noch etwas zu liefern ist.</summary>
-/// <param name="Rest">Über alle Teillieferungen, ohne Geliefertes.</param>
-/// <param name="Termin">Frühester zugesagter Versandtag des Rests; null, solange keiner zugesagt ist.</param>
 /// <param name="Halt">Position oder Auftrag ruht.</param>
-public sealed record OffenePosition(string Auftrag, string Kunde, int Position, Positionsinhalt Inhalt, string? Artikel, string? Index, string Bezeichnung, decimal Menge, string Einheit, decimal Rest, DateOnly? Termin, bool Halt);
+/// <param name="Teilmengen">Nur Teillieferungen, von denen noch etwas aussteht.</param>
+public sealed record OffenePosition(string Auftrag, string Kunde, int Position, Positionsinhalt Inhalt, string? Artikel, string? Index, string Bezeichnung, decimal Menge, string Einheit, bool Halt, IReadOnlyList<Auftragsteilmenge> Teilmengen);
 
 /// <summary>Kundenaufträge des aktiven Mandanten, ohne Preise.</summary>
 public interface IAuftragAuskunft
@@ -61,5 +60,6 @@ public interface IAuftragsbindung
 /// <summary>Ein Vorgang zum Auftrag.</summary>
 /// <param name="Position">Position im Auftrag.</param>
 /// <param name="Text">Z. B. „40 von 100 gefertigt“.</param>
+/// <param name="Begonnen">Daran ist schon gearbeitet worden; Geplantes und Freigegebenes noch nicht.</param>
 /// <param name="Transaktion">Transaktion, die den Vorgang öffnet, z. B. <c>CO03 4000123</c>.</param>
-public sealed record Auftragsbindung(int Position, string Text, string? Transaktion);
+public sealed record Auftragsbindung(int Position, string Text, string? Transaktion, bool Begonnen);

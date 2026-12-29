@@ -25,7 +25,7 @@ function Inhalt(typ: string): { form: ReactNode; masse: Mass[]; ohneAchse?: bool
         form: <><path className="tw-sk-part" d="M20 30 H190 V90 H20 Z" /><rect className="tw-sk-cut" x={190} y={30} width={14} height={60} /></>,
         masse: [
           { name: 'aufmass', text: 'Planaufmaß', x1: 190, y1: 100, x2: 204, y2: 100, tx: 197, ty: 114 },
-          { name: 'dAussen', text: 'Ø außen', x1: 214, y1: 30, x2: 214, y2: 90, tx: 226, ty: 64 },
+          { name: 'dAussen', text: 'Ø außen', x1: 214, y1: 30, x2: 214, y2: 90, tx: 214, ty: 22 },
         ],
       }
     case 'laengsdrehen':
@@ -33,8 +33,8 @@ function Inhalt(typ: string): { form: ReactNode; masse: Mass[]; ohneAchse?: bool
         form: <><path className="tw-sk-part" d="M20 30 H110 V45 H200 V75 H110 V90 H20 Z" /><path className="tw-sk-cut" d="M110 30 H200 V45 H110 Z M110 75 H200 V90 H110 Z" /></>,
         masse: [
           { name: 'laenge', text: 'Länge', x1: 110, y1: 104, x2: 200, y2: 104, tx: 155, ty: 116 },
-          { name: 'dVon', text: 'Ø von', x1: 12, y1: 30, x2: 12, y2: 90, tx: 12, ty: 22 },
-          { name: 'dBis', text: 'Ø bis', x1: 212, y1: 45, x2: 212, y2: 75, tx: 226, ty: 64 },
+          { name: 'dVon', text: 'Ø von', x1: 12, y1: 30, x2: 12, y2: 90, tx: 20, ty: 22 },
+          { name: 'dBis', text: 'Ø bis', x1: 212, y1: 45, x2: 212, y2: 75, tx: 214, ty: 22 },
         ],
       }
     case 'ausdrehen':
@@ -43,7 +43,7 @@ function Inhalt(typ: string): { form: ReactNode; masse: Mass[]; ohneAchse?: bool
         masse: [
           { name: 'laenge', text: 'Länge', x1: 120, y1: 104, x2: 200, y2: 104, tx: 160, ty: 116 },
           { name: 'dBis', text: 'Ø fertig', x1: 208, y1: 45, x2: 208, y2: 75, tx: 208, ty: 40 },
-          { name: 'dVon', text: 'Ø vor', x1: 224, y1: 52, x2: 224, y2: 68, tx: 226, ty: 82 },
+          { name: 'dVon', text: 'Ø vor', x1: 224, y1: 52, x2: 224, y2: 68, tx: 220, ty: 84 },
         ],
       }
     case 'kegel':
@@ -51,8 +51,8 @@ function Inhalt(typ: string): { form: ReactNode; masse: Mass[]; ohneAchse?: bool
         form: <><path className="tw-sk-part" d="M20 30 H110 L200 45 V75 L110 90 H20 Z" /><path className="tw-sk-cut" d="M110 30 H200 V45 Z M110 90 H200 V75 Z" /></>,
         masse: [
           { name: 'laenge', text: 'Länge', x1: 110, y1: 104, x2: 200, y2: 104, tx: 155, ty: 116 },
-          { name: 'dGross', text: 'Ø groß', x1: 12, y1: 30, x2: 12, y2: 90, tx: 12, ty: 22 },
-          { name: 'dKlein', text: 'Ø klein', x1: 212, y1: 45, x2: 212, y2: 75, tx: 226, ty: 64 },
+          { name: 'dGross', text: 'Ø groß', x1: 12, y1: 30, x2: 12, y2: 90, tx: 24, ty: 22 },
+          { name: 'dKlein', text: 'Ø klein', x1: 212, y1: 45, x2: 212, y2: 75, tx: 214, ty: 22 },
         ],
       }
     case 'einstich':

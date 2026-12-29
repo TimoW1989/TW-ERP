@@ -54,8 +54,8 @@ describe('Fertigungsaufträge (CO05)', () => {
 })
 
 describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
-  const fehlt = (auftrag: string, teil: Partial<Fehlzeile> = {}): Fehlzeile => ({ auftrag, auftragsposition: 10, kunde: 'Demokunde 10001', artikel: '50000001', index: 'A', bezeichnung: 'Lagerbuchse', menge: 100, rest: 60, einheit: 'STK', termin: '2027-01-08', halt: false, ausgeblendetVon: null, ausgeblendetAm: null, ...teil })
-  const seite = (zeilen: Fehlzeile[], teil: object = {}) => ({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100, offen: zeilen.length, ausgeblendet: 0, ...teil })
+  const fehlt = (auftrag: string, teil: Partial<Fehlzeile> = {}): Fehlzeile => ({ auftrag, auftragsposition: 10, kunde: 'Demokunde 10001', artikel: '50000001', index: 'A', bezeichnung: 'Lagerbuchse', menge: 100, rest: 60, einheit: 'STK', termin: '2027-01-08', halt: false, frei: false, ausgeblendetVon: null, ausgeblendetAm: null, ...teil })
+  const seite = (zeilen: Fehlzeile[], teil: object = {}) => ({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100, offen: zeilen.length, frei: 0, ausgeblendet: 0, ...teil })
   const AV = [SEHEN, 'fertigung.kunde.sehen', 'fertigung.auftrag.anlegen', 'auftrag.auftrag.sehen']
   const oeffne = (rechte: string[]) => { window.location.hash = '#/fertigungsauftraege?ansicht=ohne'; zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, rechte) }
 
@@ -82,11 +82,24 @@ describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
     const rufe = server((_, m) => (m === 'POST' ? {} : seite([fehlt('3000001')])))
     oeffne(AV)
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Position 3000001/10 auswählen' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Wird ohne Fertigungsauftrag gefertigt' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Kein Fertigungsauftrag nötig' }))
     await screen.findByText('1 Position ausgeblendet.')
     fireEvent.click(screen.getByRole('button', { name: 'Rückgängig' }))
     await screen.findByText('1 Position wieder in der Liste.')
     expect(rufe.filter((r) => r.methode === 'POST').map((r) => r.url.split('/').at(-1))).toEqual(['ausblenden', 'einblenden'])
+  })
+
+  it('freie Teile stehen für sich und fragen, ob sie zugekauft werden', async () => {
+    const rufe = server((u) => (u.includes('frei=true') ? seite([fehlt('3000001', { bezeichnung: 'Frachtkiste', artikel: null, index: null, frei: true })], { offen: 2, frei: 1 }) : seite([fehlt('3000002')], { offen: 2, frei: 1 })))
+    oeffne(AV)
+    await screen.findByText('Lagerbuchse')
+    expect(screen.queryByText('Gefertigt oder zugekauft?')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Freie Teile 1' }))
+    expect(await screen.findByText('Frachtkiste')).toBeTruthy()
+    expect(screen.getByText('Gefertigt oder zugekauft?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Fehlt 2' }))
+    expect(await screen.findByText('Lagerbuchse')).toBeTruthy()
+    expect(rufe.at(-1)?.url).not.toContain('frei')
   })
 
   it('Ausgeblendete stehen mit Name und Zeitpunkt da', async () => {
@@ -105,7 +118,7 @@ describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
     expect(await screen.findByText('Lagerbuchse')).toBeTruthy()
     expect(screen.queryByRole('checkbox')).toBeNull()
     expect(screen.queryByRole('columnheader', { name: 'Kundenauftrag' })).toBeNull()
-    expect(screen.queryByRole('button', { name: /anlegen|gefertigt/ })).toBeNull()
+    expect(screen.queryByRole('button', { name: /anlegen|nötig/ })).toBeNull()
   })
 })
 

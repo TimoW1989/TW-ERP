@@ -139,9 +139,9 @@ internal static class AenderungEndpunkte
     // ---- Stand der Fertigung ----
 
     /// <summary>
-    /// Die Arbeitsvorbereitung sagt, was schon gefertigt oder beschafft ist, und nennt die Termine. Ohne Angabe gilt „Noch nicht begonnen“ (nach einer Teillieferung „Teilweise geliefert“) mit den gewünschten Terminen: ein Klick.
+    /// Die Arbeitsvorbereitung sagt, was schon gefertigt oder beschafft ist, und nennt die Termine. Ohne Angabe gilt, was die Fertigung und die Lieferungen melden, sonst „Noch nicht begonnen“, mit den gewünschten Terminen: ein Klick.
     /// </summary>
-    private static async Task<IResult> Stand(string nummer, StandEingabe e, AuftragDbContext db, Auftragsdienst dienst, Termindienst termine, Auftragspruefung pruefung, CancellationToken ct)
+    private static async Task<IResult> Stand(string nummer, StandEingabe e, AuftragDbContext db, Auftragsdienst dienst, Termindienst termine, Auftragspruefung pruefung, IEnumerable<IAuftragsbindung> module, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, false, ct);
         if (OhneAntrag(a, nummer, e.Version) is { } nicht)
@@ -201,10 +201,27 @@ internal static class AenderungEndpunkte
         {
             return Antworten.Ungueltig("Stand der Fertigung", fehler);
         }
-        var geliefert = werte.Positionen.Any(w => alt.Einteilungen.Any(t => t.PositionId == w.Position.Id && t.Geliefert > 0m));
-        (antrag.Fertigungsstand, antrag.StandVon, antrag.StandAm, antrag.Werte) = (text ?? (geliefert ? TeilweiseGeliefert : NochNichtBegonnen), dienst.Benutzername, DateTimeOffset.UtcNow, werte.AlsJson());
+        text ??= await GemeldetAsync(nummer, alt, werte, module, ct);
+        (antrag.Fertigungsstand, antrag.StandVon, antrag.StandAm, antrag.Werte) = (text, dienst.Benutzername, DateTimeOffset.UtcNow, werte.AlsJson());
         antrag.Version++;
         return await AuftragEndpunkte.FertigAsync(db, a, e.Version, pruefung, ct);
+    }
+
+    /// <summary>Was Lieferungen und Rückmeldungen zu den geänderten Positionen hergeben: Ein leeres Feld behauptet nichts, was die Werkstatt anders gemeldet hat.</summary>
+    private static async Task<string> GemeldetAsync(string nummer, AuftragEintrag alt, Antragswerte werte, IEnumerable<IAuftragsbindung> module, CancellationToken ct)
+    {
+        List<string> teile = [];
+        if (werte.Positionen.Any(w => alt.Einteilungen.Any(t => t.PositionId == w.Position.Id && t.Geliefert > 0m)))
+        {
+            teile.Add(TeilweiseGeliefert);
+        }
+        var positionen = werte.Positionen.Select(w => w.Position.Nummer).ToHashSet();
+        foreach (var m in module)
+        {
+            teile.AddRange((await m.StandAsync(nummer, ct)).Where(b => b.Begonnen && positionen.Contains(b.Position)).Select(b => $"Position {b.Position}: {b.Text}"));
+        }
+        var text = teile.Count == 0 ? NochNichtBegonnen : string.Join(". ", teile);
+        return text.Length <= Auftragsregeln.PositionstextMaxLaenge ? text : text[..(Auftragsregeln.PositionstextMaxLaenge - 1)] + "…";
     }
 
     // ---- Entscheiden ----

@@ -37,7 +37,7 @@ export function Ansprechpartnerkarte({ partner: p, stamm, nurLesen, onPartner, o
   return (
     <Card title="Ansprechpartner" id="card-bp-personen" actions={nurLesen ? undefined : <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setOffen('neu')}>Ansprechpartner hinzufügen</button>}>
       <div className="tw-tabelle-region">
-        <table className="tw-table" aria-labelledby="card-bp-personen">
+        <table className="tw-table tw-table-umbruch" aria-labelledby="card-bp-personen">
           <thead><tr><th scope="col">Name</th><th scope="col">Aufgabe</th><th scope="col">Telefon</th><th scope="col">E-Mail</th><th scope="col">Empfänger für</th>{aktionen ? <th scope="col"><span className="tw-visually-hidden">Aktion</span></th> : null}</tr></thead>
           <tbody>
             {personen.map((a) => (

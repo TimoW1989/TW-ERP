@@ -2,10 +2,12 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Fertigungsauftrag } from '../lib/fertigung'
+import { bestaetige } from '../lib/rueckfrage'
 import { fertigungsauftrag, gang, GRUENDE } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
 import { FertigungsauftragPage } from './FertigungsauftragPage'
 
+vi.mock('../lib/rueckfrage', async (original) => ({ ...(await original<object>()), bestaetige: vi.fn() }))
 afterEach(() => { cleanup(); vi.unstubAllGlobals() })
 const SEHEN = 'fertigung.auftrag.sehen'
 const AV = [SEHEN, 'fertigung.vorgabezeit.sehen', 'fertigung.auftrag.aendern', 'fertigung.auftrag.freigeben', 'fertigung.halt.setzen', 'fertigung.rueckmeldung.korrigieren']
@@ -54,6 +56,36 @@ describe('Fertigungsauftrag (CO02/CO03)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Übernehmen' }))
     await screen.findByText('Kundenänderung übernommen.')
     expect(rufe.find((r) => r.url.endsWith('/kundenaenderung'))?.inhalt).toEqual({ version: 5, uebernehmen: true })
+  })
+
+  it('abschließen mit Fehlmenge oder Nacharbeit fragt zuerst, sonst nicht', async () => {
+    const fertig = (gut: number, nacharbeit: number) => fertigungsauftrag({ status: 'Fertig', menge: 120, arbeitsgaenge: [gang({ status: 'Fertig', mengen: { gut, ausschuss: 0, nacharbeit, klaerung: 0 } })] })
+    const abschluss = (rufe: { url: string }[]) => rufe.filter((r) => r.url.endsWith('/abschliessen')).length
+    let rufe = server(fertig(116, 3))
+    zeige(AV)
+    vi.mocked(bestaetige).mockResolvedValueOnce(false).mockResolvedValueOnce(true)
+    fireEvent.click(await screen.findByRole('button', { name: 'Abschließen' }))
+    await waitFor(() => expect(bestaetige).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(bestaetige).mock.calls[0]?.[0].text).toMatch(/^Gut sind 116.St von 120.St\. 3.St sind noch in Nacharbeit\. /)
+    expect(abschluss(rufe)).toBe(0)
+    fireEvent.click(screen.getByRole('button', { name: 'Abschließen' }))
+    await screen.findByText('Abgeschlossen.')
+    expect(abschluss(rufe)).toBe(1)
+
+    cleanup()
+    rufe = server(fertig(120, 0))
+    zeige(AV)
+    fireEvent.click(await screen.findByRole('button', { name: 'Abschließen' }))
+    await screen.findByText('Abgeschlossen.')
+    expect(abschluss(rufe)).toBe(1)
+    expect(bestaetige).toHaveBeenCalledTimes(2)
+  })
+
+  it('Kundenwunsch ohne Recht zu ändern: sagt, wer entscheidet', async () => {
+    server(fertigungsauftrag({ wunsch: { menge: 80 } }))
+    zeige([SEHEN])
+    expect(await screen.findByText(/Das entscheidet die Arbeitsvorbereitung/)).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull()
   })
 
   it('nur Lesen: keine Aktion, keine Vorgabezeit', async () => {

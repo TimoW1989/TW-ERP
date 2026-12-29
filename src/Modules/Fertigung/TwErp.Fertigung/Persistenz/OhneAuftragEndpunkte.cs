@@ -14,7 +14,7 @@ namespace TwErp.Fertigung.Persistenz;
 
 /// <summary>
 /// CO05, „Kundenaufträge ohne Fertigungsauftrag“ unter <c>/api/fertigung/ohne-auftrag</c>: Positionen von vor der Einführung, aus Zeiten ohne die Automatik, freie Teile und bewusst Abgebrochenes.
-/// Was mit Papier läuft, lässt sich ausblenden.
+/// Was mit Papier läuft oder zugekauft wird, lässt sich ausblenden.
 /// </summary>
 internal static class OhneAuftragEndpunkte
 {
@@ -37,20 +37,30 @@ internal static class OhneAuftragEndpunkte
         g.MapPost("/einblenden", Einblenden).Berechtigung(FertigungBerechtigungen.Anlegen);
     }
 
-    /// <param name="ausgeblendet">Nur, was ohne Fertigungsauftrag gefertigt wird.</param>
-    private static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, bool? ausgeblendet, FertigungDbContext db, IServiceProvider dienste, IBerechtigungen rechte, CancellationToken ct)
+    /// <param name="ausgeblendet">Nur, was keinen Fertigungsauftrag braucht.</param>
+    /// <param name="frei">Nur freie Teile, über die noch niemand entschieden hat. Ohne beides: was fehlt.</param>
+    private static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, bool? ausgeblendet, bool? frei, FertigungDbContext db, IServiceProvider dienste, IBerechtigungen rechte, CancellationToken ct)
     {
         var alle = await FehlendeAsync(db, dienste, ct);
-        var auswahl = alle.Where(z => z.AusgeblendetAm is not null == (ausgeblendet == true)).ToList();
+        var stapel = alle.ToLookup(Stapel);
+        var auswahl = stapel[ausgeblendet == true ? Ansicht.Ausgeblendet : frei == true ? Ansicht.Frei : Ansicht.Fehlt].ToList();
         var kunde = await rechte.HatAsync(FertigungFeldrechte.KundeSehen, ct);
         var woerter = Suchtext.Woerter(anfrage.Suche);
         var treffer = woerter.Count == 0 ? auswahl : auswahl.FindAll(z => kunde ? Suchtext.TrifftWoerter(woerter, z.Bezeichnung, z.Artikel, z.Auftrag, z.Kunde) : Suchtext.TrifftWoerter(woerter, z.Bezeichnung, z.Artikel));
         var seite = Sortierung.Anwenden(treffer.AsQueryable(), anfrage.Sortierung).Skip(anfrage.Uebersprungen).Take(anfrage.Zeilen).ToList();
-        var offen = ausgeblendet == true ? alle.Count - auswahl.Count : auswahl.Count;
-        return Results.Ok(new Fehlseite(seite, treffer.Count, auswahl.Count, anfrage.Seitennummer, anfrage.Zeilen, offen, alle.Count - offen));
+        return Results.Ok(new Fehlseite(seite, treffer.Count, auswahl.Count, anfrage.Seitennummer, anfrage.Zeilen, stapel[Ansicht.Fehlt].Count(), stapel[Ansicht.Frei].Count(), stapel[Ansicht.Ausgeblendet].Count()));
     }
 
-    /// <summary>Offene Positionen ohne geltenden Fertigungsauftrag. Drei Abfragen, gleich wie viele es sind; Handelsware kommt aus dem Lager.</summary>
+    private enum Ansicht
+    {
+        Fehlt,
+        Frei,
+        Ausgeblendet,
+    }
+
+    private static Ansicht Stapel(Fehlzeile z) => z.AusgeblendetAm is not null ? Ansicht.Ausgeblendet : z.Frei ? Ansicht.Frei : Ansicht.Fehlt;
+
+    /// <summary>Offene Positionen, denen für mindestens eine Teillieferung ein Fertigungsauftrag fehlt. Drei Abfragen, gleich wie viele es sind; Handelsware kommt aus dem Lager.</summary>
     private static async Task<List<Fehlzeile>> FehlendeAsync(FertigungDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         if (dienste.GetService<IAuftragAuskunft>() is not { } auskunft)
@@ -59,14 +69,23 @@ internal static class OhneAuftragEndpunkte
         }
         var offen = (await auskunft.OffeneAsync(ct)).Where(p => p.Inhalt != Positionsinhalt.Handelsware).ToList();
         var nummern = offen.Select(p => p.Auftrag).Distinct(StringComparer.Ordinal).ToList();
-        var gefertigt = (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag != null && a.Status != Fertigungsstatus.Abgebrochen && nummern.Contains(a.Auftrag)).Select(a => new { a.Auftrag, a.Auftragsposition }).Distinct().ToListAsync(ct))
-            .Select(a => (a.Auftrag!, a.Auftragsposition ?? 0)).ToHashSet();
+        var gefertigt = (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag != null && nummern.Contains(a.Auftrag))
+            .Select(a => new { a.Auftrag, a.Auftragsposition, a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, a.Kundenstand }).ToListAsync(ct))
+            .ToLookup(a => (a.Auftrag!, a.Auftragsposition ?? 0), a => Auftragsabgleich.Deckung(a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, Fertigungsjson.Lies<Kundenstand>(a.Kundenstand)));
         var ohne = (await db.OhneAuftrag.AsNoTracking().Where(o => nummern.Contains(o.Auftrag)).ToListAsync(ct)).ToDictionary(o => (o.Auftrag, o.Auftragsposition));
-        return [.. offen.Where(p => !gefertigt.Contains((p.Auftrag, p.Position))).Select(p =>
+        List<Fehlzeile> zeilen = [];
+        foreach (var p in offen)
         {
+            var fehlend = Deckungsregel.Fehlend(p.Teilmengen.Select(Auftragsabgleich.Bedarf), gefertigt[(p.Auftrag, p.Position)]);
+            if (fehlend.Count == 0)
+            {
+                continue;
+            }
             var o = ohne.GetValueOrDefault((p.Auftrag, p.Position));
-            return new Fehlzeile(p.Auftrag, p.Position, p.Kunde, p.Artikel, p.Index, p.Bezeichnung, p.Menge, p.Rest, p.Einheit, p.Termin, p.Halt, o?.Von, o?.Am);
-        })];
+            var termin = p.Teilmengen.Where(t => fehlend.Any(f => f.Nummer == t.Nummer)).Min(t => t.Termin);
+            zeilen.Add(new(p.Auftrag, p.Position, p.Kunde, p.Artikel, p.Index, p.Bezeichnung, p.Menge, fehlend.Sum(f => f.Rest), p.Einheit, termin, p.Halt, p.Inhalt == Positionsinhalt.Frei, o?.Von, o?.Am));
+        }
+        return zeilen;
     }
 
     /// <summary>Je Kundenauftrag eine Transaktion: Was bei einem nicht geht, hält die anderen nicht auf.</summary>
@@ -86,7 +105,7 @@ internal static class OhneAuftragEndpunkte
                 db.ChangeTracker.Clear();
                 var neu = await abgleich.NachholenAsync(g.Key, positionen, ct);
                 // Jemand war im selben Augenblick schneller: Der nächste Vergleich nennt seinen Auftrag.
-                ergebnis = await Antworten.SichernOderKonfliktAsync(db, Was, ct) is null ? neu : null;
+                ergebnis = await abgleich.SichernAsync(g.Key, Was, ct) is null ? neu : null;
             }
             alle.AddRange(ergebnis ?? [.. positionen.Order().Select(p => new Anlegeergebnis(g.Key, p, [], "Der Kundenauftrag wird gerade geändert. Bitte noch einmal anlegen."))]);
         }
@@ -103,8 +122,12 @@ internal static class OhneAuftragEndpunkte
         for (var versuch = 0; versuch < 3; versuch++)
         {
             db.ChangeTracker.Clear();
+            var gewaehlt = Gewaehlt(e).ToList();
+            var auftraege = gewaehlt.Select(p => p.Auftrag).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
+            Task<List<string>> Vorhandene() => db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag != null && auftraege.Contains(a.Auftrag) && a.Status != Fertigungsstatus.Abgebrochen).OrderBy(a => a.Nummer).Select(a => a.Nummer).ToListAsync(ct);
+            var vorher = await Vorhandene();
             var da = (await FehlendeAsync(db, dienste, ct)).ToDictionary(z => (z.Auftrag, z.Auftragsposition));
-            foreach (var p in Gewaehlt(e))
+            foreach (var p in gewaehlt)
             {
                 if (!da.TryGetValue(p, out var z))
                 {
@@ -115,9 +138,16 @@ internal static class OhneAuftragEndpunkte
                     db.OhneAuftrag.Add(new() { Id = Guid.CreateVersion7(), Auftrag = p.Auftrag, Auftragsposition = p.Position, Von = benutzer.Name, Am = zeit.GetUtcNow() });
                 }
             }
-            konflikt = await Antworten.SichernOderKonfliktAsync(db, Was, ct);
+            await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+            foreach (var auftrag in auftraege)
+            {
+                await Auftragsabgleich.SperrenAsync(db, auftrag, ct);
+            }
+            // Seit dem Lesen angelegt: noch einmal nachsehen, was jetzt fehlt.
+            konflikt = (await Vorhandene()).SequenceEqual(vorher) ? await Antworten.SichernOderKonfliktAsync(db, Was, ct) : Antworten.Konflikt(Was, null);
             if (konflikt is null)
             {
+                await transaktion.CommitAsync(ct);
                 return Results.NoContent();
             }
         }

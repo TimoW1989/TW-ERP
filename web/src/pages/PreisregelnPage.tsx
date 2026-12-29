@@ -68,7 +68,7 @@ export function PreisregelnPage({ onOpen }: { onOpen: (r: Route) => void }) {
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
         <Card title="Zuschläge" id="card-ovk-regeln" actions={pflegen ? <button type="button" className="tw-btn tw-btn-transparent" onClick={() => setOffen({ r: null })}>Zuschlag hinzufügen</button> : undefined}>
           <div className="tw-tabelle-region">
-            <table className="tw-table" aria-labelledby="card-ovk-regeln">
+            <table className="tw-table tw-table-umbruch" aria-labelledby="card-ovk-regeln">
               <thead><tr><th scope="col">Zuschlag</th><th scope="col">Kunde</th><th scope="col">Material</th><th scope="col" className="tw-end">Wert</th><th scope="col">Gültig</th><th scope="col">Im Beleg</th><th scope="col">Bemerkung</th><th scope="col"><span className="tw-visually-hidden">Aktionen</span></th></tr></thead>
               <tbody>
                 {regeln?.map((r) => {
