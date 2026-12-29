@@ -51,6 +51,8 @@ bekommt eine geleerte Umgebung und behält deshalb die echte Uhr; er rechnet mit
 
 Bei Push und von Hand läuft zuerst ein einziger Auftrag (Silvester, E2E 1), die übrigen 24 nur, wenn er grün ist. Nachts laufen alle: Dann zählt, an welchen Tagen etwas rot ist.
 
+libfaketime legt für den ersten Benutzer einen gemeinsamen Speicher an; der Start von PostgreSQL wechselt den Benutzer und brach daran ab. Der Speicher ist abgeschaltet, und die Datenbank läuft von Anfang an als `postgres`.
+
 ## Wackler
 
 | Test | Ursache | Stand |
@@ -59,6 +61,7 @@ Bei Push und von Hand läuft zuerst ein einziger Auftrag (Silvester, E2E 1), die
 | `zeichnungen` „während des Übernehmens“, Datei fehlt am Artikel | Der Test fragte nach der Datei, sobald die Position da war; sie folgt einen Augenblick später. Mit gedrosseltem Browser und verzögerten Antworten 1 von 80 | wartet auf die Datei |
 | derselbe, Meldung bleibt aus (Lauf 52454232967) | nicht nachgestellt in 98 Läufen unter Last. Der Test wartete nicht ab, ob das Sichern überhaupt losging; jetzt tut er das und wird sonst genau dort rot | offen |
 | `zeichnungen` „Anfrage nur aus Dateien“, Fokus nach F7 (Lauf 52447058292) | entstand auf der früheren Seite, deren Tabelle es nicht mehr gibt; auf der heutigen in 98 Läufen unter Last nicht nachgestellt | offen, beobachten |
+| `anfragetext` (Lauf 52480745600) | Jeder Worker las vor seinem ersten Test eine Probe aus. Vier zugleich, zwei Leseplätze, alles noch kalt: über 10 s | die Probe läuft einmal vor allen Tests, mit eigener Frist |
 
 Zu den beiden offenen gibt es keine Spur, weil der Lauf am Ende grün war. Seit dieser Welle werden Spuren auch dann abgelegt.
 
