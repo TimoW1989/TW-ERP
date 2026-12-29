@@ -110,6 +110,10 @@ export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t
     await expect(p.getByRole('button', { name: 'Auftrag anlegen zu Angebot 2000041' })).toBeVisible()
   } },
   { name: 'neu', titel: 'Neuer Auftrag mit Zuschnitt am Telefon (VA01)', open: async (p, t) => {
+    await p.route('**/api/auftrag/kunden/100001/zuletzt', async (r) => {
+      const antwort = await r.fetch()
+      return r.fulfill({ response: antwort, json: ((await antwort.json()) as Json[]).map((x) => ({ ...x, eingang: TAG })) })
+    })
     await oeffneAuftrag(p, t, 'auftrag-anlegen/100001')
     await waehle(p.getByRole('combobox', { name: 'Bestellt' }), 'Telefonisch')
     await p.getByLabel(/^Besteller/).fill('Erika Beispiel')

@@ -14,7 +14,7 @@ test.beforeAll(async ({ request, playwright, baseURL }) => {
 const bild = async (page: Page, datei: string) => {
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)
-  await expect(page).toHaveScreenshot(`${datei}.png`, { mask: [page.locator('#card-aenderungen'), page.locator('.tw-vo-zuletzt .tw-caption')] })
+  await expect(page).toHaveScreenshot(`${datei}.png`, { mask: [page.locator('#card-aenderungen')] })
 }
 
 for (const theme of ['light', 'dark'] as const) {

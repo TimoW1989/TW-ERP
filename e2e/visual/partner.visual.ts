@@ -17,10 +17,14 @@ for (const { a, theme, breite, name } of FAELLE) {
     await a.open(page, theme)
     await page.waitForLoadState('networkidle')
     await page.evaluate(() => document.fonts.ready)
+    // Aufträge am Kunden: Tage und Jahre rechnen die Demodaten von heute aus. Platzhalter statt Maske, denn die läge auch über einem Dialog davor.
+    await page.evaluate(() => {
+      for (const e of document.querySelectorAll('ul[aria-label="Nächste Lieferungen"] [data-tag], ul[aria-label="Noch nicht bestätigt"] .tw-caption, .tw-vo-umsatz dt')) {
+        for (const t of e.childNodes) if (t.nodeValue) t.nodeValue = t.nodeValue.replace(/\d\d\.\d\d\.\d{4}/g, 'TT.MM.JJJJ').replace(/^Geliefert \d{4}$/, 'Geliefert JJJJ')
+      }
+    })
     await expect(page).toHaveScreenshot(`partner-${name.replace(' ', '-')}.png`, {
-      mask: [page.locator('[data-geaendert]'), page.locator('.tw-objhead-sub'), page.locator('#card-aenderungen'), page.getByRole('list', { name: 'Sperren' }).locator('.tw-caption'),
-        // Aufträge am Kunden: Tage und Jahre rechnen die Demodaten von heute aus. Über CSS, damit es auch hinter einem Dialog gilt.
-        page.locator('ul[aria-label="Nächste Lieferungen"] [data-tag], ul[aria-label="Noch nicht bestätigt"] .tw-caption, .tw-vo-umsatz dt')],
+      mask: [page.locator('[data-geaendert]'), page.locator('.tw-objhead-sub'), page.locator('#card-aenderungen'), page.getByRole('list', { name: 'Sperren' }).locator('.tw-caption')],
     })
   })
 }
