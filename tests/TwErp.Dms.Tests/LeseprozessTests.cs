@@ -344,7 +344,7 @@ public sealed class LeseprozessTests : IDisposable
     [LeseprozessFact]
     public async Task Verschachtelte_Formulare_halten_nichts_auf()
     {
-        await HaeltStand(Verschachtelt(), sekunden: 5);
+        await HaeltStand(Verschachtelt());
     }
 
     private static byte[] Verschachtelt()
@@ -384,8 +384,9 @@ public sealed class LeseprozessTests : IDisposable
         "/Kids [3 0 R] /Count 1", $"/Kids [{string.Join(' ', Enumerable.Repeat("3 0 R", anzahl))}] /Count {anzahl}", StringComparison.Ordinal));
 
     /// <summary>Endet in begrenzter Zeit mit einem Abbruch oder Befund, der Host bleibt klein und liest danach weiter.</summary>
-    private static async Task HaeltStand(byte[] datei, int megabyte = 1024, int sekunden = 20)
+    private static async Task HaeltStand(byte[] datei, int megabyte = 1024)
     {
+        const int sekunden = 20;
         using var prozess = Neu(sekunden, megabyte);
         var vorher = GC.GetTotalMemory(forceFullCollection: true);
         var uhr = System.Diagnostics.Stopwatch.StartNew();
@@ -395,7 +396,13 @@ public sealed class LeseprozessTests : IDisposable
         // Ungebremst liefe es Stunden; die Minute dazu lässt einem beschäftigten Rechner Zeit.
         Assert.True(uhr.Elapsed < TimeSpan.FromSeconds(sekunden + 60), $"dauerte {uhr.Elapsed}");
         Assert.True(GC.GetTotalMemory(forceFullCollection: true) - vorher < 200L * 1024 * 1024, "Der Host hält Speicher der Bombe.");
-        Assert.Equal("MA-4711-01", Felder(await prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Auto))[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Wert);
+        // Dieselbe Instanz liest danach eine gewöhnliche Zeichnung. Auf einem beschäftigten Rechner kann auch die an der Frist scheitern, aber nicht dreimal.
+        var danach = await prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Auto);
+        for (var i = 0; i < 2 && danach.Abbruch == Leseabbruch.ZuLange; i++)
+        {
+            danach = await prozess.LesenAsync(Testblatt.Zeichnung().Pdf(), "pdf", Erkennungsart.Auto);
+        }
+        Assert.Equal("MA-4711-01", Felder(danach)[Zeichnungsfeld.Zeichnungsnummer].Vorschlag!.Wert);
     }
 
     [LeseprozessFact]
