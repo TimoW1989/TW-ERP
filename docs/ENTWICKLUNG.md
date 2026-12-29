@@ -1368,6 +1368,7 @@ Bilder und Rauchtest laufen nur am Arbeitsplatz; das prüft auf GitHub niemand n
 Wie viel er testet, entscheidet `tools/push-umfang.mjs`: Zweige unter `pruefung/` nur bauen (die Tests laufen gleich danach auf GitHub);
 ebenso `main` und Tags, wenn genau dieser Commit dort schon vollständig grün ist und die Prüfung den Windows-Teil verlangt. Ist `src/Betrieb` seit dem
 letzten Release geändert, laufen dazu die `PostgresEchtTests` hier, weil der Windows-Läufer PostgreSQL 18 nicht hat. Alles andere und jeder Zweifel: voll.
+Aktivieren, einmal je Klon: `git config core.hooksPath .githooks`
 
 ## Stand (20.12.2026)
 
