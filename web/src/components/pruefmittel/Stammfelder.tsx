@@ -33,7 +33,7 @@ export function Stammfelder({ form, setForm, fehler, setFehler, typen, einheiten
     getArbeitsplaetze(ctrl.signal).then(setPlaetze, () => undefined)
     return () => ctrl.abort()
   }, [])
-  const setze = (feld: Stammfeld) => (e: { target: { value: string } }) => { setForm((f) => ({ ...f, [feld]: e.target.value })); setFehler((f) => ({ ...f, [feld]: undefined })) }
+  const setze = (feld: Stammfeld) => (e: { target: { value: string } }) => { const w = e.target.value; setForm((f) => ({ ...f, [feld]: w })); setFehler((f) => ({ ...f, [feld]: undefined })) }
   const waehleTyp = (e: { target: { value: string } }) => {
     const neu = typen.find((t) => t.schluessel === e.target.value)
     setForm((f) => {

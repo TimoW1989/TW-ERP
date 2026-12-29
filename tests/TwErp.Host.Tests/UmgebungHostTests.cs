@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Betrieb;
 using TwErp.Kernel.Sicherheit;
+using Npgsql;
 using TwErp.Testhilfen;
 
 namespace TwErp.Host.Tests;
@@ -179,6 +180,79 @@ public sealed class UmgebungHostTests
         Assert.Equal(konfig, befehl.Konfig);
         Assert.Equal(rest, befehl.Rest.Length);
     }
+
+    private const string Geheim = "Host=db.beispiel.test;Port=5499;Database=lager_dev;Username=rolle_dev;Password=Sehr;Persist Security Info=true";
+
+    private static InvalidOperationException Verpackt(Exception innen) => new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", new AggregateException(innen));
+
+    private static readonly string[] Verraeterisch = ["Sehr", "rolle_dev", "lager_dev", "beispiel", "5499", "10.1.2.3"];
+
+    public static TheoryData<Exception, string> Migrationsfehler() => new()
+    {
+        { new PostgresException("relation \"x\" already exists", "ERROR", "ERROR", "42P07"), "Die Datenbank meldet: relation \"x\" already exists (Code 42P07)." },
+        { new PostgresException("password authentication failed for user \"rolle_dev\"", "FATAL", "FATAL", "28P01"), "Die Datenbank lehnt die Anmeldung ab. Bitte die Zugangsdaten in der Konfiguration prüfen." },
+        { new PostgresException("database \"lager_dev\" does not exist", "FATAL", "FATAL", "3D000"), "Die Datenbank aus der Konfiguration gibt es nicht." },
+        { new PostgresException("terminating connection due to administrator command", "FATAL", "FATAL", "57P01"), "Die Verbindung zur Datenbank ist abgebrochen oder kam nicht zustande. Läuft der Datenbankdienst?" },
+        { new PostgresException("could not extend file", "ERROR", "ERROR", "53100"), "Auf dem Datenträger der Datenbank ist kein Platz mehr." },
+        { new NpgsqlException("Failed to connect to 10.1.2.3:5499", new System.Net.Sockets.SocketException(10061)), "Die Verbindung zur Datenbank ist abgebrochen oder kam nicht zustande. Läuft der Datenbankdienst?" },
+        { new PostgresException("role rolle_dev at db.beispiel.test:5499/lager_dev Sehr", "ERROR", "ERROR", "XX000"), "Die Datenbank meldet: role … at …:…/… … (Code XX000)." },
+        { new FormatException("Unlesbar: " + Geheim), "FormatException: Unlesbar: …" },
+    };
+
+    /// <summary>Die Meldung landet im Update-Fenster, im Log und in update-ergebnis.json: verständlich, aber ohne Zugangsdaten.</summary>
+    [Theory]
+    [MemberData(nameof(Migrationsfehler), DisableDiscoveryEnumeration = true)]
+    public void Migrationsfehler_nennt_die_innerste_Ursache_ohne_Zugangsdaten(Exception innen, string erwartet)
+    {
+        foreach (var fehler in new[] { innen, Verpackt(innen) })
+        {
+            var text = Befehlszeile.Migrationsfehler(fehler, Geheim);
+
+            Assert.Equal(erwartet, text);
+            Assert.All(Verraeterisch, w => Assert.DoesNotContain(w, text, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>Auch eine Verbindungszeichenfolge, die sich nicht lesen lässt, verrät nichts.</summary>
+    [Fact]
+    public void Unlesbare_Verbindung_verraet_kein_Kennwort()
+    {
+        const string kaputt = "Host=db.beispiel.test;Kennwort Sehr;Password=Geheim-4711;Port=abc";
+
+        var text = Befehlszeile.Migrationsfehler(new ArgumentException("Couldn't set port: abc, Geheim-4711 at " + kaputt), kaputt);
+
+        Assert.DoesNotContain("Geheim-4711", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("beispiel", text, StringComparison.Ordinal);
+        Assert.StartsWith("ArgumentException: Couldn't set port", text, StringComparison.Ordinal);
+    }
+
+    /// <summary>
+    /// Kennwort in der Verbindungszeichenfolge, Text der Ursache, was davon bleibt. In Anführungszeichen darf es Semikolon, Gleichheits- und verdoppelte Anführungszeichen enthalten; ohne sie zerfällt es.
+    /// Ein sehr kurzes verschwindet nur als ganzes Wort: Aus „relation“ würde sonst „r…lation“.
+    /// </summary>
+    [Theory]
+    [InlineData("\"ab;cd\"", "falsch: ab;cd!", "falsch: …!")]
+    [InlineData("\"ab;cd\"", "xab;cdx", "x…x")]
+    [InlineData("\"Tief\"\"See\"", "Wert Tief\"See hier", "Wert … hier")]
+    [InlineData("'Tief''See'", "Wert Tief'See hier", "Wert … hier")]
+    [InlineData("Tief;See=Blau", "Keyword not supported: 'see'", "Keyword not supported: '…'")]
+    [InlineData("Tief=See", "xTief=Seex", "x…x")]
+    [InlineData("Tief&See/ü 1", "pw=Tief%26See%2F%C3%BC%201&x", "pw=…&x")]
+    [InlineData("Tief&See<", "Tief&amp;See&lt; steht da", "… steht da")]
+    [InlineData("Tief\\See", "{\"pw\":\"Tief\\\\See\"}", "{\"pw\":\"…\"}")]
+    [InlineData("TiefSee", "keyword tiefsee", "keyword …")]
+    [InlineData("e", "relation \"lager\" does not exist, e", "relation \"lager\" does not exist, …")]
+    [InlineData("on", "relation on column", "relation … column")]
+    public void Kennwort_verschwindet_in_jeder_Schreibweise_und_laesst_den_Text_lesbar(string kennwort, string ursache, string erwartet)
+    {
+        var text = Befehlszeile.Migrationsfehler(new InvalidOperationException(ursache), "Host=db1.beispiel.test,db2.beispiel.test:5499;Database=lager_dev;Username=rolle_dev;Password=" + kennwort);
+
+        Assert.Equal("InvalidOperationException: " + erwartet, text);
+    }
+
+    [Fact]
+    public void Jeder_von_mehreren_Rechnern_verschwindet() =>
+        Assert.Equal("InvalidOperationException: … und …:…", Befehlszeile.Migrationsfehler(new InvalidOperationException("db1.beispiel.test und db2.beispiel.test:5499"), "Host=db1.beispiel.test,db2.beispiel.test:5499;Password=Sehr"));
 
     [Fact]
     public async Task Konfiguration_aus_konfig_vor_TWERP_KONFIG_und_Befehlszeile_vorrangig()

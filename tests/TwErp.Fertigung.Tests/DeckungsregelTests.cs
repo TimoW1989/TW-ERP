@@ -77,8 +77,8 @@ public sealed class DeckungsregelTests
 
     private static (decimal Menge, decimal Angerechnet) Neu(decimal bedarf, Deckung auftrag, params Deckung[] vonHand)
     {
-        var (menge, angerechnet) = new Deckungsrechnung([new(1, bedarf, 0m)], [auftrag, .. vonHand]).Ausgleichen(1, auftrag.Nummer);
-        return (menge, angerechnet.Sum(x => x.Menge));
+        var neu = new Deckungsrechnung([new(1, bedarf, 0m)], [auftrag, .. vonHand]).Ausgleichen(1, auftrag.Nummer);
+        return (neu.Menge, neu.Angerechnet.Sum(x => x.Menge));
     }
 
     /// <summary>100 sind mit 60 von Hand und 40 selbsttätig gedeckt.</summary>
@@ -103,7 +103,39 @@ public sealed class DeckungsregelTests
         Assert.Equal((100m, 20m), Neu(120m, Selbst("4000001", 1, 100), VonHand("4000002", 25)));
         Assert.Equal((105m, 25m), Neu(130m, Selbst("4000001", 1, 100), VonHand("4000002", 25)));
         Assert.Equal((90m, 0m), Neu(90m, Selbst("4000001", 1, 100), VonHand("4000002", 25)));
-        // Die Arbeitsvorbereitung hat selbst auf 75 gekürzt; die 25 sind damit schon verplant.
-        Assert.Equal((120m, 0m), Neu(120m, Selbst("4000001", 1, 100) with { Menge = 75 }, VonHand("4000002", 25)));
+        // Die Arbeitsvorbereitung hat selbst auf 75 gekürzt und 25 von Hand angelegt: 120 sind 95 + 25, 90 sind 65 + 25.
+        Assert.Equal((95m, 25m), Neu(120m, Selbst("4000001", 1, 100) with { Menge = 75 }, VonHand("4000002", 25)));
+        Assert.Equal((65m, 25m), Neu(90m, Selbst("4000001", 1, 100) with { Menge = 75 }, VonHand("4000002", 25)));
+        // Abgeschlossen mit 75 und 25 daneben: Für 130 fehlen 30.
+        Assert.Equal([(1, 30m)], Fehlt([new(1, 130m, 0m)], Selbst("4000001", 1, 100, Fertigungsstatus.Abgeschlossen) with { Menge = 75 }, VonHand("4000002", 25)));
+    }
+
+    /// <summary>Bestellt sind 100. Was geliefert ist, muss der Rest nicht ersetzen, wenn der von Hand angelegte danach wegfällt; vor der Freigabe kann es nicht aus ihm selbst stammen.</summary>
+    [Fact]
+    public void Geliefertes_muss_der_Rest_nicht_ersetzen()
+    {
+        static (decimal, int) Neu(decimal geliefert, Fertigungsstatus status)
+        {
+            var neu = new Deckungsrechnung([new(1, 100m, geliefert)], [Selbst("4000002", 1, 40, status, 0, new Anrechnung("4000001", 60m)), VonHand("4000001", 60, Fertigungsstatus.Abgebrochen)]).Ausgleichen(1, "4000002");
+            return (neu.Menge, neu.Geliefert);
+        }
+        Assert.Equal((40m, 60), Neu(60m, Fertigungsstatus.Angelegt));
+        Assert.Equal((70m, 30), Neu(30m, Fertigungsstatus.Angelegt));
+        // Höchstens, was weggefallen ist.
+        Assert.Equal((40m, 60), Neu(80m, Fertigungsstatus.Angelegt));
+        // Nach der Freigabe können die 40 seine eigenen sein.
+        Assert.Equal((100m, 0), Neu(40m, Fertigungsstatus.InArbeit));
+    }
+
+    /// <summary>
+    /// Für 110 sind 40 abgeschlossen, 60 von Hand und 10 offen. Schrumpft der von Hand angelegte auf 45, wächst der offene um 15; entstand er erst danach, gilt es nicht zweimal.
+    /// </summary>
+    [Fact]
+    public void Faellt_neben_einem_Abgeschlossenen_etwas_weg_waechst_der_offene()
+    {
+        static decimal Neu(int geliefert, int menge) => new Deckungsrechnung([new(1, 110m, 0m)], [VonHand("4000001", 45),
+            Selbst("4000002", 1, 40, Fertigungsstatus.Abgeschlossen, 0, new Anrechnung("4000001", 60m)), Selbst("4000003", 1, menge, geliefert: geliefert)]).Ausgleichen(1, "4000003").Menge;
+        Assert.Equal(25m, Neu(100, 10));
+        Assert.Equal(25m, Neu(85, 25));
     }
 }

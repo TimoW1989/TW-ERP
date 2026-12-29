@@ -138,4 +138,71 @@ public sealed class PostgresEchtTests : IDisposable
         await postgres.RuecksichernAsync(zugang, danach);
         Assert.Equal("1", await Sql("select count(*) from pg_indexes where indexname = 'ix_suche'"));
     }
+
+    /// <summary>
+    /// Update, dessen Migration mittendrin scheitert: echter Host, echte Datenbank, echte Sicherung. Fertigung ist schon angelegt, wenn Prüfmittel auf eine
+    /// Tabelle trifft, die im Weg steht. Danach gilt wieder genau der Stand von vorher.
+    /// </summary>
+    [PostgresProgrammeFact]
+    public async Task Fehler_mitten_in_der_Migration_spielt_die_Sicherung_zurueck()
+    {
+        const string kennwort = "Geheim-4711";
+        await StartenAsync();
+        Task<string> Sql(string sql) => SqlAsync("twerp_test", "twerp_test", sql);
+        using var t = new Testinstallation();
+        await t.EingerichtetAsync("dev");
+        var konfig = System.Text.Json.Nodes.JsonNode.Parse(await File.ReadAllTextAsync(t.Layout.Konfig("dev")))!;
+        konfig["ConnectionStrings"]!["TwErp"] = $"Host=localhost;Port={_port};Database=twerp_test;Username=twerp_test;Password={kennwort}";
+        await File.WriteAllTextAsync(t.Layout.Konfig("dev"), konfig.ToJsonString());
+        var host = new EchteMigration(new HostProgramm(_prozess), t.Host, () => Sql(Schemas));
+        Assert.Equal(0, (await host.MigrierenAsync("", t.Layout.Konfig("dev"), markeSetzen: true)).ExitCode);
+        // Der Stand vor zwei neuen Modulen, mit einer Tabelle, die dem zweiten im Weg steht.
+        await Sql("drop schema fertigung cascade; drop schema pruefmittel cascade; create schema pruefmittel; create table pruefmittel.pruefmittel(nr text); insert into pruefmittel.pruefmittel values ('Messschieber');");
+        var vorher = await Sql(Schemas);
+        Assert.DoesNotContain("fertigung", vorher, StringComparison.Ordinal);
+        t.Veroeffentlichen("2026.12.2");
+        var ablauf = new Betriebsablauf(t.Layout, t.Werkzeuge with { Postgres = new Postgres(_prozess, Postgres.StandardBin), Host = host }, t.Ausgabe.Add);
+
+        var fehler = await Assert.ThrowsAsync<BetriebsException>(() => ablauf.AktualisierenAsync("dev", "2026.12.2"));
+
+        Assert.Equal(Betriebsablauf.ExitRueckfall, fehler.ExitCode);
+        Assert.Contains("fertigung", host.Danach, StringComparison.Ordinal);
+        Assert.Contains("(Code 42P07)", fehler.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain(kennwort, string.Join('\n', t.Ausgabe) + fehler.Message, StringComparison.Ordinal);
+        Assert.Equal(vorher, await Sql(Schemas));
+        Assert.Equal("Messschieber", await Sql("select nr from pruefmittel.pruefmittel"));
+        Assert.Equal("dev", await Sql("select umgebung from kern.installation"));
+        Assert.Equal("2026.12.1", t.Aktiv("dev"));
+        Assert.True(t.Dienste.Laufend["TwErp-dev"]);
+        Assert.False(File.Exists(t.Layout.UpdateLaeuft("dev")));
+    }
+
+    /// <summary>Alle eigenen Tabellen mit ihrem Schema.</summary>
+    private const string Schemas = "select string_agg(schemaname || '.' || tablename, ',' order by schemaname, tablename) from pg_tables where schemaname not in ('pg_catalog', 'information_schema')";
+
+    /// <summary>Migriert mit dem gebauten Host; Versionen kommen weiter aus den Testpaketen.</summary>
+    private sealed class EchteMigration(HostProgramm echt, FakeHost versionen, Func<Task<string>> stand) : IHostProgramm
+    {
+        /// <summary>Tabellen gleich nach dem Migrieren, vor einem Rückfall.</summary>
+        public string Danach { get; private set; } = "";
+
+        /// <summary>Gleiche Bauart und Zielplattform wie dieses Testprojekt: <c>bin/Release/net10.0</c>.</summary>
+        private static string Ordner()
+        {
+            var ziel = new DirectoryInfo(AppContext.BaseDirectory.TrimEnd(Path.DirectorySeparatorChar));
+            var wurzel = ziel.Parent!.Parent!.Parent!.Parent!.Parent!.FullName;
+            return Path.Combine(wurzel, "src", "Host", "TwErp.Host", "bin", ziel.Parent.Name, ziel.Name);
+        }
+
+        public async Task<Migrationslauf> MigrierenAsync(string releaseOrdner, string konfig, bool markeSetzen, CancellationToken ct = default)
+        {
+            var lauf = await echt.MigrierenAsync(Ordner(), konfig, markeSetzen, ct);
+            Danach = await stand();
+            return lauf;
+        }
+
+        public Task<string> VersionAsync(string releaseOrdner, CancellationToken ct = default) => versionen.VersionAsync(releaseOrdner, ct);
+
+        public Task<string> BetriebsversionAsync(string ordner, CancellationToken ct = default) => versionen.BetriebsversionAsync(ordner, ct);
+    }
 }

@@ -46,13 +46,11 @@ public sealed class Prozess : IProzess
         {
             var ausgabe = prozess.StandardOutput.ReadToEndAsync(ct);
             var fehler = prozess.StandardError.ReadToEndAsync(ct);
-            if (eingabe is not null)
-            {
-                await prozess.StandardInput.WriteAsync(eingabe.AsMemory(), ct);
-                prozess.StandardInput.Close();
-            }
+            var eingabeGelesen = eingabe is null || await EingebenAsync(prozess, eingabe, ct);
             await prozess.WaitForExitAsync(ct);
-            return new Prozessergebnis(prozess.ExitCode, await ausgabe, await fehler);
+            return eingabeGelesen || prozess.ExitCode != 0
+                ? new Prozessergebnis(prozess.ExitCode, await ausgabe, await fehler)
+                : throw new BetriebsException($"{programm} hat seine Eingabe nicht vollständig gelesen.");
         }
         catch (OperationCanceledException)
         {
@@ -60,6 +58,21 @@ public sealed class Prozess : IProzess
             prozess.Kill(entireProcessTree: true);
             await prozess.WaitForExitAsync(CancellationToken.None);
             throw;
+        }
+    }
+
+    /// <summary>Falsch, wenn das Programm vorher endet (psql ohne Server): Warum, steht in seinem Ergebnis, nicht im abgebrochenen Schreiben.</summary>
+    private static async Task<bool> EingebenAsync(Process prozess, string eingabe, CancellationToken ct)
+    {
+        try
+        {
+            await prozess.StandardInput.WriteAsync(eingabe.AsMemory(), ct);
+            prozess.StandardInput.Close();
+            return true;
+        }
+        catch (IOException)
+        {
+            return false;
         }
     }
 }

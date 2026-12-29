@@ -47,6 +47,7 @@ Grundlage: `docs/konzepte/fertigung.md` (Abschnitt 14, Paket 2; dazu 4.1 bis 4.4
 | Rest | je Stück eine Charge und ein Aufkleber. Er mindert den Einsatz nur so weit, wie Stück und Ausschuss es zulassen |
 | Aufkleber gedruckt | gilt mit dem Öffnen des PDF; nachdrucken geht immer |
 | Zurücknehmen | am Gerät, solange nichts gemeldet ist; danach mit dem Recht „Rückmeldung korrigieren“ und Grund. Einsatz erst nach seinem Rest, Rest nicht, wenn er schon weiterverwendet ist |
+| Geänderte Menge | Bedarf und Los richten sich bei jeder Buchung nach der jetzigen Menge des Fertigungsauftrags, nie nach der Kundenmenge oder einem gemerkten Wert. Bricht das Programm einen Auftrag ab, weil die Menge gedeckt oder geliefert ist, bleibt sein Material zugeordnet, bis es jemand zurücknimmt; ein später neu entstehender Auftrag beginnt ohne Material |
 | Nach Abbruch, nach Abschluss | Nach einem Abbruch sind Rest und Zurücknehmen noch möglich, nach dem Abschluss nicht |
 | Karte und Charge | Die Karte bleibt bei der ersten Zuordnung gültig. Steht eine Charge darauf und ändert sie sich, gilt sie nicht mehr |
 | Neuer Index | Bis zur Entscheidung läuft die Fertigung weiter. Fertig gemeldeten Aufträgen wird er nicht vorgelegt. Ist der alte gesperrt, gibt es kein „Bleiben“. Während ein Arbeitsgang läuft, lässt sich nicht umstellen |

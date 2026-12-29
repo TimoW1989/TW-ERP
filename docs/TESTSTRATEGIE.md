@@ -407,6 +407,8 @@ E2E räumt eigene Artikel mit `artikelLoeschen` weg: löschen, wo der Löschschu
 | Verknüpfung, Mehrfachverweis, festgehaltene oder halb geschriebene Datei im Auftragsordner | `BetriebsdienstTests`, `RechteTests` (echte Windows-Rechte, eigenes Konto als Host bzw. Verwalter) |
 | Beschreibbare Programmordner erkannt, abgelehnt, durch `einrichten` abgesichert; ein Aufruf rüstet eine bestehende Installation nach | `RechteTests`, `BetriebsdienstTests` |
 | Selbstaktualisierung erst nach Prod, alte Kopie bleibt, unbrauchbare wird nicht übernommen | `BetriebsdienstTests` |
+| Scheitert die Migration mittendrin, gilt wieder der Stand von vorher: echter Host, echte Datenbank, echte Sicherung | `PostgresEchtTests` „Fehler_mitten_in_der_Migration…“ (rund 25 s) |
+| Die Meldung dazu nennt die innerste Ursache, aber keine Verbindungsdaten | `UmgebungHostTests` „Migrationsfehler…“, „Unlesbare_Verbindung…“, „Kennwort_verschwindet…“ |
 | Rückspielen auch nach neuen Tabellen und Schemas, wiederholbar | `PostgresEchtTests` (eigener Wegwerf-Cluster, übersprungen ohne PostgreSQL 18) |
 | Bezugsquelle: HTTPS, fester Ort, allgemeiner User-Agent, Klartext ohne Internet | `HttpsQuelleTests` |
 | Rechte, Systemverwalter, Demobenutzer, CSRF, Passwort und Kontosperre, Vorlauf, Abbrechen, einmalige Übergabe, Ergebnis nach Neustart, Verfall, Versionsprüfung höchstens täglich und abschaltbar; Hinweis verlängert die Sitzung nicht | `UpdateDatenbankTests` |
@@ -980,6 +982,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Achtmal zugleich angelegt entsteht jeder Fertigungsauftrag einmal; zugleich angelegt und ausgeblendet gilt nur eines; Ausgeblendetes bleibt auch für die Automatik ohne; zweiter Mandant sieht und ändert nichts | `AuftragOhneFertigungDatenbankTests` „Gleichzeitig_…“, „Zugleich_…“, „Ausgeblendet_…“ |
 | Bricht jemand den Fertigungsauftrag einer von mehreren Teillieferungen ab, fehlt genau ihre Menge; ein Ersatz von Hand deckt sie | `DeckungsregelTests`, `AuftragOhneFertigungDatenbankTests` „Abbruch_einer_Teillieferung…“ |
 | Keine Überfertigung: 60 von Hand und die Automatik ergeben 100, auch bei Kundenänderung, Teillieferung, Lieferung, Abbruch und gleichzeitig | `DeckungsregelTests`, `AuftragUeberfertigungDatenbankTests` |
+| `CO01` schlägt für einen weiteren den offenen Rest vor; gedeckt bleibt das Feld leer, bewusst mehr geht | `AuftragUeberfertigungDatenbankTests` „Vorschlag_…“, `FertigungsauftragAnlegenPage.test.tsx` |
 | Freie Teile zählen nicht als fehlend und stehen für sich | `AuftragOhneFertigungDatenbankTests` „Ohne_Arbeitsplan…“, `FertigungslistenPages.test.tsx` |
 | Abschließen mit Fehlmenge oder Nacharbeit fragt zuerst; ohne Recht steht da, wer über die Kundenänderung entscheidet | `FertigungsauftragPage.test.tsx` |
 | Stand der Fertigung ohne Eingabe nennt, was die Werkstatt gemeldet hat | `AuftragFertigungDatenbankTests` „Stand_ohne_Eingabe…“ |
@@ -998,6 +1001,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 |---|---|
 | 27 Zuschnitte = 76,95 kg, 28 = +2,85 kg = +3,70 %; ganze Zuschnitte; Rest mindert den Einsatz nur so weit wie möglich | `MaterialregelTests`, `ReststueckeTests` |
 | Vorwärts und rückwärts richtig nach Teilmenge, Rest, Storno der mittleren Buchung und Chargenwechsel; mit Kunde nur mit Recht | `FertigungMaterialDatenbankTests` |
+| Bedarf folgt der geänderten Auftragsmenge; nach einem Abbruch wird alles Zugeordnete wieder frei | `FertigungMaterialDatenbankTests` „Bedarf_folgt…“ |
 | Derselbe Scan mehrfach und gleichzeitig bucht einmal; zwei Aufträge teilen eine Charge nicht doppelt | `FertigungMaterialDatenbankTests` |
 | Falsches Material, zu klein, Regenerat, fehlendes Zeugnis, gesperrte Charge oder Herkunft werden abgewiesen | `FertigungMaterialDatenbankTests` |
 | Charge zwischen Scan und Buchung gesperrt: Halt; Freigabe oder Tausch löst ihn | `FertigungMaterialDatenbankTests`, `e2e/fertigung.spec.ts` „gesperrte Charge…“ |

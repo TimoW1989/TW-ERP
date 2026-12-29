@@ -56,6 +56,26 @@ public sealed partial class AuftragDatenbankTests
         Assert.Equal(60m, D(Assert.Single(Liste(e, "angerechnet")), "menge"));
     }
 
+    private static async Task<JsonNode> Vorschlag(HttpClient av, JsonNode a) => Liste(await Get(av, $"/api/fertigung/kundenauftraege/{T(a, "nummer")}"), "positionen").Single();
+
+    /// <summary>CO01 schlägt vor, was noch fehlt: ohne Geliefertes, ohne von Hand Angelegtes, null bei gedeckter Position.</summary>
+    [DatenbankFact]
+    public async Task Vorschlag_fuer_einen_weiteren_ist_der_offene_Rest()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = (await Altauftraege(admin, () => Bestaetigt("UE-30")))[0];
+        Assert.Equal(100m, D(await Vorschlag(av, a), "rest"));
+        await Liefern(av, a, "LS-UE30", 30);
+        Assert.Equal(70m, D(await Vorschlag(av, a), "rest"));
+        await VonHand(av, a, 45);
+        Assert.Equal(25m, D(await Vorschlag(av, a), "rest"));
+        await VonHand(av, a, 25);
+        var p = await Vorschlag(av, a);
+        Assert.Equal(0m, D(p, "rest"));
+        Assert.Equal(2, Liste(p, "fertigungsauftraege").Count);
+    }
+
     /// <summary>100 → 130 → 70 → 50 bei 60 von Hand: Der Rest folgt mit 70, 10 und gar nicht mehr. Nach der Freigabe steht die Änderung als Frage da, ebenfalls nur über den Rest.</summary>
     [DatenbankFact]
     public async Task Kundenaenderung_trifft_nur_den_Rest()
@@ -165,5 +185,170 @@ public sealed partial class AuftragDatenbankTests
         var da = T((await Fertigungsauftraege(alle[0]))[0], "nummer");
         var nein = await Post(av, FA, new { art = "Kunde", auftrag = T(alle[0], "nummer"), position = 10, menge = 60, bekannt = Array.Empty<string>() }, HttpStatusCode.Conflict);
         Assert.Contains(da!, T(nein, "detail"), StringComparison.Ordinal);
+    }
+
+    private static Task<JsonNode> Mit(HttpClient admin, HttpClient av, JsonNode a, int menge) => Aendere(admin, av, a, new { id = Id(a), menge, preisBleibt = true });
+
+    private async Task<JsonNode> Handauftrag(JsonNode a) => (await Fertigungsauftraege(a)).Single(x => T(x, "status") != "Abgebrochen" && x["einteilung"] is null);
+
+    /// <summary>60 von Hand, 40 Rest. Bei 50 fällt der Rest weg, das hat kein Mensch entschieden: Will der Kunde danach 120, entstehen von selbst wieder 60.</summary>
+    [DatenbankFact]
+    public async Task Weggefallener_Rest_kommt_mit_der_naechsten_Mehrmenge_wieder()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = (await Altauftraege(admin, () => Bestaetigt("UE-40")))[0];
+        await VonHand(av, a, 60);
+        await Nachholen(av, a);
+        await Mit(admin, av, a, 50);
+        Assert.Equal([60], Mengen(await Fertigungsauftraege(a)));
+        await Mit(admin, av, a, 120);
+        Assert.Equal([60, 60], Mengen(await Fertigungsauftraege(a)));
+        Assert.Null(await Fehlend(av, a));
+    }
+
+    /// <summary>Nach der Freigabe heißt „nichts mehr nötig“ auch so, nicht „1 Stück“: Übernommen bleibt nur, was von Hand angelegt ist. Weiter wie bisher gilt, bis der Kunde wieder etwas ändert.</summary>
+    [DatenbankFact]
+    public async Task Freigegebener_Rest_ohne_Bedarf_fragt_nach_dem_Abbruch()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = (await Altauftraege(admin, () => Bestaetigt("UE-41")))[0];
+        await VonHand(av, a, 60);
+        await Nachholen(av, a);
+        await Freigabe(av, Rest(await Fertigungsauftraege(a)));
+        await Mit(admin, av, a, 50);
+        var f = Rest(await Fertigungsauftraege(a));
+        Assert.Equal((40, 0), (I(f, "menge"), I(f["wunsch"]!, "menge")));
+        await Entscheide(av, f, uebernehmen: false);
+        Assert.Null(Rest(await Anstossen(admin, a))["wunsch"]);
+        await Mit(admin, av, a, 55);
+        Assert.Null(Rest(await Fertigungsauftraege(a))["wunsch"]);
+        await Mit(admin, av, a, 70);
+        Assert.Equal(10, I(Rest(await Fertigungsauftraege(a))["wunsch"]!, "menge"));
+        await Mit(admin, av, a, 50);
+        await Mit(admin, av, a, 70);
+        await Mit(admin, av, a, 50);
+        Assert.Null(Rest(await Fertigungsauftraege(a))["wunsch"]);
+
+        var b = (await Altauftraege(admin, () => Bestaetigt("UE-42")))[0];
+        await VonHand(av, b, 60);
+        await Nachholen(av, b);
+        await Freigabe(av, Rest(await Fertigungsauftraege(b)));
+        await Mit(admin, av, b, 50);
+        Assert.Equal("Abgebrochen", T(await Entscheide(av, Rest(await Fertigungsauftraege(b)), uebernehmen: true), "status"));
+        Assert.Equal([60], Mengen(await Anstossen(admin, b)));
+        await Mit(admin, av, b, 120);
+        Assert.Equal([60, 60], Mengen(await Fertigungsauftraege(b)));
+    }
+
+    /// <summary>
+    /// Die Arbeitsvorbereitung kürzt den selbsttätigen von 100 auf 75 und legt 25 von Hand an. Will der Kunde 120, sind es 95 + 25 und nicht 120 + 25; bei 90 sind es 65 + 25.
+    /// Ist nur ein Teil der Kürzung gedeckt (10 von 25), bleiben die übrigen 15 ihre Entscheidung und werden nicht zur Kundenänderung.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Gekuerzt_und_von_Hand_ersetzt_zaehlt_bei_der_Kundenaenderung()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        foreach (var (zeichnung, hand, menge, erwartet) in new[] { ("UE-43", 25, 120, 95), ("UE-44", 25, 90, 65) })
+        {
+            var a = await Bestaetigt(zeichnung);
+            await PlanAendern(av, Rest(await Fertigungsauftraege(a)), 75, Tag(Heute.AddDays(5)));
+            await VonHand(av, a, hand);
+            Assert.Equal([25, 75], Mengen(await Anstossen(admin, a)));
+            await Mit(admin, av, a, menge);
+            Assert.Equal([25, erwartet], Mengen(await Fertigungsauftraege(a)));
+        }
+
+        var b = await Bestaetigt("UE-45");
+        await PlanAendern(av, Rest(await Fertigungsauftraege(b)), 75, Tag(Heute.AddDays(5)));
+        await VonHand(av, b, 10);
+        var f = Rest(await Anstossen(admin, b));
+        Assert.Equal((75, null), (I(f, "menge"), f["wunsch"]));
+
+        // 130 abgelehnt, dafür 30 von Hand: 60 + 40 + 30 = 130. Bei 140 fehlen dem Rest 10, nicht 40.
+        var c = (await Altauftraege(admin, () => Bestaetigt("UE-46")))[0];
+        await VonHand(av, c, 60);
+        await Nachholen(av, c);
+        await Freigabe(av, Rest(await Fertigungsauftraege(c)));
+        await Mit(admin, av, c, 130);
+        await Entscheide(av, Rest(await Fertigungsauftraege(c)), uebernehmen: false);
+        await VonHand(av, c, 30);
+        await Mit(admin, av, c, 140);
+        Assert.Equal(50, I(Rest(await Fertigungsauftraege(c))["wunsch"]!, "menge"));
+    }
+
+    /// <summary>
+    /// Was schon beim Kunden ist, wird nicht noch einmal gefertigt, auch wenn der von Hand angelegte danach abgebrochen wird. 60 von 100 geliefert: Es bleiben 40; 80 von 100 geliefert: Es bleiben 20.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Abbruch_nach_der_Lieferung_fertigt_Geliefertes_nicht_noch_einmal()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var alle = await Altauftraege(admin, () => Bestaetigt("UE-47"), () => Bestaetigt("UE-48"));
+        await VonHand(av, alle[0], 60);
+        await Nachholen(av, alle[0]);
+        await Liefern(av, alle[0], "LS-UE47", 60);
+        await VonHand(av, alle[1], 60);
+        await Liefern(av, alle[1], "LS-UE48", 80);
+        await Nachholen(av, alle[1]);
+        foreach (var (a, erwartet) in new[] { (alle[0], 40), (alle[1], 20) })
+        {
+            await Brich(av, await Handauftrag(a));
+            Assert.Equal([erwartet], Mengen(await Fertigungsauftraege(a)));
+            Assert.Equal([erwartet], Mengen(await Anstossen(admin, a)));
+        }
+        await Mit(admin, av, alle[0], 130);
+        Assert.Equal([70], Mengen(await Fertigungsauftraege(alle[0])));
+    }
+
+    /// <summary>60 von 100 sind geliefert, 40 angelegt. Genügen dem Kunden die 60, entfällt der Rest ganz; es bleibt kein Auftrag über 1 Stück.</summary>
+    [DatenbankFact]
+    public async Task Genuegt_dem_Kunden_das_Gelieferte_entfaellt_der_Rest()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = (await Altauftraege(admin, () => Bestaetigt("UE-50")))[0];
+        await Liefern(av, a, "LS-UE50", 60);
+        await Nachholen(av, a);
+        Assert.Equal([40], Mengen(await Fertigungsauftraege(a)));
+        await Mit(admin, av, a, 60);
+        var f = Assert.Single(await Fertigungsauftraege(a));
+        Assert.Equal(("Abgebrochen", "Die Menge ist schon geliefert."), (T(f, "status"), T(f, "abbruchgrund")));
+    }
+
+    /// <summary>
+    /// Eine ältere Kundenmenge überschreibt keine neuere: Während „Fehlende anlegen“ auf die Tabelle wartet, ändert der Kunde auf 130 und das Ereignis zieht den Fertigungsauftrag nach.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Veraltete_Kundenmenge_ueberschreibt_keine_neuere()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = await Bestaetigt("UE-49");
+        var f = T(Assert.Single(await Fertigungsauftraege(a)), "nummer");
+        await using var verbindung = new Npgsql.NpgsqlConnection(TestDatenbank.Verbindung);
+        await verbindung.OpenAsync();
+        await using var transaktion = await verbindung.BeginTransactionAsync();
+        async Task<object?> Sql(string sql)
+        {
+            await using var befehl = new Npgsql.NpgsqlCommand(sql.Replace("{p}", db.Praefix, StringComparison.Ordinal), verbindung, transaktion);
+            return await befehl.ExecuteScalarAsync();
+        }
+        await Sql("lock table \"{p}fertigung\".fertigungsauftrag in access exclusive mode");
+        var anlegen = av.PostAsJsonAsync(U($"{FA}/aus-auftrag"), new { auftrag = T(a, "nummer") });
+        while ((long)(await Sql("select count(*) from pg_locks where not granted and relation = '\"{p}fertigung\".fertigungsauftrag'::regclass"))! == 0)
+        {
+            await Task.Delay(50);
+        }
+        await Sql($$"""
+            update "{p}auftrag".einteilung e set menge = 130 from "{p}auftrag".auftrag a where a.id = e.auftrag_id and a.nummer = '{{T(a, "nummer")}}';
+            update "{p}fertigung".fertigungsauftrag set menge = 130, fertigungsmenge = 130, kundenstand = jsonb_set(kundenstand, '{menge}', '130') where nummer = '{{f}}';
+            """);
+        await transaktion.CommitAsync();
+        Assert.Equal(HttpStatusCode.OK, (await anlegen).StatusCode);
+        Assert.Equal(130, I(await Get(av, $"{FA}/{f}"), "menge"));
     }
 }

@@ -447,6 +447,11 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
   font-weight: 700;
 }
 .tw-message-body { flex: 1 1 auto; min-width: 0; }
+/* Auf dem Handy stehen die Knöpfe unter dem Text, sonst überdecken sie ihn. */
+@media (max-width: 600px) {
+  .tw-message:has(> .tw-btn) { flex-wrap: wrap; }
+  .tw-message:has(> .tw-btn) > .tw-message-body { flex-basis: calc(100% - 48px); }
+}
 .tw-message-title { font-weight: 600; margin-right: var(--space-1); }
 .tw-message-close { flex: none; border: 0; background: none; color: var(--ink-muted); font: inherit; font-size: var(--text-title-m-size); line-height: var(--text-body-line); cursor: pointer; padding: 0 var(--space-1); border-radius: var(--radius-sm); }
 .tw-message-information { background: var(--accent-soft); border-color: var(--accent); }
@@ -1739,6 +1744,10 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 /* Mit Tabelle verliert die Karte ihren Innenabstand; das Suchfeld darüber behält ihn. */
 .tw-card-body:has(> .tw-tabelle-region) > .tw-fa-suche { padding: var(--space-4); }
 .tw-fa-material td { vertical-align: baseline; }
+/* Weiteren anlegen (CO01): Eingabe unter der Position; Tasten auf Höhe des Felds, auf schmalen Geräten bricht der Hinweis um statt aus dem Bild zu laufen. */
+.tw-fa-weitere > td { height: auto; padding-block: var(--space-3); white-space: normal; }
+.tw-fa-weitere .tw-form-row { align-items: flex-start; max-width: calc(100vw - 2 * var(--space-6) - 2 * var(--space-4)); }
+.tw-fa-weitere .tw-form-row > .tw-btn { margin-top: calc(var(--text-caption-line) + var(--space-1)); }
 
 /* Rückmelden (CO11): mit Handschuhen und aus einem Meter Abstand; Ziele mindestens 15 mm. */
 .tw-rm { font-size: var(--text-touch-body-size); line-height: var(--text-touch-body-line); }

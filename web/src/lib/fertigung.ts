@@ -237,7 +237,8 @@ export interface Vorrat { plaetze: { nummer: string; bezeichnung: string; offen:
 export interface Grund { schluessel: string; art: Grundart; bezeichnung: string; gesperrt: boolean; version: number }
 export interface Gruppenzeile { gruppe: string; arbeitsplaetze: string[]; nurFertig: boolean; mitPerson: boolean }
 export interface Einstellung { version: number; gruppen: Gruppenzeile[] }
-export interface Kundenposition { position: number; bezeichnung: string; artikel: string | null; index: string | null; menge: number; einheit: string; termin: string | null; fertigbar: boolean; ohne: boolean; fertigungsauftraege: string[] }
+/** `rest`: was der Position noch an Fertigungsaufträgen fehlt, wie in CO05. */
+export interface Kundenposition { rest: number; position: number; bezeichnung: string; artikel: string | null; index: string | null; menge: number; einheit: string; termin: string | null; fertigbar: boolean; ohne: boolean; fertigungsauftraege: string[] }
 export interface Kundenauftrag { nummer: string; kunde?: string; positionen: Kundenposition[] }
 /** Position, der ein Fertigungsauftrag fehlt, mit der Menge ohne einen; ohne das Recht auf den Kunden fehlen Auftrag, Position und Kunde. */
 export interface Fehlzeile { auftrag?: string; auftragsposition?: number; kunde?: string; artikel: string | null; index: string | null; bezeichnung: string; menge: number; rest: number; einheit: string; termin: string | null; halt: boolean; frei: boolean; ausgeblendetVon: string | null; ausgeblendetAm: string | null }
@@ -329,8 +330,11 @@ export const mengentext = (m: Mengenstand): string =>
 export const zeilentext = (zeilen: readonly Mengenzeile[], gruende: ReadonlyMap<string, string>): string =>
   zeilen.map((z) => `${formatNumber(z.menge, 0)} ${z.topf === 'Gut' ? 'gut' : TOPF[z.topf]}${z.grund ? ` (${gruende.get(z.grund) ?? z.grund})` : ''}`).join(', ')
 /** Was der Kunde jetzt will, als Satzteil. */
+/** Übernehmen hieße hier: gar nicht weiterfertigen. */
+export const beendet = (w: Kundenwunsch | null): boolean => w !== null && (w.storno === true || w.menge === 0)
 export function wunschtext(w: Kundenwunsch): string {
   if (w.storno) return 'Der Kunde hat storniert.'
+  if (w.menge === 0) return 'Der Kunde braucht davon nichts mehr.'
   const teile = [w.menge == null ? null : `${stueck(w.menge)}`, w.artikel ? `Teil ${mitIndex(w.artikel, w.index ?? null)}` : null].filter(Boolean)
   return `Der Kunde will jetzt ${teile.join(' und ')}.`
 }

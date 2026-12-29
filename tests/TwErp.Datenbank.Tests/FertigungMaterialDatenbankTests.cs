@@ -386,6 +386,42 @@ public sealed class FertigungMaterialDatenbankTests(DatenbankFixture db) : IClas
         await Scan(werker, a, "FM6-B", menge: 1m, karte: 2, erwartet: HttpStatusCode.Conflict);
     }
 
+    /// <summary>Die Menge des Auftrags ändert sich nach dem Zuordnen: Der Bedarf folgt ihr, nie einer gemerkten Menge. 27 → 30 = 3 Zuschnitte mehr (8,55 kg), → 20 = 28,5 kg zu viel. Nach dem Abbruch lässt sich alles zurücklegen.</summary>
+    [DatenbankFact]
+    public async Task Bedarf_folgt_der_geaenderten_Menge_und_nach_dem_Abbruch_kommt_alles_zurueck()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        using var werker = Werker();
+        await Zugang(admin, "FM11-A", 200m);
+        var a = await Achsen(av);
+        var pfad = $"{A}/{T(a, "nummer")}";
+        await Scan(werker, a, "FM11-A");
+        async Task Menge(int menge)
+        {
+            var x = await Get(av, pfad);
+            await Put(av, pfad, new { version = I(x, "version"), menge, einstellteile = 0, ausschussProzent = 0m, grund = "Kunde", arbeitsgaenge = Liste(x, "arbeitsgaenge").Select(g => g.DeepClone()).ToArray(), material = Liste(x, "material").Select(m => m.DeepClone()).ToArray() });
+        }
+        await Menge(30);
+        await Scan(werker, a, "FM11-A");
+        Assert.Equal([$"{T(a, "nummer")} FM11-A 85.5"], (await Wohin(av, "FM11-A")).Select(Punkt));
+        await Menge(20);
+        Assert.Equal(28.5m, D(Material(await Get(av, pfad)), "mehrKg"));
+        await Scan(werker, a, "FM11-A");
+        Assert.Equal([$"{T(a, "nummer")} FM11-A 85.5"], (await Wohin(av, "FM11-A")).Select(Punkt));
+
+        await Post(av, pfad + "/abbrechen", new { version = I(await Get(av, pfad), "version"), grund = "Menge ist schon gedeckt" });
+        foreach (var e in Liste(Material(await Get(av, pfad)), "einsaetze"))
+        {
+            await Zurueck(werker, T(e, "id"));
+        }
+        Assert.Empty(await Wohin(av, "FM11-A"));
+        var b = await Achsen(av, 70);
+        await Scan(werker, b, "FM11-A");
+        // 70 × 2,85 = 199,5 kg: Alle 200 kg sind wieder frei.
+        Assert.Equal([$"{T(b, "nummer")} FM11-A 199.5"], (await Wohin(av, "FM11-A")).Select(Punkt));
+    }
+
     // ---- Sperren ----
 
     /// <summary>Gesperrte Charge hält jeden Auftrag an, in dem sie oder ein Rest von ihr steckt; die Freigabe löst alle, ein Halt von Hand bleibt.</summary>

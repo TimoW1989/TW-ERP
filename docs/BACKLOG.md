@@ -433,9 +433,15 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 - [ ] **Vertrieb sieht Papieraufträge nicht:** Steht eine Position auf „Kein Fertigungsauftrag nötig“, sagt der Kundenauftrag nichts darüber. Ändert der Kunde, weiß der Vertrieb nicht, dass in der
   Werkstatt schon mit Papier gearbeitet wird. Empfehlung: Zeile „läuft ohne Fertigungsauftrag“ unter „Stand der Fertigung“.
-- [ ] **`CO01`, „Weiteren anlegen“** nimmt immer die ganze Menge der Position, auch wenn sie schon gedeckt ist. Empfehlung: den offenen Rest vorschlagen, sonst nach der Menge fragen.
+- [ ] **Von Hand angelegter wird wieder größer:** 60 → 45 lässt den Rest von 40 auf 55 wachsen, zurück auf 60 ergibt zusammen 115 von 100, ohne Hinweis. Ob die Mehrmenge Reserve oder Korrektur ist,
+  weiß das Programm nicht. Empfehlung: in `CO02` und `CO01` sagen, wie viel über der Bestellung eingeplant ist.
+- [ ] **Kunde verringert, von Hand ist mehr angelegt:** 100 von Hand, der Kunde will 80: Der Auftrag läuft ohne Frage mit 100 weiter. Empfehlung: dieselbe Frage wie am selbsttätigen.
+- [ ] **Frage nach einer Kundenänderung nennt beim Rest nur dessen Menge:** „Der Kunde will jetzt 70 St“, obwohl 130 bestellt und 60 schon von Hand angelegt sind. Empfehlung: „Hier sind jetzt 70 St nötig“.
+- [ ] **Musterauftrag mit Bezug auf einen Kundenauftrag** (nur über die Schnittstelle möglich) zählt als Deckung der Position.
 - [ ] **Lieferung melden** schlägt die ganze offene Menge vor, auch wenn erst ein Teil gut gemeldet ist. Empfehlung: auf die Gutmenge hinweisen, nicht sperren.
 - [ ] **Zuschnitte** bekommen keinen Arbeitsplatz und stehen so in keinem Arbeitsvorrat, bis ihn die Arbeitsvorbereitung einträgt. Empfehlung: Vorgabe je Mandant in `OCO1`.
+- [ ] **Getipptes geht verloren, wenn die Seite gleichzeitig den Fokus setzt:** `setX((x) => ({ ...x, feld: e.target.value }))` liest das Feld zu spät. In Fertigung und Prüfmittel behoben,
+  auf 35 älteren Seiten und Bausteinen steht das Muster noch 71-mal. Bekannt ist dort kein Fall. Empfehlung: alle umstellen und mit einer eigenen ESLint-Regel verbieten.
 - [ ] **`CO05`, Knopf „Ohne Fertigungsauftrag“** ohne Zahl. Empfehlung: Zahl wie an den Schaltern, wenn sie ohne zweite Abfrage zu haben ist.
 
 Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
