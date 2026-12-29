@@ -12,6 +12,7 @@ using Microsoft.Extensions.Options;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Betrieb;
 using TwErp.Kernel.Sicherheit;
+using Npgsql;
 using TwErp.Testhilfen;
 
 namespace TwErp.Host.Tests;
@@ -178,6 +179,51 @@ public sealed class UmgebungHostTests
         Assert.Equal(marke, befehl.MarkeSetzen);
         Assert.Equal(konfig, befehl.Konfig);
         Assert.Equal(rest, befehl.Rest.Length);
+    }
+
+    private const string Geheim = "Host=db.beispiel.test;Port=5499;Database=lager_dev;Username=rolle_dev;Password=Sehr;Persist Security Info=true";
+
+    private static InvalidOperationException Verpackt(Exception innen) => new InvalidOperationException("An exception has been raised that is likely due to a transient failure.", new AggregateException(innen));
+
+    private static readonly string[] Verraeterisch = ["Sehr", "rolle_dev", "lager_dev", "beispiel", "5499", "10.1.2.3"];
+
+    public static TheoryData<Exception, string> Migrationsfehler() => new()
+    {
+        { new PostgresException("relation \"x\" already exists", "ERROR", "ERROR", "42P07"), "Die Datenbank meldet: relation \"x\" already exists (Code 42P07)." },
+        { new PostgresException("password authentication failed for user \"rolle_dev\"", "FATAL", "FATAL", "28P01"), "Die Datenbank lehnt die Anmeldung ab. Bitte die Zugangsdaten in der Konfiguration prüfen." },
+        { new PostgresException("database \"lager_dev\" does not exist", "FATAL", "FATAL", "3D000"), "Die Datenbank aus der Konfiguration gibt es nicht." },
+        { new PostgresException("terminating connection due to administrator command", "FATAL", "FATAL", "57P01"), "Die Verbindung zur Datenbank ist abgebrochen oder kam nicht zustande. Läuft der Datenbankdienst?" },
+        { new PostgresException("could not extend file", "ERROR", "ERROR", "53100"), "Auf dem Datenträger der Datenbank ist kein Platz mehr." },
+        { new NpgsqlException("Failed to connect to 10.1.2.3:5499", new System.Net.Sockets.SocketException(10061)), "Die Verbindung zur Datenbank ist abgebrochen oder kam nicht zustande. Läuft der Datenbankdienst?" },
+        { new PostgresException("role rolle_dev at db.beispiel.test:5499/lager_dev Sehr", "ERROR", "ERROR", "XX000"), "Die Datenbank meldet: role … at …:…/… … (Code XX000)." },
+        { new FormatException("Unlesbar: " + Geheim), "FormatException: Unlesbar: …" },
+    };
+
+    /// <summary>Die Meldung landet im Update-Fenster, im Log und in update-ergebnis.json: verständlich, aber ohne Zugangsdaten.</summary>
+    [Theory]
+    [MemberData(nameof(Migrationsfehler), DisableDiscoveryEnumeration = true)]
+    public void Migrationsfehler_nennt_die_innerste_Ursache_ohne_Zugangsdaten(Exception innen, string erwartet)
+    {
+        foreach (var fehler in new[] { innen, Verpackt(innen) })
+        {
+            var text = Befehlszeile.Migrationsfehler(fehler, Geheim);
+
+            Assert.Equal(erwartet, text);
+            Assert.All(Verraeterisch, w => Assert.DoesNotContain(w, text, StringComparison.Ordinal));
+        }
+    }
+
+    /// <summary>Auch eine Verbindungszeichenfolge, die sich nicht lesen lässt, verrät nichts.</summary>
+    [Fact]
+    public void Unlesbare_Verbindung_verraet_kein_Kennwort()
+    {
+        const string kaputt = "Host=db.beispiel.test;Kennwort Sehr;Password=Geheim-4711;Port=abc";
+
+        var text = Befehlszeile.Migrationsfehler(new ArgumentException("Couldn't set port: abc, Geheim-4711 at " + kaputt), kaputt);
+
+        Assert.DoesNotContain("Geheim-4711", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("beispiel", text, StringComparison.Ordinal);
+        Assert.StartsWith("ArgumentException: Couldn't set port", text, StringComparison.Ordinal);
     }
 
     [Fact]

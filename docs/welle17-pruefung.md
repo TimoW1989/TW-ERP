@@ -10,8 +10,8 @@ schreibgeschützten Programmordner, Rauchtest). Drei Tests endeten unter Linux s
 Einen Windows-Rechner vor Ort braucht weiterhin, was auch bisher nur von Hand geht: Dienste `TwErp-*` anlegen und neu starten, Rechte der Dienstkonten, `initdb` auf dem abgesicherten
 Ordner ([Teststrategie](TESTSTRATEGIE.md), „Nicht automatisch prüfbar“).
 
-Zwei Tests laufen nur unter Linux: `PostgresEchtTests` (Rücksichern, Trigramm-Erweiterung) braucht die Programme von PostgreSQL 18, auf dem Windows-Läufer liegt 17. An einem
-Windows-Rechner mit PostgreSQL 18 laufen sie dort zusätzlich, daher 133 statt 131 Tests in Betrieb.
+Drei Tests laufen nur unter Linux: `PostgresEchtTests` (Rücksichern, Trigramm-Erweiterung, Fehler mitten in der Migration) braucht die Programme von PostgreSQL 18, auf dem Windows-Läufer liegt 17. An einem
+Windows-Rechner mit PostgreSQL 18 laufen sie dort zusätzlich, daher drei Tests mehr in Betrieb.
 
 Verwalterrechte des Läufers ändern nichts am Ergebnis der Rechtetests: Mit ihnen und mit herabgesetzten Rechten (`runas /trustlevel:0x20000`, Verwaltergruppe nur zum Verweigern)
 waren dieselben 131 Tests grün. Ein eigenes einfaches Konto scheiterte am geerbten `TEMP` des startenden Kontos, nicht an einem Test; ein weiterer Versuch brächte nichts Neues.
@@ -129,10 +129,10 @@ Sie ändern, was vor `main` und einem Release geprüft wird, und brauchen deshal
 
 1. **Push-Hook:** Ist „Prüfung vollständig“ für den Commit grün, auch für `main` und Tags nur noch bauen. `tools/push-umfang.mjs` liefert dann `bauen` statt `windows`; ohne Nachweis und
    bei jedem Zweifel bleibt es beim vollen Umfang. Vorher muss feststehen, dass der Nachweis den Windows-Teil verlangt.
-   Offen bleiben dabei die zwei `PostgresEchtTests`: unter Linux gedeckt, unter Windows nicht. Empfehlung: Das genügt für den Hook. Sie prüfen, ob Reihenfolge und Schalter von `pg_dump` und `pg_restore`
+   Offen bleiben dabei die drei `PostgresEchtTests`: unter Linux gedeckt, unter Windows nicht. Empfehlung: Das genügt für den Hook. Sie prüfen, ob Reihenfolge und Schalter von `pg_dump` und `pg_restore`
    einen alten Stand auch nach neuen Tabellen und mit `pg_trgm` herstellen; das entscheidet PostgreSQL 18, nicht das Betriebssystem. Ungedeckt ist nur der Aufruf unter Windows (Pfade mit Leerzeichen,
    Übergabe der Argumente, Dateisperren). Er ändert sich fast nur mit `Postgres.cs` und `Prozess.cs`. Der Hook sollte deshalb bei Änderungen an `src/Betrieb/` seit dem letzten Tag diese eine Klasse hier verlangen
    (`dotnet test tests/TwErp.Betrieb.Tests --filter PostgresEchtTests`), sonst nichts. PostgreSQL 18 auf dem Windows-Läufer nachzuladen, deckte die Lücke auch,
-   hinge aber bei jedem Lauf an einem weiteren großen Download; sinnvoll, sobald der Läufer 18 mitbringt: Dann laufen beide Tests dort von selbst.
+   hinge aber bei jedem Lauf an einem weiteren großen Download; sinnvoll, sobald der Läufer 18 mitbringt: Dann laufen sie dort von selbst.
 2. **`freigabe.ps1 -Nachweis github` und `test:all -- --github`:** Betrieb und Dms aus demselben Grund nicht noch einmal hier.
 3. **Regeln für `main`:** „Prüfung vollständig“ als verlangte Prüfung eintragen.
