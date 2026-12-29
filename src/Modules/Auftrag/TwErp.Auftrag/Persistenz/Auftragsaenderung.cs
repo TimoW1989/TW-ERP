@@ -361,25 +361,29 @@ internal sealed partial class Auftragsdienst
     private async Task VorschlagenAsync(AuftragEintrag alt, AuftragEintrag neu, PositionEintrag vorher, PositionEintrag p, CancellationToken ct)
     {
         var heute = Heute();
-        var damals = alt.Bestaetigungen.Select(b => b.Datum).DefaultIfEmpty(heute).Min();
         var selbst = (await termine.EinstellungAsync(ct)).Selbst(p.Art);
-        var anderesTeil = p.Artikel != vorher.Artikel || p.ArtikelIndex != vorher.ArtikelIndex;
         foreach (var t in neu.Zu(p).Where(t => !t.Erledigt))
         {
             var bisher = alt.Einteilungen.FirstOrDefault(y => y.Id == t.Id);
-            var mehr = bisher is null ? p.Menge > vorher.Menge : t.Menge > bisher.Menge && p.Menge > vorher.Menge;
-            if (bisher is not null && !mehr && !anderesTeil && t.Wunschtermin == bisher.Wunschtermin)
+            var vonVorn = VonVorn(vorher, p, bisher, t);
+            if (bisher is not null && !vonVorn && t.Wunschtermin == bisher.Wunschtermin)
             {
                 continue;
             }
             Verschieben(neu, t, null, null, Benutzername);
-            if (!selbst || await termine.FruehesterAsync(neu, p, mehr || anderesTeil ? heute : damals, ct) is not { } fruehester)
+            if (!selbst || await termine.FruehesterAsync(neu, p, vonVorn ? heute : ErsteBestaetigung(alt), ct) is not { } fruehester)
             {
                 continue;
             }
             Verschieben(neu, t, await termine.VorschlagAsync(fruehester < heute ? heute : fruehester, t.Wunschtermin ?? bisher?.BestaetigterTermin, ct), null, Benutzername);
         }
     }
+
+    /// <summary>Mehr Stück, ein anderes Teil oder eine neue Position: Die Lieferzeit beginnt heute. Sonst zählt sie seit der ersten Bestätigung.</summary>
+    private static bool VonVorn(PositionEintrag? vorher, PositionEintrag p, EinteilungEintrag? bisher, EinteilungEintrag t) =>
+        vorher is null || p.Artikel != vorher.Artikel || p.ArtikelIndex != vorher.ArtikelIndex || (p.Menge > vorher.Menge && (bisher is null || t.Menge > bisher.Menge));
+
+    private static DateOnly ErsteBestaetigung(AuftragEintrag alt) => alt.Bestaetigungen.Select(b => b.Datum).DefaultIfEmpty(Heute()).Min();
 
     /// <summary>Tag einer Kopie; die Historie entsteht erst, wenn der Antrag bestätigt ist.</summary>
     private static void Verschieben(AuftragEintrag a, EinteilungEintrag t, DateOnly? termin, string? grund, string von)
@@ -571,16 +575,32 @@ internal sealed partial class Auftragsdienst
         });
     }
 
-    /// <summary>Tag, den die Arbeitsvorbereitung mit einem Klick zusagt: der gewünschte, sonst der bisherige, nie ein vergangener und immer ein Arbeitstag. Ohne Lieferzeit gibt es keinen Vorschlag.</summary>
+    /// <summary>Frühester Tag, den die Arbeitsvorbereitung zur Änderung ohne Grund zusagen kann. Ein schon zugesagter Tag gilt weiter, wenn die Lieferzeit nicht neu beginnt; null = lässt sich nicht rechnen.</summary>
+    public async Task<DateOnly?> StandfruehesterAsync(AuftragEintrag alt, AuftragEintrag neu, PositionEintrag p, EinteilungEintrag t, CancellationToken ct)
+    {
+        var heute = Heute();
+        var bisher = alt.Einteilungen.FirstOrDefault(y => y.Id == t.Id);
+        var vonVorn = VonVorn(alt.Positionen.FirstOrDefault(y => y.Id == p.Id), p, bisher, t);
+        if (await termine.FruehesterAsync(neu, p, vonVorn ? heute : ErsteBestaetigung(alt), ct) is not { } tag)
+        {
+            return null;
+        }
+        tag = !vonVorn && bisher?.BestaetigterTermin is { } zugesagt && zugesagt < tag ? zugesagt : tag;
+        return tag < heute ? heute : tag;
+    }
+
+    /// <summary>
+    /// Tag, den die Arbeitsvorbereitung mit einem Klick zusagt: der gewünschte, sonst der bisherige, nie früher als möglich und immer ein Arbeitstag. Ohne Lieferzeit gibt es keinen Vorschlag.
+    /// </summary>
     public async Task<DateOnly?> StandvorschlagAsync(AuftragEintrag alt, AuftragEintrag neu, PositionEintrag p, EinteilungEintrag t, CancellationToken ct)
     {
         if (await termine.LieferzeitAsync(neu, p, ct) is null)
         {
             return null;
         }
-        var heute = Heute();
-        var tag = t.Wunschtermin ?? alt.Einteilungen.FirstOrDefault(y => y.Id == t.Id)?.BestaetigterTermin ?? await termine.FruehesterAsync(neu, p, heute, ct);
-        return tag is { } x ? await termine.VorschlagAsync(heute, x, ct) : null;
+        var fruehester = await StandfruehesterAsync(alt, neu, p, t, ct);
+        var tag = t.Wunschtermin ?? alt.Einteilungen.FirstOrDefault(y => y.Id == t.Id)?.BestaetigterTermin ?? fruehester;
+        return tag is { } x ? await termine.VorschlagAsync(fruehester ?? Heute(), x, ct) : null;
     }
 
     /// <summary>Der Auftrag aus Sicht der Freigabe, gemessen am zuerst Vereinbarten. Was frühere Änderungen an Menge oder Teil geändert haben, steht im Vergleich ihrer Bestätigung.</summary>

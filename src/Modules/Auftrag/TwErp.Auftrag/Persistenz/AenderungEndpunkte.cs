@@ -185,7 +185,7 @@ internal static class AenderungEndpunkte
                     continue;
                 }
                 var grund = i < 0 ? null : Auftragsregeln.Leer(genannt[i].Grund);
-                if ((Terminregel.Fehler(tag, heute, null, await termine.ArbeitstagAsync(tag, ct), null) ?? (grund?.Length > Auftragsregeln.GrundMaxLaenge ? $"Höchstens {Auftragsregeln.GrundMaxLaenge} Zeichen." : null)) is { } meldung)
+                if ((Terminregel.Fehler(tag, heute, await dienst.StandfruehesterAsync(alt, neu, p, t, ct), await termine.ArbeitstagAsync(tag, ct), grund) ?? (grund?.Length > Auftragsregeln.GrundMaxLaenge ? $"Höchstens {Auftragsregeln.GrundMaxLaenge} Zeichen." : null)) is { } meldung)
                 {
                     fehler[feld] = $"Position {p.Nummer}: {meldung}";
                     continue;

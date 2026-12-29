@@ -72,12 +72,14 @@ export function Antragskarte({ a, preise, aendern, verwerfen, zusagen, betont, o
             <Field id="vo-stand" label="Was ist schon gefertigt oder beschafft?" hint="Leer heißt: noch nicht begonnen"><input id="vo-stand" className="tw-input" maxLength={1000} autoComplete="off" value={stand} onChange={(e) => setStand(e.target.value)} {...fieldAria('vo-stand', undefined, 'h')} /></Field>
             {teile.map(({ p, t, key }) => {
               const wer = `Position ${p.nummer}${teileVon(p).length > 1 ? `, ${feldwert(t.menge)} ${p.einheitText}` : ''}`
+              // Vor dem frühesten Termin geht es wie vor der ersten Bestätigung nur mit Grund.
+              const hinweis = t.fruehester && (termine[key]?.termin ?? '') < t.fruehester ? 'Grund für den frühen Termin' : 'Hinweis an den Vertrieb'
               const setze = (teil: Eingabe) => setTermine((alt) => ({ ...alt, [key]: { ...alt[key], ...teil } }))
               return (
                 <div key={key} className="tw-vo-grund">
                   <label className="tw-label tw-vo-tage">{`Versand ${wer}`}<input type="date" className="tw-input-cell" value={termine[key]?.termin ?? t.bestaetigterTermin ?? t.vorschlag ?? ''} onChange={(e) => setze({ termin: e.target.value })} /></label>
-                  {termine[key]?.termin ? <label className="tw-label">Hinweis an den Vertrieb<input className="tw-input-cell" maxLength={200} autoComplete="off" aria-label={`Hinweis an den Vertrieb, ${wer}`} value={termine[key]?.grund ?? ''} onChange={(e) => setze({ grund: e.target.value })} /></label> : null}
-                  {t.wunschtermin ? <span className="tw-caption">{`gewünscht ${formatDate(t.wunschtermin)}`}</span> : null}
+                  {termine[key]?.termin ? <label className="tw-label">{hinweis}<input className="tw-input-cell" maxLength={200} autoComplete="off" aria-label={`${hinweis}, ${wer}`} value={termine[key]?.grund ?? ''} onChange={(e) => setze({ grund: e.target.value })} /></label> : null}
+                  {t.wunschtermin || t.fruehester ? <span className="tw-caption">{[t.wunschtermin ? `gewünscht ${formatDate(t.wunschtermin)}` : '', t.fruehester ? `frühestens ${formatDate(t.fruehester)}` : ''].filter(Boolean).join(', ')}</span> : null}
                 </div>
               )
             })}

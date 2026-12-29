@@ -471,14 +471,49 @@ public sealed partial class AuftragDatenbankTests
         var a = await Bestaetigt("AE-7");
         var alt = DateOnly.Parse(T(Position(a)["einteilung"], "bestaetigterTermin")!, null);
         await Beantragen(vertrieb, a, HttpStatusCode.BadRequest, new { id = Id(a), wunschtermin = Tag(Heute.AddDays(-1)) });
-        a = await Beantragen(vertrieb, a, new { id = Id(a), wunschtermin = Tag(alt.AddDays(-5)) });
-        var vorschlag = DateOnly.Parse(T(Liste(a["aenderung"]!, "positionen").Single()["position"]!["einteilung"], "vorschlag")!, null);
-        Assert.InRange(vorschlag.DayNumber, Heute.DayNumber, alt.DayNumber);
+        // Mittwoch vor dem zugesagten Tag: früher als zugesagt geht nur mit Grund, vorbelegt bleibt der zugesagte.
+        var frueher = alt.AddDays(-1);
+        while (frueher.DayOfWeek is not DayOfWeek.Wednesday)
+        {
+            frueher = frueher.AddDays(-1);
+        }
+        a = await Beantragen(vertrieb, a, new { id = Id(a), wunschtermin = Tag(frueher) });
+        Assert.Equal(Tag(alt), T(Liste(a["aenderung"]!, "positionen").Single()["position"]!["einteilung"], "vorschlag"));
         await Post(av, Pfad(a) + "/aenderung/stand", new { version = I(a, "version"), termine = new[] { new { position = 10, termin = Tag(Heute.AddDays(-3)) } } }, HttpStatusCode.BadRequest);
-        a = await Post(av, Pfad(a) + "/aenderung/stand", new { version = I(a, "version"), stand = "Material liegt da", termine = new[] { new { position = 10, termin = Tag(vorschlag), grund = "Vorgezogen" } } });
+        a = await Post(av, Pfad(a) + "/aenderung/stand", new { version = I(a, "version"), stand = "Material liegt da", termine = new[] { new { position = 10, termin = Tag(frueher), grund = "Vorgezogen" } } });
         a = await Aenderungsschritt(vertrieb, await Get(vertrieb, Pfad(a)), "bestaetigen");
-        Assert.Equal((Tag(vorschlag), 484.20m), (T(Position(a)["einteilung"], "bestaetigterTermin"), D(a, "netto")));
-        Assert.Contains(Liste(a, "terminhistorie"), h => T(h, "alt") == Tag(alt) && T(h, "neu") == Tag(vorschlag) && T(h, "grund") == "Vorgezogen" && T(h, "art") == "Bestaetigt");
+        Assert.Equal((Tag(frueher), 484.20m), (T(Position(a)["einteilung"], "bestaetigterTermin"), D(a, "netto")));
+        Assert.Contains(Liste(a, "terminhistorie"), h => T(h, "alt") == Tag(alt) && T(h, "neu") == Tag(frueher) && T(h, "grund") == "Vorgezogen" && T(h, "art") == "Bestaetigt");
+    }
+
+    /// <summary>
+    /// Mehr Teile, dazu ein Wunsch, der vor dem frühesten Termin liegt: Ein Klick sagt den frühesten zu, nicht den Wunsch. Früher geht es wie vor der ersten Bestätigung nur mit Grund.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Mehrmenge_wird_mit_einem_Klick_nie_frueher_zugesagt_als_moeglich()
+    {
+        using var vertrieb = await Vertrieb();
+        using var av = Av();
+        var a = await Bestaetigt("AE-71");
+        var frueh = Heute.AddDays(3);
+        while (frueh.DayOfWeek is not DayOfWeek.Wednesday)
+        {
+            frueh = frueh.AddDays(1);
+        }
+        a = await Beantragen(vertrieb, a, new { id = Id(a), menge = 200, preisBleibt = true, wunschtermin = Tag(frueh) });
+        object Mit(string? grund) => new { version = I(a, "version"), termine = new[] { new { position = 10, einteilung = 1, termin = Tag(frueh), grund } } };
+        var abgelehnt = await Post(av, Pfad(a) + "/aenderung/stand", Mit(null), HttpStatusCode.BadRequest);
+        Assert.Contains("Früher als der früheste Termin", abgelehnt.ToJsonString(new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping }), StringComparison.Ordinal);
+        var t = Liste(a["aenderung"]!, "positionen").Single()["position"]!["einteilung"]!;
+        var fruehester = T(t, "fruehester")!;
+        Assert.True(string.CompareOrdinal(Tag(frueh), fruehester) < 0);
+        Assert.Equal((fruehester, Tag(frueh)), (T(t, "vorschlag"), T(t, "wunschtermin")));
+        await Post(av, Pfad(a) + "/aenderung/stand", Mit("Doppelschicht"));
+
+        // Andere Menge, neue Auskunft: jetzt mit einem Klick.
+        a = await Beantragen(vertrieb, await Get(vertrieb, Pfad(a)), new { id = Id(a), menge = 210, preisBleibt = true, wunschtermin = Tag(frueh) });
+        a = await Aenderungsschritt(av, a, "stand");
+        Assert.Equal(fruehester, T(Liste(a["aenderung"]!, "positionen").Single()["position"]!["einteilung"], "bestaetigterTermin"));
     }
 
     /// <summary>Position dazu: 4 × 75,56 + 2 × 37,78 = 377,80 €; der Kunde bekommt die Änderung auf Englisch.</summary>

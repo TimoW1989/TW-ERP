@@ -97,6 +97,19 @@ describe('Auftrag ändern nach der Bestätigung', () => {
     expect(screen.queryByRole('button', { name: 'Änderung bestätigen' })).toBeNull()
   })
 
+  it('AV: Früher als möglich verlangt gleich einen Grund, der früheste Termin steht daneben', async () => {
+    const offen = antrag({ brauchtStand: true, darfBestaetigen: false, positionen: [{ position: { ...position, preis: undefined, einteilungen: [einteilung({ wunschtermin: '2099-03-20', bestaetigterTermin: null, fruehester: '2099-03-25', vorschlag: '2099-03-25' })] }, neu: false, storno: null }] })
+    server((r) => /3000001$/.test(r.url) ? { ...fest, aenderung: offen } : undefined)
+    seite(AV)
+    const feld = await screen.findByLabelText<HTMLInputElement>('Versand Position 10')
+    expect(feld.value).toBe('2099-03-25')
+    expect(screen.getByText('gewünscht 20.03.2099, frühestens 25.03.2099')).toBeTruthy()
+    fireEvent.change(feld, { target: { value: '2099-03-20' } })
+    expect(screen.getByLabelText('Grund für den frühen Termin, Position 10')).toBeTruthy()
+    fireEvent.change(feld, { target: { value: '2099-03-26' } })
+    expect(screen.getByLabelText('Hinweis an den Vertrieb, Position 10')).toBeTruthy()
+  })
+
   it('AV: nach dem Stand geht es zum nächsten Auftrag, der auf sie wartet', async () => {
     const offen = antrag({ brauchtStand: true, wartetAuf: 'Arbeitsvorbereitung', darfBestaetigen: false })
     server((r) => r.url.endsWith('/stand') ? { ...fest, aenderung: antrag({ standVon: 'av', darfBestaetigen: false }) } : /3000001$/.test(r.url) ? { ...fest, aenderung: offen }
