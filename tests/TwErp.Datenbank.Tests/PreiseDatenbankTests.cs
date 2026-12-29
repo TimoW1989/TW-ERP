@@ -392,6 +392,9 @@ public sealed class PreiseDatenbankTests(DatenbankFixture db, ITestOutputHelper 
         Assert.Equal((63.24m, 252.96m, 37.2m), (Betrag(e), Zahl(e["preis"]!["positionswert"]), Zahl(e["preis"]!["gewichtKg"])));
         var z = e["zuschnitt"]!;
         Assert.Equal(("30000001", 20m, 2m, 33.48m), (z["platte"]!.ToString(), Zahl(z["ausgangsdickeMm"]), Zahl(z["abtragMm"]), Zahl(z["fertiggewichtKg"])));
+        // Gerechnet wird mit dem Gewicht vor dem Hobeln, und das steht dabei; ohne Hobeln nicht.
+        Assert.Equal("Menge in kg vor dem Hobeln", e["rechenweg"]![0]!["bezeichnung"]!.ToString());
+        Assert.Equal("Menge in kg", (await Frage(new { laengeMm = 1000, breiteMm = 500, staerkeMm = 20, werkstoff = "PE1000", sorte = "REIN", oberflaeche = "Gehobelt" }, 4))["rechenweg"]![0]!["bezeichnung"]!.ToString());
         Assert.Contains("Zwischenstaerke", e["hinweise"]!.AsArray().Select(h => h!["art"]!.ToString()));
         Assert.Empty(Zeilen(e));
         // Kunde 100001: 9,3 × 6,50 = 60,45; × 4 = 241,80 → 8,20 € bis 250 €.

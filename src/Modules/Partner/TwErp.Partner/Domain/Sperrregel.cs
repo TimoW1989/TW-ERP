@@ -58,7 +58,7 @@ internal static class Sperrregel
             Vorhaben.Angebot when sperren.Contains(Sperrart.Auftragssperre) =>
                 new(vorhaben, Zulaessigkeit.Warnung, "Auftragssperre: Ein Angebot ist möglich, ein Auftrag nicht."),
             Vorhaben.Auftrag when sperren.Contains(Sperrart.Auftragssperre) =>
-                new(vorhaben, Zulaessigkeit.Gesperrt, "Auftragssperre: Aufträge lassen sich weder anlegen noch freigeben."),
+                new(vorhaben, Zulaessigkeit.Gesperrt, "Auftragssperre: Aufträge lassen sich weder anlegen noch freigeben. Aufheben kann sie im Kundenstamm, wer Sperren setzen darf."),
             Vorhaben.Auftrag when sperren.Contains(Sperrart.Liefersperre) =>
                 new(vorhaben, Zulaessigkeit.Warnung, "Liefersperre: Der Auftrag ist möglich, geliefert wird erst nach dem Aufheben."),
             Vorhaben.Lieferschein when sperren.Contains(Sperrart.Liefersperre) =>

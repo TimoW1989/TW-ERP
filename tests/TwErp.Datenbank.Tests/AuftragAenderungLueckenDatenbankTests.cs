@@ -45,6 +45,51 @@ public sealed partial class AuftragDatenbankTests
     }
 
     /// <summary>
+    /// Zwei Zuschnitte, einen storniert der Administrator: Der Vertrieb bekommt die Aufgabe, die neue Fassung zu versenden, genau einmal und ohne Preis. Jede neue Fassung löst die alte Aufgabe ab, „Versendet“ erledigt sie. Die erste Fassung meldet sich nicht.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Nach_Storno_und_Aenderung_bekommt_der_Vertrieb_die_Aufgabe_zu_versenden()
+    {
+        using var vertrieb = await Vertrieb();
+        using var av = Av();
+        using var admin = db.Client();
+        const string Automatik = "auftrag.bestaetigung.erinnern";
+        var a = await Bestaetigen(vertrieb, await Telefon(vertrieb, HttpStatusCode.Created, Zuschnitt(4), Zuschnitt(2, 500)));
+        Assert.Null(await Aufgabe(Automatik, a));
+
+        a = await Beantragen(vertrieb, a, new { id = Id(a, 20), storno = "BedarfEntfallen" });
+        a = await Aenderungsschritt(admin, await Aenderungsschritt(av, a, "stand"), "bestaetigen");
+        Assert.Equal((2, "Vertrieb"), (Liste(a, "bestaetigungen").Count, T(a, "wartetAuf")));
+        var zwei = (await Aufgabe(Automatik, a))!;
+        Assert.Equal(("Auftragsbestätigung versenden", "versenden:2"), (zwei.Titel, zwei.Anlass));
+        Assert.DoesNotMatch("[0-9]+,[0-9]{2}|€", zwei.Text);
+        Assert.Single(await Soll(Automatik, T(a, "nummer")!));
+
+        a = await Beantragen(vertrieb, a, new { id = Id(a), menge = 6 });
+        // Der Kunde kennt die zweite Fassung noch immer nicht, auch wenn schon die nächste Änderung läuft.
+        Assert.Equal("versenden:2", (await Aufgabe(Automatik, a))!.Anlass);
+        a = await Aenderungsschritt(vertrieb, a, "bestaetigen");
+        Assert.Single(await Soll(Automatik, T(a, "nummer")!));
+        Assert.Equal("versenden:3", (await Aufgabe(Automatik, a))!.Anlass);
+
+        a = await Post(vertrieb, Pfad(a) + "/versendet", new { version = I(a, "version"), weg = "EMail" });
+        Assert.Null(await Aufgabe(Automatik, a));
+    }
+
+    /// <summary>Leer gemeldet heißt nach einer Teillieferung nicht „Noch nicht begonnen“.</summary>
+    [DatenbankFact]
+    public async Task Stand_ohne_Eingabe_heisst_nach_einer_Teillieferung_teilweise_geliefert()
+    {
+        using var vertrieb = await Vertrieb();
+        using var av = Av();
+        var a = await Bestaetigt("AL-TG");
+        await Liefern(av, a, "LT-1", 40);
+        a = await Beantragen(vertrieb, await Get(vertrieb, Pfad(a)), new { id = Id(a), menge = 200 });
+        await Aenderungsschritt(av, a, "stand");
+        Assert.Equal("Teilweise geliefert", T((await Get(vertrieb, Pfad(a)))["aenderung"], "fertigungsstand"));
+    }
+
+    /// <summary>
     /// Vereinbart 0,04 € je kg. Der andere Artikel kostet 4,45 € je 100 kg, also 0,0445 je kg: Auf Cent gerundet sähe es gleich aus. (4,45 − 4,00) ÷ 4,45 = 10,11 %.
     /// </summary>
     [DatenbankFact]

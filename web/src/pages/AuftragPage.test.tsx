@@ -122,6 +122,27 @@ describe('Aufträge (VA05) und Anlegen (VA01)', () => {
     expect(rufe[0]?.url).not.toContain('wartetAuf')
     expect(screen.getByText('Netto')).toBeTruthy()
   })
+  it('eine Suche findet auch, was nicht auf die Arbeitsvorbereitung wartet, und sagt es; zurücksetzen lässt das Suchwort stehen', async () => {
+    const rufe = server(() => ({ ...seite, gesamt: 3 }))
+    zeige(<AuftraegePage onOpen={nichts} />, AV)
+    const letzter = () => rufe.filter((r) => r.url.includes('/auftraege?')).at(-1)?.url ?? ''
+    await waitFor(() => expect(letzter()).toContain('wartetAuf=Arbeitsvorbereitung'))
+    expect(await screen.findByText('0 von 3 Aufträgen')).toBeTruthy()
+    const suche = screen.getByPlaceholderText<HTMLInputElement>('Auftrag, Bestellung, Kunde oder Teil')
+    fireEvent.change(suche, { target: { value: '4500-77' } })
+    await waitFor(() => expect(letzter()).toContain('4500-77'))
+    expect(letzter()).not.toContain('wartetAuf')
+    expect(screen.getByText(/^Gesucht wird in allen laufenden Aufträgen, nicht nur in denen, die auf die Arbeitsvorbereitung warten\./)).toBeTruthy()
+    // Wer es enger will, sagt es; danach gilt der Filter auch für die Suche.
+    fireEvent.click(screen.getByRole('button', { name: 'Nur diese durchsuchen' }))
+    await waitFor(() => expect(letzter()).toContain('wartetAuf=Arbeitsvorbereitung'))
+    expect(letzter()).toContain('4500-77')
+    expect(screen.queryByText(/^Gesucht wird in allen/)).toBeNull()
+    fireEvent.click(await screen.findByRole('button', { name: 'Filter zurücksetzen' }))
+    await waitFor(() => expect(letzter()).not.toContain('wartetAuf'))
+    expect(letzter()).toContain('4500-77')
+    expect(suche.value).toBe('4500-77')
+  })
   it('ein Klick am angenommenen Angebot legt an', async () => {
     const rufe = server((r) => r.url.endsWith('/angebote') ? [{ nummer: '2000001', version: 1, partner: '100001', kunde: 'Demokunde', bestellnummer: 'B-7', bestelldatum: '2027-01-04' }] : r.methode === 'POST' ? auftrag() : undefined)
     const onOpen = vi.fn()

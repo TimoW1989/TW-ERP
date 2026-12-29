@@ -78,7 +78,7 @@ export function MaterialpreisePage() {
                 <label htmlFor="ep-stand" className="tw-label">Stand</label>
                 <div className="tw-control tw-control-select"><Auswahlliste id="ep-stand" leer="Aktuelle" value={filter.stand} onChange={(e) => setze({ stand: e.target.value })} eintraege={STAENDE} /></div>
               </div>
-              <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Materialpreise" einzahl="Materialpreis" />
+              <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Materialpreisen" einzahl="Materialpreis" />
             </div>
             <section className="tw-card" aria-labelledby="ep-liste-titel">
               <h2 id="ep-liste-titel" className="tw-visually-hidden">Materialpreise</h2>

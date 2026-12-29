@@ -63,11 +63,11 @@ internal sealed class Termindienst(AuftragDbContext db, IServiceProvider dienste
         return await VorschlagAsync(fruehester, t.Wunschtermin, ct);
     }
 
-    /// <summary>Wunsch des Kunden, aber nie früher als möglich und immer ein Arbeitstag: Ein Wunsch am Samstag wird der nächste Arbeitstag.</summary>
-    public async Task<DateOnly> VorschlagAsync(DateOnly fruehester, DateOnly? wunsch, CancellationToken ct)
+    /// <inheritdoc cref="Terminregel.VorschlagAsync"/>
+    public Task<DateOnly> VorschlagAsync(DateOnly fruehester, DateOnly? wunsch, CancellationToken ct)
     {
-        var tag = Terminregel.Selbstzusage(fruehester, wunsch);
-        return Kalender is { } k ? await k.ArbeitstagAsync(tag, 0, ct) : Terminregel.MontagBisFreitag(tag, 0);
+        var kalender = Kalender;
+        return Terminregel.VorschlagAsync(fruehester, wunsch, (tag, tage) => kalender is null ? Task.FromResult(Terminregel.MontagBisFreitag(tag, tage)) : kalender.ArbeitstagAsync(tag, tage, ct));
     }
 
     /// <summary>Setzt oder löscht den zugesagten Termin und hält den Wechsel in der Terminhistorie fest.</summary>

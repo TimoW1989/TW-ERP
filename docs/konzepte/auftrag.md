@@ -147,6 +147,8 @@ wird nicht je Version eine Kopie der Zeilen angelegt, weil Fertigung, Versand un
 | Vergleich mit dem Wunschtermin: „Wunsch 5 Arbeitstage früher als möglich“ | Auswirkung eines neuen Auftrags auf schon bestätigte |
 | Terminlast: Zahl der schon bestätigten, offenen Einteilungen je Kalenderwoche neben dem Datumsfeld, überfällige eigens | Auslastung in Stunden |
 
+- **Wunsch auf einem freien Tag** (Wochenende, Feiertag, Betriebsruhe; entschieden 29.12.2026): Vorgeschlagen wird der letzte Arbeitstag davor, damit die Ware rechtzeitig kommt; liegt der vor dem frühesten Termin, der erste mögliche danach.
+  Der Hinweis nennt den Wunsch, den Grund und den vorgeschlagenen Tag. Die Regel gilt überall, wo ein Termin vorgeschlagen oder vom Vertrieb selbst zugesagt wird, auch in der Änderung.
 - **Drei Termine je Einteilung, getrennt gespeichert:** Wunschtermin (Kunde), **bestätigter Termin** (steht in der AB, ändert sich nur über eine neue AB-Version), geplanter Termin
   (kommt später aus der Planung, bis dahin leer). Jede Änderung steht mit Grund in der Terminhistorie.
 - **Wer zusagt:** `auftrag.termin.zusagen` (AV). Positionsarten, die der Vertrieb innerhalb der Vorgabe-Lieferzeit selbst zusagt, stehen in `OVA1` (ab Werk Zuschnitt und
@@ -208,6 +210,7 @@ Ausgeschöpft | Abgelaufen | Beendet. Kennzeichen neben dem Status, keine eigene
   zeigt `auftrag` die betroffenen offenen Positionen als Liste mit Entscheidung je Zeile (F6, `IIndexverwendung`, `VorgabeGeaendert`).
 - **Nachverfolgung als Aufgaben** (selbsttätig, je Mandant abschaltbar): „Auftrag klären“ (AV), „Auftrag bestätigen“ (Betreuer, fällig 2 Arbeitstage nach Bestelleingang, Vorgabe),
   „Beistellmaterial fehlt“ (am erwarteten Eingang), „Termin überschritten“ (Betreuer, am Arbeitstag nach dem bestätigten Termin), „Rahmen läuft aus“. Alle erledigen sich selbst.
+  Nach bestätigter Änderung oder bestätigtem Storno kommt „Auftragsbestätigung versenden“ an den Betreuer, solange die neueste Fassung nicht als versendet gemeldet ist: je Fassung eine Aufgabe, eine neue löst die alte ab.
 
 ## 9 Nahtstellen: Verträge und Ereignisse
 
@@ -526,7 +529,8 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 38. **„Ändern“ statt eigener Antragsmaske:** Der Knopf am bestätigten Auftrag macht aus der Positionstabelle ein Formular mit den alten Werten daneben. Darunter steht laufend derselbe Vergleich wie später im Beleg.
     Muss niemand gefragt werden, sichert und bestätigt ein Klick. Sonst heißt der Knopf „Änderung vorlegen“, und der Antrag steht mit „bei: …“ am Auftrag und in `VA05`.
 39. **Arbeitsvorbereitung wird gefragt**, wenn sich Ware, Menge, Aufteilung oder Wunschtermin eines Teils ändert, das sie zusagt, wenn storniert wird oder ein Tag fehlt. Ein geänderter Preis geht sie nichts an.
-    „Stand und Termine melden“ ohne Eingabe heißt „Noch nicht begonnen“ und übernimmt die vorgeschlagenen Tage. Ohne Lieferzeit gibt es keinen Vorschlag; dann trägt sie den Tag ein.
+    „Stand und Termine melden“ ohne Eingabe heißt „Noch nicht begonnen“, nach einer Teillieferung „Teilweise geliefert“, und übernimmt die vorgeschlagenen Tage. Ohne Lieferzeit gibt es keinen Vorschlag; dann trägt sie den Tag ein.
+    Vorgeschlagen wird nie ein Tag vor dem frühesten Termin; früher geht wie in Abschnitt 6 nur mit Grund. Bei mehr Stück, anderem Teil oder neuer Position zählt die Lieferzeit ab heute, sonst ab der ersten Bestätigung.
     „bei:“ nennt erst sie, dann die zweite Person, dann den Vertrieb; Aufgabe, Titel und betonter Knopf folgen dem. Bekommt die Änderung einen Artikel aus anderem Werkstoff (PA66 statt PA6), steht das dabei.
 40. **Preis zur neuen Menge** ist eine offene Frage: neuer Preis, alter Preis oder von Hand. Ohne Antwort lässt sich nicht bestätigen.
 41. **Freigabe:** Für die Änderung gilt dieselbe Regel und dieselbe Prüfsumme wie vor der ersten Bestätigung (25 und 27 bis 31). Der zuerst vereinbarte Preis bleibt an der Position gespeichert (`vereinbart`) und verschiebt sich durch keine

@@ -54,7 +54,7 @@ export function NachfassenPage({ onOpen }: { onOpen: (r: Route) => void }) {
             <label htmlFor="va25-ansicht" className="tw-label">Anzeigen</label>
             <div className="tw-control tw-control-select"><Auswahlliste id="va25-ansicht" value={ansicht} onChange={(e) => setze({ ansicht: e.target.value === 'Offen' ? '' : e.target.value, staende: '' })} eintraege={ANSICHTEN} /></div>
           </div>
-          <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Angebote" einzahl="Angebot" />
+          <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Angeboten" einzahl="Angebot" />
           <AndereStaende anzahl={liste?.andereStaende ?? 0} alle={alleStaende} onAlle={(an) => setze({ staende: an ? 'alle' : '' })} />
         </div>
         {aktuell && liste?.aehnlich ? <AehnlicheTreffer suche={filter.suche} /> : null}

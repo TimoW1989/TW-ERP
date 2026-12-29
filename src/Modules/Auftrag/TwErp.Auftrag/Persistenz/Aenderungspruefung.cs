@@ -204,7 +204,9 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
             List<EinteilungAusgabe> mitVorschlag = [];
             foreach (var t in alle[p.Id].Einteilungen)
             {
-                mitVorschlag.Add(t.BestaetigterTermin is null ? t with { Vorschlag = await dienst.StandvorschlagAsync(s.Alt, s.Neu, p, teile.First(y => y.Nummer == t.Nummer), ct) } : t);
+                var teil = teile.First(y => y.Nummer == t.Nummer);
+                var mitTag = t.Erledigt ? t : t with { Fruehester = await dienst.StandfruehesterAsync(s.Alt, s.Neu, p, teil, ct) };
+                mitVorschlag.Add(t.BestaetigterTermin is null ? mitTag with { Vorschlag = await dienst.StandvorschlagAsync(s.Alt, s.Neu, p, teil, ct) } : mitTag);
             }
             var vorher = s.Alt.Positionen.FirstOrDefault(x => x.Id == p.Id);
             positionen.Add(new(alle[p.Id] with { Einteilungen = mitVorschlag, Einteilung = mitVorschlag.FirstOrDefault() }, w.Neu, w.PreisBleibt, w.Preisfrage, vorher is not null && p.Preisquelle == Auftragspreisquelle.Hand && p.Preis != vorher.Preis, w.Storno));

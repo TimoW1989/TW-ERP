@@ -419,7 +419,7 @@ test.describe('als Vertrieb', () => {
     await waehle(oberflaeche, 'Gehobelt')
     // Zwischenstärke: gleicher Preis, der Aufwand steht daneben.
     await page.getByLabel('Stärke').fill('18')
-    await expect(page.getByText(/18 mm entstehen aus 20 mm: 2 mm Abtrag beidseitig an 4 Zuschnitten/)).toBeVisible()
+    await expect(page.getByText(/18 mm entstehen aus 20 mm: 2 mm Abtrag, zusammen auf beiden Seiten, an 4 Zuschnitten/)).toBeVisible()
     await expect(preis(page)).toHaveText(/^60,45\s€$/)
     // 60 × 40 × 2 = 4.800 cm³ × 0,93 = 4,464 kg × 6,50 = 29,016 → 29,02 €; × 10 = 290,20 €: über dem Mindestauftragswert.
     await zuschnitt(page, 'PE1000', 'REIN', '600', '400', '20', '10')
