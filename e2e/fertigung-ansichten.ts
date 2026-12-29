@@ -35,7 +35,7 @@ export async function festeFertigung(p: Page, t: Thema, aendere: (a: Auftrag) =>
       return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: demo, treffer: demo.length, gesamt: 3, zahlen: { Angelegt: 1, Freigegeben: 1, InArbeit: 1, Fertig: 0, Halt: 0, Kundenaenderung: 0 } } })
     }
     // Die Demo hat keine Lücke; andere Tests lassen welche stehen. Hier immer dieselben drei.
-    if (weg === '/ohne-auftrag') return r.fulfill({ response: antwort, json: { zeilen: FEHLEN, treffer: 3, gesamt: 3, seite: 1, groesse: 100, offen: 3, ausgeblendet: 2 } })
+    if (weg === '/ohne-auftrag') return r.fulfill({ response: antwort, json: { zeilen: FEHLEN, treffer: 3, gesamt: 3, seite: 1, groesse: 100, offen: 3, frei: 1, ausgeblendet: 2 } })
     if (weg === '/vorrat') return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, endtermin: TERMIN, laeuftSeit: z.laeuftSeit && UM })) } })
     if (weg.endsWith('/meldungen')) return r.fulfill({ response: antwort, json: (json as Json[]).map((m) => ({ ...m, zeit: UM })) })
     return r.fulfill({ response: antwort, json })

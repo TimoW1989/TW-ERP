@@ -51,7 +51,7 @@ internal static class FertigungEndpunkte
         await db.Fertigungsauftraege.AsNoTracking().Where(x => x.Nummer == nummer).Select(x => (DateTimeOffset?)x.ErstelltAm).FirstOrDefaultAsync(ct) is { } seit
             ? Results.Ok(await Aenderungsprotokoll.LesenAsync(db, new AenderungFilter(Was, nummer, Von: seit), rechte, ct)) : Antworten.NichtGefunden(Was, nummer);
 
-    /// <param name="Ohne">Wird ohne Fertigungsauftrag gefertigt; „Alle fehlenden anlegen“ lässt sie aus.</param>
+    /// <param name="Ohne">Braucht keinen Fertigungsauftrag; „Alle fehlenden anlegen“ lässt sie aus.</param>
     private sealed record Positionswahl(int Position, string Bezeichnung, string? Artikel, string? Index, decimal Menge, string Einheit, DateOnly? Termin, bool Fertigbar, bool Ohne, IReadOnlyList<string> Fertigungsauftraege);
 
     /// <summary>Positionen eines bestätigten Kundenauftrags mit den Fertigungsaufträgen, die es dazu gibt.</summary>
@@ -85,7 +85,7 @@ internal static class FertigungEndpunkte
             return Antworten.Ungueltig(Was, "auftrag", $"Einen bestätigten Auftrag {nummer} gibt es nicht.");
         }
         var neu = db.ChangeTracker.Entries<FertigungsauftragEintrag>().Where(x => x.State == EntityState.Added).Select(x => x.Entity.Nummer).Order(StringComparer.Ordinal).ToList();
-        return await Antworten.SichernOderKonfliktAsync(db, Was, ct) ?? Results.Ok(new { Angelegt = neu });
+        return await abgleich.SichernAsync(nummer, Was, ct) ?? Results.Ok(new { Angelegt = neu });
     }
 
     private static async Task<IResult> Anlegen(Neueingabe e, FertigungDbContext db, Fertigungsdienst dienst, Ausgabedienst ausgabe, IServiceProvider dienste, CancellationToken ct)

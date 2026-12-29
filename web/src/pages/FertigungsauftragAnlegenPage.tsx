@@ -119,7 +119,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
                         <td className="tw-cell-wrap">{p.bezeichnung}<span className="tw-caption tw-vo-unten">{mitIndex(p.artikel, p.index)}</span></td>
                         <td className="tw-end">{formatNumber(p.menge, 0)}</td>
                         <td>{p.termin ? formatDate(p.termin) : '–'}</td>
-                        <td>{p.fertigungsauftraege.length === 0 ? (p.ohne ? 'wird ohne gefertigt' : p.fertigbar ? 'fehlt' : 'wird nicht gefertigt') : p.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</td>
+                        <td>{p.fertigungsauftraege.length === 0 ? (p.ohne ? 'nicht nötig' : p.fertigbar ? 'fehlt' : 'wird nicht gefertigt') : p.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</td>
                         <td className="tw-end">{p.fertigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`${p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'} für Position ${p.position}`} onClick={() => void eine(auftrag, p)}>{p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'}</button> : null}</td>
                       </tr>
                     ))}

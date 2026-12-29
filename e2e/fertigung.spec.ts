@@ -84,7 +84,7 @@ test.describe('Arbeitsvorbereitung', () => {
     // Läuft mit Papier: ausblenden, nachsehen, zurücknehmen.
     await suche.fill(papier)
     await waehlbar.click()
-    await page.getByRole('button', { name: 'Wird ohne Fertigungsauftrag gefertigt' }).click()
+    await page.getByRole('button', { name: 'Kein Fertigungsauftrag nötig' }).click()
     await expect(page.getByText('1 Position ausgeblendet.')).toBeVisible()
     await expect(waehlbar).toHaveCount(0)
     await page.getByRole('button', { name: /^Ausgeblendet/ }).click()

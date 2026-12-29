@@ -70,7 +70,7 @@ export function Antragskarte({ a, preise, aendern, verwerfen, zusagen, betont, o
         {fehler ? <p className="tw-msg tw-msg-error" role="alert">{fehler}</p> : null}
         {fragtAv ? (
           <form className="tw-form tw-vo-stand" aria-label="Stand der Fertigung" noValidate onSubmit={(e) => { e.preventDefault(); void nenne() }}>
-            <Field id="vo-stand" label="Was ist schon gefertigt oder beschafft?" hint={`Leer heißt: ${geliefert ? 'teilweise geliefert' : 'noch nicht begonnen'}`}><input id="vo-stand" className="tw-input" maxLength={1000} autoComplete="off" value={stand} onChange={(e) => setStand(e.target.value)} {...fieldAria('vo-stand', undefined, 'h')} /></Field>
+            <Field id="vo-stand" label="Was ist schon gefertigt oder beschafft?" hint={`Leer heißt: Stand aus den Rückmeldungen, sonst „${geliefert ? 'Teilweise geliefert' : 'Noch nicht begonnen'}“`}><input id="vo-stand" className="tw-input" maxLength={1000} autoComplete="off" value={stand} onChange={(e) => setStand(e.target.value)} {...fieldAria('vo-stand', undefined, 'h')} /></Field>
             {teile.map(({ p, t, key }) => {
               const wer = `Position ${p.nummer}${teileVon(p).length > 1 ? `, ${feldwert(t.menge)} ${p.einheitText}` : ''}`
               // Vor dem frühesten Termin geht es wie vor der ersten Bestätigung nur mit Grund.

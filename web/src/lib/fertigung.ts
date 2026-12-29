@@ -194,9 +194,10 @@ export interface Gruppenzeile { gruppe: string; arbeitsplaetze: string[]; nurFer
 export interface Einstellung { version: number; gruppen: Gruppenzeile[] }
 export interface Kundenposition { position: number; bezeichnung: string; artikel: string | null; index: string | null; menge: number; einheit: string; termin: string | null; fertigbar: boolean; ohne: boolean; fertigungsauftraege: string[] }
 export interface Kundenauftrag { nummer: string; kunde?: string; positionen: Kundenposition[] }
-/** Position ohne Fertigungsauftrag; ohne das Recht auf den Kunden fehlen Auftrag, Position und Kunde. */
-export interface Fehlzeile { auftrag?: string; auftragsposition?: number; kunde?: string; artikel: string | null; index: string | null; bezeichnung: string; menge: number; rest: number; einheit: string; termin: string | null; halt: boolean; ausgeblendetVon: string | null; ausgeblendetAm: string | null }
-export interface Fehlseite extends Listenseite<Fehlzeile> { offen: number; ausgeblendet: number }
+/** Position, der ein Fertigungsauftrag fehlt, mit der Menge ohne einen; ohne das Recht auf den Kunden fehlen Auftrag, Position und Kunde. */
+export interface Fehlzeile { auftrag?: string; auftragsposition?: number; kunde?: string; artikel: string | null; index: string | null; bezeichnung: string; menge: number; rest: number; einheit: string; termin: string | null; halt: boolean; frei: boolean; ausgeblendetVon: string | null; ausgeblendetAm: string | null }
+/** `frei`: freie Teile, über die noch niemand entschieden hat; sie zählen nicht zu `offen`. */
+export interface Fehlseite extends Listenseite<Fehlzeile> { offen: number; frei: number; ausgeblendet: number }
 export interface Positionswahl { auftrag: string; auftragsposition: number }
 export interface Freigabeantwort { freigegeben: string[]; abgelehnt: { nummer: string; text: string }[] }
 
@@ -224,7 +225,7 @@ export const getFertigungsauftrag = (nummer: string, signal?: AbortSignal) => an
 export const legeAn = (e: Neuauftrag) => anfrage<Fertigungsauftrag>('POST', A, e)
 export const legeAusAuftragAn = (auftrag: string) => anfrage<{ angelegt: string[] }>('POST', `${A}/aus-auftrag`, { auftrag })
 export const getKundenauftrag = (nummer: string, signal?: AbortSignal) => anfrage<Kundenauftrag>('GET', `${F}/kundenauftraege/${encodeURIComponent(nummer)}`, undefined, signal)
-export const ohneAuftragUrl = ({ ausgeblendet, seite, ...f }: { suche?: string; ausgeblendet?: boolean; sortierung?: string; seite?: number; groesse?: number }): string => listenUrl(`${F}/ohne-auftrag`, { ...f, ausgeblendet: ausgeblendet || undefined, seite: (seite ?? 1) > 1 ? seite : undefined })
+export const ohneAuftragUrl = ({ ausgeblendet, frei, seite, ...f }: { suche?: string; ausgeblendet?: boolean; frei?: boolean; sortierung?: string; seite?: number; groesse?: number }): string => listenUrl(`${F}/ohne-auftrag`, { ...f, ausgeblendet: ausgeblendet || undefined, frei: frei || undefined, seite: (seite ?? 1) > 1 ? seite : undefined })
 export const getOhneAuftrag = (f: Parameters<typeof ohneAuftragUrl>[0], signal?: AbortSignal) => anfrage<Fehlseite>('GET', ohneAuftragUrl(f), undefined, signal)
 const gewaehlte = (wahl: readonly Positionswahl[]) => ({ positionen: wahl.map(({ auftrag, auftragsposition }) => ({ auftrag, auftragsposition })) })
 export const holeNach = (wahl: readonly Positionswahl[]) => anfrage<{ positionen: (Positionswahl & { angelegt: string[]; grund: string | null })[] }>('POST', `${F}/ohne-auftrag/anlegen`, gewaehlte(wahl))

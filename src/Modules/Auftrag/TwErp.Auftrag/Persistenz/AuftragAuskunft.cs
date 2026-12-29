@@ -24,11 +24,11 @@ internal sealed class AuftragAuskunft(AuftragDbContext db) : IAuftragAuskunft
                            join a in db.Auftraege on p.AuftragId equals a.Id
                            where a.Status != Auftragsstatus.Erfasst && p.Status != Positionsstatus.Geliefert && p.Status != Positionsstatus.Berechnet && p.Status != Positionsstatus.Storniert
                                && p.Art != Auftragspositionsart.Einmalkosten && p.Art != Auftragspositionsart.Text
-                           select new { p.Id, a.Nummer, a.Kunde, Position = p.Nummer, p.Art, p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, Halt = a.Halt || p.Halt, Rest = t.Menge - t.Geliefert, Termin = t.BestaetigterTermin }).ToListAsync(ct);
+                           select new { p.Id, a.Nummer, a.Kunde, Position = p.Nummer, p.Art, p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, Halt = a.Halt || p.Halt, Teil = t.Nummer, Teilmenge = t.Menge, t.Geliefert, Termin = t.BestaetigterTermin }).ToListAsync(ct);
         return [.. teile.GroupBy(t => t.Id).Select(g =>
         {
             var p = g.First();
-            return new OffenePosition(p.Nummer, p.Kunde, p.Position, Inhalt(p.Art), p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, g.Sum(t => t.Rest), g.Min(t => t.Termin), p.Halt);
+            return new OffenePosition(p.Nummer, p.Kunde, p.Position, Inhalt(p.Art), p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, p.Halt, [.. g.OrderBy(t => t.Teil).Select(t => new Auftragsteilmenge(t.Teil, t.Teilmenge, t.Geliefert, t.Termin, false))]);
         })];
     }
 

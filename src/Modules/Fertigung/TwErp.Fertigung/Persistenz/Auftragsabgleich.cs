@@ -1,3 +1,4 @@
+using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Auftrag.Contracts;
@@ -51,6 +52,39 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
             : ergebnis.Find(e => e.Auftragsposition == p) ?? new(nummer, p, [], "Diese Position gibt es nicht mehr."))];
     }
 
+    /// <summary>
+    /// Sichert, was angelegt ist. Hat inzwischen jemand eine der Positionen ausgeblendet, entsteht nichts, und der Aufrufer erfährt es als Konflikt.
+    /// Die Sperre beginnt erst hier: Gelesen ist vorher, eine zweite Verbindung braucht es in der Transaktion nicht.
+    /// </summary>
+    public async Task<IResult?> SichernAsync(string nummer, string was, CancellationToken ct)
+    {
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        await SperrenAsync(db, nummer, ct);
+        var positionen = db.ChangeTracker.Entries<FertigungsauftragEintrag>().Where(x => x.State == EntityState.Added && x.Entity.Auftragsposition != null).Select(x => x.Entity.Auftragsposition!.Value).ToList();
+        if (positionen.Count > 0 && await db.OhneAuftrag.AsNoTracking().AnyAsync(o => o.Auftrag == nummer && positionen.Contains(o.Auftragsposition), ct))
+        {
+            return Antworten.Konflikt(was, null);
+        }
+        if (await Antworten.SichernOderKonfliktAsync(db, was, ct) is { } konflikt)
+        {
+            return konflikt;
+        }
+        await transaktion.CommitAsync(ct);
+        return null;
+    }
+
+    /// <summary>Anlegen und Ausblenden zum selben Kundenauftrag laufen nacheinander, bis zum Ende der Transaktion.</summary>
+    public static Task SperrenAsync(FertigungDbContext db, string auftrag, CancellationToken ct) =>
+        db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({string.Join('|', db.Schema, db.MandantFuerFilter, "ohne-auftrag", auftrag)}, 0))", ct);
+
+    public static Teilbedarf Bedarf(Auftragsteilmenge t) => new(t.Nummer, t.Menge, t.Geliefert);
+
+    /// <summary>Abgeschlossenes bleibt, wie es ist: Was der Kunde darüber hinaus will, wird ein neuer Auftrag.</summary>
+    public static Deckung Deckung(string nummer, bool selbsttaetig, int? einteilung, Fertigungsstatus status, int menge, Kundenstand? stand) =>
+        new(nummer, selbsttaetig, einteilung, status, menge, (stand?.Geliefert ?? 0) + (long)Math.Max(menge, stand?.Menge ?? menge));
+
+    private static Deckung Deckung(FertigungsauftragEintrag a) => Deckung(a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, a.Stand);
+
     /// <summary>Gleicht ab, ohne zu sichern; null, wenn es keinen bestätigten Auftrag mit der Nummer gibt, sonst das Ergebnis je gewählter Position.</summary>
     private async Task<List<Anlegeergebnis>?> AbgleichenAsync(string nummer, Anlass anlass, IReadOnlySet<int>? auswahl, CancellationToken ct)
     {
@@ -61,6 +95,10 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
         List<Anlegeergebnis> ergebnis = [];
         // Ein Mensch darf nach einem Abbruch neu anlegen, ein Ereignis nicht.
         var nachgeholt = anlass is Anlass.Kundenauftrag or Anlass.Auswahl;
+        if (db.Database.CurrentTransaction is not null)
+        {
+            await SperrenAsync(db, nummer, ct);
+        }
         var vorhanden = await db.Voll.Where(a => a.Auftrag == nummer).ToListAsync(ct);
         var ohne = anlass == Anlass.Keiner ? [] : await db.OhneAuftrag.AsNoTracking().Where(o => o.Auftrag == nummer).ToDictionaryAsync(o => o.Auftragsposition, ct);
         foreach (var p in auftrag.Positionen)
@@ -68,7 +106,8 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
             var zur = vorhanden.Where(a => a.Auftragsposition == p.Position).ToList();
             var plan = new Lazy<Task<Arbeitsplan?>>(() => dienst.PlanAsync(p.Kalkulation, p.Kalkulationsversion, p.Artikel, p.Index, ct));
             var gewaehlt = auswahl?.Contains(p.Position) == true;
-            var hindernis = gewaehlt ? Hindernis(p, zur, ohne.GetValueOrDefault(p.Position)) ?? (p.Masse is null && await plan.Value is null ? OhnePlan : null) : null;
+            var fehlend = nachgeholt ? Deckungsregel.Fehlend(p.Teilmengen.Where(t => !t.Erledigt).Select(Bedarf), zur.Select(Deckung)).ToDictionary(f => f.Nummer) : [];
+            var hindernis = gewaehlt ? Hindernis(p, zur, fehlend.Count > 0, ohne.GetValueOrDefault(p.Position)) ?? (p.Masse is null && await plan.Value is null ? OhnePlan : null) : null;
             var anlegen = !p.Storniert && !p.Erledigt && !ohne.ContainsKey(p.Position) && anlass switch
             {
                 Anlass.Keiner => false,
@@ -77,17 +116,17 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
             };
             List<string> angelegt = [];
             // Von Hand angelegte zählen mit, solange es zur Position nur sie gibt; daneben sind sie Zusatz oder Ersatz.
-            var vonHand = zur.Exists(a => a.Selbsttaetig && (!nachgeholt || a.Status != Fertigungsstatus.Abgebrochen)) ? 0 : zur.Where(a => a.Status != Fertigungsstatus.Abgebrochen).Sum(a => (long)a.Menge);
+            var vonHand = nachgeholt || zur.Exists(a => a.Selbsttaetig) ? 0 : zur.Where(a => a.Status != Fertigungsstatus.Abgebrochen).Sum(a => (long)a.Menge);
             foreach (var t in p.Teilmengen)
             {
                 var bisher = zur.Where(a => a.Selbsttaetig && a.Einteilung == t.Nummer).ToList();
                 // Abgeschlossenes bleibt, wie es ist: Was der Kunde darüber hinaus will, wird ein neuer Auftrag.
-                var erledigt = bisher.Where(a => a.Status == Fertigungsstatus.Abgeschlossen).Select(a => a.Stand.Geliefert + (long)Math.Max(a.Menge, a.Stand.Menge)).DefaultIfEmpty().Max();
+                var erledigt = bisher.Where(a => a.Status == Fertigungsstatus.Abgeschlossen).Select(a => Deckung(a).Kundenmenge).DefaultIfEmpty().Max();
                 if ((bisher.Find(a => Fertigungsregeln.Offen(a.Status)) ?? (nachgeholt ? null : bisher.Find(a => a.Status == Fertigungsstatus.Abgebrochen))) is { } a)
                 {
                     Angleichen(a, p, t);
                 }
-                else if (anlegen && !t.Erledigt && Math.Max(t.Geliefert, erledigt) < t.Menge)
+                else if (anlegen && !t.Erledigt && (nachgeholt ? fehlend.ContainsKey(t.Nummer) : Math.Max(t.Geliefert, erledigt) < t.Menge))
                 {
                     var gedeckt = Math.Max(t.Geliefert, erledigt);
                     var (geliefert, menge) = ((int)Math.Clamp(gedeckt, 0m, Fertigungsregeln.MengeMax), Stueck(t.Menge - gedeckt));
@@ -125,11 +164,11 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
     private const string OhnePlan = "Es gibt keinen Arbeitsplan. Erst die Kalkulation freigeben oder den Auftrag in CO01 einzeln anlegen.";
 
     /// <summary>Warum zu einer gewählten Position nichts entsteht; null, wenn nichts dagegen spricht.</summary>
-    private static string? Hindernis(AuftragspositionInfo p, List<FertigungsauftragEintrag> zur, OhneAuftragEintrag? ohne) =>
+    private static string? Hindernis(AuftragspositionInfo p, List<FertigungsauftragEintrag> zur, bool fehlt, OhneAuftragEintrag? ohne) =>
         p.Storniert ? "Die Position ist storniert."
-        : zur.Find(a => a.Status != Fertigungsstatus.Abgebrochen) is { } da ? $"Es gibt schon den Fertigungsauftrag {da.Nummer}."
+        : !fehlt && zur.Find(a => a.Status != Fertigungsstatus.Abgebrochen) is { } da ? $"Es gibt schon den Fertigungsauftrag {da.Nummer}."
         : p.Erledigt ? "Die Position ist schon geliefert."
-        : ohne is not null ? $"Wird ohne Fertigungsauftrag gefertigt ({ohne.Von})."
+        : ohne is not null ? $"Ausgeblendet: kein Fertigungsauftrag nötig ({ohne.Von})."
         : p.Inhalt == Positionsinhalt.Handelsware ? "Handelsware wird nicht gefertigt."
         : null;
 

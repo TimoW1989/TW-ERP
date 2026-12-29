@@ -19,16 +19,17 @@ const OFFEN_BIS = 10
 const bezug = (z: Positionswahl) => `${z.auftrag}/${z.auftragsposition}`
 const viele = (n: number) => (n === 1 ? '1 Position' : `${formatNumber(n, 0)} Positionen`)
 
-/** CO05, Ansicht „Kundenaufträge ohne Fertigungsauftrag“: Fehlende gemeinsam anlegen; was mit Papier läuft, ausblenden. */
+/** CO05, Ansicht „Kundenaufträge ohne Fertigungsauftrag“: Fehlende gemeinsam anlegen; was mit Papier läuft oder zugekauft wird, ausblenden. */
 export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const anlegen = darf('fertigung.auftrag.anlegen')
   const kunde = darf('fertigung.kunde.sehen')
   const oeffnen = kunde && darf('auftrag.auftrag.sehen')
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ ansicht: '', suche: '', ausgeblendet: '' }, 'termin')
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ ansicht: '', suche: '', ausgeblendet: '', frei: '' }, 'termin')
   const ausgeblendet = filter.ausgeblendet === 'true'
+  const frei = !ausgeblendet && filter.frei === 'true'
   const [stand, setStand] = useState(0)
-  const { liste, aktuell, fehler } = useListe<Fehlseite>(ohneAuftragUrl({ suche: filter.suche, ausgeblendet, sortierung, seite }), blaettere, { stand, ansicht: filter.ausgeblendet })
+  const { liste, aktuell, fehler } = useListe<Fehlseite>(ohneAuftragUrl({ suche: filter.suche, ausgeblendet, frei, sortierung, seite }), blaettere, { stand, ansicht: `${filter.ausgeblendet}/${filter.frei}` })
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set())
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [laeuft, setLaeuft] = useState(false)
@@ -86,7 +87,7 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
         <div className="tw-objhead-actions">
           {anlegen && !ausgeblendet ? <>
             <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || markiert.length === 0} onClick={() => void holeMarkierteNach()}>{laeuft ? 'Wird angelegt …' : `Fertigungsaufträge anlegen${markiert.length > 0 ? ` (${formatNumber(markiert.length, 0)})` : ''}`}</button>
-            <button type="button" className="tw-btn" disabled={laeuft || markiert.length === 0} onClick={() => void setzeAusgeblendet(markiert, true)}>Wird ohne Fertigungsauftrag gefertigt</button>
+            <button type="button" className="tw-btn" disabled={laeuft || markiert.length === 0} onClick={() => void setzeAusgeblendet(markiert, true)}>Kein Fertigungsauftrag nötig</button>
           </> : null}
           {anlegen && ausgeblendet ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || markiert.length === 0} onClick={() => void setzeAusgeblendet(markiert, false)}>Wieder in die Liste</button> : null}
           <a className="tw-btn" href={hrefFor({ page: 'fertigungsauftraege' })}>Fertigungsaufträge</a>
@@ -96,8 +97,9 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Liste nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Auswahl">
-          {[false, true].map((aus) => <button key={String(aus)} type="button" className="tw-btn" aria-pressed={ausgeblendet === aus} onClick={() => setze({ ausgeblendet: aus ? 'true' : '' })}>{aus ? 'Ausgeblendet' : 'Fehlt'} <span className="tw-fa-zahl">{formatNumber((aus ? liste?.ausgeblendet : liste?.offen) ?? 0, 0)}</span></button>)}
+          {([['Fehlt', !frei && !ausgeblendet, liste?.offen, {}], ['Freie Teile', frei, liste?.frei, { frei: 'true' }], ['Ausgeblendet', ausgeblendet, liste?.ausgeblendet, { ausgeblendet: 'true' }]] as const).map(([text, an, zahl, ziel]) => <button key={text} type="button" className="tw-btn" aria-pressed={an} onClick={() => setze({ frei: '', ausgeblendet: '', ...ziel })}>{text} <span className="tw-fa-zahl">{formatNumber(zahl ?? 0, 0)}</span></button>)}
         </div>
+        {frei && zeilen.length > 0 ? <MessageStrip tone="information" title="Gefertigt oder zugekauft?">{`Diese Teile stehen ohne Artikel im Auftrag, das Programm weiß es nicht.${anlegen ? ' Zugekauftes ankreuzen und „Kein Fertigungsauftrag nötig“.' : ''}`}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
           <Suchfeld id="fo-suche" placeholder={kunde ? 'Teil, Kunde oder Kundenauftrag' : 'Teil'} value={filter.suche} onChange={(suche) => setze({ suche })} treffer={oeffnen ? zeilen : []} aktuell={aktuell} onOeffne={(z: Fehlzeile) => { if (z.auftrag) onOpen({ page: 'auftrag', nummer: z.auftrag, nurAnzeigen: true }) }} />
           <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Positionen" einzahl="Position" />
@@ -129,7 +131,7 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
                     </tr>
                   )
                 })}
-                {liste && zeilen.length === 0 ? <KeineTreffer spalten={spalten} leer={!filter.suche} leerText={ausgeblendet ? 'Es ist nichts ausgeblendet.' : 'Zu keiner offenen Position fehlt ein Fertigungsauftrag. Hier ist nichts zu tun.'} text="Keine Position passt zur Suche." onZuruecksetzen={() => zuruecksetzen({ ansicht: 'ohne', ausgeblendet: filter.ausgeblendet })} /> : null}
+                {liste && zeilen.length === 0 ? <KeineTreffer spalten={spalten} leer={!filter.suche} leerText={ausgeblendet ? 'Es ist nichts ausgeblendet.' : frei ? 'Es wartet kein freies Teil auf eine Entscheidung.' : 'Zu keiner offenen Position fehlt ein Fertigungsauftrag. Hier ist nichts zu tun.'} text="Keine Position passt zur Suche." onZuruecksetzen={() => zuruecksetzen({ ansicht: 'ohne', ausgeblendet: filter.ausgeblendet, frei: filter.frei })} /> : null}
               </tbody>
             </table>
           </div>
