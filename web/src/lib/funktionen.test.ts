@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANLEGERECHTE, erwarteteCodes, FUNKTIONSRECHTE } from '../testdaten/funktionsrechte'
 import { testIch } from '../testdaten/ich'
-import { aufSpalten, erlaubteFunktionen, FUNKTIONEN, haeufigeFunktionen, merkeOffeneGruppen, offeneGruppen, verzeichnis, type Verzeichnisgruppe } from './funktionen'
+import { aufSpalten, erlaubteFunktionen, FUNKTIONEN, haeufigeFunktionen, merkeOffeneGruppen, offeneGruppen, verzeichnis, vorschlaege, type Verzeichnisgruppe } from './funktionen'
 import { TCODES } from './router'
 
 const codes = (rechte: string[], systemverwalter = false) => erlaubteFunktionen(testIch(rechte, systemverwalter)).map((f) => f.tcode).sort()
@@ -102,5 +102,33 @@ describe('Verzeichnis', () => {
     expect(offeneGruppen(s, { ...ich, mandant: { ...ich.mandant, nummer: '100' } })).toEqual([])
     expect(offeneGruppen({ getItem: () => '{kaputt', setItem: () => undefined }, ich)).toEqual([])
     expect(() => merkeOffeneGruppen({ getItem: () => null, setItem: () => { throw new Error('voll') } }, ich, ['preise'])).not.toThrow()
+  })
+})
+
+describe('Vorschläge im Befehlsfeld', () => {
+  const alles = testIch([...Object.values(FUNKTIONSRECHTE), ...Object.values(ANLEGERECHTE)].filter(Boolean))
+  const finde = (eingabe: string, ich = alles) => vorschlaege(eingabe, erlaubteFunktionen(ich)).map((v) => v.tcode)
+
+  it('nach Namen, Wortanfang zuerst', () => {
+    expect(finde('schn').slice(0, 3)).toEqual(['KA11', 'KA31', 'OMB2'])
+    expect(finde('ANGEBOT').slice(0, 2).sort()).toEqual(['VA21', 'VA22'])
+    expect(finde('dublette')).toEqual(['MM07'])
+    expect(finde('preise ändern')[0]).toBe('VK15')
+  })
+
+  it('gemeinsame Suchregel: Umschrift und mehrere Wörter in jeder Reihenfolge', () => {
+    expect(finde('pruefmittel')).toEqual(expect.arrayContaining(['PM05', 'PM01', 'OPM1']))
+    expect(finde('anlegen partner')).toEqual(['BP01'])
+  })
+
+  it('Kürzel und ein Wort aus der Beschreibung', () => {
+    expect(finde('ks0')).toEqual(['KS02', 'KS01'])
+    expect(finde('feiertag')).toEqual(['SCAL'])
+  })
+
+  it('nur Erlaubtes, höchstens acht, nichts zu Nummern, Etiketten und Befehlen', () => {
+    expect(finde('schn', testIch(['kalkulation.verschnitt.rechnen']))).toEqual(['KA31'])
+    expect(finde('en')).toHaveLength(8)
+    for (const e of ['', 's', '50000005', '26-000010', '/nKA22', '/n', '?', 'PM-00001', 'BM-00002', 'WK-00001', 'T-10001', 'VA05 Halteplatte', '1.0503']) expect(finde(e), e).toEqual([])
   })
 })

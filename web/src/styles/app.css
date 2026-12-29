@@ -672,6 +672,9 @@ button.tw-auswahl-feld { cursor: pointer; }
 .tw-klappe-titel { grid-column: 1 / -1; padding: var(--space-1) var(--space-3); font-size: var(--text-label-size); line-height: var(--text-label-line); font-weight: 600; color: var(--ink-muted); }
 .tw-klappe-leer { padding: var(--space-2) var(--space-3); color: var(--ink-muted); }
 .tw-klappe-fuss { grid-row: 3; padding: var(--space-1) var(--space-3) 0; margin-top: var(--space-1); border-top: 1px solid var(--line); font-size: var(--text-caption-size); line-height: var(--text-body-line); color: var(--ink-muted); }
+/* Vorschläge im Befehlsfeld: breiter als das Feld. */
+.tw-vorschlag { width: 340px; }
+.tw-vorschlag .tw-klappe-liste { grid-template-columns: 64px minmax(0, 1fr); }
 .tw-klappe-fuss kbd { font-family: var(--font-sans); font-size: var(--dim-klappe-key-size); border: 1px solid var(--control-line); border-radius: var(--radius-sm); padding: 0 var(--space-1); }
 @media (pointer: coarse) {
   .tw-klappe-zeile { min-height: var(--dim-touch-zeile); }

@@ -196,6 +196,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
 /** Als Arbeitsvorbereitung: Demoaufgaben legt der Wächter Sekunden nach dem Start bzw. Zurücksetzen an. */
 const AUFGABEN: typeof VIEWS = [
   { name: 'Startseite mit Aufgaben', db: true, open: async (p, t) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t); await p.goto('/#/'); await expect(p.getByRole('navigation', { name: 'Meine Aufgaben' }).getByRole('link').first()).toBeVisible() } },
+  { name: 'Vorschläge im Befehlsfeld', open: async (p, t) => { await openLaunchpad(p, t); await p.getByRole('combobox', { name: 'Transaktionscode' }).fill('schn'); await p.keyboard.press('ArrowDown'); await expect(p.getByRole('option', { selected: true })).toBeVisible() } },
   { name: 'Startseite mit aufgeklapptem „Einrichten“', open: async (p, t) => { await openLaunchpad(p, t); for (const s of await p.locator('.tw-verz summary').all()) await s.click(); await expect(funktion(p, 'KA11')).toBeVisible() } },
   { name: 'Meine Aufgaben mit Zurückstellen und Fehler (SBWP)', db: true, open: async (p, t) => {
     await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)

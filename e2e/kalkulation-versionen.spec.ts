@@ -310,7 +310,7 @@ test('KA13: bisherige Richtpreise sind nur noch zum Nachlesen da und führen zu 
   await page.goto('/#/t/KA13')
   await expect(page.getByRole('heading', { level: 1, name: 'Richtpreise Material' })).toBeVisible()
   await expect(page.getByText('Abgelöst durch die Materialpreise.')).toBeVisible()
-  await expect(page.getByRole('textbox')).toHaveCount(1) // nur der Transaktionscode
+  await expect(page.getByRole('textbox')).toHaveCount(0)
   await page.getByRole('link', { name: 'Materialpreise öffnen' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Materialpreise' })).toBeVisible()
 })

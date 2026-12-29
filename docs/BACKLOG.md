@@ -1053,6 +1053,7 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   - **Einrichten:** Stammdaten und Einstellungen wie Schnittwerte, Nummernkreise oder Firmendaten stehen jetzt je Gruppe unter „Einrichten“. Einmal aufgeklappt, bleibt es offen.
   - **Nichts fehlt mehr:** Seiten, die bisher nur über ihr Kürzel zu finden waren, stehen im Verzeichnis, etwa Verschnittplan (`KA31`), Presszeiten (`OP4P`) und Zuschnittvorgaben (`OMB2`).
   - **Werkstatt:** „Rückmelden“ steht groß ganz oben.
+  - **Feld in der Kopfleiste:** Es findet Funktionen jetzt auch nach ihrem Namen: „schn“ zeigt Schnittwerte und Verschnittplan. Mit ↓ wählen, Enter öffnet, Esc schließt. Kürzel, Nummern und Scans gehen wie bisher.
 - 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Meister“ und „Prüfmittelbeauftragter“. Wer in der Werkstatt zurückmeldet, braucht „Werker“ oder „Meister“.

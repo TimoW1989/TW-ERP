@@ -194,7 +194,7 @@ export const DEV_MIT_PARTNER = {
 /** Kennzahl „Verkaufspreis je Stück“ bzw. „je 100 Stk“ (Belegwert je Preiseinheit). */
 export const verkaufspreis = (page: Page) => page.getByRole('group', { name: /^Verkaufspreis je / })
 export const losgroesse = (page: Page) => page.getByRole('textbox', { name: 'Losgröße' })
-export const tcodeFeld = (page: Page) => page.getByRole('textbox', { name: 'Transaktionscode' })
+export const tcodeFeld = (page: Page) => page.getByRole('combobox', { name: 'Transaktionscode' })
 
 /** Euro-Betrag aus "1.234,56 €" lesen. */
 export function euro(text: string): number {

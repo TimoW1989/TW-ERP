@@ -56,8 +56,17 @@ Ab 1707 × 960 scrollt keine Rolle. Bei 1280 × 800 scrollt nur der Administrato
 - **Aus dem Katalog genommen** sind nur `CR02` ohne Nummer (fragt nur nach der Nummer; „Arbeitsplätze“ führt hin) und `EX` (Abmelden).
 - **Eigenes Profil** fehlt ohne Datenbank (Gast): Dort gibt es kein Passwort zu ändern.
 
+## Befehlsfeld
+
+Das Feld in der Kopfleiste schlägt ab zwei Zeichen Funktionen vor, auch die zum Anlegen: zuerst, was so anfängt, dann was es im Namen trägt, dann Kürzel und Beschreibung; höchstens acht, nur Erlaubtes, mit der Suchregel aus `lib/suche.ts` („pruef“ findet „Prüfmittel“).
+
+- **Kein Vorschlag ist vorgewählt.** Enter ohne Pfeiltaste geht den bisherigen Weg: Kürzel, Liste mit Suchwort, Nummer, Etikett. Ein Scanner schickt Zeichen und Enter in einem Zug und bleibt so nie an einem Vorschlag hängen, auch nicht, wenn der Mauszeiger zufällig darüber steht.
+- ↓ und ↑ wählen, Enter öffnet, Esc schließt die Liste und lässt die Eingabe stehen. Nummern und `/n…` bekommen keine Vorschläge.
+- Enter nach „schn“ sucht wie bisher eine Nummer. Findet sich keine, nennt die Meldung zusätzlich bis zu drei passende Funktionen als Link.
+
 ## Abweichungen vom Entwurf
 
+- Im Entwurf war der erste Vorschlag vorgewählt; wegen der Scans jetzt nicht mehr. „schn“ und Öffnen kostet einen Pfeil mehr.
 - „Heute“ ist so breit wie die anderen Bereiche; die Kacheln füllen ihre Reihe. Im Entwurf war „Heute“ bei 1366 px schmaler.
 - Bei niedrigen Bildschirmen (bis 800 px Höhe) sind die Abstände kleiner. Damit passt auch der Administrator bei 1366 × 768 (im Entwurf 27 px zu hoch).
 - `PM13` Kalibrierungen, `SBWP` Meine Aufgaben und `SU3` Eigenes Profil fehlten im Entwurf und stehen jetzt im Verzeichnis.

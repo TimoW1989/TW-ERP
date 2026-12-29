@@ -22,7 +22,7 @@ test.beforeEach(async ({ request }) => {
 test('Anmelden, falsches Passwort, Abmelden', async ({ page }) => {
   await page.goto('/#/')
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
-  await expect(page.getByRole('textbox', { name: 'Transaktionscode' })).toHaveCount(0)
+  await expect(page.getByRole('combobox', { name: 'Transaktionscode' })).toHaveCount(0)
 
   await anmelden(page, ROLLEN.kalkulator.anmeldename, 'falsch-falsch-falsch')
   await expect(page.getByText(/Anmeldename oder Passwort falsch/)).toBeVisible()
@@ -52,7 +52,7 @@ test('Direktlink öffnet nach der Anmeldung die Anwendung', async ({ page }) => 
 test('/nEX meldet ab', async ({ page }) => {
   await page.goto('/#/')
   await anmelden(page, ROLLEN.lesen.anmeldename, ROLLEN.lesen.passwort)
-  const tcode = page.getByRole('textbox', { name: 'Transaktionscode' })
+  const tcode = page.getByRole('combobox', { name: 'Transaktionscode' })
   await tcode.fill('/nEX')
   await tcode.press('Enter')
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()

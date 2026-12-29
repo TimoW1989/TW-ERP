@@ -10,6 +10,7 @@ import { getFertigungsauftraege, getOhneAuftrag } from './fertigung'
 import { formatNumber } from './format'
 import { getPruefmittelliste } from './pruefmittel'
 import { berechtigungFuer, type Route } from './router'
+import { normalisiere, sucher, suchformen, suchwoerter } from './suche'
 import { getVorschlaege } from './werkzeuge'
 
 /** Gruppen des Verzeichnisses in der Reihenfolge des Betriebsablaufs. */
@@ -255,4 +256,31 @@ export function merkeOffeneGruppen(speicher: Speicher, ich: Ich, offen: readonly
   } catch {
     // Speicher gesperrt oder voll: dann bleibt „Einrichten“ beim nächsten Mal zu.
   }
+}
+
+// ---------- Befehlsfeld: Funktionen nach Namen ----------
+
+export interface Vorschlag { tcode: string; titel: string; route: Route }
+const HOECHSTENS_VORSCHLAEGE = 8
+
+/**
+ * Funktionen zu einer Eingabe im Befehlsfeld: „schn“ findet Schnittwerte und Verschnittplan. Zuerst, was so anfängt, dann was es im Namen trägt, dann
+ * Kürzel, dann der Text dazu. Nummern und Befehle („/n…“) bekommen keine Vorschläge.
+ */
+export function vorschlaege(eingabe: string, erlaubt: readonly Funktion[]): Vorschlag[] {
+  const wort = eingabe.trim()
+  if (wort.length < 2 || /^[/?\d]/.test(wort)) return []
+  const trifft = sucher(wort)
+  const formen = suchformen(suchwoerter(wort)[0] ?? '')
+  const beginnt = (text: string) => formen.some((w) => normalisiere(text).startsWith(w))
+  const rang = (titel: string, tcode: string, text: string): number | null => {
+    if (trifft(titel)) return beginnt(titel) ? 0 : titel.split(/\s+/).some(beginnt) ? 1 : 2
+    return beginnt(tcode) && trifft(tcode, titel) ? 3 : trifft(titel, text) ? 4 : null
+  }
+  return erlaubt
+    .flatMap((f) => [{ ...f, rang: rang(f.titel, f.tcode, f.text) }, ...(f.anlegen ? [{ ...f.anlegen, rang: rang(f.anlegen.titel, f.anlegen.tcode, '') }] : [])])
+    .flatMap((v) => (v.rang === null ? [] : [{ rang: v.rang, vorschlag: { tcode: v.tcode, titel: v.titel, route: v.route } }]))
+    .sort((a, b) => a.rang - b.rang)
+    .slice(0, HOECHSTENS_VORSCHLAEGE)
+    .map((v) => v.vorschlag)
 }

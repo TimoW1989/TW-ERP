@@ -62,6 +62,7 @@ vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus
 | Hell/Dunkel umschaltbar und gemerkt | „Theme-Umschalter …“, `theme.test.ts` |
 | Startseite je Rolle (B13): genau das Erlaubte, „Heute“ und „Häufig“ ohne Scrollen von 400 bis 2000 px, alles ab 1707×960, gleiche Breite, keine gekürzten Namen | `e2e/startseite.spec.ts` „Startseite als …“ |
 | Startseite: nichts springt beim Laden, „Einrichten“ bleibt offen, Fehlerzustand, Tastatur, Ziele ab 44 px in der Werkstatt | `e2e/startseite.spec.ts`, `LaunchpadPage.test.tsx` |
+| Befehlsfeld: Funktionen nach Namen, nur Erlaubtes; Kürzel, Nummer, `/n…` und Scan (Zeichen und Enter in einem Zug) gehen an der Vorschlagsliste vorbei | `funktionen.test.ts`, `Befehlsfeld.test.tsx`, `e2e/befehlsfeld.spec.ts` |
 | Funktionskatalog vollständig, Rechte je Funktion gegen eine von Hand gepflegte Tabelle | `funktionen.test.ts` |
 | Barrierefreiheit, Kontrast | `e2e/a11y.spec.ts`, `npm run contrast` |
 | Nur Tokens im eigenen CSS | `npm run lint` (`tools/lint-design.test.mjs`) |
