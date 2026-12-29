@@ -23,7 +23,7 @@ env:
   TZ: Europe/Berlin
 
 jobs:
-  # Von jeder Art einer zuerst: Stimmt etwas am Aufbau nicht, scheitern drei statt aller.
+  # Von jeder Art zuerst: Stimmt etwas am Aufbau nicht, scheitern vier statt aller.
   zuerst:
     name: silvester, ${{ matrix.teil }}
     runs-on: ubuntu-latest
@@ -31,7 +31,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [dotnet, datenbank 1, e2e 1]
+        teil: [dotnet, datenbank 1, datenbank 2, e2e 1]
     env:
       TEIL: ${{ matrix.teil }}
       # Wegwerf-Dienst; das Passwort gilt nur für diesen kurzlebigen Container.
@@ -66,6 +66,7 @@ jobs:
         exclude:
           - { tag: silvester, teil: dotnet }
           - { tag: silvester, teil: datenbank 1 }
+          - { tag: silvester, teil: datenbank 2 }
           - { tag: silvester, teil: e2e 1 }
     env:
       TEIL: ${{ matrix.teil }}

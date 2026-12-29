@@ -287,9 +287,11 @@ public sealed class ZeichnungseingangDatenbankTests(DatenbankFixture db) : IClas
     public async Task Anschreiben_als_PDF_ist_keine_Zeichnung_und_liefert_seine_Positionen()
     {
         using var vertrieb = await Vertrieb();
+        // Eine verstrichene Frist schlägt das Programm nicht vor: Sie liegt deshalb immer drei Wochen voraus.
+        var frist = DateTime.Now.AddDays(21).ToString("dd.MM.yyyy", System.Globalization.CultureInfo.InvariantCulture);
         string[][] zeilen = [["Pos", "Zeichnung", "Index", "Benennung", "Werkstoff", "Menge"], ["1", "BR-100", "A", "Buchse", "C45", "10"], ["2", "BR-200", "B", "Welle", "42CrMo4", "20"], ["", "", "", "Summe", "", "30"]];
         var inhalt = string.Concat(zeilen.SelectMany((z, i) => z.Select((t, s) => $"BT /F 10 Tf {Spalten[s]} {600 - (18 * i)} Td ({t}) Tj ET\n")))
-            + "BT /F 10 Tf 40 700 Td (Sehr geehrte Damen und Herren,) Tj ET\nBT /F 10 Tf 40 680 Td (bitte bieten Sie an, Anfrage-Nr. BR-77, Angebot bis 20.01.2027:) Tj ET\n";
+            + $"BT /F 10 Tf 40 700 Td (Sehr geehrte Damen und Herren,) Tj ET\nBT /F 10 Tf 40 680 Td (bitte bieten Sie an, Anfrage-Nr. BR-77, Angebot bis {frist}:) Tj ET\n";
         var brief = Encoding.Latin1.GetBytes("%PDF-1.4\n1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n2 0 obj\n<< /Type /Pages /Kids [3 0 R] /Count 1 >>\nendobj\n3 0 obj\n"
             + "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Contents 4 0 R /Resources << /Font << /F << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> >> >> >>\nendobj\n"
             + $"4 0 obj\n<< /Length {inhalt.Length} >>\nstream\n{inhalt}\nendstream\nendobj\ntrailer\n<< /Size 5 /Root 1 0 R >>\n%%EOF\n");
@@ -298,7 +300,7 @@ public sealed class ZeichnungseingangDatenbankTests(DatenbankFixture db) : IClas
         var blatt = await Auslesen(vertrieb, dokument);
         Assert.Equal((true, "OhneAngaben", 0), ((bool)blatt["anschreiben"]!, blatt["stand"]!.ToString(), blatt["felder"]!.AsArray().Count));
         var a = await LiesText(vertrieb, new { dokument = new { dokument, version = 1 }, dateiname = "Brief.pdf" });
-        Assert.Equal(("BR-77", "20.01.2027"), (a["kopf"]!["kundenreferenz"]![0]!["wert"]!.ToString(), a["kopf"]!["angebotsfrist"]![0]!["wert"]!.ToString()));
+        Assert.Equal(("BR-77", frist), (a["kopf"]!["kundenreferenz"]![0]!["wert"]!.ToString(), a["kopf"]!["angebotsfrist"]![0]!["wert"]!.ToString()));
         Assert.Equal(["BR-100 A 10", "BR-200 B 20"], a["positionen"]!.AsArray().Select(p => string.Join(' ', p!["felder"]!["zeichnungsnummer"]![0]!["wert"], p["felder"]!["index"]![0]!["wert"], p["felder"]!["menge"]![0]!["wert"])));
         Assert.StartsWith("Brief.pdf, Seite 1, Zeile ", a["positionen"]![1]!["felder"]!["menge"]![0]!["quelle"]!.ToString(), StringComparison.Ordinal);
         // Eine Zeichnung geht nicht als Schreiben durch: kein Kopf, keine erfundenen Teile.

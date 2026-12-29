@@ -49,14 +49,21 @@ erst alle Zweige zusammenführen, dann auf genau diesem Stand erzeugen und mit `
 `uhr.yml` stellt nachts Host, Tests, Browser und Datenbank gemeinsam vor (`tools/uhr.mjs`). Bildvergleich und axe laufen dort nicht mit, sie hängen nicht am Datum. Der Leseprozess
 bekommt eine geleerte Umgebung und behält deshalb die echte Uhr; er rechnet mit keinem Datum.
 
-Bei Push und von Hand läuft zuerst von jeder Art ein Auftrag (Silvester: .NET, Datenbank 1, E2E 1), die übrigen 22 nur, wenn alle drei grün sind. Nachts laufen alle: Dann zählt, an welchen Tagen etwas rot ist.
+Bei Push und von Hand läuft zuerst Silvester mit .NET, Datenbank 1 und 2 und E2E 1, die übrigen 21 nur, wenn alle vier grün sind. Nachts laufen alle: Dann zählt, an welchen Tagen etwas rot ist.
 
 libfaketime legt für den ersten Benutzer einen gemeinsamen Speicher an; der Start von PostgreSQL wechselt den Benutzer und brach daran ab. Der Speicher ist abgeschaltet, und die Datenbank läuft von Anfang an als `postgres`.
 
 MSBuild brach unter verstellter Uhr nach Sekunden mit „failed to start up within 900000ms“ ab (Lauf 52486299361). Deshalb wird dort alles vorher mit echter Uhr gebaut, und Host wie
-Tests starten als fertige Bibliothek (`TW_OHNE_MSBUILD`, gesetzt von `uhr.mjs laufen`); alle anderen Läufe starten wie bisher. Die wahrscheinliche Ursache träfe auch Host und Tests:
+Tests starten als fertige Bibliothek (`TW_OHNE_MSBUILD`, gesetzt von `uhr.mjs laufen`); alle anderen Läufe starten wie bisher. Die Ursache träfe auch Host und Tests:
 libfaketime gibt aus `pthread_cond_timedwait` sofort zurück, wenn nebenan gerade eine Bedingung angelegt wird. `tools/uhr-warten.c` umgeht das; `uhr.mjs pruefen` misst in jedem Lauf,
-wie oft Warten mit und ohne diese Berichtigung zu früh endet.
+wie oft Warten mit und ohne diese Berichtigung zu früh endet. Lauf 52489560897: ohne 2000 von 2000, mit 0.
+
+Was der erste vollständige Lauf (52489560897) fand:
+
+| Rot | Ursache | Stand |
+|---|---|---|
+| drei Tests zu Versandterminen, wenn morgen frei ist | Fehler im Programm: Der Stichtag des Rückstands lag einen Arbeitstag zu früh. Der Testhelfer rechnete genauso und verdeckte es | behoben mit v2026.12.36, der Helfer sucht unabhängig |
+| Anschreiben als PDF, ab dem 21.01.2027 | Fehler im Test: feste Angebotsfrist 20.01.2027. Eine verstrichene Frist übernimmt das Programm absichtlich nicht und sagt das als Hinweis; der Test wäre ab diesem Tag überall rot geworden | Frist liegt drei Wochen voraus; das Verhalten am letzten Tag und danach hat einen eigenen Test |
 
 ## Dauer der Datenbankteile
 

@@ -430,6 +430,10 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 ## Aus der Nutzung
 
 - Offen aus den Paketen der Welle 16 (29.12.):
+  - **Angebot, Erinnerung vor dem Ablauf:** Gilt ein Angebot bis zu einem freien Tag, kommt die Erinnerung einen Arbeitstag früher als gezählt: gültig bis Samstag, drei Arbeitstage vorher ergibt
+    Dienstag statt Mittwoch. Ohne Betriebskalender rechnet das Programm Mittwoch. Ursache wie beim Rückstand in `VA06` (v2026.12.36): Der Kalender geht von einem freien Tag erst auf den letzten
+    Arbeitstag zurück und zählt dann. Es geht nichts verloren, deshalb ohne Eile. Empfehlung: endet die Gültigkeit an einem freien Tag, den letzten Arbeitstag davor als ersten zählen; den Kalender selbst nicht ändern,
+    weil andere Fristen darauf bauen; dazu ein Test mit festen Tagen für Samstag, Sonntag und Feiertag.
   - **Auftrag, noch zu bauen:** Auftragseingang und Auftragsbestand je Monat; Auswertung verschobener Termine; Erinnerung an unbestätigte Aufträge nach einer Frist; Preisvereinbarung direkt aus dem Auftrag.
   - **Anfrage lesen:**
     - In freiem Text bleibt gut ein Drittel der Werte leer, vor allem Teile ohne Zeichnungsnummer und Teilenummern mit nur zwei Ziffern.
