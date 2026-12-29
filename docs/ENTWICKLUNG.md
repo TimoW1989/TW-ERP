@@ -1366,9 +1366,8 @@ Bilder und Rauchtest laufen nur am Arbeitsplatz; das prüft auf GitHub niemand n
 
 `.githooks/pre-push` baut und testet die Solution und bricht den Push bei Fehlern ab.
 Wie viel er testet, entscheidet `tools/push-umfang.mjs`: Zweige unter `pruefung/` nur bauen (die Tests laufen gleich danach auf GitHub);
-`main` und Tags nur mit den Tests, die Windows brauchen, wenn genau dieser Commit im Workflow „Prüfung“ schon grün war; sonst und bei
-jedem Zweifel alles.
-Aktivieren, einmal je Klon: `git config core.hooksPath .githooks`
+ebenso `main` und Tags, wenn genau dieser Commit dort schon vollständig grün ist und die Prüfung den Windows-Teil verlangt. Ist `src/Betrieb` seit dem
+letzten Release geändert, laufen dazu die `PostgresEchtTests` hier, weil der Windows-Läufer PostgreSQL 18 nicht hat. Alles andere und jeder Zweifel: voll.
 
 ## Stand (20.12.2026)
 
