@@ -7,3 +7,6 @@
 *.woff2 binary
 *.ttf binary
 *.pdf binary
+# Beispielmails bleiben Byte für Byte, wie sie ankämen (CRLF, fremde Zeichensätze)
+*.eml -text
+*.msg binary

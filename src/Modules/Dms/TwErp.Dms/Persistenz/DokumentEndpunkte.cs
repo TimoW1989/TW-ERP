@@ -51,6 +51,7 @@ internal static class DokumentEndpunkte
         api.MapPost("/dokumente/{id:guid}/versionen/{nummer:int}/auslesen", async (Guid id, int nummer, Ausleseeingabe e, IZeichnungsauslesung auslesung, CancellationToken ct) =>
             await auslesung.AuslesenAsync(new(id, nummer), e.Kunde, ct) is var gelesen && gelesen.Stand == Auslesestand.NichtGefunden ? NichtGefunden() : Results.Ok(gelesen)).Berechtigung(DmsBerechtigungen.Sehen);
         api.MapGet("/dokumente/{id:guid}/versionen/{nummer:int}/seite/{seite:int}", Seite).Berechtigung(DmsBerechtigungen.Sehen);
+        api.MapGet("/dokumente/{id:guid}/versionen/{nummer:int}/anhang/{anhang:int}", Anhang).Berechtigung(DmsBerechtigungen.Sehen);
         api.MapPost("/eingang/{eingang:guid}/uebernehmen", Uebernehmen).Berechtigung(DmsBerechtigungen.Ablegen).ZweiVerbindungen(eigeneGrenze: true);
         api.MapDelete("/eingang/{eingang:guid}", async (Guid eingang, Dokumenteingang dienst, CancellationToken ct) =>
         {
@@ -68,6 +69,18 @@ internal static class DokumentEndpunkte
         http.Response.Headers.CacheControl = "no-store";
         http.Response.Headers.XContentTypeOptions = "nosniff";
         return Results.File(png, "image/png");
+    }
+
+    /// <summary>Anhang einer Mail zum Weiterreichen an die Ablage: immer als namenloser Download, nie zum Anzeigen. Typ und Name prüft das Ablegen.</summary>
+    private static async Task<IResult> Anhang(Guid id, int nummer, int anhang, Zeichnungsauslesung auslesung, HttpContext http, CancellationToken ct)
+    {
+        if (await auslesung.AnhangAsync(new(id, nummer), anhang, ct) is not { } inhalt)
+        {
+            return Results.Problem(title: "Kein Anhang", detail: "Diesen Anhang gibt es nicht, oder er lässt sich nicht lesen. Bitte die Mail öffnen.", statusCode: StatusCodes.Status404NotFound);
+        }
+        http.Response.Headers.CacheControl = "no-store";
+        http.Response.Headers.XContentTypeOptions = "nosniff";
+        return Results.File(inhalt, "application/octet-stream", "anhang.bin");
     }
 
     private static async Task<IResult> Uebernehmen(Guid eingang, Uebernahmeeingabe e, IDokumenteingang dienst, CancellationToken ct) =>
