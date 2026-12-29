@@ -21,9 +21,10 @@ Grundlage: `docs/konzepte/fertigung.md` (Abschnitt 14, Paket 1), dazu die Vorkeh
 | `pruefpflicht` | Liste am Arbeitsgang: Art, Pflicht, Herkunft |
 | `materialposition` | Bedarf je Werkstoff oder Unterteil |
 | `halt` | je Auslöser höchstens ein offener Halt, mit Grund |
+| `karte` | je Behälter eine gedruckte Karte mit Stand; eine neue macht die alten ungültig |
 | `rueckmeldung`, `rueckmeldung_zeile` | nur anfügen; eindeutiger Meldeschlüssel, Phase, Zeiten, Sammelgang; Mengen als Zeilen mit Topf und Grundschlüssel |
 | `grund` | Katalog Ausschuss, Nacharbeit, Störung, Unterbrechung; sperren statt löschen |
-| `einstellung` | Person erfassen, Automatik der Übernahme |
+| `einstellung` | je Arbeitsplatzgruppe: nur „Fertig“ melden, Name erfassen |
 
 ## Verträge
 
@@ -40,9 +41,13 @@ Neu bei den Nachbarn: `IArbeitsplanAuskunft` (kalkulation, ohne Sätze und Koste
 | Rüsten und Fertigen | „Rüsten fertig“ trennt die Phasen; wer es auslässt, meldet „ungetrennt“, damit es bei zwei Klicks bleibt |
 | Ist-Zeit | Pausen und Lücken zwischen Schichten zählen nicht, mannlose Läufe laufen durch |
 | Kundenänderung | Termin wirkt sofort; Menge nur vor der Freigabe, danach entscheidet die Arbeitsvorbereitung |
+| Kundenwunsch | steht am Auftrag, bis die Arbeitsvorbereitung ihn übernimmt oder ablehnt; Abgelehntes fragt nicht noch einmal |
+| Umleiten am Gerät | Tippt der Scanner, während „Fertig“ den Fokus hat, landet der Code im Scanfeld; ein Enter bucht nie den vorigen Auftrag |
 | Scancode | eigener kleiner QR-Erzeuger statt neuer Bibliothek; ein Format für alle Objektarten im Kern |
 
 ## Offene Punkte mit Empfehlung
 
 1. Das Schichtmodell kennt nur die Dauer der Pause, nicht ihre Uhrzeit. Empfehlung: bis dahin die Mitte der Schicht annehmen, später den Pausenbeginn am Schichtmodell pflegen.
 2. Kamera des Handys als Scanner: nur wo der Browser Codes selbst erkennt. Empfehlung: Handscanner bleibt der Regelfall.
+3. Selbsttätige Freigabe für Wiederholteile mit unverändertem Arbeitsplan: nicht gebaut. Empfehlung: nach drei Monaten Betrieb entscheiden, wie im Konzept vorgesehen.
+4. `IRueckmeldemaske` hat noch keinen Anbieter; das Gerät zeigt ihre Felder erst, wenn das erste Modul sie liefert.

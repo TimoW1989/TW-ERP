@@ -7,6 +7,7 @@ import { ANGEBOTSANSICHTEN } from './angebot-ansichten'
 import { AUFTRAGSANSICHTEN } from './auftrag-ansichten'
 import { BELEGANGABENANSICHTEN } from './belegangaben-ansichten'
 import { BELEGVORLAGENANSICHTEN } from './belegvorlagen-ansichten'
+import { FERTIGUNGSANSICHTEN } from './fertigung-ansichten'
 import { FIRMENDATENANSICHTEN } from './firmenangaben-ansichten'
 import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
@@ -178,6 +179,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
     await expect(p.getByText('30 Ring: noch kein Termin, Wunsch 20.02.2027')).toBeVisible()
   } },
   ...AUFTRAGSANSICHTEN.map((a) => ({ name: `Aufträge: ${a.titel}`, db: true, open: a.open })),
+  ...FERTIGUNGSANSICHTEN.map((a) => ({ name: `Fertigung: ${a.titel}`, db: true, open: a.open })),
   ...UEBERFUEHRUNGSANSICHTEN.map((a) => ({ name: `Überführung: ${a.titel}`, db: true, open: a.open })),
   ...FIRMENDATENANSICHTEN.map((a) => ({ name: `Firmendaten: ${a.titel}`, db: true, open: a.open })),
   ...BELEGVORLAGENANSICHTEN.map((a) => ({ name: `Belegvorlagen: ${a.titel}`, db: true, open: a.open })),

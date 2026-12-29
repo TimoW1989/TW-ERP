@@ -9,6 +9,7 @@ export const ROLLEN = {
   av: { anmeldename: 'demo.av', passwort: 'Demo-AV-900-Plan!' },
   vertrieb: { anmeldename: 'demo.vertrieb', passwort: 'Demo-Vertrieb-900!' },
   vertriebsleitung: { anmeldename: 'demo.vertriebsleitung', passwort: 'Demo-Vertriebsleitung-900!' },
+  meister: { anmeldename: 'demo.meister', passwort: 'Demo-Meister-900!' },
   werker: { anmeldename: 'demo.werker', passwort: 'Demo-Werker-900!' },
   lesen: { anmeldename: 'demo.lesen', passwort: 'Demo-Lesen-900-ok!' },
 } as const
