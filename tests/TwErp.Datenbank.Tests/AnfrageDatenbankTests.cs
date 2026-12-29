@@ -186,14 +186,32 @@ public sealed class AnfrageDatenbankTests(DatenbankFixture db) : IClassFixture<D
     public async Task Zweihundert_Zeilen_gehen_in_einem_Zug()
     {
         using var vertrieb = await Vertrieb();
-        var zeilen = Enumerable.Range(1, 200).Select(i => Zeile($"VIEL-{i:000}", "A", $"Welle {i}")).ToArray();
-        var uhr = Stopwatch.StartNew();
-        await Post(vertrieb, $"{N}/pruefen", new { kunde = "Viel GmbH", zeilen });
-        var pruefen = uhr.ElapsedMilliseconds;
-        uhr.Restart();
-        var a = await Neu(vertrieb, "Viel GmbH", zeilen);
-        Assert.Equal(200, Positionen(a).Count);
-        Assert.True(pruefen < 2_000 && uhr.ElapsedMilliseconds < 15_000, $"Prüfen {pruefen} ms, Übernehmen {uhr.ElapsedMilliseconds} ms");
+        // Jeder Lauf mit eigenen Nummern: Schon angelegte Teile gingen schneller durch.
+        object[] Zeilen(string lauf, int anzahl) => [.. Enumerable.Range(1, anzahl).Select(i => Zeile($"VIEL-{lauf}-{i:000}", "A", $"Welle {i}"))];
+
+        await NichtLaengerAlsInTeilen("Prüfen", (lauf, anzahl) => Post(vertrieb, $"{N}/pruefen", new { kunde = "Viel GmbH", zeilen = Zeilen(lauf, anzahl) }));
+        await NichtLaengerAlsInTeilen("Übernehmen", async (lauf, anzahl) => Assert.Equal(anzahl, Positionen(await Neu(vertrieb, "Viel GmbH", Zeilen(lauf, anzahl))).Count));
+
+        // 200 Zeilen am Stück gegen zehnmal 20, unmittelbar nacheinander: gesund etwa gleich lang, jede Zeile mit jeder verglichen das Zehnfache.
+        static async Task NichtLaengerAlsInTeilen(string was, Func<string, int, Task> arbeit)
+        {
+            await arbeit($"{was[0]}W", 20);
+            List<double> verhaeltnisse = [];
+            while (verhaeltnisse.Count < 3 && !verhaeltnisse.Exists(v => v <= 4))
+            {
+                var versuch = verhaeltnisse.Count;
+                var uhr = Stopwatch.StartNew();
+                for (var i = 0; i < 10; i++)
+                {
+                    await arbeit($"{was[0]}{versuch}T{i}", 20);
+                }
+                var geteilt = uhr.Elapsed;
+                uhr.Restart();
+                await arbeit($"{was[0]}{versuch}G", 200);
+                verhaeltnisse.Add(uhr.Elapsed / geteilt);
+            }
+            Assert.True(verhaeltnisse[^1] <= 4, $"{was}: 200 Zeilen dauern am Stück so viel Mal länger als in zehn Teilen: {string.Join("; ", verhaeltnisse.Select(v => $"{v:N1}"))}");
+        }
     }
 
     [DatenbankFact]
