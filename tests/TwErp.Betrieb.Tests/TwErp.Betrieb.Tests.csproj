@@ -18,6 +18,8 @@
 
   <ItemGroup>
     <ProjectReference Include="..\..\src\Betrieb\TwErp.Betrieb\TwErp.Betrieb.csproj" />
+    <!-- Nur gebaut, nicht eingebunden: PostgresEchtTests startet das fertige Programm wie der Updater. -->
+    <ProjectReference Include="..\..\src\Host\TwErp.Host\TwErp.Host.csproj" ReferenceOutputAssembly="false" />
   </ItemGroup>
 
 </Project>

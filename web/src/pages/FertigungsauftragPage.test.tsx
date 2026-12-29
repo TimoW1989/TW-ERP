@@ -50,6 +50,13 @@ describe('Fertigungsauftrag (CO02/CO03)', () => {
     await waitFor(() => expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ version: 5, menge: 80, grund: 'Kunde braucht weniger' }))
   })
 
+  it('nennt, was von Hand angelegte schon decken', async () => {
+    server(fertigungsauftrag({ menge: 40, angerechnet: [{ nummer: '4000007', menge: 60 }] }))
+    zeige(AV)
+    expect((await screen.findByText('Hier entsteht nur der Rest.')).closest('.tw-message, [role]')?.textContent).toMatch(/60\sSt deckt schon 4000007/)
+    expect(screen.getByRole('link', { name: '4000007' }).getAttribute('href')).toContain('4000007')
+  })
+
   it('Kundenwunsch: Übernehmen geht mit einem Klick', async () => {
     const rufe = server(fertigungsauftrag({ wunsch: { menge: 80 } }))
     zeige(AV)

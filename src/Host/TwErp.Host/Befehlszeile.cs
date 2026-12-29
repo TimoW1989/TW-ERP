@@ -1,6 +1,10 @@
+using System.Net.Sockets;
 using System.Runtime.Versioning;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.Logging.EventLog;
+using Npgsql;
 using TwErp.Kernel.Data.Betrieb;
+using TwErp.Kernel.Persistenz;
 
 namespace TwErp.Host;
 
@@ -99,8 +103,54 @@ public sealed record Befehlszeile(Befehlsart Art, bool MarkeSetzen, string? Konf
         catch (Exception e)
 #pragma warning restore CA1031
         {
-            await Console.Error.WriteLineAsync($"Migration fehlgeschlagen: {e.GetType().Name}: {e.Message}");
+            await Console.Error.WriteLineAsync(Migrationsfehler(e, dienste.GetService<DatenbankOptionen>()?.Verbindung));
             return 1;
         }
+    }
+
+    /// <summary>
+    /// Die innerste Ursache als Satz: Außen steht meist nur „An exception has been raised that is likely due to a transient failure“. Der Text kommt ins
+    /// Update-Fenster, ins Log und in <c>update-ergebnis.json</c>, deshalb ohne jede Angabe aus der Verbindungszeichenfolge.
+    /// </summary>
+    public static string Migrationsfehler(Exception fehler, string? verbindung)
+    {
+        ArgumentNullException.ThrowIfNull(fehler);
+        List<Exception> kette = [fehler];
+        while ((kette[^1] is AggregateException { InnerExceptions: [var erste, ..] } ? erste : kette[^1].InnerException) is { } innen)
+        {
+            kette.Add(innen);
+        }
+        if (kette.OfType<PostgresException>().LastOrDefault() is { } p)
+        {
+            return p.SqlState switch
+            {
+                "3D000" => "Die Datenbank aus der Konfiguration gibt es nicht.",
+                "53100" => "Auf dem Datenträger der Datenbank ist kein Platz mehr.",
+                ['2', '8', ..] => "Die Datenbank lehnt die Anmeldung ab. Bitte die Zugangsdaten in der Konfiguration prüfen.",
+                ['5', '7', 'P', ..] or ['0', '8', ..] => Getrennt,
+                _ => $"Die Datenbank meldet: {Ohne(p.MessageText, verbindung)} (Code {p.SqlState}).",
+            };
+        }
+        return kette.Exists(e => e is NpgsqlException or SocketException) ? Getrennt : $"{kette[^1].GetType().Name}: {Ohne(kette[^1].Message, verbindung)}";
+    }
+
+    private const string Getrennt = "Die Verbindung zur Datenbank ist abgebrochen oder kam nicht zustande. Läuft der Datenbankdienst?";
+
+    /// <summary>Ersetzt die Verbindungszeichenfolge und jeden ihrer Werte durch „…“, auch wenn sie sich nicht lesen lässt.</summary>
+    private static string Ohne(string text, string? verbindung)
+    {
+        if (string.IsNullOrWhiteSpace(verbindung))
+        {
+            return text;
+        }
+        text = text.Replace(verbindung, "…", StringComparison.OrdinalIgnoreCase);
+        var teile = verbindung.Split(';').Select(t => (Name: t.Split('=')[0].Trim(), Wert: t[(t.IndexOf('=', StringComparison.Ordinal) + 1)..].Trim(' ', '"', '\''))).Where(t => t.Wert.Length > 0);
+        foreach (var (name, wert) in teile.OrderByDescending(t => t.Wert.Length))
+        {
+            // Ein Kennwort verschwindet überall, auch mitten im Wort; „true“ und Zahlen nur als ganzes Wort.
+            var kennwort = name.Contains("pass", StringComparison.OrdinalIgnoreCase) || name.Equals("pwd", StringComparison.OrdinalIgnoreCase);
+            text = kennwort ? text.Replace(wert, "…", StringComparison.Ordinal) : Regex.Replace(text, $@"(?<!\w){Regex.Escape(wert)}(?!\w)", "…", RegexOptions.IgnoreCase);
+        }
+        return text;
     }
 }

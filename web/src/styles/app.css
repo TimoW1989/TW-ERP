@@ -1738,6 +1738,10 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 /* Mit Tabelle verliert die Karte ihren Innenabstand; das Suchfeld darüber behält ihn. */
 .tw-card-body:has(> .tw-tabelle-region) > .tw-fa-suche { padding: var(--space-4); }
 .tw-fa-material td { vertical-align: baseline; }
+/* Weiteren anlegen (CO01): Eingabe unter der Position; Tasten auf Höhe des Felds, auf schmalen Geräten bricht der Hinweis um statt aus dem Bild zu laufen. */
+.tw-fa-weitere > td { height: auto; padding-block: var(--space-3); white-space: normal; }
+.tw-fa-weitere .tw-form-row { align-items: flex-start; max-width: calc(100vw - 2 * var(--space-6) - 2 * var(--space-4)); }
+.tw-fa-weitere .tw-form-row > .tw-btn { margin-top: calc(var(--text-caption-line) + var(--space-1)); }
 
 /* Rückmelden (CO11): mit Handschuhen und aus einem Meter Abstand; Ziele mindestens 15 mm. */
 .tw-rm { font-size: var(--text-touch-body-size); line-height: var(--text-touch-body-line); }

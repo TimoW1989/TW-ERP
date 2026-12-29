@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
@@ -25,6 +25,8 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
   const [meldung, setMeldung] = useState<{ titel: string; text: string } | null>(null)
   const [nummer, setNummer] = useState('')
   const [auftrag, setAuftrag] = useState<Kundenauftrag | null>(null)
+  /** Position, zu der es schon Fertigungsaufträge gibt: Ein weiterer entsteht nur mit einer bestätigten Menge. */
+  const [weiterer, setWeiterer] = useState<{ position: number; menge: string; fehler?: string } | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   const freigeben = useUngesichert(JSON.stringify(form) !== JSON.stringify(LEER))
   const setze = (teil: Partial<typeof LEER>) => { setForm((f) => ({ ...f, ...teil })); setFehler((f) => Object.fromEntries(Object.entries(f).filter(([k]) => !(k in teil)))) }
@@ -40,17 +42,30 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
     }
     setLaeuft(false)
   }
-  const suche = () => tue(async () => { if (nummer.trim()) setAuftrag(await getKundenauftrag(nummer.trim())) }, 'Kundenauftrag nicht gefunden.')
+  const suche = () => tue(async () => { setWeiterer(null); if (nummer.trim()) setAuftrag(await getKundenauftrag(nummer.trim())) }, 'Kundenauftrag nicht gefunden.')
   const alle = (a: Kundenauftrag) => tue(async () => {
     const { angelegt } = await legeAusAuftragAn(a.nummer)
     if (angelegt.length === 1 && angelegt[0]) { onOpen({ page: 'fertigungsauftrag', nummer: angelegt[0] }); return }
     setAuftrag(await getKundenauftrag(a.nummer))
     if (angelegt.length === 0) setMeldung({ titel: 'Nichts angelegt.', text: 'Zu jeder Position, die gefertigt wird, gibt es schon einen Fertigungsauftrag.' })
   }, 'Nichts angelegt.')
-  const eine = (a: Kundenauftrag, p: Kundenposition) => tue(async () => {
-    const x = await legeAn({ art: 'Kunde', auftrag: a.nummer, position: p.position, menge: Math.ceil(p.menge) })
+  const eine = (a: Kundenauftrag, p: Kundenposition, menge: number) => tue(async () => {
+    const x = await legeAn({ art: 'Kunde', auftrag: a.nummer, position: p.position, menge, bekannt: p.fertigungsauftraege })
     onOpen({ page: 'fertigungsauftrag', nummer: x.nummer })
   }, 'Fertigungsauftrag nicht angelegt.')
+  const beginnen = (a: Kundenauftrag, p: Kundenposition) => {
+    if (p.fertigungsauftraege.length === 0 && p.rest > 0) void eine(a, p, Math.ceil(p.rest))
+    else setWeiterer({ position: p.position, menge: p.rest > 0 ? formatNumber(Math.ceil(p.rest), 0) : '' })
+  }
+  const weiterenAnlegen = () => {
+    const p = auftrag?.positionen.find((x) => x.position === weiterer?.position)
+    if (!auftrag || !p || !weiterer) return
+    const menge = parseNumber(weiterer.menge)
+    if (Number.isInteger(menge) && menge >= 1) void eine(auftrag, p, menge)
+    else mitFehlerfokus(() => setWeiterer({ ...weiterer, fehler: 'Bitte eine ganze Zahl ab 1.' }))
+  }
+  const deckt = (p: Kundenposition) => p.rest > 0 ? `So viel fehlt noch neben ${p.fertigungsauftraege.join(', ')}.`
+    : p.fertigungsauftraege.length > 0 ? `Schon gedeckt durch ${p.fertigungsauftraege.join(', ')}. Nur ausfüllen, wenn Sie bewusst mehr fertigen.` : 'Schon geliefert. Nur ausfüllen, wenn Sie bewusst mehr fertigen.'
   const anlegen = () => tue(async () => {
     const menge = parseNumber(form.menge)
     const falsch: Record<string, string> = {}
@@ -68,14 +83,14 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
   )
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (e.key === 'F3') { e.preventDefault(); onOpen({ page: 'fertigungsauftraege' }) }
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void anlegen() }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); if (weiterer) weiterenAnlegen(); else void anlegen() }
   })
   useEffect(() => {
     const h = (e: KeyboardEvent) => onTaste(e)
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
   }, [])
-  const fehlt = auftrag?.positionen.some((p) => p.fertigbar && !p.ohne && p.fertigungsauftraege.length === 0)
+  const fehlt = auftrag?.positionen.some((p) => p.fertigbar && !p.ohne && p.rest > 0)
   return (
     <div className="tw-listpage">
       <header className="tw-objhead">
@@ -104,7 +119,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
         {auftraege ? (
           <Card title="Für einen Kundenauftrag" id="fn-auftrag">
             <form className="tw-form-row tw-fa-suche" aria-label="Kundenauftrag suchen" noValidate onSubmit={(e) => { e.preventDefault(); void suche() }}>
-              <Field id="fn-nummer" label="Nummer des Kundenauftrags"><input id="fn-nummer" className="tw-input" autoComplete="off" maxLength={20} value={nummer} onChange={(e) => { setNummer(e.target.value); setAuftrag(null) }} /></Field>
+              <Field id="fn-nummer" label="Nummer des Kundenauftrags"><input id="fn-nummer" className="tw-input" autoComplete="off" maxLength={20} value={nummer} onChange={(e) => { setNummer(e.target.value); setAuftrag(null); setWeiterer(null) }} /></Field>
               <button type="submit" className="tw-btn" disabled={laeuft || !nummer.trim()}>Positionen zeigen</button>
               {auftrag && fehlt ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void alle(auftrag)}>Alle fehlenden anlegen</button> : null}
             </form>
@@ -114,14 +129,29 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
                   <thead><tr><th scope="col">Pos.</th><th scope="col">Teil</th><th scope="col" className="tw-end">Menge</th><th scope="col">Termin</th><th scope="col">Fertigungsauftrag</th><th scope="col"><span className="tw-visually-hidden">Aktion</span></th></tr></thead>
                   <tbody>
                     {auftrag.positionen.map((p) => (
-                      <tr key={p.position}>
+                      <Fragment key={p.position}>
+                      <tr>
                         <td className="tw-mono">{p.position}</td>
                         <td className="tw-cell-wrap">{p.bezeichnung}<span className="tw-caption tw-vo-unten">{mitIndex(p.artikel, p.index)}</span></td>
                         <td className="tw-end">{formatNumber(p.menge, 0)}</td>
                         <td>{p.termin ? formatDate(p.termin) : '–'}</td>
                         <td>{p.fertigungsauftraege.length === 0 ? (p.ohne ? 'nicht nötig' : p.fertigbar ? 'fehlt' : 'wird nicht gefertigt') : p.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</td>
-                        <td className="tw-end">{p.fertigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`${p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'} für Position ${p.position}`} onClick={() => void eine(auftrag, p)}>{p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'}</button> : null}</td>
+                        <td className="tw-end">{p.fertigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`${p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'} für Position ${p.position}`} aria-expanded={p.fertigungsauftraege.length > 0 ? weiterer?.position === p.position : undefined} onClick={() => beginnen(auftrag, p)}>{p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'}</button> : null}</td>
                       </tr>
+                      {weiterer?.position === p.position ? (
+                        <tr className="tw-fa-weitere">
+                          <td colSpan={6}>
+                            <form className="tw-form-row" aria-label={`Weiterer Fertigungsauftrag für Position ${p.position}`} noValidate onSubmit={(e) => { e.preventDefault(); weiterenAnlegen() }}>
+                              <Field id="fn-weitere" label={`Menge für Position ${p.position}`} number unit="St" required error={weiterer.fehler} hint={deckt(p)}>
+                                <input id="fn-weitere" className="tw-input tw-input-end" inputMode="decimal" maxLength={12} autoComplete="off" autoFocus aria-required value={weiterer.menge} onChange={(e) => setWeiterer({ position: p.position, menge: e.target.value })} {...fieldAria('fn-weitere', weiterer.fehler, deckt(p))} />
+                              </Field>
+                              <button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>Weiteren anlegen</button>
+                              <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => setWeiterer(null)}>Abbrechen</button>
+                            </form>
+                          </td>
+                        </tr>
+                      ) : null}
+                      </Fragment>
                     ))}
                   </tbody>
                 </table>

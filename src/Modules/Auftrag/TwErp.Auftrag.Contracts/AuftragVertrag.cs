@@ -36,7 +36,7 @@ public sealed record AuftragInfo(string Nummer, string Partner, string Kunde, st
 
 /// <summary>Bestätigte Position, von der noch etwas zu liefern ist.</summary>
 /// <param name="Halt">Position oder Auftrag ruht.</param>
-/// <param name="Teilmengen">Nur Teillieferungen, von denen noch etwas aussteht.</param>
+/// <param name="Teilmengen">Alle Teillieferungen; von mindestens einer steht noch etwas aus.</param>
 public sealed record OffenePosition(string Auftrag, string Kunde, int Position, Positionsinhalt Inhalt, string? Artikel, string? Index, string Bezeichnung, decimal Menge, string Einheit, bool Halt, IReadOnlyList<Auftragsteilmenge> Teilmengen);
 
 /// <summary>Kundenaufträge des aktiven Mandanten, ohne Preise.</summary>
@@ -45,7 +45,7 @@ public interface IAuftragAuskunft
     /// <summary>Null, wenn es den Auftrag nicht gibt oder er noch nicht bestätigt ist.</summary>
     Task<AuftragInfo?> LesenAsync(string nummer, CancellationToken ct = default);
 
-    /// <summary>Alle Positionen, von denen noch etwas zu liefern ist, in einer Abfrage und ohne Reihenfolge.</summary>
+    /// <summary>Alle Positionen, von denen noch etwas zu liefern ist, in zwei Abfragen und ohne Reihenfolge.</summary>
     Task<IReadOnlyList<OffenePosition>> OffeneAsync(CancellationToken ct = default);
 }
 
