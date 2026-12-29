@@ -104,7 +104,7 @@ function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen:
           {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={aktiv === wert} onClick={() => schalte(wert)}>{text}{wert === 'Abgeschlossen' ? null : <> <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></>}</button>)}
         </div>
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="fa-suche" placeholder={kunde ? 'Nummer, Teil, Kunde oder Kundenauftrag' : 'Nummer oder Teil'} value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z))} />
+          <Suchfeld id="fa-suche" placeholder={kunde ? 'Nummer, Teil, Kunde, Auftrag …' : 'Nummer oder Teil'} value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z))} />
           <div className="tw-field">
             <label htmlFor="fa-bis" className="tw-label">Endtermin bis</label>
             <div className="tw-control"><input id="fa-bis" className="tw-input" type="date" value={filter.bis} onChange={(e) => setze({ bis: e.target.value })} /></div>

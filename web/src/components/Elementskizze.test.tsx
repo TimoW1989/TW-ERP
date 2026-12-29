@@ -20,6 +20,12 @@ describe('Prinzipskizze je Element', () => {
     expect(container.querySelector('.tw-sk-axis')).not.toBeNull()
     expect(container.querySelector('.tw-sk-dim-active text')?.textContent).toBe('Länge')
   })
+  it.each(['plandrehen', 'laengsdrehen', 'ausdrehen', 'kegel', 'einstich', 'fase', 'gewindedrehen', 'bohren-zentrisch', 'abstechen', 'bohren', 'senken', ...FRAESEN])('%s: jede Beschriftung liegt im Bild', (typ) => {
+    // Breite geschätzt: 12 Einheiten hohe Schrift, je Zeichen reichlich eine halbe Höhe. Das Bild ist 240 breit.
+    const { container } = render(<Elementskizze typ={typ} aktiv={null} />)
+    const draussen = [...container.querySelectorAll('text')].filter((t) => { const halb = (t.textContent.length * 6.6) / 2; const x = Number(t.getAttribute('x')); return x - halb < 0 || x + halb > 240 }).map((t) => t.textContent)
+    expect(draussen).toEqual([])
+  })
   it('Schwenken und Planzeit haben keine Skizze', () => {
     expect(render(<Elementskizze typ="anstellen" aktiv={null} />).container.innerHTML).toBe('')
   })

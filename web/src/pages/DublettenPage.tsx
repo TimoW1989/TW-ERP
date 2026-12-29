@@ -80,7 +80,7 @@ export function DublettenPage() {
           <MessageStrip tone="information" title={`${liste.inArbeit} Artikel sind noch nicht verglichen.`} actions={<button type="button" className="tw-btn" onClick={() => setStand((s) => s + 1)}>Aktualisieren</button>}>Das läuft im Hintergrund weiter.</MessageStrip>
         ) : null}
         <div className="tw-filterbar" role="search">
-          <Suchfeld id="du-suche" placeholder="Nummer, Bezeichnung, Zeichnung, Werkstoff …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={gruppen} aktuell={aktuell} onOeffne={(g) => document.getElementById(`du-${g.nummer}`)?.querySelector<HTMLElement>('button')?.focus()} />
+          <Suchfeld id="du-suche" placeholder="Nummer, Bezeichnung, Zeichnung …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={gruppen} aktuell={aktuell} onOeffne={(g) => document.getElementById(`du-${g.nummer}`)?.querySelector<HTMLElement>('button')?.focus()} />
           <div className="tw-field">
             <label htmlFor="du-ansicht" className="tw-label">Ansicht</label>
             <div className="tw-control tw-control-select">

@@ -474,6 +474,8 @@ button.tw-link { background: none; border: 0; padding: 0; font: inherit; font-we
 .tw-row-link:hover td { background: var(--accent-soft); }
 .tw-cell-wrap, :is(.tw-ag-tabelle, .tw-ks-tabelle, .tw-protokoll, .tw-demozusatz) td.tw-cell-wrap { white-space: normal; }
 .tw-demozusatz td.tw-cell-wrap { padding-block: var(--space-1); }
+/* Tabelle in einer schmalen Karte: Textspalten brechen um, statt die letzte Spalte aus der Karte zu schieben. */
+.tw-table-umbruch td.tw-cell-wrap { white-space: normal; height: auto; padding-block: var(--space-1); }
 /* `.tw-table td` hielte die Bezeichnung sonst in einer Zeile, sie liefe in die Menge. */
 .tw-va-zeilen td.tw-cell-wrap { white-space: normal; overflow-wrap: anywhere; }
 .tw-va-zeilen td.tw-va-textzelle { white-space: pre-line; }
@@ -682,7 +684,8 @@ fieldset.tw-nur-lesen ::placeholder { color: transparent; -webkit-text-fill-colo
 .tw-ag-tabelle tfoot td:first-child { padding-left: var(--space-4); }
 .tw-ag-tabelle tfoot tr + tr td { border-top: 0; }
 .tw-ag-klapp { width: 32px; }
-.tw-ag-nr { width: 56px; }
+/* Fünf Zeichen („0010C“) samt Rand und Innenabstand von Feld und Zelle, unabhängig von der Schrift. */
+.tw-ag-nr { width: calc(5ch + 2 * (var(--space-1) + var(--space-2) + 2px)); }
 .tw-ag-platz { width: 80px; }
 .tw-ag-zeit { width: 72px; }
 .tw-ag-herkunft { width: 88px; }

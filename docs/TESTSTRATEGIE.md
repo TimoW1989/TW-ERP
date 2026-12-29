@@ -90,6 +90,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Kriterium | Test |
 | --- | --- |
 | Kein waagerechtes Scrollen, nichts abgeschnitten (Seite, Tabellen, Bezeichnungen) bei 1024, 1280, 1500, 1707 px in Hell und Dunkel, drei Demokalkulationen und KS01; darunter scrollt nur die Tabelle | `e2e/kalkulationsseite.spec.ts` „kein Überlauf …“, „Schmaler als die Tabelle …“ |
+| Bei 1280 px: Tabellen am Partner und in den Preisregeln passen in ihre Karte, Platzhalter der Suche, AG-Nummer mit Buchstabe und Maße der Skizzen sind ganz zu lesen | `e2e/abgeschnitten.spec.ts`, `Elementskizze.test.tsx` |
 | Zahlen stehen unter ihrem Kopf (rechte Textkante höchstens 1,5 px versetzt) | `e2e/kalkulationsseite.spec.ts` (gemessen je Spalte) |
 | „Weitere Angaben“: abweichende Werte in der Zusammenfassung, Fehler klappt auf (auch „braucht das Fertiggewicht“ vom Server) | `Kalkulationskopf.test.tsx`, `kalkulationFormular.test.ts`, `e2e/kalkulationsseite.spec.ts` „fehlende Angabe“ |
 | Nebenwerte je Zeile aufklappbar, abweichende von selbst offen bzw. als Text, Fehler klappt auf | `Arbeitsgaenge.test.tsx`, `kalkulationFormular.test.ts`, `e2e/kalkulationsseite.spec.ts` „Aufklappen“ |
