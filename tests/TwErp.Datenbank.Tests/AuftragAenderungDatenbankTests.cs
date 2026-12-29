@@ -110,7 +110,7 @@ public sealed partial class AuftragDatenbankTests
         Assert.Contains(Offen(x), t => t == "Position 10: Zur neuen Menge gehört ein anderer Preis. Bitte entscheiden.");
 
         var beiAv = await Get(av, Pfad(a));
-        Assert.All(["\"preis\":", "\"fundpreis\":", "35.22", "29.31", "\"netto\":", "704.4", "\"Netto\"", "\"grund\":\"Anruf\"", "\"freigabegruende\":"], t => Assert.DoesNotContain(t, beiAv.ToJsonString(), StringComparison.Ordinal));
+        Assert.All(["\"preis\":", "\"fundpreis\":", "35.22", "29.31", "\"netto\":", "704.4", "\"Netto\"", "\"grund\":\"Anruf\"", "\"freigabegruende\":"], t => Assert.DoesNotContain(t, OhneZeiten(beiAv), StringComparison.Ordinal));
         Assert.Contains((10, "Menge", "100", "200"), Vergleich(beiAv["aenderung"]!));
         await Get(av, Pfad(a) + "/aenderung/vorschau", HttpStatusCode.Forbidden);
         await Beantragen(av, a, HttpStatusCode.Forbidden, new { id = Id(a), menge = 150 });

@@ -27,6 +27,22 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db, ITestOutp
     private const string P = "/api/partner";
     private const string M = "/api/material/artikel";
     private static readonly int[] Staffel = [10, 50, 200];
+
+    /// <summary>Für die Suche nach Preisen, die fehlen müssen: „35.22“ steht sonst irgendwann als Sekunde in einem Zeitstempel (09:04:35.228).</summary>
+    private static string OhneZeiten(JsonNode antwort) => Zeitstempel().Replace(antwort.ToJsonString(), "ZEIT");
+
+    [System.Text.RegularExpressions.GeneratedRegex(@"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(\.\d+)?")]
+    private static partial System.Text.RegularExpressions.Regex Zeitstempel();
+
+    [Fact]
+    public void Preissuche_uebergeht_nur_Zeitstempel()
+    {
+        var text = OhneZeiten(new JsonObject { ["am"] = "2027-01-02T09:04:35.228673+00:00", ["preis"] = 35.22m, ["text"] = "bisher 35.22 am 02.01.2027" });
+        Assert.DoesNotContain("35.228", text, StringComparison.Ordinal);
+        Assert.Contains("\"preis\":35.22", text, StringComparison.Ordinal);
+        Assert.Contains("bisher 35.22 am", text, StringComparison.Ordinal);
+    }
+
     private static readonly string[] Preisworte = ["preis", "wert", "netto", "35,22", "35.22", "zahlungsbedingung", "zuschlaege\"", "vonHand"];
 
 
@@ -230,7 +246,7 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db, ITestOutp
         // Die Arbeitsvorbereitung sieht den Auftrag ohne Preise und sagt den Vorschlag zu.
         var ohne = await Get(av, Pfad(a));
         Assert.All(Preisworte, w => Assert.DoesNotContain($"\"{w}", ohne.ToJsonString(), StringComparison.OrdinalIgnoreCase));
-        Assert.DoesNotContain("35.22", ohne.ToJsonString(), StringComparison.Ordinal);
+        Assert.DoesNotContain("35.22", OhneZeiten(ohne), StringComparison.Ordinal);
         var zugesagt = await Zusagen(av, ohne);
         var termin = DateOnly.Parse(T(Position(zugesagt)["einteilung"], "bestaetigterTermin")!, null);
         Assert.True(termin >= Heute.AddDays(21), "15 Arbeitstage sind mindestens drei Wochen");
@@ -673,7 +689,7 @@ public sealed partial class AuftragDatenbankTests(DatenbankFixture db, ITestOutp
         }
 
         using var lesen = db.Factory.Als(Systemrollen.NurLesen);
-        var ohne = (await Get(lesen, Pfad(a))).ToJsonString();
+        var ohne = OhneZeiten(await Get(lesen, Pfad(a)));
         Assert.All(["\"preis\"", "\"netto\"", "\"zahlungsbedingung\"", "\"ansprechpartner\"", "\"besteller\"", "75.56"], x => Assert.DoesNotContain(x, ohne, StringComparison.Ordinal));
         await Get(lesen, Pfad(a) + "/vorschau", HttpStatusCode.Forbidden);
         using var werker = db.Factory.Als(Systemrollen.Werker);
