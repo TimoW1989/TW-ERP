@@ -71,5 +71,8 @@ public sealed class EtikettTests
         Assert.All(pdf.GetPages(), s => Assert.All(s.Letters, b => Assert.InRange(b.BoundingBox.Right, 0, s.Width)));
         Assert.DoesNotContain("Fach", pdf.GetPage(3).Text, StringComparison.Ordinal);
         Assert.Equal("Etiketten-3-Stueck.pdf", datei.Dateiname);
+        // Noch ohne Fach: kein loser Trennpunkt hinter dem Demohinweis.
+        using var demo = PdfDocument.Open(Etikettdruck.Erzeugen([new Fachetikett("WK-000003", "WKWK-000003", "Düse", null, null, null)], demo: true).Pdf);
+        Assert.DoesNotContain("·", demo.GetPage(1).Text, StringComparison.Ordinal);
     }
 }

@@ -64,7 +64,7 @@ internal static class Etikettaufbau
             Text(bestellen, 19.5, 10, true);
         }
         Text(Zeilen(f.Bezeichnung, 9, Rechts - Rand, 1)[0], 25, 9, true, Rand);
-        var fach = Zeilen(demo ? $"{Demobeleg.Wort} · {f.Fach}" : f.Fach, 7, Rechts - Rand, 1);
+        var fach = Zeilen(demo && Kartenaufbau.Sauber(f.Fach) is { Length: > 0 } ? $"{Demobeleg.Wort} · {f.Fach}" : demo ? Demobeleg.Wort : f.Fach, 7, Rechts - Rand, 1);
         if (fach.Count > 0)
         {
             Text(fach[0], 28.4, 7, x: Rand);
