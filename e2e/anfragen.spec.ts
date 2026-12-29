@@ -71,6 +71,32 @@ test.describe('Vertrieb', () => {
     }
   })
 
+  test('KA21: Teile eintippen; nichts entsteht nebenbei, und die Vorschau sagt vorher, was kommt', async ({ page }, info) => {
+    const kennung = testnummer(info)
+    await page.goto('/#/anfrage-anlegen')
+    await page.locator('#an-kunde').fill(`Demokunde ${kennung}`)
+    const feld = page.getByLabel('Zeilen eintippen oder aus Tabelle oder CSV einfügen')
+    await feld.click()
+    await page.keyboard.type('1, 2, 3, 4')
+    await expect(feld).toHaveValue('1, 2, 3, 4')
+    await expect(page.getByRole('heading', { name: /^Vorschau/ })).toHaveCount(0)
+    await page.keyboard.press('Control+Enter')
+    await expect(page.getByRole('region', { name: 'Vorschau: 1 Zeile' })).toContainText('Die Zeilen bestehen nur aus Zahlen.')
+    await expect(feld).toHaveValue('')
+    await page.getByRole('button', { name: 'Verwerfen' }).click()
+
+    await feld.click()
+    await page.keyboard.type(`${kennung}-1; A; Buchse; C45; 100`)
+    await page.keyboard.press('Enter')
+    await page.keyboard.type(`${kennung}-2; B; Bolzen; C45; 50`)
+    await page.keyboard.press('Control+Enter')
+    const vorschau = page.getByRole('region', { name: 'Vorschau: 2 Zeilen' })
+    await expect(vorschau).toContainText('Es entstehen 2 Positionen: 2 neue Vorartikel.')
+    await expect(vorschau.getByLabel('Zeichnung, Zeile 2', { exact: true })).toHaveValue(`${kennung}-2`)
+    await expect(vorschau.getByLabel('Bezeichnung, Zeile 2', { exact: true })).toHaveValue('Bolzen')
+    await expect(page.locator('#an-uebernehmen')).toBeEnabled()
+  })
+
   test('Fehler stehen an der Zeile, bis dahin ist nichts angelegt; Spalten lassen sich umordnen', async ({ page, request }, info) => {
     const kennung = testnummer(info)
     let nummer = 0
@@ -92,7 +118,7 @@ test.describe('Vertrieb', () => {
       await expect(vorschau.locator('.tw-card-head [role="status"]')).toHaveText('2 neu')
       // Pfeil und Enter führen in dieselbe Spalte der nächsten Zeile.
       await vorschau.getByLabel('Bezeichnung, Zeile 1').press('ArrowDown')
-      await expect(vorschau.getByLabel('Bezeichnung, Zeile 2')).toBeFocused()
+      await expect(vorschau.getByLabel('Bezeichnung, Zeile 2', { exact: true })).toBeFocused()
       await page.locator('#an-uebernehmen').click()
       await expect(zeile(page, 2)).toContainText('Bolzen')
       nummer = await nummerAus(page)

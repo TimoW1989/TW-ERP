@@ -148,7 +148,9 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const bearbeitbar = pflegen && offen && (nummer === null || mappe !== null)
   const [ohneZeichnung, setOhneZeichnung] = useState(false)
   const einzelnOffen = Object.values(einzeln).some((w) => w.trim())
-  const ungesichert = geaendert || vorschau !== null || dateien.length > 0 || lauf.dateien.length > 0 || einzelnOffen
+  /** Getippte Teileliste; gelesen wird sie erst mit dem Knopf oder Strg+Enter. */
+  const [getippt, setGetippt] = useState('')
+  const ungesichert = geaendert || vorschau !== null || dateien.length > 0 || lauf.dateien.length > 0 || einzelnOffen || getippt.trim() !== ''
   const freigeben = useUngesichert(ungesichert && bearbeitbar, nummer)
 
   const zeige = useCallback((a: Anfragemappe, kopf: boolean) => {
@@ -312,18 +314,23 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
 
   // ---------- Teileliste ----------
 
-  const lies = async (text: string, zuordnung?: Anfragespalte[], mitKopf?: boolean) => {
-    if (!text.trim()) return
+  /** Ergebnis: ob der Text jetzt in der Vorschau steht. */
+  const lies = async (text: string, zuordnung?: Anfragespalte[], mitKopf?: boolean): Promise<boolean> => {
+    if (!text.trim()) return false
     try {
       const tabelle = await liesTabelle(text, zuordnung, mitKopf)
-      if (tabelle.zeilen.length === 0) { setMeldung({ tone: 'warning', title: 'Keine Zeilen erkannt.', text: 'Der eingefügte Text enthält keine Teileliste.' }); return }
+      if (tabelle.zeilen.length === 0) { setMeldung({ tone: 'warning', title: 'Keine Zeilen erkannt.', text: 'Der Text enthält keine Teileliste.' }); return false }
       setVorschau({ text, tabelle, zeilen: vorschauzeilen(tabelle.zeilen, tabelle.quellzeilen) })
       setMeldung(null)
       if (!zuordnung) requestAnimationFrame(() => document.getElementById('card-an-vorschau')?.scrollIntoView?.({ block: 'nearest' }))
+      return true
     } catch (e) {
       gescheitert('Liste nicht gelesen.', e)
+      return false
     }
   }
+  /** Wer während des Lesens weitertippt, behält seinen Text. */
+  const liesGetipptes = async () => { const text = getippt; if (await lies(text)) setGetippt((jetzt) => (jetzt === text ? '' : jetzt)) }
   const setZeilen = useCallback((f: (alt: Vorschauzeile[]) => Vorschauzeile[]) => setVorschau((v) => {
     if (!v) return v
     const zeilen = f(v.zeilen)
@@ -663,12 +670,14 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
             <Card title="Sammelerfassung" id="card-an-sammel" actions={<span className="tw-caption">Strg+V</span>}>
               <div className="tw-form">
                 <div className="tw-field">
-                  <label className="tw-label" htmlFor="an-liste">Zeilen aus Tabelle oder CSV einfügen</label>
+                  <label className="tw-label" htmlFor="an-liste">Zeilen eintippen oder aus Tabelle oder CSV einfügen</label>
                   <div className="tw-control tw-an-liste">
-                    <textarea id="an-liste" className="tw-input tw-mono" rows={3} value="" placeholder={'Zeichnung   Index   Bezeichnung   Werkstoff …'} aria-describedby="an-liste-msg" onChange={(e) => void lies(e.target.value)}
+                    <textarea id="an-liste" className="tw-input tw-mono" rows={3} value={getippt} placeholder={'Z-2041-07; A; Lagerbuchse; C45; 100'} aria-describedby="an-liste-msg" onChange={(e) => setGetippt(e.target.value)}
+                      onKeyDown={(e) => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && getippt.trim()) { e.preventDefault(); e.stopPropagation(); void liesGetipptes() } }}
                       onPaste={(e: ReactClipboardEvent) => { const text = e.clipboardData.getData('text/plain'); if (text.trim()) { e.preventDefault(); void lies(text) } }} />
                   </div>
-                  <p id="an-liste-msg" className="tw-msg">Spalten erkennt das System; angelegt wird erst nach der Vorschau.</p>
+                  <p id="an-liste-msg" className="tw-msg">Je Zeile ein Teil: Zeichnung; Index; Bezeichnung; Werkstoff; Menge. Eingefügtes geht gleich in die Vorschau, angelegt wird erst danach.</p>
+                  <button type="button" className="tw-btn" disabled={!getippt.trim()} onClick={() => void liesGetipptes()}>Zeilen zur Vorschau <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button>
                 </div>
                 <div className="tw-an-einzeln" role="group" aria-label="Einzelne Position" onKeyDown={(e) => { if (e.key === 'Enter' && !e.ctrlKey && e.target instanceof HTMLInputElement) { e.preventDefault(); nimmEinzeln() } }}>
                   {feldEinzeln('zeichnungsnummer', 'Zeichnung (Einfg)', 60, true)}

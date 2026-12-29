@@ -1163,6 +1163,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 }
 .tw-an-kunde { display: flex; flex: 1 1 auto; min-width: 0; }
 .tw-an-liste { height: auto; }
+.tw-an-liste ~ .tw-btn { align-self: flex-start; }
 .tw-an-liste textarea, .tw-frage-formular textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
 .tw-frage-formular .tw-control:has(textarea) { height: auto; }
 .tw-an-einzeln { display: grid; grid-template-columns: minmax(0, 1fr) 88px; gap: var(--space-2) var(--space-3); align-items: end; }
@@ -1503,6 +1504,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-va-mehr > .tw-label { display: flex; flex-direction: column; gap: var(--space-1); }
 .tw-va-mehr .tw-input-cell { font-weight: 400; }
 .tw-va-mehr > .tw-btn { align-self: end; justify-self: start; }
+.tw-va-mehr > .tw-link { align-self: end; justify-self: start; }
 .tw-va-fehlliste { margin: 0; padding-left: var(--space-4); }
 .tw-va-body textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
 .tw-va-body .tw-control:has(textarea) { height: auto; }

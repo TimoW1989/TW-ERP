@@ -539,7 +539,7 @@ Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 44. **Geliefertes ist fest.** Storno einer teilweise gelieferten Position setzt ihre Menge auf das Gelieferte. Artikel und Index sind nur änderbar, solange nichts geliefert ist.
 45. **Storno** bestätigt nur, wer `auftrag.auftrag.stornieren` hat (ab Werk Administrator und Vertriebsleitung). Kosten sind nur ein Hinweis auf eine mögliche Position „Stornokosten“; ob und wie viel verlangt werden kann, ist fachkundig zu prüfen.
     Ein stornierter Auftrag bleibt an seiner Bestellung zum Angebot, die Menge wird dort nicht noch einmal bestellbar.
-46. **Auftragsbestätigung ab Version 2** nennt die Version, die sie ersetzt, und jede Änderung mit altem und neuem Wert. Der Satz darüber ist ein gekennzeichneter Beispieltext. Der Abweichungsblock zur Bestellung steht nur in Version 1.
+46. **Auftragsbestätigung ab Version 2** nennt die Version, die sie ersetzt, und jede Änderung mit altem und neuem Wert. Der Satz darüber ist ein gekennzeichneter Beispieltext. Der Abweichungsblock zur Bestellung steht nur in Version 1. Angaben, die mit der Menge rechnen (Gesamtgewicht, Fläche, Gebinde), gehören zur neuen Menge; alle anderen bleiben, wie sie bestätigt wurden.
 47. **Halt** für Auftrag oder Position mit Grund, ohne neue Auftragsbestätigung; Folgemodule erfahren es mit `geaendert`.
 48. **`abgeschlossen`** kommt, wenn alles geliefert oder storniert ist, nach einer Rücknahme erneut. Mit `faktura` gehört das Berechnen dazu.
 49. **Prüfliste** über `VA05` und am Auftrag: gesperrter Artikel oder Index, gesperrter Kunde, geänderte Vorgabe. Je Zeile „weiter wie bestätigt“ oder anhalten. Grenze: Wird derselbe Index nach einer Freigabe noch einmal aus demselben

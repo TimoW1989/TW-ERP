@@ -37,11 +37,12 @@ internal sealed record Zuschnittdaten(string? Werkstoff = null, string? Sorte = 
 /// <param name="VorNachlass">Preis des Angebots vor seinem Nachlass, zur Preiseinheit der Position.</param>
 /// <param name="Vereinbarung">Gesetzt, wenn der Preis aus einer Preisvereinbarung stammt.</param>
 /// <param name="AbgelaufenAm">Das Angebot galt nur bis zu diesem Tag vor dem Erfassen; es zählt nur wegen des früheren Eingangs.</param>
+/// <param name="FundGenau">Gefundener Preis ungerundet, wenn er in der Preiseinheit der Bestätigung keinen vollen Cent ergibt; nur für die Freigabe.</param>
 /// <param name="Artikelwerkstoff">„Artikel|Werkstoffnummer“ beim Erfassen; ändert jemand den Stamm, fällt es vor der Bestätigung auf.</param>
 /// <param name="AngebotOffen">Es wartet noch auf eine Antwort; die Bestellung gehört dann dorthin.</param>
 internal sealed record Preisstand(string Frage, DateOnly Stichtag, string? Herkunft, string? KeinPreis, Belegposition? Ware, IReadOnlyList<string> Hinweise, string? Sperre = null, string? Rezyklat = null, string? Angebot = null,
     bool AngebotOffen = false, bool OhneArtikel = false, string? Mengenhinweis = null, decimal? VorNachlass = null,
-    Vereinbarungsstand? Vereinbarung = null, DateOnly? AbgelaufenAm = null, string? Artikelwerkstoff = null)
+    Vereinbarungsstand? Vereinbarung = null, DateOnly? AbgelaufenAm = null, string? Artikelwerkstoff = null, decimal? FundGenau = null)
 {
     public string AlsJson() => Auftragsjson.Schreibe(this);
 

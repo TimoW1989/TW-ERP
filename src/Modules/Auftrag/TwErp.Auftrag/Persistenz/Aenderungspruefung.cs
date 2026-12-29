@@ -184,7 +184,7 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
             return null;
         }
         var werte = Antragswerte.Aus(antrag.Werte);
-        var veraltet = Auftragsdienst.Anwenden(neu, werte, null, antrag.Von);
+        var veraltet = Auftragsdienst.Anwenden(neu, werte, antrag.Von);
         if (veraltet is not null)
         {
             return Ausgabe(antrag, schluessel, [], [], neu, [], [], [new(Wartestelle.Vertrieb, veraltet, Feld: "positionen")], [], false);

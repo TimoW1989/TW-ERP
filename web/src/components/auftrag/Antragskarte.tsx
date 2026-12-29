@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { ApiError, fehlertext } from '../../lib/api'
 import { teileVon, WARTESTELLE, type Auftrag, type Wartestelle } from '../../lib/auftrag'
-import { aenderungsvorschauUrl, bestaetigeAenderung, gibAenderungFrei, meldeStand, verwirfAenderung, type Standtermin } from '../../lib/auftragAenderung'
+import { aenderungsvorschauUrl, auftragAenderbar, bestaetigeAenderung, gibAenderungFrei, meldeStand, verwirfAenderung, type Standtermin } from '../../lib/auftragAenderung'
 import { formatDate, formatTag } from '../../lib/datum'
 import { feldwert } from '../../lib/format'
 import { bestaetige } from '../../lib/rueckfrage'
@@ -15,10 +15,12 @@ import { Aenderungsvergleich } from './Aenderungsvergleich'
 interface Eingabe { termin?: string; grund?: string }
 
 /** Offener Änderungsantrag: Der Auftrag gilt weiter wie bestätigt. Die Arbeitsvorbereitung nennt hier Stand und Termine, eine zweite Person gibt Preise frei. */
-export function Antragskarte({ a, preise, aendern, zusagen, betont, onBearbeiten, onFertig, onGemeldet, onMelde }: {
+export function Antragskarte({ a, preise, aendern, verwerfen, zusagen, betont, onBearbeiten, onFertig, onGemeldet, onMelde }: {
   a: Auftrag
   preise: boolean
   aendern: boolean
+  /** Geht auch noch, wenn inzwischen alles geliefert ist; sonst bliebe der Antrag für immer offen. */
+  verwerfen: boolean
   zusagen: boolean
   /** Der nächste Schritt ist hier und nicht an anderer Stelle der Seite offen. */
   betont: boolean
@@ -86,8 +88,8 @@ export function Antragskarte({ a, preise, aendern, zusagen, betont, onBearbeiten
           {x.darfFreigeben ? <button type="button" className={dran('Freigabe')} disabled={laeuft} onClick={() => void tu(() => gibAenderungFrei(a), 'Änderung freigegeben.', 'Nicht freigegeben.')}>Änderung freigeben</button> : null}
           {fertig ? <button type="button" className={dran(x.storno ? 'Freigabe' : 'Vertrieb')} disabled={laeuft} onClick={() => void bestaetigeNun()}>Änderung bestätigen</button> : null}
           {aendern ? <button type="button" className="tw-btn" disabled={laeuft} onClick={onBearbeiten}>Bearbeiten</button> : null}
-          {preise && a.belegfaehig ? <a className="tw-btn" href={aenderungsvorschauUrl(a)} target="_blank" rel="noreferrer">Vorschau</a> : null}
-          {aendern ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void bestaetige({ titel: 'Änderung verwerfen?', text: 'Der Auftrag bleibt, wie er bestätigt ist.', aktion: 'Verwerfen' }).then((ja) => (ja ? tu(() => verwirfAenderung(a), 'Änderung verworfen.', 'Nicht verworfen.') : undefined))}>Verwerfen …</button> : null}
+          {preise && a.belegfaehig && auftragAenderbar(a) ? <a className="tw-btn" href={aenderungsvorschauUrl(a)} target="_blank" rel="noreferrer">Vorschau</a> : null}
+          {verwerfen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void bestaetige({ titel: 'Änderung verwerfen?', text: 'Der Auftrag bleibt, wie er bestätigt ist.', aktion: 'Verwerfen' }).then((ja) => (ja ? tu(() => verwirfAenderung(a), 'Änderung verworfen.', 'Nicht verworfen.') : undefined))}>Verwerfen …</button> : null}
         </div>
       </div>
     </Card>

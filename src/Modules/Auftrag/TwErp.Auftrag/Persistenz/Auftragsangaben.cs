@@ -45,6 +45,36 @@ internal sealed class Auftragsangaben(IServiceProvider dienste)
     private static Positionsstand Vorhanden(AuftragEintrag a, PositionEintrag p) => GespeicherteAngaben.Aus(p.Angaben) is { } damals ? new(damals, [], [])
         : new(new(p.Art == Auftragspositionsart.Einmalkosten ? [] : OhneStamm(a, p), [], null, null), [], []);
 
+    /// <summary>
+    /// Nach der Bestätigung bleiben die Angaben, wie sie bestätigt wurden. Nur was mit der Menge rechnet („gesamt 58,13 kg“, Gebinde), gehört zur neuen Menge. Ob eine Angabe das tut,
+    /// zeigt der Vergleich derselben Auskunft für beide Mengen.
+    /// </summary>
+    public async Task<string?> ZurMengeAsync(AuftragEintrag a, PositionEintrag vorher, PositionEintrag p, CancellationToken ct)
+    {
+        if (GespeicherteAngaben.Aus(p.Angaben) is not { Angaben.Count: > 0 } damals || dienste.GetService<IPositionsangaben>() is not { } material)
+        {
+            return p.Angaben;
+        }
+        var heute = await material.AngabenAsync([Anfrage(a, vorher), Anfrage(a, p)], ct);
+        var (zeilen, angaben) = (damals.Zeilen.ToList(), damals.Angaben.ToList());
+        foreach (var neu in heute[1].Angaben)
+        {
+            var i = angaben.FindIndex(x => x.Kennung == neu.Kennung);
+            if (i < 0 || heute[0].Angaben.FirstOrDefault(x => x.Kennung == neu.Kennung) is not { } alt || alt.Text == neu.Text)
+            {
+                continue;
+            }
+            var text = angaben[i].Text;
+            var zeile = zeilen.FindIndex(z => z.Contains(text, StringComparison.Ordinal));
+            if (zeile >= 0)
+            {
+                zeilen[zeile] = zeilen[zeile].Replace(text, neu.Text, StringComparison.Ordinal);
+            }
+            angaben[i] = angaben[i] with { Text = neu.Text };
+        }
+        return (damals with { Zeilen = zeilen, Angaben = angaben }).AlsJson();
+    }
+
     private static Positionsanfrage Anfrage(AuftragEintrag a, PositionEintrag p)
     {
         var z = Auftragsjson.Lies<Zuschnittdaten>(p.Zuschnitt);

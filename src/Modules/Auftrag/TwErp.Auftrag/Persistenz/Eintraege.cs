@@ -284,7 +284,7 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     private Preisfall Preisfall(PositionEintrag p)
     {
         var stand = Preisstand.Aus(p.Preisstand);
-        return new(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, p.Fundpreis)
+        return new(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, stand?.FundGenau ?? p.Fundpreis)
         {
             Menge = p.Menge,
             VorNachlass = stand?.VorNachlass,

@@ -1,6 +1,6 @@
 import * as fc from 'fast-check'
 import { describe, expect, it } from 'vitest'
-import { bekanntText, dateischluessel, dekodiere, fristText, istOffen, kopfEingabe, leererKopf, mengenAus, nachkalkulationstext, naechsteOffene, neuNachzukalkulieren, positionZuDatei, schemaAus, schemaWert, zeileAusDatei, type Anfragemappe, type BekannteKalkulation, type Nachkalkulation, type Position, type Positionsstatus } from './anfragen'
+import { bekanntText, dateischluessel, dekodiere, folgeText, fristText, istOffen, kopfEingabe, leererKopf, mengenAus, nachkalkulationstext, naechsteOffene, neuNachzukalkulieren, positionZuDatei, schemaAus, schemaWert, zeileAusDatei, type Anfragemappe, type BekannteKalkulation, type Nachkalkulation, type Position, type Zeilenpruefung, type Positionsstatus } from './anfragen'
 
 const position = (nr: number, status: Positionsstatus = 'Offen', mehr: Partial<Position> = {}): Position => ({
   id: `p${nr}`, position: nr, version: 1, artikel: `5000000${nr}`, artikelstatus: 'Vorartikel', zeichnungsnummer: `Z-${nr}`, index: 'A', indexOffen: false, bezeichnung: 'Buchse', werkstoff: null, oberflaeche: null, gewichtKg: null, verfahren: 'drehteil',
@@ -87,4 +87,16 @@ describe('Nachkalkulation', () => {
     expect(text(nach({ stand: 'Angefragt', bis: '2026-12-28' }))?.text).toBe('Nachkalkulation angefragt bis 28.12.2026: Mengen 10 / 50 Stk → 80 Stk')
     expect(text(nach({ stand: 'Freigegeben', aenderungen: [], version: 2 }))).toEqual({ text: 'Neue Fassung 12/2 ist frei.', ton: 'gut' })
   })
+})
+
+describe('Was mit dem Übernehmen entsteht', () => {
+  const p = (befund: string, artikel: string | null = null) => ({ befund, artikel }) as Zeilenpruefung
+  const zeilen = (...nummern: string[]) => nummern.map((zeichnungsnummer) => ({ werte: { zeichnungsnummer } })) as Parameters<typeof folgeText>[1]
+  it.each<[string, Zeilenpruefung[], string[], string | null]>([
+    ['eine neue Zeichnung', [p('Neu')], ['Z-1'], 'Es entsteht 1 Position: 1 neuer Vorartikel.'],
+    ['dieselbe Zeichnung in zwei Schreibweisen ist ein Artikel', [p('Neu'), p('Neu')], ['Z-1', 'z 1'], 'Es entstehen 2 Positionen: 1 neuer Vorartikel.'],
+    ['neu und vorhanden', [p('Neu'), p('Neu', '50000001'), p('Neu', '50000002')], ['Z-1', 'Z-2', 'Z-3'], 'Es entstehen 3 Positionen: 1 neuer Vorartikel, 2 vorhandene Artikel.'],
+    ['Fehler und Doppelte entstehen nicht', [p('Fehler'), p('Neu')], ['', 'Z-2'], 'Es entsteht 1 Position: 1 neuer Vorartikel.'],
+    ['nichts Neues', [p('Fehler')], [''], null],
+  ])('%s', (_name, pruefung, nummern, text) => expect(folgeText(pruefung, zeilen(...nummern))).toBe(text))
 })

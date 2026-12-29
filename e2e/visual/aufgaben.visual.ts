@@ -40,7 +40,7 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Mehr zu Aufgabe BM-00007' }).click()
       await page.getByRole('button', { name: 'Weitergeben' }).click()
       await expect(page.getByRole('table', { name: 'Verlauf' })).toBeVisible()
-      await bild(page, `aufgaben-liste-${theme}`, ['td:first-child', '.tw-aufgabe-text', '.tw-aufgabe-detail p', 'td.tw-aufgabe'])
+      await bild(page, `aufgaben-liste-${theme}`, ['td:first-child', 'td[data-tag]', '.tw-aufgabe-text', '.tw-aufgabe-detail p', 'td.tw-aufgabe'])
     })
   })
   test(`Automatiken ${theme}`, async ({ page }) => {

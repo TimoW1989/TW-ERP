@@ -104,6 +104,10 @@ public static partial class Tabelleneinlesen
             hinweise.Add($"{daten.Count} Zeilen; gelesen sind die ersten {MaxZeilen}. Den Rest danach einfügen oder als zweite Anfrage erfassen.");
             daten = daten[..MaxZeilen];
         }
+        if (!istKopf && zuordnung is not { Count: > 0 } && NurZahlen(daten, breite))
+        {
+            hinweise.Add("Die Zeilen bestehen nur aus Zahlen. Bitte prüfen, welche Spalte die Zeichnungsnummer ist.");
+        }
         var spalten = Enumerable.Range(0, breite).Select(i => daten.Select(z => Zelle(z.Zellen, i)).ToList()).ToList();
         var felder = zuordnung is { Count: > 0 }
             ? [.. Enumerable.Range(0, breite).Select(i => i < zuordnung.Count ? zuordnung[i] : Anfragespalte.Ignorieren)]
@@ -116,6 +120,13 @@ public static partial class Tabelleneinlesen
             [.. daten.Select(z => Zeile(z.Zellen, felder))],
             [.. daten.Select(z => z.Nummer)],
             hinweise);
+    }
+
+    /// <summary>„1, 2, 3, 4“ ist eher eine Aufzählung als ein Teil. Eine einzelne Spalte aus längeren Nummern ist dagegen eine übliche Zeichnungsliste.</summary>
+    private static bool NurZahlen(List<(int Nummer, List<string> Zellen)> zeilen, int breite)
+    {
+        var zellen = zeilen.SelectMany(z => z.Zellen).Where(c => c.Length > 0).ToList();
+        return zellen.Count > 0 && zellen.All(c => c.All(z => char.IsAsciiDigit(z) || z is '.' or ',')) && (breite > 1 || zellen.Any(c => c.Length < 3));
     }
 
     private static string Zelle(List<string> zellen, int i) => i < zellen.Count ? zellen[i] : "";
