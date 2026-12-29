@@ -21,7 +21,16 @@ public sealed class AkteTests
 
     private static KalibriervorgangEintrag Bestanden(string nummer, DateOnly tag, DateOnly frist) => new()
     {
-        Nummer = nummer, Status = Vorgangsstatus.Abgeschlossen, Art = Kalibrierart.Regel, Weg = Kalibrierweg.Intern, Datum = tag, ErfasstAm = Um(tag), AbgeschlossenAm = Um(tag), Vorgefunden = Kalibrierurteil.Bestanden, Hinterlassen = Kalibrierurteil.Bestanden, NaechsteFaelligkeit = frist,
+        Nummer = nummer,
+        Status = Vorgangsstatus.Abgeschlossen,
+        Art = Kalibrierart.Regel,
+        Weg = Kalibrierweg.Intern,
+        Datum = tag,
+        ErfasstAm = Um(tag),
+        AbgeschlossenAm = Um(tag),
+        Vorgefunden = Kalibrierurteil.Bestanden,
+        Hinterlassen = Kalibrierurteil.Bestanden,
+        NaechsteFaelligkeit = frist,
     };
 
     private static string? Hindernis(Akte a, DateOnly tag) => Pruefmittelregeln.Hindernis(a.Mittel.Stand, tag);

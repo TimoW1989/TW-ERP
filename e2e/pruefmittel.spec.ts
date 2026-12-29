@@ -136,6 +136,19 @@ test.describe('Werkstatt', () => {
     await expect(page.locator('main')).not.toContainText('€')
     await expect(page.getByRole('button', { name: 'Frist übersteuern' })).toHaveCount(0)
   })
+
+  // Auf dem schmalen Gerät fehlt das Kopffeld; gescannt wird in die Suche der Liste. Der Scanner schickt Enter, bevor die Treffer da sind.
+  test('schmales Gerät: in die Liste gescannt öffnet genau dieses Prüfmittel', async ({ page }) => {
+    const m = await angelegt(kennung(), heute())
+    await page.setViewportSize({ width: 400, height: 800 })
+    await page.goto('/#/pruefmittel')
+    await expect(page.getByRole('link', { name: 'PM-00001', exact: true })).toBeVisible()
+    await expect(page.locator('#pm-suche')).toBeFocused()
+    await page.keyboard.type(m.nummer)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^${m.nummer} `) })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Sperren', exact: true })).toBeInViewport()
+  })
 })
 
 test.describe('Meister', () => {

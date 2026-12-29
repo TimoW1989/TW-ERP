@@ -36,16 +36,19 @@ Neu bei `ressourcen`: `IBetriebsmitteluebergabe`. Darüber gehen die vorhandenen
 | Stand | wird nach jedem Vorgang, Storno und jeder Meldung aus dem ganzen Verlauf gerechnet, nie fortgeschrieben; so stimmt er auch nach einem Storno |
 | Intervall geändert | kürzer wirkt sofort, länger erst mit der nächsten Kalibrierung |
 | Zwischenprüfung | verschiebt die Frist nur beim Weg „nur Zwischenprüfung“ |
-| Übersteuern | nur bei abgelaufener Frist, durch Meister oder Prüfmittelbeauftragten, mit Grund; die Tage zählen ab dem ersten Übersteuern derselben Frist, mehrmaliges verlängert also nicht über 14 Tage. OPM1 kann weniger erlauben, nicht mehr |
-| Freigeben ohne Kalibrierung | nur Hilfsmittel. Verlorenes, Zurückgekehrtes und Ausgemustertes ist danach gesperrt, bis es kalibriert ist |
+| Übersteuern | nur bei abgelaufener Frist, durch Meister oder Prüfmittelbeauftragten, mit Grund; die Tage zählen ab dem ersten Übersteuern derselben Frist, mehrmaliges verlängert also nicht über 14 Tage, auch nicht über ein geändertes Intervall oder eine eingetragene und stornierte Kalibrierung. Gezählt werden Kalendertage ohne den ersten: am 03.03. übersteuert, längstens bis zum 17.03. OPM1 kann weniger erlauben, nicht mehr |
+| Freigeben ohne Kalibrierung | nur Hilfsmittel. Wird es später wieder überwacht, zählt die Meldung wieder, bis es kalibriert ist. „Nicht bestanden“ sperrt ein Hilfsmittel nicht: Durchgefallen ist gerade der Grund, warum es eines ist. Verlorenes, Zurückgekehrtes und Ausgemustertes ist danach gesperrt, bis es kalibriert ist |
 | Sperren | ohne Versionsprüfung: Eine Meldung aus der Werkstatt darf nie an einem Konflikt scheitern |
 | Vorgefunden nicht bestanden | verlangt einen Satz zu den Teilen, die seit der letzten guten Kalibrierung geprüft worden sind (außer Erstprüfung); die geführte Prüfung kommt mit Stufe 4 |
+| Meldung und Kalibrierung am selben Tag | Die Kalibrierung erledigt die Meldung nur, wenn sie danach eingetragen ist; wann sie bewertet wird, zählt nicht. Wer erst mittags einträgt, was er vor dem Sturz gemessen hat, muss das selbst wissen |
+| Erstprüfung | nur, solange keine Frist läuft; sonst entfiele mit ihr der Satz zu den Teilen |
+| „Nur Zwischenprüfung“ am Vorgang | nur, wenn der Plan des Prüfmittels es so vorsieht, denn dieser Weg verschiebt die Frist |
 | Normale | nie „für Abnahme“ einsetzbar, nur zum Kalibrieren |
 | Seriennummer | gleicher Typ, Hersteller und Seriennummer gibt es nur einmal |
 | Klasse ändern | nur wer Prüfmittel freigeben darf; sonst ließe sich die Überwachung nebenbei abschalten |
 | Wer erfasst, wer bewertet | Meister und Arbeitsvorbereitung halten eine Kalibrierung fest, der Prüfmittelbeauftragte schließt ab |
 | Aufgaben | „Kalibrierung veranlassen“ geht an die Arbeitsvorbereitung wie bisher bei den Betriebsmitteln, weil nach dem Update noch niemand die neue Rolle hat; Meldungen und „Kalibrierung bewerten“ gehen an den Prüfmittelbeauftragten, sonst eskalieren sie an den Administrator |
-| Etikett | schwarz auf weiß; „GESPERRT“ und „UNGEPRÜFT“ groß statt der Frist, bei Hilfsmitteln „nicht für Abnahme“ |
+| Etikett | schwarz auf weiß; Monat und Jahr, bei einer übernommenen Frist mitten im Monat der volle Tag; „GESPERRT“ und „UNGEPRÜFT“ groß statt der Frist, bei Hilfsmitteln „nicht für Abnahme“ |
 | Startseite | Kachel „Prüfmittel“ für alle außer Arbeitsvorbereitung und Verwaltung; bei ihnen ist die Reihe voll, sie kommen über den Knopf in der Betriebsmittelliste oder PM05 dorthin |
 
 ## Klicks (gezählt in `e2e/pruefmittel.spec.ts`)

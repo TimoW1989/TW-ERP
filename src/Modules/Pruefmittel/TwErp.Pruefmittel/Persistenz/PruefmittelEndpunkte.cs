@@ -55,7 +55,12 @@ internal static class PruefmittelEndpunkte
             return Antworten.Ungueltig(Was, fehler);
         }
         Uebernehmen(p, e, await KundeAsync(db, e, null, ct), await rechte.HatAsync(PruefmittelFeldrechte.KostenSehen, ct));
-        p.Nummer = (await nummern.NaechsteAsync(Pruefmittelregeln.Nummernkreis, ct)).Text;
+        // Aus den Betriebsmitteln übernommene Nummern können dem Kreis zuvorgekommen sein.
+        do
+        {
+            p.Nummer = (await nummern.NaechsteAsync(Pruefmittelregeln.Nummernkreis, ct)).Text;
+        }
+        while (await db.Pruefmittel.AnyAsync(x => x.Nummer == p.Nummer, ct));
         var akte = new Akte(p, [], []);
         Pruefmitteldienst.NeuRechnen(akte);
         db.Pruefmittel.Add(p);

@@ -500,6 +500,17 @@ public sealed class PruefmittelDatenbankTests(DatenbankFixture db) : IClassFixtu
 
     // ---- Umzug aus den Betriebsmitteln ----
 
+    /// <summary>In den Betriebsmitteln gab es von Hand vergebene Nummern wie PM-00009. Der Kreis zählt an ihnen vorbei, statt beim Anlegen zu scheitern.</summary>
+    [DatenbankFact]
+    public async Task Uebernommene_Nummern_im_Muster_des_Kreises_werden_uebersprungen()
+    {
+        using var c = Beauftragter();
+        var erste = T(await Post(c, P, Neu(), HttpStatusCode.Created), "nummer")!;
+        var n = int.Parse(erste[3..], System.Globalization.CultureInfo.InvariantCulture);
+        await db.AusfuehrenAsync($"update \"{db.Praefix}pruefmittel\".pruefmittel set nummer = 'PM-{n + 1:00000}' where nummer = '{erste}' and mandant_nummer = '900'");
+        Assert.Equal($"PM-{n + 2:00000}", T(await Post(c, P, Neu(), HttpStatusCode.Created), "nummer"));
+    }
+
     /// <summary>Gefüllter Bestand im Stand davor: zwei Mandanten, alle Status, eine von Hand vergebene Nummer, ein Kunde. Dann drei Starts, einer nach einem Abbruch mittendrin.</summary>
     [DatenbankFact]
     public async Task Umzug_aus_gefuelltem_Bestand_behaelt_Nummern_und_laesst_sich_wiederholen()
