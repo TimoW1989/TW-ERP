@@ -205,7 +205,7 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
           {p && !weg && p.fehlt.length > 0 ? <MessageStrip tone="information" title="Angaben fehlen noch.">{`${p.fehlt.join(', ')}.${p.umgezogen ? ' Das Prüfmittel kommt aus den Betriebsmitteln.' : ''}`}</MessageStrip> : null}
           {nurLesen && !nurAnzeigen && !neu ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen am Stamm fehlt die Berechtigung.</MessageStrip> : null}
           {kalibriert && p ? (
-            <Kalibrierformular start={neueKalibrierung(p, isoDate(new Date()))} version={p.version} einheit={p.einheit} grenze={grenztext(p)} neu onSichern={kalibriere} onAbbrechen={() => setKalibriert(false)} />
+            <Kalibrierformular start={neueKalibrierung(p, isoDate(new Date()))} version={p.version} einheit={p.einheit} grenze={grenztext(p)} neu onSichern={kalibriere} onNeuLaden={async () => uebernimm(await getPruefmittel(p.nummer))} onAbbrechen={() => setKalibriert(false)} />
           ) : nurLesen ? (p ? <Angaben p={p} /> : null) : (
             <form className="tw-form" aria-label="Prüfmittel" noValidate onSubmit={(e) => { e.preventDefault(); void sichern(neu) }}>
               <fieldset className="tw-fieldset-plain" disabled={laedt || fehlt || typen.length === 0 || (neu && laeuft)}>

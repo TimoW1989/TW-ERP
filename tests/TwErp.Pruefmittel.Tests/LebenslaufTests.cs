@@ -14,9 +14,9 @@ public sealed class LebenslaufTests
     private static DateTimeOffset Um(DateOnly tag, int stunde = 12) => new(tag.Year, tag.Month, tag.Day, stunde, 0, 0, TimeSpan.Zero);
 
     private static Kalibrierstand Gut(string nummer, DateOnly tag, int monate = 12, Kalibrierart art = Kalibrierart.Regel, int stunde = 12) =>
-        new(nummer, art, Kalibrierweg.Intern, tag, Um(tag, stunde), Kalibrierurteil.Bestanden, art == Kalibrierart.Zwischenpruefung ? null : Pruefmittelregeln.Faelligkeit(tag, monate));
+        new(nummer, art, Kalibrierweg.Intern, tag, Um(tag, stunde), Um(tag, stunde), Kalibrierurteil.Bestanden, art == Kalibrierart.Zwischenpruefung ? null : Pruefmittelregeln.Faelligkeit(tag, monate));
 
-    private static Kalibrierstand Schlecht(string nummer, DateOnly tag, Kalibrierart art = Kalibrierart.Regel) => new(nummer, art, Kalibrierweg.Intern, tag, Um(tag), Kalibrierurteil.NichtBestanden, null);
+    private static Kalibrierstand Schlecht(string nummer, DateOnly tag, Kalibrierart art = Kalibrierart.Regel) => new(nummer, art, Kalibrierweg.Intern, tag, Um(tag), Um(tag), Kalibrierurteil.NichtBestanden, null);
 
     private static Meldestand Sturz(DateOnly tag, int stunde = 12, Sperrgrund grund = Sperrgrund.Heruntergefallen) => new(Guid.NewGuid(), grund, null, tag, Um(tag, stunde));
 
@@ -67,8 +67,44 @@ public sealed class LebenslaufTests
     [Fact]
     public void Nachgetragene_alte_Kalibrierung_erledigt_keine_Meldung()
     {
-        var alt = Gut("KV-1", Tag) with { AbgeschlossenAm = Um(Tag.AddMonths(6)) };
+        var alt = Gut("KV-1", Tag) with { ErfasstAm = Um(Tag.AddMonths(6)), AbgeschlossenAm = Um(Tag.AddMonths(6)) };
         Assert.Equal(Pruefmittelstatus.Gesperrt, Rechnen([alt], [Sturz(Tag.AddMonths(3))]).Status);
+    }
+
+    /// <summary>Um 10 Uhr kalibriert und eingetragen, um 12 Uhr heruntergefallen, um 16 Uhr bewertet: Die Messung sagt nichts über den Sturz.</summary>
+    [Fact]
+    public void Vor_dem_Sturz_eingetragen_danach_bewertet_hebt_die_Sperre_nicht_auf()
+    {
+        var sturz = Sturz(Tag);
+        var vorher = Gut("KV-2", Tag, stunde: 10) with { AbgeschlossenAm = Um(Tag, 16) };
+        Assert.Equal(Pruefmittelstatus.Gesperrt, Rechnen([vorher], [sturz]).Status);
+        Assert.Equal(Pruefmittelstatus.Frei, Rechnen([vorher, Gut("KV-3", Tag, stunde: 14)], [sturz]).Status);
+    }
+
+    /// <summary>Durchgefallen und deshalb zum Hilfsmittel gemacht: darf benutzt werden, nur nicht für die Abnahme. Zurückgestuft sperrt derselbe Vorgang wieder.</summary>
+    [Fact]
+    public void Nicht_bestanden_sperrt_kein_Hilfsmittel()
+    {
+        Kalibrierstand[] v = [Gut("KV-1", Tag), Schlecht("KV-2", Tag.AddMonths(6))];
+        Assert.Equal((Pruefmittelstatus.Frei, null, null), (Rechnen(v, [], null, klasse: Pruefmittelklasse.Hilfsmittel).Status, Rechnen(v, [], null, klasse: Pruefmittelklasse.Hilfsmittel).Sperrtext, Rechnen(v, [], null, klasse: Pruefmittelklasse.Hilfsmittel).FaelligAm));
+        Assert.Equal(Pruefmittelstatus.Gesperrt, Rechnen(v, []).Status);
+        Assert.Equal(Pruefmittelstatus.Gesperrt, Rechnen(v, [Sturz(Tag.AddMonths(7))], null, klasse: Pruefmittelklasse.Hilfsmittel).Status);
+    }
+
+    /// <summary>Kalibriert am 15.01.2027, 20.01.2028 und 10.01.2029, alle 12 Monate. Fristen von Hand: 31.01.2028, 31.01.2029, 31.01.2030.</summary>
+    [Fact]
+    public void Storno_der_letzten_und_einer_mittleren()
+    {
+        static Kalibrierstand Fest(string nummer, string tag, string frist) => Gut(nummer, DateOnly.Parse(tag, null)) with { NaechsteFaelligkeit = DateOnly.Parse(frist, null) };
+        var (erste, mittlere, letzte) = (Fest("KV-1", "2027-01-15", "2028-01-31"), Fest("KV-2", "2028-01-20", "2029-01-31"), Fest("KV-3", "2029-01-10", "2030-01-31"));
+        Assert.Equal(new DateOnly(2030, 1, 31), Rechnen([erste, mittlere, letzte], []).FaelligAm);
+        Assert.Equal(new DateOnly(2029, 1, 31), Rechnen([erste, mittlere], []).FaelligAm);
+        Assert.Equal(new DateOnly(2030, 1, 31), Rechnen([erste, letzte], []).FaelligAm);
+        Assert.Equal((Pruefmittelstatus.Ungeprueft, null), (Rechnen([], []).Status, Rechnen([], []).FaelligAm));
+        // Die mittlere hat einen Sturz erledigt: Ohne sie übernimmt das die nächste gute, ohne beide ist wieder gesperrt.
+        var sturz = Sturz(new(2028, 1, 10));
+        Assert.Equal("KV-3", Rechnen([erste, letzte], [sturz]).Erledigt[sturz.Id]);
+        Assert.Equal(Pruefmittelstatus.Gesperrt, Rechnen([erste], [sturz]).Status);
     }
 
     [Fact]

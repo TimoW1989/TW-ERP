@@ -108,6 +108,37 @@ describe('Prüfmittel (PM02)', () => {
   })
 })
 
+describe('Kalibrierung eintragen und inzwischen geändert', () => {
+  it('„Neu laden“ holt den neuen Stand, die Eingaben bleiben, das nächste Sichern geht', async () => {
+    let version = 4
+    const rufe = server((u, m) => {
+      if (m === 'POST') return version === 4 ? (version = 5, new Response(JSON.stringify({ title: 'Prüfmittel wurde inzwischen geändert', detail: 'Neu laden und die Änderung erneut vornehmen.' }), { status: 409, headers: { 'Content-Type': 'application/problem+json' } })) : { vorgang: 'KV-2027-00001', pruefmittel: { ...SATZ, version: 6 } }
+      return u.endsWith('/PM-00001') ? { ...SATZ, version, ...(version === 5 ? { status: 'Gesperrt', einsetzbar: false, hindernis: 'Gesperrt: Heruntergefallen' } : {}) } : []
+    })
+    zeige(<PruefmittelPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
+    fireEvent.click(await screen.findByRole('button', { name: 'Kalibrierung eintragen' }))
+    tippe('kv-groessteAbweichung', '0,02')
+    fireEvent.click(screen.getAllByRole('radio', { name: 'Bestanden' })[0] as HTMLElement)
+    fireEvent.click(screen.getByRole('button', { name: /Bewerten und abschließen/ }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Neu laden' }))
+    // Warum sich etwas geändert hat, steht gleich da.
+    expect(await screen.findByText('Gesperrt: Heruntergefallen')).toBeTruthy()
+    expect(wert('kv-groessteAbweichung')).toBe('0,02')
+    fireEvent.click(screen.getByRole('button', { name: /Bewerten und abschließen/ }))
+    await screen.findByText('Kalibrierung KV-2027-00001 abgeschlossen.')
+    expect(rufe.filter((r) => r.methode === 'POST').map((r) => (r.inhalt as { version: number }).version)).toEqual([4, 5])
+  })
+
+  it('„Nur Zwischenprüfung“ steht nur zur Wahl, wenn das Prüfmittel so geplant ist', async () => {
+    satzserver(() => undefined)
+    zeige(<PruefmittelPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
+    fireEvent.click(await screen.findByRole('button', { name: 'Kalibrierung eintragen' }))
+    fireEvent.click(document.getElementById('kv-weg') as HTMLElement)
+    expect(await screen.findByRole('option', { name: 'Akkreditiertes Labor' })).toBeTruthy()
+    expect(screen.queryByRole('option', { name: 'Nur Zwischenprüfung' })).toBeNull()
+  })
+})
+
 describe('Liste (PM05) und Einstellungen (OPM1)', () => {
   it('Schalter filtert, Ankreuzen druckt die Etiketten', async () => {
     const rufe = server(() => ({ zeilen: [ZEILE, { ...ZEILE, nummer: 'PM-00002' }], treffer: 2, gesamt: 2, seite: 1, groesse: 50, aehnlich: false, zahlen: { Ueberfaellig: 3 } }))

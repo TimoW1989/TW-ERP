@@ -249,8 +249,7 @@ internal static class PruefmittelEndpunkte
             {
                 return Antworten.Ungueltig(Was, "bis", $"Ein Tag von heute bis {hoechstens:dd.MM.yyyy}.");
             }
-            (p.UebersteuertBis, p.UebersteuertGrund, p.UebersteuertVon) = (bis, grund, dienst.Benutzer);
-            p.UebersteuertSeit ??= dienst.Heute;
+            (p.UebersteuertSeit, p.UebersteuertBis, p.UebersteuertGrund, p.UebersteuertVon) = (p.GeltendesSeit ?? dienst.Heute, bis, grund, dienst.Benutzer);
             return null;
         }, ct);
         return problem ?? Results.Ok(await dienst.AusgabeAsync(akte!, ct));

@@ -77,6 +77,8 @@ internal sealed class PruefmittelDbContext(DbContextOptions<PruefmittelDbContext
             p.HasIndex(x => new { x.MandantNummer, x.Arbeitsplatz }).HasFilter("arbeitsplatz IS NOT NULL").HasDatabaseName("ix_pruefmittel_arbeitsplatz");
             p.HasIndex(x => new { x.MandantNummer, x.Partner }).HasFilter("partner IS NOT NULL").HasDatabaseName("ix_pruefmittel_partner");
             p.Ignore(x => x.Stand);
+            p.Ignore(x => x.GeltendesSeit);
+            p.Ignore(x => x.GeltendBis);
             p.Ignore(x => x.Fehlergrenze);
             p.Property(x => x.Nummer).HasMaxLength(Pruefmittelregeln.NummerMaxLaenge).IsRequired();
             p.Property(x => x.Bezeichnung).HasMaxLength(Pruefmittelregeln.BezeichnungMaxLaenge).IsRequired();

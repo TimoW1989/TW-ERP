@@ -89,6 +89,7 @@ function Vorgangsseite({ nummer, onOpen }: { nummer: string; onOpen: (r: Route) 
         <div className="tw-col-main">
           {a && v ? (offen ? (
             <Kalibrierformular key={v.version} start={kalibrierungAus(v)} version={v.version} einheit={v.einheit} grenze={v.fehlergrenze === null ? '' : `± ${mass(v.fehlergrenze, v.einheit)}`}
+              onNeuLaden={() => setStoss((n) => n + 1)}
               onSichern={async (eingabe, _dateien, abschliessen) => { setA(await aendereVorgang(v.nummer, eingabe)); setMeldung({ tone: 'positive', title: abschliessen ? 'Bewertet und abgeschlossen.' : 'Festgehalten.' }) }} />
           ) : (
             <Card title="Ergebnis" id="card-kv-ergebnis"><dl className="tw-va-angaben">{zeilen.map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={/\d\d\.\d\d\./.test(wert) || undefined}>{wert}</dd></div> : null))}</dl></Card>

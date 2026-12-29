@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
@@ -261,6 +262,99 @@ public sealed class PruefmittelDatenbankTests(DatenbankFixture db) : IClassFixtu
         await Post(meister, $"{pfad}/uebersteuern", new { version = V(p), bis = Heute, grund = "Eilauftrag" }, HttpStatusCode.Conflict);
         p = (await Post(c, $"{pfad}/kalibrierungen", Kalibrierung(V(p)), HttpStatusCode.Created))["pruefmittel"]!;
         Assert.Null(p["uebersteuertBis"]);
+    }
+
+    private sealed class Uhr : TimeProvider
+    {
+        public DateTimeOffset Jetzt { get; private set; }
+
+        public void Stelle(int jahr, int monat, int tag, int stunde) => Jetzt = new DateTimeOffset(new DateTime(jahr, monat, tag, stunde, 0, 0, DateTimeKind.Local)).ToUniversalTime();
+
+        public override DateTimeOffset GetUtcNow() => Jetzt;
+    }
+
+    /// <summary>
+    /// Ein Prüfmittel von Februar 2028 bis März 2029, alle Tage von Hand gerechnet: kalibriert am Schalttag, fällig am 28.02.2029, ab dem 01.03. überfällig, übersteuert ab dem 03.03. und damit höchstens bis zum 17.03.,
+    /// gleich ob jemand das Intervall ändert oder eine Kalibrierung einträgt und storniert.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Ein_Jahr_mit_festen_Tagen()
+    {
+        var uhr = new Uhr();
+        uhr.Stelle(2028, 2, 29, 9);
+        await using var host = db.NeuerHost().WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(uhr)));
+        using var c = host.Als(Systemrollen.Pruefmittelbeauftragter);
+        using var werker = host.Als(Systemrollen.Werker);
+        var schalttag = new DateOnly(2028, 2, 29);
+        var stamm = Neu();
+        var p = await Post(c, P, stamm, HttpStatusCode.Created);
+        var pfad = $"{P}/{T(p, "nummer")}";
+        await Post(c, $"{pfad}/kalibrierungen", Kalibrierung(V(p), schalttag.AddDays(1), art: "Erstpruefung"), HttpStatusCode.BadRequest);
+        p = (await Post(c, $"{pfad}/kalibrierungen", Kalibrierung(V(p), schalttag, art: "Erstpruefung"), HttpStatusCode.Created))["pruefmittel"]!;
+        Assert.Equal(("Frei", "2029-02-28", true), Stand(p));
+
+        async Task Am(int monat, int tag, string frist, bool einsetzbar, string? uebersteuerbarBis)
+        {
+            uhr.Stelle(2029, monat, tag, 23);
+            p = await Get(c, pfad);
+            Assert.Equal((frist, einsetzbar, uebersteuerbarBis), (T(p, "frist"), p["einsetzbar"]!.GetValue<bool>(), T(p, "uebersteuerbarBis")));
+        }
+
+        // Vorlauf 30 Tage: 28.02. minus 30 = 29.01.
+        await Am(1, 28, "InOrdnung", true, null);
+        await Am(1, 29, "BaldFaellig", true, null);
+        await Am(2, 28, "BaldFaellig", true, null);
+        Assert.DoesNotContain(T(p, "nummer")!, (await Get(c, $"{P}?zustand=Ueberfaellig&nummern={T(p, "nummer")}")).ToJsonString(), StringComparison.Ordinal);
+        await Am(3, 1, "Ueberfaellig", false, "2029-03-15");
+        Assert.Equal("Die Kalibrierung ist seit dem 01.03.2029 überfällig.", T(p, "hindernis"));
+        await Am(3, 3, "Ueberfaellig", false, "2029-03-17");
+        await Post(c, $"{pfad}/uebersteuern", new { version = V(p), bis = "2029-03-18", grund = "Eilauftrag" }, HttpStatusCode.BadRequest);
+        await Post(c, $"{pfad}/uebersteuern", new { version = V(p), bis = "2029-03-10", grund = "Eilauftrag" });
+
+        // Intervall 12 → 11 → 12: Frist 31.01. und zurück, es bleiben dieselben Tage.
+        await Am(3, 9, "Ueberfaellig", true, "2029-03-17");
+        foreach (var (intervall, faellig) in new[] { (11, "2029-01-31"), (12, "2029-02-28") })
+        {
+            (stamm["version"], stamm["intervallMonate"]) = (V(p), intervall);
+            p = await Put(c, pfad, stamm);
+            Assert.Equal((faellig, "2029-03-10", "2029-03-17"), (T(p, "faelligAm"), T(p, "uebersteuertBis"), T(p, "uebersteuerbarBis")));
+        }
+
+        // Kalibriert (Frist 31.03.2030) und storniert: wie davor.
+        var neu = await Post(c, $"{pfad}/kalibrierungen", Kalibrierung(V(p), new(2029, 3, 9)), HttpStatusCode.Created);
+        Assert.Equal(("2030-03-31", null, null), (T(neu["pruefmittel"], "faelligAm"), T(neu["pruefmittel"], "uebersteuertBis"), T(neu["pruefmittel"], "uebersteuertGrund")));
+        await Post(c, $"{K}/{T(neu, "vorgang")}/storno", new { version = 1, grund = "falsches Gerät" });
+        await Am(3, 10, "Ueberfaellig", true, "2029-03-17");
+        await Am(3, 11, "Ueberfaellig", false, "2029-03-17");
+        await Am(3, 17, "Ueberfaellig", false, "2029-03-17");
+        await Am(3, 18, "Ueberfaellig", false, null);
+
+        // Morgens gemessen und eingetragen, mittags heruntergefallen, abends bewertet: bleibt gesperrt. Neu gemessen: frei bis 31.03.2030.
+        uhr.Stelle(2029, 3, 20, 8);
+        var morgens = await Post(c, $"{pfad}/kalibrierungen", Kalibrierung(V(p), new(2029, 3, 20), abschliessen: false), HttpStatusCode.Created);
+        uhr.Stelle(2029, 3, 20, 12);
+        await Post(werker, $"{pfad}/sperren", new { grund = "Heruntergefallen" });
+        uhr.Stelle(2029, 3, 20, 17);
+        await Put(c, $"{K}/{T(morgens, "vorgang")}", Kalibrierung(1, new(2029, 3, 20)));
+        p = await Get(c, pfad);
+        Assert.Equal(("Gesperrt", "2030-03-31", false), Stand(p));
+        await Post(c, $"{pfad}/kalibrierungen", Kalibrierung(V(p), new(2029, 3, 20), art: "Erstpruefung"), HttpStatusCode.BadRequest);
+        p = (await Post(c, $"{pfad}/kalibrierungen", Kalibrierung(V(p), new(2029, 3, 20), art: "Ausserplanmaessig"), HttpStatusCode.Created))["pruefmittel"]!;
+        Assert.Equal(("Frei", "2030-03-31", true), Stand(p));
+    }
+
+    /// <summary>Der häufige Weg eines alten Messschiebers: durchgefallen, wird Hilfsmittel. Er ist dann benutzbar, nur nicht für die Abnahme.</summary>
+    [DatenbankFact]
+    public async Task Durchgefallenes_wird_Hilfsmittel_und_ist_wieder_benutzbar()
+    {
+        using var c = Beauftragter();
+        var stamm = Neu();
+        var p = await Post(c, P, stamm, HttpStatusCode.Created);
+        var pfad = $"{P}/{T(p, "nummer")}";
+        p = (await Post(c, $"{pfad}/kalibrierungen", Kalibrierung(V(p), vorgefunden: "NichtBestanden", hinterlassen: "NichtBestanden", abweichung: 0.09m, art: "Erstpruefung"), HttpStatusCode.Created))["pruefmittel"]!;
+        Assert.Equal(("Gesperrt", null, false), Stand(p));
+        (stamm["version"], stamm["klasse"], stamm["weg"], stamm["intervallMonate"]) = (V(p), "Hilfsmittel", "Keiner", null);
+        Assert.Equal(("Frei", null, true), Stand(await Put(c, pfad, stamm)));
     }
 
     // ---- Liste, Rechte, Verträge ----

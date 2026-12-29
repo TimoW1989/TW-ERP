@@ -169,9 +169,18 @@ internal static class KalibrierungEndpunkte
         {
             f["art"] = "Bitte die Art wählen.";
         }
+        else if (art == Kalibrierart.Erstpruefung && p.FaelligAm is not null)
+        {
+            // Mit ihr entfiele die Frage nach den Teilen, die seit der letzten guten Kalibrierung geprüft worden sind.
+            f["art"] = "Das Prüfmittel ist schon in Gebrauch. Bitte „Regelmäßig“ oder „Außer der Reihe“ wählen.";
+        }
         if (e.Weg is not { } weg || !Enum.IsDefined(weg) || weg == Kalibrierweg.Keiner)
         {
             f["weg"] = "Bitte wählen, wie kalibriert worden ist.";
+        }
+        else if (weg == Kalibrierweg.NurZwischenpruefung && p.Weg != weg)
+        {
+            f["weg"] = "Für dieses Prüfmittel ist eine Kalibrierung vorgesehen. Eine Zwischenprüfung bitte beim Anlass wählen.";
         }
         if (e.Datum is not { } datum || datum > heute || datum < Frueheste)
         {

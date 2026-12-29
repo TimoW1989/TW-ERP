@@ -33,6 +33,16 @@ public sealed class EtikettTests
         Assert.Equal(datei.Pdf, Etikettdruck.Erzeugen([Etikett(Etikettart.Termin, new(2028, 1, 31)), Etikett(Etikettart.Gesperrt), Etikett(Etikettart.Ungeprueft), Etikett(Etikettart.NichtFuerAbnahme), Etikett(Etikettart.NurZumKalibrieren, new(2028, 12, 31))], demo: true).Pdf);
     }
 
+    /// <summary>Eine aus den Betriebsmitteln übernommene Frist endet mitten im Monat: Der bloße Monat verspräche bis zu drei Wochen zu viel.</summary>
+    [Fact]
+    public void Frist_mitten_im_Monat_steht_mit_dem_Tag()
+    {
+        using var pdf = PdfDocument.Open(Etikettdruck.Erzeugen([Etikett(Etikettart.Termin, new(2031, 3, 10)), Etikett(Etikettart.Termin, new(2028, 2, 29))], demo: false).Pdf);
+        Assert.Contains("10.03.2031", pdf.GetPage(1).Text, StringComparison.Ordinal);
+        Assert.All(pdf.GetPage(1).Letters, b => Assert.InRange(b.BoundingBox.Right, 0, pdf.GetPage(1).Width));
+        Assert.Contains("02/28", pdf.GetPage(2).Text, StringComparison.Ordinal);
+    }
+
     [Fact]
     public void Ohne_Code_bleibt_die_Nummer_im_Klartext()
     {

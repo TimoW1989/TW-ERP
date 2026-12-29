@@ -13,13 +13,14 @@ import { Zeugniswahl } from './Dateiwahl'
 type Feld = keyof Kalibrierform
 const ARTEN = auswahl(ART)
 const WEGE = auswahl(WEG, ['Keiner'])
+const OHNE_ZWISCHENPRUEFUNG = auswahl(WEG, ['Keiner', 'NurZwischenpruefung'])
 const URTEILE = auswahl(URTEIL)
 
 /**
  * Ergebnis einer Kalibrierung eintragen: nur der Kopf, die Messreihe steht im Zeugnis oder Protokoll. Wer nicht bewerten darf, hält fest, was er hat;
  * der Prüfmittelbeauftragte schließt ab. `onSichern` wirft bei Ablehnung, die Eingaben bleiben dann stehen.
  */
-export function Kalibrierformular({ start, version, einheit, grenze, neu = false, onSichern, onAbbrechen }: {
+export function Kalibrierformular({ start, version, einheit, grenze, neu = false, onSichern, onNeuLaden, onAbbrechen }: {
   start: Kalibrierform
   version: number
   einheit: string | null
@@ -28,6 +29,8 @@ export function Kalibrierformular({ start, version, einheit, grenze, neu = false
   /** Neuer Vorgang: Das Zeugnis wird hier mitgegeben. */
   neu?: boolean
   onSichern: (eingabe: object, dateien: readonly File[], abschliessen: boolean) => Promise<void>
+  /** Hat inzwischen jemand etwas geändert: neuen Stand holen; die Eingaben hier bleiben. */
+  onNeuLaden: () => Promise<void> | void
   onAbbrechen?: () => void
 }) {
   const darf = useDarf()
@@ -35,7 +38,7 @@ export function Kalibrierformular({ start, version, einheit, grenze, neu = false
   const [form, setForm] = useState(start)
   const [dateien, setDateien] = useState<readonly File[]>([])
   const [fehler, setFehler] = useState<Readonly<Partial<Record<string, string>>>>({})
-  const [meldung, setMeldung] = useState<string | null>(null)
+  const [meldung, setMeldung] = useState<{ text: string; veraltet?: boolean } | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   useUngesichert(dateien.length > 0 || JSON.stringify(form) !== JSON.stringify(start))
   const setze = (feld: Feld) => (e: { target: { value: string } }) => { setForm((f) => ({ ...f, [feld]: e.target.value })); setFehler((f) => ({ ...f, [feld]: undefined })) }
@@ -50,8 +53,13 @@ export function Kalibrierformular({ start, version, einheit, grenze, neu = false
       mitFehlerfokus(() => setFehler(felder))
       // Was kein Feld dieser Karte ist (z. B. das fehlende Intervall), steht oben.
       const uebrig = Object.entries(felder).filter(([k]) => !(k in form)).map(([, t]) => t)
-      if (uebrig.length > 0 || Object.keys(felder).length === 0) setMeldung(uebrig.join(' ') || fehlertext(e))
+      if (uebrig.length > 0 || Object.keys(felder).length === 0) setMeldung({ text: uebrig.join(' ') || fehlertext(e), veraltet: e instanceof ApiError && e.status === 409 })
     }
+    setLaeuft(false)
+  }
+  const ladeNeu = async () => {
+    setLaeuft(true)
+    try { await onNeuLaden(); setMeldung(null) } catch (e) { setMeldung({ text: fehlertext(e), veraltet: true }) }
     setLaeuft(false)
   }
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
@@ -82,12 +90,12 @@ export function Kalibrierformular({ start, version, einheit, grenze, neu = false
   const fremd = ausserHaus(form.weg)
   return (
     <>
-      {meldung ? <MessageStrip tone="negative" title="Nicht gesichert." onClose={() => setMeldung(null)}>{meldung}</MessageStrip> : null}
+      {meldung ? <MessageStrip tone="negative" title="Nicht gesichert." onClose={() => setMeldung(null)} actions={meldung.veraltet ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void ladeNeu()}>Neu laden</button> : undefined}>{meldung.text}</MessageStrip> : null}
       <Card title={neu ? 'Kalibrierung eintragen' : 'Kalibrierung bewerten'} id="card-kv" actions={onAbbrechen ? <button type="button" className="tw-btn tw-btn-transparent" onClick={onAbbrechen}>Abbrechen</button> : undefined}>
         <form className="tw-form" aria-label="Kalibrierung" noValidate onSubmit={(e) => { e.preventDefault(); void sichern(bewerten) }}>
           <div className="tw-form-grid">
             <Field id="kv-art" label="Anlass" error={fehler.art}><Auswahlliste id="kv-art" value={form.art} eintraege={ARTEN} onChange={setze('art')} {...fieldAria('kv-art', fehler.art)} /></Field>
-            <Field id="kv-weg" label="Wo" error={fehler.weg}><Auswahlliste id="kv-weg" value={form.weg} eintraege={WEGE} onChange={setze('weg')} {...fieldAria('kv-weg', fehler.weg)} /></Field>
+            <Field id="kv-weg" label="Wo" error={fehler.weg}><Auswahlliste id="kv-weg" value={form.weg} eintraege={start.weg === 'NurZwischenpruefung' ? WEGE : OHNE_ZWISCHENPRUEFUNG} onChange={setze('weg')} {...fieldAria('kv-weg', fehler.weg)} /></Field>
             {text('datum', 'Kalibriert am', { required: true, typ: 'date' })}
             {text('pruefer', fremd ? 'Labor' : 'Geprüft von', { required: bewerten })}
             {fremd ? text('zeugnisnummer', 'Nummer des Zeugnisses', { required: bewerten }) : null}

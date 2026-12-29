@@ -68,7 +68,7 @@ internal static class Pruefmittelliste
         {
             var hindernis = Pruefmittelregeln.Hindernis(p.Stand, heute);
             return new Pruefmittelzeile(p.Nummer, p.Version, p.Bezeichnung, p.Typ is { } s ? typen.GetValueOrDefault(s, s) : null, p.Klasse, p.Status, p.Seriennummer, p.Arbeitsplatz ?? p.Standort, p.FaelligAm, Pruefmittelregeln.Frist(p.FaelligAm, heute, vorlauf), hindernis is null, hindernis,
-                p.UebersteuertBis, Pruefmitteldienst.Fehlt(p), erfasst.GetValueOrDefault(p.Id));
+                p.GeltendBis, Pruefmitteldienst.Fehlt(p), erfasst.GetValueOrDefault(p.Id));
         })], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, aehnlich && seite.Treffer > 0, zahlen));
     }
 

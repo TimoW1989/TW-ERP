@@ -85,17 +85,14 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
     {
         var p = a.Mittel;
         var e = Lebenslauf.Rechnen(p.Klasse, p.IntervallMonate, p.UebernommeneFrist,
-            a.Vorgaenge.Where(v => v.Status == Vorgangsstatus.Abgeschlossen).Select(v => new Kalibrierstand(v.Nummer, v.Art, v.Weg, v.Datum, v.AbgeschlossenAm!.Value, v.Hinterlassen!.Value, v.NaechsteFaelligkeit)),
-            a.Meldungen.Where(m => m.FreigegebenAm is null).Select(m => new Meldestand(m.Id, m.Grund, m.Text, m.Tag, m.Zeit)));
+            a.Vorgaenge.Where(v => v.Status == Vorgangsstatus.Abgeschlossen).Select(v => new Kalibrierstand(v.Nummer, v.Art, v.Weg, v.Datum, v.ErfasstAm, v.AbgeschlossenAm!.Value, v.Hinterlassen!.Value, v.NaechsteFaelligkeit)),
+            // Von Hand freigegeben heißt nicht nachgemessen: Wird das Hilfsmittel wieder überwacht, zählt die Meldung wieder.
+            a.Meldungen.Where(m => m.FreigegebenAm is null || p.Klasse != Pruefmittelklasse.Hilfsmittel).Select(m => new Meldestand(m.Id, m.Grund, m.Text, m.Tag, m.Zeit)));
         foreach (var m in a.Meldungen)
         {
             m.ErledigtDurch = e.Erledigt.GetValueOrDefault(m.Id);
         }
-        if (e.FaelligAm != p.FaelligAm)
-        {
-            // Eine neue Frist beginnt ohne alte Übersteuerung.
-            (p.FaelligAm, p.UebersteuertBis, p.UebersteuertSeit, p.UebersteuertGrund, p.UebersteuertVon) = (e.FaelligAm, null, null, null, null);
-        }
+        p.FaelligAm = e.FaelligAm;
         if (p.Status == Pruefmittelstatus.Ausgemustert || (p.Status == Pruefmittelstatus.AusserHaus && !zurueck && e.Status == Pruefmittelstatus.Frei))
         {
             return;
@@ -150,7 +147,7 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
         {
             return null;
         }
-        var bis = Pruefmittelregeln.UebersteuernBisHoechstens(Heute, p.UebersteuertSeit, einstellung.UebersteuernTage);
+        var bis = Pruefmittelregeln.UebersteuernBisHoechstens(Heute, p.GeltendesSeit, einstellung.UebersteuernTage);
         return bis >= Heute ? bis : null;
     }
 
@@ -164,9 +161,9 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
         var art = !vorgaenge.Exists(v => v.Status == Vorgangsstatus.Abgeschlossen) && p.UebernommeneFrist is null ? Kalibrierart.Erstpruefung : p.Status is Pruefmittelstatus.Gesperrt or Pruefmittelstatus.Verloren ? Kalibrierart.Ausserplanmaessig : Kalibrierart.Regel;
         return new(p.Nummer, p.Version, p.Bezeichnung, p.Typ, typ?.Bezeichnung ?? p.Typ, typ?.VorEinsatz, typ?.Richtlinie, p.Klasse, p.Status, p.Sperrtext, p.Hersteller, p.Modell, p.Seriennummer, p.MessbereichVon, p.MessbereichBis, p.Einheit, p.Aufloesung, p.FehlergrenzeFest,
             p.FehlergrenzeJeLaenge, p.Einschraenkung, p.Arbeitsplatz, p.Standort, p.Eigentum, p.Kunde, p.Partner, p.Mitarbeiter, p.Fremdkennzeichnung, p.AngeschafftAm, p.AnschaffungswertEuro, p.Bemerkung, p.Weg, p.IntervallMonate, p.Labor, p.FaelligAm,
-            Pruefmittelregeln.Frist(p.FaelligAm, Heute, einstellung.VorlaufTage), hindernis is null, hindernis, p.UebersteuertBis, p.UebersteuertGrund, p.UebersteuertVon, UebersteuerbarBis(p, einstellung), Fehlt(p), art,
+            Pruefmittelregeln.Frist(p.FaelligAm, Heute, einstellung.VorlaufTage), hindernis is null, hindernis, p.GeltendBis, p.GeltendBis is null ? null : p.UebersteuertGrund, p.GeltendBis is null ? null : p.UebersteuertVon, UebersteuerbarBis(p, einstellung), Fehlt(p), art,
             p.Weg == Kalibrierweg.Intern ? vorgaenge.FirstOrDefault(v => v.Weg == Kalibrierweg.Intern)?.Pruefer ?? Benutzer : p.Labor ?? vorgaenge.FirstOrDefault(v => v.Weg == p.Weg)?.Pruefer, p.Umgezogen,
             [.. vorgaenge.Select(Vorgangszeile.Aus)],
-            [.. a.Meldungen.OrderByDescending(m => m.Zeit).Select(m => new Meldungszeile(m.Grund, Pruefmittelregeln.Text(m.Grund), m.Text, m.Zeit, m.Von, m.FreigegebenAm is null ? m.ErledigtDurch : "Freigabe"))]);
+            [.. a.Meldungen.OrderByDescending(m => m.Zeit).Select(m => new Meldungszeile(m.Grund, Pruefmittelregeln.Text(m.Grund), m.Text, m.Zeit, m.Von, m.ErledigtDurch ?? (m.FreigegebenAm is not null && (p.Klasse == Pruefmittelklasse.Hilfsmittel || m.Grund == Sperrgrund.Verloren) ? "Freigabe" : null)))]);
     }
 }

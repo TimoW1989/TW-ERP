@@ -146,8 +146,18 @@ internal sealed class PruefmittelEintrag : IMandantEigen, IVersioniert, IPartner
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";
 
+    /// <summary>
+    /// Beginn der Übersteuerung, die zur geltenden Frist gehört: Die war an diesem Tag schon abgelaufen. Für eine spätere Frist zählt sie nicht, nach einem Storno wieder;
+    /// deshalb bleiben die Felder stehen, statt mit der Frist geleert zu werden.
+    /// </summary>
     [NichtProtokolliert]
-    public Pruefmittelstand Stand => new(Klasse, Status, Sperrtext, FaelligAm, UebersteuertBis);
+    public DateOnly? GeltendesSeit => UebersteuertSeit > FaelligAm ? UebersteuertSeit : null;
+
+    [NichtProtokolliert]
+    public DateOnly? GeltendBis => GeltendesSeit is null ? null : UebersteuertBis;
+
+    [NichtProtokolliert]
+    public Pruefmittelstand Stand => new(Klasse, Status, Sperrtext, FaelligAm, GeltendBis);
 
     [NichtProtokolliert]
     public Fehlergrenze? Fehlergrenze => FehlergrenzeFest is { } a ? new(a, FehlergrenzeJeLaenge ?? 0m) : null;

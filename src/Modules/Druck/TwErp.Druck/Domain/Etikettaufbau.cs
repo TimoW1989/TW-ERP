@@ -45,5 +45,6 @@ internal static class Etikettaufbau
         return e;
     }
 
-    private static string Monat(DateOnly? tag) => tag is { } t ? t.ToString("MM'/'yy", CultureInfo.InvariantCulture) : "ohne Termin";
+    /// <summary>Fristen enden am Monatsende, dann genügt der Monat. Eine übernommene Frist mitten im Monat braucht den Tag.</summary>
+    private static string Monat(DateOnly? tag) => tag is { } t ? t.ToString(t.AddDays(1).Day == 1 ? "MM'/'yy" : "dd.MM.yyyy", CultureInfo.InvariantCulture) : "ohne Termin";
 }

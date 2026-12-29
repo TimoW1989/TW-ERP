@@ -3,8 +3,9 @@ using TwErp.Pruefmittel.Contracts;
 namespace TwErp.Pruefmittel.Domain;
 
 /// <summary>Ein abgeschlossener, nicht stornierter Kalibriervorgang.</summary>
+/// <param name="ErfasstAm">War der Vorgang am Tag einer Meldung schon vor ihr eingetragen, sagt er nichts über sie, auch wenn ihn erst später jemand bewertet.</param>
 /// <param name="NaechsteFaelligkeit">Beim Abschluss festgehalten; null, wenn nicht bestanden oder ohne Intervall.</param>
-public sealed record Kalibrierstand(string Nummer, Kalibrierart Art, Kalibrierweg Weg, DateOnly Datum, DateTimeOffset AbgeschlossenAm, Kalibrierurteil Hinterlassen, DateOnly? NaechsteFaelligkeit)
+public sealed record Kalibrierstand(string Nummer, Kalibrierart Art, Kalibrierweg Weg, DateOnly Datum, DateTimeOffset ErfasstAm, DateTimeOffset AbgeschlossenAm, Kalibrierurteil Hinterlassen, DateOnly? NaechsteFaelligkeit)
 {
     /// <summary>Eine Zwischenprüfung ersetzt die Kalibrierung nur, wo der Plan nichts anderes verlangt.</summary>
     public bool Zaehlt => Art != Kalibrierart.Zwischenpruefung || Weg == Kalibrierweg.NurZwischenpruefung;
@@ -24,7 +25,7 @@ public static class Lebenslauf
 {
     /// <param name="intervall">Geltendes Intervall. Ein kürzeres wirkt sofort, ein längeres erst ab der nächsten Kalibrierung.</param>
     /// <param name="uebernommen">Frist aus der Zeit vor diesem Modul; gilt, solange es keine Kalibrierung gibt.</param>
-    /// <param name="meldungen">Nur solche, die niemand von Hand erledigt hat.</param>
+    /// <param name="meldungen">Bei Hilfsmitteln ohne die von Hand freigegebenen.</param>
     public static Verlaufsergebnis Rechnen(Pruefmittelklasse klasse, int? intervall, DateOnly? uebernommen, IEnumerable<Kalibrierstand> vorgaenge, IEnumerable<Meldestand> meldungen)
     {
         var folge = vorgaenge.OrderBy(v => v.Datum).ThenBy(v => v.AbgeschlossenAm).ThenBy(v => v.Nummer, StringComparer.Ordinal).ToList();
@@ -32,7 +33,7 @@ public static class Lebenslauf
         Meldestand? offen = null;
         foreach (var m in meldungen.OrderBy(m => m.Zeit))
         {
-            if (folge.FirstOrDefault(v => v.Zaehlt && v.Hinterlassen == Kalibrierurteil.Bestanden && v.Datum >= m.Tag && v.AbgeschlossenAm > m.Zeit) is { } v)
+            if (folge.FirstOrDefault(v => v.Zaehlt && v.Hinterlassen == Kalibrierurteil.Bestanden && (v.Datum > m.Tag || (v.Datum == m.Tag && v.ErfasstAm > m.Zeit))) is { } v)
             {
                 erledigt[m.Id] = v.Nummer;
             }
@@ -42,7 +43,8 @@ public static class Lebenslauf
             }
         }
         var gut = folge.FindLastIndex(v => v.Zaehlt && v.Hinterlassen == Kalibrierurteil.Bestanden);
-        var schlecht = folge.FindLast(v => v.Hinterlassen == Kalibrierurteil.NichtBestanden && folge.IndexOf(v) > gut);
+        // Ein Hilfsmittel wird nicht für die Abnahme benutzt: Durchgefallen ist dort gerade der Grund, warum es eines ist.
+        var schlecht = klasse == Pruefmittelklasse.Hilfsmittel ? null : folge.FindLast(v => v.Hinterlassen == Kalibrierurteil.NichtBestanden && folge.IndexOf(v) > gut);
         var faellig = klasse == Pruefmittelklasse.Hilfsmittel ? null : gut >= 0 ? Frist(folge[gut], intervall) : uebernommen;
         var (status, text) = offen is { Grund: Sperrgrund.Verloren } ? (Pruefmittelstatus.Verloren, "Verloren")
             : offen is not null ? (Pruefmittelstatus.Gesperrt, Sperrtext(offen.Grund, offen.Text))
