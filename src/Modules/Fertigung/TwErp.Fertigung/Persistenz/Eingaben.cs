@@ -46,6 +46,9 @@ internal sealed record Karteneingabe(int Version, int? Behaelter);
 
 internal sealed record Entscheidung(int Version, bool? Uebernehmen);
 
+/// <param name="Umstellen">true = auf den neuen Index umstellen, false = beim bisherigen bleiben.</param>
+internal sealed record Indexentscheidung(int Version, bool? Umstellen);
+
 internal sealed record Klaerungseingabe(Guid Schluessel, int? Stand, Mengentopf? Topf, int? Menge, string? Grund, string? Bemerkung);
 
 internal sealed record Einstellungseingabe(int Version, string[]? NurFertig, string[]? MitPerson);

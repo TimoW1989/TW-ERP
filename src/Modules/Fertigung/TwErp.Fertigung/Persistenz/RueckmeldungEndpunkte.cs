@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Fertigung.Persistenz;
@@ -19,9 +20,9 @@ internal static class RueckmeldungEndpunkte
     {
         api.MapGet("/scan/{code}", Scan).Berechtigung(FertigungBerechtigungen.Melden);
         api.MapGet("/vorrat", LiesVorrat).Berechtigung(FertigungBerechtigungen.Melden);
-        api.MapPost("/rueckmeldungen", Melden).Berechtigung(FertigungBerechtigungen.Melden);
-        api.MapPost("/rueckmeldungen/{id:guid}/storno", Storno).Berechtigung(FertigungBerechtigungen.Korrigieren);
-        api.MapPost("/arbeitsgaenge/{id:guid}/klaerung", Klaeren).Berechtigung(FertigungBerechtigungen.Korrigieren);
+        api.MapPost("/rueckmeldungen", Melden).Berechtigung(FertigungBerechtigungen.Melden).ZweiVerbindungen();
+        api.MapPost("/rueckmeldungen/{id:guid}/storno", Storno).Berechtigung(FertigungBerechtigungen.Korrigieren).ZweiVerbindungen();
+        api.MapPost("/arbeitsgaenge/{id:guid}/klaerung", Klaeren).Berechtigung(FertigungBerechtigungen.Korrigieren).ZweiVerbindungen();
     }
 
     /// <summary>Karte oder getippte Nummer; findet den Arbeitsgang, der jetzt dran ist.</summary>

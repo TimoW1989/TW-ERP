@@ -99,6 +99,8 @@ public sealed class DatenbankFixture : IAsyncLifetime
         ["Vorgang:Waechter"] = "false",
         // Die Paare der Dublettenprüfung rechnet das Öffnen der Liste.
         ["Material:Dublettenlauf"] = "false",
+        // Der Chargenabgleich läuft nach jeder Buchung; den Nachholer hat ein eigener Test.
+        ["Fertigung:Losabgleich"] = "false",
     };
 
     /// <summary>Weiterer Host auf denselben Schemas (z. B. „Neustart“); der Aufrufer gibt ihn frei.</summary>

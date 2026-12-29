@@ -17,6 +17,7 @@ internal enum Wartet
     Freigabe,
     Halt,
     Kundenaenderung,
+    Index,
 }
 
 /// <summary>Arbeitsliste CO05, seitenweise vom Server.</summary>
@@ -47,6 +48,7 @@ internal static class Auftragsliste
             Wartet.Freigabe => abfrage.Where(a => a.Status == Fertigungsstatus.Angelegt),
             Wartet.Halt => abfrage.Where(a => a.Halte.Any()),
             Wartet.Kundenaenderung => abfrage.Where(a => a.Wunsch != null),
+            Wartet.Index => abfrage.Where(a => a.NeuerIndex != null),
             _ => abfrage,
         };
         abfrage = bis is { } tag ? abfrage.Where(a => a.Endtermin <= tag) : abfrage;
@@ -66,6 +68,7 @@ internal static class Auftragsliste
         var zahlen = (await alle.Where(Offen).GroupBy(a => a.Status).Select(x => new { x.Key, Anzahl = x.Count() }).ToListAsync(ct)).ToDictionary(x => x.Key.ToString(), x => x.Anzahl);
         zahlen[nameof(Wartet.Halt)] = await alle.Where(Offen).CountAsync(a => a.Halte.Any(), ct);
         zahlen[nameof(Wartet.Kundenaenderung)] = await alle.Where(Offen).CountAsync(a => a.Wunsch != null, ct);
+        zahlen[nameof(Wartet.Index)] = await alle.Where(Offen).CountAsync(a => a.NeuerIndex != null, ct);
         return Results.Ok(new Fertigungsseite([.. ids.Where(geladen.ContainsKey).Select(id => Zeile(geladen[id], pruefung.GetValueOrDefault(id)))], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, aehnlich && seite.Treffer > 0, zahlen));
     }
 
@@ -74,7 +77,7 @@ internal static class Auftragsliste
         var jetzt = a.Folge.FirstOrDefault(g => g.Status is Gangstatus.Laeuft or Gangstatus.Unterbrochen) ?? a.Folge.FirstOrDefault(g => g.Status == Gangstatus.Offen);
         var zusatz = jetzt?.Status switch { Gangstatus.Laeuft => ", läuft", Gangstatus.Unterbrochen => ", unterbrochen", _ => "" };
         var gang = a.Status is Fertigungsstatus.Freigegeben or Fertigungsstatus.InArbeit && jetzt is not null ? $"{jetzt.Nummer} {jetzt.Bezeichnung}{zusatz}" : null;
-        return new(a.Nummer, a.Version, a.Art, a.Status, a.Artikel, a.ArtikelIndex, a.Bezeichnung, a.Menge, a.Letzter?.Gut ?? 0, a.Endtermin, a.Auftrag, a.Auftragsposition, a.Kunde, gang, [.. a.Halte.Select(h => h.Grund)], a.Wunsch is not null, pruefung);
+        return new(a.Nummer, a.Version, a.Art, a.Status, a.Artikel, a.ArtikelIndex, a.Bezeichnung, a.Menge, a.Letzter?.Gut ?? 0, a.Endtermin, a.Auftrag, a.Auftragsposition, a.Kunde, gang, [.. a.Halte.Select(h => h.Grund)], a.Wunsch is not null, a.NeuerIndex, pruefung);
     }
 
     /// <summary>Jedes Wort steht im Auftrag oder, für den, der es sehen darf, beim Kunden.</summary>

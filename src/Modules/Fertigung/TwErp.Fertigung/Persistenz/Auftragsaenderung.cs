@@ -153,6 +153,13 @@ internal static class Auftragsaenderung
             fehler["material"] = $"Höchstens {Fertigungsregeln.MaterialMax} Zeilen.";
             return;
         }
+        // Was einer Charge zugeordnet ist, gehört zur Rückverfolgung: Erst die Zuordnung zurücknehmen, dann die Zeile.
+        var zugeordnet = a.Gebucht.Select(x => x.MaterialId).OfType<Guid>().ToHashSet();
+        if (a.Material.Find(m => zugeordnet.Contains(m.Id) && !genannt.Contains(m.Id)) is { } weg)
+        {
+            fehler["material"] = $"Zu „{weg.Bezeichnung}“ ist schon Material zugeordnet. Bitte zuerst die Zuordnung zurücknehmen.";
+            return;
+        }
         a.Material.RemoveAll(m => !genannt.Contains(m.Id));
         var zeile = a.Material.Count == 0 ? 0 : a.Material.Max(m => m.Zeile);
         for (var i = 0; i < eingaben.Count; i++)
@@ -179,6 +186,11 @@ internal static class Auftragsaenderung
             if (e.Id is null)
             {
                 a.Material.Add(m);
+            }
+            else if (zugeordnet.Contains(m.Id) && (m.Artikel != Fertigungsregeln.Leer(e.Artikel) || m.TeileJeZuschnitt is null != e.TeileJeZuschnitt is null || m.Einheit != (Fertigungsregeln.Leer(e.Einheit) ?? "STK")))
+            {
+                fehler[feld + "artikel"] = "Es ist schon Material zugeordnet. Bitte zuerst die Zuordnung zurücknehmen.";
+                continue;
             }
             (m.Bezeichnung, m.Artikel, m.Werkstoff, m.Masse) = (bezeichnung, Fertigungsregeln.Leer(e.Artikel), Fertigungsregeln.Leer(e.Werkstoff), Fertigungsregeln.Leer(e.Masse));
             (m.TeileJeZuschnitt, m.KgJeZuschnitt, m.MengeJeTeil) = (e.TeileJeZuschnitt, e.KgJeZuschnitt, e.MengeJeTeil ?? 0m);

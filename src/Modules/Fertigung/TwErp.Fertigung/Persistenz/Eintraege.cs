@@ -142,6 +142,17 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
     [AuchBeimAnlegen]
     public string? Bemerkung { get; set; }
 
+    /// <summary>Charge der gefertigten Teile; entsteht mit der ersten Rückmeldung eines chargenpflichtigen Artikels und bleibt. Nicht im Protokoll, sonst stünde dort, wer sie gemeldet hat.</summary>
+    [NichtProtokolliert]
+    public string? Fertigungslos { get; set; }
+
+    /// <summary>Zeichnungsindex, der inzwischen der aktuelle ist und über den die Arbeitsvorbereitung noch nicht entschieden hat.</summary>
+    public string? NeuerIndex { get; set; }
+
+    /// <summary>Fertigungslos und Reststücke sind im Modul Material noch nicht auf diesem Stand; der nächste Lauf holt es nach.</summary>
+    [NichtProtokolliert]
+    public bool AbgleichOffen { get; set; }
+
     /// <summary>Steigt, wenn sich ändert, was auf der Karte steht; ältere Karten gelten dann nicht mehr.</summary>
     [NichtProtokolliert]
     public int Kartenstand { get; set; } = 1;
@@ -179,6 +190,22 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
     public List<HaltEintrag> Halte { get; } = [];
 
     public List<KarteEintrag> Karten { get; } = [];
+
+    /// <summary>Alle Buchungen, auch zurückgenommene und die Gegenbuchungen dazu. Nicht im Protokoll: Dort stünde, wer wann gescannt hat. Die Buchungen selbst bleiben stehen und zeigen es unter Feldrecht.</summary>
+    [NichtProtokolliert]
+    public List<MaterialeinsatzEintrag> Einsaetze { get; } = [];
+
+    /// <summary>Geltende Zuordnungen und Reste.</summary>
+    public IReadOnlyList<MaterialeinsatzEintrag> Gebucht => [.. Einsaetze.Where(e => e.Art != Materialbuchung.Storno && !Einsaetze.Exists(s => s.Storniert == e.Id)).OrderBy(e => e.Zeit).ThenBy(e => e.Id)];
+
+    /// <summary>Chargen, aus denen der Auftrag gefertigt wird; eine ganz zurückgelegte zählt nicht mehr.</summary>
+    public IReadOnlyList<string> Chargen => [.. Gebucht.Select(e => e.Charge).OfType<string>().Distinct(StringComparer.Ordinal).Where(c => NettoKg(c) > Materialregel.RundungKg).Order(StringComparer.Ordinal)];
+
+    /// <summary>Zugeordnet aus dieser Charge, ohne was davon zurückgelegt ist.</summary>
+    public decimal NettoKg(string charge) => Gebucht.Where(e => e.Charge == charge).Sum(e => e.Art == Materialbuchung.Einsatz ? e.MasseKg : -e.AbzugKg);
+
+    /// <summary>Reststücke, die noch ohne Aufkleber daliegen.</summary>
+    public IReadOnlyList<string> OhneAufkleber => [.. Gebucht.Where(e => e is { Restcharge: not null, GedrucktAm: null }).Select(e => e.Restcharge!)];
 
     /// <summary>In der Reihenfolge der Fertigung.</summary>
     public IReadOnlyList<ArbeitsgangEintrag> Folge => [.. Arbeitsgaenge.OrderBy(g => g.Folge).ThenBy(g => g.Nummer, StringComparer.Ordinal)];
@@ -478,7 +505,76 @@ internal sealed class KarteEintrag : IMandantEigen
     [NichtProtokolliert]
     public DateTimeOffset GedrucktAm { get; set; }
 
+    /// <summary>Chargen, die auf der Karte stehen; null = keine genannt.</summary>
+    [NichtProtokolliert]
+    public string? Chargen { get; set; }
+
     public DateTimeOffset? ErsetztAm { get; set; }
+}
+
+/// <summary>
+/// Tabelle <c>fertigung.materialeinsatz</c>: welche Charge in welchen Auftrag ging und was davon zurückkam. Hier wird nur angefügt; Zurücknehmen ist eine Gegenbuchung. Ein Bestand ist das nicht.
+/// </summary>
+internal sealed class MaterialeinsatzEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    /// <summary>Vom Gerät erzeugt; derselbe Scan bucht nie zweimal.</summary>
+    public Guid Schluessel { get; set; }
+
+    public Guid FertigungsauftragId { get; set; }
+
+    /// <summary>Materialposition; ohne Fremdschlüssel, weil sich der Plan später ändern darf.</summary>
+    public Guid? MaterialId { get; set; }
+
+    public Materialbuchung Art { get; set; }
+
+    /// <summary>Abbild: Artikel oder, ohne ihn, die Bezeichnung des Materials.</summary>
+    public string Material { get; set; } = "";
+
+    /// <summary>null bei Material ohne Charge.</summary>
+    public string? Charge { get; set; }
+
+    public decimal Menge { get; set; }
+
+    public string Einheit { get; set; } = "";
+
+    /// <summary>Beim Rest dessen eigenes Gewicht.</summary>
+    public decimal MasseKg { get; set; }
+
+    /// <summary>Nur beim Rest: was davon den Einsatz mindert; siehe <see cref="Materialregel.Restabzug"/>.</summary>
+    public decimal AbzugKg { get; set; }
+
+    /// <summary>Nur beim Rest: Nummer der neuen Charge.</summary>
+    public string? Restcharge { get; set; }
+
+    public decimal? LaengeMm { get; set; }
+
+    public decimal? BreiteMm { get; set; }
+
+    /// <summary>Tatsächliche Dicke, nicht die Nenndicke.</summary>
+    public decimal? DickeMm { get; set; }
+
+    /// <summary>Maß des Rests in Klartext.</summary>
+    public string? Masse { get; set; }
+
+    /// <summary>Einzige Spalte, die sich nachträglich füllt: Der Aufkleber ist gedruckt.</summary>
+    public DateTimeOffset? GedrucktAm { get; set; }
+
+    public DateTimeOffset Zeit { get; set; }
+
+    /// <summary>Anmeldename; sichtbar nur mit <c>fertigung.melder.sehen</c>.</summary>
+    public string Melder { get; set; } = "";
+
+    public int? Karte { get; set; }
+
+    /// <summary>Nur beim Storno: die zurückgenommene Buchung.</summary>
+    public Guid? Storniert { get; set; }
+
+    /// <summary>Warum mehr zugeordnet ist, als da war, oder warum zurückgenommen wurde.</summary>
+    public string? Grund { get; set; }
 }
 
 /// <summary>

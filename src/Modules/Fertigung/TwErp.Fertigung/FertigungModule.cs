@@ -30,13 +30,13 @@ public sealed class FertigungModule : IModule
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "fertigung";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Fertigung", "0.1.0", ["material", "ressourcen"], FertigungBerechtigungen.Alle, FertigungBerechtigungen.Rollen)
+    public ModuleManifest Manifest { get; } = new(Kennung, "Fertigung", "0.2.0", ["material", "ressourcen"], FertigungBerechtigungen.Alle, FertigungBerechtigungen.Rollen)
     {
         Schicht = Schicht.Abwicklung,
         Nutzt = ["auftrag", "dms", "druck", "kalkulation", "partner", "vorgang"],
-        Veroeffentlicht = [typeof(FertigungsauftragFreigegeben), typeof(FertigungsauftragGeaendert), typeof(FertigungsauftragAbgebrochen), typeof(FertigungsauftragFertig), typeof(ArbeitsgangGemeldet), typeof(AusschussGemeldet)],
-        Abonniert = [typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert)],
-        Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Kundenaenderungsaufgabe.Vorgangstyp, Stoerungsaufgabe.Vorgangstyp],
+        Veroeffentlicht = [typeof(FertigungsauftragFreigegeben), typeof(FertigungsauftragGeaendert), typeof(FertigungsauftragAbgebrochen), typeof(FertigungsauftragFertig), typeof(ArbeitsgangGemeldet), typeof(AusschussGemeldet), typeof(MaterialZugeordnet)],
+        Abonniert = [typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert), typeof(ChargeGesperrt), typeof(ChargeFreigegeben), typeof(ArtikelindexGesperrt), typeof(ArtikelindexFreigegeben)],
+        Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Kundenaenderungsaufgabe.Vorgangstyp, Stoerungsaufgabe.Vorgangstyp, Sperraufgabe.Vorgangstyp, Indexaufgabe.Vorgangstyp],
         Automatiken = [Auftragsabgleich.Definition, .. Fertigungsaufgaben.Definitionen],
         Nummernkreise = [new(Fertigungsregeln.Nummernkreis, "Fertigungsaufträge", Fertigungsregeln.Nummernformat, Fertigungsregeln.NummerVon, Fertigungsregeln.NummerBis)],
         Transaktionscodes =
@@ -57,6 +57,11 @@ public sealed class FertigungModule : IModule
         services.AddScoped<Ausgabedienst>();
         services.AddScoped<Auftragsabgleich>();
         services.AddScoped<Rueckmeldedienst>();
+        services.AddScoped<Materialdienst>();
+        services.AddScoped<Losabgleich>();
+        services.AddScoped<Sperrabgleich>();
+        services.AddSingleton<Losabgleichlauf>();
+        services.AddHostedService(d => d.GetRequiredService<Losabgleichlauf>());
         services.AddScoped<IRueckmeldung>(d => d.GetRequiredService<Rueckmeldedienst>());
         services.AddScoped<IFertigungshalt, Haltdienst>();
         services.AddScoped<IFertigungsauftragAuskunft, FertigungsauftragAuskunft>();
@@ -67,12 +72,19 @@ public sealed class FertigungModule : IModule
         services.AddScoped<IEreignisbehandler<AuftragFreigegeben>, AuftragFreigegebenBehandler>();
         services.AddScoped<IEreignisbehandler<AuftragGeaendert>, AuftragGeaendertBehandler>();
         services.AddScoped<IEreignisbehandler<AuftragStorniert>, AuftragStorniertBehandler>();
+        services.AddScoped<IAufgabenquelle, Sperraufgabe>();
+        services.AddScoped<IAufgabenquelle, Indexaufgabe>();
+        services.AddScoped<IEreignisbehandler<ChargeGesperrt>, ChargeGesperrtBehandler>();
+        services.AddScoped<IEreignisbehandler<ChargeFreigegeben>, ChargeFreigegebenBehandler>();
+        services.AddScoped<IEreignisbehandler<ArtikelindexGesperrt>, ArtikelindexGesperrtBehandler>();
+        services.AddScoped<IEreignisbehandler<ArtikelindexFreigegeben>, ArtikelindexFreigegebenBehandler>();
         services.AddScoped<IObjektbezugAufloeser, Fertigungsaufloeser>();
         services.AddScoped<INummernkreisBestand, Fertigungsnummernbestand>();
         services.AddScoped<INummernsuche, Fertigungsnummernsuche>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
         services.AddScoped<IIndexverwendung, Artikelverwendung>();
+        services.AddScoped<IChargenverwendung, Chargenverwendungen>();
         services.AddScoped<IArbeitsplatzverwendung, Arbeitsplatzverwendung>();
         services.AddScoped<IDemodaten, FertigungDemodaten>();
     }
@@ -83,6 +95,7 @@ public sealed class FertigungModule : IModule
         api.MapFertigungsauftraege();
         api.MapOhneAuftrag();
         api.MapRueckmeldungen();
+        api.MapMaterial();
         api.MapEinstellung();
     }
 }
@@ -110,11 +123,11 @@ public static class FertigungBerechtigungen
             Felder: ["kunde", "partner", "bestellnummer", "auftrag", "auftragsposition", "einteilung"]),
         new(FertigungFeldrechte.MelderSehen, "Sehen, wer eine Rückmeldung abgegeben hat", Gruppe, IstFeld: true, Voraussetzt: [Sehen], Felder: ["melder", "person"]),
         new(Anlegen, "Fertigungsauftrag anlegen, aus einem Kundenauftrag, für Lager oder als Muster", Gruppe, Voraussetzt: [Sehen, FertigungFeldrechte.VorgabezeitSehen, FertigungFeldrechte.KundeSehen]),
-        new(Aendern, "Fertigungsauftrag ändern, abbrechen und abschließen, Kundenänderung entscheiden", Gruppe, Voraussetzt: [Sehen, FertigungFeldrechte.VorgabezeitSehen]),
+        new(Aendern, "Fertigungsauftrag ändern, abbrechen und abschließen, Kundenänderung und neuen Zeichnungsindex entscheiden", Gruppe, Voraussetzt: [Sehen, FertigungFeldrechte.VorgabezeitSehen]),
         new(Freigeben, "Fertigungsauftrag freigeben und Karten drucken", Gruppe, Voraussetzt: [Sehen]),
-        new(Melden, "Rückmelden: Start, Ende, Mengen, Unterbrechung und Störung", Gruppe, AmTerminal: true, Voraussetzt: [Sehen]),
-        new(Korrigieren, "Rückmeldung zurücknehmen oder berichtigen, Stück in Klärung entscheiden", Gruppe, Voraussetzt: [Sehen, Melden]),
-        new(HaltSetzen, "Fertigungsauftrag anhalten und weiterlaufen lassen", Gruppe, Voraussetzt: [Sehen]),
+        new(Melden, "Rückmelden: Start, Ende, Mengen, Unterbrechung und Störung; Material zuordnen und Reste zurücklegen", Gruppe, AmTerminal: true, Voraussetzt: [Sehen]),
+        new(Korrigieren, "Rückmeldung oder Materialzuordnung zurücknehmen oder berichtigen, Stück in Klärung entscheiden", Gruppe, Voraussetzt: [Sehen, Melden]),
+        new(HaltSetzen, "Fertigungsauftrag anhalten und weiterlaufen lassen, Sperrkarte drucken", Gruppe, Voraussetzt: [Sehen]),
         new(EinstellungAendern, "Betriebsart je Arbeitsplatzgruppe und Gründe pflegen (OCO1)", Gruppe, Voraussetzt: [Sehen]),
     ];
 

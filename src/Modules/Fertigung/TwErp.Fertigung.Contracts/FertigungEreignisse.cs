@@ -43,3 +43,24 @@ public sealed record Ausschusszeile(Mengentopf Topf, string Grund, string Bezeic
 /// <summary>Eine Meldung enthielt Ausschuss, Nacharbeit oder Stück in Klärung; beim Storno mit umgekehrten Vorzeichen.</summary>
 [Ereignis("fertigung.ausschuss.gemeldet", 1)]
 public sealed record AusschussGemeldet(Guid Meldung, string Fertigungsauftrag, Guid Arbeitsgang, string Arbeitsgangnummer, string? Arbeitsplatz, string? Artikel, string? Index, IReadOnlyList<Ausschusszeile> Zeilen, string? Fertigungslos, Guid? Sammelgang) : IEreignis;
+
+public enum Materialbuchung
+{
+    /// <summary>Material ist dem Auftrag zugeordnet.</summary>
+    Einsatz,
+
+    /// <summary>Ein Stück oder eine Menge kam zurück.</summary>
+    Rest,
+
+    /// <summary>Eine der beiden ist zurückgenommen.</summary>
+    Storno,
+}
+
+/// <summary>Material ist zugeordnet, zurückgelegt oder die Zuordnung zurückgenommen. Eine Bestandsbuchung ist das nicht; ein Lager kann daraus eine machen.</summary>
+/// <param name="Buchung">Schlüssel der Buchung; bleibt gleich.</param>
+/// <param name="Storniert">Nur beim Storno: die zurückgenommene Buchung. Mengen und Gewicht haben dann umgekehrte Vorzeichen.</param>
+/// <param name="Material">Artikelnummer; ohne Artikel die Bezeichnung.</param>
+/// <param name="Charge">Charge, aus der das Material kommt; null bei Material ohne Charge.</param>
+/// <param name="Restcharge">Nur beim Rest: Nummer des Reststücks.</param>
+[Ereignis("fertigung.material.zugeordnet", 1)]
+public sealed record MaterialZugeordnet(Guid Buchung, Materialbuchung Art, Guid? Storniert, string Fertigungsauftrag, string Material, string? Charge, decimal Menge, string Einheit, decimal MasseKg, string? Restcharge) : IEreignis;

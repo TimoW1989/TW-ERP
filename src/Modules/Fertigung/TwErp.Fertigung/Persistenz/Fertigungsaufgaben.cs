@@ -12,7 +12,7 @@ internal static class Fertigungsaufgaben
 {
     private const int TextMax = 500;
 
-    public static IReadOnlyList<AutomatikDefinition> Definitionen { get; } = [Freigabeaufgabe.Definition, Kundenaenderungsaufgabe.Definition, Stoerungsaufgabe.Definition];
+    public static IReadOnlyList<AutomatikDefinition> Definitionen { get; } = [Freigabeaufgabe.Definition, Kundenaenderungsaufgabe.Definition, Stoerungsaufgabe.Definition, Sperraufgabe.Definition, Indexaufgabe.Definition];
 
     public static string Teil(FertigungsauftragEintrag a) => $"{a.Bezeichnung}{(a.ArtikelIndex is { } i ? $", Index {i}" : "")}, {a.Menge} Stück.";
 
@@ -129,4 +129,50 @@ internal sealed class Stoerungsaufgabe(FertigungDbContext db, Fertigungsdienst d
             return new Aufgabensoll(g.Nummer, $"stoerung:{r.Id:N}", Fertigungsaufgaben.Kurz($"{gruende.GetValueOrDefault(r.Grund ?? "", "Störung")}: Arbeitsgang {g.Gang} {g.Bezeichnung}{(g.Arbeitsplatz is { } p ? $" an {p}" : "")}. {r.Bemerkung}"), Bedarf: g.Endtermin);
         })];
     }
+}
+
+/// <summary>Automatik „Gesperrtes Material und gesperrte Zeichnungen melden“. Der Halt selbst ist eine feste Sperre und lässt sich nicht abschalten, nur die Aufgabe dazu.</summary>
+internal sealed class Sperraufgabe(FertigungDbContext db) : IAufgabenquelle
+{
+    public static AutomatikDefinition Definition { get; } = new("fertigung.sperre.melden", "Gesperrtes Material und gesperrte Zeichnungen melden",
+        "Legt der Arbeitsvorbereitung eine Aufgabe an, wenn ein Fertigungsauftrag steht, weil eine eingesetzte Charge oder sein Zeichnungsindex gesperrt ist.", Automatikstufe.Selbsttaetig,
+        "Ausschalten zieht die offenen Aufgaben zurück; der Auftrag steht weiter, und in CO05 zeigt ihn der Filter „Halt“.");
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("fertigung.sperre.offen", "Gesperrten Auftrag klären", FertigungsauftragEintrag.Objektart, FertigungBerechtigungen.Sehen, Systemrollen.Arbeitsvorbereitung)
+    {
+        FristStunden = 4,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "Charge und Zeichnungsindex wieder frei sind, die Charge getauscht oder der Auftrag umgestellt oder abgebrochen ist",
+    };
+
+    public string Automatik => Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
+        [.. (await db.Fertigungsauftraege.AsNoTracking().Include(a => a.Halte).Zu(schluessel).Where(a => a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen && a.Halte.Any(h => h.Modul == Sperrabgleich.Modul)).ToListAsync(ct))
+            .Select(a => new Aufgabensoll(a.Nummer, "sperre", Fertigungsaufgaben.Kurz($"{string.Join(" ", a.Halte.Where(h => h.Modul == Sperrabgleich.Modul).OrderBy(h => h.Seit).ThenBy(h => h.Schluessel, StringComparer.Ordinal).Select(h => h.Grund))} {Fertigungsaufgaben.Teil(a)}"), Bedarf: a.Endtermin))];
+}
+
+/// <summary>Automatik „Neuen Zeichnungsindex vorlegen“.</summary>
+internal sealed class Indexaufgabe(FertigungDbContext db) : IAufgabenquelle
+{
+    public static AutomatikDefinition Definition { get; } = new("fertigung.index.melden", "Neuen Zeichnungsindex vorlegen",
+        "Legt der Arbeitsvorbereitung je laufendem Fertigungsauftrag eine Aufgabe an, wenn es zu seinem Teil einen neuen Zeichnungsindex gibt. Ob er umgestellt wird, entscheidet ein Mensch.", Automatikstufe.Selbsttaetig,
+        "Ausschalten zieht die offenen Aufgaben zurück; am Fertigungsauftrag und in CO05 steht der neue Index weiter.");
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("fertigung.index.offen", "Neuen Zeichnungsindex entscheiden", FertigungsauftragEintrag.Objektart, FertigungBerechtigungen.Aendern, Systemrollen.Arbeitsvorbereitung)
+    {
+        FristStunden = 4,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "der Auftrag umgestellt ist oder beim bisherigen Index bleibt",
+    };
+
+    public string Automatik => Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
+        [.. (await db.Fertigungsauftraege.AsNoTracking().Zu(schluessel).Where(a => a.NeuerIndex != null && a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen).ToListAsync(ct))
+            .Select(a => new Aufgabensoll(a.Nummer, $"index:{a.NeuerIndex}", Fertigungsaufgaben.Kurz($"Index {a.NeuerIndex} ist da. {Fertigungsaufgaben.Teil(a)}"), Bedarf: a.Endtermin))];
 }

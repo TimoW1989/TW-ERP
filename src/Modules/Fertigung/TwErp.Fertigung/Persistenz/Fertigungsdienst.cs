@@ -160,6 +160,20 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
         return liste.Count == 0 || dienste.GetService<IArbeitsplatzAuskunft>() is not { } auskunft ? new Dictionary<string, ArbeitsplatzInfo>() : await auskunft.LesenAsync(liste, ct);
     }
 
+    /// <summary>Erst hier geholt: Der Abgleich hängt an derselben Datenbank und wird selten gebraucht.</summary>
+    public Task ChargenAbgleichenAsync(Guid auftrag) => dienste.GetRequiredService<Losabgleich>().VersuchenAsync(auftrag);
+
+    /// <summary>Ein Artikel; null, wenn es ihn oder das Modul nicht gibt.</summary>
+    public async Task<ArtikelInfo?> ArtikelAsync(string? nummer, CancellationToken ct) =>
+        nummer is not null && dienste.GetService<IArtikelAuskunft>() is { } auskunft && await auskunft.LesenAsync([nummer], ct) is [var artikel, ..] ? artikel : null;
+
+    /// <summary>Stammdaten des gefertigten Teils und aller Materialien.</summary>
+    public async Task<IReadOnlyDictionary<string, ArtikelInfo>> ArtikelAsync(FertigungsauftragEintrag a, CancellationToken ct)
+    {
+        var nummern = a.Material.Select(m => m.Artikel).Append(a.Artikel).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        return nummern.Count == 0 || dienste.GetService<IArtikelAuskunft>() is not { } auskunft ? new Dictionary<string, ArtikelInfo>() : (await auskunft.LesenAsync(nummern, ct)).ToDictionary(x => x.Nummer, StringComparer.Ordinal);
+    }
+
     /// <summary>Was vor der Freigabe fehlt, für alle Aufträge mit je einer Abfrage der Nachbarn.</summary>
     public async Task<IReadOnlyDictionary<Guid, IReadOnlyList<Pruefzeile>>> PruefenAsync(IReadOnlyCollection<FertigungsauftragEintrag> auftraege, CancellationToken ct)
     {
@@ -219,12 +233,20 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
     {
         var jetzt = Jetzt;
         a.KartenUngueltig(jetzt);
+        // Der Halt nach dem Umstellen wartet genau darauf.
+        if (Haltdienst.Aendern(db, a, Haltdienst.NeueKarte(a.Nummer), null, jetzt))
+        {
+            GeaendertMelden(a);
+        }
         var ab = a.Karten.Count == 0 ? 0 : a.Karten.Max(k => k.Nummer);
         for (var i = 1; i <= behaelter; i++)
         {
-            a.Karten.Add(new() { Id = Guid.CreateVersion7(), FertigungsauftragId = a.Id, Nummer = ab + i, Stand = a.Kartenstand, Behaelter = i, Von = behaelter, GedrucktAm = jetzt });
+            a.Karten.Add(new() { Id = Guid.CreateVersion7(), FertigungsauftragId = a.Id, Nummer = ab + i, Stand = a.Kartenstand, Behaelter = i, Von = behaelter, GedrucktAm = jetzt, Chargen = Kartenchargen(a) });
         }
     }
+
+    /// <summary>Was unter „Charge“ auf der Karte steht; null = noch keine zugeordnet.</summary>
+    public static string? Kartenchargen(FertigungsauftragEintrag a) => a.Chargen is { Count: > 0 } c ? Kurz(string.Join(", ", c), Fertigungsregeln.BemerkungMaxLaenge) : null;
 
     public static Ereignisgang Ereignisgang(FertigungsauftragEintrag a, ArbeitsgangEintrag g) => new(g.Id, g.Nummer, g.Bezeichnung, g.Arbeitsplatz, g.Fremd, a.Fertigungsmenge);
 

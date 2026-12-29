@@ -5,6 +5,7 @@ using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Material.Contracts;
 using TwErp.Ressourcen.Contracts;
 
 namespace TwErp.Fertigung.Persistenz;
@@ -20,7 +21,7 @@ internal sealed record Korrektur(Guid Schluessel, int? Stand, string? Grund, IRe
 /// Der einzige Weg, auf dem Mengen und Zeiten entstehen. Jede Buchung sperrt zuerst den Auftrag, prüft den Meldeschlüssel und den gesehenen Stand und fügt dann eine Zeile an.
 /// Doppelte Scans, erneutes Senden nach einem Netzabbruch und zwei Terminals zugleich ergeben so höchstens eine Buchung.
 /// </summary>
-internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst dienst, IAktuellerBenutzer benutzer, IServiceProvider dienste) : IRueckmeldung
+internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst dienst, IAktuellerBenutzer benutzer, Losabgleich abgleich, IServiceProvider dienste) : IRueckmeldung
 {
     private static readonly IReadOnlyDictionary<string, string> KeineFehler = new Dictionary<string, string>();
 
@@ -52,6 +53,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         var fenster = ort is { LaeuftSeit: { } seit, Arbeitsplatz: { } platz } ? await FensterAsync(platz, seit, jetzt, ct) : [];
         var gruende = (await dienst.GruendeAsync(ct)).Where(g => !g.Gesperrt).ToDictionary(g => g.Schluessel, StringComparer.Ordinal);
         var einstellung = await dienst.EinstellungAsync(ct);
+        var (losnummer, pflichtig) = await ChargenpflichtAsync(ort.FertigungsauftragId, ct);
 
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         var a = await db.SperrenAsync(ort.FertigungsauftragId, ct);
@@ -85,6 +87,10 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         {
             return new(Meldebefund.Ungueltig, null, g.Version, null, alle);
         }
+        if (Materialsperre(a, g, meldung.Art, buchung.Gebucht, pflichtig) is { } material)
+        {
+            return new(Meldebefund.Gesperrt, null, g.Version, material, KeineFehler);
+        }
         var lage = Lage(a, g, buchung.Gebucht.Gut);
         if (await SperreAsync(meldung.Art, lage, ct) is { } sperre)
         {
@@ -96,6 +102,10 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
             return new(Meldebefund.Ungueltig, null, g.Version, null, maskenfehler);
         }
 
+        if (a.Fertigungslos is null && losnummer is not null)
+        {
+            (a.Fertigungslos, a.AbgleichOffen) = (losnummer, true);
+        }
         var dauer = buchung.ZeitVon is { } von ? Zeitrechnung.Ist(von, jetzt, fenster, mannlos: g.Bedienanteil == 0m) : meldung.DauerMin ?? 0m;
         var r = Neu(a, g, meldung.Schluessel, meldung.Art, jetzt);
         (r.Quelle, r.Phase, r.ZeitVon, r.DauerMin) = (meldung.Quelle, buchung.Phase, buchung.ZeitVon, dauer);
@@ -297,6 +307,35 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         return zeilen;
     }
 
+    // ---- Material ----
+
+    /// <summary>Nummer für das Fertigungslos, wenn der Auftrag noch keines hat und das Teil chargenpflichtig ist, und welche Materialien eine Charge brauchen. Eine Nummer, die dann doch niemand nimmt, bleibt eine Lücke.</summary>
+    private async Task<(string? Losnummer, IReadOnlySet<string> Pflichtig)> ChargenpflichtAsync(Guid auftrag, CancellationToken ct)
+    {
+        var a = await db.Fertigungsauftraege.AsNoTracking().Include(x => x.Material).FirstAsync(x => x.Id == auftrag, ct);
+        var pflichtig = (await dienst.ArtikelAsync(a, ct)).Values.Where(x => x.Chargenpflichtig).Select(x => x.Nummer).ToHashSet(StringComparer.Ordinal);
+        var neu = a.Fertigungslos is null && Fertigungsregeln.Meldbar(a.Status) && a.Artikel is { } teil && pflichtig.Contains(teil);
+        return (neu && dienste.GetService<IChargen>() is { } chargen ? await chargen.NummerAsync(ct) : null, pflichtig);
+    }
+
+    /// <summary>Chargenpflichtige Materialien, denen noch keine Charge zugeordnet ist.</summary>
+    public static IReadOnlyList<MaterialEintrag> OhneCharge(FertigungsauftragEintrag a, IReadOnlySet<string> pflichtig) =>
+        [.. a.Material.Where(m => m.Artikel is { } nummer && pflichtig.Contains(nummer) && Materialdienst.NettoKg(a, m.Id) <= Materialregel.RundungKg).OrderBy(m => m.Zeile)];
+
+    /// <summary>
+    /// Stück gibt es am ersten Arbeitsgang erst, wenn feststeht, woraus sie sind; starten darf man schon. „Fertig“ wartet auf die Aufkleber der Reste. Ein Auftrag, an dem schon Stück gemeldet waren, bevor es die Zuordnung gab, läuft ohne sie weiter.
+    /// </summary>
+    private static string? Materialsperre(FertigungsauftragEintrag a, ArbeitsgangEintrag g, Meldungsart art, Mengenstand gebucht, IReadOnlySet<string> pflichtig)
+    {
+        if (gebucht.Summe > 0 && a.Vorher(g) is null && !(a.Einsaetze.Count == 0 && g.Mengen.Summe > 0) && OhneCharge(a, pflichtig) is [var m, ..])
+        {
+            return $"Welche Charge ist im Einsatz? {m.Bezeichnung} ist chargenpflichtig. Bitte zuerst den Aufkleber am Material scannen.";
+        }
+        return art == Meldungsart.Fertig ? OhneAufkleber(a) : null;
+    }
+
+    private static string? OhneAufkleber(FertigungsauftragEintrag a) => a.OhneAufkleber is [var rest, ..] ? $"Reststück {rest} hat noch keinen Aufkleber. Bitte drucken und anbringen." : null;
+
     // ---- gemeinsame Teile ----
 
     private static Rueckmeldeergebnis NichtGefunden { get; } = new(Meldebefund.NichtGefunden, null, null, "Diesen Arbeitsgang gibt es nicht.", KeineFehler);
@@ -339,7 +378,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
     public static string? Kartenbefund(FertigungsauftragEintrag a, int nummer) =>
         a.Karten.Find(k => k.Nummer == nummer) is not { } karte ? "Diese Karte gibt es zum Auftrag nicht."
         : karte.ErsetztAm is null ? null
-        : a.Karten.Exists(k => k.ErsetztAm is null) ? "Karte ungültig: Sie ist durch eine neue ersetzt." : "Karte ungültig: Am Auftrag hat sich etwas geändert. Bitte neu drucken.";
+        : a.Karten.Exists(k => k.ErsetztAm is null) ? "Karte ungültig: Sie ist durch eine neue ersetzt." : "Karte ungültig: Am Auftrag hat sich etwas geändert. Die Arbeitsvorbereitung druckt eine neue.";
 
     private static void Grundpruefung(Rueckmeldeauftrag? m, List<Mengenzeile> zeilen, Dictionary<string, Grund> gruende, Dictionary<string, string> fehler)
     {
@@ -396,8 +435,8 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         return null;
     }
 
-    /// <summary>Hat ein anderes Modul etwas gegen den Abschluss?</summary>
-    public async Task<string?> AbschlusssperreAsync(FertigungsauftragEintrag a, CancellationToken ct) => a.Letzter is { } g ? await SperreAsync([Sperrpunkt.VorAbschluss], Lage(a, g, 0), ct) : null;
+    /// <summary>Fehlt noch ein Aufkleber, oder hat ein anderes Modul etwas gegen den Abschluss?</summary>
+    public async Task<string?> AbschlusssperreAsync(FertigungsauftragEintrag a, CancellationToken ct) => OhneAufkleber(a) ?? (a.Letzter is { } g ? await SperreAsync([Sperrpunkt.VorAbschluss], Lage(a, g, 0), ct) : null);
 
     /// <summary>Zusätzliche Felder der anderen Module für die nächste Meldung.</summary>
     public async Task<IReadOnlyList<Maskenfeld>> MaskenfelderAsync(FertigungsauftragEintrag a, ArbeitsgangEintrag g, Meldungsart art, CancellationToken ct)
@@ -463,11 +502,11 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         g.Version++;
         db.Rueckmeldungen.Add(r);
         var gebucht = Rueckmelderegel.Stand(r.Zeilen.Select(z => new Mengenzeile(z.Topf, z.Menge)));
-        db.Veroeffentlichen(new ArbeitsgangGemeldet(r.Id, r.Art, r.Storniert, a.Nummer, g.Id, g.Nummer, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, gebucht, g.Mengen, r.Phase, r.DauerMin, r.Quelle, null, r.Sammelgang));
+        db.Veroeffentlichen(new ArbeitsgangGemeldet(r.Id, r.Art, r.Storniert, a.Nummer, g.Id, g.Nummer, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, gebucht, g.Mengen, r.Phase, r.DauerMin, r.Quelle, a.Fertigungslos, r.Sammelgang));
         var schlecht = r.Zeilen.Where(z => z.Topf != Mengentopf.Gut).Select(z => new Ausschusszeile(z.Topf, z.Grund ?? "", gruende.GetValueOrDefault(z.Grund ?? "")?.Bezeichnung ?? z.Grund ?? "", z.Menge)).ToList();
         if (schlecht.Count > 0)
         {
-            db.Veroeffentlichen(new AusschussGemeldet(r.Id, a.Nummer, g.Id, g.Nummer, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, schlecht, null, r.Sammelgang));
+            db.Veroeffentlichen(new AusschussGemeldet(r.Id, a.Nummer, g.Id, g.Nummer, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, schlecht, a.Fertigungslos, r.Sammelgang));
         }
     }
 
@@ -478,6 +517,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         a.Status = Fertigungsregeln.Status(vorher, a.Folge.Select(x => x.Status));
         a.GeaendertAm = r.Zeit;
         a.Version++;
+        a.AbgleichOffen |= a.Fertigungslos is not null && g.Id == a.Letzter?.Id;
         if (a.Status == Fertigungsstatus.Fertig && (vorher != Fertigungsstatus.Fertig || g.Id == a.Letzter!.Id))
         {
             var m = a.Letzter!.Mengen;
@@ -499,7 +539,12 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
             db.ChangeTracker.Clear();
             return await SchonGebuchtAsync(r.Schluessel, ct) ?? throw new InvalidOperationException("Die Rückmeldung ließ sich nicht buchen.", ex);
         }
-        return new(Meldebefund.Gebucht, r.Id, g.Version, null, KeineFehler);
+        var ergebnis = new Rueckmeldeergebnis(Meldebefund.Gebucht, r.Id, g.Version, null, KeineFehler);
+        if (a.AbgleichOffen)
+        {
+            await abgleich.VersuchenAsync(a.Id);
+        }
+        return ergebnis;
     }
 }
 
@@ -508,6 +553,9 @@ internal sealed class Haltdienst(FertigungDbContext db, Fertigungsdienst dienst,
 {
     /// <summary>Auslöser für den Halt, den ein Mensch am Auftrag setzt.</summary>
     public static Objektbezug VonHand(string nummer) => new(FertigungModule.Kennung, FertigungsauftragEintrag.Objektart, nummer);
+
+    /// <summary>Auslöser für den Halt nach dem Umstellen auf einen neuen Index: Er endet, sobald neue Karten da sind.</summary>
+    public static Objektbezug NeueKarte(string nummer) => new(FertigungModule.Kennung, "Karte", nummer);
 
     /// <summary>Setzt, ersetzt oder löst (<paramref name="grund"/> null) den Halt eines Auslösers; false = schon so.</summary>
     public static bool Aendern(FertigungDbContext db, FertigungsauftragEintrag a, Objektbezug ausloeser, string? grund, DateTimeOffset jetzt)
