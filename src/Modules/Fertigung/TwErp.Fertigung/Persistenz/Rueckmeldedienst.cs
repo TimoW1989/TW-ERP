@@ -77,7 +77,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
             new(meldung.Art, zeilen, Fertigungsregeln.Leer(meldung.Grund), Fertigungsregeln.Leer(meldung.Mehrgrund), meldung.DauerMin));
         var alle = new Dictionary<string, string>(einwaende);
         Grundpruefung(meldung, zeilen, gruende, alle);
-        if (g.PersonErfassen && meldung.Art is Meldungsart.Start or Meldungsart.Fertig && g.PersonErfassen && Fertigungsregeln.Leer(meldung.Person) is null)
+        if (g.PersonErfassen && meldung.Art is (Meldungsart.Start or Meldungsart.Fertig) && Fertigungsregeln.Leer(meldung.Person) is null)
         {
             alle["person"] = "Dieser Arbeitsgang verlangt den Namen der ausführenden Person.";
         }

@@ -26,6 +26,7 @@
 //   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
+//   #/fertigungsauftraege[/<nr>] → Fertigungsaufträge (CO05, CO02), #/fertigungsauftraege-anzeigen[/<nr>] (CO03), #/fertigungsauftrag-anlegen (CO01), #/rueckmelden[/<code>] (CO11), #/fertigung-einstellen (OCO1),
 //   #/auftraege[/<nr>] → Aufträge (VA05, VA02), #/auftraege-anzeigen[/<nr>] (VA03), #/lieferung-melden/<nr> (VA02), #/versandtermine (VA06), #/auftrag-anlegen[/<kunde>], #/auftrag-wiederholen/<nr> (VA01), #/auftraege-einstellen (OVA1),
 //   #/angebote-nachfassen → offene Angebote (VA25), #/angebote-einstellen → Freigabegrenzen und Fristen (OVA2),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
@@ -123,6 +124,12 @@ export type Route =
   /** Mit Kunde beginnt gleich das Formular, mit `vorlage` stehen die Positionen dieses Auftrags darin. */
   | { page: 'auftrag-anlegen'; partner?: string; vorlage?: string }
   | { page: 'auftraege-einstellen' }
+  | { page: 'fertigungsauftraege'; nurAnzeigen?: boolean }
+  | { page: 'fertigungsauftrag'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'fertigungsauftrag-anlegen' }
+  /** `code`: gescannte Karte oder Nummer des Fertigungsauftrags. */
+  | { page: 'rueckmelden'; code?: string }
+  | { page: 'fertigung-einstellen' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
   | { page: 'partner'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'partner-anlegen' }
@@ -201,6 +208,11 @@ const FEST: Record<string, Route> = {
   '/auftrag-anlegen': { page: 'auftrag-anlegen' },
   '/versandtermine': { page: 'termine' },
   '/auftraege-einstellen': { page: 'auftraege-einstellen' },
+  '/fertigungsauftraege': { page: 'fertigungsauftraege' },
+  '/fertigungsauftraege-anzeigen': { page: 'fertigungsauftraege', nurAnzeigen: true },
+  '/fertigungsauftrag-anlegen': { page: 'fertigungsauftrag-anlegen' },
+  '/rueckmelden': { page: 'rueckmelden' },
+  '/fertigung-einstellen': { page: 'fertigung-einstellen' },
   '/partner': { page: 'partnerliste' },
   '/partner-anzeigen': { page: 'partnerliste', nurAnzeigen: true },
   '/partner-anlegen': { page: 'partner-anlegen' },
@@ -279,6 +291,12 @@ export const TCODES: Readonly<Record<string, Route>> = {
   VA05: { page: 'auftraege' },
   VA06: { page: 'termine' },
   OVA1: { page: 'auftraege-einstellen' },
+  CO01: { page: 'fertigungsauftrag-anlegen' },
+  CO02: { page: 'fertigungsauftraege' },
+  CO03: { page: 'fertigungsauftraege', nurAnzeigen: true },
+  CO05: { page: 'fertigungsauftraege' },
+  CO11: { page: 'rueckmelden' },
+  OCO1: { page: 'fertigung-einstellen' },
   BP01: { page: 'partner-anlegen' },
   BP02: { page: 'partnerliste' },
   BP03: { page: 'partnerliste', nurAnzeigen: true },
@@ -375,6 +393,11 @@ export function parseHash(hash: string): Route {
   if (vd?.[1]) return { page: 'preisliste-druck', nummer: decodeURIComponent(vd[1]), version: Number(vd[2]) }
   const va = /^\/(angebote|angebote-anzeigen)\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: decodeURIComponent(va[2]), ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toLowerCase() === 'angebote-anzeigen' ? { nurAnzeigen: true } : {}) }
+  const fa = /^\/(fertigungsauftraege|fertigungsauftraege-anzeigen|rueckmelden)\/([^/]+)$/i.exec(path)
+  if (fa?.[1] && fa[2]) {
+    const wert = decodeURIComponent(fa[2])
+    return fa[1].toLowerCase() === 'rueckmelden' ? { page: 'rueckmelden', code: wert } : { page: 'fertigungsauftrag', nummer: wert, ...(fa[1].toLowerCase() === 'fertigungsauftraege-anzeigen' ? { nurAnzeigen: true } : {}) }
+  }
   const vo = /^\/(auftraege|auftraege-anzeigen|auftrag-anlegen)\/([^/]+)$/i.exec(path)
   if (vo?.[1] && vo[2]) return vo[1].toLowerCase() === 'auftrag-anlegen' ? { page: 'auftrag-anlegen', partner: decodeURIComponent(vo[2]) } : { page: 'auftrag', nummer: decodeURIComponent(vo[2]), ...(vo[1].toLowerCase() === 'auftraege-anzeigen' ? { nurAnzeigen: true } : {}) }
   const vw = /^\/(auftrag-wiederholen|lieferung-melden)\/([^/]+)$/i.exec(path)
@@ -463,6 +486,11 @@ export function hrefFor(route: Route): string {
     case 'auftrag': return route.liefern ? `#/lieferung-melden/${encodeURIComponent(route.nummer)}` : `#/${route.nurAnzeigen ? 'auftraege-anzeigen' : 'auftraege'}/${encodeURIComponent(route.nummer)}`
     case 'auftrag-anlegen': return route.vorlage ? `#/auftrag-wiederholen/${encodeURIComponent(route.vorlage)}` : `#/auftrag-anlegen${route.partner ? `/${encodeURIComponent(route.partner)}` : ''}`
     case 'auftraege-einstellen': return '#/auftraege-einstellen'
+    case 'fertigungsauftraege': return route.nurAnzeigen ? '#/fertigungsauftraege-anzeigen' : '#/fertigungsauftraege'
+    case 'fertigungsauftrag': return `#/${route.nurAnzeigen ? 'fertigungsauftraege-anzeigen' : 'fertigungsauftraege'}/${encodeURIComponent(route.nummer)}`
+    case 'fertigungsauftrag-anlegen': return '#/fertigungsauftrag-anlegen'
+    case 'rueckmelden': return route.code ? `#/rueckmelden/${encodeURIComponent(route.code)}` : '#/rueckmelden'
+    case 'fertigung-einstellen': return '#/fertigung-einstellen'
     case 'partnerliste': return route.nurAnzeigen ? '#/partner-anzeigen' : '#/partner'
     case 'partner': return `#/${route.nurAnzeigen ? 'partner-anzeigen' : 'partner'}/${encodeURIComponent(route.nummer)}`
     case 'partner-anlegen': return '#/partner-anlegen'
@@ -535,6 +563,8 @@ export function routeForTcode(input: string): Route | null {
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: va[2], ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toUpperCase() === 'VA23' ? { nurAnzeigen: true } : {}) }
   const vo = /^(VA02|VA03|VA05)\s+([^\s/]+)$/i.exec(ohnePraefix)
   if (vo?.[1] && vo[2]) return { page: 'auftrag', nummer: vo[2], ...(vo[1].toUpperCase() === 'VA03' ? { nurAnzeigen: true } : {}) }
+  const co = /^(CO02|CO03|CO05|CO11)\s+([^\s/]+)$/i.exec(ohnePraefix)
+  if (co?.[1] && co[2]) return co[1].toUpperCase() === 'CO11' ? { page: 'rueckmelden', code: co[2] } : { page: 'fertigungsauftrag', nummer: co[2], ...(co[1].toUpperCase() === 'CO03' ? { nurAnzeigen: true } : {}) }
   const bp = /^(BP02|BP03)\s+(\S+)$/i.exec(ohnePraefix)
   if (bp?.[1] && bp[2]) return { page: 'partner', nummer: bp[2], ...(bp[1].toUpperCase() === 'BP03' ? { nurAnzeigen: true } : {}) }
   return TCODES[ohnePraefix.toUpperCase()] ?? null
@@ -636,6 +666,11 @@ export function berechtigungFuer(route: Route): string | null {
     case 'termine':
     case 'auftrag': return 'auftrag.auftrag.sehen'
     case 'auftrag-anlegen': return 'auftrag.auftrag.anlegen'
+    case 'fertigungsauftraege':
+    case 'fertigungsauftrag':
+    case 'fertigung-einstellen': return 'fertigung.auftrag.sehen'
+    case 'fertigungsauftrag-anlegen': return 'fertigung.auftrag.anlegen'
+    case 'rueckmelden': return 'fertigung.rueckmeldung.melden'
     case 'partnerliste':
     case 'partner': return 'partner.stamm.sehen'
     case 'partner-anlegen': return 'partner.stamm.anlegen'
@@ -679,6 +714,8 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'auftraege') return route.nurAnzeigen ? 'VA03' : 'VA05'
   if (route.page === 'termine') return 'VA06'
   if (route.page === 'auftrag') return route.nurAnzeigen ? 'VA03' : 'VA02'
+  if (route.page === 'fertigungsauftraege') return route.nurAnzeigen ? 'CO03' : 'CO05'
+  if (route.page === 'fertigungsauftrag') return route.nurAnzeigen ? 'CO03' : 'CO02'
   if (route.page === 'partner' || route.page === 'partnerliste') return route.nurAnzeigen ? 'BP03' : 'BP02'
   if (route.page === 'anfrage' || route.page === 'anfragen') return route.nurAnzeigen ? 'KA23' : 'KA22'
   if (route.page === 'schema' || route.page === 'schemata') return route.nurAnzeigen ? 'KS03' : 'KS02'

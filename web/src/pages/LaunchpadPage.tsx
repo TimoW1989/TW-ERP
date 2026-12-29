@@ -5,6 +5,7 @@ import { getAnfragen } from '../lib/anfragen'
 import { getKalkulationen, type Ich } from '../lib/api'
 import { getAuftraege, sagtNurZu } from '../lib/auftrag'
 import { getTermine } from '../lib/auftragTermine'
+import { getFertigungsauftraege } from '../lib/fertigung'
 import { formatNumber } from '../lib/format'
 import { darf } from '../lib/benutzer'
 import { berechtigungFuer, hrefFor, type Route } from '../lib/router'
@@ -36,6 +37,15 @@ const GRUPPEN: Gruppe[] = [
       { title: 'Angebote nachfassen', sub: 'Offene Angebote, die eine Antwort brauchen', tcode: 'VA25', route: { page: 'angebote-nachfassen' } },
       { title: 'Aufträge', sub: 'Bestellungen annehmen, Termine zusagen, bestätigen', tcode: 'VA05', route: { page: 'auftraege' }, zaehler: async (s, ich) => { if (!sagtNurZu((r) => darf(ich, r))) return null; const n = (await getAuftraege({ wartetAuf: 'Arbeitsvorbereitung', groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} ohne Termin` : null } },
       { title: 'Versandtermine', sub: 'Offene Lieferungen, Rückstand je Kunde', tcode: 'VA06', route: { page: 'termine' }, zaehler: async (s) => { const n = (await getTermine({ zeitraum: 'Ueberfaellig', groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} überfällig` : null } },
+    ],
+  },
+  {
+    id: 'grp-fert',
+    title: 'Fertigung',
+    kacheln: [
+      // Anlegen (CO01) aus der Liste, Einstellungen (OCO1) über den T-Code.
+      { title: 'Fertigungsaufträge', sub: 'Prüfen, freigeben, Karten drucken', anzeige: { ohne: 'fertigung.auftrag.freigeben', sub: 'Stand und Mengen je Auftrag' }, tcode: 'CO05', route: { page: 'fertigungsauftraege' }, zaehler: async (s, ich) => { if (!darf(ich, 'fertigung.auftrag.freigeben')) return null; const n = (await getFertigungsauftraege({ wartetAuf: 'Freigabe', groesse: 1 }, s)).treffer; return n > 0 ? `${formatNumber(n, 0)} freizugeben` : null } },
+      { title: 'Rückmelden', sub: 'Karte scannen, starten, fertig melden', tcode: 'CO11', route: { page: 'rueckmelden' } },
     ],
   },
   {

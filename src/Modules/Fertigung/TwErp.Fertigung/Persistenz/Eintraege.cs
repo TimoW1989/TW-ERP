@@ -160,9 +160,11 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
     public int Version { get; set; } = 1;
 
     /// <summary>Gerechnete Spalte der Datenbank.</summary>
+    [NichtProtokolliert]
     public string Suche { get; set; } = "";
 
     /// <summary>Kunde und Bestellnummer; durchsucht nur, wer sie sehen darf.</summary>
+    [NichtProtokolliert]
     public string Kundensuche { get; set; } = "";
 
     public List<ArbeitsgangEintrag> Arbeitsgaenge { get; } = [];

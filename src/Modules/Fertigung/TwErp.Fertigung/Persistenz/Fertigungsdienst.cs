@@ -228,7 +228,7 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
 
     public static Ereignisgang Ereignisgang(FertigungsauftragEintrag a, ArbeitsgangEintrag g) => new(g.Id, g.Nummer, g.Bezeichnung, g.Arbeitsplatz, g.Fremd, a.Fertigungsmenge);
 
-    public FertigungsauftragFreigegeben Freigegeben(FertigungsauftragEintrag a) => new(a.Nummer, a.Art, a.Artikel, a.ArtikelIndex, a.Menge, a.Fertigungsmenge, a.Endtermin, a.Auftrag, a.Auftragsposition, a.Einteilung,
+    public static FertigungsauftragFreigegeben Freigegeben(FertigungsauftragEintrag a) => new(a.Nummer, a.Art, a.Artikel, a.ArtikelIndex, a.Menge, a.Fertigungsmenge, a.Endtermin, a.Auftrag, a.Auftragsposition, a.Einteilung,
         a.Kalkulation, a.Kalkulationsversion, [.. a.Folge.Where(g => g.Status != Gangstatus.Entfallen).Select(g => Ereignisgang(a, g))]);
 
     /// <summary>Meldet die Änderung eines freigegebenen Auftrags; vorher weiß noch niemand von ihm.</summary>

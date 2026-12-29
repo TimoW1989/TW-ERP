@@ -384,3 +384,15 @@ describe('Betriebsmittel (CF01–CF03) und Energiepreise (OP4E)', () => {
     expect(parseHash('#/t/CF03/BM-00006')).toEqual({ page: 'betriebsmittel', nummer: 'BM-00006', nurAnzeigen: true })
   })
 })
+
+describe('Fertigung', () => {
+  it.each([
+    ['CO01', { page: 'fertigungsauftrag-anlegen' }, 'fertigung.auftrag.anlegen'], ['CO02', { page: 'fertigungsauftraege' }, 'fertigung.auftrag.sehen'], ['CO05', { page: 'fertigungsauftraege' }, 'fertigung.auftrag.sehen'],
+    ['CO03', { page: 'fertigungsauftraege', nurAnzeigen: true }, 'fertigung.auftrag.sehen'], ['CO11', { page: 'rueckmelden' }, 'fertigung.rueckmeldung.melden'], ['OCO1', { page: 'fertigung-einstellen' }, 'fertigung.auftrag.sehen'],
+    ['/nCO02 4000001', { page: 'fertigungsauftrag', nummer: '4000001' }, 'fertigung.auftrag.sehen'], ['co03 4000001', { page: 'fertigungsauftrag', nummer: '4000001', nurAnzeigen: true }, 'fertigung.auftrag.sehen'],
+  ] as const)('%s führt zur Seite, und ihre Adresse zurück', (code, route, recht) => {
+    expect(routeForTcode(code)).toEqual(route)
+    expect(parseHash(hrefFor(route))).toEqual(route)
+    expect(berechtigungFuer(route)).toBe(recht)
+  })
+})

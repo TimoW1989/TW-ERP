@@ -11,6 +11,7 @@ using TwErp.Angebot;
 using TwErp.Auftrag;
 using TwErp.Dms;
 using TwErp.Druck;
+using TwErp.Fertigung;
 using TwErp.Ressourcen;
 using TwErp.Kalkulation;
 using TwErp.Material;
@@ -75,6 +76,7 @@ var catalog = new ModuleCatalog([
     new PreiseModule(),
     new AngebotModule(),
     new AuftragModule(),
+    new FertigungModule(),
 ]);
 
 builder.Services.AddSingleton(catalog);

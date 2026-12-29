@@ -44,6 +44,11 @@ import { TerminePage } from './pages/TerminePage'
 import { AuftragAnlegenPage } from './pages/AuftragAnlegenPage'
 import { AuftragPage } from './pages/AuftragPage'
 import { AuftragseinstellungPage } from './pages/AuftragseinstellungPage'
+import { FertigungsauftraegePage } from './pages/FertigungsauftraegePage'
+import { FertigungsauftragAnlegenPage } from './pages/FertigungsauftragAnlegenPage'
+import { FertigungsauftragPage } from './pages/FertigungsauftragPage'
+import { FertigungseinstellungPage } from './pages/FertigungseinstellungPage'
+import { RueckmeldenPage } from './pages/RueckmeldenPage'
 import { NachfassenPage } from './pages/NachfassenPage'
 import { PreisauskunftPage } from './pages/PreisauskunftPage'
 import { PreisregelnPage } from './pages/PreisregelnPage'
@@ -496,6 +501,11 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'auftrag': return <AuftragPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : route.liefern ? 'l' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} liefern={route.liefern} onOpen={navigate} />
     case 'auftrag-anlegen': return route.partner || route.vorlage ? <AuftragPage key={`neu-${route.partner ?? ''}-${route.vorlage ?? ''}`} partner={route.partner} vorlage={route.vorlage} onOpen={navigate} /> : <AuftragAnlegenPage onOpen={navigate} />
     case 'auftraege-einstellen': return <AuftragseinstellungPage onOpen={navigate} />
+    case 'fertigungsauftraege': return <FertigungsauftraegePage key={route.nurAnzeigen ? 'co03' : 'co05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'fertigungsauftrag': return <FertigungsauftragPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'fertigungsauftrag-anlegen': return <FertigungsauftragAnlegenPage onOpen={navigate} />
+    case 'rueckmelden': return <RueckmeldenPage code={route.code} />
+    case 'fertigung-einstellen': return <FertigungseinstellungPage />
     case 'partnerliste': return <PartnerlistePage key={route.nurAnzeigen ? 'bp03' : 'bp02'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'partner': return <PartnerPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'partner-anlegen': return <PartnerAnlegenPage onOpen={navigate} />

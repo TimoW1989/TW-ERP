@@ -38,7 +38,8 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
     public async Task<FertigungsauftragEintrag?> SperrenAsync(Guid id, CancellationToken ct)
     {
         // Der Schemaname ist geprüft (Präfix und Kennung nur a-z, 0-9, _), alle Werte sind Parameter.
-        await Database.ExecuteSqlRawAsync("SELECT 1 FROM \"" + Schema + "\".fertigungsauftrag WHERE id = {0} AND mandant_nummer = {1} FOR UPDATE", [id, MandantFuerFilter], ct);
+        var sql = "SELECT 1 FROM \"" + Schema + "\".fertigungsauftrag WHERE id = {0} AND mandant_nummer = {1} FOR UPDATE";
+        await Database.ExecuteSqlRawAsync(sql, [id, MandantFuerFilter], ct);
         ChangeTracker.Clear();
         return await Voll.FirstOrDefaultAsync(a => a.Id == id, ct);
     }

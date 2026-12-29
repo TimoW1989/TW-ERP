@@ -1,4 +1,5 @@
 using TwErp.Kernel.Ereignisse;
+using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Fertigung.Contracts;
 
@@ -9,7 +10,7 @@ public sealed record Ereignisgang(Guid Id, string Nummer, string Bezeichnung, st
 /// <param name="Auftrag">Kundenauftrag; null bei Lager- und Musteraufträgen ohne Bestellung.</param>
 /// <param name="Kalkulation">Herkunft des Arbeitsplans.</param>
 [Ereignis("fertigung.fertigungsauftrag.freigegeben", 1)]
-public sealed record FertigungsauftragFreigegeben(string Nummer, Fertigungsart Art, string? Artikel, string? Index, int Menge, int Fertigungsmenge, DateOnly? Endtermin, string? Auftrag, int? Position, int? Einteilung,
+public sealed record FertigungsauftragFreigegeben(string Nummer, Fertigungsart Art, string? Artikel, string? Index, int Menge, int Fertigungsmenge, DateOnly? Endtermin, [property: Feldrecht(FertigungFeldrechte.KundeSehen)] string? Auftrag, int? Position, [property: Feldrecht(FertigungFeldrechte.KundeSehen)] int? Einteilung,
     int? Kalkulation, int? Kalkulationsversion, IReadOnlyList<Ereignisgang> Arbeitsgaenge) : IEreignis;
 
 /// <summary>Menge, Termin, Arbeitsplan oder Halt eines freigegebenen Auftrags haben sich geändert.</summary>
@@ -19,11 +20,11 @@ public sealed record FertigungsauftragGeaendert(string Nummer, string? Artikel, 
 
 /// <param name="Gut">Schon gutgemeldete Stück des letzten Arbeitsgangs.</param>
 [Ereignis("fertigung.fertigungsauftrag.abgebrochen", 1)]
-public sealed record FertigungsauftragAbgebrochen(string Nummer, string? Artikel, string? Index, int Menge, int Gut, string? Auftrag, int? Position, int? Einteilung, string Grund) : IEreignis;
+public sealed record FertigungsauftragAbgebrochen(string Nummer, string? Artikel, string? Index, int Menge, int Gut, [property: Feldrecht(FertigungFeldrechte.KundeSehen)] string? Auftrag, int? Position, [property: Feldrecht(FertigungFeldrechte.KundeSehen)] int? Einteilung, string Grund) : IEreignis;
 
 /// <summary>Der letzte Arbeitsgang ist fertig gemeldet. Nimmt jemand die Meldung zurück und meldet neu, folgt das Ereignis noch einmal.</summary>
 [Ereignis("fertigung.fertigungsauftrag.fertig", 1)]
-public sealed record FertigungsauftragFertig(string Nummer, Fertigungsart Art, string? Artikel, string? Index, int Menge, Mengenstand Mengen, string? Auftrag, int? Position, int? Einteilung) : IEreignis;
+public sealed record FertigungsauftragFertig(string Nummer, Fertigungsart Art, string? Artikel, string? Index, int Menge, Mengenstand Mengen, [property: Feldrecht(FertigungFeldrechte.KundeSehen)] string? Auftrag, int? Position, [property: Feldrecht(FertigungFeldrechte.KundeSehen)] int? Einteilung) : IEreignis;
 
 /// <summary>Jede gebuchte Meldung, auch das Storno mit umgekehrten Vorzeichen.</summary>
 /// <param name="Meldung">Schlüssel der Rückmeldung; bleibt gleich.</param>

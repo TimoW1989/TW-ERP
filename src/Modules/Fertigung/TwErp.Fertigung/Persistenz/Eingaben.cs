@@ -1,0 +1,41 @@
+using TwErp.Fertigung.Contracts;
+
+namespace TwErp.Fertigung.Persistenz;
+
+/// <param name="Auftrag">Kundenauftrag; Teil, Kunde und Forderungen kommen dann aus der Position.</param>
+/// <param name="Bezeichnung">Nur ohne Artikel und Kundenauftrag nötig.</param>
+internal sealed record Neueingabe(Fertigungsart? Art, string? Auftrag, int? Position, string? Artikel, string? Index, string? Bezeichnung, int? Menge, DateOnly? Endtermin, string? Bemerkung);
+
+internal sealed record Auftragsnummer(string? Auftrag);
+
+/// <summary>Kopf, Arbeitsgänge und Material, wie sie danach sein sollen.</summary>
+/// <param name="Grund">Nach der Freigabe Pflicht; steht im Änderungsprotokoll.</param>
+internal sealed record Aenderungseingabe(int Version, int? Menge, int? Einstellteile, decimal? AusschussProzent, DateOnly? Endtermin, string? Bemerkung, string? Grund, IReadOnlyList<Gangeingabe>? Arbeitsgaenge, IReadOnlyList<Materialeingabe>? Material);
+
+/// <param name="Id">null = neu; die Reihenfolge der Liste ist die der Fertigung.</param>
+/// <param name="RuestzeitMin">null = unverändert, ebenso die Stückzeit: Wer die Vorgabezeiten nicht sieht, darf sie nicht löschen.</param>
+internal sealed record Gangeingabe(Guid? Id, string? Bezeichnung, string? Arbeitsplatz, decimal? RuestzeitMin, decimal? StueckzeitMin, int? TeileJeEinheit, decimal? Bedienanteil, bool Fremd, int? LieferzeitAt,
+    string? Programm, string? Werkzeugliste, int? Werkzeuglistenversion, string? Pruefmitteltyp, bool PersonErfassen, bool Entfaellt);
+
+internal sealed record Materialeingabe(Guid? Id, string? Bezeichnung, string? Artikel, string? Werkstoff, string? Masse, int? TeileJeZuschnitt, decimal? KgJeZuschnitt, decimal? MengeJeTeil, string? Einheit, decimal? VerschnittProzent, bool Beigestellt);
+
+internal sealed record Freigabewunsch(string? Nummer, int Version);
+
+internal sealed record Freigabeeingabe(IReadOnlyList<Freigabewunsch>? Auftraege);
+
+/// <summary>Auftrag, der nicht freigegeben ist, mit dem Grund.</summary>
+internal sealed record Freigabeablehnung(string Nummer, string Text);
+
+internal sealed record Freigabeantwort(IReadOnlyList<string> Freigegeben, IReadOnlyList<Freigabeablehnung> Abgelehnt);
+
+internal sealed record Grundeingabe(int Version, string? Grund);
+
+internal sealed record Karteneingabe(int Version, int? Behaelter);
+
+internal sealed record Entscheidung(int Version, bool? Uebernehmen);
+
+internal sealed record Klaerungseingabe(Guid Schluessel, int? Stand, Mengentopf? Topf, int? Menge, string? Grund, string? Bemerkung);
+
+internal sealed record Einstellungseingabe(int Version, string[]? NurFertig, string[]? MitPerson);
+
+internal sealed record Grundpflege(int Version, Grundart? Art, string? Bezeichnung, bool Gesperrt);

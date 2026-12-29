@@ -6,6 +6,7 @@ import { Aenderungskarte } from '../components/auftrag/Aenderungskarte'
 import { Antragskarte } from '../components/auftrag/Antragskarte'
 import { Bestaetigungskarte, Offenkarte, Summenkarte, Terminlastkarte } from '../components/auftrag/Auftragskarten'
 import { Auftragspositionen, type Feldsprung } from '../components/auftrag/Auftragspositionen'
+import { Fertigungsstand } from '../components/auftrag/Fertigungsstand'
 import { Lieferkarte } from '../components/auftrag/Lieferkarte'
 import { Pruefzeilen } from '../components/auftrag/Pruefliste'
 import { Zuletztkarte } from '../components/auftrag/Zuletztkarte'
@@ -537,6 +538,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
             {neu ? null : <Bestaetigungskarte key={a.bestaetigungen.length} a={a} melden={bestaetigen} betont={!a.aenderung && !aendert && !liefert} onFertig={(x) => { uebernimm(x); schliesseSeitenmeldung(); setMeldung({ tone: 'positive', title: `Auftragsbestätigung ${x.nummer} als versendet gemeldet.`, text: '' }) }} />}
             {preise ? <Summenkarte a={zeige} rechnet={rechnet} fehler={gerechnet?.fehler ?? null} /> : null}
             <Offenkarte a={zeige} onSpringe={springe} />
+            {neu || erfasst ? null : <Fertigungsstand auftrag={a.nummer} stand={a.version} />}
             {neu && a.partner ? <Zuletztkarte partner={a.partner} sperre={laeuft} onUebernehmen={(t) => void uebernimmTeil(t)} /> : null}
             {a.bestellung && preise ? <Card title="Bestellung des Kunden" id="card-vo-bestellung"><p><a className="tw-link" href={inhaltUrl(a.bestellung.dokument, a.bestellung.version, true)} target="_blank" rel="noreferrer">Bestellung öffnen</a> <span className="tw-caption">abgelegt am Angebot</span></p></Card> : null}
             {zusagt ? <Terminlastkarte stand={a.version} /> : null}

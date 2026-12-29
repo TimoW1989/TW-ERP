@@ -19,14 +19,17 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
         "Legt zu jedem bestätigten Kundenauftrag je Teil und Teillieferung einen Fertigungsauftrag mit Arbeitsplan und Material der Kalkulation an. Freigegeben wird er immer von einem Menschen.",
         Automatikstufe.Selbsttaetig, "Ausschalten legt keine weiteren an; vorhandene bleiben. Ein angelegter Auftrag lässt sich in CO02 abbrechen.");
 
-    public async Task AbgleichenAsync(string nummer, CancellationToken ct)
+    /// <summary>Wie die Ereignisse: legt nur an, wenn die Automatik eingeschaltet ist.</summary>
+    public async Task AbgleichenAsync(string nummer, CancellationToken ct) => await AbgleichenAsync(nummer, await dienste.GetRequiredService<IAutomatiken>().IstAktivAsync(Definition.Kennung, ct), ct);
+
+    /// <summary>Gleicht ab, ohne zu sichern; false, wenn es keinen bestätigten Auftrag mit der Nummer gibt.</summary>
+    public async Task<bool> AbgleichenAsync(string nummer, bool anlegen, CancellationToken ct)
     {
         if (dienste.GetService<IAuftragAuskunft>() is not { } auskunft || await auskunft.LesenAsync(nummer, ct) is not { } auftrag)
         {
-            return;
+            return false;
         }
         var vorhanden = await db.Voll.Where(a => a.Auftrag == nummer).ToListAsync(ct);
-        var anlegen = await dienste.GetRequiredService<IAutomatiken>().IstAktivAsync(Definition.Kennung, ct);
         foreach (var p in auftrag.Positionen)
         {
             var zur = vorhanden.Where(a => a.Auftragsposition == p.Position).ToList();
@@ -55,6 +58,7 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
                 Halten(a, nummer, p.Halt && !p.Storniert ? p.Haltgrund ?? "Der Kundenauftrag ruht." : null);
             }
         }
+        return true;
     }
 
     private static int Stueck(decimal menge) => (int)Math.Clamp(Math.Ceiling(menge), 1m, Fertigungsregeln.MengeMax);

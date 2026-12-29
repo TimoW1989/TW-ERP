@@ -39,7 +39,7 @@ public interface IRueckmeldemaske
 {
     Task<IReadOnlyList<Maskenfeld>> FelderAsync(Meldelage lage, Meldungsart art, CancellationToken ct = default);
 
-    /// <summary>Die Meldung ist gebucht. Läuft in ihrer Transaktion; ein Fehler nimmt die Meldung zurück.</summary>
+    /// <summary>Die Meldung ist gebucht. Läuft, bevor sie festgeschrieben ist: Ein Fehler nimmt sie zurück. Mit derselben Meldung erneut aufgerufen, ändert sich nichts.</summary>
     Task UebernehmenAsync(Meldelage lage, Guid meldung, IReadOnlyList<Maskenwert> werte, CancellationToken ct = default);
 }
 

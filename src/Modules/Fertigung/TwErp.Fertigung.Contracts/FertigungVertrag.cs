@@ -164,7 +164,7 @@ public sealed record Mengenzeile(Mengentopf Topf, int Menge, string? Grund = nul
 /// <param name="Person">Nur wenn der Arbeitsgang sie verlangt.</param>
 /// <param name="Angaben">Werte zusätzlicher Felder (<see cref="IRueckmeldemaske"/>), je Feld und Teil.</param>
 public sealed record Rueckmeldeauftrag(Guid Schluessel, Guid Arbeitsgang, Meldungsart Art, int? Stand = null, IReadOnlyList<Mengenzeile>? Zeilen = null, string? Grund = null, string? Mehrgrund = null, decimal? DauerMin = null,
-    string? Bemerkung = null, Guid? Sammelgang = null, int? Karte = null, string? Person = null, IReadOnlyList<Maskenwert>? Angaben = null, Meldequelle Quelle = Meldequelle.Mensch);
+    string? Bemerkung = null, Guid? Sammelgang = null, int? Karte = null, [property: Feldrecht(FertigungFeldrechte.MelderSehen)] string? Person = null, IReadOnlyList<Maskenwert>? Angaben = null, Meldequelle Quelle = Meldequelle.Mensch);
 
 public enum Meldebefund
 {

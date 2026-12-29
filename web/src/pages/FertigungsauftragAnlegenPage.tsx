@@ -1,0 +1,135 @@
+import { useEffect, useEffectEvent, useState } from 'react'
+import { Auswahlliste } from '../components/Auswahlliste'
+import { Card } from '../components/Card'
+import { Field, fieldAria } from '../components/Field'
+import { MessageStrip } from '../components/MessageStrip'
+import { ApiError, fehlertext } from '../lib/api'
+import { sucheArtikelMitVorartikeln } from '../lib/auswahlsuche'
+import { useDarf } from '../lib/berechtigungen'
+import { formatDate } from '../lib/datum'
+import { getKundenauftrag, legeAn, legeAusAuftragAn, mitIndex, type Fertigungsart, type Kundenauftrag, type Kundenposition } from '../lib/fertigung'
+import { mitFehlerfokus } from '../lib/fokus'
+import { formatNumber, parseNumber } from '../lib/format'
+import { hrefFor, type Route } from '../lib/router'
+import { useUngesichert } from '../lib/ungesichert'
+
+const ARTEN = [{ wert: 'Lager', text: 'Lager' }, { wert: 'Muster', text: 'Muster' }]
+const SPALTEN = [{ kopf: 'Nummer', mono: true }, { kopf: 'Bezeichnung' }, { kopf: 'Zeichnung', gedaempft: true }]
+const LEER = { art: 'Lager', artikel: '', index: '', bezeichnung: '', menge: '', endtermin: '', bemerkung: '' }
+
+/** Fertigungsauftrag anlegen (CO01): für Lager und Muster von Hand, für Kundenaufträge nur, was noch fehlt. */
+export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) => void }) {
+  const auftraege = useDarf()('auftrag.auftrag.sehen')
+  const [form, setForm] = useState(LEER)
+  const [fehler, setFehler] = useState<Readonly<Record<string, string>>>({})
+  const [meldung, setMeldung] = useState<{ titel: string; text: string } | null>(null)
+  const [nummer, setNummer] = useState('')
+  const [auftrag, setAuftrag] = useState<Kundenauftrag | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  const freigeben = useUngesichert(JSON.stringify(form) !== JSON.stringify(LEER))
+  const setze = (teil: Partial<typeof LEER>) => { setForm((f) => ({ ...f, ...teil })); setFehler((f) => Object.fromEntries(Object.entries(f).filter(([k]) => !(k in teil)))) }
+  const tue = async (was: () => Promise<void>, titel: string) => {
+    if (laeuft) return
+    setLaeuft(true)
+    setMeldung(null)
+    try { await was() } catch (e) {
+      const felder = e instanceof ApiError ? e.fields : {}
+      const hier = Object.keys(felder).some((k) => k in LEER)
+      if (hier) mitFehlerfokus(() => setFehler(felder))
+      else setMeldung({ titel, text: Object.values(felder).join(' ') || fehlertext(e) })
+    }
+    setLaeuft(false)
+  }
+  const suche = () => tue(async () => { if (nummer.trim()) setAuftrag(await getKundenauftrag(nummer.trim())) }, 'Kundenauftrag nicht gefunden.')
+  const alle = (a: Kundenauftrag) => tue(async () => {
+    const { angelegt } = await legeAusAuftragAn(a.nummer)
+    if (angelegt.length === 1 && angelegt[0]) { onOpen({ page: 'fertigungsauftrag', nummer: angelegt[0] }); return }
+    setAuftrag(await getKundenauftrag(a.nummer))
+    if (angelegt.length === 0) setMeldung({ titel: 'Nichts angelegt.', text: 'Zu jeder Position, die gefertigt wird, gibt es schon einen Fertigungsauftrag.' })
+  }, 'Nichts angelegt.')
+  const eine = (a: Kundenauftrag, p: Kundenposition) => tue(async () => {
+    const x = await legeAn({ art: 'Kunde', auftrag: a.nummer, position: p.position, menge: Math.ceil(p.menge) })
+    onOpen({ page: 'fertigungsauftrag', nummer: x.nummer })
+  }, 'Fertigungsauftrag nicht angelegt.')
+  const anlegen = () => tue(async () => {
+    const menge = parseNumber(form.menge)
+    const falsch: Record<string, string> = {}
+    if (!Number.isInteger(menge) || menge < 1) falsch.menge = 'Bitte eine ganze Zahl ab 1.'
+    if (!form.artikel.trim() && !form.bezeichnung.trim()) falsch.bezeichnung = 'Ohne Artikel bitte das Teil benennen.'
+    if (Object.keys(falsch).length > 0) { mitFehlerfokus(() => setFehler(falsch)); return }
+    const x = await legeAn({ art: form.art as Fertigungsart, artikel: form.artikel.trim() || undefined, index: form.index.trim() || undefined, bezeichnung: form.bezeichnung.trim() || undefined, menge, endtermin: form.endtermin || undefined, bemerkung: form.bemerkung.trim() || undefined })
+    freigeben()
+    onOpen({ page: 'fertigungsauftrag', nummer: x.nummer })
+  }, 'Fertigungsauftrag nicht angelegt.')
+  const feld = (name: 'index' | 'bezeichnung' | 'menge' | 'endtermin' | 'bemerkung', label: string, x: { max?: number; hint?: string; required?: boolean; type?: string; number?: boolean; wide?: boolean } = {}) => (
+    <Field id={`fn-${name}`} label={label} error={fehler[name]} hint={x.hint} required={x.required} number={x.number} unit={x.number ? 'St' : undefined} wide={x.wide}>
+      <input id={`fn-${name}`} className={x.number ? 'tw-input tw-input-end' : 'tw-input'} type={x.type} inputMode={x.number ? 'decimal' : undefined} maxLength={x.max} autoComplete="off" aria-required={x.required || undefined} value={form[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`fn-${name}`, fehler[name], x.hint)} />
+    </Field>
+  )
+  const onTaste = useEffectEvent((e: KeyboardEvent) => {
+    if (e.key === 'F3') { e.preventDefault(); onOpen({ page: 'fertigungsauftraege' }) }
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void anlegen() }
+  })
+  useEffect(() => {
+    const h = (e: KeyboardEvent) => onTaste(e)
+    window.addEventListener('keydown', h)
+    return () => window.removeEventListener('keydown', h)
+  }, [])
+  const fehlt = auftrag?.positionen.some((p) => p.fertigbar && p.fertigungsauftraege.length === 0)
+  return (
+    <div className="tw-listpage">
+      <header className="tw-objhead">
+        <div className="tw-objhead-main">
+          <h1 className="tw-objhead-title">Fertigungsauftrag anlegen</h1>
+          <p className="tw-objhead-sub">Arbeitsplan und Material kommen aus der Kalkulation des Teils</p>
+        </div>
+        <div className="tw-objhead-actions"><button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen({ page: 'fertigungsauftraege' })}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button></div>
+        {meldung ? <div className="tw-objhead-meldung"><MessageStrip tone="negative" title={meldung.titel} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip></div> : null}
+      </header>
+      <div className="tw-listbody">
+        <Card title="Für Lager oder Muster" id="fn-teil">
+          <form className="tw-form" aria-label="Fertigungsauftrag" noValidate onSubmit={(e) => { e.preventDefault(); void anlegen() }}>
+            <div className="tw-form-grid tw-va-kopf">
+              <Field id="fn-artikel" label="Artikel" error={fehler.artikel}><Auswahlliste id="fn-artikel" freitext lade={sucheArtikelMitVorartikeln} spalten={SPALTEN} value={form.artikel} maxLength={40} placeholder="Nummer oder Suchwort" keineTreffer="Kein Artikel gefunden." onChange={(e) => setze({ artikel: e.target.value })} {...fieldAria('fn-artikel', fehler.artikel)} /></Field>
+              {feld('index', 'Index', { max: 20, hint: 'Leer heißt: der aktuelle' })}
+              {feld('menge', 'Menge', { max: 12, number: true, required: true })}
+              {feld('endtermin', 'Endtermin', { type: 'date' })}
+              <Field id="fn-art" label="Wofür" error={fehler.art}><Auswahlliste id="fn-art" value={form.art} eintraege={ARTEN} onChange={(e) => setze({ art: e.target.value })} /></Field>
+              {form.artikel.trim() ? null : feld('bezeichnung', 'Bezeichnung', { max: 200, hint: 'Nur ohne Artikel' })}
+              {feld('bemerkung', 'Bemerkung für die Werkstatt', { max: 1000, wide: true })}
+            </div>
+            <div><button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>Anlegen</button></div>
+          </form>
+        </Card>
+        {auftraege ? (
+          <Card title="Für einen Kundenauftrag" id="fn-auftrag">
+            <form className="tw-form-row" aria-label="Kundenauftrag suchen" noValidate onSubmit={(e) => { e.preventDefault(); void suche() }}>
+              <Field id="fn-nummer" label="Nummer des Kundenauftrags"><input id="fn-nummer" className="tw-input" autoComplete="off" maxLength={20} value={nummer} onChange={(e) => { setNummer(e.target.value); setAuftrag(null) }} /></Field>
+              <button type="submit" className="tw-btn" disabled={laeuft || !nummer.trim()}>Positionen zeigen</button>
+              {auftrag && fehlt ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void alle(auftrag)}>Alle fehlenden anlegen</button> : null}
+            </form>
+            {auftrag ? (
+              <div className="tw-tabelle-region tw-card-note">
+                <table className="tw-table" aria-label={`Positionen des Auftrags ${auftrag.nummer}`}>
+                  <thead><tr><th scope="col">Pos.</th><th scope="col">Teil</th><th scope="col" className="tw-end">Menge</th><th scope="col">Termin</th><th scope="col">Fertigungsauftrag</th><th scope="col"><span className="tw-visually-hidden">Aktion</span></th></tr></thead>
+                  <tbody>
+                    {auftrag.positionen.map((p) => (
+                      <tr key={p.position}>
+                        <td className="tw-mono">{p.position}</td>
+                        <td className="tw-cell-wrap">{p.bezeichnung}<span className="tw-caption tw-vo-unten">{mitIndex(p.artikel, p.index)}</span></td>
+                        <td className="tw-end">{formatNumber(p.menge, 0)}</td>
+                        <td>{p.termin ? formatDate(p.termin) : '–'}</td>
+                        <td>{p.fertigungsauftraege.length === 0 ? (p.fertigbar ? 'fehlt' : 'wird nicht gefertigt') : p.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</td>
+                        <td className="tw-end">{p.fertigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`${p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'} für Position ${p.position}`} onClick={() => void eine(auftrag, p)}>{p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'}</button> : null}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            ) : null}
+          </Card>
+        ) : null}
+      </div>
+    </div>
+  )
+}
