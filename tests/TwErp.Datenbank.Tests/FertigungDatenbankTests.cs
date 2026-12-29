@@ -359,6 +359,82 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         await Put(av, $"{F}/gruende/klein", new { version = 0, art = "Ausschuss", bezeichnung = "x", gesperrt = false }, HttpStatusCode.BadRequest);
     }
 
+    // ---- Mandanten ----
+
+    /// <summary>
+    /// Jeder Endpunkt des Moduls bleibt im eigenen Mandanten: lesen, ändern, freigeben, Karte, Scan, melden, berichtigen. Beide Mandanten haben einen Auftrag mit derselben Nummer 4000001;
+    /// eine Karte aus dem einen Betrieb darf im anderen höchstens dessen eigenen Auftrag finden.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Andere_Mandanten_sehen_nichts_und_aendern_nichts()
+    {
+        using var admin = db.Client();
+        var a = await Freigegeben(admin);
+        a = await Melden(admin, a, "0010", "Start");
+        a = await Melden(admin, a, "0010", "Fertig", Gut(9), new { topf = "Klaerung", menge = 1, grund = "K_PRUEFEN" });
+        var nummer = T(a, "nummer")!;
+        var pfad = $"{A}/{nummer}";
+        var meldung = T((await Get(admin, pfad + "/meldungen"))[0]!, "id");
+        var einstellung = (await Get(admin, $"{F}/einstellung")).ToJsonString();
+        var gruende = (await Get(admin, $"{F}/gruende")).ToJsonString();
+        var protokoll = (await Get(admin, pfad + "/aenderungen")).ToJsonString();
+
+        await db.MandantAnlegenAsync("972");
+        using var fremd = db.Client("972");
+        const HttpStatusCode Fehlt = HttpStatusCode.NotFound;
+        var stand = I(a, "version");
+        await Get(fremd, pfad, Fehlt);
+        await Get(fremd, pfad + "/meldungen", Fehlt);
+        await Get(fremd, pfad + "/aenderungen", Fehlt);
+        await Get(fremd, $"{A}/karten.pdf?nummern={nummer}", Fehlt);
+        await Get(fremd, $"{F}/scan/FA{nummer}-01", Fehlt);
+        await Get(fremd, $"{F}/scan/{nummer}", Fehlt);
+        await Get(fremd, $"{F}/kundenauftraege/3000003", Fehlt);
+        await Put(fremd, pfad, new { version = stand, menge = 99, einstellteile = 0, ausschussProzent = 0m, grund = "x" }, Fehlt);
+        foreach (var (aktion, inhalt) in new (string, object)[]
+        {
+            ("abbrechen", new { version = stand, grund = "x" }), ("abschliessen", new { version = stand }), ("kundenaenderung", new { version = stand, uebernehmen = true }),
+            ("karten", new { version = stand, behaelter = 1 }), ("halt", new { version = stand, grund = "x" }), ("halt/aufheben", new { version = stand }),
+        })
+        {
+            await Post(fremd, $"{pfad}/{aktion}", inhalt, Fehlt);
+        }
+        await Post(fremd, $"{F}/rueckmeldungen", Meldung(Gang(a, "0020"), "Start"), Fehlt);
+        await Post(fremd, $"{F}/rueckmeldungen/{meldung}/storno", new { schluessel = Guid.NewGuid(), grund = "x" }, Fehlt);
+        await Post(fremd, $"{F}/arbeitsgaenge/{T(Gang(a), "id")}/klaerung", new { schluessel = Guid.NewGuid(), stand = I(Gang(a), "version"), topf = "Gut", menge = 1 }, Fehlt);
+        await Post(fremd, $"{A}/aus-auftrag", new { auftrag = "3000003" }, HttpStatusCode.BadRequest);
+        await Post(fremd, A, new { art = "Kunde", auftrag = "3000003", position = 10, menge = 1 }, HttpStatusCode.BadRequest);
+        var frei = await Post(fremd, $"{A}/freigeben", new { auftraege = new[] { new { nummer, version = stand } } });
+        Assert.Equal((0, "Diesen Auftrag gibt es nicht."), (Liste(frei, "freigegeben").Count, T(Assert.Single(Liste(frei, "abgelehnt")), "text")));
+        Assert.Equal(0, I(await Get(fremd, A), "treffer"));
+        Assert.Empty(Liste(await Get(fremd, $"{F}/vorrat"), "plaetze"));
+        Assert.Empty(Liste(await Get(fremd, $"{F}/vorrat?arbeitsplatz=2101"), "zeilen"));
+
+        // Derselbe Nummernkreis beginnt in jedem Mandanten von vorn: gleiche Nummer, gleiche Karte, zwei Aufträge.
+        const string Gleich = "4000001";
+        var vorher = (await Get(admin, $"{A}/{Gleich}")).ToJsonString();
+        var eigen = await Post(fremd, A, new { art = "Lager", bezeichnung = "Fremdbolzen", menge = 7 }, HttpStatusCode.Created);
+        Assert.Equal(Gleich, T(eigen, "nummer"));
+        eigen = await Put(fremd, $"{A}/{Gleich}", new { version = I(eigen, "version"), menge = 7, einstellteile = 0, ausschussProzent = 0m, arbeitsgaenge = new[] { new { bezeichnung = "Bohren", ruestzeitMin = 0m, stueckzeitMin = 1m, teileJeEinheit = 1, bedienanteil = 1m } } });
+        Assert.Single(Liste(await Post(fremd, $"{A}/freigeben", new { auftraege = new[] { new { nummer = Gleich, version = I(eigen, "version") } } }), "freigegeben"));
+        Assert.Equal(("Fremdbolzen", 7), (T((await Get(fremd, $"{F}/scan/FA{Gleich}-01"))["fertigungsauftrag"], "bezeichnung"), I((await Get(fremd, $"{F}/scan/FA{Gleich}-01"))["fertigungsauftrag"]!, "menge")));
+        Assert.Equal("Distanzbuchse", T((await Get(admin, $"{F}/scan/FA{Gleich}-01"))["fertigungsauftrag"], "bezeichnung"));
+        using (var pdf = PdfDocument.Open(await fremd.GetByteArrayAsync(U($"{A}/karten.pdf?nummern={Gleich}&nummern={nummer}"))))
+        {
+            Assert.DoesNotContain("Prüfbolzen", string.Join(' ', pdf.GetPages().SelectMany(s => s.GetWords()).Select(w => w.Text)), StringComparison.Ordinal);
+        }
+        await Post(fremd, $"{F}/rueckmeldungen", Meldung(Liste(eigen, "arbeitsgaenge").Single(), "Start"));
+        await Put(fremd, $"{F}/gruende/NURHIER", new { version = 0, art = "Ausschuss", bezeichnung = "Nur hier", gesperrt = false });
+        await Put(fremd, $"{F}/einstellung", new { version = I(await Get(fremd, $"{F}/einstellung"), "version"), nurFertig = Array.Empty<string>(), mitPerson = Array.Empty<string>() });
+
+        // Am ersten Mandanten hat sich nichts geändert.
+        Assert.Equal(vorher, (await Get(admin, $"{A}/{Gleich}")).ToJsonString());
+        Assert.Equal(a.ToJsonString(), (await Get(admin, pfad)).ToJsonString());
+        Assert.Equal(protokoll, (await Get(admin, pfad + "/aenderungen")).ToJsonString());
+        Assert.Equal(gruende, (await Get(admin, $"{F}/gruende")).ToJsonString());
+        Assert.Equal(einstellung, (await Get(admin, $"{F}/einstellung")).ToJsonString());
+    }
+
     // ---- Liste, Rechte, Demodaten ----
 
     [DatenbankFact]

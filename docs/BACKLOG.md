@@ -618,6 +618,7 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 - Abnahme `fertigung` Paket 1 (29.12.), AV, Meister, Werkstatt, Vertrieb. Behoben: eigene Menge und eigener Termin der AV gingen mit jedem Ereignis des Kundenauftrags verloren; Freigabe trotz
   offener Kundenänderung; Mehrmenge nach „Fertig“ nicht meldbar; neuer Index löschte Rückmeldungen; von Hand Angelegtes wurde verdoppelt und vom Storno nicht erreicht; Mehrmenge nach dem Abschluss blieb liegen, Abschließen verwarf eine offene Kundenänderung; Arbeitsgänge am Tablet hochkant unlesbar. Offen:
   - SM01 nennt unter „Weitere Module“ noch „Werker-Terminal, noch nicht installiert“, obwohl CO11 rückmeldet; gemeint sind Ausweis und Terminalkopplung.
+  - Aufträge von vor dem Update haben keinen Fertigungsauftrag, und keine Liste nennt sie. Vorschlag: in `CO05` „Kundenaufträge ohne Fertigungsauftrag“ mit Auswahl und einem Klick zum Anlegen.
   - Teilt der Kunde eine freigegebene Menge (100 → 60 + 40), entsteht für die 40 ein neuer Auftrag. Lehnt die AV die 60 ab, sind 140 in Arbeit: Der Hinweis soll den neuen Auftrag nennen.
   - Start nach Schichtende und über Nacht vergessen: Die ganze Nacht zählt als Ist-Zeit, bis der Meister berichtigt. Vorschlag: Hinweis ab einer Grenze.
   - Neuer Index bei schon Gemeldetem: Der alte Arbeitsplan bleibt, ohne dass CO02 es sagt.

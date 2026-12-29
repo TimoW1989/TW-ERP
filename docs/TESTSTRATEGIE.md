@@ -974,6 +974,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Eigene Menge und eigener Termin der Arbeitsvorbereitung überstehen Halt und Lieferung; mit offener Kundenänderung keine Freigabe; Abgelehntes fragt erst nach einer neuen Änderung wieder | `AuftragFertigungDatenbankTests` „Eigene_Menge…“ |
 | Mehrmenge nach „Fertig“ lässt sich melden; ein neuer Index löscht keine Rückmeldungen | `AuftragFertigungDatenbankTests` „Mehrmenge…“, „Neuer_Index…“ |
 | Mehrmenge nach dem Abschluss wird ein neuer Auftrag über den Rest, einmal; kein Abschluss mit offener Kundenänderung | `AuftragFertigungDatenbankTests` „Mehrmenge_nach_dem…“, „Kein_Abschluss…“ |
+| Fertigung bleibt im eigenen Mandanten, auch bei gleicher Auftragsnummer (Lesen, Ändern, Karte, Scan, Meldung) | `FertigungDatenbankTests` „Andere_Mandanten…“ |
 | Arbeitsgänge am Tablet hochkant lesbar | `e2e/fertigung.spec.ts` |
 | Von Hand Angelegtes wird nicht verdoppelt und folgt dem Storno; Geliefertes wird nicht noch einmal gefertigt | `AuftragFertigungDatenbankTests` „Von_Hand…“ |
 | Gemeinsames Gerät: Name gilt nur für eine Karte, ein Scan ins Textfeld bucht nichts | `RueckmeldenPage.test.tsx` |

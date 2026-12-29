@@ -44,6 +44,7 @@ Neu bei den Nachbarn: `IArbeitsplanAuskunft` (kalkulation, ohne Sätze und Koste
 | Kundenwunsch | steht am Auftrag, bis die Arbeitsvorbereitung ihn übernimmt oder ablehnt; so lange keine Freigabe. Verglichen wird mit dem zuletzt berücksichtigten Kundenstand (`kundenstand`), deshalb überstehen eigene Mengen und Termine jedes Ereignis, und Abgelehntes fragt erst nach einer neuen Änderung wieder |
 | Mehrmenge nach „Fertig“ | fertige Arbeitsgänge gehen als „Unterbrochen“ weiter, wenn am ersten Stück fehlen |
 | Mehrmenge nach dem Abschluss | wird selbsttätig ein neuer Fertigungsauftrag über den Rest; mit offener Kundenänderung lässt sich nicht abschließen |
+| Aufträge von vor dem Update | bekommen **keinen** Fertigungsauftrag von selbst, egal ob bestätigt oder teilgeliefert: Angelegt wird auf ein Ereignis des Auftrags hin, und die alten sind zugestellt (nur ein beim Update noch offenes Ereignis wirkt nach). Was schon mit Papier in der Halle läuft, erscheint so nicht doppelt. In `CO01` legt „Fehlende anlegen“ je Auftrag den Rest an, ohne Geliefertes; ebenso die nächste Änderung, Lieferung oder ein Halt. Geprüft mit dem Update von v2026.12.36 am 29.12. |
 | Neuer Index | ersetzt den Arbeitsplan nur, solange keine Rückmeldung daran hängt, auch keine zurückgenommene |
 | Von Hand angelegt | deckt die Position, solange es nur solche gibt; ein Storno des Kunden erreicht auch sie |
 | Umleiten am Gerät | Tippt der Scanner, während „Fertig“ den Fokus hat, landet der Code im Scanfeld; ein Enter bucht nie den vorigen Auftrag |
