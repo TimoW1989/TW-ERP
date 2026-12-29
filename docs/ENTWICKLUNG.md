@@ -1019,6 +1019,25 @@ Mails Kopf und Anhänge → `Anfragetext` (`Kalkulation/Domain/Anfragen`, ohne D
   Selbsttests als Hinweis. Im Release ist er Pflicht.
 - **Arbeitskopie unter `C:\Users\…`:** „Benutzer“ dürfen sie nicht lesen, das Auslesen meldet dann „nicht verfügbar“ oder schlägt fehl.
 
+### Fertigung: Material, Los und Rest
+
+`fertigung.materialeinsatz` ist die Wahrheit, `material` bekommt über `IChargen.AbgleichenAsync(Losvorgabe)` jedes Mal den **ganzen Stand** eines Auftrags (Los mit Einsätzen, Reststücke) und gleicht seine Chargen
+daran an. Wer eine neue Buchungsart einführt, ändert deshalb nur `Losabgleich`, der den Stand zusammenstellt, nie die Genealogie. Der Abgleich läuft in der Anfrage; misslingt er, bleibt `abgleich_offen` stehen und
+`Losabgleichlauf` holt ihn nach (`Fertigung:Losabgleich=false` schaltet nur diesen Lauf ab, für Tests). Endpunkte, die Material buchen oder Stück melden, tragen `.ZweiVerbindungen()`.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| POST | `/api/fertigung/auftraege/{nummer}/material` | `{ schluessel, charge, material?, menge?, grund?, karte? }`; ohne Menge der offene Bedarf; dieselbe Charge noch einmal bucht nichts. 400 mit Grund am Feld, 409 bei Halt oder ungültiger Karte |
+| POST | `/api/fertigung/auftraege/{nummer}/rest` | Maße oder Menge des Stücks, das übrig ist; Antwort mit Nummer der neuen Charge |
+| POST | `/api/fertigung/materialbuchungen/{id}/storno`, `…/gedruckt` | Gegenbuchung (nach der ersten Stückmeldung nur mit `fertigung.rueckmeldung.korrigieren` und Grund) / Aufkleber ist gedruckt |
+| GET | `/api/fertigung/materialbuchungen/{id}/aufkleber.pdf`, `…/auftraege/{nummer}/sperrkarte.pdf` | PDF 100 × 50 mm / 100 × 150 mm; die Sperrkarte nur, solange der Auftrag steht |
+| POST | `/api/fertigung/auftraege/{nummer}/index` | `{ version, umstellen }`; Umstellen hält an, bis eine neue Karte gedruckt ist |
+| GET | `/api/fertigung/chargen/{nummer}/verfolgung` | Aufträge, in denen die Charge oder ein Rest von ihr steckt; Kunde unter Feldrecht |
+| GET | `/api/material/chargen/{id}/aufkleber`, `…/sperrkarte` | dieselben Drucke zur Charge |
+
+Halt aus Sperren setzt `Sperrabgleich` auf die Ereignisse `material.charge.gesperrt/freigegeben` und `material.artikelindex.gesperrt/freigegeben` hin; er rechnet jedes Mal neu und verträgt jede Reihenfolge.
+`[NichtProtokolliert]` an einer Liste (`Einsaetze`) hält ihre Zeilen aus dem Änderungsprotokoll.
+
 ### Belegdruck
 
 `IBelegdruck.ErzeugenAsync(Beleg)` macht aus einem neutralen Belegmodell ein PDF; `Beleg` enthält fertige Texte und Beträge, gerechnet wird hier nichts. Das Fachmodul legt das Ergebnis selbst über
