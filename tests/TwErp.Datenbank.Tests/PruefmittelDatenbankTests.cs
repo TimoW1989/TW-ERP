@@ -276,6 +276,8 @@ public sealed class PruefmittelDatenbankTests(DatenbankFixture db) : IClassFixtu
         Assert.Equal("Gesperrt", demo["PM-00004"].Item1);
         Assert.Equal(("Ungeprueft", "Keine"), demo["PM-00005"]);
         Assert.Equal(("Frei", "Keine"), demo["PM-00006"]);
+        // Ohne Frist steht am Ende, Gleiches nach Nummer.
+        Assert.Equal(["PM-00005", "PM-00006"], Liste(liste, "zeilen").Where(z => T(z, "nummer") is "PM-00005" or "PM-00006").Select(z => T(z, "nummer")));
         // Fällige zuerst; Wörter in beliebiger Reihenfolge, die Seriennummer auch.
         Assert.Equal("PM-00001", T(Liste(await Get(c, $"{P}?zustand=Ueberfaellig&suche=demo-1001"), "zeilen").Single(), "nummer"));
         Assert.Equal(["PM-00002"], Liste(await Get(c, $"{P}?suche=25 bügel"), "zeilen").Select(z => T(z, "nummer")));

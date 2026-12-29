@@ -50,7 +50,7 @@ export function PruefmitteleinstellungPage() {
     setLaeuft(false)
   }
   const tage = (feld: 'vorlaufTage' | 'uebersteuernTage', label: string, hint: string) => (
-    <Field id={`opm-${feld}`} label={label} unit="Tage" number error={fehler[feld]} hint={hint}>
+    <Field id={`opm-${feld}`} label={label} unit="Tage" number short error={fehler[feld]} hint={hint}>
       <input id={`opm-${feld}`} className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" maxLength={3} readOnly={!pflegen || laeuft} value={form[feld]} onChange={(e) => { const w = e.target.value; setForm((f) => ({ ...f, [feld]: w })); setFehler({}) }} {...fieldAria(`opm-${feld}`, fehler[feld], hint)} />
     </Field>
   )

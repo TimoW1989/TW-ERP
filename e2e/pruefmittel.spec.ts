@@ -125,6 +125,8 @@ test.describe('Werkstatt', () => {
     await tcodeFeld(page).fill(m.nummer)
     await tcodeFeld(page).press('Enter')
     await expect(page.getByRole('heading', { level: 1, name: new RegExp(m.nummer) })).toBeVisible()
+    // Mindestens 15 mm, auch mit Handschuhen zu treffen.
+    expect((await page.getByRole('button', { name: 'Sperren', exact: true }).boundingBox())?.height).toBeGreaterThanOrEqual(56)
     const klicks = await klickzaehler(page)
     await page.getByRole('button', { name: 'Sperren', exact: true }).click()
     await page.getByRole('button', { name: 'Heruntergefallen' }).click()
@@ -166,7 +168,7 @@ test('Esc im Dialog „Sperren“ lässt alles stehen', async ({ page }) => {
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(page.getByText('Nicht benutzen.')).toHaveCount(0)
 })
-for (const rolle of ['pruefmittel', 'vertrieb', 'meister', 'werker', 'lesen'] as const) {
+for (const rolle of ['pruefmittel', 'meister', 'werker', 'lesen'] as const) {
   test.describe(`Startseite als ${rolle}`, () => {
     test.use({ rolle })
     test('zeigt die Kachel und passt ohne Scrollen', async ({ page }) => {

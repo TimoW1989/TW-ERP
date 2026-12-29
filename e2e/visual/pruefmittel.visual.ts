@@ -13,7 +13,7 @@ test.beforeAll(async ({ request, playwright, baseURL }) => {
   await admin.dispose()
 })
 // Die Fristen der Demodaten zählen ab heute, das Protokoll überdauert das Zurücksetzen.
-const BEWEGLICH = '#card-aenderungen, [data-tag], .tw-objhead-figures, .tw-objbody .tw-message, input[type=date], #pm-ueber-bis-hint, #card-pm-meldungen .tw-caption, #card-pm-vorgaenge td'
+const BEWEGLICH = '#card-aenderungen, [data-tag], .tw-objhead-figures, .tw-objbody .tw-message, input[type=date], #pm-ueber-bis-msg, [aria-labelledby=card-pm-meldungen] .tw-caption'
 const bild = async (page: Page, datei: string) => {
   await page.waitForLoadState('networkidle')
   await page.evaluate(() => document.fonts.ready)

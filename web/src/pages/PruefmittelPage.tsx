@@ -151,6 +151,8 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
   const handeln = p !== null && !nurAnzeigen
   const weg = p?.status === 'Ausgemustert'
   const kalibrierbar = handeln && !weg && p.klasse !== 'Hilfsmittel' && darf('pruefmittel.kalibrierung.erfassen')
+  /** Wer nur sperren kann, steht an der Maschine: großes Ziel. */
+  const werkstatt = nurLesen && !kalibrierbar
   const freizugeben = handeln && darf('pruefmittel.pruefmittel.freigeben') && (p.klasse === 'Hilfsmittel' ? p.status !== 'Frei' : p.status === 'Verloren' || p.status === 'AusserHaus' || weg)
   const offeneVorgaenge = p?.vorgaenge.filter((v) => v.status === 'Erfasst') ?? []
 
@@ -171,7 +173,7 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
                 {neu && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || laedt} onClick={() => void sichern(false)}>Nur sichern</button> : null}
                 {p && !nurLesen ? <button type="button" className={geaendert || !kalibrierbar ? 'tw-btn tw-btn-emphasized' : 'tw-btn'} disabled={laeuft || laedt} onClick={() => void sichern(false)}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
                 {kalibrierbar ? <button type="button" className={geaendert ? 'tw-btn' : 'tw-btn tw-btn-emphasized'} disabled={laeuft} onClick={() => { setMeldung(null); setKalibriert(true) }}>Kalibrierung eintragen</button> : null}
-                {handeln && !weg && p.status !== 'Verloren' && darf('pruefmittel.pruefmittel.sperren') ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => setDialog('sperren')}>Sperren</button> : null}
+                {handeln && !weg && p.status !== 'Verloren' && darf('pruefmittel.pruefmittel.sperren') ? <button type="button" className={werkstatt ? 'tw-btn tw-btn-negative tw-rm-knopf' : 'tw-btn tw-btn-negative'} disabled={laeuft} onClick={() => setDialog('sperren')}>Sperren</button> : null}
                 {handeln && p.uebersteuerbarBis && darf('pruefmittel.frist.uebersteuern') ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('uebersteuern')}>Frist übersteuern</button> : null}
                 {freizugeben ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void begruende({ titel: `${p.nummer} ${p.klasse === 'Hilfsmittel' ? 'freigeben' : 'zurückholen'}?`, text: p.klasse === 'Hilfsmittel' ? 'Danach darf es wieder benutzt werden.' : 'Es bleibt gesperrt, bis eine Kalibrierung bestanden ist.', aktion: p.klasse === 'Hilfsmittel' ? 'Freigeben' : 'Zurückholen', ton: 'normal' }, (g) => gibFrei(p, g), p.klasse === 'Hilfsmittel' ? 'Freigegeben.' : 'Wieder da, bitte kalibrieren.')}>{p.klasse === 'Hilfsmittel' ? 'Freigeben' : 'Wieder da'}</button> : null}
                 {p && !weg ? <a className="tw-btn" href={etikettenUrl([p.nummer])} target="_blank" rel="noreferrer">Etikett drucken</a> : null}

@@ -31,8 +31,9 @@ internal static class Pruefmittelliste
 {
     public static readonly Listensortierung<PruefmittelEintrag> Sortierung = new Listensortierung<PruefmittelEintrag>("faelligAm", p => p.Id)
         .Mit("nummer", p => p.Nummer)
-        .Mit("bezeichnung", p => p.Bezeichnung)
-        .Mit("faelligAm", p => p.FaelligAm, p => p.FaelligAm == null);
+        .Mit("bezeichnung", p => p.Bezeichnung, gleichstand: q => q.ThenBy(p => p.Nummer))
+        // Fristen enden am Monatsende: Gleichstand ist hier der Normalfall.
+        .Mit("faelligAm", p => p.FaelligAm, p => p.FaelligAm == null, q => q.ThenBy(p => p.Nummer));
 
     /// <param name="zustand">Ohne Angabe alle außer ausgemusterten.</param>
     /// <param name="bis">Fällig bis zu diesem Tag einschließlich.</param>
