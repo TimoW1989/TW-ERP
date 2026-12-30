@@ -85,11 +85,11 @@ public sealed class Deckungsrechnung
     public static int SollVonHand(int bisher, int soll, int menge) => menge > bisher ? Math.Min(soll, bisher) + menge - bisher : Math.Min(soll, menge);
 
     /// <summary>
-    /// Was seit dem letzten Abgleich versandt ist, stammt aus dem ältesten Auftrag, der dafür noch Stück hat; was keiner hat, kam aus dem Lager. Ein selbsttätiger liefert nur zu seiner Teillieferung und nicht vor der Freigabe.
+    /// Was seit dem letzten Abgleich versandt ist, stammt aus dem ältesten freigegebenen Auftrag, der dafür noch Stück hat; was keiner hat, kam aus dem Lager. Ein selbsttätiger liefert nur zu seiner Teillieferung.
     /// </summary>
     private void Zuteilen()
     {
-        var liefern = _alle.FindAll(a => a.Gilt && (!a.D.Selbsttaetig || a.D.Status != Fertigungsstatus.Angelegt));
+        var liefern = _alle.FindAll(a => a.Gilt && a.D.Status != Fertigungsstatus.Angelegt);
         foreach (var t in _teile)
         {
             decimal Ab(Posten a) => a.D.Versandt is { } v ? v.FirstOrDefault(x => x.Teillieferung == t.Nummer)?.Menge ?? 0m

@@ -153,7 +153,7 @@ public sealed partial class AuftragDatenbankTests
         Assert.Equal([30, 70], Mengen(da));
         Assert.Equal(2, I(Rest(da), "einteilung"));
 
-        await VonHand(av, alle[1], 60);
+        await Freigabe(av, await VonHand(av, alle[1], 60));
         await Liefern(av, alle[1], "LS-UE9", 60);
         Assert.Equal(40m, D((await Fehlend(av, alle[1]))!, "rest"));
         Assert.Single(Liste(await Post(av, $"{FA}/aus-auftrag", new { auftrag = T(alle[1], "nummer") }), "angelegt"));
@@ -288,10 +288,10 @@ public sealed partial class AuftragDatenbankTests
         using var admin = db.Client();
         using var av = Av();
         var alle = await Altauftraege(admin, () => Bestaetigt("UE-47"), () => Bestaetigt("UE-48"));
-        await VonHand(av, alle[0], 60);
+        await Freigabe(av, await VonHand(av, alle[0], 60));
         await Nachholen(av, alle[0]);
         await Liefern(av, alle[0], "LS-UE47", 60);
-        await VonHand(av, alle[1], 60);
+        await Freigabe(av, await VonHand(av, alle[1], 60));
         await Liefern(av, alle[1], "LS-UE48", 80);
         await Nachholen(av, alle[1]);
         foreach (var (a, erwartet) in new[] { (alle[0], 40), (alle[1], 20) })

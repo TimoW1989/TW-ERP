@@ -150,6 +150,8 @@ public sealed class DeckungsfolgenTests
                 (a.Menge, a.Soll, a.Frage, a.Ausgeliefert, a.Versandt) = (s.Menge is > 0 and var m ? m : a.Menge, s.Soll, a.Offen ? s.Frage : null, s.Ausgeliefert, r.Versandt);
             }
             Sicher(Abweichung() <= Math.Max(0, vorher), $"Von selbst sind jetzt {Abweichung()} zu viel, vorher {vorher}.");
+            // Was an einem abgeschlossenen misslang, ersetzt das Programm nicht; so viel darf offen bleiben. Bei zweien kann einer fehlen, während der andere kleiner wird.
+            Sicher(_teile.Count > 1 || Abweichung() >= Math.Min(0, vorher) - _lose.Sum(a => a.Gut is { } gut ? Math.Max(0, a.Menge - gut) : 0), $"Von selbst sind jetzt {-Abweichung()} zu wenig, vorher {vorher}.");
             return r;
         }
 
@@ -199,8 +201,14 @@ public sealed class DeckungsfolgenTests
                     if (Eines(a => a.Status == Fertigungsstatus.Angelegt && a.Frage is null) is { } frei)
                     {
                         _schritte.Add($"{frei.Nummer} freigeben");
-                        Festhalten();
-                        frei.Status = Fertigungsstatus.Freigegeben;
+                        var bisher = frei.Menge;
+                        Abgleichen();
+                        // Braucht der Kunde inzwischen eine andere Menge, geht er nicht hinaus.
+                        if (frei.Status == Fertigungsstatus.Angelegt && frei.Frage is null && frei.Menge == bisher)
+                        {
+                            Sicher(_bewusst || Abweichung() <= 0 || _lose.Exists(a => a.Offen && a.Frage is not null) || SchonFertig(), $"{frei.Nummer} geht hinaus, obwohl {Abweichung()} zu viel eingeplant sind.");
+                            frei.Status = Fertigungsstatus.Freigegeben;
+                        }
                     }
                     break;
                 case 8:
@@ -255,7 +263,7 @@ public sealed class DeckungsfolgenTests
             }
             _teile[teil] = (bestellt, geliefert + menge);
             var rest = menge;
-            foreach (var a in _lose.Where(a => a.Da && (a.Teil is null || (a.Teil == teil && a.Status != Fertigungsstatus.Angelegt))))
+            foreach (var a in _lose.Where(a => a.Da && a.Status != Fertigungsstatus.Angelegt && (a.Teil is null || a.Teil == teil)))
             {
                 var stueck = Math.Min(rest, Math.Max(0, a.Menge - a.Hinaus));
                 a.Hinaus += stueck;
@@ -292,7 +300,7 @@ public sealed class DeckungsfolgenTests
 
         private void VonHand()
         {
-            var fehlt = (int)Rechnung().Fehlend.Sum(f => f.Rest);
+            var fehlt = Math.Max(0, -Abweichung());
             var menge = fehlt > 0 && Wuerfeln(0, 2) > 0 ? Math.Max(1, fehlt - (Wuerfeln(0, 3) * 10)) : Wuerfeln(1, 8) * 10;
             _bewusst |= menge > fehlt;
             var neu = new Los((++_nummer).ToString(CultureInfo.InvariantCulture), null, menge);

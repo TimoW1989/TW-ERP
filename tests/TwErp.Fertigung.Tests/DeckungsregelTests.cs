@@ -67,12 +67,25 @@ public sealed class DeckungsregelTests
     [Fact]
     public void Lieferung_aus_dem_von_Hand_angelegten_zaehlt_nicht_doppelt()
     {
-        Assert.Equal([(1, 40m)], Fehlt([new(1, 100m, 60m)], VonHand("4000001", 60)));
-        Assert.Empty(Fehlt([new(1, 100m, 40m)], VonHand("4000001", 60, geliefert: 40)));
+        Assert.Equal([(1, 40m)], Fehlt([new(1, 100m, 60m)], VonHand("4000001", 60, Fertigungsstatus.Freigegeben)));
+        Assert.Empty(Fehlt([new(1, 100m, 40m)], VonHand("4000001", 60, Fertigungsstatus.Freigegeben, geliefert: 40)));
         // 60 gefertigt, 80 geliefert: 20 kamen aus dem Lager, es fehlen 20.
-        Assert.Equal([(1, 20m)], Fehlt([new(1, 100m, 80m)], VonHand("4000001", 60)));
+        Assert.Equal([(1, 20m)], Fehlt([new(1, 100m, 80m)], VonHand("4000001", 60, Fertigungsstatus.Freigegeben)));
         // Die erste Teillieferung ging mit den 60 hinaus; für die zweite ist davon nichts mehr da.
-        Assert.Equal([(2, 40m)], Fehlt([new(1, 60m, 60m, true), new(2, 40m, 0m)], VonHand("4000001", 60)));
+        Assert.Equal([(2, 40m)], Fehlt([new(1, 60m, 60m, true), new(2, 40m, 0m)], VonHand("4000001", 60, Fertigungsstatus.Freigegeben)));
+    }
+
+    /// <summary>
+    /// 100 von Hand angelegt, aber nicht freigegeben: Es gibt keine Karte und keine Rückmeldung, also kamen gelieferte 60 aus dem Lager. Nötig sind noch 40, eingeplant 100: 60 zu viel, und es fragt nach 40.
+    /// </summary>
+    [Fact]
+    public void Vor_der_Freigabe_stammt_keine_Lieferung_aus_dem_Auftrag()
+    {
+        var r = new Deckungsrechnung([new(1, 100m, 60m)], [VonHand("4000001", 100)]);
+        Assert.Equal((60, 40, 0m), (r.Abweichung, r.Schritte["4000001"].Frage, r.Schritte["4000001"].Ausgeliefert));
+        // Freigegeben stammen die 60 aus ihm: 40 stehen noch aus, genau so viel ist noch eingeplant.
+        r = new([new(1, 100m, 60m)], [VonHand("4000001", 100, Fertigungsstatus.Freigegeben)]);
+        Assert.Equal((0, null, 60m), (r.Abweichung, r.Schritte["4000001"].Frage, r.Schritte["4000001"].Ausgeliefert));
     }
 
     private static readonly Teilbedarf[] Hundertzehn = [new(1, 110m, 0m)];
@@ -196,6 +209,6 @@ public sealed class DeckungsregelTests
         Assert.Equal(15, Abweichung(0m, VonHand("4000001", 60), Selbst("4000002", 1, 55)));
         Assert.Equal(-25, Abweichung(0m, Selbst("4000001", 1, 75)));
         Assert.Equal(-5, Abweichung(0m, VonHand("4000001", 60, Fertigungsstatus.Abgeschlossen) with { Gut = 55 }, Selbst("4000002", 1, 40)));
-        Assert.Equal(0, Abweichung(60m, VonHand("4000001", 60), Selbst("4000002", 1, 40)));
+        Assert.Equal(0, Abweichung(60m, VonHand("4000001", 60, Fertigungsstatus.Freigegeben), Selbst("4000002", 1, 40)));
     }
 }

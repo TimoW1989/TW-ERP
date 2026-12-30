@@ -21,8 +21,11 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
         "Legt zu jedem bestätigten Kundenauftrag je Teil und Teillieferung einen Fertigungsauftrag mit Arbeitsplan und Material der Kalkulation an. Freigegeben wird er immer von einem Menschen.",
         Automatikstufe.Selbsttaetig, "Ausschalten legt keine weiteren an; vorhandene bleiben. Ein angelegter Auftrag lässt sich in CO02 abbrechen.");
 
-    /// <summary>Fertigungsaufträge des Kundenauftrags beim Vergleich; beim Sichern müssen es dieselben sein.</summary>
-    private HashSet<(string Nummer, int Menge, bool Abgebrochen)>? _gelesen;
+    /// <summary>So oft wird neu verglichen, wenn jemand dazwischenkam. Jeder Fehlversuch heißt, dass ein anderer fertig geworden ist; mehr als eine Handvoll zugleich gibt es an einem Auftrag nicht.</summary>
+    public const int Versuche = 10;
+
+    /// <summary>Fertigungsaufträge des Kundenauftrags beim Vergleich; beim Sichern müssen es dieselben sein. Der Lieferstand gehört dazu, denn er ändert sich ohne neue Version.</summary>
+    private HashSet<(string Nummer, int Menge, bool Abgebrochen, string? Stand)>? _gelesen;
 
     /// <summary>Wer die fehlenden Aufträge haben will.</summary>
     private enum Anlass
@@ -91,7 +94,7 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
         {
             return;
         }
-        for (var versuch = 0; versuch < 3; versuch++)
+        for (var versuch = 0; versuch < Versuche; versuch++)
         {
             db.ChangeTracker.Clear();
             await AbgleichenAsync(auftrag, Anlass.Keiner, null, ct, neu ? nummer : null, menge ? nummer : null);
@@ -103,19 +106,18 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
     }
 
     /// <summary>
-    /// Vor dem Freigeben, Ändern oder Abbrechen: Was bis hier versandt ist, stammt aus den Aufträgen, wie sie jetzt sind. Eine Lieferung selbst meldet kein Ereignis; ohne diesen Schritt zählte sie nach einem Abbruch zum falschen.
+    /// Vor dem Ändern oder Abbrechen: Was bis hier versandt ist, stammt aus den Aufträgen, wie sie jetzt sind. Eine Lieferung selbst meldet kein Ereignis; ohne diesen Schritt zählte sie nach einem Abbruch zum falschen.
     /// </summary>
-    public async Task FesthaltenAsync(IReadOnlyCollection<string> nummern, CancellationToken ct)
+    public async Task FesthaltenAsync(string fertigungsauftrag, CancellationToken ct)
     {
-        var auftraege = await db.Fertigungsauftraege.AsNoTracking().Where(a => nummern.Contains(a.Nummer) && a.Auftrag != null).Select(a => a.Auftrag!).Distinct().ToListAsync(ct);
-        foreach (var nummer in auftraege.Order(StringComparer.Ordinal))
+        if (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Nummer == fertigungsauftrag).Select(a => a.Auftrag).FirstOrDefaultAsync(ct) is { } nummer)
         {
             // Gelesen wird vor der Transaktion; kam etwas dazwischen, noch einmal.
-            for (var versuch = 0; versuch < 3; versuch++)
+            for (var versuch = 0; versuch < Versuche; versuch++)
             {
                 db.ChangeTracker.Clear();
                 var vorhanden = await db.Voll.Where(a => a.Auftrag == nummer).ToListAsync(ct);
-                _gelesen = [.. vorhanden.Select(a => (a.Nummer, a.Menge, a.Status == Fertigungsstatus.Abgebrochen))];
+                _gelesen = [.. vorhanden.Select(a => (a.Nummer, a.Menge, a.Status == Fertigungsstatus.Abgebrochen, a.Kundenstand))];
                 if (dienste.GetService<IAuftragAuskunft>() is not { } auskunft || await auskunft.LesenAsync(nummer, ct) is not { } auftrag)
                 {
                     break;
@@ -139,8 +141,30 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
         _gelesen = null;
     }
 
-    private async Task<HashSet<(string, int, bool)>> VorhandeneAsync(string auftrag, CancellationToken ct) =>
-        [.. (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag == auftrag).Select(a => new { a.Nummer, a.Menge, Ab = a.Status == Fertigungsstatus.Abgebrochen }).ToListAsync(ct)).Select(a => (a.Nummer, a.Menge, a.Ab))];
+    /// <summary>
+    /// Vor der Freigabe: Die Karte in der Werkstatt nennt, was der Kunde jetzt noch braucht. Kam etwas aus dem Lager, wird ein selbsttätiger hier kleiner, und am von Hand angelegten fragt es. Zugleich ist damit festgehalten, was schon versandt ist.
+    /// </summary>
+    public async Task VorFreigabeAsync(IReadOnlyCollection<string> nummern, CancellationToken ct)
+    {
+        var auftraege = await db.Fertigungsauftraege.AsNoTracking().Where(a => nummern.Contains(a.Nummer) && a.Auftrag != null).Select(a => a.Auftrag!).Distinct().ToListAsync(ct);
+        foreach (var nummer in auftraege.Order(StringComparer.Ordinal))
+        {
+            for (var versuch = 0; versuch < Versuche; versuch++)
+            {
+                db.ChangeTracker.Clear();
+                await AbgleichenAsync(nummer, Anlass.Keiner, null, ct);
+                if (!db.ChangeTracker.HasChanges() || await SichernAsync(nummer, FertigungsauftragEintrag.Objektart, ct) is null)
+                {
+                    break;
+                }
+            }
+        }
+        db.ChangeTracker.Clear();
+        _gelesen = null;
+    }
+
+    private async Task<HashSet<(string, int, bool, string?)>> VorhandeneAsync(string auftrag, CancellationToken ct) =>
+        [.. (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag == auftrag).Select(a => new { a.Nummer, a.Menge, Ab = a.Status == Fertigungsstatus.Abgebrochen, a.Kundenstand }).ToListAsync(ct)).Select(a => (a.Nummer, a.Menge, a.Ab, a.Kundenstand))];
 
     /// <summary>Anlegen und Ausblenden zum selben Kundenauftrag laufen nacheinander, bis zum Ende der Transaktion.</summary>
     public static Task SperrenAsync(FertigungDbContext db, string auftrag, CancellationToken ct) =>
@@ -180,7 +204,7 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
         }
         // Zuerst die Fertigungsaufträge, dann den Kundenauftrag: Andersherum überschriebe eine ältere Kundenmenge, was ein Ereignis dazwischen schon nachgezogen hat.
         var vorhanden = await db.Voll.Where(a => a.Auftrag == nummer).ToListAsync(ct);
-        _gelesen = [.. vorhanden.Select(a => (a.Nummer, a.Menge, a.Status == Fertigungsstatus.Abgebrochen))];
+        _gelesen = [.. vorhanden.Select(a => (a.Nummer, a.Menge, a.Status == Fertigungsstatus.Abgebrochen, a.Kundenstand))];
         if (dienste.GetService<IAuftragAuskunft>() is not { } auskunft || await auskunft.LesenAsync(nummer, ct) is not { } auftrag)
         {
             return null;

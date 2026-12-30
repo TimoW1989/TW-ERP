@@ -93,7 +93,7 @@ internal static class FertigungEndpunkte
         }
         IResult? konflikt = null;
         // Legt jemand im selben Augenblick an, rechnet der nächste Vergleich seinen Auftrag mit.
-        for (var versuch = 0; versuch < 3; versuch++)
+        for (var versuch = 0; versuch < Auftragsabgleich.Versuche; versuch++)
         {
             db.ChangeTracker.Clear();
             if (!await abgleich.AlleFehlendenAsync(nummer, ct))
@@ -202,7 +202,8 @@ internal static class FertigungEndpunkte
             }
             await transaktion.CommitAsync(ct);
         }
-        await abgleich.NachziehenAsync(a.Nummer, neu: true, menge: false, ct);
+        // Gesichert ist schon: Schließt jemand jetzt die Seite, zieht der Rest trotzdem nach.
+        await abgleich.NachziehenAsync(a.Nummer, neu: true, menge: false, CancellationToken.None);
         return await Angelegt();
 
         async Task<IResult> Angelegt() => Results.Created($"/api/fertigung/auftraege/{a.Nummer}", await ausgabe.AusgabeAsync(a, ct));
@@ -243,11 +244,11 @@ internal static class FertigungEndpunkte
     /// <summary>Hält vorher fest, was schon versandt ist. Danach zieht der selbsttätige Rest derselben Position nach; die Antwort zeigt den Auftrag, wie er dann ist.</summary>
     private static async Task<IResult> MitRestAsync(string nummer, FertigungDbContext db, Ausgabedienst ausgabe, Auftragsabgleich abgleich, Func<Task<IResult>> schreiben, Func<bool>? menge, CancellationToken ct)
     {
-        await abgleich.FesthaltenAsync([nummer], ct);
+        await abgleich.FesthaltenAsync(nummer, ct);
         var antwort = await schreiben();
         if (antwort is IStatusCodeHttpResult { StatusCode: StatusCodes.Status200OK })
         {
-            await abgleich.NachziehenAsync(nummer, neu: false, menge?.Invoke() == true, ct);
+            await abgleich.NachziehenAsync(nummer, neu: false, menge?.Invoke() == true, CancellationToken.None);
             db.ChangeTracker.Clear();
             return await Lesen(nummer, db, ausgabe, ct);
         }
@@ -306,7 +307,7 @@ internal static class FertigungEndpunkte
             return Antworten.Ungueltig("Freigabe", "auftraege", $"Zwischen 1 und {Fertigungsregeln.FreigabeMax} Aufträge auswählen.");
         }
         var nummern = wuensche.ConvertAll(w => w.Nummer!);
-        await abgleich.FesthaltenAsync(nummern, ct);
+        await abgleich.VorFreigabeAsync(nummern, ct);
         var alle = (await db.Voll.Where(a => nummern.Contains(a.Nummer)).ToListAsync(ct)).ToDictionary(a => a.Nummer, StringComparer.Ordinal);
         var pruefung = await dienst.PruefenAsync(alle.Values, ct);
         List<string> frei = [];
@@ -318,9 +319,10 @@ internal static class FertigungEndpunkte
                 abgelehnt.Add(new(w.Nummer!, "Diesen Auftrag gibt es nicht."));
                 continue;
             }
-            var einwand = a.Version != w.Version ? "Der Auftrag hat sich inzwischen geändert. Bitte neu laden."
+            var einwand = a.Status == Fertigungsstatus.Abgebrochen ? $"Der Auftrag ist abgebrochen. {a.Abbruchgrund}"
                 : a.Status != Fertigungsstatus.Angelegt ? $"Der Auftrag ist schon {Fertigungsregeln.Text(a.Status)}."
                 : a.Offen is { } w1 ? $"Der Kunde {Kundenaenderungsaufgabe.Text(w1)}. Bitte zuerst in CO02 entscheiden."
+                : a.Version != w.Version ? $"Der Auftrag hat sich inzwischen geändert und geht jetzt über {a.Menge} Stück. Bitte neu laden."
                 : a.Halte.Count > 0 ? $"Der Auftrag ist angehalten: {a.Halte[0].Grund}"
                 : pruefung[a.Id].FirstOrDefault(p => p is { Sperrt: true, Text: not null })?.Text;
             if (einwand is not null)
@@ -334,7 +336,8 @@ internal static class FertigungEndpunkte
             db.Veroeffentlichen(Fertigungsdienst.Freigegeben(a));
             frei.Add(a.Nummer);
         }
-        return await Antworten.SichernAsync(db, Was, ct) ?? Results.Ok(new Freigabeantwort(frei, abgelehnt));
+        // Geben zwei zugleich denselben frei, stößt der zweite schon an der Karte an.
+        return await Antworten.SichernOderKonfliktAsync(db, Was, ct) ?? Results.Ok(new Freigabeantwort(frei, abgelehnt));
     }
 
     private static Task<IResult> Abbrechen(string nummer, Grundeingabe e, FertigungDbContext db, Fertigungsdienst dienst, Ausgabedienst ausgabe, Auftragsabgleich abgleich, CancellationToken ct) => MitRestAsync(nummer, db, ausgabe, abgleich, () => SchreibenAsync(nummer, e.Version, db, dienst, ausgabe, a =>

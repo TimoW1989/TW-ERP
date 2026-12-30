@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 
 namespace TwErp.Datenbank.Tests;
@@ -85,7 +86,7 @@ public sealed partial class AuftragDatenbankTests
         foreach (var vorher in new[] { true, false })
         {
             var a = (await Altauftraege(admin, () => Bestaetigt(vorher ? "UE-62" : "UE-63")))[0];
-            await VonHand(av, a, 60);
+            await Freigabe(av, await VonHand(av, a, 60));
             await Nachholen(av, a);
             if (vorher)
             {
@@ -123,6 +124,146 @@ public sealed partial class AuftragDatenbankTests
         await Post(av, FA, Eingabe(130), HttpStatusCode.Created);
         Assert.Equal([30, 40, 60], Mengen(await Fertigungsauftraege(a)));
         await Eingeplant(av, a, 0);
+    }
+
+    /// <summary>
+    /// 60 von 100 kommen aus dem Lager, bevor etwas freigegeben ist. Alle drei Stellen nennen 60 zu viel. Wer trotzdem freigibt, bekommt keine Karte über 100: Der selbsttätige geht auf 40 zurück, am von Hand angelegten fragt es nach 40.
+    /// Ist alles aus dem Lager geliefert, wird nichts mehr gefertigt.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Freigabe_nach_einer_Lieferung_aus_dem_Lager_fertigt_nur_den_Rest()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        static string Abgelehnt(JsonNode antwort) => T(Assert.Single(Liste(antwort, "abgelehnt")), "text")!;
+        static string Frei(JsonNode antwort) => Assert.Single(Liste(antwort, "freigegeben")).GetValue<string>();
+
+        var a = await Bestaetigt("UE-65");
+        var vorher = Assert.Single(await Fertigungsauftraege(a));
+        await Liefern(av, a, "LS-UE65", 60);
+        await Eingeplant(av, a, 60);
+        Assert.Contains("40 Stück", Abgelehnt(await Freigabe(av, vorher)), StringComparison.Ordinal);
+        var f = Assert.Single(await Fertigungsauftraege(a));
+        Assert.Equal((40, "Angelegt", null), (I(f, "menge"), T(f, "status"), f["wunsch"]));
+        await Eingeplant(av, a, 0);
+        Assert.Equal(T(f, "nummer"), Frei(await Freigabe(av, f)));
+
+        a = (await Altauftraege(admin, () => Bestaetigt("UE-66")))[0];
+        var hand = await VonHand(av, a, 100);
+        await Liefern(av, a, "LS-UE66", 60);
+        await Eingeplant(av, a, 60);
+        Assert.Contains("davon hier 40", Abgelehnt(await Freigabe(av, hand)), StringComparison.Ordinal);
+        hand = await Handauftrag(a);
+        Assert.Equal((100, 40), (I(hand, "menge"), I(hand["wunsch"]!, "menge")));
+        hand = await Entscheide(av, hand, uebernehmen: true);
+        Assert.Equal(T(hand, "nummer"), Frei(await Freigabe(av, hand)));
+        Assert.Equal([40], Mengen(await Fertigungsauftraege(a)));
+        await Eingeplant(av, a, 0);
+
+        a = await Bestaetigt("UE-67");
+        vorher = Assert.Single(await Fertigungsauftraege(a));
+        await Liefern(av, a, "LS-UE67", 100);
+        Assert.Contains("schon geliefert", Abgelehnt(await Freigabe(av, vorher)), StringComparison.Ordinal);
+        Assert.Equal("Abgebrochen", T(Assert.Single(await Fertigungsauftraege(a)), "status"));
+    }
+
+    /// <summary>
+    /// Zwei halten zugleich fest, was versandt ist: Wer 30 gelesen hat und warten muss, schreibt sie nicht über die 60, die der andere inzwischen eingetragen hat. Sonst fehlten nach einem Abbruch 30 Stück, die längst beim Kunden sind.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Aelterer_Lieferstand_ueberschreibt_keinen_neueren()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        var a = (await Altauftraege(admin, () => Bestaetigt("UE-68")))[0];
+        var hand = T(await VonHand(av, a, 60), "nummer");
+        await Freigabe(av, await Handauftrag(a));
+        await Nachholen(av, a);
+        await Liefern(av, a, "LS-UE68", 30);
+        await using var verbindung = new Npgsql.NpgsqlConnection(TestDatenbank.Verbindung);
+        await verbindung.OpenAsync();
+        await using var transaktion = await verbindung.BeginTransactionAsync();
+        async Task<object?> Sql(string sql)
+        {
+            await using var befehl = new Npgsql.NpgsqlCommand(sql.Replace("{p}", db.Praefix, StringComparison.Ordinal), verbindung, transaktion);
+            return await befehl.ExecuteScalarAsync();
+        }
+        var sperre = $"hashtextextended((select '{{p}}fertigung|' || mandant_nummer || '|ohne-auftrag|{T(a, "nummer")}' from \"{{p}}fertigung\".fertigungsauftrag where nummer = '{hand}'), 0)";
+        await Sql($"select pg_advisory_xact_lock({sperre})");
+        var freigabe = Freigabe(av, Rest(await Fertigungsauftraege(a)));
+        while (!freigabe.IsCompleted && (long)(await Sql($"select count(*) from pg_locks where locktype = 'advisory' and not granted and (classid::bigint << 32 | objid::bigint) = {sperre}"))! == 0)
+        {
+            await Task.Delay(50);
+        }
+        await Sql($$"""
+            update "{p}auftrag".einteilung e set geliefert = 60 from "{p}auftrag".auftrag a where a.id = e.auftrag_id and a.nummer = '{{T(a, "nummer")}}';
+            update "{p}fertigung".fertigungsauftrag set kundenstand = kundenstand || '{"ausgeliefert": 60, "versandt": [{"teillieferung": 1, "menge": 60}]}' where nummer = '{{hand}}';
+            """);
+        await transaktion.CommitAsync();
+        await freigabe;
+        Assert.Equal(1, await db.ZaehleAsync($"select count(*) from \"{{p}}fertigung\".fertigungsauftrag where nummer = '{hand}' and (kundenstand->>'ausgeliefert')::numeric = 60"));
+    }
+
+    /// <summary>
+    /// Fertigungsaufträge aus der Version davor kennen nur, was bei ihrem Anlegen geliefert war. 60 von Hand und 40 Rest, 60 geliefert: Es bleibt dabei, und bei 130 werden es 70. Und 60 als Rest nach 40 gelieferten: Weitere 30 stammen aus ihm, es fragt nichts.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Auftraege_aus_der_Version_davor_rechnen_richtig_weiter()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        Task WieDavor(JsonNode a, int geliefert) => db.AusfuehrenAsync($$"""update "{p}fertigung".fertigungsauftrag set kundenstand = (kundenstand - 'versandt' - 'ausgeliefert') || '{"geliefert": {{geliefert}}}' where auftrag = '{{T(a, "nummer")}}'""");
+
+        var a = (await Altauftraege(admin, () => Bestaetigt("UE-69")))[0];
+        await Freigabe(av, await VonHand(av, a, 60));
+        await Nachholen(av, a);
+        await WieDavor(a, 0);
+        await Liefern(av, a, "LS-UE69", 60);
+        await Eingeplant(av, a, 0);
+        Assert.Equal([40, 60], Mengen(await Anstossen(admin, a)));
+        await Mit(admin, av, a, 130);
+        Assert.Equal([60, 70], Mengen(await Fertigungsauftraege(a)));
+        await Eingeplant(av, a, 0);
+
+        a = (await Altauftraege(admin, () => Bestaetigt("UE-70")))[0];
+        await Liefern(av, a, "LS-UE70A", 40);
+        await Nachholen(av, a);
+        await Freigabe(av, Assert.Single(await Fertigungsauftraege(a)));
+        await WieDavor(a, 40);
+        await Liefern(av, a, "LS-UE70B", 30);
+        await Eingeplant(av, a, 0);
+        var f = Assert.Single(await Anstossen(admin, a));
+        Assert.Equal((60, null), (I(f, "menge"), f["wunsch"]));
+    }
+
+    /// <summary>
+    /// 60 von Hand, freigegeben, und 40 Rest. Zugleich geben zwei den Rest frei, einer bricht den von Hand angelegten ab, und 60 gehen hinaus. Gleich in welcher Reihenfolge: Niemand sieht einen Serverfehler, höchstens einer gibt frei,
+    /// und danach stimmt die Menge, oder es fragt.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Zugleich_freigeben_liefern_und_abbrechen_verliert_kein_Stueck()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        foreach (var runde in new[] { "UE-81", "UE-82", "UE-83", "UE-84" })
+        {
+            var a = (await Altauftraege(admin, () => Bestaetigt(runde)))[0];
+            await Freigabe(av, await VonHand(av, a, 60));
+            await Nachholen(av, a);
+            var (hand, rest) = (await Handauftrag(a), Rest(await Fertigungsauftraege(a)));
+            Task<HttpResponseMessage> Frei() => av.PostAsJsonAsync(U($"{FA}/freigeben"), new { auftraege = new[] { new { nummer = T(rest, "nummer"), version = I(rest, "version") } } });
+            var liefern = Liefern(av, a, $"LS-{runde}", 60);
+            var abbrechen = av.PostAsJsonAsync(U($"{FA}/{T(hand, "nummer")}/abbrechen"), new { version = I(hand, "version"), grund = "Doppelt" });
+            var antworten = await Task.WhenAll(Frei(), Frei(), abbrechen);
+            await liefern;
+            Assert.All(antworten, x => Assert.True(x.StatusCode is HttpStatusCode.OK or HttpStatusCode.Conflict, $"{runde}: {x.StatusCode}"));
+            Assert.Equal(HttpStatusCode.OK, antworten[2].StatusCode);
+            var danach = await Anstossen(admin, a);
+            Assert.Equal("Abgebrochen", T(danach.Single(f => T(f, "nummer") == T(hand, "nummer")), "status"));
+            Assert.True(I(await Vorschlag(av, a), "abweichung") == 0 || danach.Exists(f => f["wunsch"] is not null), $"{runde}: {string.Join(", ", danach.Select(f => f.ToJsonString()))}");
+            var karten = danach.Single(f => T(f, "nummer") == T(rest, "nummer"))["karten"]!.AsArray();
+            Assert.InRange(karten.Count, 0, 1);
+        }
     }
 
     /// <summary>
@@ -170,7 +311,7 @@ public sealed partial class AuftragDatenbankTests
                     schritte.Add($"{menge} geliefert");
                     await Liefern(av, a, $"LS-{startwert}-{i}", menge);
                     geliefert += menge;
-                    foreach (var f in alle.Where(f => T(f, "status") != "Abgebrochen" && (f["einteilung"] is null || T(f, "status") != "Angelegt")).OrderBy(f => T(f, "nummer"), StringComparer.Ordinal))
+                    foreach (var f in alle.Where(f => T(f, "status") is not ("Abgebrochen" or "Angelegt")).OrderBy(f => T(f, "nummer"), StringComparer.Ordinal))
                     {
                         var schon = hinaus.GetValueOrDefault(T(f, "nummer")!);
                         var stueck = Math.Min(menge, Math.Max(0, I(f, "menge") - schon));

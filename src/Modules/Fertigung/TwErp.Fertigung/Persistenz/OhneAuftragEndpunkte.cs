@@ -103,7 +103,7 @@ internal static class OhneAuftragEndpunkte
         {
             var positionen = g.ToHashSet();
             IReadOnlyList<Anlegeergebnis>? ergebnis = null;
-            for (var versuch = 0; ergebnis is null && versuch < 3; versuch++)
+            for (var versuch = 0; ergebnis is null && versuch < Auftragsabgleich.Versuche; versuch++)
             {
                 db.ChangeTracker.Clear();
                 var neu = await abgleich.NachholenAsync(g.Key, positionen, ct);
@@ -122,7 +122,7 @@ internal static class OhneAuftragEndpunkte
             return fehler;
         }
         IResult? konflikt = null;
-        for (var versuch = 0; versuch < 3; versuch++)
+        for (var versuch = 0; versuch < Auftragsabgleich.Versuche; versuch++)
         {
             db.ChangeTracker.Clear();
             var gewaehlt = Gewaehlt(e).ToList();
