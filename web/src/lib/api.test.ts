@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError,
-  fehlertext, beiAbmeldung, getIch, getFeiertagsvorschlag, getKapazitaetsuebersicht, uebernehmeFeiertage, updateSchichtmodell, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
+  fehlertext, beiAbmeldung, beiVerweigerung, getIch, getFeiertagsvorschlag, getKapazitaetsuebersicht, uebernehmeFeiertage, updateSchichtmodell, createArbeitsplatz, deleteArbeitsplatz, findArbeitsplatz, getKalkulation, getKapazitaet, getStaffel, getSystem, updateArbeitsplatz, type ArbeitsplatzEingabe } from './api'
 
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } })
@@ -14,6 +14,21 @@ function mockFetch(impl: (url: string, init?: RequestInit) => Promise<Response>)
 }
 
 describe('API-Client', () => {
+  it('403 meldet sich, damit die Rechte neu geladen werden; andere Fehler und die Rechte selbst nicht', async () => {
+    const hoerer = vi.fn()
+    const ab = beiVerweigerung(hoerer)
+    mockFetch(async () => json({}, 404))
+    await getSystem().catch(() => undefined)
+    expect(hoerer).toHaveBeenCalledTimes(0)
+    mockFetch(async () => json({}, 403))
+    await getIch().catch(() => undefined)
+    expect(hoerer).toHaveBeenCalledTimes(0)
+    await expect(getKalkulation(1)).rejects.toMatchObject({ status: 403 })
+    expect(hoerer).toHaveBeenCalledTimes(1)
+    ab()
+    await getKalkulation(1).catch(() => undefined)
+    expect(hoerer).toHaveBeenCalledTimes(1)
+  })
   it('getSystem ruft /api/system und liefert JSON', async () => {
     const body = { produkt: 'TW-ERP', version: '0.1.0', anmeldung: 'normal', einrichtungNoetig: false }
     const f = mockFetch(async () => json(body))

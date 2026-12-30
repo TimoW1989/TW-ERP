@@ -1,6 +1,6 @@
 // Funktionskatalog: einzige Quelle für die Kacheln unter „Häufig“, das Verzeichnis „Alle Funktionen“ und die Vorschläge im Befehlsfeld.
 // Jede Seite mit Transaktionscode, die man ohne Nummer öffnen kann, steht hier; funktionen.test.ts meldet Fehlendes. Wer sie sieht, entscheidet
-// allein `berechtigungFuer(route)`: Aus Platzgründen fehlt nichts (Leitplanke B13).
+// `berechtigungFuer(route)`, bei „Module“ dazu `nur`: Aus Platzgründen fehlt nichts (Leitplanke B13).
 import { getAnfragen } from './anfragen'
 import { getKalkulationen, type Ich } from './api'
 import { getAuftraege, sagtNurZu } from './auftrag'
@@ -45,6 +45,8 @@ export interface Funktion {
   /** Wer keines dieser Rechte hat, sieht dort nur an: dann steht `text`. */
   anzeige?: { ohne: readonly string[]; text: string }
   zaehler?: Zaehlerabfrage
+  /** Steht nur hier, wenn der Benutzer dieses Recht hat, obwohl er die Seite öffnen dürfte: anderen nützt sie nichts. Nie wegen des Platzes. */
+  nur?: string
 }
 
 const zaehle = (...teile: readonly [zahl: number, wort: string][]): Zaehler | null => {
@@ -164,7 +166,7 @@ export const FUNKTIONEN: readonly Funktion[] = [
   { gruppe: 'system', tcode: 'SNRO', titel: 'Nummernkreise', text: 'Bereiche und freie Nummern', route: { page: 'nummernkreise' }, einrichten: true },
   { gruppe: 'system', tcode: 'OX02', titel: 'Firmendaten', text: 'Pflichtangaben und Bankverbindungen der Belege', route: { page: 'firmendaten' }, einrichten: true },
   { gruppe: 'system', tcode: 'OVT1', titel: 'Belegvorlagen', text: 'Briefkopf, Logo und Textbausteine', route: { page: 'belegvorlagen' }, einrichten: true },
-  { gruppe: 'system', tcode: 'SM01', titel: 'Module', text: 'Installierte Module und Versionen', route: { page: 'module' }, einrichten: true },
+  { gruppe: 'system', tcode: 'SM01', titel: 'Module', text: 'Installierte Module und Versionen', route: { page: 'module' }, einrichten: true, nur: 'system.benutzer.sehen' },
   { gruppe: 'system', tcode: 'SU3', titel: 'Eigenes Profil', text: 'Passwort ändern', route: { page: 'passwort' }, einrichten: true },
 ]
 
@@ -175,8 +177,8 @@ export function kannOeffnen(ich: Ich | null, route: Route): boolean {
   return noetig === null || darf(ich, noetig)
 }
 
-/** Alles, was der Benutzer öffnen darf, in der Reihenfolge des Katalogs; „+“ nur mit dem Recht zum Anlegen. */
-export const erlaubteFunktionen = (ich: Ich | null): Funktion[] => FUNKTIONEN.filter((f) => kannOeffnen(ich, f.route)).map((f) => ({
+/** Alles, was der Benutzer öffnen darf (bis auf `nur`), in der Reihenfolge des Katalogs; „+“ nur mit dem Recht zum Anlegen. */
+export const erlaubteFunktionen = (ich: Ich | null): Funktion[] => FUNKTIONEN.filter((f) => kannOeffnen(ich, f.route) && (!f.nur || darf(ich, f.nur))).map((f) => ({
   ...f,
   text: f.anzeige && !f.anzeige.ohne.some((r) => darf(ich, r)) ? f.anzeige.text : f.text,
   anlegen: f.anlegen && kannOeffnen(ich, f.anlegen.route) ? f.anlegen : undefined,

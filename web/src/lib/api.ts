@@ -36,12 +36,19 @@ export interface Ich {
 
 export const CSRF_KOPF = 'X-TW-Anfrage'
 const ANMELDUNG = '/api/system/anmeldung'
+const ICH = '/api/system/ich'
 const OHNE_ABMELDEMELDUNG = [ANMELDUNG, '/api/system/einrichtung']
 const abmeldeHoerer = new Set<() => void>()
 /** Wird gerufen, sobald der Server eine Anfrage mit 401 abweist (Sitzung abgelaufen oder beendet). */
 export function beiAbmeldung(hoerer: () => void): () => void {
   abmeldeHoerer.add(hoerer)
   return () => { abmeldeHoerer.delete(hoerer) }
+}
+const verweigerungHoerer = new Set<() => void>()
+/** Wird gerufen, wenn der Server eine Anfrage mit 403 abweist: Die geladenen Rechte sind womöglich veraltet. */
+export function beiVerweigerung(hoerer: () => void): () => void {
+  verweigerungHoerer.add(hoerer)
+  return () => { verweigerungHoerer.delete(hoerer) }
 }
 const schreibHoerer = new Set<(url: string) => void>()
 /** Wird nach jeder erfolgreichen schreibenden Anfrage gerufen (z. B. für Zähler, die davon abhängen können). */
@@ -261,6 +268,7 @@ async function request<T>(method: string, url: string, body?: unknown, signal?: 
       // kein JSON – Standardmeldung bleibt
     }
     if (res.status === 401 && !OHNE_ABMELDEMELDUNG.includes(url)) for (const h of [...abmeldeHoerer]) h()
+    if (res.status === 403 && url !== ICH) for (const h of [...verweigerungHoerer]) h()
     throw new ApiError(res.status, message, fields, aktuelleVersion, fehlend, warnungen)
   }
   if (method === 'POST' && url === ANMELDUNG) anmeldestand++
@@ -296,7 +304,7 @@ const getJson = <T,>(url: string, signal?: AbortSignal) => request<T>('GET', url
 export const anfrage = request
 
 export const getSystem = (signal?: AbortSignal) => getJson<SystemInfo>('/api/system', signal)
-export const getIch = (signal?: AbortSignal) => getJson<Ich>('/api/system/ich', signal)
+export const getIch = (signal?: AbortSignal) => getJson<Ich>(ICH, signal)
 
 export const getKalkulation = (losgroesse: number, signal?: AbortSignal) =>
   getJson<Kalkulation>(`/api/kalkulation/beispiel?losgroesse=${encodeURIComponent(String(losgroesse))}`, signal)

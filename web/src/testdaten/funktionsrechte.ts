@@ -13,7 +13,7 @@ export const FUNKTIONSRECHTE: Readonly<Record<string, string>> = {
   MW02: 'material.werkstoff.sehen', CUNI: 'system.mengeneinheit.sehen', OMB1: 'material.artikel.sehen', OMB2: 'material.zuschnittvorgabe.aendern',
   BP03: 'partner.stamm.sehen', OBB8: 'partner.konditionen.sehen', BP08: 'partner.import.ausfuehren', BP09: 'partner.zuordnung.ausfuehren',
   SBWP: 'vorgang.aufgabe.sehen', SU01: 'system.benutzer.sehen', PFCG: 'system.rollen.sehen', SM36: 'system.automatik.sehen', SPAM: 'system.update.ausfuehren', SCC4: 'systemverwalter',
-  SNRO: 'system.nummernkreis.sehen', OX02: 'druck.vorlage.aendern', OVT1: 'druck.vorlage.aendern', SM01: '', SU3: '',
+  SNRO: 'system.nummernkreis.sehen', OX02: 'druck.vorlage.aendern', OVT1: 'druck.vorlage.aendern', SM01: 'system.benutzer.sehen', SU3: '',
 }
 
 /** „+“: Recht zum Anlegen. */

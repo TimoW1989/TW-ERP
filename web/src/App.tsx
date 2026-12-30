@@ -1,7 +1,7 @@
 import { Fragment, lazy, Suspense, useCallback, useEffect, useEffectEvent, useRef, useState, type KeyboardEvent } from 'react'
 import { setTheme as setUi5Theme } from '@ui5/webcomponents-base/dist/config/Theme.js'
 import { ShellBar } from '@ui5/webcomponents-react'
-import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo, fehlertext } from './lib/api'
+import { ApiError, beiAbmeldung, beiVerweigerung, getIch, getSystem, type Ich, type SystemInfo, fehlertext } from './lib/api'
 import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
@@ -13,7 +13,7 @@ import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from 
 import { verwirfRueckfrage } from './lib/rueckfrage'
 import { schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from './lib/seitenmeldung'
 import { saveTheme, UI5_THEMES, type Theme } from './lib/theme'
-import { verwirfUngesichertes } from './lib/ungesichert'
+import { hatUngesichertes, verwirfUngesichertes } from './lib/ungesichert'
 import { useRoute } from './lib/useRoute'
 import { merke } from './lib/zuletzt'
 import { Aufgabenzaehler } from './components/Aufgabenzaehler'
@@ -127,6 +127,9 @@ const HilfeDialog = lazy(() => import('./components/HilfeDialog'))
 /** laden → abgemeldet (Anmeldeseite) oder angemeldet; nach 401 „abgemeldet“, die Seite bleibt mit ihren Eingaben stehen. */
 type Sitzung = { zustand: 'laden' } | { zustand: 'abgemeldet' } | { zustand: 'angemeldet'; ich: Ich }
 
+/** Dieselben Rechte? Die Reihenfolge sagt nichts. */
+const rechtestand = (ich: Ich) => JSON.stringify([ich.benutzer.systemverwalter, [...ich.berechtigungen].sort()])
+
 export function App({ initialTheme }: { initialTheme: Theme }) {
   const [route, navigate, verlassenfrage, vorVerlassen, folge] = useRoute()
   const [theme, setTheme] = useState<Theme>(initialTheme)
@@ -159,6 +162,19 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
   }, [])
 
   useEffect(() => beiAbmeldung(() => setSitzung({ zustand: 'abgemeldet' })), [])
+  // Recht im Betrieb entzogen: Seiten, Zahlen und Vorschläge folgen, ohne dass jemand neu lädt. Ungesicherte Eingaben gehen vor.
+  useEffect(() => {
+    let fragt = false
+    return beiVerweigerung(() => {
+      if (fragt || hatUngesichertes()) return
+      fragt = true
+      getIch().then((neu) => {
+        const gilt = (alt: Ich | null) => alt !== null && !hatUngesichertes() && alt.benutzer.id === neu.benutzer.id && alt.mandant.nummer === neu.mandant.nummer && rechtestand(alt) !== rechtestand(neu)
+        setSitzung((s) => (s.zustand === 'angemeldet' && gilt(s.ich) ? { zustand: 'angemeldet', ich: neu } : s))
+        setZuletzt((z) => (gilt(z) ? neu : z))
+      }, () => undefined).finally(() => { fragt = false })
+    })
+  }, [])
   // Seitentitel und Favicon je Umgebung: Dev-Tabs sind im Browser sofort erkennbar.
   useEffect(() => {
     const anzeige = umgebungsanzeige(system)

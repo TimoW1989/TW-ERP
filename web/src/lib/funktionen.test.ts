@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ANLEGERECHTE, erwarteteCodes, FUNKTIONSRECHTE } from '../testdaten/funktionsrechte'
 import { testIch } from '../testdaten/ich'
 import { aufSpalten, erlaubteFunktionen, FUNKTIONEN, haeufigeFunktionen, merkeOffeneGruppen, offeneGruppen, verzeichnis, vorschlaege, type Verzeichnisgruppe } from './funktionen'
-import { TCODES } from './router'
+import { berechtigungFuer, TCODES } from './router'
 
 const codes = (rechte: string[], systemverwalter = false) => erlaubteFunktionen(testIch(rechte, systemverwalter)).map((f) => f.tcode).sort()
 const plus = (rechte: string[]) => erlaubteFunktionen(testIch(rechte)).flatMap((f) => f.anlegen?.tcode ?? []).sort()
@@ -42,8 +42,14 @@ describe('Funktionskatalog', () => {
   })
 
   it('ohne Datenbank gibt es kein Passwort zu ändern', () => {
-    expect(erlaubteFunktionen({ ...testIch([]), art: 'gast' }).map((f) => f.tcode)).toEqual(['SM01'])
+    expect(erlaubteFunktionen({ ...testIch([]), art: 'gast' }).map((f) => f.tcode)).toEqual([])
     expect(erlaubteFunktionen(null)).not.toContainEqual(expect.objectContaining({ tcode: 'SU3' }))
+  })
+
+  it('„Module“ steht nur bei dem, der Benutzer verwaltet; öffnen kann sie jeder mit dem Kürzel', () => {
+    expect(codes(['fertigung.rueckmeldung.melden'])).toEqual(['CO11', 'SU3'])
+    expect(codes(['system.benutzer.sehen'])).toEqual(['SM01', 'SU01', 'SU3'])
+    expect(berechtigungFuer({ page: 'module' })).toBeNull()
   })
 
   it('wer nur ansehen darf, liest nichts vom Ändern', () => {
@@ -80,7 +86,7 @@ describe('Verzeichnis', () => {
 
   it('leere Gruppen entfallen, Einrichten steht getrennt', () => {
     const v = verzeichnis(erlaubteFunktionen(testIch(['material.artikel.sehen'])))
-    expect(v.map((g) => [g.titel, g.funktionen.map((f) => f.tcode), g.einrichten.map((f) => f.tcode)])).toEqual([['Material', ['MM03'], ['OMB1']], ['System', [], ['SM01', 'SU3']]])
+    expect(v.map((g) => [g.titel, g.funktionen.map((f) => f.tcode), g.einrichten.map((f) => f.tcode)])).toEqual([['Material', ['MM03'], ['OMB1']], ['System', [], ['SU3']]])
   })
 
   it('Spalten: Reihenfolge bleibt, die längste ist so kurz wie möglich', () => {

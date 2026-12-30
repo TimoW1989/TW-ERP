@@ -15,6 +15,7 @@ beforeEach(() => {
   vi.stubGlobal('fetch', vi.fn((url: string) => {
     rufe.push(url)
     const a = antworten(url)
+    if (a === 403) return Promise.resolve(new Response('{}', { status: 403 }))
     return Promise.resolve(a === null ? new Response('', { status: 500 }) : new Response(JSON.stringify(a), { status: 200, headers: { 'Content-Type': 'application/json' } }))
   }))
 })
@@ -73,6 +74,24 @@ describe('Startseite', () => {
     antworten = () => liste(4, { offen: 4 })
     fireEvent.click(screen.getByRole('button', { name: 'Zahlen erneut laden' }))
     expect(await bereich('Häufig').findByText('4 offen')).toBeTruthy()
+    expect(screen.queryByText(/Nicht alle Zahlen geladen/)).toBeNull()
+  })
+
+  it('Recht im Betrieb entzogen: kein Ladefehler, den „Erneut laden“ nie beheben könnte; neue Rechte zeigen den neuen Stand', async () => {
+    antworten = (url) => (url.startsWith('/api/kalkulation/anfragen') ? 403 : liste(3, { offen: 3, inArbeit: 3 }))
+    const { rerender } = render(<LaunchpadPage ich={testIch(['kalkulation.anfrage.sehen', 'kalkulation.kalkulation.sehen'])} />)
+    expect(await bereich('Häufig').findByText('3 in Arbeit')).toBeTruthy()
+    expect(screen.queryByText(/Nicht alle Zahlen geladen/)).toBeNull()
+    rerender(<LaunchpadPage ich={testIch(['kalkulation.kalkulation.sehen'])} />)
+    expect(screen.queryByRole('link', { name: /Anfragen/ })).toBeNull()
+  })
+
+  it('Ladefehler gilt nur für die Zahlen, die gerade da stehen: Mit anderen Rechten zählt der neue Versuch', async () => {
+    antworten = (url) => (url.startsWith('/api/kalkulation/anfragen') ? null : liste(3, { inArbeit: 3 }))
+    const { rerender } = render(<LaunchpadPage ich={testIch(['kalkulation.anfrage.sehen', 'kalkulation.kalkulation.sehen'])} />)
+    await screen.findByText(/Nicht alle Zahlen geladen/)
+    rerender(<LaunchpadPage ich={testIch(['kalkulation.kalkulation.sehen'])} />)
+    expect(await bereich('Häufig').findByText('3 in Arbeit')).toBeTruthy()
     expect(screen.queryByText(/Nicht alle Zahlen geladen/)).toBeNull()
   })
 
