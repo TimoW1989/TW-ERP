@@ -1,6 +1,8 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Fertigung.Persistenz;
 
@@ -35,7 +37,7 @@ public sealed partial class FertigungMaterialDatenbankTests
         var a = await Achsen(av, 10);
         a = await Aendern(av, a, e => e["material"]!.AsArray().Add(JsonNode.Parse("""{"bezeichnung":"Rundstahl Gegenstück","artikel":"20000001","werkstoff":"1.0503","masse":"Ø 40 × 123","teileJeZuschnitt":1,"kgJeZuschnitt":5.7,"mengeJeTeil":0,"einheit":"STK","verschnittProzent":0}""")));
         await Scan(admin, a, "FU1-A");
-        await Scan(admin, a, "FU1-A");
+        await Scan(admin, a, "FU1-A", menge: 10m);
         await Rest(admin, a, "FU1-A", 6000m);
         a = await Get(av, $"{A}/{T(a, "nummer")}");
         Assert.Equal(["28.5", "57", "59.1876"], Einsaetze(a).Select(e => Punkt($"{D(e, "masseKg"):0.####}")).Order(StringComparer.Ordinal));
@@ -71,7 +73,7 @@ public sealed partial class FertigungMaterialDatenbankTests
         a = await Melden(admin, a, "0010", "Fertig", Gut(10));
         a = await Melden(admin, a, "0020", "Start");
         a = await Melden(admin, a, "0020", "Fertig", Gut(10));
-        await Zurueck(admin, falsch, "falsch gescannt");
+        await Zurueck(admin, falsch, "falsch gescannt", verbraucht: 0);
         async Task<JsonNode> Abschliessen(HttpStatusCode erwartet) => await Post(av, $"{A}/{T(a, "nummer")}/abschliessen", new { version = I(await Get(av, $"{A}/{T(a, "nummer")}"), "version") }, erwartet);
         Assert.Contains("Rundstahl", T(await Abschliessen(HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
         await Scan(admin, a, "FU3-B");
@@ -169,6 +171,29 @@ public sealed partial class FertigungMaterialDatenbankTests
         Assert.Contains("nur Neuware erlaubt", Assert.Single(await Haltgruende(av, gruppe)), StringComparison.Ordinal);
     }
 
+    /// <summary>Material ohne Chargenpflicht wird ohne Aufkleber zugeordnet. Ist es Regenerat, darf es trotzdem nicht in ein Teil aus Neuware.</summary>
+    [DatenbankFact]
+    public async Task Regenerat_ohne_Charge_kommt_nicht_in_ein_Teil_aus_Neuware()
+    {
+        using var av = Av();
+        using var werker = Werker();
+        var a = await Achsen(av, 10, new { bezeichnung = "Blech", artikel = "20000004", werkstoff = "1.0038", masse = "", mengeJeTeil = 1m, einheit = "KG", verschnittProzent = 0m });
+        var id = T(Liste(a, "material").Single(), "id");
+        foreach (var art in new[] { "Rezyklat", "Mahlgut" })
+        {
+            await db.AusfuehrenAsync($$"""update "{p}material".artikel set rezyklat = '{{art}}' where nummer = '20000004'""");
+            try
+            {
+                Assert.Contains("Blech ist Regenerat", T(await Scan(werker, a, null, material: id, erwartet: HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+            }
+            finally
+            {
+                await db.AusfuehrenAsync("""update "{p}material".artikel set rezyklat = 'Neuware' where nummer = '20000004'""");
+            }
+        }
+        Assert.Equal("false", T(await Scan(werker, a, null, material: id), "schongebucht"));
+    }
+
     /// <summary>Einführung: Noch klebt kein Aufkleber. Mit der Frist aus OCO1 wird ohne Charge gemeldet und abgeschlossen, sichtbar vermerkt; ohne Frist nicht.</summary>
     [DatenbankFact]
     public async Task Uebergang_laesst_befristet_ohne_Charge_melden_und_vermerkt_es()
@@ -246,13 +271,14 @@ public sealed partial class FertigungMaterialDatenbankTests
     private sealed record Probe(string Id, string Auftrag, string Charge, decimal Einsatz, decimal Abzug, string? Rest);
 
     /// <summary>
-    /// Zuordnen, Rest zurücklegen (auch Rest vom Rest), zurücknehmen und melden in zufälliger, aber fester Reihenfolge an drei Aufträgen aus zwei Chargen. Die Nachrechnung kennt nur drei Sätze:
-    /// frei = Masse − eingesetzt − als Rest abgetrennt; ein Rest kommt zuerst aus dem Freien, dann vom Einsatz; wovon noch etwas abhängt, das bleibt.
+    /// Zuordnen, Rest zurücklegen (auch Rest vom Rest), zurücknehmen und tauschen, Gutes und Ausschuss melden, abbrechen und den Rest neu anlegen: in zufälliger, aber fester Reihenfolge an drei und mehr Aufträgen aus zwei Chargen. Die Nachrechnung kennt nur fünf Sätze:
+    /// frei = Masse − eingesetzt − als Rest abgetrennt; ein Rest kommt zuerst aus dem Freien, dann vom Einsatz; wovon noch etwas abhängt, das bleibt; was in gemeldeten Stück steckt, bleibt beim Zurücknehmen zugeordnet; ein Abbruch ändert an der Herkunft nichts.
     /// Nach jedem Schritt stimmen Antwort und Verfolgung in beide Richtungen, und aus keiner Charge kommt mehr, als sie wog.
     /// </summary>
     [DatenbankTheory]
     [InlineData(1)]
     [InlineData(2)]
+    [InlineData(3)]
     public async Task Zufallsfolge_haelt_Masse_und_Herkunft(int startwert)
     {
         const decimal Zuschnitt = 2.85m;
@@ -269,28 +295,36 @@ public sealed partial class FertigungMaterialDatenbankTests
         {
             await Zugang(admin, nummer, c.Masse);
         }
+        var ausschuss = T((await Get(admin, $"{F}/gruende")).AsArray().First(g => T(g, "art") == "Ausschuss"), "schluessel");
+        Dictionary<string, (int Menge, int Stueck, bool Ab)> stand = [];
         List<JsonNode> auftraege = [await Achsen(av, 20), await Achsen(av, 20), await Achsen(av, 20)];
+        var fuehler = await Achsen(av, 200);
         List<Probe> gebucht = [];
         List<string> folge = [];
         decimal Netto(string auftrag, string charge) => gebucht.Where(b => b.Auftrag == auftrag && b.Charge == charge).Sum(b => b.Einsatz - b.Abzug);
         decimal Frei(string charge) => chargen[charge].Masse - gebucht.Where(b => b.Charge == charge).Sum(b => b.Rest is null ? b.Einsatz : chargen[b.Rest].Masse - b.Abzug);
         IEnumerable<string> Samt(string charge) => chargen.Where(c => c.Value.Von == charge).SelectMany(c => Samt(c.Key)).Prepend(charge);
         static string Zeile(string text, decimal kg) => $"{text} {Math.Round(kg, 2, MidpointRounding.AwayFromZero):0.00}";
-        var (erlaubt, abgelehnt, lose) = (0, 0, 0);
-
-        for (var schritt = 0; schritt < 20; schritt++)
+        var (erlaubt, abgelehnt, lose, getauscht, abgebrochen) = (0, 0, 0, 0, 0);
+        foreach (var neu in auftraege)
         {
-            var a = auftraege[Wuerfel(3)];
+            stand[T(neu, "nummer")!] = (20, 0, false);
+        }
+
+        for (var schritt = 0; schritt < 50; schritt++)
+        {
+            var a = auftraege[Wuerfel(auftraege.Count)];
             var nummer = T(a, "nummer")!;
+            var (geplant, stueckDa, ab) = stand[nummer];
             var charge = chargen.Keys.ElementAt(Wuerfel(chargen.Count));
-            var was = Wuerfel(10);
+            var was = Wuerfel(16);
             bool gut;
             if (was < 4)
             {
                 var stueck = 1 + Wuerfel(6);
-                gut = stueck * Zuschnitt <= Frei(charge) + 0.001m;
+                gut = !ab && stueck * Zuschnitt <= Frei(charge) + 0.001m;
                 folge.Add($"{nummer}: {stueck} Zuschnitte aus {charge}, frei {Frei(charge)}");
-                var antwort = await Scan(admin, a, charge, stueck, erwartet: gut ? HttpStatusCode.OK : HttpStatusCode.BadRequest);
+                var antwort = await Scan(admin, a, charge, stueck, erwartet: gut ? HttpStatusCode.OK : ab ? HttpStatusCode.Conflict : HttpStatusCode.BadRequest);
                 if (gut)
                 {
                     gebucht.Add(new(T(antwort, "buchung")!, nummer, charge, stueck * Zuschnitt, 0m, null));
@@ -315,12 +349,20 @@ public sealed partial class FertigungMaterialDatenbankTests
                     gebucht.Add(new(id, nummer, charge, 0m, abzug, rest));
                 }
             }
-            else if (was < 9 && gebucht.Count > 0)
+            else if (was < 10 && gebucht.Count > 0)
             {
-                var b = gebucht[Wuerfel(gebucht.Count)];
-                gut = b.Rest is { } rest ? !gebucht.Exists(x => x.Charge == rest) : !gebucht.Exists(x => x.Auftrag == b.Auftrag && x.Charge == b.Charge && x.Rest is not null);
-                folge.Add($"{b.Auftrag}: zurück {(b.Rest is null ? $"{b.Einsatz} kg" : $"Rest {b.Rest}")} von {b.Charge}");
-                await Zurueck(admin, b.Id, "Probe", gut ? HttpStatusCode.OK : HttpStatusCode.Conflict);
+                // Jede zweite Rücknahme trifft eine Zuordnung, aus der schon gemeldet sein kann: der Tausch mitten im Los.
+                var reif = gebucht.FindAll(x => x.Rest is null && stand[x.Auftrag].Stueck > 0 && !gebucht.Exists(y => y.Auftrag == x.Auftrag && y.Charge == x.Charge && y.Rest is not null));
+                var auswahl = reif.Count > 0 && Wuerfel(2) == 0 ? reif : gebucht;
+                var b = auswahl[Wuerfel(auswahl.Count)];
+                var gemeldet = stand[b.Auftrag].Stueck;
+                var daraus = Wuerfel(2) == 0 ? gemeldet : Wuerfel(gemeldet + 1);
+                // Was die anderen Zuordnungen derselben Charge nicht tragen, bleibt an dieser hängen.
+                var bleibt = b.Rest is not null ? 0m : Math.Max(0m, (daraus * Zuschnitt) - gebucht.Where(x => x != b && x.Auftrag == b.Auftrag && x.Charge == b.Charge).Sum(x => x.Einsatz));
+                var haengt = b.Rest is { } rest ? gebucht.Exists(x => x.Charge == rest) : gebucht.Exists(x => x.Auftrag == b.Auftrag && x.Charge == b.Charge && x.Rest is not null);
+                gut = !haengt && (b.Rest is not null || bleibt < b.Einsatz - 0.001m);
+                folge.Add($"{b.Auftrag}: zurück {(b.Rest is null ? $"{b.Einsatz} kg" : $"Rest {b.Rest}")} von {b.Charge}, {daraus} von {gemeldet} Stück daraus");
+                await Zurueck(admin, b.Id, "Probe", gut ? HttpStatusCode.OK : haengt ? HttpStatusCode.Conflict : HttpStatusCode.BadRequest, daraus);
                 if (gut)
                 {
                     gebucht.Remove(b);
@@ -328,22 +370,79 @@ public sealed partial class FertigungMaterialDatenbankTests
                     {
                         chargen.Remove(weg);
                     }
+                    if (bleibt > 0m)
+                    {
+                        var neu = Einsaetze(await Get(av, $"{A}/{b.Auftrag}")).Single(e => !gebucht.Exists(x => x.Id == T(e, "id")) && T(e, "charge") == b.Charge);
+                        gebucht.Add(new(T(neu, "id")!, b.Auftrag, b.Charge, bleibt, 0m, null));
+                        getauscht++;
+                    }
                 }
             }
-            else
+            else if (was < 15)
             {
                 a = await Get(av, $"{A}/{nummer}");
-                gut = gebucht.Exists(b => b.Auftrag == nummer && Netto(nummer, b.Charge) > 0.001m);
-                if (T(Gang(a, "0010"), "status") == "Offen")
+                var n = Math.Min(1 + Wuerfel(3), geplant - stueckDa);
+                if (n == 0)
+                {
+                    continue;
+                }
+                var schlecht = Wuerfel(3) == 0;
+                gut = !ab && gebucht.Exists(b => b.Auftrag == nummer && Netto(nummer, b.Charge) > 0.001m);
+                if (T(Gang(a, "0010"), "status") == "Offen" && !ab)
                 {
                     a = await Melden(admin, a, "0010", "Start");
                 }
-                folge.Add($"{nummer}: ein Stück gemeldet");
-                await Melden(admin, a, "0010", "Teilmenge", gut ? HttpStatusCode.OK : HttpStatusCode.Conflict, Gut(1));
+                var (einsatz, zurueck) = (gebucht.Where(b => b.Auftrag == nummer).Sum(b => b.Einsatz), gebucht.Where(b => b.Auftrag == nummer).Sum(b => b.Abzug));
+                var noetig = (stueckDa + n) * Zuschnitt;
+                var knapp = gut && (einsatz + 0.001m < noetig || ((einsatz - zurueck) * 1.2m) + 0.001m < noetig);
+                folge.Add($"{nummer}: {n} Stück {(schlecht ? "Ausschuss" : "gut")} gemeldet{(knapp ? ", Material fehlt" : "")}");
+                async Task Melde(string? grund, HttpStatusCode erwartet) => await Post(admin, $"{F}/rueckmeldungen", new
+                {
+                    schluessel = Guid.NewGuid(),
+                    arbeitsgang = T(Gang(a, "0010"), "id"),
+                    stand = I(Gang(a, "0010"), "version"),
+                    art = "Teilmenge",
+                    materialgrund = grund,
+                    zeilen = new[] { schlecht ? new { topf = "Ausschuss", menge = n, grund = ausschuss } : Gut(n) },
+                }, erwartet);
+                if (knapp)
+                {
+                    await Melde(null, HttpStatusCode.BadRequest);
+                }
+                await Melde("ohne Aufkleber", gut ? HttpStatusCode.OK : HttpStatusCode.Conflict);
+                stand[nummer] = (geplant, gut ? stueckDa + n : stueckDa, ab);
+            }
+            else
+            {
+                gut = !ab;
+                folge.Add($"{nummer}: abgebrochen nach {stueckDa} Stück");
+                a = await Get(av, $"{A}/{nummer}");
+                if (T(Gang(a, "0010"), "status") == "Laeuft" && gut)
+                {
+                    await Post(admin, $"{F}/rueckmeldungen", new { schluessel = Guid.NewGuid(), arbeitsgang = T(Gang(a, "0010"), "id"), stand = I(Gang(a, "0010"), "version"), art = "Unterbrechung", grund = "U_PAUSE" });
+                    a = await Get(av, $"{A}/{nummer}");
+                }
+                await Post(av, $"{A}/{nummer}/abbrechen", new { version = I(a, "version"), grund = "Probe" }, gut ? HttpStatusCode.OK : HttpStatusCode.Conflict);
+                stand[nummer] = (geplant, stueckDa, true);
+                if (gut && geplant > stueckDa)
+                {
+                    var neu = await Achsen(av, geplant - stueckDa);
+                    auftraege.Add(neu);
+                    stand[T(neu, "nummer")!] = (geplant - stueckDa, 0, false);
+                    abgebrochen++;
+                }
             }
             (erlaubt, abgelehnt) = gut ? (erlaubt + 1, abgelehnt) : (erlaubt, abgelehnt + 1);
 
             var weg2 = string.Join("\n", folge);
+            Assert.True(stand[nummer].Stueck == I(await Get(av, $"{A}/{nummer}"), "schonGemeldet"), $"{weg2}\n{nummer}: Ausschuss zählt wie Gutes als gefertigt, erwartet {stand[nummer].Stueck}");
+            foreach (var c in chargen.Keys)
+            {
+                // Ein eigener Auftrag greift nach viel zu viel: Die Ablehnung nennt, was frei ist.
+                var text = (await Scan(admin, fuehler, c, 99m, erwartet: HttpStatusCode.BadRequest))["errors"]!["grund"]![0]!.ToString();
+                var frei = decimal.Parse(Regex.Match(text, @"noch ([\d.,]+) kg frei").Groups[1].Value, CultureInfo.GetCultureInfo("de-DE"));
+                Assert.True(Math.Abs(frei - Math.Max(0m, Frei(c))) < 0.006m, $"{weg2}\n{c}: frei {frei}, erwartet {Frei(c)}");
+            }
             foreach (var wurzel in chargen.Where(c => c.Value.Von is null).Select(c => c.Key))
             {
                 var soll = Samt(wurzel).SelectMany(c => auftraege.Select(x => T(x, "nummer")!).Where(n => Netto(n, c) > 0.001m).Select(n => Zeile($"{n} {c}", Netto(n, c)))).Order(StringComparer.Ordinal).ToList();
@@ -360,6 +459,6 @@ public sealed partial class FertigungMaterialDatenbankTests
                 Assert.True(soll.SequenceEqual(ist), $"{weg2}\nWoraus {nummer}\nsoll {string.Join("; ", soll)}\nist {string.Join("; ", ist)}");
             }
         }
-        Assert.All([erlaubt, abgelehnt, lose], z => Assert.True(z > 0, $"{erlaubt} gebucht, {abgelehnt} abgelehnt, {lose} Lose verglichen: Die Folge prüft zu wenig."));
+        Assert.All([erlaubt, abgelehnt, lose, getauscht, abgebrochen], z => Assert.True(z > 0, $"{erlaubt} gebucht, {abgelehnt} abgelehnt, {lose} Lose verglichen, {getauscht} getauscht, {abgebrochen} abgebrochen: Die Folge prüft zu wenig."));
     }
 }

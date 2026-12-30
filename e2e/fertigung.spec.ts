@@ -246,9 +246,12 @@ test.describe('Vertrieb', () => {
 // Fertigung Paket 2: Charge scannen, Rest zurück, verfolgen. 27 Achsen zu je einem Zuschnitt von 2,85 kg.
 const CHARGEN = '/api/material/chargen'
 interface Material { zugeordnetKg: number; einsaetze: { art: string; charge: string; restcharge: string | null }[] }
-const achsen = (nummer: string, menge = 27) => alsAdmin(async (r) => {
+const zugang = (nummer: string) => alsAdmin(async (r) => {
   const z = await r.post(CHARGEN, { data: { nummer, artikel: '20000001', stufe: 'Zukauf', menge: 200, einheit: 'KG', schmelze: `S-${nummer}` } })
   expect(z.ok(), await z.text()).toBe(true)
+})
+const achsen = (charge: string, menge = 27) => alsAdmin(async (r) => {
+  await zugang(charge)
   const a = (await (await r.post(`${F}/auftraege`, { data: { art: 'Lager', artikel: '50000002', index: 'A', menge } })).json()) as Auftrag
   const gang = (bezeichnung: string) => ({ bezeichnung, arbeitsplatz: '2101', ruestzeitMin: 0, stueckzeitMin: 2, teileJeEinheit: 1, bedienanteil: 1 })
   const material = [{ bezeichnung: 'Rundstahl Ø 40 C45', artikel: '20000001', werkstoff: '1.0503', masse: 'Ø 40 × 123', teileJeZuschnitt: 1, kgJeZuschnitt: 2.85, mengeJeTeil: 0, einheit: 'STK', verschnittProzent: 0 }]
@@ -355,5 +358,43 @@ test.describe('Sperre und Verfolgung', () => {
     await expect(page.getByRole('link', { name: 'Sperrkarte drucken' })).toBeVisible()
     await page.goto(`/#/verwendung/${charge}`)
     await expect(page.getByRole('table', { name: 'In der Fertigung' }).getByRole('link', { name: nummer })).toBeVisible()
+  })
+
+  test('Charge tauschen mitten im Los: Die fertigen Teile behalten ihre, MB56 zeigt beide', async ({ page, request }) => {
+    const [alt, neu] = [kennung(), `${kennung()}B`]
+    const nummer = await achsen(alt)
+    await zugang(neu)
+    await page.goto('/#/rueckmelden')
+    await scanne(page, `FA${nummer}-01`)
+    await scanner(page, `CH${alt}`)
+    await expect(page.getByText(`${nummer}: Charge ${alt} zugeordnet: 27 Zuschnitte, 76,95 kg.`)).toBeVisible()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText(`${nummer}: Gestartet.`)).toBeVisible()
+    await page.getByLabel('Gut').fill('10')
+    await page.getByRole('button', { name: 'Teilmenge, läuft weiter' }).click()
+    await expect(page.getByText(`${nummer}: Teilmenge gebucht.`)).toBeVisible()
+
+    await page.getByText('Material ändern').click()
+    await page.getByRole('button', { name: `${alt} zurücknehmen` }).click()
+    const frage = page.getByRole('dialog', { name: `Teile aus Charge ${alt}` })
+    await expect(frage).toContainText('10 Stück sind schon gemeldet.')
+    const befund = await new AxeBuilder({ page }).analyze()
+    expect(befund.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([])
+    await frage.getByLabel(`Stück aus Charge ${alt}`).fill('11')
+    await page.keyboard.press('Enter')
+    await expect(frage.getByText('Bitte eine ganze Zahl von 0 bis 10.')).toBeVisible()
+    await frage.getByLabel(`Stück aus Charge ${alt}`).fill('10')
+    await page.keyboard.press('Enter')
+    await page.getByLabel('Grund', { exact: true }).fill('Stange war krumm')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText(/Zurückgenommen bis auf 28,5 kg für 10 Stück\./)).toBeVisible()
+    await scanne(page, `FA${nummer}-01`)
+    await scanner(page, `CH${neu}`)
+    await expect(page.getByText(`${nummer}: Charge ${neu} zugeordnet: 17 Zuschnitte, 48,45 kg.`)).toBeVisible()
+    expect((await material(request, nummer)).zugeordnetKg).toBe(76.95)
+    for (const [charge, kg] of [[alt, '28,5'], [neu, '48,45']] as const) {
+      await page.goto(`/#/verwendung/${charge}`)
+      await expect(page.getByRole('table', { name: 'In der Fertigung' }).getByRole('row').filter({ hasText: nummer })).toContainText(kg)
+    }
   })
 })
