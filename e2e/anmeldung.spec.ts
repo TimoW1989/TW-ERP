@@ -58,6 +58,42 @@ test('/nEX meldet ab', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
 })
 
+test('Nächster Benutzer am selben Gerät: Startseite statt Beleg des Vorgängers, „Zuletzt“ und „Einrichten“ sind seine eigenen', async ({ page }) => {
+  const zuletzt = page.getByRole('navigation', { name: 'Zuletzt bearbeitet' })
+  const ab = async () => { await page.locator('.tw-shell-user summary').click(); await page.getByRole('button', { name: 'Abmelden' }).click(); await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible() }
+  await page.goto('/#/')
+  await anmelden(page, ROLLEN.av.anmeldename, ROLLEN.av.passwort)
+  await page.getByRole('region', { name: 'Material', exact: true }).getByText('Einrichten').click()
+  await page.goto('/#/artikel/50000005')
+  await expect(page.locator('h1')).toContainText('50000005')
+
+  // Ausdrücklich abgemeldet; derselbe Benutzer wäre danach wieder auf seinem Beleg.
+  await ab()
+  await anmelden(page, ROLLEN.werker.anmeldename, ROLLEN.werker.passwort)
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(zuletzt).toContainText('Hier steht, was Sie zuletzt geöffnet haben.')
+  await expect(page.locator('.tw-verz details[open]')).toHaveCount(0)
+
+  // Sitzung abgelaufen, ein anderer meldet sich an: Die verdeckte Seite erscheint nicht mehr.
+  await page.goto('/#/arbeitsplaetze/2101')
+  await expect(page.locator('h1')).toContainText('2101')
+  await page.context().clearCookies()
+  await page.evaluate(() => { window.dispatchEvent(new Event('tw-erp:aufgaben')) })
+  await page.getByRole('link', { name: 'TW-ERP, Startseite' }).click()
+  await page.goBack()
+  await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible()
+  await anmelden(page, ROLLEN.av.anmeldename, ROLLEN.av.passwort)
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(zuletzt.getByRole('link')).toHaveText([/50000005/])
+  await expect(funktion(page, 'MW02')).toBeVisible()
+
+  await page.goto('/#/artikel/50000005')
+  await expect(page.locator('h1')).toContainText('50000005')
+  await ab()
+  await anmelden(page, ROLLEN.av.anmeldename, ROLLEN.av.passwort)
+  await expect(page.locator('h1')).toContainText('50000005')
+})
+
 test('SU01: Benutzer anlegen und damit anmelden (Startpasswort ändern)', async ({ page, browser }, info) => {
   const name = `e2e.${Date.now().toString(36)}${info.workerIndex}${info.retry}`
   await page.goto('/#/benutzer')

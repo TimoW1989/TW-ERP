@@ -9,9 +9,10 @@ import { befehl } from './lib/befehl'
 import { useStartfokus } from './lib/fokus'
 import { erlaubteFunktionen, vorschlaege } from './lib/funktionen'
 import { nichtGefunden, pflegewege, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
-import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from './lib/router'
+import { berechtigungFuer, hrefFor, parseHash, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { verwirfRueckfrage } from './lib/rueckfrage'
 import { schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from './lib/seitenmeldung'
+import { gehoertAnderem, merkeTabstand } from './lib/tabstand'
 import { saveTheme, UI5_THEMES, type Theme } from './lib/theme'
 import { hatUngesichertes, verwirfUngesichertes } from './lib/ungesichert'
 import { useRoute } from './lib/useRoute'
@@ -127,6 +128,14 @@ const HilfeDialog = lazy(() => import('./components/HilfeDialog'))
 /** laden → abgemeldet (Anmeldeseite) oder angemeldet; nach 401 „abgemeldet“, die Seite bleibt mit ihren Eingaben stehen. */
 type Sitzung = { zustand: 'laden' } | { zustand: 'abgemeldet' } | { zustand: 'angemeldet'; ich: Ich }
 
+/** Die offene Seite gehört jemand anderem (lib/tabstand): auf der Startseite neu beginnen, bevor irgendetwas von ihr erscheint. */
+function vonVorn(ich: Ich): boolean {
+  if (!gehoertAnderem(window.sessionStorage, ich, parseHash(window.location.hash))) return false
+  window.history.replaceState(window.history.state, '', `${window.location.pathname}#/`)
+  window.location.reload()
+  return true
+}
+
 /** Dieselben Rechte? Die Reihenfolge sagt nichts. */
 const rechtestand = (ich: Ich) => JSON.stringify([ich.benutzer.systemverwalter, [...ich.berechtigungen].sort()])
 
@@ -152,7 +161,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     const fehler = (e: unknown) => { if (!ctrl.signal.aborted) setSystemError(fehlertext(e)) }
     getSystem(ctrl.signal).then(setSystem, fehler)
     getIch(ctrl.signal).then(
-      (ich) => { setZuletzt(ich); setSitzung({ zustand: 'angemeldet', ich }) },
+      (ich) => { if (!vonVorn(ich)) { setZuletzt(ich); setSitzung({ zustand: 'angemeldet', ich }) } },
       (e: unknown) => {
         if (ctrl.signal.aborted) return
         if (e instanceof ApiError && e.status === 401) setSitzung({ zustand: 'abgemeldet' })
@@ -192,14 +201,16 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
 
   const angemeldet = useCallback((ich: Ich) => {
     const anderer = zuletzt && (zuletzt.benutzer.id !== ich.benutzer.id || zuletzt.mandant.nummer !== ich.mandant.nummer)
-    setZuletzt(ich)
-    setSitzung({ zustand: 'angemeldet', ich })
     sitzungGeaendert()
-    // Anderer Benutzer oder Mandant: verdeckte Seite gehört nicht mehr dazu.
+    // Anderer Benutzer oder Mandant: Die verdeckte Seite gehört nicht mehr dazu und erscheint auch nicht für einen Augenblick.
     if (anderer) {
       verwirfUngesichertes()
       window.location.reload()
+      return
     }
+    if (vonVorn(ich)) return
+    setZuletzt(ich)
+    setSitzung({ zustand: 'angemeldet', ich })
   }, [zuletzt])
 
   const abmelde = useCallback(async () => {
@@ -238,7 +249,9 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     setTcodeError(null)
   }, [adresse])
   useEffect(() => {
-    if (ich) merke(window.localStorage, ich, route)
+    if (!ich) return
+    merke(window.localStorage, ich, route)
+    merkeTabstand(window.sessionStorage, ich, route)
   }, [ich, route])
   /** Öffnet das Ziel aus dem Befehlsfeld oder der Hilfe; ohne Recht steht der Grund unter dem Kopf. */
   const oeffne = (r: Route, eingabe: string) => {
