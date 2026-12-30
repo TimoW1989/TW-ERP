@@ -20,7 +20,8 @@ type Art = 'anfrage' | 'kalkulation-bearbeiten' | 'arbeitsplatz' | 'artikel' | '
 export interface Verweis { art: Art; nummer: string }
 export interface ZuletztEintrag { verweis: Verweis; route: Route; tcode: string; text: string }
 
-export const HOECHSTENS = 3
+/** Zwei Spalten zu drei Zeilen; ist die Karte schmal, blendet app.css die zweite aus. */
+export const HOECHSTENS = 6
 /** Mehr merken als anzeigen: gelöschte Objekte sollen keine Lücke lassen. */
 const GEMERKT = 12
 const ARTEN: readonly Art[] = ['anfrage', 'kalkulation-bearbeiten', 'arbeitsplatz', 'artikel', 'werkstoff', 'charge', 'betriebsmittel', 'partner', 'preisliste', 'angebot', 'fertigungsauftrag', 'pruefmittel', 'werkzeugkomponente', 'komplettwerkzeug', 'werkzeugliste']
@@ -73,7 +74,7 @@ const namen: Readonly<Record<Art, (nummern: string[], s: AbortSignal) => Promise
 }
 
 /**
- * Einträge für die Startseite: nur Objekte, die es noch gibt und die der Benutzer sehen darf, höchstens drei. Antwortet keine einzige Liste, ist das ein Fehler
+ * Einträge für die Startseite: nur Objekte, die es noch gibt und die der Benutzer sehen darf, höchstens sechs. Antwortet keine einzige Liste, ist das ein Fehler
  * und nicht „nichts bearbeitet“.
  */
 export async function ladeZuletzt(speicher: Speicher, ich: Ich, signal: AbortSignal): Promise<ZuletztEintrag[]> {

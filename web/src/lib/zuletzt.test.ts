@@ -58,11 +58,11 @@ describe('Zuletzt bearbeitet', () => {
     expect(fetch).not.toHaveBeenCalled()
   })
 
-  it('höchstens drei; kaputter oder voller Speicher stört nicht', async () => {
+  it('höchstens sechs (schmale Karte zeigt drei); kaputter oder voller Speicher stört nicht', async () => {
     const s = speicher()
     antworte({ artikel: Array.from({ length: 20 }, (_, i) => ({ nummer: String(i), bezeichnung: `A${i}` })) })
     for (let i = 0; i < 20; i++) merke(s, ich, { page: 'artikel', nummer: String(i) })
-    expect((await lade(s)).map((e) => e.verweis.nummer)).toEqual(['19', '18', '17'])
+    expect((await lade(s)).map((e) => e.verweis.nummer)).toEqual(['19', '18', '17', '16', '15', '14'])
     expect(gemerkte({ getItem: () => '{kaputt', setItem: () => undefined }, ich)).toEqual([])
     expect(() => merke({ getItem: () => null, setItem: () => { throw new Error('voll') } }, ich, { page: 'artikel', nummer: '1' })).not.toThrow()
   })

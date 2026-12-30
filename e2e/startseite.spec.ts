@@ -1,7 +1,8 @@
-import type { Page } from '@playwright/test'
+import { randomUUID } from 'node:crypto'
+import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { ANLEGERECHTE, erwarteteCodes, FUNKTIONSRECHTE } from '../web/src/testdaten/funktionsrechte'
 import { ROLLEN, type Rollenname } from './anmeldung-zustand'
-import { expect, funktion, mitDatenbank, OHNE_DB, openLaunchpad, test } from './fixtures'
+import { expect, funktion, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test } from './fixtures'
 import { stelleFristen } from './leitung-ansichten'
 
 // Startseite (Welle 18): „Heute“, „Häufig“ und „Alle Funktionen“ je Rolle; Maße nach Leitplanke B13.
@@ -25,8 +26,7 @@ for (const rolle of Object.keys(ROLLEN) as Rollenname[]) test.describe(`Startsei
     const ich = (await (await request.get('/api/system/ich')).json()) as { berechtigungen: string[]; benutzer: { systemverwalter: boolean } }
     await volleStartseite(page)
     await openLaunchpad(page)
-    const codes = async (s: string) => (await page.locator(s).allTextContents()).sort()
-    expect(await codes('.tw-verz .tw-fn-code')).toEqual(erwarteteCodes(FUNKTIONSRECHTE, ich.berechtigungen, ich.benutzer.systemverwalter))
+    expect(await codes(page)).toEqual(erwarteteCodes(FUNKTIONSRECHTE, ich.berechtigungen, ich.benutzer.systemverwalter))
     const plus = await page.locator('.tw-verz .tw-neu').evaluateAll((alle) => alle.map((a) => /, (\w+)$/.exec(a.getAttribute('aria-label') ?? '')?.[1] ?? '').sort())
     expect(plus).toEqual(erwarteteCodes(ANLEGERECHTE, ich.berechtigungen, false))
     expect(await page.locator('.tw-haeufig .tw-tile').count()).toBeLessThanOrEqual(8)
@@ -67,20 +67,144 @@ test.describe('Werkstatt am Tablet und Telefon', () => {
   })
 })
 
-test('Nichts springt: „Häufig“ und „Alle Funktionen“ stehen vor und nach dem Laden an derselben Stelle', async ({ page, request }) => {
-  test.skip(!(await mitDatenbank(request)), OHNE_DB)
-  await volleStartseite(page)
-  let los = () => undefined as void
-  const warte = new Promise<void>((r) => { los = r })
-  await page.route(/\/api\/(?!system)/, async (r) => { await warte; await r.fallback() })
+for (const touch of [false, true]) test.describe(touch ? 'mit dem Finger' : 'mit der Maus', () => {
+  test.use({ hasTouch: touch, isMobile: touch, expectedConsoleErrors: [/status of 500/] })
+  for (const [width, height] of [[1707, 960], [1366, 768], [800, 1280], [400, 800]] as const) {
+    test(`Nichts springt: Alles steht vor dem Laden, danach und bei Fehlern an derselben Stelle, ${width}×${height}`, async ({ page, request }) => {
+      test.skip(!(await mitDatenbank(request)), OHNE_DB)
+      await page.setViewportSize({ width, height })
+      const lage = () => page.locator('.tw-heute, .tw-haeufig, .tw-verz').evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return [r.top, r.height] }))
+      const fristen = page.getByRole('region', { name: 'Fristen im Betrieb' }).getByRole('listitem')
+      await volleStartseite(page)
+      let los = () => undefined as void
+      const warte = new Promise<void>((r) => { los = r })
+      await page.route(/\/api\/(?!system)/, async (r) => { await warte; await r.fallback() })
+      await openLaunchpad(page)
+      const vorher = await lage()
+      await expect(fristen).toHaveCount(0)
+      los()
+      await expect(fristen).toHaveCount(3)
+      await page.waitForLoadState('networkidle')
+      expect(await lage(), 'geladen').toEqual(vorher)
+      if (width >= 1707) expect(await scrollt(page), 'ganze Seite ohne Scrollen').toBe(0)
+      await page.route(/\/api\/(?!system)/, (r) => r.fulfill({ status: 500, json: {} }))
+      await page.reload()
+      await expect(page.getByRole('button', { name: 'Zahlen erneut laden' })).toBeVisible()
+      await expect(page.getByRole('button', { name: 'Fristen im Betrieb erneut laden' })).toBeVisible()
+      expect(await lage(), 'gescheitert').toEqual(vorher)
+    })
+  }
+})
+
+test('„Zuletzt bearbeitet“: sechs Einträge zweispaltig in der breiten Karte, sonst drei, auf dem Telefon zwei; gleich hoch', async ({ page }) => {
+  for (const hash of ['artikel/20000001', 'artikel/20000002', 'artikel/20000003', 'artikel/20000004', 'arbeitsplaetze/2101', 'werkstoffe/1.0503']) {
+    await page.goto(`/#/${hash}`)
+    await expect(page.locator('h1')).toContainText(hash.split('/')[1] ?? '')
+  }
   await openLaunchpad(page)
-  const lage = () => page.locator('.tw-heute, .tw-haeufig, .tw-verz').evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return [r.top, r.height] }))
-  const vorher = await lage()
-  await expect(page.getByRole('region', { name: 'Fristen im Betrieb' }).getByRole('listitem')).toHaveCount(0)
-  los()
-  await expect(page.getByRole('region', { name: 'Fristen im Betrieb' }).getByRole('listitem')).toHaveCount(3)
-  await page.waitForLoadState('networkidle')
-  expect(await lage()).toEqual(vorher)
+  const karte = page.getByRole('navigation', { name: 'Zuletzt bearbeitet' })
+  await expect(karte.getByRole('listitem').first()).toBeVisible()
+  for (const [width, anzahl, spalten] of [[2560, 6, 2], [1920, 6, 2], [1366, 3, 1], [800, 6, 2], [400, 2, 1]] as const) {
+    await page.setViewportSize({ width, height: 1000 })
+    const lage = await karte.locator('li:visible').evaluateAll((z) => z.map((x) => { const r = x.getBoundingClientRect(); return { x: Math.round(r.left), unten: r.bottom } }))
+    expect(lage.length, `Einträge bei ${width}`).toBe(anzahl)
+    expect(new Set(lage.map((l) => l.x)).size, `Spalten bei ${width}`).toBe(spalten)
+    const inhalt = (await karte.locator('.tw-heute-inhalt').boundingBox())!
+    expect(Math.max(...lage.map((l) => l.unten)), `innerhalb des Platzes bei ${width}`).toBeLessThanOrEqual(inhalt.y + inhalt.height + 0.5)
+  }
+})
+
+/** Eigene Rolle mit den genannten Rechten (samt Voraussetzungen) und ein Benutzer dazu, angemeldet in einem eigenen Browserkontext. */
+async function eigeneRolle(browser: Browser, admin: APIRequestContext, rechte: string[]) {
+  const katalog = (await (await admin.get('/api/system/berechtigungen')).json()) as { schluessel: string; voraussetzt: string[] }[]
+  const mitVoraussetzungen = (alle: string[]) => {
+    const menge = new Set(alle)
+    for (const s of menge) for (const v of katalog.find((k) => k.schluessel === s)?.voraussetzt ?? []) menge.add(v)
+    return [...menge]
+  }
+  const kennung = randomUUID().slice(0, 8)
+  const daten = (r: string[], version: number) => ({ data: { name: `E2E Start ${kennung}`, beschreibung: '', berechtigungen: mitVoraussetzungen(r), version } })
+  const angelegt = await admin.post('/api/system/rollen', daten(rechte, 0))
+  expect(angelegt.status(), await angelegt.text()).toBe(201)
+  let rolle = (await angelegt.json()) as { id: string; version: number }
+  const anmeldename = `e2e.start.${kennung}`
+  const neu = await admin.post('/api/system/benutzer', { data: { anmeldename, name: 'E2E Startseite', startpasswort: 'Start-Passwort-2027', aktiv: true, mandanten: [{ nummer: '900', rollen: [rolle.id] }], version: 0 } })
+  expect(neu.status(), await neu.text()).toBe(201)
+  const ctx = await browser.newContext({ storageState: { cookies: [], origins: [] }, extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
+  expect((await ctx.request.post('/api/system/anmeldung', { data: { anmeldename, passwort: 'Start-Passwort-2027' } })).ok()).toBe(true)
+  expect((await ctx.request.post('/api/system/ich/passwort', { data: { alt: 'Start-Passwort-2027', neu: 'mein eigenes Passwort 2027' } })).ok()).toBe(true)
+  return {
+    page: await ctx.newPage(),
+    setze: async (r: string[]) => {
+      const antwort = await admin.put(`/api/system/rollen/${rolle.id}`, daten(r, rolle.version))
+      expect(antwort.ok(), await antwort.text()).toBe(true)
+      rolle = (await antwort.json()) as typeof rolle
+    },
+    // Angemeldete Benutzer werden nicht gelöscht, sondern deaktiviert.
+    raeumeAuf: async () => {
+      await ctx.close()
+      const { id, version } = (await neu.json()) as { id: string; version: number }
+      const b = (await (await admin.get(`/api/system/benutzer/${id}`)).json()) as { version: number } | undefined
+      await admin.put(`/api/system/benutzer/${id}`, { data: { anmeldename, name: 'E2E Startseite', aktiv: false, mandanten: [{ nummer: '900', rollen: [] }], version: b?.version ?? version } })
+      await admin.delete(`/api/system/rollen/${rolle.id}?version=${rolle.version}`)
+    },
+  }
+}
+const codes = async (page: Page) => (await page.locator('.tw-verz .tw-fn-code').allTextContents()).sort()
+
+test('Selbst gebaute Rolle: ohne Rechte, mit einem, nach dem Entzug im Betrieb; nie bleibt ein Ladefehler stehen', async ({ browser, request }) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  const r = await eigeneRolle(browser, request, [])
+  try {
+    const { page } = r
+    await openLaunchpad(page)
+    expect(await codes(page)).toEqual(['SU3'])
+    await expect(page.getByRole('heading', { name: 'Häufig' })).toHaveCount(0)
+    await r.setze(['kalkulation.anfrage.sehen', 'material.artikel.sehen'])
+    await page.reload()
+    await expect(funktion(page, 'KA22')).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    expect(await codes(page)).toEqual(['KA03', 'KA14', 'KA22', 'MM03', 'OMB1', 'SU3'])
+
+    // Recht weg, während jemand arbeitet: Beim nächsten Besuch der Startseite ist die Funktion verschwunden, auch aus dem Befehlsfeld.
+    await page.goto('/#/artikel')
+    await expect(page.getByRole('heading', { level: 1 })).toContainText('Artikel')
+    await r.setze(['material.artikel.sehen'])
+    await page.goto('/#/')
+    await expect(funktion(page, 'KA22')).toHaveCount(0)
+    await expect(funktion(page, 'MM03')).toHaveCount(1)
+    await expect(page.getByText('Nicht alle Zahlen geladen')).toHaveCount(0)
+    await tcodeFeld(page).fill('anfrage')
+    await expect(page.getByRole('option')).toHaveCount(0)
+  } finally {
+    await r.raeumeAuf()
+  }
+})
+
+test('Andere Firma: Der Beleg geht nicht mit, eine Seite ohne Nummer schon; die neue Firma beginnt mit einer leeren, vollständigen Startseite', async ({ page, request }) => {
+  test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  // Demobenutzer legen keine Mandanten an: Die zweite Firma und ihr leerer Bestand kommen hier als Antwort des Servers.
+  const ich = (await (await request.get('/api/system/ich')).json()) as { mandant: { nummer: string } }
+  const neu = { nummer: '100', name: 'Neue Firma mit einem recht langen Namen', istDemo: false, gesperrt: false }
+  let aktiv = ich.mandant
+  await page.route('**/api/system/ich', (r) => r.fulfill({ json: { ...ich, mandant: aktiv, mandanten: [ich.mandant, neu] } }))
+  await page.route('**/api/system/ich/mandant', (r) => { aktiv = aktiv === neu ? ich.mandant : neu; return r.fulfill({ json: { ...ich, mandant: aktiv } }) })
+  await page.route(/\/api\/(?!system)/, (r) => (aktiv === neu ? r.fulfill({ json: { zeilen: [], treffer: 0, gesamt: 0, offen: 0, inArbeit: 0, freizugeben: 0, seite: 1, groesse: 1 } }) : r.fallback()))
+  const wechsle = async (nummer: string) => { await page.locator('.tw-shell-user summary').click(); await page.getByRole('button', { name: new RegExp(`Mandant wechseln: ${nummer}`) }).click(); await expect(page.getByText(new RegExp(`^Mandant ${nummer} · `)).first()).toBeVisible() }
+  await page.goto('/#/artikel/50000005')
+  await expect(page.locator('h1')).toContainText('50000005')
+  await wechsle('100')
+  await expect(page).toHaveURL(/#\/$/)
+  await expect(page.getByRole('navigation', { name: 'Zuletzt bearbeitet' })).toContainText('Hier steht, was Sie zuletzt geöffnet haben.')
+  await expect(page.getByRole('navigation', { name: 'Meine Aufgaben' })).toContainText('Nichts offen.')
+  await expect(funktion(page, 'KA22')).toBeVisible()
+  await expect(page.getByText(/Nicht alle Zahlen geladen|Nicht geladen/)).toHaveCount(0)
+  await page.goto('/#/module')
+  await expect(page.locator('h1')).toContainText('Module')
+  await wechsle(ich.mandant.nummer)
+  await expect(page).toHaveURL(/#\/module$/)
+  await page.goto('/#/')
+  await expect(page.getByRole('navigation', { name: 'Zuletzt bearbeitet' }).getByRole('link')).toHaveText([/50000005/])
 })
 
 test('„Einrichten“ bleibt offen, auch nach dem Neuladen; andere Gruppen springen dabei nicht', async ({ page }) => {

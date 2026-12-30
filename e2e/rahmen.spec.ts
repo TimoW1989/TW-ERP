@@ -318,7 +318,9 @@ test.describe('nur Anzeige', () => {
 test.describe('Zuletzt bearbeitet', () => {
   const zuletzt = (page: Page) => page.getByRole('navigation', { name: 'Zuletzt bearbeitet' })
 
-  test('neueste zuerst, höchstens drei, gelöschte fehlen; im Browser stehen keine Bezeichnungen', async ({ page, request }) => {
+  test('neueste zuerst, höchstens sechs, gelöschte fehlen; im Browser stehen keine Bezeichnungen', async ({ page, request }) => {
+    // Breit genug für zwei Spalten; darunter zeigt die Karte nur die ersten drei (startseite.spec.ts).
+    await page.setViewportSize({ width: 1920, height: 1080 })
     const nr = await artikelPerApi(request, { bezeichnung: 'E2E vergänglich', vorlage: 'handelsware' })
     await openLaunchpad(page)
     await expect(zuletzt(page)).toContainText('Hier steht, was Sie zuletzt geöffnet haben.')
@@ -327,7 +329,7 @@ test.describe('Zuletzt bearbeitet', () => {
       await expect(page.locator('h1')).toContainText(hash.split('/')[1] ?? '')
     }
     await startseite(page).click()
-    await expect(zuletzt(page).getByRole('link')).toHaveText([new RegExp(`^MM02${nr} E2E vergänglich$`), /^MW021\.0503 C45/, /^CR022101 Drehen CNC$/])
+    await expect(zuletzt(page).getByRole('link')).toHaveText([new RegExp(`^MM02${nr} E2E vergänglich$`), /^MW021\.0503 C45/, /^CR022101 Drehen CNC$/, /^MM0220000004 /, /^MM0220000003 /, /^MM0220000002 /])
     const gespeichert = await page.evaluate(() => JSON.stringify(Object.entries(window.localStorage)))
     expect(gespeichert).toContain('20000004')
     expect(gespeichert).not.toMatch(/Drehen|Rundstahl|vergänglich/)
@@ -340,7 +342,7 @@ test.describe('Zuletzt bearbeitet', () => {
     await expect(page.getByRole('status').filter({ hasText: `Artikel ${nr} gelöscht.` })).toBeVisible()
     await startseite(page).click()
     await expect(zuletzt(page).getByRole('link').first()).toHaveText(/^MW02/)
-    await expect(zuletzt(page).getByRole('link')).toHaveCount(3)
+    await expect(zuletzt(page).getByRole('link')).toHaveText([/^MW02/, /^CR02/, /^MM0220000004 /, /^MM0220000003 /, /^MM0220000002 /, /^MM0220000001 /])
     await page.goto('/#/artikel')
     await expect(page.getByText(`Artikel ${nr} gelöscht.`)).toHaveCount(0)
   })

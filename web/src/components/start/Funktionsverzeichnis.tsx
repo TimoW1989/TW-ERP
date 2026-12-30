@@ -37,7 +37,7 @@ export function Funktionsverzeichnis({ ich, funktionen, zaehler }: { ich: Ich; f
   }
   return (
     <section aria-labelledby="alle-titel">
-      <div className="tw-start-kopf"><h2 id="alle-titel" className="tw-group-title">Alle Funktionen</h2></div>
+      <div className="tw-start-kopf"><h2 id="alle-titel" className="tw-group-title">Alle Funktionen</h2><p className="tw-start-hinweis tw-verz-hinweis">Name oder Kürzel oben ins Feld tippen findet jede davon</p></div>
       <div ref={flaeche} className="tw-verz" onKeyDown={wandere}>
         {satz.map((gruppen) => (
           <div key={gruppen[0]?.id} className="tw-verz-spalte">

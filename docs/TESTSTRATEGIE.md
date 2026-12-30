@@ -61,7 +61,10 @@ vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus
 | Kalkulationsschema mit Rechenweg, Zwischensummen, Ergebnis | `CalcSchema.test.tsx` |
 | Hell/Dunkel umschaltbar und gemerkt | „Theme-Umschalter …“, `theme.test.ts` |
 | Startseite je Rolle (B13): genau das Erlaubte, „Heute“ und „Häufig“ ohne Scrollen von 400 bis 2000 px, alles ab 1707×960, gleiche Breite, keine gekürzten Namen | `e2e/startseite.spec.ts` „Startseite als …“ |
-| Startseite: nichts springt beim Laden, „Einrichten“ bleibt offen, Fehlerzustand, Tastatur, Ziele ab 44 px in der Werkstatt | `e2e/startseite.spec.ts`, `LaunchpadPage.test.tsx` |
+| Recht im Betrieb entzogen: Funktion, Zahl und Vorschlag verschwinden ohne Neuladen, kein bleibender Ladefehler | `LaunchpadPage.test.tsx`, `api.test.ts`, `e2e/startseite.spec.ts` „Selbst gebaute Rolle …“ |
+| Benutzerwechsel am selben Gerät: Startseite statt Beleg des Vorgängers, eigenes „Zuletzt“ und „Einrichten“ | `tabstand.test.ts`, `e2e/anmeldung.spec.ts` „Nächster Benutzer …“ |
+| Befehlsfeld: Fußzeile und Ansage sagen, was Enter tut; gewählter Vorschlag bleibt im niedrigen Fenster im Bild | `befehl.test.ts`, `Befehlsfeld.test.tsx`, `e2e/befehlsfeld.spec.ts` |
+| Startseite: nichts springt beim Laden (Maus und Touch), „Einrichten“ bleibt offen, Fehlerzustand, Tastatur, Ziele ab 44 px in der Werkstatt | `e2e/startseite.spec.ts`, `LaunchpadPage.test.tsx` |
 | Befehlsfeld: Funktionen nach Namen, nur Erlaubtes; Kürzel, Nummer, `/n…` und Scan (Zeichen und Enter in einem Zug) gehen an der Vorschlagsliste vorbei | `funktionen.test.ts`, `Befehlsfeld.test.tsx`, `e2e/befehlsfeld.spec.ts` |
 | Funktionskatalog vollständig, Rechte je Funktion gegen eine von Hand gepflegte Tabelle | `funktionen.test.ts` |
 | Barrierefreiheit, Kontrast | `e2e/a11y.spec.ts`, `npm run contrast` |
@@ -79,7 +82,7 @@ vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus
 | Satz €/h in der Auswahl nur mit Recht | `e2e/rahmen.spec.ts` „ohne Recht auf Sätze …“ (API), `KalkulationArbeitsplatzDatenbankTests` |
 | Kein `select`, `datalist`, `confirm`, `prompt`, `alert` in `web/src` | `tools/browser-elemente.test.mjs` |
 | Rückfrage: Fokus auf Abbrechen, Esc und Seitenwechsel = nein, Pflichttext | `Rahmen.test.tsx`, E2E Löschen je Modul, `e2e/material.spec.ts` (Sperrgrund) |
-| „Zuletzt bearbeitet“: je Benutzer und Mandant, höchstens drei, ohne gelöschte und nicht erlaubte, keine Bezeichnungen im Browser | `zuletzt.test.ts`, `e2e/rahmen.spec.ts` |
+| „Zuletzt bearbeitet“: je Benutzer und Mandant, höchstens sechs (schmale Karte drei), ohne gelöschte und nicht erlaubte, keine Bezeichnungen im Browser | `zuletzt.test.ts`, `e2e/rahmen.spec.ts` |
 | Modultabelle unter System (SM01) | `e2e/app.spec.ts`, `router.test.ts`, `PlattformTests` (T-Codes Manifest = Oberfläche) |
 | Trefferzahl, „Filter zurücksetzen“, Enter öffnet den einzigen Treffer | `Rahmen.test.tsx`, `e2e/rahmen.spec.ts` |
 | Startfokus, Fokus nach Fehler, CR02 ohne sofortige Meldung, Esc in MSC1 fragt, Anzeigemodus erkennbar, Meldung nach Anlegen/Löschen | `Rahmen.test.tsx`, `e2e/rahmen.spec.ts`, `e2e/chargen.spec.ts` |

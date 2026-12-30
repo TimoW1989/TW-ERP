@@ -336,8 +336,8 @@ Browser-eigene Bedienelemente (`select`, `datalist`, `confirm`, `prompt`, `alert
 - **Nach dem Sichern** behalten Tabellenzeilen ihren `key` (`behalteSchluessel`), sonst geht der Fokus bei Strg+S verloren.
 - **Startseite** (`lib/funktionen.ts`, [Welle 18](welle18-startseite.md)): Jede Seite mit T-Code, die ohne Nummer aufgeht, steht im Funktionskatalog: Gruppe, Kürzel, Titel, ein Satz,
   dazu `einrichten` für Stammdaten und Einstellungen, `anlegen` für das „+“ und `zaehler`. Der Test meldet Fehlendes; das Recht gehört auch in `testdaten/funktionsrechte.ts`. Nichts aus Platzgründen weglassen (B13).
-- **Befehlsfeld** (`components/Befehlsfeld.tsx`): Vorschläge aus dem Funktionskatalog mit der Suchregel aus `lib/suche.ts`. Nie einen Vorschlag vorwählen: Enter ohne Pfeiltaste geht immer an Kürzel und Nummernsuche, sonst bliebe ein Scan hängen.
-- **Zuletzt bearbeitet** (`lib/zuletzt.ts`): neue Objektart in `ARTEN` und `namen` eintragen. Im Browser liegen nur Art und Nummer; gefragt wird der
+- **Befehlsfeld** (`components/Befehlsfeld.tsx`): Vorschläge aus dem Funktionskatalog mit der Suchregel aus `lib/suche.ts`. Was Enter tut, steht in `lib/befehl.ts`; App führt es aus, die Fußzeile sagt es vorher. Nie einen Vorschlag vorwählen: Enter ohne Pfeiltaste geht immer an Kürzel und Nummernsuche, sonst bliebe ein Scan hängen.
+- **Zuletzt bearbeitet** (`lib/zuletzt.ts`): neue Objektart in `ARTEN` und `namen` eintragen. Sechs Einträge; in einer schmalen Karte blendet `app.css` die letzten drei aus. Im Browser liegen nur Art und Nummer; gefragt wird der
   Listenendpunkt mit `?nummern=…&nummern=…`, nie die ganze Liste.
 
 ### So baut man eine Liste

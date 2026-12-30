@@ -631,6 +631,9 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   Gleich behoben: Staffel zeigte die Herstellkosten der
   ganzen Staffelmenge statt je Stück; eine unvollständige Fremdzeile ließ die Live-Rechnung stumm (jetzt „Noch nicht
   rechenbar: …“).
+- Abnahme Startseite und Befehlsfeld (30.12.). Behoben: Der nächste Benutzer am selben Gerät landete auf dem Beleg seines Vorgängers; nach entzogenem Recht blieben Funktion und „Nicht alle Zahlen geladen“ stehen;
+  am Touchgerät rutschte die Seite nach dem Laden bis zu 28 px; im niedrigen Fenster verschwand der gewählte Vorschlag; am Touchgerät waren Namen im Verzeichnis abgeschnitten.
+  - „Zuletzt bearbeitet“ kennt keine Kundenaufträge (VA02): Der Listenendpunkt braucht dafür `nummern` wie die anderen, dann `auftrag` in `ARTEN` und `namen` (`lib/zuletzt.ts`).
 - Abnahme `fertigung` Paket 1 (29.12.), AV, Meister, Werkstatt, Vertrieb. Behoben: eigene Menge und eigener Termin der AV gingen mit jedem Ereignis des Kundenauftrags verloren; Freigabe trotz
   offener Kundenänderung; Mehrmenge nach „Fertig“ nicht meldbar; neuer Index löschte Rückmeldungen; von Hand Angelegtes wurde verdoppelt und vom Storno nicht erreicht; Mehrmenge nach dem Abschluss blieb liegen, Abschließen verwarf eine offene Kundenänderung; Arbeitsgänge am Tablet hochkant unlesbar. Offen:
   - SM01 nennt unter „Weitere Module“ noch „Werker-Terminal, noch nicht installiert“, obwohl CO11 rückmeldet; gemeint sind Ausweis und Terminalkopplung.
@@ -898,7 +901,7 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   - „Zuletzt bearbeitet“ = zuletzt geöffnete Objekte (auch nur angesehene), im Browser je Benutzer und Mandant als Art und Nummer. Die
     Bezeichnungen holt die Startseite aus den Listen des Servers: keine Tabelle, keine Migration, keine Bezeichnung bleibt nach dem Abmelden zurück,
     Rechte und Löschungen wirken sofort. Nachteil: je Browser eigene Liste, bei sehr großen Beständen besser ein eigener Endpunkt.
-  - SM01 „Module“ ohne Recht (Version hilft jedem bei Rückfragen, die Daten kamen schon bisher mit `ich`); die Kachel sieht nur, wer Benutzer verwaltet.
+  - SM01 „Module“ ohne Recht (Version hilft jedem bei Rückfragen, die Daten kamen schon bisher mit `ich`); in der Startseite steht es nur bei dem, der Benutzer verwaltet.
   - Auswahlliste: Tab übernimmt den markierten Eintrag; ein unvollständig getippter Text verfällt beim Verlassen, bei Nummernfeldern bleibt er stehen
     und wird wie bisher am Feld gemeldet. Pos1/Ende springen bei offener Liste in der Liste, nicht im Text.
   - Löschen fragt jetzt überall, auch bei Schichtmodell, Gruppe, Kalendereintrag und Index in Arbeit (vorher sofort). Esc in MSC1/MSC2
@@ -1058,7 +1061,8 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   - **Einrichten:** Stammdaten und Einstellungen wie Schnittwerte, Nummernkreise oder Firmendaten stehen jetzt je Gruppe unter „Einrichten“. Einmal aufgeklappt, bleibt es offen.
   - **Nichts fehlt mehr:** Seiten, die bisher nur über ihr Kürzel zu finden waren, stehen im Verzeichnis, etwa Verschnittplan (`KA31`), Presszeiten (`OP4P`) und Zuschnittvorgaben (`OMB2`).
   - **Werkstatt:** „Rückmelden“ steht groß ganz oben.
-  - **Feld in der Kopfleiste:** Es findet Funktionen jetzt auch nach ihrem Namen: „schn“ zeigt Schnittwerte und Verschnittplan. Mit ↓ wählen, Enter öffnet, Esc schließt. Kürzel, Nummern und Scans gehen wie bisher.
+  - **Feld in der Kopfleiste:** Es findet Funktionen jetzt auch nach ihrem Namen: „schn“ zeigt Schnittwerte und Verschnittplan. Mit ↓ wählen, Enter öffnet, Esc schließt. Kürzel, Nummern und Scans gehen wie bisher; unter der Liste steht, was Enter gerade tut.
+  - **Ein Gerät, mehrere Benutzer:** Wer sich nach einem anderen anmeldet, beginnt auf der Startseite und nicht mehr auf dessen Beleg.
 - 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Meister“ und „Prüfmittelbeauftragter“. Wer in der Werkstatt zurückmeldet, braucht „Werker“ oder „Meister“.

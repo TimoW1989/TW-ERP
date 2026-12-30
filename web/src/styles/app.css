@@ -207,6 +207,12 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-frist .tw-frist-bei { gap: var(--space-2); font-size: var(--text-caption-size); line-height: var(--text-body-line); color: var(--ink-muted); }
 .tw-frist-bei > span { flex: none; }
 .tw-frist-bei a { font-weight: 500; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+/* Zuletzt bearbeitet: drei Einträge, in einer breiten Karte sechs in zwei Spalten; die Höhe ist dieselbe. */
+.tw-heute-zuletzt li:nth-child(n+4) { display: none; }
+@container (min-width: 440px) {
+  .tw-heute-zuletzt ul { display: grid; grid-auto-flow: column; grid-template-rows: repeat(3, var(--zeile)); grid-auto-columns: minmax(0, 1fr); column-gap: var(--space-5); }
+  .tw-heute-zuletzt li:nth-child(n+4) { display: block; }
+}
 /* Wer es hat, steht so weit daneben, wie es passt; die Zahl davor öffnet immer alle. */
 @container (max-width: 699px) { .tw-frist-bei a:nth-of-type(n+3), .tw-frist-bei a ~ span { display: none; } }
 @container (max-width: 559px) { .tw-frist-bei a:nth-of-type(n+2) { display: none; } }
@@ -217,7 +223,8 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-haeufig .tw-tiles { flex-wrap: nowrap; }
 .tw-haeufig .tw-tile { position: relative; flex: 1 1 194px; width: auto; min-width: 0; }
 .tw-haeufig .tw-tile:hover { border-color: var(--accent); }
-.tw-tile-haupt { color: inherit; text-decoration: none; padding-right: var(--space-5); }
+.tw-tile-haupt { color: inherit; text-decoration: none; }
+.tw-tile:has(.tw-neu) .tw-tile-haupt { padding-right: var(--space-5); }
 .tw-tile-haupt::after { content: ""; position: absolute; inset: 0; border-radius: var(--radius-md); }
 .tw-tile-haupt:focus-visible { outline: none; }
 .tw-tile-haupt:focus-visible::after { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -234,6 +241,8 @@ button.tw-tile:hover { border-color: var(--accent); }
 @container (max-width: 1635px) { .tw-haeufig li:nth-child(n+8) { display: none; } }
 @container (max-width: 1429px) { .tw-haeufig li:nth-child(n+7) { display: none; } }
 @container (max-width: 1223px) { .tw-haeufig li:nth-child(n+6) { display: none; } }
+/* Kleine selbst gebaute Rolle: Eine einzelne Kachel zieht sich nicht über den ganzen Bildschirm. */
+@container (min-width: 812px) { .tw-haeufig .tw-tiles:not(:has(li:nth-child(4))) .tw-tile { max-width: 480px; } }
 @container (min-width: 812px) and (max-width: 1017px) { .tw-haeufig li:nth-child(n+5) { display: none; } }
 @container (max-width: 811px) {
   .tw-haeufig .tw-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -261,8 +270,8 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-fn-einr > summary:hover { color: var(--ink); }
 .tw-fn-anzahl { margin-left: auto; font-weight: 400; }
 
-/* Niedriger Bildschirm (1366 × 768): enger, damit das Verzeichnis noch hineinpasst. */
-@media (max-height: 800px) and (min-width: 901px) {
+/* Niedriger Bildschirm (1366 × 768; mit dem Finger wegen der höheren Zeilen auch 1707 × 960): enger, damit das Verzeichnis noch hineinpasst. */
+@media (max-height: 800px) and (min-width: 901px), (pointer: coarse) and (max-height: 1000px) and (min-width: 901px) {
   .tw-start { padding-top: var(--space-3); padding-bottom: var(--space-3); gap: var(--space-3); }
   .tw-start-kopf { margin-bottom: var(--space-1); }
   .tw-verz { padding-top: var(--space-2); }
@@ -273,7 +282,7 @@ button.tw-tile:hover { border-color: var(--accent); }
   .tw-heute-spalte { flex: none; }
   .tw-heute-spalte + .tw-heute-spalte { border-left: 0; border-top: 1px solid var(--line); }
 }
-@media (max-width: 760px) { .tw-start { padding: var(--space-3) var(--space-4) var(--space-5); gap: var(--space-3); } }
+@media (max-width: 760px) { .tw-start { padding: var(--space-3) var(--space-4) var(--space-5); gap: var(--space-3); } .tw-verz-hinweis { display: none; } }
 /* Telefon: zwei Zeilen je Spalte und flache Kacheln, damit „Häufig“ ohne Scrollen ganz zu sehen ist. */
 @media (max-width: 480px) {
   .tw-heute-spalte:not(.tw-heute-fristen) .tw-heute-inhalt { min-height: calc(2 * var(--zeile)); }
@@ -289,8 +298,14 @@ button.tw-tile:hover { border-color: var(--accent); }
   .tw-fn { grid-template-columns: minmax(0, 1fr) var(--dim-touch-zeile); }
   .tw-neu { width: var(--dim-touch-zeile); height: var(--dim-touch-zeile); }
   .tw-tile .tw-neu { top: 0; right: 0; }
-  .tw-tile-haupt { padding-right: var(--space-6); }
+  .tw-tile:has(.tw-neu) .tw-tile-haupt { padding-right: var(--space-6); }
   .tw-frist a, .tw-heute .tw-link, .tw-start-hinweis .tw-link { display: inline-flex; align-items: center; min-height: var(--dim-touch-zeile); }
+  /* Diese Links erscheinen erst nach dem Laden: Die Trefferfläche ragt über ihre Zeile hinaus, statt sie zu vergrößern. */
+  .tw-heute-kopf .tw-link { margin-block: calc((var(--text-label-line) - var(--dim-touch-zeile)) / 2); }
+  .tw-start-hinweis .tw-link { margin-block: calc((var(--text-caption-line) - var(--dim-touch-zeile)) / 2); }
+  /* Namen im Verzeichnis: ganzer Platz, wo kein „+“ steht, sonst zwei Zeilen. */
+  .tw-fn:not(:has(.tw-neu)) .tw-fn-link { grid-column: 1 / -1; }
+  .tw-fn-titel { white-space: normal; hyphens: auto; line-height: var(--text-body-line); }
 }
 
 /* Pfadanzeige über dem Seitenkopf, gleiche Fläche; der Kopf rückt darunter zusammen. */
