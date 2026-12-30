@@ -15,7 +15,7 @@ const fest = (a: Auftrag): Auftrag => ({ ...a, endtermin: TERMIN, freigegebenAm:
 export const laeuft = (a: Auftrag): Json => ({ status: 'InArbeit', zeichnung: { dokument: '00000000-0000-0000-0000-000000000000', version: 1, dateiname: 'zeichnung.pdf' }, arbeitsgaenge: a.arbeitsgaenge.map((g, i) => (i === 0 ? { ...g, status: 'Laeuft', phase: 'Ruesten', laeuftSeit: UM } : g)) })
 
 const fehlt = (auftrag: string, auftragsposition: number, bezeichnung: string, artikel: string | null, menge: number, rest: number, termin: string | null, halt = false): Json =>
-  ({ auftrag, auftragsposition, kunde: 'Demokunde 10001', artikel, index: artikel && 'A', bezeichnung, menge, rest, einheit: 'STK', termin, halt, ausgeblendetVon: null, ausgeblendetAm: null })
+  ({ auftrag, auftragsposition, kunde: 'Demokunde 10001', artikel, index: artikel && 'A', bezeichnung, menge, rest, einheit: 'STK', termin, halt, ausgeblendetVon: null, ausgeblendetAm: null, abweichung: 0, fertigungsauftraege: [] })
 const FEHLEN = [fehlt('3000001', 20, 'Lagerbuchse POM-C Ø 40/25 × 30', '50000001', 100, 60, '2027-01-08'), fehlt('3000001', 10, 'Achse C45 Ø 38 × 120', '50000002', 20, 20, TERMIN, true), fehlt('3000002', 10, 'Zuschnitt PE 1000', null, 4, 4, null)]
 
 export async function festeFertigung(p: Page, t: Thema, aendere: (a: Auftrag) => Json = () => ({})) {
@@ -35,7 +35,7 @@ export async function festeFertigung(p: Page, t: Thema, aendere: (a: Auftrag) =>
       return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: demo, treffer: demo.length, gesamt: 3, zahlen: { Angelegt: 1, Freigegeben: 1, InArbeit: 1, Fertig: 0, Halt: 0, Kundenaenderung: 0 } } })
     }
     // Die Demo hat keine Lücke; andere Tests lassen welche stehen. Hier immer dieselben drei.
-    if (weg === '/ohne-auftrag') return r.fulfill({ response: antwort, json: { zeilen: FEHLEN, treffer: 3, gesamt: 3, seite: 1, groesse: 100, offen: 3, frei: 1, ausgeblendet: 2 } })
+    if (weg === '/ohne-auftrag') return r.fulfill({ response: antwort, json: { zeilen: FEHLEN, treffer: 3, gesamt: 3, seite: 1, groesse: 100, offen: 3, frei: 1, ausgeblendet: 2, abweichend: 1 } })
     if (weg === '/vorrat') return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, endtermin: TERMIN, laeuftSeit: z.laeuftSeit && UM })) } })
     if (weg.endsWith('/meldungen')) return r.fulfill({ response: antwort, json: (json as Json[]).map((m) => ({ ...m, zeit: UM })) })
     return r.fulfill({ response: antwort, json })

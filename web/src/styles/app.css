@@ -1743,6 +1743,8 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 /* Mit Tabelle verliert die Karte ihren Innenabstand; das Suchfeld darüber behält ihn. */
 .tw-card-body:has(> .tw-tabelle-region) > .tw-fa-suche { padding: var(--space-4); }
 .tw-fa-material td { vertical-align: baseline; }
+/* Auf schmalen Geräten bleibt die Taste am rechten Rand stehen, der Rest der Zeile läuft darunter durch. */
+@media (max-width: 700px) { .tw-fa-positionen td.tw-fa-anlegen { position: sticky; right: 0; background: var(--surface); border-left: 1px solid var(--line); } }
 /* Weiteren anlegen (CO01): Eingabe unter der Position; Tasten auf Höhe des Felds, auf schmalen Geräten bricht der Hinweis um statt aus dem Bild zu laufen. */
 .tw-fa-weitere > td { height: auto; padding-block: var(--space-3); white-space: normal; }
 .tw-fa-weitere .tw-form-row { align-items: flex-start; max-width: calc(100vw - 2 * var(--space-6) - 2 * var(--space-4)); }

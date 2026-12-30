@@ -38,17 +38,18 @@ internal static class OhneAuftragEndpunkte
     }
 
     /// <param name="ausgeblendet">Nur, was keinen Fertigungsauftrag braucht.</param>
-    /// <param name="frei">Nur freie Teile, über die noch niemand entschieden hat. Ohne beides: was fehlt.</param>
-    private static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, bool? ausgeblendet, bool? frei, FertigungDbContext db, IServiceProvider dienste, IBerechtigungen rechte, CancellationToken ct)
+    /// <param name="frei">Nur freie Teile, über die noch niemand entschieden hat. Ohne Angabe: was fehlt.</param>
+    /// <param name="abweichend">Nur, wo mehr oder weniger eingeplant ist als bestellt, ohne dass ein Fertigungsauftrag fehlt.</param>
+    private static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, bool? ausgeblendet, bool? frei, bool? abweichend, FertigungDbContext db, IServiceProvider dienste, IBerechtigungen rechte, CancellationToken ct)
     {
         var alle = await FehlendeAsync(db, dienste, ct);
         var stapel = alle.ToLookup(Stapel);
-        var auswahl = stapel[ausgeblendet == true ? Ansicht.Ausgeblendet : frei == true ? Ansicht.Frei : Ansicht.Fehlt].ToList();
+        var auswahl = stapel[abweichend == true ? Ansicht.Abweichend : ausgeblendet == true ? Ansicht.Ausgeblendet : frei == true ? Ansicht.Frei : Ansicht.Fehlt].ToList();
         var kunde = await rechte.HatAsync(FertigungFeldrechte.KundeSehen, ct);
         var woerter = Suchtext.Woerter(anfrage.Suche);
         var treffer = woerter.Count == 0 ? auswahl : auswahl.FindAll(z => kunde ? Suchtext.TrifftWoerter(woerter, z.Bezeichnung, z.Artikel, z.Auftrag, z.Kunde) : Suchtext.TrifftWoerter(woerter, z.Bezeichnung, z.Artikel));
         var seite = Sortierung.Anwenden(treffer.AsQueryable(), anfrage.Sortierung).Skip(anfrage.Uebersprungen).Take(anfrage.Zeilen).ToList();
-        return Results.Ok(new Fehlseite(seite, treffer.Count, auswahl.Count, anfrage.Seitennummer, anfrage.Zeilen, stapel[Ansicht.Fehlt].Count(), stapel[Ansicht.Frei].Count(), stapel[Ansicht.Ausgeblendet].Count()));
+        return Results.Ok(new Fehlseite(seite, treffer.Count, auswahl.Count, anfrage.Seitennummer, anfrage.Zeilen, stapel[Ansicht.Fehlt].Count(), stapel[Ansicht.Frei].Count(), stapel[Ansicht.Ausgeblendet].Count(), stapel[Ansicht.Abweichend].Count()));
     }
 
     private enum Ansicht
@@ -56,11 +57,12 @@ internal static class OhneAuftragEndpunkte
         Fehlt,
         Frei,
         Ausgeblendet,
+        Abweichend,
     }
 
-    private static Ansicht Stapel(Fehlzeile z) => z.AusgeblendetAm is not null ? Ansicht.Ausgeblendet : z.Frei ? Ansicht.Frei : Ansicht.Fehlt;
+    private static Ansicht Stapel(Fehlzeile z) => z.Abweichung != 0 ? Ansicht.Abweichend : z.AusgeblendetAm is not null ? Ansicht.Ausgeblendet : z.Frei ? Ansicht.Frei : Ansicht.Fehlt;
 
-    /// <summary>Offene Positionen, denen für mindestens eine Teillieferung ein Fertigungsauftrag fehlt. Vier Abfragen, gleich wie viele es sind; Handelsware kommt aus dem Lager.</summary>
+    /// <summary>Offene Positionen, denen für mindestens eine Teillieferung ein Fertigungsauftrag fehlt oder deren eingeplante Menge von der bestellten abweicht. Vier Abfragen, gleich wie viele es sind; Handelsware kommt aus dem Lager.</summary>
     private static async Task<List<Fehlzeile>> FehlendeAsync(FertigungDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         if (dienste.GetService<IAuftragAuskunft>() is not { } auskunft)
@@ -69,21 +71,22 @@ internal static class OhneAuftragEndpunkte
         }
         var offen = (await auskunft.OffeneAsync(ct)).Where(p => p.Inhalt != Positionsinhalt.Handelsware).ToList();
         var nummern = offen.Select(p => p.Auftrag).Distinct(StringComparer.Ordinal).ToList();
-        var gefertigt = (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag != null && nummern.Contains(a.Auftrag))
-            .Select(a => new { a.Auftrag, a.Auftragsposition, a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, a.Kundenstand }).ToListAsync(ct))
-            .ToLookup(a => (a.Auftrag!, a.Auftragsposition ?? 0), a => Auftragsabgleich.Deckung(a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, Fertigungsjson.Lies<Kundenstand>(a.Kundenstand)));
+        var gefertigt = await Auftragsabgleich.DeckungenAsync(db, nummern, ct);
         var ohne = (await db.OhneAuftrag.AsNoTracking().Where(o => nummern.Contains(o.Auftrag)).ToListAsync(ct)).ToDictionary(o => (o.Auftrag, o.Auftragsposition));
         List<Fehlzeile> zeilen = [];
         foreach (var p in offen)
         {
-            var fehlend = new Deckungsrechnung(p.Teilmengen.Select(Auftragsabgleich.Bedarf), gefertigt[(p.Auftrag, p.Position)]).Fehlend;
-            if (fehlend.Count == 0)
+            List<Deckung> auftraege = [.. gefertigt[(p.Auftrag, p.Position)]];
+            var deckung = new Deckungsrechnung(p.Teilmengen.Select(Auftragsabgleich.Bedarf), auftraege);
+            var fehlend = deckung.Fehlend;
+            List<string> da = [.. auftraege.Where(a => a.Status != Fertigungsstatus.Abgebrochen).Select(a => a.Nummer)];
+            if (fehlend.Count == 0 && (deckung.Abweichung == 0 || da.Count == 0))
             {
                 continue;
             }
             var o = ohne.GetValueOrDefault((p.Auftrag, p.Position));
-            var termin = p.Teilmengen.Where(t => fehlend.Any(f => f.Nummer == t.Nummer)).Min(t => t.Termin);
-            zeilen.Add(new(p.Auftrag, p.Position, p.Kunde, p.Artikel, p.Index, p.Bezeichnung, p.Menge, fehlend.Sum(f => f.Rest), p.Einheit, termin, p.Halt, p.Inhalt == Positionsinhalt.Frei, o?.Von, o?.Am));
+            var termin = p.Teilmengen.Where(t => fehlend.Count == 0 ? !t.Erledigt : fehlend.Any(f => f.Nummer == t.Nummer)).Min(t => t.Termin);
+            zeilen.Add(new(p.Auftrag, p.Position, p.Kunde, p.Artikel, p.Index, p.Bezeichnung, p.Menge, fehlend.Sum(f => f.Rest), p.Einheit, termin, p.Halt, p.Inhalt == Positionsinhalt.Frei, o?.Von, o?.Am, fehlend.Count == 0 ? deckung.Abweichung : 0, da));
         }
         return zeilen;
     }
@@ -126,7 +129,7 @@ internal static class OhneAuftragEndpunkte
             var auftraege = gewaehlt.Select(p => p.Auftrag).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
             Task<List<string>> Vorhandene() => db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag != null && auftraege.Contains(a.Auftrag) && a.Status != Fertigungsstatus.Abgebrochen).OrderBy(a => a.Nummer).Select(a => a.Nummer).ToListAsync(ct);
             var vorher = await Vorhandene();
-            var da = (await FehlendeAsync(db, dienste, ct)).ToDictionary(z => (z.Auftrag, z.Auftragsposition));
+            var da = (await FehlendeAsync(db, dienste, ct)).Where(z => z.Abweichung == 0).ToDictionary(z => (z.Auftrag, z.Auftragsposition));
             foreach (var p in gewaehlt)
             {
                 if (!da.TryGetValue(p, out var z))

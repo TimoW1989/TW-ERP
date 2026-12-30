@@ -81,23 +81,62 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
     }
 
     /// <summary>
-    /// Nach dem Ändern oder Abbrechen eines von Hand angelegten: Der selbsttätige Rest daneben gleicht aus, was jener nicht mehr beiträgt. Neu entsteht hier nichts.
+    /// Nachdem ein Mensch einen Fertigungsauftrag angelegt, geändert oder abgebrochen hat: Der selbsttätige Rest derselben Position gleicht aus, was jener jetzt mehr oder weniger beiträgt. Neu entsteht hier nichts.
     /// </summary>
-    public async Task NachziehenAsync(string nummer, CancellationToken ct)
+    /// <param name="neu">Er ist gerade angelegt.</param>
+    /// <param name="menge">Seine Menge ist gerade geändert und damit entschieden.</param>
+    public async Task NachziehenAsync(string nummer, bool neu, bool menge, CancellationToken ct)
     {
-        if (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Nummer == nummer && !a.Selbsttaetig).Select(a => a.Auftrag).FirstOrDefaultAsync(ct) is not { } auftrag)
+        if (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Nummer == nummer).Select(a => a.Auftrag).FirstOrDefaultAsync(ct) is not { } auftrag)
         {
             return;
         }
         for (var versuch = 0; versuch < 3; versuch++)
         {
             db.ChangeTracker.Clear();
-            await AbgleichenAsync(auftrag, Anlass.Keiner, null, ct);
+            await AbgleichenAsync(auftrag, Anlass.Keiner, null, ct, neu ? nummer : null, menge ? nummer : null);
             if (await SichernAsync(auftrag, FertigungsauftragEintrag.Objektart, ct) is null)
             {
                 return;
             }
         }
+    }
+
+    /// <summary>
+    /// Vor dem Freigeben, Ändern oder Abbrechen: Was bis hier versandt ist, stammt aus den Aufträgen, wie sie jetzt sind. Eine Lieferung selbst meldet kein Ereignis; ohne diesen Schritt zählte sie nach einem Abbruch zum falschen.
+    /// </summary>
+    public async Task FesthaltenAsync(IReadOnlyCollection<string> nummern, CancellationToken ct)
+    {
+        var auftraege = await db.Fertigungsauftraege.AsNoTracking().Where(a => nummern.Contains(a.Nummer) && a.Auftrag != null).Select(a => a.Auftrag!).Distinct().ToListAsync(ct);
+        foreach (var nummer in auftraege.Order(StringComparer.Ordinal))
+        {
+            // Gelesen wird vor der Transaktion; kam etwas dazwischen, noch einmal.
+            for (var versuch = 0; versuch < 3; versuch++)
+            {
+                db.ChangeTracker.Clear();
+                var vorhanden = await db.Voll.Where(a => a.Auftrag == nummer).ToListAsync(ct);
+                _gelesen = [.. vorhanden.Select(a => (a.Nummer, a.Menge, a.Status == Fertigungsstatus.Abgebrochen))];
+                if (dienste.GetService<IAuftragAuskunft>() is not { } auskunft || await auskunft.LesenAsync(nummer, ct) is not { } auftrag)
+                {
+                    break;
+                }
+                foreach (var p in auftrag.Positionen.Where(p => !p.Storniert))
+                {
+                    var zur = vorhanden.Where(a => a.Auftragsposition == p.Position).ToList();
+                    var deckung = new Deckungsrechnung(p.Teilmengen.Select(Bedarf), zur.Select(Deckung));
+                    foreach (var a in zur.Where(a => deckung.Schritte.ContainsKey(a.Nummer) && (a.Stand.Versandt is not null || p.Teilmengen.Any(t => t.Geliefert > 0m))))
+                    {
+                        Merken(a, a.Stand with { Geliefert = 0, Ausgeliefert = deckung.Schritte[a.Nummer].Ausgeliefert, Versandt = deckung.Versandt });
+                    }
+                }
+                if (!db.ChangeTracker.HasChanges() || await SichernAsync(nummer, FertigungsauftragEintrag.Objektart, ct) is null)
+                {
+                    break;
+                }
+            }
+        }
+        db.ChangeTracker.Clear();
+        _gelesen = null;
     }
 
     private async Task<HashSet<(string, int, bool)>> VorhandeneAsync(string auftrag, CancellationToken ct) =>
@@ -109,13 +148,31 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
 
     public static Teilbedarf Bedarf(Auftragsteilmenge t) => new(t.Nummer, t.Menge, t.Geliefert, t.Erledigt);
 
-    public static Deckung Deckung(string nummer, bool selbsttaetig, int? einteilung, Fertigungsstatus status, int menge, Kundenstand? stand) =>
-        new(nummer, selbsttaetig, einteilung, status, menge, stand?.Menge ?? menge, stand?.Geliefert ?? 0, stand?.Angerechnet ?? []);
+    /// <summary>Fertigungsaufträge der Kundenaufträge je Position, auch abgebrochene: Was aus ihnen versandt ist, bleibt versandt.</summary>
+    public static async Task<ILookup<(string Auftrag, int Position), Deckung>> DeckungenAsync(FertigungDbContext db, IReadOnlyCollection<string> auftraege, CancellationToken ct) =>
+        (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Auftrag != null && a.Auftragsposition != null && auftraege.Contains(a.Auftrag)).OrderBy(a => a.Nummer)
+            .Select(a => new
+            {
+                a.Auftrag,
+                a.Auftragsposition,
+                a.Nummer,
+                a.Selbsttaetig,
+                a.Einteilung,
+                a.Status,
+                a.Menge,
+                a.Kundenstand,
+                a.Wunsch,
+                Gut = a.Status == Fertigungsstatus.Abgeschlossen ? a.Arbeitsgaenge.Where(g => g.Status != Gangstatus.Entfallen).OrderByDescending(g => g.Folge).ThenByDescending(g => g.Nummer).Select(g => (int?)g.Gut).FirstOrDefault() : null,
+            }).ToListAsync(ct))
+        .ToLookup(a => (a.Auftrag!, a.Auftragsposition!.Value), a => Deckung(a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, Fertigungsjson.Lies<Kundenstand>(a.Kundenstand), Fertigungsjson.Lies<Kundenwunsch>(a.Wunsch), a.Gut));
 
-    private static Deckung Deckung(FertigungsauftragEintrag a) => Deckung(a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, a.Stand);
+    private static Deckung Deckung(string nummer, bool selbsttaetig, int? einteilung, Fertigungsstatus status, int menge, Kundenstand? stand, Kundenwunsch? wunsch, int? gut) =>
+        new(nummer, selbsttaetig, einteilung, status, menge, stand?.Menge ?? menge, stand?.Geliefert ?? 0, stand?.Ausgeliefert ?? 0m, stand?.Versandt, wunsch?.Menge, gut);
+
+    public static Deckung Deckung(FertigungsauftragEintrag a) => Deckung(a.Nummer, a.Selbsttaetig, a.Einteilung, a.Status, a.Menge, a.Stand, a.Offen, a.Status == Fertigungsstatus.Abgeschlossen ? a.Letzter?.Gut : null);
 
     /// <summary>Gleicht ab, ohne zu sichern; null, wenn es keinen bestätigten Auftrag mit der Nummer gibt, sonst das Ergebnis je gewählter Position.</summary>
-    private async Task<List<Anlegeergebnis>?> AbgleichenAsync(string nummer, Anlass anlass, IReadOnlySet<int>? auswahl, CancellationToken ct)
+    private async Task<List<Anlegeergebnis>?> AbgleichenAsync(string nummer, Anlass anlass, IReadOnlySet<int>? auswahl, CancellationToken ct, string? neuer = null, string? geaenderter = null)
     {
         if (db.Database.CurrentTransaction is not null)
         {
@@ -137,7 +194,7 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
             var zur = vorhanden.Where(a => a.Auftragsposition == p.Position).ToList();
             var plan = new Lazy<Task<Arbeitsplan?>>(() => dienst.PlanAsync(p.Kalkulation, p.Kalkulationsversion, p.Artikel, p.Index, ct));
             var gewaehlt = auswahl?.Contains(p.Position) == true;
-            var deckung = new Deckungsrechnung(p.Teilmengen.Select(Bedarf), zur.Select(Deckung));
+            var deckung = new Deckungsrechnung(p.Teilmengen.Select(Bedarf), zur.Select(Deckung), neuer, geaenderter);
             var fehlend = deckung.Fehlend.ToDictionary(f => f.Nummer);
             var hindernis = gewaehlt ? Hindernis(p, zur, fehlend.Count > 0, ohne.GetValueOrDefault(p.Position)) ?? (p.Masse is null && await plan.Value is null ? OhnePlan : null) : null;
             var anlegen = !p.Storniert && !p.Erledigt && !ohne.ContainsKey(p.Position) && anlass switch
@@ -148,21 +205,21 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
             };
             List<string> angelegt = [];
             List<Anrechnung> angerechnet = [];
+            foreach (var a in p.Storniert ? [] : zur.ToList())
+            {
+                Angleichen(a, p, a.Selbsttaetig ? p.Teilmengen.FirstOrDefault(t => t.Nummer == a.Einteilung) : null, deckung);
+            }
             foreach (var t in p.Teilmengen)
             {
                 var bisher = zur.Where(a => a.Selbsttaetig && a.Einteilung == t.Nummer).ToList();
-                if ((bisher.Find(a => Fertigungsregeln.Offen(a.Status)) ?? (nachgeholt ? null : bisher.Find(a => a.Status == Fertigungsstatus.Abgebrochen && !a.Stand.Entbehrlich))) is { } a)
+                if (anlegen && fehlend.TryGetValue(t.Nummer, out var f) && (nachgeholt || !bisher.Exists(a => a.Status == Fertigungsstatus.Abgebrochen && !a.Stand.Entbehrlich)))
                 {
-                    Angleichen(a, p, t, deckung);
-                }
-                else if (anlegen && fehlend.TryGetValue(t.Nummer, out var f))
-                {
-                    var (geliefert, menge) = ((int)Math.Clamp(f.Gedeckt, 0m, Fertigungsregeln.MengeMax), Stueck(f.Rest));
+                    var menge = Stueck(f.Rest);
                     var neu = await dienst.NeuAsync(Fertigungsart.Kunde, ct);
                     await dienst.AusAuftragAsync(neu, auftrag, p, ct);
                     (neu.Einteilung, neu.Endtermin, neu.Selbsttaetig) = (t.Nummer, t.Termin, true);
                     await dienst.UebernehmenAsync(neu, await plan.Value, menge, ct);
-                    neu.Stand = new(menge, t.Termin, p.Artikel, p.Index, geliefert, Angerechnet: f.Angerechnet.Count > 0 ? f.Angerechnet : null);
+                    neu.Stand = new(menge, t.Termin, p.Artikel, p.Index, Angerechnet: f.Angerechnet.Count > 0 ? f.Angerechnet : null, Versandt: deckung.Versandt);
                     angerechnet.AddRange(f.Angerechnet);
                     db.Fertigungsauftraege.Add(neu);
                     zur.Add(neu);
@@ -202,50 +259,44 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
     public static string Entbehrlich(Kundenstand stand) =>
         stand.Angerechnet is { Count: > 0 } angerechnet ? $"Die Menge ist schon gedeckt durch {string.Join(", ", angerechnet.Select(x => x.Nummer))}." : "Die Menge ist schon geliefert.";
 
-    private void Angleichen(FertigungsauftragEintrag a, AuftragspositionInfo p, Auftragsteilmenge t, Deckungsrechnung deckung)
+    /// <param name="t">Teillieferung eines selbsttätigen; null an einem von Hand angelegten, der weder Termin noch Teil des Kunden folgt.</param>
+    private void Angleichen(FertigungsauftragEintrag a, AuftragspositionInfo p, Auftragsteilmenge? t, Deckungsrechnung deckung)
     {
-        if (!Fertigungsregeln.Offen(a.Status) || p.Storniert)
+        if (!deckung.Schritte.TryGetValue(a.Nummer, out var schritt))
         {
             return;
         }
         var geaendert = false;
-        var gesichert = a.Stand;
-        var neu = deckung.Ausgleichen(t.Nummer, a.Nummer);
-        var alt = gesichert with { Menge = neu.Bisher, Geliefert = neu.Geliefert };
-        var stand = neu.Angerechnet.SequenceEqual(alt.Angerechnet ?? []) ? alt : alt with { Angerechnet = neu.Angerechnet.Count > 0 ? neu.Angerechnet : null };
-        if (neu.Menge <= 0m && a.Status == Fertigungsstatus.Angelegt && a.Menge == alt.Menge)
+        var stand = a.Stand with { Menge = schritt.Soll, Geliefert = 0, Ausgeliefert = schritt.Ausgeliefert, Versandt = deckung.Versandt, Angerechnet = schritt.Angerechnet.Count > 0 ? schritt.Angerechnet : null };
+        if (!Fertigungsregeln.Offen(a.Status))
+        {
+            Merken(a, stand);
+            return;
+        }
+        if (schritt.Menge == 0)
         {
             dienst.Abbrechen(a, Entbehrlich(stand));
-            a.Stand = stand with { Entbehrlich = true };
+            Merken(a, stand with { Entbehrlich = true });
             Fortschreiben(a);
             return;
         }
-        var menge = neu.Menge <= 0m ? 0 : Stueck(neu.Menge);
-        if (alt.Termin != t.Termin)
+        if (t is not null && stand.Termin != t.Termin)
         {
             geaendert = a.Endtermin != t.Termin;
             (a.Endtermin, stand) = (t.Termin, stand with { Termin = t.Termin });
         }
-        // Ohne eigene Menge der Arbeitsvorbereitung folgt er bis zur Freigabe still; sonst entscheidet sie.
-        if (a.Status == Fertigungsstatus.Angelegt && a.Menge == alt.Menge && alt.Menge != menge)
+        if (schritt.Menge is { } menge)
         {
             a.Mengen(menge, a.Einstellteile, a.AusschussProzent);
             geaendert = true;
         }
-        if (a.Menge == menge)
-        {
-            stand = stand with { Menge = menge };
-        }
-        if (a.Artikel == p.Artikel && a.ArtikelIndex == p.Index)
+        if (t is null || (a.Artikel == p.Artikel && a.ArtikelIndex == p.Index))
         {
             stand = stand with { Artikel = p.Artikel, Index = p.Index };
         }
-        if (stand != gesichert)
-        {
-            a.Stand = stand;
-        }
+        Merken(a, stand);
         var teil = stand.Artikel != p.Artikel || stand.Index != p.Index;
-        var wunsch = new Kundenwunsch(stand.Menge == menge ? null : menge, teil ? p.Artikel : null, teil ? p.Index : null, teil ? p.Kalkulation : null, teil ? p.Kalkulationsversion : null);
+        var wunsch = new Kundenwunsch(schritt.Frage, teil ? p.Artikel : null, teil ? p.Index : null, teil ? p.Kalkulation : null, teil ? p.Kalkulationsversion : null, Bestellt: schritt.Frage is null ? null : deckung.Bestellt);
         if (wunsch != (a.Offen ?? new()))
         {
             (a.Wunsch, geaendert) = (wunsch.Leer ? null : Fertigungsjson.Schreibe(wunsch), true);
@@ -254,6 +305,14 @@ internal sealed class Auftragsabgleich(FertigungDbContext db, Fertigungsdienst d
         {
             Fortschreiben(a);
             dienst.GeaendertMelden(a);
+        }
+    }
+
+    private static void Merken(FertigungsauftragEintrag a, Kundenstand stand)
+    {
+        if (Fertigungsjson.Schreibe(stand) != Fertigungsjson.Schreibe(a.Stand))
+        {
+            a.Stand = stand;
         }
     }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fertigungsauftrag, gang } from '../testdaten/fertigung'
-import { dauer, eingabeZu, formularZu, mengentext, neuerSchluessel, wunschtext, zeilentext } from './fertigung'
+import { abweichungstext, dauer, eingabeZu, formularZu, mengentext, neuerSchluessel, wunschtext, zeilentext } from './fertigung'
 import { parseNumber } from './format'
 
 const glatt = (t: string) => t.replace(/\u00A0/g, ' ')
@@ -14,8 +14,12 @@ describe('Anzeige der Fertigung', () => {
   it('sagt, was der Kunde will', () => {
     expect(wunschtext({ storno: true })).toBe('Der Kunde hat storniert.')
     expect(wunschtext({ menge: 0 })).toBe('Der Kunde braucht davon nichts mehr.')
+    expect(glatt(wunschtext({ menge: 130, bestellt: 130 }))).toBe('Der Kunde will jetzt 130 St.')
+    expect(glatt(wunschtext({ menge: 70, bestellt: 130 }))).toBe('Bestellt sind jetzt 130 St. Dieser Auftrag braucht davon 70 St.')
+    expect(glatt(wunschtext({ menge: 0, bestellt: 50 }))).toBe('Bestellt sind jetzt 50 St. Von diesem Auftrag ist nichts mehr nötig.')
     expect(glatt(wunschtext({ menge: 80, artikel: '50000001', index: 'C' }))).toBe('Der Kunde will jetzt 80 St und Teil 50000001/C.')
   })
+  it('nennt, wie viel mehr oder weniger eingeplant ist', () => expect([15, -5, 0].map((n) => glatt(abweichungstext(n)))).toEqual(['15 St mehr eingeplant als bestellt', '5 St weniger eingeplant als bestellt', '']))
   it('bildet auch ohne randomUUID gültige Schlüssel', () => {
     vi.stubGlobal('crypto', { getRandomValues: <T extends Uint8Array>(b: T) => b.fill(255) as T })
     expect(neuerSchluessel()).toBe('ffffffff-ffff-4fff-bfff-ffffffffffff')

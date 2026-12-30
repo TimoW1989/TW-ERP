@@ -1,4 +1,5 @@
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Auftrag.Contracts;
 using TwErp.Dms.Contracts;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
@@ -27,13 +28,16 @@ internal sealed record Fertigungsseite(IReadOnlyList<Auftragszeile> Zeilen, int 
 /// <param name="Frei">Steht ohne Artikel im Auftrag: Ob es gefertigt oder zugekauft wird, weiß nur ein Mensch.</param>
 /// <param name="Halt">Position oder Kundenauftrag ruht.</param>
 /// <param name="AusgeblendetVon">Wer entschieden hat, dass sie keinen Fertigungsauftrag braucht.</param>
+/// <param name="Abweichung">Es fehlt kein Fertigungsauftrag, aber so viele Stück sind mehr (über null) oder weniger eingeplant, als noch zu liefern ist.</param>
+/// <param name="Fertigungsauftraege">Alle zur Position, ohne abgebrochene.</param>
 internal sealed record Fehlzeile(string Auftrag, int Auftragsposition, string? Kunde, string? Artikel, string? Index, string Bezeichnung, decimal Menge, decimal Rest, string Einheit, DateOnly? Termin, bool Halt, bool Frei,
-    string? AusgeblendetVon, DateTimeOffset? AusgeblendetAm);
+    string? AusgeblendetVon, DateTimeOffset? AusgeblendetAm, int Abweichung, IReadOnlyList<string> Fertigungsauftraege);
 
 /// <param name="Offen">Alle, die noch fehlen, gleich was gesucht ist; freie Teile zählen nicht mit.</param>
 /// <param name="Frei">Alle freien Teile, über die noch niemand entschieden hat.</param>
 /// <param name="Ausgeblendet">Alle, die keinen Fertigungsauftrag brauchen.</param>
-internal sealed record Fehlseite(IReadOnlyList<Fehlzeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, int Offen, int Frei, int Ausgeblendet) : Listenseite<Fehlzeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
+/// <param name="Abweichend">Alle, bei denen mehr oder weniger eingeplant ist als bestellt.</param>
+internal sealed record Fehlseite(IReadOnlyList<Fehlzeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, int Offen, int Frei, int Ausgeblendet, int Abweichend) : Listenseite<Fehlzeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
 /// <param name="Offen">Stück, die der Arbeitsgang noch zu melden hat; Vorbelegung der Rückmeldung.</param>
 /// <param name="SollMin">Bei der Fertigungsmenge.</param>
@@ -56,11 +60,16 @@ internal sealed record Kartenausgabe(int Nummer, int Behaelter, int Von, int Sta
 /// <summary>Zeichnung zum Index am Auftrag, nie „die aktuelle“ (F5).</summary>
 internal sealed record Zeichnungsausgabe(Guid Dokument, int Version, string Dateiname);
 
+/// <summary>Position des Kundenauftrags, zu der gefertigt wird.</summary>
+/// <param name="Abweichung">So viele Stück sind mit allen Fertigungsaufträgen mehr (über null) oder weniger eingeplant, als noch zu liefern ist.</param>
+internal sealed record Bestellstand(decimal Bestellt, decimal Geliefert, int Abweichung);
+
+/// <param name="Bestellung">Nur an geltenden zu einem Kundenauftrag, nicht am Gerät.</param>
 internal sealed record Auftragsausgabe(string Nummer, int Version, Fertigungsart Art, Fertigungsstatus Status, string? Artikel, string? Index, string? Zeichnungsnummer, string Bezeichnung, string? Werkstoff, string? Masse, string? Oberflaeche,
     int Menge, int Einstellteile, decimal AusschussProzent, int Fertigungsmenge, DateOnly? Endtermin, string? Partner, string? Kunde, string? Bestellnummer, string? Auftrag, int? Auftragsposition, int? Einteilung,
     int? Kalkulation, int? Kalkulationsversion, bool Beistellung, bool Erstmuster, string? Zeugnis, IReadOnlyList<Kundenforderung> Forderungen, Kundenwunsch? Wunsch, string? Bemerkung,
     string? FreigegebenVon, DateTimeOffset? FreigegebenAm, string? Abbruchgrund, string ErstelltVon, DateTimeOffset ErstelltAm, bool Begonnen, IReadOnlyList<Gangausgabe> Arbeitsgaenge, IReadOnlyList<Materialausgabe> Material,
-    IReadOnlyList<Haltausgabe> Halte, IReadOnlyList<Kartenausgabe> Karten, IReadOnlyList<Pruefzeile> Pruefung, Zeichnungsausgabe? Zeichnung, decimal SollGesamtMin, decimal IstGesamtMin, IReadOnlyList<Anrechnung> Angerechnet);
+    IReadOnlyList<Haltausgabe> Halte, IReadOnlyList<Kartenausgabe> Karten, IReadOnlyList<Pruefzeile> Pruefung, Zeichnungsausgabe? Zeichnung, decimal SollGesamtMin, decimal IstGesamtMin, IReadOnlyList<Anrechnung> Angerechnet, Bestellstand? Bestellung);
 
 /// <summary>Antwort auf einen Scan.</summary>
 /// <param name="Kartenfehler">Karte ist ersetzt oder unbekannt; dann lässt sich mit ihr nichts melden.</param>
@@ -81,9 +90,9 @@ internal sealed record Meldungsausgabe(Guid Id, Guid Gang, string Gangnummer, Me
     IReadOnlyList<Mengenzeile> Zeilen, bool Storniert, bool Letzte);
 
 /// <summary>Baut die Antworten; alles aus Nachbarmodulen ist freiwillig.</summary>
-internal sealed class Ausgabedienst(Fertigungsdienst dienst, IServiceProvider dienste)
+internal sealed class Ausgabedienst(FertigungDbContext db, Fertigungsdienst dienst, IServiceProvider dienste)
 {
-    public async Task<Auftragsausgabe> AusgabeAsync(FertigungsauftragEintrag a, CancellationToken ct)
+    public async Task<Auftragsausgabe> AusgabeAsync(FertigungsauftragEintrag a, CancellationToken ct, bool amGeraet = false)
     {
         var plaetze = await dienst.ArbeitsplaetzeAsync(a.Arbeitsgaenge.Select(g => g.Arbeitsplatz), ct);
         var einstellung = await dienst.EinstellungAsync(ct);
@@ -96,7 +105,18 @@ internal sealed class Ausgabedienst(Fertigungsdienst dienst, IServiceProvider di
             [.. a.Material.OrderBy(m => m.Zeile).Select(m => Material(m, a.Fertigungsmenge))],
             [.. a.Halte.OrderBy(h => h.Seit).Select(h => new Haltausgabe(h.Grund, h.Seit, h.Modul == FertigungModule.Kennung))],
             [.. a.Karten.OrderBy(k => k.Nummer).Select(k => new Kartenausgabe(k.Nummer, k.Behaelter, k.Von, k.Stand, k.GedrucktAm, k.ErsetztAm is null))],
-            pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin), a.Stand.Angerechnet ?? []);
+            pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin), a.Stand.Angerechnet ?? [], amGeraet ? null : await BestellungAsync(a, ct));
+    }
+
+    private async Task<Bestellstand?> BestellungAsync(FertigungsauftragEintrag a, CancellationToken ct)
+    {
+        if (a.Auftrag is null || a.Status == Fertigungsstatus.Abgebrochen || dienste.GetService<IAuftragAuskunft>() is not { } auskunft
+            || (await auskunft.LesenAsync(a.Auftrag, ct))?.Positionen.FirstOrDefault(p => p.Position == a.Auftragsposition && !p.Storniert) is not { } p)
+        {
+            return null;
+        }
+        var deckung = new Deckungsrechnung(p.Teilmengen.Select(Auftragsabgleich.Bedarf), (await Auftragsabgleich.DeckungenAsync(db, [a.Auftrag], ct))[(a.Auftrag, p.Position)]);
+        return new(p.Menge, p.Teilmengen.Sum(t => t.Geliefert), deckung.Abweichung);
     }
 
     private static Gangausgabe Gang(FertigungsauftragEintrag a, ArbeitsgangEintrag g, string? platz, EinstellungEintrag einstellung)

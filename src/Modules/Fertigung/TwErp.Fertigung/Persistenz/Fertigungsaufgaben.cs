@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigung.Contracts;
 using TwErp.Kernel.Automatik;
@@ -69,6 +70,8 @@ internal sealed class Kundenaenderungsaufgabe(FertigungDbContext db) : IAufgaben
         [.. (await db.Fertigungsauftraege.AsNoTracking().Zu(schluessel).Where(a => a.Wunsch != null && a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen).ToListAsync(ct))
             .Select(a => new Aufgabensoll(a.Nummer, "aenderung", Fertigungsaufgaben.Kurz($"{Fertigungsaufgaben.Teil(a)} Der Kunde {Text(a.Offen!)}."), Bedarf: a.Endtermin))];
 
+    private static string Stueck(decimal menge) => menge.ToString("0.###", CultureInfo.GetCultureInfo("de-DE"));
+
     public static string Text(Kundenwunsch w)
     {
         if (w.Storno)
@@ -77,12 +80,12 @@ internal sealed class Kundenaenderungsaufgabe(FertigungDbContext db) : IAufgaben
         }
         if (w.Menge == 0)
         {
-            return "braucht davon nichts mehr";
+            return w.Bestellt is { } alles ? $"hat {Stueck(alles)} Stück bestellt; hier ist davon nichts mehr nötig" : "braucht davon nichts mehr";
         }
         List<string> teile = [];
         if (w.Menge is { } menge)
         {
-            teile.Add($"{menge} Stück");
+            teile.Add(w.Bestellt is { } bestellt && bestellt != menge ? $"{Stueck(bestellt)} Stück, davon hier {menge}," : $"{menge} Stück");
         }
         if (w.Index is { } index)
         {
@@ -92,7 +95,7 @@ internal sealed class Kundenaenderungsaufgabe(FertigungDbContext db) : IAufgaben
         {
             teile.Add($"Artikel {artikel}");
         }
-        return $"verlangt jetzt {(teile.Count == 0 ? "ein anderes Teil" : string.Join(" und ", teile))}";
+        return $"verlangt jetzt {(teile.Count == 0 ? "ein anderes Teil" : string.Join(" und ", teile).TrimEnd(','))}";
     }
 }
 

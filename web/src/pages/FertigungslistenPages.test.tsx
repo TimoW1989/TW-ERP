@@ -54,8 +54,8 @@ describe('Fertigungsaufträge (CO05)', () => {
 })
 
 describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
-  const fehlt = (auftrag: string, teil: Partial<Fehlzeile> = {}): Fehlzeile => ({ auftrag, auftragsposition: 10, kunde: 'Demokunde 10001', artikel: '50000001', index: 'A', bezeichnung: 'Lagerbuchse', menge: 100, rest: 60, einheit: 'STK', termin: '2027-01-08', halt: false, frei: false, ausgeblendetVon: null, ausgeblendetAm: null, ...teil })
-  const seite = (zeilen: Fehlzeile[], teil: object = {}) => ({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100, offen: zeilen.length, frei: 0, ausgeblendet: 0, ...teil })
+  const fehlt = (auftrag: string, teil: Partial<Fehlzeile> = {}): Fehlzeile => ({ auftrag, auftragsposition: 10, kunde: 'Demokunde 10001', artikel: '50000001', index: 'A', bezeichnung: 'Lagerbuchse', menge: 100, rest: 60, einheit: 'STK', termin: '2027-01-08', halt: false, frei: false, ausgeblendetVon: null, ausgeblendetAm: null, abweichung: 0, fertigungsauftraege: [], ...teil })
+  const seite = (zeilen: Fehlzeile[], teil: object = {}) => ({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 100, offen: zeilen.length, frei: 0, ausgeblendet: 0, abweichend: 0, ...teil })
   const AV = [SEHEN, 'fertigung.kunde.sehen', 'fertigung.auftrag.anlegen', 'auftrag.auftrag.sehen']
   const oeffne = (rechte: string[]) => { window.location.hash = '#/fertigungsauftraege?ansicht=ohne'; zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, rechte) }
 
@@ -101,6 +101,16 @@ describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Fehlt 2' }))
     expect(await screen.findByText('Lagerbuchse')).toBeTruthy()
     expect(rufe.at(-1)?.url).not.toContain('frei')
+  })
+
+  it('abweichende Mengen stehen für sich, mit ihren Fertigungsaufträgen und ohne Auswahl', async () => {
+    const rufe = server((u) => (u.includes('abweichend=true') ? seite([fehlt('3000001', { rest: 0, abweichung: 15, fertigungsauftraege: ['4000001', '4000002'] })], { offen: 0, abweichend: 1 }) : seite([], { abweichend: 1 })))
+    oeffne(AV)
+    fireEvent.click(await screen.findByRole('button', { name: 'Menge weicht ab 1' }))
+    expect(await screen.findByText(/^15 St mehr eingeplant als bestellt/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: '4000002' }).getAttribute('href')).toBe('#/fertigungsauftraege/4000002')
+    expect(screen.queryByRole('checkbox')).toBeNull()
+    expect(rufe.at(-1)?.url).toContain('abweichend=true')
   })
 
   it('Ausgeblendete stehen mit Name und Zeitpunkt da', async () => {
