@@ -77,7 +77,7 @@ export function Zuordnungsformular({ a, form, fehler, laeuft, onForm, onSenden, 
         <Eingabe feld="menge" label={`Menge${einheit ? ` in ${einheit}` : ''}`} start={Boolean(ohne)} max={12} wert={form.menge} fehler={fehler} onWert={(menge) => onForm({ ...form, menge })} />
         {fehler.grund || form.grund ? <Eingabe feld="grund" label="Warum mehr?" text max={500} wert={form.grund} fehler={fehler} onWert={(grund) => onForm({ ...form, grund })} /> : null}
       </div>
-      <p className="tw-muted">{einziges && einziges.offen > 0 ? `Ohne Menge gilt der offene Bedarf: ${offentext(einziges)}.` : 'Ohne Menge gilt der offene Bedarf.'}</p>
+      {fehler.menge ? null : <p className="tw-muted">{einziges && einziges.offen > 0 ? `Ohne Menge gilt der offene Bedarf: ${offentext(einziges)}.` : 'Ohne Menge gilt der offene Bedarf.'}</p>}
       <div className="tw-rm-knoepfe"><button type="submit" className="tw-btn tw-btn-emphasized tw-rm-knopf" disabled={laeuft}>Zuordnen</button><button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={onZurueck}>Zurück</button></div>
     </form>
   )

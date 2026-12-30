@@ -845,6 +845,8 @@ fieldset.tw-nur-lesen .tw-wachsend > textarea { border-color: var(--line); }
 .tw-frage-liste ul { margin: var(--space-1) 0 0; padding-left: var(--space-4); overflow-wrap: anywhere; }
 .tw-meldung-punkte { margin: var(--space-1) 0 0; padding-left: var(--space-4); }
 .tw-frage-aktionen { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-2); }
+/* Auch das Rückmelden fragt nach: Dort treffen Handschuhe. */
+@media (pointer: coarse) { .tw-frage :is(.tw-frage-aktionen .tw-btn, .tw-control) { min-height: var(--dim-touch-zeile); } }
 .tw-detail { width: calc(100vw - 48px); max-width: 1680px; height: calc(100vh - 48px); max-height: none; display: flex; flex-direction: column; overflow: hidden; }
 .tw-detail:not([open]) { display: none; }
 .tw-detail-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: var(--space-4); padding: var(--space-3) var(--space-5); border-bottom: 1px solid var(--line); }
@@ -1776,9 +1778,11 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-rm-gang { display: flex; flex-direction: column; gap: var(--space-1); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .tw-rm-gang > h3 { font-size: var(--text-touch-title-size); line-height: var(--text-touch-title-line); font-weight: var(--text-touch-title-weight); }
 .tw-rm-form { display: flex; flex-direction: column; gap: var(--space-4); }
+.tw-oco-hinweis { margin-bottom: var(--space-3); }
 .tw-rm-mengen { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4); }
 .tw-rm-feld { display: flex; flex-direction: column; gap: var(--space-1); width: 200px; font-weight: 600; }
-.tw-rm-feld:has(.tw-rm-text) { width: min(100%, 560px); }
+.tw-rm-feld:has(.tw-rm-text, .tw-msg-error) { width: min(100%, 560px); }
+.tw-rm-feld .tw-rm-zahl { max-width: 200px; }
 .tw-rm-weitere { align-self: center; }
 .tw-rm-weitere .tw-link { font-size: inherit; min-height: var(--touch-primary); padding: 0 var(--space-3); }
 .tw-rm-knoepfe { display: flex; flex-wrap: wrap; gap: var(--space-3); }

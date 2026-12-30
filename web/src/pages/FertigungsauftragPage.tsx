@@ -110,7 +110,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
     await schritt('kundenaenderung', { uebernehmen }, uebernehmen ? 'Kundenänderung übernommen.' : 'Der Auftrag läuft weiter wie bisher.', 'Kundenänderung nicht entschieden.')
   }
   /** Ein Fertigungslos trägt nur einen Index: Bleiben Teile nach dem alten, lehnt der Server ab und nennt den Weg. */
-  const frageNachAltem = (x: Fertigungsauftrag, titel: string, alt: string, danach: string) => frageStueck({ titel, text: `${stueck(x.schonGemeldet)} sind schon gemeldet. Wie viele davon sind nach ${alt} gefertigt und bleiben so? 0, wenn alle dem neuen Stand entsprechen. ${danach}`, aktion: 'Weiter', feld: `Stück nach ${alt}`, ton: 'normal' }, x.schonGemeldet)
+  const frageNachAltem = (x: Fertigungsauftrag, titel: string, alt: string, danach: string) => frageStueck({ titel, text: `Schon gemeldete Stück: ${formatNumber(x.schonGemeldet, 0)}. Wie viele davon sind nach ${alt} gefertigt und bleiben so? 0, wenn alle dem neuen Stand entsprechen. ${danach}`, aktion: 'Weiter', feld: `Stück nach ${alt}`, ton: 'normal' }, x.schonGemeldet)
   const entscheideIndex = async (x: Fertigungsauftrag, umstellen: boolean) => {
     const danach = 'Der Auftrag bleibt angehalten, bis die neue Karte gedruckt ist. Arbeitsplan und Material bitte prüfen, sie bleiben wie sie sind.'
     if (umstellen && x.schonGemeldet > 0) {

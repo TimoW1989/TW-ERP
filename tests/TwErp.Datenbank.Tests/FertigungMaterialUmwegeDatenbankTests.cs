@@ -194,6 +194,25 @@ public sealed partial class FertigungMaterialDatenbankTests
         Assert.Equal("false", T(await Scan(werker, a, null, material: id), "schongebucht"));
     }
 
+    /// <summary>
+    /// 50 kg: A nimmt 28,5 kg, B 19,95 kg, frei sind 1,55 kg. A legt 8,8781 kg zurück; davon gehen 7,3281 kg von seinem Einsatz ab, frei ist nichts mehr. Gibt B alles zurück, sind genau dessen 19,95 kg frei: sieben Zuschnitte, kein achter.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Was_ein_Rest_vom_Einsatz_abzieht_ist_nicht_doppelt_weg()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        await Zugang(admin, "FMA-A", 50m);
+        var (a, b) = (await Achsen(av, 10), await Achsen(av, 7));
+        await Scan(admin, a, "FMA-A");
+        var zuordnung = T(await Scan(admin, b, "FMA-A"), "buchung");
+        await Rest(admin, a, "FMA-A", 900m);
+        await Zurueck(admin, zuordnung);
+        Assert.Equal([$"{T(a, "nummer")} FMA-A 21.1719"], (await Wohin(av, "FMA-A")).Select(Punkt));
+        await Scan(admin, b, "FMA-A", 8m, erwartet: HttpStatusCode.BadRequest);
+        await Scan(admin, b, "FMA-A", 7m);
+    }
+
     /// <summary>Einführung: Noch klebt kein Aufkleber. Mit der Frist aus OCO1 wird ohne Charge gemeldet und abgeschlossen, sichtbar vermerkt; ohne Frist nicht.</summary>
     [DatenbankFact]
     public async Task Uebergang_laesst_befristet_ohne_Charge_melden_und_vermerkt_es()
@@ -275,11 +294,12 @@ public sealed partial class FertigungMaterialDatenbankTests
     /// frei = Masse − eingesetzt − als Rest abgetrennt; ein Rest kommt zuerst aus dem Freien, dann vom Einsatz; wovon noch etwas abhängt, das bleibt; was in gemeldeten Stück steckt, bleibt beim Zurücknehmen zugeordnet; ein Abbruch ändert an der Herkunft nichts.
     /// Nach jedem Schritt stimmen Antwort und Verfolgung in beide Richtungen, und aus keiner Charge kommt mehr, als sie wog.
     /// </summary>
+    /// <param name="startwert">Gewählt, weil die Folge alles davon wirklich tut; der Schluss prüft es.</param>
+    /// <param name="nebenRest">Die Folge gibt auch eine Charge zurück, von der ein anderer Auftrag einen Rest zu Lasten seines Einsatzes weggelegt hat.</param>
     [DatenbankTheory]
-    [InlineData(1)]
-    [InlineData(2)]
-    [InlineData(3)]
-    public async Task Zufallsfolge_haelt_Masse_und_Herkunft(int startwert)
+    [InlineData(3, true)]
+    [InlineData(4, false)]
+    public async Task Zufallsfolge_haelt_Masse_und_Herkunft(int startwert, bool nebenRest)
     {
         const decimal Zuschnitt = 2.85m;
         // Ø 40 × 300, 900, 2100 mm bei 7,85 g/cm³: 0,00986460 kg je mm.
@@ -305,13 +325,13 @@ public sealed partial class FertigungMaterialDatenbankTests
         decimal Frei(string charge) => chargen[charge].Masse - gebucht.Where(b => b.Charge == charge).Sum(b => b.Rest is null ? b.Einsatz : chargen[b.Rest].Masse - b.Abzug);
         IEnumerable<string> Samt(string charge) => chargen.Where(c => c.Value.Von == charge).SelectMany(c => Samt(c.Key)).Prepend(charge);
         static string Zeile(string text, decimal kg) => $"{text} {Math.Round(kg, 2, MidpointRounding.AwayFromZero):0.00}";
-        var (erlaubt, abgelehnt, lose, getauscht, abgebrochen) = (0, 0, 0, 0, 0);
+        var (erlaubt, abgelehnt, lose, getauscht, abgebrochen, freigegeben) = (0, 0, 0, 0, 0, 0);
         foreach (var neu in auftraege)
         {
             stand[T(neu, "nummer")!] = (20, 0, false);
         }
 
-        for (var schritt = 0; schritt < 50; schritt++)
+        for (var schritt = 0; schritt < 70; schritt++)
         {
             var a = auftraege[Wuerfel(auftraege.Count)];
             var nummer = T(a, "nummer")!;
@@ -321,7 +341,7 @@ public sealed partial class FertigungMaterialDatenbankTests
             bool gut;
             if (was < 4)
             {
-                var stueck = 1 + Wuerfel(6);
+                var stueck = 1 + Wuerfel(7);
                 gut = !ab && stueck * Zuschnitt <= Frei(charge) + 0.001m;
                 folge.Add($"{nummer}: {stueck} Zuschnitte aus {charge}, frei {Frei(charge)}");
                 var antwort = await Scan(admin, a, charge, stueck, erwartet: gut ? HttpStatusCode.OK : ab ? HttpStatusCode.Conflict : HttpStatusCode.BadRequest);
@@ -333,6 +353,12 @@ public sealed partial class FertigungMaterialDatenbankTests
             else if (was < 7)
             {
                 var (laenge, kg) = laengen[Wuerfel(3)];
+                if (gebucht.Count > 0 && Wuerfel(2) == 0)
+                {
+                    // Jeder zweite Rest kommt von einer Charge, die in diesem Auftrag wirklich steckt.
+                    var woher = gebucht[Wuerfel(gebucht.Count)];
+                    (nummer, charge, a) = (woher.Auftrag, woher.Charge, auftraege.Single(x => T(x, "nummer") == woher.Auftrag));
+                }
                 if (laenge > chargen[charge].Laenge)
                 {
                     continue;
@@ -353,7 +379,9 @@ public sealed partial class FertigungMaterialDatenbankTests
             {
                 // Jede zweite Rücknahme trifft eine Zuordnung, aus der schon gemeldet sein kann: der Tausch mitten im Los.
                 var reif = gebucht.FindAll(x => x.Rest is null && stand[x.Auftrag].Stueck > 0 && !gebucht.Exists(y => y.Auftrag == x.Auftrag && y.Charge == x.Charge && y.Rest is not null));
-                var auswahl = reif.Count > 0 && Wuerfel(2) == 0 ? reif : gebucht;
+                // Jede vierte gibt eine Charge zurück, von der ein anderer Auftrag einen Rest zu Lasten seines Einsatzes weggelegt hat.
+                var geteilt = gebucht.FindAll(x => x.Rest is null && gebucht.Exists(y => y.Charge == x.Charge && y.Abzug > 0.001m && y.Auftrag != x.Auftrag));
+                var auswahl = Wuerfel(4) switch { 0 or 1 when reif.Count > 0 => reif, 2 when geteilt.Count > 0 => geteilt, _ => gebucht };
                 var b = auswahl[Wuerfel(auswahl.Count)];
                 var gemeldet = stand[b.Auftrag].Stueck;
                 var daraus = Wuerfel(2) == 0 ? gemeldet : Wuerfel(gemeldet + 1);
@@ -366,6 +394,7 @@ public sealed partial class FertigungMaterialDatenbankTests
                 if (gut)
                 {
                     gebucht.Remove(b);
+                    freigegeben += geteilt.Contains(b) ? 1 : 0;
                     if (b.Rest is { } weg)
                     {
                         chargen.Remove(weg);
@@ -436,7 +465,7 @@ public sealed partial class FertigungMaterialDatenbankTests
 
             var weg2 = string.Join("\n", folge);
             Assert.True(stand[nummer].Stueck == I(await Get(av, $"{A}/{nummer}"), "schonGemeldet"), $"{weg2}\n{nummer}: Ausschuss zählt wie Gutes als gefertigt, erwartet {stand[nummer].Stueck}");
-            foreach (var c in chargen.Keys)
+            foreach (var c in chargen.Where(x => x.Value.Von is null).Select(x => x.Key).Append(charge).Where(chargen.ContainsKey).Distinct())
             {
                 // Ein eigener Auftrag greift nach viel zu viel: Die Ablehnung nennt, was frei ist.
                 var text = (await Scan(admin, fuehler, c, 99m, erwartet: HttpStatusCode.BadRequest))["errors"]!["grund"]![0]!.ToString();
@@ -459,6 +488,6 @@ public sealed partial class FertigungMaterialDatenbankTests
                 Assert.True(soll.SequenceEqual(ist), $"{weg2}\nWoraus {nummer}\nsoll {string.Join("; ", soll)}\nist {string.Join("; ", ist)}");
             }
         }
-        Assert.All([erlaubt, abgelehnt, lose, getauscht, abgebrochen], z => Assert.True(z > 0, $"{erlaubt} gebucht, {abgelehnt} abgelehnt, {lose} Lose verglichen, {getauscht} getauscht, {abgebrochen} abgebrochen: Die Folge prüft zu wenig."));
+        Assert.All([erlaubt, abgelehnt, lose, getauscht, abgebrochen, nebenRest ? freigegeben : 1], z => Assert.True(z > 0, $"{erlaubt} gebucht, {abgelehnt} abgelehnt, {lose} Lose verglichen, {getauscht} getauscht, {abgebrochen} abgebrochen, {freigegeben} neben einem Rest zurückgegeben: Die Folge prüft zu wenig."));
     }
 }

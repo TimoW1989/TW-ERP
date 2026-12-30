@@ -272,6 +272,9 @@ describe('Rückmelden (CO11)', () => {
       klebe('CH26-000013')
       await screen.findByText(/der Scan hat nichts gebucht/)
       await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Chargennummer').value).toBe('26-000013'))
+      // Gefragt ist die Menge: Dort steht der Fokus, und nichts behauptet mehr, ohne Zahl gelte der offene Bedarf.
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/^Menge in Zuschnitte/)))
+      expect(screen.queryByText(/Ohne Menge gilt/)).toBeNull()
       fireEvent.change(screen.getByLabelText(/^Menge in Zuschnitte/), { target: { value: '17' } })
       fireEvent.click(screen.getByRole('button', { name: 'Zuordnen' }))
       await screen.findByText('4000001: Zugeordnet.')

@@ -78,7 +78,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const richte = (ziel: 'scan' | 'haupt' | 'menge' | 'material') => setFokus((f) => ({ ziel, n: f.n + 1 }))
   useEffect(() => {
     if (fokus.n > 0) {
-      const ziel = fokus.ziel === 'haupt' ? hauptknopf.current ?? scanfeld.current : fokus.ziel === 'menge' ? mengenfeld.current : fokus.ziel === 'material' ? document.querySelector<HTMLInputElement>('[data-materialstart]') : scanfeld.current
+      const ziel = fokus.ziel === 'haupt' ? hauptknopf.current ?? scanfeld.current : fokus.ziel === 'menge' ? mengenfeld.current : fokus.ziel === 'material' ? document.querySelector<HTMLInputElement>('.tw-rm-form input[aria-invalid="true"]') ?? document.querySelector<HTMLInputElement>('[data-materialstart]') : scanfeld.current
       ziel?.focus()
       // Eine falsche Nummer steht markiert da und verschwindet mit dem nächsten Zeichen.
       if (ziel === scanfeld.current) scanfeld.current?.select()
@@ -298,7 +298,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     if (x.schonGemeldet > 0) {
       if (e.art === 'Einsatz' && e.charge) {
         // Sonst stünden die fertigen Teile danach ohne Herkunft da.
-        const n = await frageStueck({ titel: `Teile aus ${was}`, text: `${stueck(x.schonGemeldet)} sind schon gemeldet. Wie viele davon sind aus ${was}? Ihr Material bleibt zugeordnet. 0, wenn die Charge nie verwendet wurde.`, aktion: 'Weiter', feld: `Stück aus ${was}`, ton: 'normal' }, x.schonGemeldet)
+        const n = await frageStueck({ titel: `Teile aus ${was}`, text: `Schon gemeldete Stück: ${formatNumber(x.schonGemeldet, 0)}. Wie viele davon sind aus ${was}? Ihr Material bleibt zugeordnet. 0, wenn die Charge nie verwendet wurde.`, aktion: 'Weiter', feld: `Stück aus ${was}`, ton: 'normal' }, x.schonGemeldet)
         if (n === null) return
         verbraucht = n
       }
