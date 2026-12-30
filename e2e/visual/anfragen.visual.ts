@@ -23,6 +23,7 @@ for (const theme of ['light', 'dark'] as const) {
       await festeAnfragetexte(page)
       await page.mouse.move(0, 0)
       await verdecke(page, 'input[type=date]')
+      await a.vorBild?.(page)
       await expect(page).toHaveScreenshot(`${a.datei}-${theme}.png`, { mask: [page.locator('#ka-artikel:visible')] })
     })
   }
