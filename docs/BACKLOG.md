@@ -435,6 +435,8 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   Werkstatt schon mit Papier gearbeitet wird. Empfehlung: Zeile „läuft ohne Fertigungsauftrag“ unter „Stand der Fertigung“.
 - [ ] **Aus dem Lager geliefert, während der Fertigungsauftrag schon freigegeben ist:** Das Programm rechnet die Lieferung ihm zu und meldet keine Abweichung, auch wenn dort noch nichts gut gemeldet ist.
   Empfehlung: bei „Lieferung melden“ fragen, ob die Ware aus dem Lager kommt, sobald mehr hinausgeht, als gut gemeldet ist.
+- [ ] **Fertigungsmenge, Absturz zwischen Sichern und Nachziehen:** Der Rest zieht dann erst beim nächsten Ereignis am Auftrag nach; bis dahin steht „Menge weicht ab“ da.
+- [ ] **CO01 am Handy (400 px):** Die feststehende Taste verdeckt Menge und Termin, bis man die Tabelle schiebt.
 - [ ] **Rahmen, Kopfleiste am Handy (400 px):** UI5 beschriftet den Inhaltsbereich, gibt ihm bei nur einem sichtbaren Inhalt aber keine Rolle (axe `aria-prohibited-attr`, auf jeder Seite); außerdem
   überdeckt „TW-ERP“ das Symbol für die Aufgaben. Empfehlung: am Handy nur einen Inhalt übergeben und den Schriftzug weglassen; dann entfällt die Ausnahme in `e2e/fertigung.spec.ts`.
 - [ ] **Musterauftrag mit Bezug auf einen Kundenauftrag** (nur über die Schnittstelle möglich) zählt als Deckung der Position.
