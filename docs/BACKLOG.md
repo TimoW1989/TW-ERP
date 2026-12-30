@@ -433,10 +433,10 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 - [ ] **Vertrieb sieht Papieraufträge nicht:** Steht eine Position auf „Kein Fertigungsauftrag nötig“, sagt der Kundenauftrag nichts darüber. Ändert der Kunde, weiß der Vertrieb nicht, dass in der
   Werkstatt schon mit Papier gearbeitet wird. Empfehlung: Zeile „läuft ohne Fertigungsauftrag“ unter „Stand der Fertigung“.
-- [ ] **Von Hand angelegter wird wieder größer:** 60 → 45 lässt den Rest von 40 auf 55 wachsen, zurück auf 60 ergibt zusammen 115 von 100, ohne Hinweis. Ob die Mehrmenge Reserve oder Korrektur ist,
-  weiß das Programm nicht. Empfehlung: in `CO02` und `CO01` sagen, wie viel über der Bestellung eingeplant ist.
-- [ ] **Kunde verringert, von Hand ist mehr angelegt:** 100 von Hand, der Kunde will 80: Der Auftrag läuft ohne Frage mit 100 weiter. Empfehlung: dieselbe Frage wie am selbsttätigen.
-- [ ] **Frage nach einer Kundenänderung nennt beim Rest nur dessen Menge:** „Der Kunde will jetzt 70 St“, obwohl 130 bestellt und 60 schon von Hand angelegt sind. Empfehlung: „Hier sind jetzt 70 St nötig“.
+- [ ] **Aus dem Lager geliefert, während der Fertigungsauftrag schon freigegeben ist:** Das Programm rechnet die Lieferung ihm zu und meldet keine Abweichung, auch wenn dort noch nichts gut gemeldet ist.
+  Empfehlung: bei „Lieferung melden“ fragen, ob die Ware aus dem Lager kommt, sobald mehr hinausgeht, als gut gemeldet ist.
+- [ ] **Rahmen, Kopfleiste am Handy (400 px):** UI5 beschriftet den Inhaltsbereich, gibt ihm bei nur einem sichtbaren Inhalt aber keine Rolle (axe `aria-prohibited-attr`, auf jeder Seite); außerdem
+  überdeckt „TW-ERP“ das Symbol für die Aufgaben. Empfehlung: am Handy nur einen Inhalt übergeben und den Schriftzug weglassen; dann entfällt die Ausnahme in `e2e/fertigung.spec.ts`.
 - [ ] **Musterauftrag mit Bezug auf einen Kundenauftrag** (nur über die Schnittstelle möglich) zählt als Deckung der Position.
 - [ ] **Lieferung melden** schlägt die ganze offene Menge vor, auch wenn erst ein Teil gut gemeldet ist. Empfehlung: auf die Gutmenge hinweisen, nicht sperren.
 - [ ] **Zuschnitte** bekommen keinen Arbeitsplatz und stehen so in keinem Arbeitsvorrat, bis ihn die Arbeitsvorbereitung einträgt. Empfehlung: Vorgabe je Mandant in `OCO1`.

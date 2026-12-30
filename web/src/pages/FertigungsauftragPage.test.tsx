@@ -65,6 +65,19 @@ describe('Fertigungsauftrag (CO02/CO03)', () => {
     expect(rufe.find((r) => r.url.endsWith('/kundenaenderung'))?.inhalt).toEqual({ version: 5, uebernehmen: true })
   })
 
+  it('mehr eingeplant als bestellt: steht da, solange nichts zu entscheiden ist', async () => {
+    const bestellung = { bestellt: 100, geliefert: 20, abweichung: 15 }
+    server(fertigungsauftrag({ bestellung }))
+    zeige(AV)
+    expect(await screen.findByText(/^15 St mehr eingeplant als bestellt/)).toBeTruthy()
+    expect(screen.getByText(/Bestellt sind 100 St, geliefert 20 St/)).toBeTruthy()
+    cleanup()
+    server(fertigungsauftrag({ bestellung, wunsch: { menge: 85, bestellt: 100 } }))
+    zeige(AV)
+    expect(await screen.findByText(/Dieser Auftrag braucht davon 85/)).toBeTruthy()
+    expect(screen.queryByText(/mehr eingeplant/)).toBeNull()
+  })
+
   it('abschließen mit Fehlmenge oder Nacharbeit fragt zuerst, sonst nicht', async () => {
     const fertig = (gut: number, nacharbeit: number) => fertigungsauftrag({ status: 'Fertig', menge: 120, arbeitsgaenge: [gang({ status: 'Fertig', mengen: { gut, ausschuss: 0, nacharbeit, klaerung: 0 } })] })
     const abschluss = (rufe: { url: string }[]) => rufe.filter((r) => r.url.endsWith('/abschliessen')).length

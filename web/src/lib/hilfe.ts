@@ -262,10 +262,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO05: {
     titel: 'Fertigungsaufträge',
     wozu: 'Aufträge prüfen, freigeben und die Karten für die Werkstatt drucken.',
-    schritte: ['Die Schalter oben zeigen, was wartet, zum Beispiel „Angelegt“ oder „Halt“.', 'In der Spalte „Prüfung“ steht, was vor der Freigabe fehlt.', 'Aufträge ankreuzen, der Haken im Kopf nimmt alle freigebbaren. Dann „Freigeben und Karten drucken“.', 'Die Karten öffnen sich als PDF im Format 100 × 150 mm.', '„Ohne Fertigungsauftrag“ nennt, wo einer fehlt: ankreuzen und anlegen oder, wenn mit Papier oder zugekauft, ausblenden.'],
+    schritte: ['Die Schalter oben zeigen, was wartet, zum Beispiel „Angelegt“ oder „Halt“.', 'In der Spalte „Prüfung“ steht, was vor der Freigabe fehlt.', 'Aufträge ankreuzen, der Haken im Kopf nimmt alle freigebbaren. Dann „Freigeben und Karten drucken“, Format 100 × 150 mm.', 'Kam inzwischen etwas aus dem Lager, nennt die Freigabe die neue Menge, statt freizugeben. Prüfen und noch einmal freigeben.', '„Ohne Fertigungsauftrag“ nennt, wo einer fehlt: ankreuzen und anlegen oder, wenn mit Papier oder zugekauft, ausblenden.'],
     tasten: [BLAETTERN],
     verwandt: ['CO02', 'CO01', 'CO11', 'OCO1'],
-    suche: ['Fertigung freigeben', 'Karten drucken', 'Kundenaufträge ohne Fertigungsauftrag', 'fehlende Fertigungsaufträge', 'alte Aufträge nachholen', 'Laufkarten', 'Arbeitsvorrat', 'Werkstattaufträge'],
+    suche: ['Fertigung freigeben', 'Karten drucken', 'Kundenaufträge ohne Fertigungsauftrag', 'fehlende Fertigungsaufträge', 'Menge weicht ab', 'zu viel eingeplant', 'alte Aufträge nachholen', 'Laufkarten', 'Arbeitsvorrat', 'Werkstattaufträge'],
   },
   CO11: {
     titel: 'Rückmelden',

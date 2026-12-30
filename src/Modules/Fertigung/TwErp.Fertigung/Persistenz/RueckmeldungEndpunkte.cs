@@ -40,7 +40,7 @@ internal static class RueckmeldungEndpunkte
         }
         var platz = Fertigungsregeln.Leer(arbeitsplatz);
         var (naechster, hinweis) = Naechster(a, platz);
-        return Results.Ok(new Scanausgabe(await ausgabe.AusgabeAsync(a, ct), gelesen?.Karte, gelesen?.Karte is { } karte ? Rueckmeldedienst.Kartenbefund(a, karte) : null, naechster?.Id, hinweis,
+        return Results.Ok(new Scanausgabe(await ausgabe.AusgabeAsync(a, ct, amGeraet: true), gelesen?.Karte, gelesen?.Karte is { } karte ? Rueckmeldedienst.Kartenbefund(a, karte) : null, naechster?.Id, hinweis,
             naechster is null ? [] : await meldungen.MaskenfelderAsync(a, naechster, Meldungsart.Fertig, ct)));
     }
 

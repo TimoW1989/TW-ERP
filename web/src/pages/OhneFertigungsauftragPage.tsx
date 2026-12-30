@@ -6,7 +6,7 @@ import { StatusBadge } from '../components/StatusBadge'
 import { fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
-import { blendeAus, blendeEin, holeNach, mitIndex, ohneAuftragUrl, type Fehlseite, type Fehlzeile, type Positionswahl } from '../lib/fertigung'
+import { abweichungstext, blendeAus, blendeEin, holeNach, mitIndex, ohneAuftragUrl, type Fehlseite, type Fehlzeile, type Positionswahl } from '../lib/fertigung'
 import { formatNumber } from '../lib/format'
 import { useListe, useListenzustand } from '../lib/listen'
 import { zeitpunkt } from '../lib/protokoll'
@@ -25,17 +25,18 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
   const anlegen = darf('fertigung.auftrag.anlegen')
   const kunde = darf('fertigung.kunde.sehen')
   const oeffnen = kunde && darf('auftrag.auftrag.sehen')
-  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ ansicht: '', suche: '', ausgeblendet: '', frei: '' }, 'termin')
+  const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ ansicht: '', suche: '', ausgeblendet: '', frei: '', abweichend: '' }, 'termin')
   const ausgeblendet = filter.ausgeblendet === 'true'
-  const frei = !ausgeblendet && filter.frei === 'true'
+  const abweichend = !ausgeblendet && filter.abweichend === 'true'
+  const frei = !ausgeblendet && !abweichend && filter.frei === 'true'
   const [stand, setStand] = useState(0)
-  const { liste, aktuell, fehler } = useListe<Fehlseite>(ohneAuftragUrl({ suche: filter.suche, ausgeblendet, frei, sortierung, seite }), blaettere, { stand, ansicht: `${filter.ausgeblendet}/${filter.frei}` })
+  const { liste, aktuell, fehler } = useListe<Fehlseite>(ohneAuftragUrl({ suche: filter.suche, ausgeblendet, frei, abweichend, sortierung, seite }), blaettere, { stand, ansicht: `${filter.ausgeblendet}/${filter.frei}/${filter.abweichend}` })
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set())
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   const zeilen = liste?.zeilen ?? []
   // Ohne das Recht auf den Kunden fehlt der Kundenauftrag; dann gibt es auch nichts zu wählen.
-  const waehlbar = anlegen ? zeilen.flatMap((z) => (z.auftrag && z.auftragsposition ? [{ auftrag: z.auftrag, auftragsposition: z.auftragsposition, bezeichnung: z.bezeichnung }] : [])) : []
+  const waehlbar = anlegen && !abweichend ? zeilen.flatMap((z) => (z.auftrag && z.auftragsposition ? [{ auftrag: z.auftrag, auftragsposition: z.auftragsposition, bezeichnung: z.bezeichnung }] : [])) : []
   const markiert = waehlbar.filter((z) => gewaehlt.has(bezug(z)))
   const waehle = (wahl: readonly Positionswahl[], an: boolean) => setGewaehlt((alt) => { const neu = new Set(alt); for (const z of wahl) { if (an) neu.add(bezug(z)); else neu.delete(bezug(z)) } return neu })
   const tue = async (was: () => Promise<Meldung>, gescheitert: string) => {
@@ -76,7 +77,7 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
       aktion: aus ? <button type="button" className="tw-btn" onClick={() => void setzeAusgeblendet(wahl, false)}>Rückgängig</button> : undefined,
     }
   }, 'Nicht geändert.')
-  const spalten = (waehlbar.length > 0 ? 1 : 0) + (kunde ? 1 : 0) + (ausgeblendet ? 1 : 0) + 3
+  const spalten = (waehlbar.length > 0 ? 1 : 0) + (kunde ? 1 : 0) + (ausgeblendet || abweichend ? 1 : 0) + 3
   return (
     <div className="tw-listpage">
       <header className="tw-objhead">
@@ -85,7 +86,7 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
           <p className="tw-objhead-sub">Bestätigte Positionen, von denen noch etwas zu liefern ist</p>
         </div>
         <div className="tw-objhead-actions">
-          {anlegen && !ausgeblendet ? <>
+          {anlegen && !ausgeblendet && !abweichend ? <>
             <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || markiert.length === 0} onClick={() => void holeMarkierteNach()}>{laeuft ? 'Wird angelegt …' : `Fertigungsaufträge anlegen${markiert.length > 0 ? ` (${formatNumber(markiert.length, 0)})` : ''}`}</button>
             <button type="button" className="tw-btn" disabled={laeuft || markiert.length === 0} onClick={() => void setzeAusgeblendet(markiert, true)}>Kein Fertigungsauftrag nötig</button>
           </> : null}
@@ -97,7 +98,7 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Liste nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Auswahl">
-          {([['Fehlt', !frei && !ausgeblendet, liste?.offen, {}], ['Freie Teile', frei, liste?.frei, { frei: 'true' }], ['Ausgeblendet', ausgeblendet, liste?.ausgeblendet, { ausgeblendet: 'true' }]] as const).map(([text, an, zahl, ziel]) => <button key={text} type="button" className="tw-btn" aria-pressed={an} onClick={() => setze({ frei: '', ausgeblendet: '', ...ziel })}>{text} <span className="tw-fa-zahl">{formatNumber(zahl ?? 0, 0)}</span></button>)}
+          {([['Fehlt', !frei && !ausgeblendet && !abweichend, liste?.offen, {}], ['Freie Teile', frei, liste?.frei, { frei: 'true' }], ['Menge weicht ab', abweichend, liste?.abweichend, { abweichend: 'true' }], ['Ausgeblendet', ausgeblendet, liste?.ausgeblendet, { ausgeblendet: 'true' }]] as const).map(([text, an, zahl, ziel]) => <button key={text} type="button" className="tw-btn" aria-pressed={an} onClick={() => setze({ frei: '', ausgeblendet: '', abweichend: '', ...ziel })}>{text} <span className="tw-fa-zahl">{formatNumber(zahl ?? 0, 0)}</span></button>)}
         </div>
         {frei && zeilen.length > 0 ? <MessageStrip tone="information" title="Gefertigt oder zugekauft?">{`Diese Teile stehen ohne Artikel im Auftrag, das Programm weiß es nicht.${anlegen ? ' Zugekauftes ankreuzen und „Kein Fertigungsauftrag nötig“.' : ''}`}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">
@@ -112,9 +113,10 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
                   {waehlbar.length > 0 ? <th scope="col" className="tw-fa-wahl"><input type="checkbox" aria-label="Alle auf dieser Seite auswählen" checked={markiert.length === waehlbar.length} onChange={(e) => waehle(waehlbar, e.target.checked)} /></th> : null}
                   {kunde ? <th scope="col">Kundenauftrag</th> : null}
                   <Sortierkopf feld="bezeichnung" sortierung={sortierung} onSortiere={sortiere}>Teil</Sortierkopf>
-                  <Sortierkopf feld="rest" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>Rest</Sortierkopf>
+                  <Sortierkopf feld="rest" className="tw-end" sortierung={sortierung} onSortiere={sortiere}>{abweichend ? 'Bestellt' : 'Rest'}</Sortierkopf>
                   <Sortierkopf feld="termin" sortierung={sortierung} onSortiere={sortiere}>Zugesagt</Sortierkopf>
                   {ausgeblendet ? <th scope="col">Ausgeblendet</th> : null}
+                  {abweichend ? <th scope="col">Eingeplant</th> : null}
                 </tr>
               </thead>
               <tbody>
@@ -125,13 +127,14 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
                       {waehlbar.length > 0 && wahl ? <td className="tw-fa-wahl"><input type="checkbox" aria-label={`Position ${bezug(wahl)} auswählen`} checked={gewaehlt.has(bezug(wahl))} onChange={(e) => waehle([wahl], e.target.checked)} /></td> : null}
                       {kunde ? <td className="tw-cell-wrap">{wahl && oeffnen ? <a className="tw-link tw-mono" href={hrefFor({ page: 'auftrag', nummer: wahl.auftrag, nurAnzeigen: true })}>{bezug(wahl)}</a> : <span className="tw-mono">{wahl ? bezug(wahl) : ''}</span>}<span className="tw-caption tw-vo-unten">{z.kunde}</span></td> : null}
                       <td className="tw-cell-wrap">{z.bezeichnung}{z.halt ? <> <StatusBadge tone="negative">Halt</StatusBadge></> : null}<span className="tw-caption tw-vo-unten">{mitIndex(z.artikel, z.index)}</span></td>
-                      <td className="tw-end tw-nowrap">{formatNumber(z.rest, Number.isInteger(z.rest) ? 0 : 3)}{z.einheit === 'STK' ? null : ` ${z.einheit}`}{z.rest === z.menge ? null : <span className="tw-caption tw-vo-unten">von {formatNumber(z.menge, Number.isInteger(z.menge) ? 0 : 3)}</span>}</td>
+                      <td className="tw-end tw-nowrap">{abweichend ? formatNumber(z.menge, Number.isInteger(z.menge) ? 0 : 3) : formatNumber(z.rest, Number.isInteger(z.rest) ? 0 : 3)}{z.einheit === 'STK' ? null : ` ${z.einheit}`}{abweichend || z.rest === z.menge ? null : <span className="tw-caption tw-vo-unten">von {formatNumber(z.menge, Number.isInteger(z.menge) ? 0 : 3)}</span>}</td>
                       <td data-tag>{z.termin ? formatDate(z.termin) : 'offen'}</td>
                       {ausgeblendet ? <td className="tw-cell-wrap">{z.ausgeblendetVon}<span className="tw-caption tw-vo-unten">{z.ausgeblendetAm ? zeitpunkt(z.ausgeblendetAm) : ''}</span></td> : null}
+                      {abweichend ? <td className="tw-cell-wrap">{abweichungstext(z.abweichung)}<span className="tw-vo-unten">{z.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</span></td> : null}
                     </tr>
                   )
                 })}
-                {liste && zeilen.length === 0 ? <KeineTreffer spalten={spalten} leer={!filter.suche} leerText={ausgeblendet ? 'Es ist nichts ausgeblendet.' : frei ? 'Es wartet kein freies Teil auf eine Entscheidung.' : 'Zu keiner offenen Position fehlt ein Fertigungsauftrag. Hier ist nichts zu tun.'} text="Keine Position passt zur Suche." onZuruecksetzen={() => zuruecksetzen({ ansicht: 'ohne', ausgeblendet: filter.ausgeblendet, frei: filter.frei })} /> : null}
+                {liste && zeilen.length === 0 ? <KeineTreffer spalten={spalten} leer={!filter.suche} leerText={abweichend ? 'Überall ist so viel eingeplant wie bestellt.' : ausgeblendet ? 'Es ist nichts ausgeblendet.' : frei ? 'Es wartet kein freies Teil auf eine Entscheidung.' : 'Zu keiner offenen Position fehlt ein Fertigungsauftrag. Hier ist nichts zu tun.'} text="Keine Position passt zur Suche." onZuruecksetzen={() => zuruecksetzen({ ansicht: 'ohne', ausgeblendet: filter.ausgeblendet, frei: filter.frei, abweichend: filter.abweichend })} /> : null}
               </tbody>
             </table>
           </div>

@@ -7,7 +7,7 @@ import { ApiError, fehlertext } from '../lib/api'
 import { sucheArtikelMitVorartikeln } from '../lib/auswahlsuche'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
-import { getKundenauftrag, legeAn, legeAusAuftragAn, mitIndex, type Fertigungsart, type Kundenauftrag, type Kundenposition } from '../lib/fertigung'
+import { abweichungstext, getKundenauftrag, legeAn, legeAusAuftragAn, mitIndex, type Fertigungsart, type Kundenauftrag, type Kundenposition } from '../lib/fertigung'
 import { mitFehlerfokus } from '../lib/fokus'
 import { formatNumber, parseNumber } from '../lib/format'
 import { hrefFor, type Route } from '../lib/router'
@@ -31,7 +31,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
   const freigeben = useUngesichert(JSON.stringify(form) !== JSON.stringify(LEER))
   const setze = (teil: Partial<typeof LEER>) => { setForm((f) => ({ ...f, ...teil })); setFehler((f) => Object.fromEntries(Object.entries(f).filter(([k]) => !(k in teil)))) }
   /** `amFeld`: Eine Ablehnung steht an der Menge der Position, nicht oben und nicht am Feld „Menge“ für Lager und Muster. */
-  const tue = async (was: () => Promise<void>, titel: string, amFeld = false) => {
+  const tue = async (was: () => Promise<void>, titel: string, amFeld?: (text: string, e: unknown) => Promise<void> | void) => {
     if (laeuft) return
     setLaeuft(true)
     setMeldung(null)
@@ -39,7 +39,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
       const felder = e instanceof ApiError ? e.fields : {}
       const text = Object.values(felder).join(' ') || fehlertext(e)
       const hier = Object.keys(felder).some((k) => k in LEER)
-      if (amFeld) mitFehlerfokus(() => setWeiterer((w) => w && { ...w, fehler: text }))
+      if (amFeld) await amFeld(text, e)
       else if (hier) mitFehlerfokus(() => setFehler(felder))
       else setMeldung({ titel, text })
     }
@@ -52,13 +52,24 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
     setAuftrag(await getKundenauftrag(a.nummer))
     if (angelegt.length === 0) setMeldung({ titel: 'Nichts angelegt.', text: 'Zu jeder Position, die gefertigt wird, gibt es schon einen Fertigungsauftrag.' })
   }, 'Nichts angelegt.')
+  const vorschlag = (p: Kundenposition) => (p.rest > 0 ? formatNumber(Math.ceil(p.rest), 0) : '')
   const eine = (a: Kundenauftrag, p: Kundenposition, menge: number) => tue(async () => {
-    const x = await legeAn({ art: 'Kunde', auftrag: a.nummer, position: p.position, menge, bekannt: p.fertigungsauftraege })
+    const x = await legeAn({ art: 'Kunde', auftrag: a.nummer, position: p.position, menge, bekannt: p.fertigungsauftraege, bestellt: p.menge })
     onOpen({ page: 'fertigungsauftrag', nummer: x.nummer })
-  }, 'Fertigungsauftrag nicht angelegt.', weiterer?.position === p.position)
+  }, 'Fertigungsauftrag nicht angelegt.', async (text, e) => {
+    const offen = weiterer?.position === p.position
+    // Inzwischen geändert: neu laden, damit Rest und Hinweis stimmen; eine getippte Menge bleibt stehen.
+    const neu = e instanceof ApiError && e.status === 409 ? await getKundenauftrag(a.nummer).catch(() => null) : null
+    const da = neu?.positionen.find((x) => x.position === p.position)
+    if ((!offen && !da) || (neu && !da?.fertigbar)) { if (neu) setAuftrag(neu); setWeiterer(null); setMeldung({ titel: 'Fertigungsauftrag nicht angelegt.', text }); return }
+    mitFehlerfokus(() => {
+      if (neu) setAuftrag(neu)
+      setWeiterer((w) => ({ position: p.position, menge: offen && w ? w.menge : vorschlag(da ?? p), fehler: text }))
+    })
+  })
   const beginnen = (a: Kundenauftrag, p: Kundenposition) => {
     if (p.fertigungsauftraege.length === 0 && p.rest > 0) void eine(a, p, Math.ceil(p.rest))
-    else setWeiterer({ position: p.position, menge: p.rest > 0 ? formatNumber(Math.ceil(p.rest), 0) : '' })
+    else setWeiterer({ position: p.position, menge: vorschlag(p) })
   }
   const weiterenAnlegen = () => {
     const p = auftrag?.positionen.find((x) => x.position === weiterer?.position)
@@ -67,7 +78,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
     if (Number.isInteger(menge) && menge >= 1) void eine(auftrag, p, menge)
     else mitFehlerfokus(() => setWeiterer({ ...weiterer, fehler: 'Bitte eine ganze Zahl ab 1.' }))
   }
-  const deckt = (p: Kundenposition) => p.rest > 0 ? `So viel fehlt noch neben ${p.fertigungsauftraege.join(', ')}.`
+  const deckt = (p: Kundenposition) => p.rest > 0 ? (p.fertigungsauftraege.length > 0 ? `So viel fehlt noch neben ${p.fertigungsauftraege.join(', ')}.` : 'So viel fehlt noch.')
     : p.fertigungsauftraege.length > 0 ? `Schon gedeckt durch ${p.fertigungsauftraege.join(', ')}. Nur ausfüllen, wenn Sie bewusst mehr fertigen.` : 'Schon geliefert. Nur ausfüllen, wenn Sie bewusst mehr fertigen.'
   const anlegen = () => tue(async () => {
     const menge = parseNumber(form.menge)
@@ -128,7 +139,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
             </form>
             {auftrag ? (
               <div className="tw-tabelle-region">
-                <table className="tw-table" aria-label={`Positionen des Auftrags ${auftrag.nummer}`}>
+                <table className="tw-table tw-fa-positionen" aria-label={`Positionen des Auftrags ${auftrag.nummer}`}>
                   <thead><tr><th scope="col">Pos.</th><th scope="col">Teil</th><th scope="col" className="tw-end">Menge</th><th scope="col">Termin</th><th scope="col">Fertigungsauftrag</th><th scope="col"><span className="tw-visually-hidden">Aktion</span></th></tr></thead>
                   <tbody>
                     {auftrag.positionen.map((p) => (
@@ -138,8 +149,8 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
                         <td className="tw-cell-wrap">{p.bezeichnung}<span className="tw-caption tw-vo-unten">{mitIndex(p.artikel, p.index)}</span></td>
                         <td className="tw-end">{formatNumber(p.menge, 0)}</td>
                         <td>{p.termin ? formatDate(p.termin) : '–'}</td>
-                        <td>{p.fertigungsauftraege.length === 0 ? (p.ohne ? 'nicht nötig' : p.fertigbar ? 'fehlt' : 'wird nicht gefertigt') : p.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}</td>
-                        <td className="tw-end">{p.fertigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`${p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'} für Position ${p.position}`} aria-expanded={p.fertigungsauftraege.length > 0 ? weiterer?.position === p.position : undefined} onClick={() => beginnen(auftrag, p)}>{p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'}</button> : null}</td>
+                        <td>{p.fertigungsauftraege.length === 0 ? (p.ohne ? 'nicht nötig' : p.fertigbar ? 'fehlt' : 'wird nicht gefertigt') : p.fertigungsauftraege.map((n) => <a key={n} className="tw-link tw-mono tw-fa-nummer" href={hrefFor({ page: 'fertigungsauftrag', nummer: n })}>{n}</a>)}{p.abweichung === 0 ? null : <span className="tw-caption tw-vo-unten">{abweichungstext(p.abweichung)}</span>}</td>
+                        <td className="tw-end tw-fa-anlegen">{p.fertigbar ? <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} aria-label={`${p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'} für Position ${p.position}`} aria-expanded={p.fertigungsauftraege.length > 0 ? weiterer?.position === p.position : undefined} onClick={() => beginnen(auftrag, p)}>{p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'}</button> : null}</td>
                       </tr>
                       {weiterer?.position === p.position ? (
                         <tr className="tw-fa-weitere">
@@ -148,7 +159,7 @@ export function FertigungsauftragAnlegenPage({ onOpen }: { onOpen: (r: Route) =>
                               <Field id="fn-weitere" label={`Menge für Position ${p.position}`} number unit="St" required error={weiterer.fehler} hint={deckt(p)}>
                                 <input id="fn-weitere" className="tw-input tw-input-end" inputMode="decimal" maxLength={12} autoComplete="off" autoFocus aria-required value={weiterer.menge} onChange={(e) => setWeiterer({ position: p.position, menge: e.target.value })} {...fieldAria('fn-weitere', weiterer.fehler, deckt(p))} />
                               </Field>
-                              <button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>Weiteren anlegen</button>
+                              <button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>{p.fertigungsauftraege.length > 0 ? 'Weiteren anlegen' : 'Anlegen'}</button>
                               <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => setWeiterer(null)}>Abbrechen</button>
                             </form>
                           </td>

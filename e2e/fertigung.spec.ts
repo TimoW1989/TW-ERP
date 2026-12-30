@@ -41,6 +41,67 @@ async function klickzaehler(page: Page) {
   return () => page.evaluate(() => (window as unknown as { klicks: number }).klicks)
 }
 
+/** Barrierefreiheit der ganzen Seite. Ausgenommen ist ein einziger Fund: Am Handy beschriftet die Kopfleiste von UI5 ihren Inhaltsbereich, gibt ihm aber keine Rolle (docs/BACKLOG.md, Rahmen). */
+async function ohneVerstoss(page: Page) {
+  const { violations } = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+  expect(violations.flatMap((v) => v.nodes.filter((n) => !(v.id === 'aria-prohibited-attr' && n.html.includes('ui5-shellbar-content-items'))).map((n) => `${v.id}: ${n.html}`))).toEqual([])
+}
+
+test.describe('Mehr oder weniger als bestellt', () => {
+  test.use({ rolle: 'av', expectedConsoleErrors: [/status of 409/] })
+  test('am Handy: geänderte Bestellung fällt am Feld auf, bewusst mehr steht in CO01, CO02 und CO05', async ({ page }) => {
+    const nummer = await ohneFertigungsauftrag([10])
+    await page.setViewportSize({ width: 400, height: 800 })
+    // Die Seite steht mit 9 Stück offen, der Server kennt schon 10.
+    let alt = true
+    await page.route(`**${F}/kundenauftraege/${nummer}`, async (r) => {
+      const antwort = await r.fetch()
+      const json = (await antwort.json()) as { positionen: { menge: number; rest: number }[] }
+      await r.fulfill({ response: antwort, json: alt ? { ...json, positionen: json.positionen.map((p) => ({ ...p, menge: 9, rest: 9 })) } : json })
+      alt = false
+    })
+    const zeigen = async () => {
+      await page.goto('/#/fertigungsauftrag-anlegen')
+      await page.getByLabel('Nummer des Kundenauftrags').fill(nummer)
+      await page.getByRole('button', { name: 'Positionen zeigen' }).click()
+    }
+    const ohneSchieben = async (name: string) => {
+      const b = await page.getByRole('button', { name }).boundingBox()
+      expect(b && b.x >= 0 && b.x + b.width <= 400).toBe(true)
+    }
+    const menge = page.getByLabel('Menge für Position 10')
+    await zeigen()
+    await ohneSchieben('Anlegen für Position 10')
+    await page.getByRole('button', { name: 'Anlegen für Position 10' }).click()
+    await expect(page.getByText(/10 statt 9 Stück\. Es fehlen noch 10\./)).toBeVisible()
+    await expect(menge).toBeFocused()
+    await expect(menge).toHaveValue('10')
+    await menge.fill('6')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('4 St weniger eingeplant als bestellt.')).toBeVisible()
+
+    await zeigen()
+    await ohneSchieben('Weiteren anlegen für Position 10')
+    await page.getByRole('button', { name: 'Weiteren anlegen für Position 10' }).click()
+    await expect(menge).toHaveValue('4')
+    await menge.fill('12')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('8 St mehr eingeplant als bestellt.')).toBeVisible()
+    await ohneVerstoss(page)
+    await zeigen()
+    await expect(page.getByRole('table').getByText('8 St mehr eingeplant als bestellt')).toHaveCount(1)
+    await ohneVerstoss(page)
+
+    await page.goto(`/#/fertigungsauftraege?ansicht=ohne&suche=${nummer}`)
+    await page.getByRole('button', { name: /^Menge weicht ab/ }).click()
+    await expect(page.getByRole('row', { name: new RegExp(nummer) })).toContainText('8 St mehr eingeplant als bestellt')
+    await ohneVerstoss(page)
+    await page.setViewportSize({ width: 1280, height: 800 })
+    await expect(page.getByRole('row', { name: new RegExp(nummer) })).toContainText('8 St mehr eingeplant als bestellt')
+    await ohneVerstoss(page)
+  })
+})
+
 test.describe('Arbeitsvorbereitung', () => {
   test.use({ rolle: 'av' })
   test('sechs Aufträge freigeben und Karten drucken: 2 Klicks, 0 Felder', async ({ page, request }) => {
