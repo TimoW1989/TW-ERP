@@ -25,6 +25,25 @@ test('„schn“ findet Schnittwerte und Verschnittplan; Pfeil und Enter öffnen
   await expect(page).toHaveURL(/#\/verschnittplan$/)
 })
 
+test('Die Fußzeile sagt vorher, was Enter tut; im niedrigen Fenster bleibt der gewählte Vorschlag im Bild', async ({ page }) => {
+  // 1366 × 768 bei 200 % Zoom.
+  await page.setViewportSize({ width: 683, height: 300 })
+  await openLaunchpad(page)
+  const fuss = page.locator('.tw-vorschlag .tw-klappe-fuss')
+  await tcodeFeld(page).pressSequentially('an')
+  await expect(fuss).toContainText('Enter sucht „an“ als Nummer')
+  await expect(fuss).toBeInViewport({ ratio: 1 })
+  await expect(page.getByRole('option')).toHaveCount(8)
+  for (let i = 0; i < 8; i++) {
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('option', { selected: true })).toBeInViewport({ ratio: 0.9 })
+  }
+  await tcodeFeld(page).fill('ka22')
+  await expect(fuss).toContainText('Enter öffnet KA22')
+  await page.keyboard.press('Enter')
+  await expect(page).toHaveURL(/#\/anfragen$/)
+})
+
 test('Scan: Zeichen und Enter ohne Pause öffnen Beleg und Etikett, auch mit der Maus auf der Liste', async ({ page, request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
   await openLaunchpad(page)
@@ -33,7 +52,7 @@ test('Scan: Zeichen und Enter ohne Pause öffnen Beleg und Etikett, auch mit der
   await feld.fill('pr')
   await page.getByRole('option').first().hover()
   await feld.fill('')
-  for (const [scan, ziel] of [['50000005', /#\/artikel\/50000005$/], ['T-10001', /T-10001$/], ['ka22', /#\/anfragen$/], ['/nKA03', /#\/kalkulationen$/], ['MM03 50000005', /#\/artikel-anzeigen\/50000005$/]] as const) {
+  for (const [scan, ziel] of [['50000005', /#\/artikel\/50000005$/], ['T-10001', /T-10001$/], ['PMPM-00001', /PM-00001/], ['WKWK-000001', /WK-000001$/], ['pmpmß00001', /PM-00001/], ['ka22', /#\/anfragen$/], ['/nKA03', /#\/kalkulationen$/], ['MM03 50000005', /#\/artikel-anzeigen\/50000005$/]] as const) {
     await feld.focus()
     await page.keyboard.type(`${scan}\n`)
     await expect(page).toHaveURL(ziel)

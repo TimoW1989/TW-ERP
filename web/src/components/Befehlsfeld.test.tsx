@@ -68,6 +68,33 @@ describe('Befehlsfeld', () => {
     expect(onEnter).toHaveBeenCalledExactlyOnceWith('schn')
   })
 
+  it('die Fußzeile sagt, was Enter jetzt tut, Vorleser hören dasselbe', () => {
+    const fuss = () => document.querySelector('.tw-klappe-fuss')?.textContent ?? ''
+    const ansage = () => screen.getByRole('status').textContent
+    tippe('schn')
+    expect(fuss()).toContain('Enter sucht „schn“ als Nummer')
+    expect(ansage()).toBe('2 Funktionen, mit Pfeil nach unten wählen. Enter sucht „schn“ als Nummer.')
+    taste('ArrowDown')
+    expect(fuss()).toContain('Enter öffnet KA11')
+    taste('ArrowUp')
+    expect(fuss()).toContain('Enter sucht „schn“ als Nummer')
+    // Erst mit dem letzten Zeichen ist es ein Kürzel.
+    tippe('ka2')
+    expect(fuss()).toContain('Enter sucht „ka2“ als Nummer')
+    tippe('ka22')
+    expect(fuss()).toContain('Enter öffnet KA22')
+    expect(ansage()).toBe('1 Funktion, mit Pfeil nach unten wählen. Enter öffnet KA22.')
+    tippe('50000005')
+    expect(ansage()).toBe('')
+  })
+
+  it('nach Esc holt ein Pfeil die Liste zurück, sonst müsste man neu tippen', () => {
+    tippe('schn'); taste('Escape')
+    taste('ArrowDown')
+    expect(liste()).toHaveLength(2)
+    expect(gewaehlt()).toEqual(['KA11Schnittwerte'])
+  })
+
   it('Klick öffnet; nach dem Verlassen des Feldes ist die Liste zu', () => {
     tippe('anfrage')
     expect(liste()).toEqual(['KA22Anfragen', 'KA21Anfrage anlegen'])

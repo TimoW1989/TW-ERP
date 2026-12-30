@@ -30,6 +30,17 @@ for (const theme of ['light', 'dark'] as const) {
     await bild(page, 'zuletzt')
   })
 
+  test(`Vorschläge im Befehlsfeld ${theme}`, async ({ page }) => {
+    await stelleFristen(page)
+    await openLaunchpad(page, theme)
+    await page.getByRole('combobox', { name: 'Transaktionscode' }).fill('schn')
+    await page.keyboard.press('ArrowDown')
+    await expect(page.getByRole('option', { selected: true })).toBeVisible()
+    await page.waitForLoadState('networkidle')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(page.locator('.tw-vorschlag')).toHaveScreenshot(`rahmen-befehlsfeld-${theme}.png`)
+  })
+
   for (const breite of [1707, 1280]) {
     test(`Auswahlliste Arbeitsplatz offen ${breite} px ${theme}`, async ({ page, request }) => {
       await page.setViewportSize({ width: breite, height: 960 })

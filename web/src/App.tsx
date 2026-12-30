@@ -5,9 +5,10 @@ import { ApiError, beiAbmeldung, getIch, getSystem, type Ich, type SystemInfo, f
 import { umgebungsanzeige } from './lib/umgebung'
 import { abmelden, beiSitzungsaenderung, darf, mandantWechseln, sitzungGeaendert } from './lib/benutzer'
 import { BerechtigungenProvider } from './lib/berechtigungen'
+import { befehl } from './lib/befehl'
 import { useStartfokus } from './lib/fokus'
 import { erlaubteFunktionen, vorschlaege } from './lib/funktionen'
-import { listensuche, nichtGefunden, pflegewege, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
+import { nichtGefunden, pflegewege, suchwege, sucheNummer, type Nummerntreffer } from './lib/nummern'
 import { berechtigungFuer, hrefFor, routeForTcode, tcodeFuer, type Route } from './lib/router'
 import { verwirfRueckfrage } from './lib/rueckfrage'
 import { schliesseSeitenmeldung, seiteGewechselt, useSeitenmeldung } from './lib/seitenmeldung'
@@ -259,25 +260,24 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
     nummernsuche.current?.abort()
     setOhneTreffer(null)
     const eingabe = tcode.trim()
-    if (eingabe === '?' || eingabe.toLowerCase() === 'hilfe') {
+    const b = befehl(eingabe)
+    if (b.art === 'hilfe') {
       setTcodeError(null)
       setTcode('')
       setHilfe(true)
       return
     }
-    const liste = listensuche(eingabe)
-    if (liste) {
-      const noetig = berechtigungFuer(liste.route)
-      if (noetig && ich && !darf(ich, noetig)) { oeffne(liste.route, eingabe); return }
+    if (b.art === 'liste') {
+      const noetig = berechtigungFuer(b.route)
+      if (noetig && ich && !darf(ich, noetig)) { oeffne(b.route, eingabe); return }
       setTcodeError(null)
       setTcode('')
       e.currentTarget.blur()
-      window.location.hash = liste.href
+      window.location.hash = b.href
       return
     }
-    const r = routeForTcode(tcode)
-    if (r) oeffne(r, eingabe)
-    else void oeffneNummer(eingabe)
+    if (b.art === 'seite') oeffne(b.route, eingabe)
+    else void oeffneNummer(b.nummer)
   }
   useEffect(() => () => nummernsuche.current?.abort(), [adresse])
 

@@ -25,7 +25,7 @@ export const STARTHILFE: Hilfe = {
   schritte: [
     'Unter „Häufig“ eine Kachel öffnen; „+“ legt gleich etwas Neues an.',
     'Unter „Alle Funktionen“ steht alles, was Sie öffnen dürfen. „Einrichten“ klappt die Einstellungen auf.',
-    'Schneller geht es mit dem Feld im Kopf: Kürzel, Belegnummer oder Name einer Funktion eintippen („schn“), dann Enter oder ↓.',
+    'Schneller im Feld oben: Kürzel oder Nummer eintippen, Enter. Einen Namen („schn“) eintippen, mit ↓ wählen, Enter.',
     'Unter „Meine Aufgaben“ das Überfällige zuerst öffnen.',
     'Mit „TW-ERP“ links oben kommen Sie jederzeit hierher zurück.',
   ],
