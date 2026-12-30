@@ -21,7 +21,8 @@ internal sealed record Auftragszeile(string Nummer, int Version, Fertigungsart A
 }
 
 /// <summary>Treffer der Liste; <c>Aehnlich</c>: nichts passte genau, gezeigt sind ähnliche.</summary>
-internal sealed record Fertigungsseite(IReadOnlyList<Auftragszeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich, IReadOnlyDictionary<string, int> Zahlen) : Listenseite<Auftragszeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
+/// <param name="OhneChargeBis">Letzter Tag, an dem sich Stück ohne Charge melden lassen; null = die Chargenpflicht gilt.</param>
+internal sealed record Fertigungsseite(IReadOnlyList<Auftragszeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich, IReadOnlyDictionary<string, int> Zahlen, DateOnly? OhneChargeBis) : Listenseite<Auftragszeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
 /// <summary>Position eines Kundenauftrags, zu der ein Fertigungsauftrag fehlt.</summary>
 /// <param name="Rest">Menge ohne Fertigungsauftrag und ohne Geliefertes.</param>
@@ -71,13 +72,14 @@ internal sealed record Zeichnungsausgabe(Guid Dokument, int Version, string Date
 /// <param name="Fertigungslos">Charge der gefertigten Teile.</param>
 /// <param name="IndexGesperrt">Beibehalten geht dann nicht.</param>
 /// <param name="SchonGemeldet">Stück, die schon nach dem bisherigen Index gemeldet sind.</param>
-/// <param name="Materialhinweis">Was am Material noch fehlt, bevor sich Stück melden lassen.</param>
+/// <param name="Materialhinweis">Was am Material noch fehlt, bevor sich Stück melden lassen, oder wofür keines zugeordnet ist.</param>
+/// <param name="Abgleichhindernis">Warum Fertigungslos oder Reststück nicht als Charge dastehen; der Abgleich läuft weiter.</param>
 internal sealed record Auftragsausgabe(string Nummer, int Version, Fertigungsart Art, Fertigungsstatus Status, string? Artikel, string? Index, string? Zeichnungsnummer, string Bezeichnung, string? Werkstoff, string? Masse, string? Oberflaeche,
     int Menge, int Einstellteile, decimal AusschussProzent, int Fertigungsmenge, DateOnly? Endtermin, string? Partner, string? Kunde, string? Bestellnummer, string? Auftrag, int? Auftragsposition, int? Einteilung,
     int? Kalkulation, int? Kalkulationsversion, bool Beistellung, bool Erstmuster, string? Zeugnis, IReadOnlyList<Kundenforderung> Forderungen, Kundenwunsch? Wunsch, string? Bemerkung,
     string? FreigegebenVon, DateTimeOffset? FreigegebenAm, string? Abbruchgrund, string ErstelltVon, DateTimeOffset ErstelltAm, bool Begonnen, IReadOnlyList<Gangausgabe> Arbeitsgaenge, IReadOnlyList<Materialausgabe> Material,
     IReadOnlyList<Haltausgabe> Halte, IReadOnlyList<Kartenausgabe> Karten, IReadOnlyList<Pruefzeile> Pruefung, Zeichnungsausgabe? Zeichnung, decimal SollGesamtMin, decimal IstGesamtMin, IReadOnlyList<Anrechnung> Angerechnet,
-    string? Fertigungslos, string? NeuerIndex, bool IndexGesperrt, int SchonGemeldet, string? Materialhinweis);
+    string? Fertigungslos, string? NeuerIndex, bool IndexGesperrt, int SchonGemeldet, string? Materialhinweis, string? Abgleichhindernis);
 
 /// <summary>Antwort auf einen Scan.</summary>
 /// <param name="Kartenfehler">Karte ist ersetzt oder unbekannt; dann lässt sich mit ihr nichts melden.</param>
@@ -94,7 +96,7 @@ internal sealed record Vorrat(IReadOnlyList<Vorratsplatz> Plaetze, IReadOnlyList
 
 /// <param name="Storniert">Diese Meldung ist zurückgenommen.</param>
 /// <param name="Letzte">Lässt sich zurücknehmen oder berichtigen.</param>
-internal sealed record Meldungsausgabe(Guid Id, Guid Gang, string Gangnummer, Meldungsart Art, DateTimeOffset Zeit, Meldequelle Quelle, string Melder, string? Person, Zeitphase? Phase, decimal DauerMin, string? Grund, string? Begruendung, string? Bemerkung,
+internal sealed record Meldungsausgabe(Guid Id, Guid Gang, string Gangnummer, Meldungsart Art, DateTimeOffset Zeit, Meldequelle Quelle, string Melder, string? Person, Zeitphase? Phase, decimal DauerMin, string? Grund, string? Begruendung, string? Materialgrund, string? Bemerkung,
     IReadOnlyList<Mengenzeile> Zeilen, bool Storniert, bool Letzte);
 
 /// <summary>Baut die Antworten; alles aus Nachbarmodulen ist freiwillig.</summary>
@@ -115,7 +117,7 @@ internal sealed class Ausgabedienst(Fertigungsdienst dienst, IServiceProvider di
             [.. a.Halte.OrderBy(h => h.Seit).Select(h => new Haltausgabe(h.Grund, h.Seit, h is { Modul: FertigungModule.Kennung, Objektart: FertigungsauftragEintrag.Objektart }))],
             [.. a.Karten.OrderBy(k => k.Nummer).Select(k => new Kartenausgabe(k.Nummer, k.Behaelter, k.Von, k.Stand, k.GedrucktAm, k.ErsetztAm is null))],
             pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin), a.Stand.Angerechnet ?? [],
-            a.Fertigungslos, a.NeuerIndex, a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex }), a.Folge.Select(g => g.Mengen.Summe).DefaultIfEmpty().Max(), Materialhinweis(a, artikel, await dienst.UebergangAsync(ct)));
+            a.Fertigungslos, a.NeuerIndex, a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex }), a.Gemeldet, Materialhinweis(a, artikel, await dienst.UebergangAsync(ct)), a.AbgleichOffen ? a.Abgleichhindernis : null);
     }
 
     /// <summary>Welchem Material die Charge fehlt. Wer ohne sie melden durfte, sieht es bis zuletzt: Dann ist die Herkunft der Teile nicht nachgewiesen.</summary>
@@ -125,9 +127,10 @@ internal sealed class Ausgabedienst(Fertigungsdienst dienst, IServiceProvider di
         {
             return null;
         }
-        var ohne = Rueckmeldedienst.OhneCharge(a, artikel.Values.Where(x => x.Chargenpflichtig).Select(x => x.Nummer).ToHashSet(StringComparer.Ordinal));
+        var pflichtig = artikel.Values.Where(x => x.Chargenpflichtig).Select(x => x.Nummer).ToHashSet(StringComparer.Ordinal);
+        var ohne = Rueckmeldedienst.OhneCharge(a, pflichtig);
         var was = string.Join(", ", ohne.Select(m => m.Bezeichnung));
-        return ohne.Count == 0 ? null
+        return ohne.Count == 0 ? Rueckmeldedienst.Knapp(a, Math.Min(a.Gemeldet, a.Fertigungsmenge), pflichtig) is { } knapp ? $"{knapp}{(Fertigungsregeln.Meldbar(a.Status) ? " Bitte das übrige Material scannen." : " Woraus die übrigen sind, ist nicht nachgewiesen.")}" : null
             : a.Arbeitsgaenge.Exists(g => g.Mengen.Summe > 0) ? $"Es sind Teile ohne Charge gemeldet: {was}. Woraus sie sind, ist nicht nachgewiesen.{(Fertigungsregeln.Meldbar(a.Status) ? " Klebt am Material ein Aufkleber, bitte scannen." : "")}"
             : $"Noch keine Charge zugeordnet: {was}. Bitte den Aufkleber am Material scannen.{(uebergang is { } bis ? $" Hat es noch keinen, geht es bis {bis:dd.MM.yyyy} auch ohne." : "")}";
     }

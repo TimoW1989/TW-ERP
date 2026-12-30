@@ -111,6 +111,6 @@ internal static class RueckmeldungEndpunkte
         string? Klartext(string? s) => s is null ? null : gruende.GetValueOrDefault(s, s);
         var gaenge = a.Arbeitsgaenge.ToDictionary(g => g.Id);
         return Results.Ok(alle.OrderByDescending(r => r.Zeit).ThenByDescending(r => r.Stand).Select(r => new Meldungsausgabe(r.Id, r.ArbeitsgangId, gaenge[r.ArbeitsgangId].Nummer, r.Art, r.Zeit, r.Quelle, r.Melder, r.Person, r.Phase, r.DauerMin,
-            Klartext(r.Grund), r.Begruendung, r.Bemerkung, [.. r.Zeilen.Select(z => new Mengenzeile(z.Topf, z.Menge, z.Grund))], storniert.Contains(r.Id), Fertigungsregeln.Meldbar(a.Status) && letzte.Contains(r.Id))));
+            Klartext(r.Grund), r.Begruendung, r.Materialgrund, r.Bemerkung, [.. r.Zeilen.Select(z => new Mengenzeile(z.Topf, z.Menge, z.Grund))], storniert.Contains(r.Id), Fertigungsregeln.Meldbar(a.Status) && letzte.Contains(r.Id))));
     }
 }

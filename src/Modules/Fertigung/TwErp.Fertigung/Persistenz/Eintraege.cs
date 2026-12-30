@@ -155,6 +155,10 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public bool AbgleichOffen { get; set; }
 
+    /// <summary>Was dem Abgleich im Modul Material im Weg steht; null = nichts. Solange es dasteht, versucht es der Lauf weiter.</summary>
+    [NichtProtokolliert]
+    public string? Abgleichhindernis { get; set; }
+
     /// <summary>Steigt, wenn sich ändert, was auf der Karte steht; ältere Karten gelten dann nicht mehr.</summary>
     [NichtProtokolliert]
     public int Kartenstand { get; set; } = 1;
@@ -217,6 +221,9 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
     public IReadOnlyList<ArbeitsgangEintrag> Folge => [.. Arbeitsgaenge.OrderBy(g => g.Folge).ThenBy(g => g.Nummer, StringComparer.Ordinal)];
 
     public ArbeitsgangEintrag? Letzter => Folge.LastOrDefault(g => g.Status != Gangstatus.Entfallen);
+
+    /// <summary>Stück, die in der Fertigung sind oder waren: so viele, wie der Arbeitsgang mit den meisten gemeldet hat.</summary>
+    public int Gemeldet => Arbeitsgaenge.Select(g => g.Mengen.Summe).DefaultIfEmpty().Max();
 
     public bool Begonnen => Arbeitsgaenge.Exists(g => g.Status != Gangstatus.Offen && g.Status != Gangstatus.Entfallen);
 
@@ -626,6 +633,9 @@ internal sealed class RueckmeldungEintrag : IMandantEigen
 
     /// <summary>Warum mehr gemeldet ist, als da war, oder warum storniert wurde.</summary>
     public string? Begruendung { get; set; }
+
+    /// <summary>Warum mehr Stück gemeldet sind, als Material zugeordnet war.</summary>
+    public string? Materialgrund { get; set; }
 
     public string? Bemerkung { get; set; }
 

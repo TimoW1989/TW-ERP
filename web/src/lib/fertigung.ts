@@ -61,7 +61,8 @@ export interface Auftragszeile {
   freigebbar: boolean
 }
 export type Wartet = 'Freigabe' | 'Halt' | 'Kundenaenderung' | 'Index'
-export interface Fertigungsseite extends Listenseite<Auftragszeile> { aehnlich: boolean; zahlen: Partial<Record<Fertigungsstatus | Wartet, number>> }
+/** `ohneChargeBis`: letzter Tag, an dem sich Stück ohne Charge melden lassen; `null` = Chargenpflicht gilt. */
+export interface Fertigungsseite extends Listenseite<Auftragszeile> { aehnlich: boolean; zahlen: Partial<Record<Fertigungsstatus | Wartet, number>>; ohneChargeBis: string | null }
 export interface Fertigungsfilter { suche?: string; status?: string; wartetAuf?: string; bis?: string; gruppe?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
 
 export interface Mengenstand { gut: number; ausschuss: number; nacharbeit: number; klaerung: number }
@@ -210,6 +211,8 @@ export interface Fertigungsauftrag {
   schonGemeldet: number
   /** Was am Material fehlt, bevor sich Stück melden lassen. */
   materialhinweis: string | null
+  /** Warum Fertigungslos oder Reststück nicht als Charge dastehen. */
+  abgleichhindernis: string | null
 }
 export interface Anrechnung { nummer: string; menge: number }
 export interface Mengenzeile { topf: Topf; menge: number; grund?: string | null }
@@ -226,6 +229,8 @@ export interface Meldung {
   dauerMin: number
   grund: string | null
   begruendung: string | null
+  /** Warum mehr Stück gemeldet sind, als Material zugeordnet war. */
+  materialgrund?: string | null
   bemerkung: string | null
   zeilen: Mengenzeile[]
   storniert: boolean
@@ -257,6 +262,7 @@ export interface Rueckmeldung {
   zeilen?: Mengenzeile[]
   grund?: string
   mehrgrund?: string
+  materialgrund?: string
   dauerMin?: number
   karte?: number
   person?: string
@@ -297,7 +303,7 @@ export const klaere = (gang: string, k: { schluessel: string; stand: number; top
 export const ordneZu = (nummer: string, z: Zuordnung) => anfrage<Materialantwort>('POST', `${pfad(nummer)}/material`, z)
 export const legeRestZurueck = (nummer: string, r: Restmeldung) => anfrage<Materialantwort>('POST', `${pfad(nummer)}/rest`, r)
 const buchung = (id: string) => `${F}/materialbuchungen/${encodeURIComponent(id)}`
-export const nimmMaterialZurueck = (id: string, k: { schluessel: string; grund?: string }) => anfrage<Materialantwort>('POST', `${buchung(id)}/storno`, k)
+export const nimmMaterialZurueck = (id: string, k: { schluessel: string; grund?: string; verbraucht?: number; gemeldet?: number }) => anfrage<Materialantwort>('POST', `${buchung(id)}/storno`, k)
 export const restaufkleberUrl = (id: string): string => `${buchung(id)}/aufkleber.pdf`
 export const meldeGedruckt = (id: string) => anfrage<undefined>('POST', `${buchung(id)}/gedruckt`)
 export const sperrkarteUrl = (nummer: string): string => `${pfad(nummer)}/sperrkarte.pdf`
@@ -309,6 +315,8 @@ export const aendereEinstellung = (e: { version: number; nurFertig: string[]; mi
 
 // ---- Anzeige ----
 
+/** Tage bis zum letzten Tag einer Frist; am letzten 0, danach negativ. Beide als „2027-03-30“. */
+export const resttage = (bis: string, heute: string): number => Math.round((Date.parse(bis) - Date.parse(heute)) / 86_400_000)
 /** „45 min“, ab einer Stunde „1 h 45 min“. */
 export function dauer(min: number): string {
   if (Math.abs(min) < 60) return `${formatNumber(min, Number.isInteger(min) || Math.abs(min) >= 10 ? 0 : 1)}\u00A0min`

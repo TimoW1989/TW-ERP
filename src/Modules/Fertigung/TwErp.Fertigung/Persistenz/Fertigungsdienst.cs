@@ -29,10 +29,12 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
 
     public DateTimeOffset Jetzt => zeit.GetUtcNow();
 
+    public DateOnly Heute => Zeitgrenzen.Zu(Jetzt).Heute;
+
     public async Task<EinstellungEintrag> EinstellungAsync(CancellationToken ct) => _einstellung ??= await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new();
 
     /// <summary>Letzter Tag des Übergangs ohne Chargenpflicht, solange er läuft; sonst null.</summary>
-    public async Task<DateOnly?> UebergangAsync(CancellationToken ct) => (await EinstellungAsync(ct)).OhneChargeBis is { } bis && Zeitgrenzen.Zu(Jetzt).Heute <= bis ? bis : null;
+    public async Task<DateOnly?> UebergangAsync(CancellationToken ct) => (await EinstellungAsync(ct)).OhneChargeBis is { } bis && Heute <= bis ? bis : null;
 
     /// <summary>Gründe aus dem gemeinsamen Fehlerkatalog, sonst aus OCO1.</summary>
     public async Task<IReadOnlyList<Grund>> GruendeAsync(CancellationToken ct) => dienste.GetService<IGrundkatalog>() is { } katalog

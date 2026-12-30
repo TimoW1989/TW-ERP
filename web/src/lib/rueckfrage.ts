@@ -18,7 +18,11 @@ interface Rueckfrage {
   /** Löschen und Sperren rot (Vorgabe), sonst der blaue Hauptknopf. */
   ton?: 'negativ' | 'normal'
 }
-export interface Textfrage extends Rueckfrage { feld: string; hinweis?: string; maxLength?: number }
+export interface Textfrage extends Rueckfrage { feld: string; hinweis?: string; maxLength?: number
+  /** Zifferntastatur am Tablet. */
+  zahl?: boolean
+  /** Was an der Eingabe falsch ist; null = sie gilt. */
+  pruefe?: (text: string) => string | null }
 /** Vorbelegte Auswahl unter dem Textfeld: So sieht der Anwender einen Vorschlag des Programms, bevor er gilt, und kann ihn ändern. */
 export interface Auswahlfrage { feld: string; wert: string; leer?: string; eintraege: readonly { wert: string; text: string }[]; hinweis?: string }
 

@@ -92,6 +92,12 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         {
             return new(Meldebefund.Gesperrt, null, g.Version, material, KeineFehler);
         }
+        var materialgrund = Fertigungsregeln.Leer(meldung.Materialgrund);
+        var knapp = Materialfrage(a, g.Mengen.Summe + buchung.Gebucht.Summe, pflichtig);
+        if (knapp is not null && materialgrund is null)
+        {
+            return Falsch(g.Version, "materialgrund", $"{knapp} Bitte das übrige Material scannen oder kurz angeben, woraus die Stück sind.");
+        }
         var lage = Lage(a, g, buchung.Gebucht.Gut);
         if (await SperreAsync(meldung.Art, lage, ct) is { } sperre)
         {
@@ -111,6 +117,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         var r = Neu(a, g, meldung.Schluessel, meldung.Art, jetzt);
         (r.Quelle, r.Phase, r.ZeitVon, r.DauerMin) = (meldung.Quelle, buchung.Phase, buchung.ZeitVon, dauer);
         (r.Grund, r.Begruendung, r.Bemerkung) = (Fertigungsregeln.Leer(meldung.Grund), Fertigungsregeln.Leer(meldung.Mehrgrund), Fertigungsregeln.Leer(meldung.Bemerkung));
+        r.Materialgrund = knapp is null ? null : materialgrund;
         (r.Sammelgang, r.Karte, r.Person) = (meldung.Sammelgang, meldung.Karte, g.PersonErfassen ? Fertigungsregeln.Leer(meldung.Person) : null);
         Zeilen(r, zeilen);
         g.Mengen = g.Mengen.Plus(buchung.Gebucht);
@@ -148,6 +155,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
             return NichtGefunden;
         }
         var gruende = (await dienst.GruendeAsync(ct)).ToDictionary(g => g.Schluessel, StringComparer.Ordinal);
+        var (_, pflichtig) = await ChargenpflichtAsync(alt.FertigungsauftragId, ct);
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         var a = await db.SperrenAsync(alt.FertigungsauftragId, ct);
         if (await SchonGebuchtAsync(k.Schluessel, ct) is { } inzwischen)
@@ -213,6 +221,8 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         var n = Neu(a, g, Guid.CreateVersion7(), alt.Art, jetzt);
         (n.Quelle, n.Phase, n.ZeitVon, n.DauerMin) = (Meldequelle.Mensch, alt.Phase ?? (k.DauerMin is null ? null : Zeitphase.Ungetrennt), alt.ZeitVon, k.DauerMin ?? alt.DauerMin);
         (n.Begruendung, n.Bemerkung, n.Person, n.Sammelgang) = (alt.Begruendung is null && k.Mehrgrund is null ? null : Fertigungsregeln.Leer(k.Mehrgrund) ?? alt.Begruendung, alt.Bemerkung, alt.Person, alt.Sammelgang);
+        // Der Grund der Korrektur ist Pflicht und steht dann auch dafür.
+        n.Materialgrund = alt.Materialgrund ?? (Materialfrage(a, neu.Summe, pflichtig) is null ? null : grund);
         Zeilen(n, richtig);
         g.Mengen = neu;
         g.Zeit(n.Phase, n.DauerMin);
@@ -339,6 +349,30 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         return art == Meldungsart.Fertig ? OhneAufkleber(a) : null;
     }
 
+    /// <summary>
+    /// Bringt die Meldung mehr Stück in den Auftrag, als Material zugeordnet ist? Was über die geplante Menge geht, fragt schon der Grund für die Mehrmenge; Material ganz ohne Charge behandelt <see cref="Materialsperre"/>.
+    /// </summary>
+    /// <param name="danach">Stück des Arbeitsgangs nach der Meldung. Ein späterer Arbeitsgang fragt nicht noch einmal.</param>
+    private static string? Materialfrage(FertigungsauftragEintrag a, int danach, IReadOnlySet<string> pflichtig) =>
+        Math.Min(danach, a.Fertigungsmenge) is var stueck && stueck > a.Arbeitsgaenge.Select(g => g.Mengen.Summe).DefaultIfEmpty().Max() ? Knapp(a, stueck, pflichtig) : null;
+
+    /// <summary>„Rundstahl ist nur für 10 von 30 Stück zugeordnet.“; null, wenn das zugeordnete Material reicht.</summary>
+    public static string? Knapp(FertigungsauftragEintrag a, int stueck, IReadOnlySet<string> pflichtig)
+    {
+        foreach (var m in a.Material.Where(m => m.Artikel is { } nummer && pflichtig.Contains(nummer) && Materialdienst.NettoKg(a, m.Id) > Materialregel.RundungKg).OrderBy(m => m.Zeile))
+        {
+            var gebucht = a.Gebucht.Where(e => e.MaterialId == m.Id).ToList();
+            var einsatz = gebucht.FindAll(e => e.Art == Materialbuchung.Einsatz);
+            var einheit = Materialdienst.Soll(m, stueck).Einheit;
+            var gedeckt = Materialregel.Gedeckt(n => Materialdienst.Soll(m, n), stueck, einsatz.TrueForAll(e => string.Equals(e.Einheit, einheit, StringComparison.OrdinalIgnoreCase)) ? einsatz.Sum(e => e.Menge) : null, einsatz.Sum(e => e.MasseKg), gebucht.Sum(e => e.AbzugKg));
+            if (gedeckt < stueck)
+            {
+                return $"{m.Bezeichnung} ist nur für {gedeckt} von {stueck} Stück zugeordnet.";
+            }
+        }
+        return null;
+    }
+
     /// <summary>Stück gemeldet, bevor irgendein Material zugeordnet war: aus der Zeit vor der Zuordnung oder aus dem Übergang.</summary>
     public static bool OhneChargeBegonnen(FertigungsauftragEintrag a) => a.Einsaetze.Count == 0 && a.Arbeitsgaenge.Exists(g => g.Mengen.Summe > 0);
 
@@ -369,7 +403,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         {
             fehler[Rueckmelderegel.Vorgang] = "Diese Meldung gibt es nicht.";
         }
-        if (m.Bemerkung?.Length > Fertigungsregeln.BemerkungMaxLaenge || m.Mehrgrund?.Length > Fertigungsregeln.GrundMaxLaenge || m.Person?.Length > Fertigungsregeln.NameMaxLaenge || m.Zeilen?.Count > 50)
+        if (m.Bemerkung?.Length > Fertigungsregeln.BemerkungMaxLaenge || m.Mehrgrund?.Length > Fertigungsregeln.GrundMaxLaenge || m.Materialgrund?.Length > Fertigungsregeln.GrundMaxLaenge || m.Person?.Length > Fertigungsregeln.NameMaxLaenge || m.Zeilen?.Count > 50)
         {
             fehler["bemerkung"] = "Der Text ist zu lang.";
         }

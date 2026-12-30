@@ -95,7 +95,9 @@ internal sealed class Fertigungsaufloeser(FertigungDbContext db, IBerechtigungen
     public string Modul => FertigungModule.Kennung;
 
     public async Task<IReadOnlyDictionary<string, Objektanzeige>> AufloesenAsync(string objektart, IReadOnlyCollection<string> schluessel, CancellationToken ct = default) =>
-        objektart != FertigungsauftragEintrag.Objektart || !await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct) ? new Dictionary<string, Objektanzeige>()
+        objektart == Uebergangsaufgabe.Objektart ? schluessel.Contains(Uebergangsaufgabe.Schluessel) && await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct)
+            ? new Dictionary<string, Objektanzeige> { [Uebergangsaufgabe.Schluessel] = new("Melden ohne Charge", Uebergangsaufgabe.Schluessel) } : new Dictionary<string, Objektanzeige>()
+        : objektart != FertigungsauftragEintrag.Objektart || !await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct) ? new Dictionary<string, Objektanzeige>()
             : await db.Fertigungsauftraege.AsNoTracking().Where(a => schluessel.Contains(a.Nummer)).ToDictionaryAsync(a => a.Nummer, a => new Objektanzeige($"{a.Nummer} {a.Bezeichnung}", $"CO02 {a.Nummer}"), ct);
 }
 

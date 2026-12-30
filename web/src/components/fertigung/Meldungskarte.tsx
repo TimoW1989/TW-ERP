@@ -12,6 +12,7 @@ import { MessageStrip } from '../MessageStrip'
 
 const ZUERST = 20
 const meldetext = (e: unknown) => (e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e))
+const zusatz = (m: Meldung) => [m.grund, m.begruendung, m.materialgrund ? `Material: ${m.materialgrund}` : null, m.bemerkung].filter(Boolean).join(' · ')
 const wahl = (gruende: readonly Grund[], art: Grundart) => gruende.filter((g) => g.art === art && !g.gesperrt).map((g) => ({ wert: g.schluessel, text: g.bezeichnung }))
 const ganz = (text: string) => { const n = text.trim() ? parseNumber(text) : 0; return Number.isInteger(n) && n >= 0 ? n : NaN }
 
@@ -128,7 +129,7 @@ export function Meldungskarte({ a, gruende, korrigieren, onGeaendert }: { a: Fer
                 <tr key={m.id} className={m.storniert ? 'tw-fa-entfaellt' : undefined}>
                   <td data-tag>{zeitpunkt(m.zeit)}</td>
                   <td className="tw-mono">{m.gangnummer}</td>
-                  <td className="tw-cell-wrap">{MELDUNGSART[m.art]}{m.storniert ? ' (zurückgenommen)' : ''}{[m.grund, m.begruendung, m.bemerkung].filter(Boolean).length > 0 ? <span className="tw-caption tw-vo-unten">{[m.grund, m.begruendung, m.bemerkung].filter(Boolean).join(' · ')}</span> : null}</td>
+                  <td className="tw-cell-wrap">{MELDUNGSART[m.art]}{m.storniert ? ' (zurückgenommen)' : ''}{zusatz(m) ? <span className="tw-caption tw-vo-unten">{zusatz(m)}</span> : null}</td>
                   <td className="tw-cell-wrap">{zeilentext(m.zeilen, namen) || '–'}</td>
                   <td className="tw-end tw-nowrap">{m.dauerMin === 0 ? '–' : dauer(m.dauerMin)}{m.phase && m.dauerMin !== 0 ? <span className="tw-caption tw-vo-unten">{PHASE[m.phase]}</span> : null}</td>
                   {melder ? <td className="tw-cell-wrap">{m.quelle === 'Maschine' ? 'Maschine' : m.melder}{m.person ? <span className="tw-caption tw-vo-unten">{m.person}</span> : null}</td> : null}

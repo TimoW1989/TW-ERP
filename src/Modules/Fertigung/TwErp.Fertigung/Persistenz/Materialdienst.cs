@@ -22,7 +22,9 @@ internal sealed record Zuordnungseingabe(Guid Schluessel, int? Karte = null, str
 /// <param name="DickeMm">Tatsächliche Dicke.</param>
 internal sealed record Resteingabe(Guid Schluessel, string? Charge = null, Guid? Material = null, decimal? Menge = null, decimal? LaengeMm = null, decimal? BreiteMm = null, decimal? DickeMm = null);
 
-internal sealed record Ruecknahmeeingabe(Guid Schluessel, string? Grund = null);
+/// <param name="Verbraucht">Wie viele der gemeldeten Stück aus dieser Charge sind; Pflicht, sobald Stück gemeldet sind. Ihr Material bleibt zugeordnet.</param>
+/// <param name="Gemeldet">Gemeldete Stück, die das Gerät bei der Frage zeigte; sind es inzwischen mehr, stimmt die Antwort nicht mehr.</param>
+internal sealed record Ruecknahmeeingabe(Guid Schluessel, string? Grund = null, int? Verbraucht = null, int? Gemeldet = null);
 
 /// <summary>
 /// Chargen zuordnen, Reste zurücklegen und beides zurücknehmen. Wie bei der Rückmeldung sperrt jede Buchung zuerst den Auftrag und dann die Charge; doppelt Gescanntes und erneut Gesendetes bucht einmal.
@@ -133,7 +135,8 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
                 await db.ChargeSperrenAsync(c.Nummer, ct);
                 var frei = await FreiAsync(lage, ct);
                 var menge = new Chargenmenge(c.Menge.Wert, c.Menge.Einheit, c.MasseKg, frei);
-                var schonDa = gebucht.LastOrDefault(x => x.Charge == c.Nummer);
+                // Auch in einer anderen Position: Ein zweiter Scan desselben Aufklebers bucht nie von selbst.
+                var schonDa = a.NettoKg(c.Nummer) > Materialregel.RundungKg ? a.Gebucht.LastOrDefault(x => x.Charge == c.Nummer && x.Art == Materialbuchung.Einsatz) : null;
                 var was = e.Menge is { } vonHand ? Materialregel.VonHand(soll, vonHand, menge) : Materialregel.Vorschlag(soll, gebucht.Sum(x => x.Menge), NettoKg(a, m.Id), menge);
                 if (was is null)
                 {
@@ -142,6 +145,13 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
                         : frei <= Materialregel.RundungKg ? Falsch("menge", $"Charge {c.Nummer} ist rechnerisch aufgebraucht. {await AbgebrochenAsync(c.Nummer, ct)}Ist noch etwas da, bitte Menge und Grund angeben.")
                         : soll.SollKg is { } kg && NettoKg(a, m.Id) + Materialregel.RundungKg >= kg ? Falsch("menge", "Der Bedarf ist schon zugeordnet. Wie viel wird aus dieser Charge zusätzlich gebraucht?")
                         : Falsch("menge", $"Rechnerisch sind von Charge {c.Nummer} noch {Zahl(frei)} kg frei; das reicht für keinen Zuschnitt. Ist mehr da, bitte Menge und Grund angeben.");
+                }
+                if (e.Menge is null && schonDa is not null)
+                {
+                    var offen = soll.KgJe is { } je && je > 0m ? soll.Soll - (NettoKg(a, m.Id) / je) : soll.Soll - gebucht.Sum(x => x.Menge);
+                    var fehlt = Neu(a, e.Schluessel, Materialbuchung.Einsatz, m.Id, m.Bezeichnung);
+                    (fehlt.Menge, fehlt.Einheit) = (soll.Zuschnitte ? Math.Ceiling(offen - 0.001m) : Math.Round(offen, 3), soll.Einheit);
+                    return Falsch("menge", $"Charge {c.Nummer} ist schon zugeordnet; der Scan hat nichts gebucht. Für {m.Bezeichnung} {(fehlt.Menge == 1m ? "fehlt" : "fehlen")} noch {Menge(fehlt, soll.Zuschnitte)}. Wie viel kommt aus dieser Charge dazu?");
                 }
                 if (was.MasseKg <= 0m)
                 {
@@ -267,7 +277,9 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
             return NichtGefunden("Diese Zuordnung gibt es nicht.");
         }
         var darf = await rechte.HatAsync(FertigungBerechtigungen.Korrigieren, ct);
-        var rest = alt.Restcharge is { } r && dienste.GetService<IChargen>() is { } chargen ? await chargen.LageAsync(r, ct) : null;
+        var chargen = dienste.GetService<IChargen>();
+        var rest = alt.Restcharge is { } r && chargen is not null ? await chargen.LageAsync(r, ct) : null;
+        var sperre = alt.Charge is { } eingesetzt && chargen is not null && await chargen.LageAsync(eingesetzt, ct) is { } lage ? Sperrabgleich.Sperrtext(lage) : null;
         Rueckmeldeergebnis ergebnis;
         await using (var transaktion = await db.Database.BeginTransactionAsync(ct))
         {
@@ -284,7 +296,7 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
             {
                 return zu;
             }
-            var gemeldet = a.Arbeitsgaenge.Exists(g => g.Mengen.Summe > 0);
+            var gemeldet = a.Gemeldet > 0;
             if (gemeldet && !darf)
             {
                 return Gesperrt("Es sind schon Teile gemeldet. Das kann nur noch der Meister zurücknehmen.");
@@ -292,6 +304,10 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
             if (gemeldet && Fertigungsregeln.Leer(e.Grund) is null)
             {
                 return Falsch("grund", "Bitte kurz angeben, warum die Zuordnung falsch ist.");
+            }
+            if (e.Gemeldet is { } gesehen && gesehen != a.Gemeldet)
+            {
+                return Gesperrt($"Inzwischen sind {a.Gemeldet} Stück gemeldet. Bitte noch einmal zurücknehmen und neu angeben, wie viele davon daraus sind.");
             }
             if (alt.Charge is { } quelle)
             {
@@ -309,13 +325,52 @@ internal sealed class Materialdienst(FertigungDbContext db, Fertigungsdienst die
                     return Gesperrt($"Reststück {stueck} ist schon weiterverwendet.");
                 }
             }
+            var (bleibt, einwand) = gemeldet && alt is { Art: Materialbuchung.Einsatz, Charge: not null } ? Verbraucht(a, alt, e.Verbraucht) : (0m, null);
+            if (einwand is not null)
+            {
+                return Falsch("verbraucht", einwand);
+            }
             var gegen = Neu(a, e.Schluessel, Materialbuchung.Storno, alt.MaterialId, alt.Material);
             (gegen.Storniert, gegen.Grund, gegen.Charge, gegen.Restcharge) = (alt.Id, Fertigungsregeln.Leer(e.Grund), alt.Charge, alt.Restcharge);
             (gegen.Menge, gegen.Einheit, gegen.MasseKg, gegen.AbzugKg) = (-alt.Menge, alt.Einheit, -alt.MasseKg, -alt.AbzugKg);
             Buche(a, gegen);
-            ergebnis = await SichernAsync(a, gegen, "Zurückgenommen.", transaktion, ct);
+            var text = "Zurückgenommen.";
+            if (bleibt > 0m)
+            {
+                // Die gefertigten Teile behalten ihre Herkunft: Zurück geht nur, was noch nicht verarbeitet ist.
+                var teil = Neu(a, Guid.CreateVersion7(), Materialbuchung.Einsatz, alt.MaterialId, alt.Material);
+                (teil.Charge, teil.Einheit, teil.Karte) = (alt.Charge, alt.Einheit, alt.Karte);
+                (teil.Menge, teil.MasseKg) = (Materialregel.Gerundet(alt.Menge * bleibt), Materialregel.Gerundet(alt.MasseKg * bleibt));
+                teil.Grund = Fertigungsdienst.Kurz($"{e.Verbraucht} Stück sind daraus gefertigt. {Fertigungsregeln.Leer(e.Grund)}", Fertigungsregeln.GrundMaxLaenge);
+                Buche(a, teil);
+                text = $"Zurückgenommen bis auf {Zahl(teil.MasseKg)} kg für {e.Verbraucht} Stück. "
+                    + (sperre is null ? "Bitte jetzt die andere Charge scannen."
+                        : $"{sperre} Weil Teile daraus sind, bleibt der Auftrag angehalten. Die Arbeitsvorbereitung bricht ihn in CO02 ab und legt für den Rest in CO01 einen neuen an.");
+            }
+            ergebnis = await SichernAsync(a, gegen, text, transaktion, ct);
         }
         return await NacharbeitAsync(alt.FertigungsauftragId, ergebnis);
+    }
+
+    /// <summary>Welcher Anteil der Zuordnung in schon gefertigten Stück steckt. Ist die Charge mehrfach zugeordnet, tragen zuerst die anderen Zuordnungen.</summary>
+    private static (decimal Bleibt, string? Einwand) Verbraucht(FertigungsauftragEintrag a, MaterialeinsatzEintrag alt, int? stueck)
+    {
+        var gemeldet = a.Gemeldet;
+        if (stueck is not { } n || n < 0 || n > gemeldet)
+        {
+            return (0m, $"Es sind schon {gemeldet} Stück gemeldet. Wie viele davon sind aus Charge {alt.Charge}? 0, wenn sie nie verwendet wurde.");
+        }
+        if (n == 0)
+        {
+            return (0m, null);
+        }
+        var andere = a.Gebucht.Where(x => x.Id != alt.Id && x.Charge == alt.Charge && x.MaterialId == alt.MaterialId && x.Art == Materialbuchung.Einsatz).ToList();
+        var soll = a.Material.Find(m => m.Id == alt.MaterialId) is { } position ? Soll(position, n) : null;
+        // Ohne Gewicht je Stück gilt der Anteil an der geplanten Menge.
+        var anteil = alt.MasseKg <= 0m ? 1m
+            : soll?.KgJe is { } je ? ((soll.Soll * je) - andere.Sum(x => x.MasseKg)) / alt.MasseKg
+            : (((alt.MasseKg + andere.Sum(x => x.MasseKg)) * n / Math.Max(a.Fertigungsmenge, gemeldet)) - andere.Sum(x => x.MasseKg)) / alt.MasseKg;
+        return anteil * alt.MasseKg >= alt.MasseKg - Materialregel.RundungKg ? (0m, $"Für {n} Stück ist diese Zuordnung ganz verbraucht; es ist nichts übrig, was zurückkönnte.") : (Math.Max(0m, anteil), null);
     }
 
     /// <summary>Der Aufkleber des Rests ist gedruckt; erst dann lässt sich der Arbeitsgang fertig melden.</summary>

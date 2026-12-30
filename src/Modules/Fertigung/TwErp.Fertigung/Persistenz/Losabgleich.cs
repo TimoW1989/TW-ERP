@@ -9,6 +9,7 @@ using TwErp.Kernel.Data;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Material.Contracts;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Fertigung.Persistenz;
 
@@ -17,11 +18,14 @@ namespace TwErp.Fertigung.Persistenz;
 /// </summary>
 internal sealed partial class Losabgleich(FertigungDbContext db, Sperrabgleich sperren, IServiceProvider dienste, ILogger<Losabgleich> log)
 {
+    public const int HindernisMaxLaenge = 1000;
+
     /// <summary>Beleg, unter dem Material die Chargen führt.</summary>
     public static string Fuehrung(string nummer) => $"Fertigungsauftrag {nummer}";
 
     /// <summary>Nach dem Buchen: Klappt es nicht, steht die Buchung trotzdem, und der Hintergrundlauf holt es nach.</summary>
-    public async Task VersuchenAsync(Guid auftrag)
+    /// <param name="nachgeholt">Der Lauf versucht es noch einmal: Scheitert auch das, muss es jemand erfahren.</param>
+    public async Task VersuchenAsync(Guid auftrag, bool nachgeholt = false)
     {
         try
         {
@@ -33,6 +37,10 @@ internal sealed partial class Losabgleich(FertigungDbContext db, Sperrabgleich s
         {
             db.ChangeTracker.Clear();
             Gescheitert(log, ex, auftrag);
+            if (nachgeholt)
+            {
+                await MerkenAsync(auftrag, null, "Der Abgleich mit dem Material ist gescheitert und wird weiter versucht. Bleibt das so, bitte der Administration melden; sie findet die Ursache im Protokoll des Servers.");
+            }
         }
     }
 
@@ -47,6 +55,7 @@ internal sealed partial class Losabgleich(FertigungDbContext db, Sperrabgleich s
         db.ChangeTracker.Clear();
         int stand;
         string? los;
+        IReadOnlyList<string> hindernisse = [];
         // Hält den Auftrag gesperrt, bis Material fertig ist: So überholt kein älterer Stand einen neueren.
         await using (var transaktion = await db.Database.BeginTransactionAsync(ct))
         {
@@ -57,10 +66,7 @@ internal sealed partial class Losabgleich(FertigungDbContext db, Sperrabgleich s
             var vorgabe = Vorgabe(a);
             if (dienste.GetService<IChargen>() is { } chargen)
             {
-                foreach (var hindernis in await chargen.AbgleichenAsync(vorgabe, ct))
-                {
-                    Hindernis(log, a.Nummer, hindernis);
-                }
+                hindernisse = await chargen.AbgleichenAsync(vorgabe, ct);
             }
             (stand, los) = (a.Version, a.Fertigungslos);
         }
@@ -69,7 +75,24 @@ internal sealed partial class Losabgleich(FertigungDbContext db, Sperrabgleich s
         {
             await sperren.FolgeauftraegeAsync(auftrag, los, ct);
         }
-        await db.Fertigungsauftraege.Where(a => a.Id == auftrag && a.Version == stand).ExecuteUpdateAsync(s => s.SetProperty(a => a.AbgleichOffen, false), ct);
+        await MerkenAsync(auftrag, stand, hindernisse.Count == 0 ? null : Fertigungsdienst.Kurz(string.Join(" ", hindernisse), HindernisMaxLaenge));
+    }
+
+    /// <summary>Ohne Hindernis ist der Abgleich erledigt, sonst bleibt er offen. Wer ihn zu klären hat, bekommt eine Aufgabe; die Version des Auftrags bleibt, damit niemand am Gerät neu laden muss.</summary>
+    /// <param name="stand">Abgeglichene Version; hat inzwischen jemand gebucht, gilt dieses Ergebnis nicht. null = gescheitert.</param>
+    private async Task MerkenAsync(Guid auftrag, int? stand, string? hindernis)
+    {
+        var abfrage = db.Fertigungsauftraege.Where(a => a.Id == auftrag && a.AbgleichOffen && (stand == null || a.Version == stand));
+        var vorher = await abfrage.AsNoTracking().Select(a => new { a.MandantNummer, a.Nummer, a.Abgleichhindernis }).FirstOrDefaultAsync(CancellationToken.None);
+        if (await abfrage.ExecuteUpdateAsync(s => s.SetProperty(a => a.AbgleichOffen, hindernis != null).SetProperty(a => a.Abgleichhindernis, hindernis), CancellationToken.None) == 0 || vorher is null || vorher.Abgleichhindernis == hindernis)
+        {
+            return;
+        }
+        if (hindernis is not null)
+        {
+            Hindernis(log, vorher.Nummer, hindernis);
+        }
+        dienste.GetService<IAufgabenanstoss>()?.Anstossen(vorher.MandantNummer, Abgleichaufgabe.Definition.Kennung, [vorher.Nummer]);
     }
 
     internal static Losvorgabe Vorgabe(FertigungsauftragEintrag a)
@@ -136,7 +159,7 @@ internal sealed partial class Losabgleichlauf(IServiceProvider dienste, Datenban
             await using var scope = Systemkontext.Beginnen(dienste, gruppe.Key, "Chargenabgleich");
             foreach (var (_, id) in gruppe)
             {
-                await scope.ServiceProvider.GetRequiredService<Losabgleich>().VersuchenAsync(id);
+                await scope.ServiceProvider.GetRequiredService<Losabgleich>().VersuchenAsync(id, nachgeholt: true);
             }
         }
         return offen.Count;

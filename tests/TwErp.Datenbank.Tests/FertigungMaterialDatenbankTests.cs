@@ -93,8 +93,8 @@ public sealed partial class FertigungMaterialDatenbankTests(DatenbankFixture db)
     private static async Task<JsonNode> Rest(HttpClient c, JsonNode a, string charge, decimal laengeMm, HttpStatusCode erwartet = HttpStatusCode.OK) =>
         await Post(c, $"{A}/{T(a, "nummer")}/rest", new { schluessel = Guid.NewGuid(), charge, laengeMm }, erwartet);
 
-    private static async Task<JsonNode> Zurueck(HttpClient c, string? buchung, string? grund = null, HttpStatusCode erwartet = HttpStatusCode.OK) =>
-        await Post(c, $"{F}/materialbuchungen/{buchung}/storno", new { schluessel = Guid.NewGuid(), grund }, erwartet);
+    private static async Task<JsonNode> Zurueck(HttpClient c, string? buchung, string? grund = null, HttpStatusCode erwartet = HttpStatusCode.OK, int? verbraucht = null) =>
+        await Post(c, $"{F}/materialbuchungen/{buchung}/storno", new { schluessel = Guid.NewGuid(), grund, verbraucht }, erwartet);
 
     private static async Task<List<string>> Wohin(HttpClient c, string charge) => [.. Liste(await Get(c, $"{F}/chargen/{charge}/verfolgung"), "auftraege").Select(z => $"{T(z, "nummer")} {T(z, "charge")} {D(z, "masseKg"):0.####}")];
 
@@ -205,7 +205,7 @@ public sealed partial class FertigungMaterialDatenbankTests(DatenbankFixture db)
         // Es war gar nicht A, sondern C. Der Werker darf das nach der ersten Stückmeldung nicht mehr, der Meister nur mit Grund.
         await Zurueck(werker, falsch, "falsch gescannt", HttpStatusCode.Conflict);
         await Zurueck(meister, falsch, null, HttpStatusCode.BadRequest);
-        await Zurueck(meister, falsch, "falsch gescannt");
+        await Zurueck(meister, falsch, "falsch gescannt", verbraucht: 0);
         Assert.Equal("true", T(await Zurueck(meister, falsch, "noch einmal"), "schongebucht"));
         Assert.Empty(await Wohin(admin, "FM2-A"));
         Assert.Equal(["FM2-B 48.45"], (await Woraus(admin, los)).Select(Punkt));
@@ -403,7 +403,7 @@ public sealed partial class FertigungMaterialDatenbankTests(DatenbankFixture db)
             await Put(av, pfad, new { version = I(x, "version"), menge, einstellteile = 0, ausschussProzent = 0m, grund = "Kunde", arbeitsgaenge = Liste(x, "arbeitsgaenge").Select(g => g.DeepClone()).ToArray(), material = Liste(x, "material").Select(m => m.DeepClone()).ToArray() });
         }
         await Menge(30);
-        await Scan(werker, a, "FM11-A");
+        await Scan(werker, a, "FM11-A", menge: 3m);
         Assert.Equal([$"{T(a, "nummer")} FM11-A 85.5"], (await Wohin(av, "FM11-A")).Select(Punkt));
         await Menge(20);
         Assert.Equal(28.5m, D(Material(await Get(av, pfad)), "mehrKg"));
@@ -556,7 +556,7 @@ public sealed partial class FertigungMaterialDatenbankTests(DatenbankFixture db)
         await Post(av, pfad + "/index", new { version = I(a, "version"), umstellen = true }, HttpStatusCode.Conflict);
         await Post(werker, $"{F}/rueckmeldungen", new { schluessel = Guid.NewGuid(), arbeitsgang = T(Gang(a), "id"), stand = I(Gang(a), "version"), art = "Unterbrechung", grund = "U_PAUSE" });
         a = await Get(av, pfad);
-        a = await Post(av, pfad + "/index", new { version = I(a, "version"), umstellen = true });
+        a = await Post(av, pfad + "/index", new { version = I(a, "version"), umstellen = true, nachAltemIndex = 0 });
         Assert.Equal(("D", null), (T(a, "index"), T(a, "neuerIndex")));
         Assert.StartsWith("Umgestellt auf Index D", T(Assert.Single(Liste(a, "halte")), "grund"), StringComparison.Ordinal);
         Assert.DoesNotContain(Liste(a, "karten"), k => k["gueltig"]!.GetValue<bool>());

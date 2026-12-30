@@ -16,8 +16,9 @@ function Inhalt({ frage, antworte }: OffeneFrage) {
   const [wahl, setWahl] = useState(frage.auswahl?.wert ?? '')
   const [fehler, setFehler] = useState<string | null>(null)
   const ausfuehren = () => {
-    if (frage.feld && !text.trim()) {
-      setFehler(`${frage.feld} fehlt.`)
+    const falsch = !frage.feld ? null : text.trim() ? frage.pruefe?.(text.trim()) ?? null : `${frage.feld} fehlt.`
+    if (falsch) {
+      setFehler(falsch)
       document.getElementById('rueckfrage-feld')?.focus()
       return
     }
@@ -37,7 +38,7 @@ function Inhalt({ frage, antworte }: OffeneFrage) {
         ) : null}
         {frage.feld ? (
           <Field id="rueckfrage-feld" label={frage.feld} required error={fehler} hint={frage.hinweis}>
-            <input id="rueckfrage-feld" className="tw-input" value={text} maxLength={frage.maxLength ?? 200} autoComplete="off" data-startfokus aria-required="true"
+            <input id="rueckfrage-feld" className="tw-input" inputMode={frage.zahl ? 'numeric' : undefined} value={text} maxLength={frage.maxLength ?? 200} autoComplete="off" data-startfokus aria-required="true"
               onChange={(e) => { setText(e.target.value); setFehler(null) }} {...fieldAria('rueckfrage-feld', fehler, frage.hinweis)} />
           </Field>
         ) : null}

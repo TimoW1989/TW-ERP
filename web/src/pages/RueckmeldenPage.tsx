@@ -10,6 +10,7 @@ import { formatDate } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
 import { FERTIGUNGSSTATUS, GANGSTATUS, getGruende, getVorrat, legeRestZurueck, melde, meldeGedruckt, mengentext, mitIndex, neuerSchluessel, nimmMaterialZurueck, ordneZu, PHASE, restaufkleberUrl, scanne, stueck, TOPF, type Einsatz, type Fertigungsauftrag, type Gang, type Grund, type Grundart, type Meldungsart, type Material, type Mengenzeile, type Restmeldung, type Rueckmeldung, type Scan, type Topf, type Vorrat, type Zuordnung } from '../lib/fertigung'
 import { feldwert, formatNumber, parseNumber } from '../lib/format'
+import { frageStueck } from '../lib/frageStueck'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { useUngesichert } from '../lib/ungesichert'
 
@@ -26,12 +27,12 @@ const scanIn = (text: string) => /(FA\d{4,}-\d{2,}|CH\d{2}-\d{6})$/i.exec(text.t
 const MATERIAL = /^(CH.|\d{2}-\d{6}$)/i
 
 type Schritt = 'haupt' | 'abweichung' | 'unterbrechen' | 'stoerung' | 'material' | 'rest'
-type Materialbuchung = { art: 'zuordnen'; nummer: string; z: Zuordnung } | { art: 'rest'; nummer: string; r: Restmeldung } | { art: 'zurueck'; nummer: string; id: string; k: { schluessel: string; grund?: string } }
+type Materialbuchung = { art: 'zuordnen'; nummer: string; z: Zuordnung } | { art: 'rest'; nummer: string; r: Restmeldung } | { art: 'zurueck'; nummer: string; id: string; k: { schluessel: string; grund?: string; verbraucht?: number; gemeldet?: number } }
 /** Ging hinaus, die Antwort fehlt. */
 type Wartend = { m: Rueckmeldung } | { b: Materialbuchung }
 interface Meldung { tone: Tone; title: string; text?: string; aufkleber?: string }
-interface Eingabe { gut: string | null; weitere: Mengenzeile[]; mehrgrund: string; dauer: string }
-const LEER: Eingabe = { gut: null, weitere: [], mehrgrund: '', dauer: '' }
+interface Eingabe { gut: string | null; weitere: Mengenzeile[]; mehrgrund: string; materialgrund: string; dauer: string }
+const LEER: Eingabe = { gut: null, weitere: [], mehrgrund: '', materialgrund: '', dauer: '' }
 const GEMELDET: Partial<Record<Meldungsart, string>> = { Start: 'Gestartet.', RuestenFertig: 'Rüsten fertig, jetzt läuft die Fertigung.', Teilmenge: 'Teilmenge gebucht.', Unterbrechung: 'Unterbrochen.', Stoerung: 'Störung gemeldet. Der Meister sieht sie als Aufgabe.' }
 
 function Gruende({ gruende, art, onWahl, laeuft }: { gruende: readonly Grund[]; art: Grundart; onWahl: (schluessel: string) => void; laeuft: boolean }) {
@@ -245,7 +246,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
       else {
         warte(null)
         const felder = e instanceof ApiError ? e.fields : {}
-        const hier = 'mehrgrund' in felder || 'person' in felder || 'dauerMin' in felder
+        const hier = 'mehrgrund' in felder || 'materialgrund' in felder || 'person' in felder || 'dauerMin' in felder
         setFehler(felder)
         if (!hier) setMeldung({ tone: 'negative', title: 'Nicht gebucht.', text: Object.values(felder).join(' ') || fehlertext(e) })
         // Jemand anderes hat gemeldet: den neuen Stand zeigen, ohne dass ein Enter ihn gleich bucht.
@@ -262,10 +263,10 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     if (!Number.isInteger(gut) || gut < 0) { setFehler({ gut: 'Bitte eine ganze Zahl ab 0.' }); richte('menge'); return }
     const dauer = eingabe.dauer.trim() ? parseNumber(eingabe.dauer) : undefined
     if (dauer !== undefined && Number.isNaN(dauer)) { setFehler({ dauerMin: 'Bitte die Minuten als Zahl.' }); return }
-    sende(art, { zeilen: [...(gut > 0 ? [{ topf: 'Gut' as const, menge: gut }] : []), ...eingabe.weitere], ...(eingabe.mehrgrund.trim() ? { mehrgrund: eingabe.mehrgrund.trim() } : {}), ...(dauer === undefined ? {} : { dauerMin: dauer }) })
+    sende(art, { zeilen: [...(gut > 0 ? [{ topf: 'Gut' as const, menge: gut }] : []), ...eingabe.weitere], ...(eingabe.mehrgrund.trim() ? { mehrgrund: eingabe.mehrgrund.trim() } : {}), ...(eingabe.materialgrund.trim() ? { materialgrund: eingabe.materialgrund.trim() } : {}), ...(dauer === undefined ? {} : { dauerMin: dauer }) })
   }
   /** Den Text sofort lesen: Setzt die Seite währenddessen den Fokus, stellt React das Feld auf den alten Wert zurück, bevor es die Änderung ausrechnet. */
-  const tippe = (feld: 'gut' | 'dauer' | 'mehrgrund', wert: string) => setEingabe((x) => ({ ...x, [feld]: wert }))
+  const tippe = (feld: 'gut' | 'dauer' | 'mehrgrund' | 'materialgrund', wert: string) => setEingabe((x) => ({ ...x, [feld]: wert }))
   const nimmAbweichung = (grund: string) => {
     const n = parseNumber(anzahl)
     if (!Number.isInteger(n) || n < 1) { setFehler({ anzahl: 'Bitte eine ganze Zahl ab 1.' }); richte('menge'); return }
@@ -293,12 +294,19 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     if (wartend || laeuft) return
     const was = e.art === 'Rest' ? `Rest ${e.restcharge ?? ''}`.trim() : e.charge ? `Charge ${e.charge}` : 'Zuordnung'
     let grund: string | undefined
+    let verbraucht: number | undefined
     if (x.schonGemeldet > 0) {
+      if (e.art === 'Einsatz' && e.charge) {
+        // Sonst stünden die fertigen Teile danach ohne Herkunft da.
+        const n = await frageStueck({ titel: `Teile aus ${was}`, text: `${stueck(x.schonGemeldet)} sind schon gemeldet. Wie viele davon sind aus ${was}? Ihr Material bleibt zugeordnet. 0, wenn die Charge nie verwendet wurde.`, aktion: 'Weiter', feld: `Stück aus ${was}`, ton: 'normal' }, x.schonGemeldet)
+        if (n === null) return
+        verbraucht = n
+      }
       const g = await frageText({ titel: `${was} zurücknehmen`, text: 'Es sind schon Teile gemeldet. Der Grund steht im Protokoll.', aktion: 'Zurücknehmen', feld: 'Grund', maxLength: 500 })
       if (g === null) return
       grund = g
     } else if (e.art === 'Rest' && !(await bestaetige({ titel: `${was} zurücknehmen?`, text: 'Sein Aufkleber gilt danach nicht mehr.', aktion: 'Zurücknehmen' }))) return
-    await bucheMaterial({ art: 'zurueck', nummer: x.nummer, id: e.id, k: { schluessel: neuerSchluessel(), ...(grund ? { grund } : {}) } })
+    await bucheMaterial({ art: 'zurueck', nummer: x.nummer, id: e.id, k: { schluessel: neuerSchluessel(), ...(grund ? { grund } : {}), ...(verbraucht === undefined ? {} : { verbraucht, gemeldet: x.schonGemeldet }) } })
   }
   const druckeNach = (id: string) => { void (async () => { await druckeAufkleber(id, null); setMeldung(null); const s = await offen.current; if (s) await oeffne(kartencode(s), 'haupt', platz, true) })() }
   const nochmal = () => {
@@ -367,7 +375,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
             {scan.hinweis && wahl === null && !gesperrt ? <MessageStrip tone="information">{scan.hinweis}</MessageStrip> : null}
             {a.bemerkung ? <p className="tw-rm-bemerkung">{a.bemerkung}</p> : null}
             {a.neuerIndex && !gesperrt ? <MessageStrip tone="information" title={`Es gibt einen neuen Index ${a.neuerIndex}.`}>{`Die Arbeitsvorbereitung entscheidet. Bis dahin gilt ${a.index ?? 'der bisherige'}.`}</MessageStrip> : null}
-            {a.materialhinweis && !gesperrt && schritt === 'haupt' ? <MessageStrip tone="warning" title="Welche Charge ist im Einsatz?">{a.materialhinweis}</MessageStrip> : null}
+            {a.materialhinweis && !gesperrt && schritt === 'haupt' ? <MessageStrip tone="warning" title={a.material.some((m) => m.chargenpflichtig && m.einsaetze.length === 0) ? 'Welche Charge ist im Einsatz?' : 'Material fehlt.'}>{a.materialhinweis}</MessageStrip> : null}
             {gesperrt ? null : schritt === 'material' ? <Zuordnungsformular a={a} form={zuordnung} fehler={fehler} laeuft={laeuft || wartend !== null} onForm={setZuordnung} onZurueck={zurueckZumAuftrag} onSenden={() => { const getippt = zuordnung.charge.trim(); const karte = scanIn(getippt); if (karte && !MATERIAL.test(karte)) scanne1(karte); else if (!getippt && !zuordnung.material) { setFehler({ charge: 'Bitte die Nummer vom Aufkleber eintippen oder scannen.' }); richte('material') } else ordne(getippt || undefined, zuordnung) }} />
               : schritt === 'rest' ? <Restformular a={a} quelle={quelle} form={rest} fehler={fehler} laeuft={laeuft || wartend !== null} onQuelle={(key) => { waehleQuelle(quellen(a).find((x) => x.key === key)); richte('material') }} onForm={setRest} onZurueck={zurueckZumAuftrag} onSenden={() => legeZurueck(a)} /> : null}
             {g && !gesperrt && schritt !== 'material' && schritt !== 'rest' ? (
@@ -379,13 +387,14 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                   <p><StatusBadge tone={GANGSTATUS[g.status].tone}>{misst && g.phase ? `${PHASE[g.phase]} seit ${g.laeuftSeit ? seit(g.laeuftSeit) : ''}` : GANGSTATUS[g.status].text}</StatusBadge></p>
                 </div>
                 {schritt === 'haupt' ? (
-                  <form className="tw-rm-form" noValidate onSubmit={(e) => { e.preventDefault(); const naechste = scanIn(person) ?? scanIn(eingabe.mehrgrund); if (naechste) scanne1(naechste); else if (mengen && !halt) sendeMenge('Fertig') }}>
+                  <form className="tw-rm-form" noValidate onSubmit={(e) => { e.preventDefault(); const naechste = scanIn(person) ?? scanIn(eingabe.mehrgrund) ?? scanIn(eingabe.materialgrund); if (naechste) scanne1(naechste); else if (mengen && !halt) sendeMenge('Fertig') }}>
                     {mengen ? (
                       <div className="tw-rm-mengen">
                         <label className="tw-rm-feld">Gut<input ref={mengenfeld} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={9} aria-invalid={fehler.gut ? true : undefined} value={gutText} onChange={(e) => tippe('gut', e.target.value)} />{fehler.gut ? <span className="tw-msg-error" role="alert">{fehler.gut}</span> : null}</label>
                         {g.nurFertig ? <label className="tw-rm-feld">Minuten (freiwillig)<input className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={8} aria-invalid={fehler.dauerMin ? true : undefined} value={eingabe.dauer} onChange={(e) => tippe('dauer', e.target.value)} />{fehler.dauerMin ? <span className="tw-msg-error" role="alert">{fehler.dauerMin}</span> : null}</label> : null}
                         {eingabe.weitere.length > 0 ? <ul className="tw-list-plain tw-rm-weitere" aria-label="Abweichungen">{eingabe.weitere.map((z) => <li key={`${z.topf}${z.grund ?? ''}`}>{`${formatNumber(z.menge, 0)} ${TOPF[z.topf]}: ${name(z.grund)}`} <button type="button" className="tw-link" aria-label={`${TOPF[z.topf]} ${name(z.grund)} entfernen`} onClick={() => { setEingabe((x) => ({ ...x, weitere: x.weitere.filter((y) => y !== z) })); richte('haupt') }}>Entfernen</button></li>)}</ul> : null}
                         {zuViel || fehler.mehrgrund ? <label className="tw-rm-feld tw-rm-breit">{`Offen sind nur ${stueck(g.offen)}. Warum mehr?`}<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={500} aria-invalid={fehler.mehrgrund ? true : undefined} value={eingabe.mehrgrund} onChange={(e) => tippe('mehrgrund', e.target.value)} />{fehler.mehrgrund ? <span className="tw-msg-error" role="alert">Bitte den Grund angeben.</span> : null}</label> : null}
+                        {fehler.materialgrund || eingabe.materialgrund ? <label className="tw-rm-feld tw-rm-breit">Woraus sind die übrigen?<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={500} aria-invalid={fehler.materialgrund ? true : undefined} value={eingabe.materialgrund} onChange={(e) => tippe('materialgrund', e.target.value)} />{fehler.materialgrund ? <span className="tw-msg-error" role="alert">{fehler.materialgrund}</span> : null}</label> : null}
                       </div>
                     ) : null}
                     {personfeld}

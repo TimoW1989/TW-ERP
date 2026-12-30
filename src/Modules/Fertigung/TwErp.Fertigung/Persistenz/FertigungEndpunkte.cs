@@ -398,6 +398,10 @@ internal static class FertigungEndpunkte
             {
                 return Geht("Ein Arbeitsgang läuft gerade. Bitte erst unterbrechen.");
             }
+            if (w is { Storno: false, Menge: not 0, Artikel: not null } && NachAltem(a, e.NachAltemIndex, w.Artikel == a.Artikel ? w.Index : null, db) is { } gemischt)
+            {
+                return gemischt;
+            }
             Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Kundenänderung übernommen (der Kunde {text})");
             if (w.Storno)
             {
@@ -439,6 +443,32 @@ internal static class FertigungEndpunkte
             dienst.GeaendertMelden(a);
             return null;
         }, ct);
+    }
+
+    /// <summary>
+    /// Ein Fertigungslos trägt genau einen Index. Sind Teile nach dem bisherigen dabei, bleibt der Auftrag bei ihm und endet mit ihnen; der Rest wird ein eigener Auftrag. Sonst stünden sie in der Rückverfolgung unter dem falschen Index.
+    /// </summary>
+    /// <param name="neu">Neuer Index; null = ein anderes Teil.</param>
+    private static IResult? NachAltem(FertigungsauftragEintrag a, int? stueck, string? neu, FertigungDbContext db)
+    {
+        var gemeldet = a.Gemeldet;
+        if (gemeldet == 0)
+        {
+            return null;
+        }
+        var (alt, ziel) = neu is null ? ($"{a.Artikel}{(a.ArtikelIndex is { } i ? $" Index {i}" : "")}", "dem neuen Teil") : ($"Index {a.ArtikelIndex ?? "–"}", $"Index {neu}");
+        if (stueck is not { } n || n < 0 || n > gemeldet)
+        {
+            return Antworten.Ungueltig(Was, "nachAltemIndex", $"Es sind schon {gemeldet} Stück gemeldet. Wie viele davon sind nach {alt} gefertigt und bleiben so? 0, wenn alle {ziel} entsprechen.");
+        }
+        if (n > 0)
+        {
+            return Geht($"{n} Stück sind nach {alt} gefertigt, und ein Fertigungslos trägt nur einen Index. " + (a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex })
+                ? $"{alt} ist gesperrt: Bitte diesen Auftrag abbrechen und für die fehlende Menge in CO01 einen neuen anlegen."
+                : $"Bitte bei {alt} bleiben, diesen Auftrag auf {n} Stück ändern und für die übrigen in CO01 einen neuen anlegen."));
+        }
+        Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Bestätigt: alle {gemeldet} gemeldeten Teile entsprechen {ziel}");
+        return null;
     }
 
     /// <summary>Teil oder Index sind anders: Was gegen den alten Index stand, entfällt, und das Los zieht nach.</summary>
@@ -491,6 +521,10 @@ internal static class FertigungEndpunkte
             if (a.Arbeitsgaenge.Exists(g => g.Status == Gangstatus.Laeuft))
             {
                 return Geht("Ein Arbeitsgang läuft gerade. Bitte erst unterbrechen.");
+            }
+            if (NachAltem(a, e.NachAltemIndex, index, db) is { } gemischt)
+            {
+                return gemischt;
             }
             Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Umgestellt von Index {a.ArtikelIndex} auf {index}");
             // Was der Kunde bestellt hat, bleibt vermerkt: Sonst sähe der nächste Abgleich darin eine Änderung des Kunden.

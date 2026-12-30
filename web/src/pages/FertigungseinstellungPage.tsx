@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
+import { Uebergangshinweis } from '../components/fertigung/Uebergangshinweis'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
@@ -89,6 +90,7 @@ export function FertigungseinstellungPage() {
           <p className="tw-caption tw-card-note">Ohne Haken wird Start und Ende gemeldet und die Zeit gemessen. Den Namen nur erfassen, wenn ein Nachweis ihn verlangt; er gilt für Fertigungsaufträge, die danach entstehen.</p>
         </Card>
         <Card title="Einführung: melden ohne Charge" id="card-oco-uebergang" actions={pflegen ? <button type="button" className="tw-btn tw-btn-emphasized" aria-label="Übergang sichern" disabled={!geaendert || laeuft} onClick={() => void sichern()}>Sichern</button> : undefined}>
+          {alt?.ohneChargeBis ? <div className="tw-card-note"><Uebergangshinweis bis={alt.ohneChargeBis} /></div> : null}
           <div className="tw-form-row">
             <div className="tw-field"><label htmlFor="oco-ohne" className="tw-label">Erlaubt bis einschließlich</label><div className="tw-control"><input id="oco-ohne" className="tw-input" type="date" readOnly={!pflegen} value={ohneCharge} onChange={(e) => setOhneCharge(e.target.value)} /></div></div>
           </div>

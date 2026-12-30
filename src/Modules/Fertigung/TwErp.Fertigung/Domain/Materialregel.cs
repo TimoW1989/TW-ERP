@@ -93,6 +93,30 @@ public static partial class Materialregel
         return abzug > einsatzKg + RundungKg ? null : Gerundet(Math.Min(abzug, einsatzKg));
     }
 
+    /// <summary>
+    /// Für wie viele Stück das Zugeordnete reicht, höchstens <paramref name="stueck"/>. Vor den Resten muss der Einsatz den ganzen Bedarf decken; danach darf er bis zu einem Sechstel darunter liegen, denn wer sparsam sägt, legt mehr zurück als gerechnet.
+    /// </summary>
+    /// <param name="soll">Bedarf für eine Stückzahl.</param>
+    /// <param name="menge">Eingesetzte Menge in der Einheit der Position; null = in einer anderen, dann zählt nur das Gewicht.</param>
+    /// <param name="kg">Eingesetztes Gewicht vor den Resten.</param>
+    /// <param name="restKg">Was davon als Rest zurückliegt.</param>
+    public static int Gedeckt(Func<int, Materialsoll> soll, int stueck, decimal? menge, decimal kg, decimal restKg)
+    {
+        ArgumentNullException.ThrowIfNull(soll);
+        var (genug, zuviel) = (0, stueck + 1);
+        while (zuviel - genug > 1)
+        {
+            var mitte = genug + ((zuviel - genug) / 2);
+            (genug, zuviel) = Reicht(soll(mitte)) ? (mitte, zuviel) : (genug, mitte);
+        }
+        return genug;
+
+        bool Reicht(Materialsoll s) => s.Soll <= 0m
+            || (s.KgJe is { } je && je > 0m ? s.Soll * je is var noetig && kg + RundungKg >= noetig && ((kg - restKg) * RestToleranz) + RundungKg >= noetig : menge is not { } da || da + RundungKg >= s.Soll);
+    }
+
+    private const decimal RestToleranz = 1.2m;
+
     /// <summary>Ist gegen Soll; null ohne Soll.</summary>
     public static Materialabweichung? Abweichung(decimal? sollKg, decimal istKg) =>
         sollKg is { } soll && soll > 0m ? new(Gerundet(istKg - soll), Math.Round((istKg - soll) * 100m / soll, 2, MidpointRounding.AwayFromZero)) : null;

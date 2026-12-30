@@ -68,9 +68,14 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             _ => Guid.Empty,
         }).ToHashSet();
         var auftraege = ChangeTracker.Entries<FertigungsauftragEintrag>().Select(e => e.Entity).Where(a => geaendert.Contains(a.Id)).Select(a => (a.MandantNummer, a.Nummer)).ToList();
+        var eingestellt = ChangeTracker.Entries<EinstellungEintrag>().Any(e => e.State is EntityState.Added or EntityState.Modified);
         var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        if (auftraege.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        if ((auftraege.Count > 0 || eingestellt) && Dienst<IAufgabenanstoss>() is { } aufgaben)
         {
+            if (eingestellt)
+            {
+                aufgaben.Anstossen(MandantNummer, Uebergangsaufgabe.Definition.Kennung, [Uebergangsaufgabe.Schluessel]);
+            }
             foreach (var g in auftraege.GroupBy(a => a.MandantNummer.Length > 0 ? a.MandantNummer : MandantNummer))
             {
                 foreach (var d in Fertigungsaufgaben.Definitionen)
@@ -113,6 +118,7 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             a.Property(x => x.ArtikelIndex).HasMaxLength(20);
             a.Property(x => x.Fertigungslos).HasMaxLength(Fertigungsregeln.SchluesselMaxLaenge);
             a.Property(x => x.NeuerIndex).HasMaxLength(20);
+            a.Property(x => x.Abgleichhindernis).HasMaxLength(Losabgleich.HindernisMaxLaenge);
             a.Property(x => x.Zeichnungsnummer).HasMaxLength(Fertigungsregeln.ReferenzMaxLaenge);
             a.Property(x => x.Bezeichnung).HasMaxLength(Fertigungsregeln.NameMaxLaenge).IsRequired();
             a.Property(x => x.Werkstoff).HasMaxLength(Fertigungsregeln.ReferenzMaxLaenge);
@@ -265,6 +271,7 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             r.Property(x => x.DauerMin).HasPrecision(18, 6);
             r.Property(x => x.Grund).HasMaxLength(Fertigungsregeln.SchluesselMaxLaenge);
             r.Property(x => x.Begruendung).HasMaxLength(Fertigungsregeln.GrundMaxLaenge);
+            r.Property(x => x.Materialgrund).HasMaxLength(Fertigungsregeln.GrundMaxLaenge);
             r.Property(x => x.Bemerkung).HasMaxLength(Fertigungsregeln.BemerkungMaxLaenge);
             r.Property(x => x.Vorstand).HasColumnType("jsonb");
             r.HasMany(x => x.Zeilen).WithOne().HasForeignKey(z => z.RueckmeldungId).OnDelete(DeleteBehavior.Cascade);

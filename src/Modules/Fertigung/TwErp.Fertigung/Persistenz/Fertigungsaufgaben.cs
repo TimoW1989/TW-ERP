@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigung.Contracts;
 using TwErp.Kernel.Automatik;
@@ -12,7 +13,10 @@ internal static class Fertigungsaufgaben
 {
     private const int TextMax = 500;
 
-    public static IReadOnlyList<AutomatikDefinition> Definitionen { get; } = [Freigabeaufgabe.Definition, Kundenaenderungsaufgabe.Definition, Stoerungsaufgabe.Definition, Sperraufgabe.Definition, Indexaufgabe.Definition];
+    public static IReadOnlyList<AutomatikDefinition> Definitionen { get; } = [Freigabeaufgabe.Definition, Kundenaenderungsaufgabe.Definition, Stoerungsaufgabe.Definition, Sperraufgabe.Definition, Indexaufgabe.Definition, Abgleichaufgabe.Definition];
+
+    /// <summary>Aufgaben zu Einstellungen; ein Auftrag stößt sie nicht an.</summary>
+    public static IReadOnlyList<AutomatikDefinition> Einstellungen { get; } = [Uebergangsaufgabe.Definition];
 
     public static string Teil(FertigungsauftragEintrag a) => $"{a.Bezeichnung}{(a.ArtikelIndex is { } i ? $", Index {i}" : "")}, {a.Menge} Stück.";
 
@@ -179,4 +183,60 @@ internal sealed class Indexaufgabe(FertigungDbContext db) : IAufgabenquelle
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
         [.. (await db.Fertigungsauftraege.AsNoTracking().Zu(schluessel).Where(a => a.NeuerIndex != null && a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen).ToListAsync(ct))
             .Select(a => new Aufgabensoll(a.Nummer, $"index:{a.NeuerIndex}", Fertigungsaufgaben.Kurz($"Index {a.NeuerIndex} ist da. {Fertigungsaufgaben.Teil(a)}"), Bedarf: a.Endtermin))];
+}
+
+/// <summary>Automatik „Lücken in der Rückverfolgung melden“: Fertigungslos oder Reststück kam nicht ins Modul Material. Gilt auch für abgeschlossene und abgebrochene Aufträge, denn dort fehlt der Nachweis genauso.</summary>
+internal sealed class Abgleichaufgabe(FertigungDbContext db) : IAufgabenquelle
+{
+    public static AutomatikDefinition Definition { get; } = new("fertigung.abgleich.melden", "Lücken in der Rückverfolgung melden",
+        "Legt der Arbeitsvorbereitung eine Aufgabe an, wenn sich Fertigungslos oder Reststück eines Auftrags nicht als Charge anlegen oder ändern lässt. Der Abgleich läuft weiter, bis es geht.", Automatikstufe.Selbsttaetig,
+        "Ausschalten zieht die offenen Aufgaben zurück; am Fertigungsauftrag steht der Hinweis weiter.");
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("fertigung.abgleich.offen", "Rückverfolgung klären", FertigungsauftragEintrag.Objektart, FertigungBerechtigungen.Sehen, Systemrollen.Arbeitsvorbereitung)
+    {
+        FristStunden = 8,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "Fertigungslos und Reststücke des Auftrags als Chargen angelegt sind",
+    };
+
+    public string Automatik => Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
+        [.. (await db.Fertigungsauftraege.AsNoTracking().Zu(schluessel).Where(a => a.AbgleichOffen && a.Abgleichhindernis != null).ToListAsync(ct))
+            .Select(a => new Aufgabensoll(a.Nummer, "abgleich", Fertigungsaufgaben.Kurz($"{a.Abgleichhindernis} {Fertigungsaufgaben.Teil(a)}")))];
+}
+
+/// <summary>Automatik „An das Ende des Meldens ohne Charge erinnern“. Danach weist das Gerät Stück ohne Charge ab; bis dahin muss an jedem Material ein Aufkleber kleben.</summary>
+internal sealed class Uebergangsaufgabe(Fertigungsdienst dienst) : IAufgabenquelle
+{
+    /// <summary>Objektart und Schlüssel der Aufgabe: Es gibt je Mandant nur eine Einstellung.</summary>
+    public const string Objektart = "Einstellung";
+
+    public const string Schluessel = "OCO1";
+
+    /// <summary>Zeit genug, das Material im Lager als Charge anzulegen und zu bekleben.</summary>
+    private const int VorlaufTage = 30;
+
+    public static AutomatikDefinition Definition { get; } = new("fertigung.uebergang.melden", "An das Ende des Meldens ohne Charge erinnern",
+        $"Legt der Arbeitsvorbereitung {VorlaufTage} Tage vor dem Tag, bis zu dem sich ohne Charge melden lässt (OCO1), eine Aufgabe an.", Automatikstufe.Selbsttaetig,
+        "Ausschalten zieht die offene Aufgabe zurück; die Frist gilt weiter und steht in OCO1 und CO05.");
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("fertigung.uebergang.offen", "Material bekleben, bevor die Frist endet", Objektart, FertigungBerechtigungen.EinstellungAendern, Systemrollen.Arbeitsvorbereitung)
+    {
+        FristAmObjekt = true,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "die Frist geleert, verlängert oder abgelaufen ist",
+    };
+
+    public string Automatik => Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
+        schluessel?.Contains(Schluessel) != false && await dienst.UebergangAsync(ct) is { } bis && bis <= dienst.Heute.AddDays(VorlaufTage)
+            ? [new(Schluessel, string.Create(CultureInfo.InvariantCulture, $"frist:{bis:yyyy-MM-dd}"),
+                string.Create(CultureInfo.InvariantCulture, $"Nach dem {bis:dd.MM.yyyy} lassen sich keine Stück mehr ohne Charge melden. Bitte vorher chargenpflichtiges Material in MSC1 anlegen und bekleben, sonst die Frist in OCO1 verlängern."), bis)]
+            : [];
 }

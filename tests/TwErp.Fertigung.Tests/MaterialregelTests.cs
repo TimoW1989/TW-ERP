@@ -52,6 +52,32 @@ public sealed class MaterialregelTests
     public void Mehr_als_frei_ist_wird_genannt() =>
         Assert.Equal((true, false), (Materialregel.VonHand(Soll, 11m, Charge(30m))!.Ueber, Materialregel.VonHand(Soll, 10m, Charge(28.5m))!.Ueber));
 
+    /// <summary>Für wie viele Stück das Zugeordnete reicht, bei 2,85 kg je Zuschnitt.</summary>
+    [Theory]
+    [InlineData(28.5, 0, 30, 10)]
+    [InlineData(76.95, 0, 27, 27)]
+    [InlineData(76.94, 0, 27, 26)]
+    [InlineData(200, 0, 27, 27)]
+    [InlineData(0, 0, 27, 0)]
+    // 85,5 kg eingesetzt, 11,8 kg zurück: 73,7 kg sind weniger als ein Sechstel unter dem Bedarf von 85,5 kg.
+    [InlineData(85.5, 11.8, 30, 30)]
+    // 59,2 kg zurück: 26,3 kg reichen mit der Toleranz (31,56 kg) für 11 Stück zu 2,85 kg.
+    [InlineData(85.5, 59.2, 30, 11)]
+    public void Zugeordnetes_Material_reicht_fuer_so_viele_Stueck(double kg, double rest, int stueck, int erwartet) =>
+        Assert.Equal(erwartet, Materialregel.Gedeckt(n => new(n, n * 2.85m, "STK", true), stueck, null, (decimal)kg, (decimal)rest));
+
+    [Fact]
+    public void Gedeckt_rechnet_in_der_Einheit_der_Position_wenn_das_Gewicht_fehlt()
+    {
+        // Vier Teile je Zuschnitt, zwei Zuschnitte da: acht Teile.
+        Assert.Equal(8, Materialregel.Gedeckt(n => new((n + 3) / 4, (n + 3) / 4 * 5m, "STK", true), 30, null, 10m, 0m));
+        // Zwei Schrauben je Teil, 40 da: 20 Teile. In einer anderen Einheit lässt es sich nicht rechnen, also fragt niemand.
+        Assert.Equal(20, Materialregel.Gedeckt(n => new(n * 2m, null, "STK", false), 30, 40m, 0m, 0m));
+        Assert.Equal(30, Materialregel.Gedeckt(n => new(n * 2m, null, "M", false), 30, null, 3m, 0m));
+        // Granulat in Kilogramm: 0,5 kg je Teil.
+        Assert.Equal(20, Materialregel.Gedeckt(n => new(n * 0.5m, null, "KG", false), 30, 10m, 10m, 0m));
+    }
+
     [Fact]
     public void Rest_mindert_den_Einsatz_nur_soweit_er_eingesetzt_war()
     {

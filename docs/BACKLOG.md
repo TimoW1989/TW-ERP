@@ -448,6 +448,8 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 
 - [ ] **Beigestelltes Material:** Der Eigentümer einer Charge fehlt im Stamm; ob sie dem richtigen Kunden gehört, prüft das Programm nicht. Empfehlung: Eigentümer an der Charge, vor `lager`.
 - [ ] **`MSC1` neben der Fertigung:** Eine Folgecharge von Hand rechnet Zugeordnetes aus Aufträgen ohne Fertigungslos nicht ab. Empfehlung: mit `lager`.
+- [ ] **Fertigungsauftrag teilen:** Sind mitten im Auftrag Teile nach dem alten Index oder aus einer gesperrten Charge, lehnt das Programm das Umstellen ab und nennt die Schritte von Hand (Menge senken oder abbrechen,
+  Rest in `CO01` anlegen). Empfehlung: „Auftrag teilen“ in `CO02`, das die gefertigten Teile mit ihrem Los behält und den Rest mit Arbeitsplan, Material und Kundenauftrag als neuen Auftrag anlegt; mit Paket 3.
 - [ ] **Gedruckte Zeichnung:** Fußzeile „Ausdruck vom …, gilt nur mit Index …“ fehlt. Empfehlung: mit dem Druck aus `dms`.
 
 - Offen aus den Paketen der Welle 16 (29.12.):

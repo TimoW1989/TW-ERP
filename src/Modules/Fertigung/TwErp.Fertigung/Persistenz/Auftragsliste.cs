@@ -69,7 +69,7 @@ internal static class Auftragsliste
         zahlen[nameof(Wartet.Halt)] = await alle.Where(Offen).CountAsync(a => a.Halte.Any(), ct);
         zahlen[nameof(Wartet.Kundenaenderung)] = await alle.Where(Offen).CountAsync(a => a.Wunsch != null, ct);
         zahlen[nameof(Wartet.Index)] = await alle.Where(Offen).CountAsync(a => a.NeuerIndex != null, ct);
-        return Results.Ok(new Fertigungsseite([.. ids.Where(geladen.ContainsKey).Select(id => Zeile(geladen[id], pruefung.GetValueOrDefault(id)))], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, aehnlich && seite.Treffer > 0, zahlen));
+        return Results.Ok(new Fertigungsseite([.. ids.Where(geladen.ContainsKey).Select(id => Zeile(geladen[id], pruefung.GetValueOrDefault(id)))], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, aehnlich && seite.Treffer > 0, zahlen, await dienst.UebergangAsync(ct)));
     }
 
     private static Auftragszeile Zeile(FertigungsauftragEintrag a, IReadOnlyList<Pruefzeile>? pruefung)

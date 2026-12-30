@@ -256,6 +256,11 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("abgleich_offen");
 
+                    b.Property<string>("Abgleichhindernis")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("abgleichhindernis");
+
                     b.Property<string>("Art")
                         .IsRequired()
                         .HasMaxLength(20)
@@ -1106,6 +1111,11 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Materialgrund")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("materialgrund");
 
                     b.Property<string>("Melder")
                         .IsRequired()

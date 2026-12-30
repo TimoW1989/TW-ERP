@@ -36,6 +36,22 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                 nullable: true);
 
             migrationBuilder.AddColumn<string>(
+                name: "abgleichhindernis",
+                schema: "fertigung",
+                table: "fertigungsauftrag",
+                type: "character varying(1000)",
+                maxLength: 1000,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
+                name: "materialgrund",
+                schema: "fertigung",
+                table: "rueckmeldung",
+                type: "character varying(500)",
+                maxLength: 500,
+                nullable: true);
+
+            migrationBuilder.AddColumn<string>(
                 name: "neuer_index",
                 schema: "fertigung",
                 table: "fertigungsauftrag",
@@ -49,6 +65,8 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                 table: "einstellung",
                 type: "date",
                 nullable: true);
+
+            Uebergang(migrationBuilder);
 
             migrationBuilder.CreateTable(
                 name: "materialeinsatz",
@@ -147,6 +165,23 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                 filter: "storniert IS NOT NULL");
         }
 
+        /// <summary>
+        /// Wer schon Fertigungsaufträge hat, könnte sie nach dem Update ohne Charge nicht weitermelden: Er bekommt 90 Tage, um sein Material zu bekleben (OCO1).
+        /// Ein Mandant ohne Aufträge beginnt gleich mit Chargen.
+        /// </summary>
+        private static void Uebergang(MigrationBuilder migrationBuilder) => migrationBuilder.Sql("""
+            WITH gesetzt AS (
+                INSERT INTO "fertigung".einstellung AS e (id, mandant_nummer, nur_fertig, mit_person, ohne_charge_bis, geaendert_am, version)
+                SELECT gen_random_uuid(), mandant_nummer, '{}', '{}', (now() AT TIME ZONE 'Europe/Berlin')::date + 90, now(), 1
+                FROM "fertigung".fertigungsauftrag GROUP BY mandant_nummer
+                ON CONFLICT (mandant_nummer) DO UPDATE SET ohne_charge_bis = EXCLUDED.ohne_charge_bis, geaendert_am = EXCLUDED.geaendert_am, version = e.version + 1
+                RETURNING id, mandant_nummer, ohne_charge_bis)
+            INSERT INTO "fertigung".aenderung (id, zeit, mandant_nummer, benutzer_name, objektart, objektschluessel, aktion, aenderungen)
+            SELECT gen_random_uuid(), now(), mandant_nummer, 'system', 'Einstellung', id::text, 'Geändert',
+                jsonb_build_array(jsonb_build_object('feld', 'OhneChargeBis', 'alt', NULL, 'neu', ohne_charge_bis::text, 'berechtigung', NULL))
+            FROM gesetzt;
+            """);
+
         /// <inheritdoc />
         protected override void Down(MigrationBuilder migrationBuilder)
         {
@@ -183,6 +218,16 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                 name: "fertigungslos",
                 schema: "fertigung",
                 table: "fertigungsauftrag");
+
+            migrationBuilder.DropColumn(
+                name: "abgleichhindernis",
+                schema: "fertigung",
+                table: "fertigungsauftrag");
+
+            migrationBuilder.DropColumn(
+                name: "materialgrund",
+                schema: "fertigung",
+                table: "rueckmeldung");
 
             migrationBuilder.DropColumn(
                 name: "neuer_index",

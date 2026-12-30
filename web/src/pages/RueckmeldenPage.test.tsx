@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { RueckfrageDialog } from '../components/RueckfrageDialog'
 import type { Einsatz, Fertigungsauftrag, Material, Rueckmeldung, Scan } from '../lib/fertigung'
+import { verwirfRueckfrage } from '../lib/rueckfrage'
 import { fertigungsauftrag, gang, GRUENDE, scan } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
 import { RueckmeldenPage } from './RueckmeldenPage'
 
+// jsdom kennt showModal und close nicht.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
 beforeEach(() => { localStorage.clear() })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); verwirfRueckfrage(); vi.unstubAllGlobals() })
 
 const LAEUFT = { status: 'Laeuft', phase: 'Fertigen', laeuftSeit: '2027-03-15T08:00:00Z' } as const
 /** `melden` antwortet je Aufruf: Statuscode mit Inhalt oder ein Netzabbruch. */
@@ -24,7 +29,7 @@ function server(karte: () => Scan, melden: (() => { status: number; inhalt: unkn
   }))
   return meldungen
 }
-const zeige = () => render(<>{mitRechten(['fertigung.rueckmeldung.melden'], <RueckmeldenPage />)}</>)
+const zeige = (...dazu: string[]) => render(<>{mitRechten(['fertigung.rueckmeldung.melden', ...dazu], <RueckmeldenPage />)}<RueckfrageDialog /></>)
 const scanfeld = () => screen.getByLabelText<HTMLInputElement>('Karte scannen oder Nummer eintippen')
 async function scanne(code = 'FA4000001-01') {
   fireEvent.change(scanfeld(), { target: { value: code } })
@@ -258,6 +263,53 @@ describe('Rückmelden (CO11)', () => {
       fireEvent.click(nochmal)
       await screen.findByText('4000001: Zugeordnet.')
       expect(meldungen[1]).toEqual(meldungen[0])
+    })
+
+    it('derselbe Aufkleber noch einmal: fragt, wie viel dazukommt, und bucht vorher nichts', async () => {
+      const meldungen = server(() => scan(mitCharge()), [() => ({ status: 400, inhalt: { title: 'x', errors: { menge: ['Charge 26-000013 ist schon zugeordnet; der Scan hat nichts gebucht.'] } } }), gebucht('Zugeordnet.')])
+      zeige()
+      await scanne()
+      klebe('CH26-000013')
+      await screen.findByText(/der Scan hat nichts gebucht/)
+      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Chargennummer').value).toBe('26-000013'))
+      fireEvent.change(screen.getByLabelText(/^Menge in Zuschnitte/), { target: { value: '17' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Zuordnen' }))
+      await screen.findByText('4000001: Zugeordnet.')
+      expect(meldungen[1]).toMatchObject({ charge: '26-000013', menge: 17 })
+    })
+
+    it('mehr Stück als Material: fragt nach dem Grund und schickt ihn mit; die Menge bleibt stehen', async () => {
+      const text = 'Rundstahl Ø 40 C45 ist nur für 10 von 90 Stück zugeordnet.'
+      const meldungen = server(() => scan(mitCharge()), [() => ({ status: 400, inhalt: { title: 'x', errors: { materialgrund: [text] } } })])
+      zeige()
+      await scanne()
+      expect(screen.queryByLabelText(/Woraus sind die übrigen/)).toBeNull()
+      fireEvent.change(screen.getByLabelText('Gut'), { target: { value: '90' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      await screen.findByText(text)
+      expect(meldungen[0]).not.toHaveProperty('materialgrund')
+      fireEvent.change(screen.getByLabelText(/Woraus sind die übrigen/), { target: { value: 'Zweite Stange ohne Aufkleber' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      await waitFor(() => expect(meldungen[1]).toMatchObject({ materialgrund: 'Zweite Stange ohne Aufkleber', zeilen: [{ topf: 'Gut', menge: 90 }] }))
+    })
+
+    it('Tausch mitten im Los: fragt, wie viele Teile aus der alten Charge sind, dann nach dem Grund', async () => {
+      const meldungen = server(() => scan(mitCharge({ schonGemeldet: 12 })), [gebucht('Zurückgenommen bis auf 34,2 kg für 12 Stück.')])
+      zeige('fertigung.rueckmeldung.korrigieren')
+      await scanne()
+      fireEvent.click(screen.getByRole('button', { name: '26-000013 zurücknehmen', hidden: true }))
+      const feld = await screen.findByLabelText(/^Stück aus Charge 26-000013/)
+      for (const [text, fehler] of [['', /fehlt/], ['13', /von 0 bis 12/], ['1,5', /von 0 bis 12/]] as const) {
+        fireEvent.change(feld, { target: { value: text } })
+        fireEvent.click(screen.getByRole('button', { name: 'Weiter', hidden: true }))
+        expect(screen.getByText(fehler)).toBeTruthy()
+      }
+      fireEvent.change(feld, { target: { value: '12' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Weiter', hidden: true }))
+      fireEvent.change(await screen.findByLabelText(/^Grund/), { target: { value: 'gesperrt' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Zurücknehmen', hidden: true }))
+      await screen.findByText('4000001: Zurückgenommen bis auf 34,2 kg für 12 Stück.')
+      expect(meldungen).toEqual([expect.objectContaining({ grund: 'gesperrt', verbraucht: 12, gemeldet: 12 })])
     })
 
     it('sind Teile gemeldet, nimmt der Werker nichts mehr zurück', async () => {
