@@ -128,6 +128,9 @@ export async function festeAnfragetexte(page: Page) {
   })
 }
 
+/** Rollt den Inhalt ans Ende. Vor dem Bild noch einmal nötig: Was nach dem Öffnen nachlädt oder ausgeblendet wird, verschiebt das Ende. */
+const ansEnde = (p: Page) => p.evaluate(() => new Promise<void>((fertig) => requestAnimationFrame(() => requestAnimationFrame(() => { const inhalt = document.querySelector('.tw-main'); inhalt?.scrollTo(0, inhalt.scrollHeight); window.scrollTo(0, 0); fertig() }))))
+
 const thema = (p: Page, t: 'light' | 'dark') => p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), t)
 
 /** Ansichten für axe und Visual; `m` ist eine bunte Anfrage. */
@@ -146,7 +149,7 @@ Karla Muster
 Muster Vorrichtungsbau GmbH
 Tel. +49 000 123456`
 
-export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p: Page, t: 'light' | 'dark', m: () => Promise<Mappe>) => Promise<void> }[] = [
+export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p: Page, t: 'light' | 'dark', m: () => Promise<Mappe>) => Promise<void>; vorBild?: (p: Page) => Promise<void> }[] = [
   { name: 'Anfragen', datei: 'anfragen', open: async (p, t, m) => { await m(); await thema(p, t); await p.goto('/#/anfragen'); await expect(p.getByRole('table', { name: 'Anfrageliste' }).getByRole('row').nth(1)).toBeVisible() } },
   { name: 'Anfrage', datei: 'anfrage', open: async (p, t, m) => { const { nummer } = await m(); await thema(p, t); await p.goto(`/#/anfragen/${nummer}`); await expect(p.getByText('Rückfrage: Maß oder Toleranz unklar')).toBeVisible() } },
   { name: 'Anfrage anlegen mit eingefügter Liste', datei: 'anfrage-vorschau', open: async (p, t) => {
@@ -175,8 +178,8 @@ export const ANFRAGEANSICHTEN: readonly { name: string; datei: string; open: (p:
     await p.getByLabel('Index, Zeile 2', { exact: true }).focus()
     await expect(p.locator('.tw-an-blatt-feld')).toBeVisible()
     // Die Seite rollt nach dem Einfügen einen Bildaufbau später zu den Teilen, mal vor, mal nach dem Fokus. Fürs Bild: abwarten, dann ans Ende.
-    await p.evaluate(() => new Promise<void>((fertig) => requestAnimationFrame(() => requestAnimationFrame(() => { const inhalt = document.querySelector('.tw-main'); inhalt?.scrollTo(0, inhalt.scrollHeight); window.scrollTo(0, 0); fertig() }))))
-  } },
+    await ansEnde(p)
+  }, vorBild: ansEnde },
   { name: 'Anfrage aus Zeichnungen', datei: 'anfrage-zeichnungen', open: async (p, t) => {
     await thema(p, t)
     const dateien = await mitFesterLesung(p, BLAETTER)

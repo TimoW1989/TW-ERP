@@ -60,6 +60,8 @@ export const FERTIGUNGSANSICHTEN: { name: string; titel: string; open: (p: Page,
     await p.getByLabel('Nummer des Kundenauftrags').fill('3000003')
     await p.getByRole('button', { name: 'Positionen zeigen' }).click()
     await expect(p.getByRole('table', { name: 'Positionen des Auftrags 3000003' })).toBeVisible()
+    // Der Termin des Demoauftrags wandert mit dem Kalender.
+    await p.getByRole('cell', { name: /^\d\d\.\d\d\.\d{4}$/ }).evaluateAll((alle) => { for (const x of alle) x.textContent = 'TT.MM.JJJJ' })
   } },
   { name: 'angelegt', titel: 'Fertigungsauftrag vor der Freigabe (CO02)', open: async (p, t) => { await auf(p, t, 'fertigungsauftraege/4000002'); await expect(p.getByRole('heading', { name: 'Vor der Freigabe' })).toBeVisible() } },
   { name: 'arbeit', titel: 'Fertigungsauftrag mit Halt und Kundenänderung (CO02)', open: async (p, t) => {

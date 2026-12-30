@@ -14,8 +14,20 @@ test.beforeAll(async ({ playwright, baseURL }) => {
   }
   await admin.dispose()
 })
-test.beforeEach(async ({ request }) => {
+test.beforeEach(async ({ page, request }) => {
   test.skip(!(await mitDatenbank(request)), OHNE_DB)
+  // Fristen zählen in Arbeitszeit: Vor einem Feiertag liegen die Aufgaben anders zueinander als sonst. Fürs Bild gilt deshalb eine feste Reihenfolge;
+  // dass die Liste nach Bedarf und Frist geordnet ist, prüfen die VorgangDatenbankTests.
+  await page.route(/\/api\/vorgang\/aufgaben\?/, async (r) => {
+    const url = new URL(r.request().url())
+    const groesse = Number(url.searchParams.get('groesse') ?? 50)
+    url.searchParams.set('groesse', '50')
+    const antwort = await r.fetch({ url: url.toString() })
+    const liste = (await antwort.json()) as { zeilen: { typ: string; schluessel: string }[] }
+    const stelle = (z: { typ: string; schluessel: string }) => `${z.typ} ${z.schluessel}`
+    const zeilen = liste.zeilen.sort((a, b) => (stelle(a) < stelle(b) ? -1 : 1)).slice(0, groesse)
+    await r.fulfill({ response: antwort, json: { ...liste, zeilen } })
+  })
 })
 
 const bild = async (page: Page, name: string, maske: string[]) => {
