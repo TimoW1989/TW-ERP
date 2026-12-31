@@ -45,6 +45,8 @@ test.describe('als Vertrieb', () => {
       await expect(page.locator('#va-suche')).toBeFocused()
       await page.keyboard.press('Insert')
       await expect(page.locator('#ve-kunde')).toBeFocused()
+      // Erst mit den erlaubten Endungen sagt schon das Ablegen, was nicht angenommen wird; sonst sagt es das Anlegen.
+      await expect(page.getByTestId('ve-dateien-dateien')).toHaveAttribute('accept', /\.pdf/)
       await uebergib(page.getByTestId('ve-dateien'), 'drop', [{ name: 'Halteplatte.pdf', inhalt: fs.readFileSync(PLATTE) }, { name: 'virus.exe', inhalt: Buffer.from('MZ') }])
       await expect(page.getByRole('list', { name: 'Dateien zum Teil' }).getByRole('listitem')).toHaveCount(1)
       await expect(page.getByText('virus.exe: Dateien mit der Endung .exe werden nicht angenommen.')).toBeVisible()

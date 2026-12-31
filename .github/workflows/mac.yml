@@ -229,7 +229,11 @@ jobs:
           if node tools/nachweis.mjs windows; then
             pwsh tools-dotnet/freigabe.ps1 -Nachweis github
           else
-            if pwsh tools-dotnet/freigabe.ps1 -Nachweis github -Alles | tee "$RUNNER_TEMP/freigabe.log"; then echo "::error::Ohne Nachweis grün"; exit 1; fi
+            if pwsh tools-dotnet/freigabe.ps1 -Nachweis github -Alles | tee "$RUNNER_TEMP/freigabe.log"; then
+              # Die „Prüfung“ kann während des Laufs fertig geworden sein; dann ist Grün richtig.
+              node tools/nachweis.mjs windows || { echo "::error::Ohne Nachweis grün"; exit 1; }
+              exit 0
+            fi
             grep -q "FREIGABE NICHT ERTEILT: 2 Stufe(n) rot, 0 nicht gelaufen" "$RUNNER_TEMP/freigabe.log"
             test "$(grep -c 'FEHLER nach .*Kein Nachweis' "$RUNNER_TEMP/freigabe.log")" = 2
           fi
