@@ -12,6 +12,9 @@ public enum Auftragspreisquelle
     /// <summary>Preisauskunft: Vereinbarung, Kundenliste oder Standardliste.</summary>
     Preisliste,
     Hand,
+
+    /// <summary>Abruf: der Preis des Rahmens. Er geht allem vor, auch einem Preis von Hand.</summary>
+    Rahmen,
 }
 
 /// <summary>Was ein Angebot für die bestellte Menge nennt. Die Staffelwahl kommt fertig aus dem Modul Angebot.</summary>
