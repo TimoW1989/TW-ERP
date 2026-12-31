@@ -16,7 +16,9 @@ export const beginneProtokoll = (pruefmittel: string, normal: string) => anfrage
 export const sichereProtokoll = (nummer: string, eingabe: object) => anfrage<Vorgangsausgabe>('PUT', `${vorgang(nummer)}/protokoll`, eingabe)
 export const nimmNormal = (nummer: string, normal: string) => anfrage<Vorgangsausgabe>('POST', `${vorgang(nummer)}/normale`, { nummer: normal })
 export const entferneNormal = (nummer: string, normal: string) => anfrage<Vorgangsausgabe>('DELETE', `${vorgang(nummer)}/normale/${encodeURIComponent(normal)}`)
-export const verwirfProtokoll = (nummer: string, version: number) => anfrage<Vorgangsausgabe>('POST', `${vorgang(nummer)}/verwerfen`, { version })
+/** Was mit einem durchgefallenen Prüfmittel geschieht; ohne Sperre verlangt der Server einen Grund. */
+export type Entscheidung = { sperren: true } | { sperren: false; grund: string }
+export const verwirfProtokoll = (nummer: string, version: number, entscheidung?: Entscheidung) => anfrage<Vorgangsausgabe>('POST', `${vorgang(nummer)}/verwerfen`, { version, ...entscheidung })
 
 export const PUNKTURTEIL: Readonly<Record<Punkturteil, { text: string; tone: BadgeTone }>> = { Bestanden: { text: 'Bestanden', tone: 'positive' }, NichtEindeutig: { text: 'Nicht eindeutig', tone: 'warning' }, NichtBestanden: { text: 'Nicht bestanden', tone: 'negative' } }
 
@@ -37,6 +39,11 @@ export function messzahl(text: string): number | null {
   const t = text.trim().replace(/−/g, '-')
   if (!t) return null
   return /^[+-]?(?:\d+(?:,\d+)?|,\d+)$/.test(t) ? Number(t.replace(',', '.')) : Number.NaN
+}
+/** Wechselt das Vorzeichen einer Eingabe, auch einer halben oder leeren; viele Zifferntastaturen haben kein Minus. */
+export function vorzeichen(text: string): string {
+  const t = text.trim().replace(/^−/, '-')
+  return t.startsWith('-') ? t.slice(1) : `-${t.replace(/^\+/, '')}`
 }
 export function messmeldung(text: string): string {
   const t = text.trim()

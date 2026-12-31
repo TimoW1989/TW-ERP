@@ -95,7 +95,7 @@ export function MessprotokollPage({ nummer, onOpen }: { nummer?: string; onOpen:
   }, [])
 
   return (
-    <div className="tw-listpage tw-rm">
+    <div className="tw-listpage tw-rm tw-mp-seite">
       <header className="tw-objhead">
         <h1 className="tw-objhead-title">Kalibrieren</h1>
         <form className="tw-rm-scan" role="search" noValidate onSubmit={(e) => { e.preventDefault(); gescannt(code) }}>

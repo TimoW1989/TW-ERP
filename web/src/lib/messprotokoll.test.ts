@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ApiError } from './api'
-import { Messsitzung, abweichungstext, messmeldung, messtext, messzahl, pruefmittelnummer, scanPruefmittel, setzeEin } from './messprotokoll'
+import { Messsitzung, abweichungstext, messmeldung, messtext, messzahl, pruefmittelnummer, scanPruefmittel, setzeEin, vorzeichen } from './messprotokoll'
 import type { Punkturteil, Vorgangsausgabe, Wert } from './pruefmittel'
 
 afterEach(() => localStorage.clear())
@@ -44,6 +44,7 @@ describe('Zahlen am Tablet', () => {
     for (const t of ['25.001', '1.000', '1.000,5', '25,0,1', '2 5', 'x', '-', ',']) expect(messzahl(t)).toBeNaN()
     expect(messmeldung('25.001')).toBe('Bitte Komma verwenden: 25,001.')
   })
+  it.each([['0,002', '-0,002'], ['-0,002', '0,002'], ['−5', '5'], ['+5', '-5'], ['', '-'], ['-', ''], [' 0 ', '-0'], ['0.5', '-0.5']])('Vorzeichen von „%s“ gewechselt: „%s“', (vorher, nachher) => expect(vorzeichen(vorher)).toBe(nachher))
   it('zeigt so viele Stellen wie das Gerät und schneidet nie ab', () => {
     expect(messtext(25, 3)).toBe('25,000')
     expect(messtext(25.0015, 3)).toBe('25,0015')

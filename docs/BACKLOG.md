@@ -454,17 +454,12 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 Offen aus der Abnahme „Prüfmittel im Haus kalibrieren“ ([Welle 19](welle19-pruefmittel2.md)):
 
-- [ ] **Meister hebt die Sperre eines durchgefallenen Prüfmittels selbst auf:** „Weiter messen“, Werte berichtigen, wieder einreichen. Es ist frei, bevor der Prüfmittelbeauftragte abschließt.
-  Empfehlung: Die Sperre aus dem Protokoll fällt erst beim Abschließen oder Stornieren.
-- [ ] **Durchgefallen gemessen und verworfen:** Das Prüfmittel bleibt frei, nur der Verlauf zeigt es. Empfehlung: beim Verwerfen eines nicht bestandenen Protokolls fragen, ob es gesperrt werden soll.
 - [ ] **Istmaß des Normals:** Gerechnet wird gegen das Nennmaß. Ein Sollwert von 25,0003 lässt sich bei Messbereich 0–25 nicht eintragen. Empfehlung: Korrektur je Messpunkt mit Stufe 3.
+  Bis dahin beim Einstellring das Istmaß als Sollwert des Messpunkts eintragen (geht nur innerhalb des Messbereichs).
 - [ ] **Passt das Normal?** Fordert der Plan keinen Typ, nimmt das Protokoll jedes gültige Normal, auch mit fremder Einheit oder eingeschränktem Bereich. Empfehlung: Hinweis, nicht sperren.
 - [ ] **Zwei Normale, die sich gegenseitig kalibrieren**, fallen nicht auf. Empfehlung: Hinweis beim Scannen.
 - [ ] **Messunsicherheit am Tablet geändert:** Die Abweichung vom Plan steht nirgends. Empfehlung: Hinweis im Protokoll und im Nachweis.
 - [ ] **Nachweis (`PM13`)** zeigt Bezeichnung und Seriennummer aus dem heutigen Stamm. Empfehlung: mit dem Plan in den Vorgang kopieren.
-- [ ] **Rückfragen am Tablet:** „Abbrechen“ und „Verwerfen“ sind knapp 30 px hoch, mit Handschuhen zu klein. Empfehlung: `RueckfrageDialog` auf Tablet-Seiten mit 56 px hohen Knöpfen.
-- [ ] **Leerer Eintrag in `werte` oder `punkte`** (nur über die Schnittstelle möglich) gibt 500 statt 400. Es geht nichts verloren. Empfehlung: gemeinsam für alle Listen in Eingaben abweisen.
-- [ ] **Minuszeichen am Tablet:** Manche Zifferntastaturen haben keines; am Nullpunkt wird es gebraucht. Empfehlung: Taste „±“ neben dem Feld, am echten Gerät prüfen.
 
 Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 
@@ -1096,7 +1091,9 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
     Fälligkeit und druckt auf Wunsch das Etikett. Überfällige und gesperrte Normale weist das Programm ab.
   - **Nicht bestanden?** Justieren, „Justiert“ antippen und noch einmal messen. Was Sie vorgefunden haben, bleibt im Nachweis stehen.
   - **Unterbrechen:** Jeder Wert ist gleich gesichert, auch wenn das WLAN kurz weg ist. Zum Weitermachen das Etikett wieder scannen, auch an einem anderen Tablet.
-  - **Meister:** Sie messen und geben es zur Bewertung; abschließen kann der Prüfmittelbeauftragte. Durchgefallenes ist sofort gesperrt.
+  - **Meister:** Sie messen und geben es zur Bewertung; abschließen kann der Prüfmittelbeauftragte. Durchgefallenes ist sofort gesperrt und wird erst mit dem Abschluss wieder frei.
+  - **Verwerfen:** Ist ein Messpunkt nicht bestanden, fragt das Programm, ob das Prüfmittel gesperrt wird. Ohne Sperre geht es nur mit Grund, z. B. „falsch abgelesen“.
+  - **„±“ neben dem Messwert** wechselt das Vorzeichen, wenn die Tastatur des Tablets kein Minus hat.
   - **Nachweis (`PM13`):** zeigt alle Messwerte, das Normal mit Zeugnis und die Temperatur. Abgeschlossenes ändert sich nicht mehr, auch wenn Sie später Grenzen oder Messpunkte ändern.
 - Welle 18, Startseite (nächster Release). Für Anwender:
   - **Neue Startseite:** Oben steht unter „Heute“, was drängt und woran Sie zuletzt gearbeitet haben. Darunter unter „Häufig“ die Kacheln für Ihre tägliche Arbeit; „+“ legt gleich etwas Neues an. „Alle Funktionen“

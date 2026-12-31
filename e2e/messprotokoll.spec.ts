@@ -7,7 +7,7 @@ test.use({ viewport: { width: 800, height: 1280 } })
 
 const P = '/api/pruefmittel'
 const kennung = () => `MP${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`
-interface Vorgang { nummer: string; status: string; vorgefunden: string; hinterlassen: string }
+interface Vorgang { nummer: string; status: string; stornogrund: string | null; vorgefunden: string; hinterlassen: string }
 interface Mittel { nummer: string; version: number; status: string; einsetzbar: boolean; faelligAm: string | null; hindernis: string | null; vorgaenge: Vorgang[] }
 const tag = (tageHer: number) => { const d = new Date(); d.setDate(d.getDate() - tageHer); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
@@ -174,6 +174,7 @@ test.describe('Meister', () => {
     await page.getByRole('button', { name: 'Zur Bewertung geben' }).click()
     await expect(page.getByText('Wartet auf die Bewertung')).toBeVisible()
     expect((await lies(pm)).einsetzbar).toBe(false)
+    await expect(page.getByText(/bleibt gesperrt, bis die Kalibrierung bestanden und abgeschlossen ist/)).toBeVisible()
     // Mit Handschuhen: Felder und Knöpfe mindestens 56 px hoch, nichts ragt über den Rand.
     await page.getByRole('button', { name: 'Weiter messen' }).click()
     await expect(page.getByRole('button', { name: 'Zur Bewertung geben' })).toBeVisible()
@@ -185,6 +186,65 @@ test.describe('Meister', () => {
     await page.goto('/#/')
     await expect(funktion(page, 'PM11')).toBeInViewport({ ratio: 1 })
     expect(await page.locator('main').evaluate((el) => el.scrollHeight - el.clientHeight)).toBe(0)
+  })
+})
+
+test.describe('Meister verwirft', () => {
+  test.use({ rolle: 'meister' })
+  test('Nachbessern hebt die Sperre nicht auf; Durchgefallenes verwerfen sperrt, ohne Sperre nur mit Grund', async ({ page }) => {
+    const [pm, n] = [await schraube(), await normal()]
+    await begonnen(page, pm, n)
+    await tippe(page, '20', '0', '10,31', '25')
+    await expect(zeile(page, 2)).toContainText('Nicht bestanden')
+    await page.getByRole('button', { name: 'Verwerfen' }).click()
+    const frage = page.getByRole('dialog')
+    const knoepfe = frage.getByRole('button')
+    await expect(knoepfe).toHaveCount(3)
+    for (const k of await knoepfe.all()) expect((await k.boundingBox())?.height).toBeGreaterThanOrEqual(56)
+    await frage.getByRole('button', { name: 'Nicht sperren …' }).click()
+    await expect(frage.getByLabel(/^Warum nicht sperren/)).toBeFocused()
+    await page.keyboard.type('Falsch abgelesen')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText('Protokoll verworfen.')).toBeVisible()
+    expect(await lies(pm)).toMatchObject({ status: 'Frei', vorgaenge: [{ status: 'Storniert', stornogrund: 'Falsch abgelesen' }, {}] })
+
+    await scanne(page, pm)
+    await expect(page.getByRole('heading', { name: 'Dann das Normal scannen' })).toBeVisible()
+    await scanne(page, n)
+    await expect(feld(page, 'temperatur')).toBeFocused()
+    // „±“ am Nullpunkt: zuerst die Zahl, dann das Vorzeichen; danach zuerst das Vorzeichen.
+    await tippe(page, '20')
+    await page.keyboard.type('0,001')
+    const vorzeichen = page.getByRole('button', { name: 'Vorzeichen wechseln, Messpunkt 1' })
+    expect((await vorzeichen.boundingBox())?.height).toBeGreaterThanOrEqual(56)
+    await vorzeichen.click()
+    await page.keyboard.press('Enter')
+    await expect(zeile(page, 1)).toContainText('-0,001')
+    await feld(page, 'vorgefunden1').fill('')
+    await vorzeichen.click()
+    await tippe(page, '0,002', '10,31', '25')
+    await expect(zeile(page, 1)).toContainText('-0,002')
+    await expect(zeile(page, 2)).toContainText('Nicht bestanden')
+    await page.locator('#mp-rueckwirkung').fill('Keine Teile seither')
+    await page.getByRole('button', { name: 'Zur Bewertung geben' }).click()
+    await page.getByRole('button', { name: 'Weiter messen' }).click()
+    await expect(feld(page, 'vorgefunden2')).toBeEditable()
+    await feld(page, 'vorgefunden2').click()
+    await tippe(page, '10,3')
+    await expect(zeile(page, 2)).toContainText('Bestanden')
+    await page.getByRole('button', { name: 'Zur Bewertung geben' }).click()
+    await expect(page.getByText('Wartet auf die Bewertung')).toBeVisible()
+    await expect(page.getByText(/bleibt gesperrt, bis die Kalibrierung bestanden und abgeschlossen ist/)).toBeVisible()
+    expect((await lies(pm)).status).toBe('Gesperrt')
+  })
+  test('Rückfragen sind mit Handschuhen zu treffen', async ({ page }) => {
+    const [pm, n] = [await schraube(), await normal()]
+    await begonnen(page, pm, n)
+    await page.getByRole('button', { name: 'Verwerfen' }).click()
+    const frage = page.getByRole('alertdialog')
+    for (const name of ['Abbrechen', 'Verwerfen']) expect((await frage.getByRole('button', { name }).boundingBox())?.height).toBeGreaterThanOrEqual(56)
+    await frage.getByRole('button', { name: 'Verwerfen' }).click()
+    await expect(page.getByText('Protokoll verworfen.')).toBeVisible()
   })
 })
 

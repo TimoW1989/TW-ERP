@@ -208,7 +208,7 @@ describe('Kalibrieren (PM11)', () => {
     regel: 'Einfach', messunsicherheit: null, temperatur: null, temperaturVon: null, temperaturBis: null, feuchte: null, feuchteBis: null, justiert: false, entscheidungsgrund: null, vorgefunden: null, hinterlassen: null, hinweise: [], fehlt: ['Es fehlt 1 Messpunkt.'], gefordert: [],
     normale: [{ nummer: 'PM-00007', bezeichnung: 'Endmaßsatz', kalibrierung: 'KV-1', zeugnisnummer: 'Z-1', labor: null, kalibriertAm: '2026-05-01', gueltigBis: null, hindernis: null }], punkte: [{ nr: 1, text: null, soll: 25, grenze: 0.03, vorgefunden: null, hinterlassen: null }],
   }
-  const ausgabe = { vorgang: V, protokoll, pruefmittel: 'PM-00001', bezeichnung: 'x', seriennummer: null }
+  const ausgabe = { vorgang: V, protokoll, pruefmittel: 'PM-00001', bezeichnung: 'x', seriennummer: null, gesperrt: false }
 
   it('schon beim Laden gescanntes Normal zählt, und erst dieser Scan legt etwas an', async () => {
     let geladen = (_: unknown) => undefined as void
@@ -236,6 +236,64 @@ describe('Kalibrieren (PM11)', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Werte löschen' }))
     await waitFor(() => expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ justiert: false, werte: [{ nr: 1, vorgefunden: 25.05, hinterlassen: null }] }))
   })
+  const schlecht = { ist: 25.05, abweichung: 0.05, auslastung: 167, urteil: 'NichtBestanden', pruefen: false }
+  const durchgefallen = { ...ausgabe, protokoll: { ...protokoll, vorgefunden: 'NichtBestanden', punkte: [{ nr: 1, text: null, soll: 25, grenze: 0.03, vorgefunden: schlecht, hinterlassen: null }] } }
+  const offen = (a: object, post?: unknown) => satzserver((u, m) => (m === 'POST' ? post : u.includes('/kalibrierungen/') ? a : u.endsWith('/PM-00001') ? { ...SATZ, inArbeit: V.nummer } : undefined))
+
+  it('„±“ wechselt das Vorzeichen im Feld; hinaus geht der Wert erst mit der Eingabetaste', async () => {
+    const rufe = offen(ausgabe)
+    zeige(<MessprotokollPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
+    const knopf = await screen.findByRole('button', { name: 'Vorzeichen wechseln, Messpunkt 1' })
+    fireEvent.click(knopf)
+    expect(wert('mp-vorgefunden1')).toBe('-')
+    expect(document.activeElement?.id).toBe('mp-vorgefunden1')
+    tippe('mp-vorgefunden1', '0,02')
+    // Der Druck auf die Taste nimmt dem Feld den Fokus nicht.
+    expect(fireEvent.mouseDown(knopf)).toBe(false)
+    fireEvent.click(knopf)
+    expect(wert('mp-vorgefunden1')).toBe('-0,02')
+    expect(rufe.some((r) => r.methode === 'PUT')).toBe(false)
+    fireEvent.keyDown(document.getElementById('mp-vorgefunden1') as HTMLElement, { key: 'Enter' })
+    await waitFor(() => expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ werte: [{ nr: 1, vorgefunden: -0.02 }] }))
+  })
+
+  it('Durchgefallenes verwerfen: Vorgabe ist Sperren', async () => {
+    const rufe = offen(durchgefallen, { ...durchgefallen, gesperrt: true, vorgang: { ...V, status: 'Storniert' } })
+    zeige(<><MessprotokollPage nummer="PM-00001" onOpen={vi.fn()} /><RueckfrageDialog /></>, PFLEGEN)
+    fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }))
+    expect(document.activeElement?.textContent).toBe('Verwerfen und sperren')
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen und sperren' }))
+    await waitFor(() => expect(rufe.find((r) => r.methode === 'POST')?.inhalt).toEqual({ version: 1, sperren: true }))
+    expect(await screen.findByText('Protokoll verworfen.')).toBeTruthy()
+  })
+
+  it('Durchgefallenes verwerfen ohne Sperre verlangt einen Grund, auch wenn erst der Server fragt', async () => {
+    const frage = new Response(JSON.stringify({ title: 'Ungültig', errors: { sperren: ['Bitte entscheiden.'] } }), { status: 400, headers: { 'Content-Type': 'application/problem+json' } })
+    let gefragt = false
+    // Die Seite kennt das Urteil zum letzten Wert noch nicht; der Server schon.
+    const rufe = satzserver((u, m) => (m === 'POST' ? (gefragt ? { ...durchgefallen, vorgang: { ...V, status: 'Storniert' } } : (gefragt = true, frage)) : u.includes('/kalibrierungen/') ? ausgabe : u.endsWith('/PM-00001') ? { ...SATZ, inArbeit: V.nummer } : undefined))
+    zeige(<><MessprotokollPage nummer="PM-00001" onOpen={vi.fn()} /><RueckfrageDialog /></>, PFLEGEN)
+    fireEvent.click(await screen.findByRole('button', { name: 'Verwerfen' }))
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Verwerfen' })).at(-1) as HTMLElement)
+    fireEvent.click(await screen.findByRole('button', { name: 'Nicht sperren …' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen ohne Sperre' }))
+    expect(screen.getByRole('alert').textContent).toContain('begründen')
+    expect(rufe.filter((r) => r.methode === 'POST')).toHaveLength(1)
+    tippe('mp-verwerfgrund', ' Falsch abgelesen ')
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen ohne Sperre' }))
+    await waitFor(() => expect(rufe.filter((r) => r.methode === 'POST').at(-1)?.inhalt).toEqual({ version: 1, sperren: false, grund: 'Falsch abgelesen' }))
+  })
+
+  it('gesperrt nach dem Einreichen: Die Seite sagt, was es frei macht, und fragt beim Verwerfen nicht noch einmal nach der Sperre', async () => {
+    const rufe = offen({ ...durchgefallen, gesperrt: true }, { ...durchgefallen, gesperrt: true, vorgang: { ...V, status: 'Storniert' } })
+    zeige(<><MessprotokollPage nummer="PM-00001" onOpen={vi.fn()} /><RueckfrageDialog /></>, [SEHEN, 'pruefmittel.kalibrierung.erfassen'])
+    expect(await screen.findByText(/Es bleibt gesperrt, bis die Kalibrierung bestanden und abgeschlossen ist\. Abschließen kann der Prüfmittelbeauftragte\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Verwerfen' }))
+    expect((await screen.findByRole('alertdialog')).textContent).toContain('Das Prüfmittel bleibt gesperrt.')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Verwerfen' }).at(-1) as HTMLElement)
+    await waitFor(() => expect(rufe.find((r) => r.methode === 'POST')?.inhalt).toEqual({ version: 1 }))
+  })
+
   it('ohne Prüfmittel öffnet der Scan eines, nach dem Einreichen das nächste', async () => {
     server(() => [])
     const onOpen = vi.fn()

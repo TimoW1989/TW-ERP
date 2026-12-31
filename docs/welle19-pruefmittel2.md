@@ -30,7 +30,9 @@ Die Migration ändert nichts an Vorhandenem. Vorhandene Prüfmittel haben noch k
 | Normal fällt aus | Sind schon Werte da, lässt es sich nicht austauschen: verwerfen und neu messen. Sonst stünde im Nachweis ein Normal, an dem nie gemessen worden ist. Eine spätere Kalibrierung des Normals gilt nicht rückwirkend |
 | Datum | Tag der letzten geänderten Messung, nicht der des Abschlusses |
 | Während der Messung gesperrt | verwerfen und neu messen. Sonst gäbe eine Messung von vor dem Sturz das Gerät wieder frei. Das gilt auch, wenn jemand an einem schon eingereichten Protokoll noch einen Wert ändert |
-| Meister und Beauftragter | Der Meister misst und gibt zur Bewertung, der Beauftragte schließt ab. Durchgefallenes ist schon mit dem Einreichen gesperrt |
+| Meister und Beauftragter | Der Meister misst und gibt zur Bewertung, der Beauftragte schließt ab. Durchgefallenes ist schon mit dem Einreichen gesperrt und bleibt es, auch wenn der Meister weitermisst, Werte ändert oder neu einreicht. Frei macht es nur, wer abschließt (bestanden) oder storniert; die Seite sagt das |
+| Durchgefallenes verwerfen | verlangt eine Entscheidung, auch vom Server: sperren (Vorgabe) oder nicht, dann mit Grund, der im Verlauf steht. Es zählt jeder Messpunkt, der vorgefunden oder nach dem Justieren nicht bestanden oder nicht eindeutig ist. Was schon gesperrt ist, bleibt es ohne Frage |
+| Tasten am Tablet | „±“ neben jedem Messwert, weil vielen Zifferntastaturen das Minus fehlt; „-“ geht weiter. Rückfragen haben auf dieser Seite dieselben großen Knöpfe |
 | Justieren | danach zählen nur neue Werte, und zwar an allen Punkten: Justieren verschiebt meist mehr als den einen |
 | Nicht eindeutig (Schutzband) | gilt als nicht bestanden, bis der Beauftragte es begründet |
 | Messunsicherheit | bei der einfachen Regel freiwillig mit Hinweis, beim Schutzband Pflicht |
@@ -48,6 +50,8 @@ Die Migration ändert nichts an Vorhandenem. Vorhandene Prüfmittel haben noch k
 3. Die Normale (Endmaßsatz, Einstellring) mit Zeugnis und Kalibrierdatum anlegen. Ohne ein gültiges Normal beginnt kein Protokoll.
 
 ## Offene Punkte mit Empfehlung
+
+Gerechnet wird gegen das Nennmaß des Normals. Bis das Programm sein Istmaß kennt: beim Einstellring das Istmaß als Sollwert des Messpunkts eintragen (geht nur innerhalb des Messbereichs).
 
 1. Messprotokoll als PDF. Empfehlung: erst bauen, wenn ein Kunde es verlangt; PM13 zeigt alles, und das Konzept nennt das Protokoll selbst den Nachweis.
 2. Messpunkte vieler vorhandener Prüfmittel auf einmal übernehmen. Empfehlung: nur, wenn der Bestand über etwa 50 Geräte im Haus kalibriert.

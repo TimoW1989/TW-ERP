@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type KeyboardEvent } from 'react'
-import { fehlertext } from '../../lib/api'
+import { flushSync } from 'react-dom'
+import { ApiError, fehlertext } from '../../lib/api'
 import { useDarf } from '../../lib/berechtigungen'
 import { formatDate } from '../../lib/datum'
-import { PUNKTURTEIL, abweichungstext, entferneNormal, messtext, nachkommastellen, temperaturvorgabe, verwirfProtokoll, type Messsitzung } from '../../lib/messprotokoll'
+import { PUNKTURTEIL, abweichungstext, entferneNormal, messtext, nachkommastellen, temperaturvorgabe, verwirfProtokoll, vorzeichen, type Entscheidung, type Messsitzung } from '../../lib/messprotokoll'
 import { ART, ausserHaus, auswahl, etikettenUrl, getPruefmittel, getVorgang, messbereich, type Messpunkt, type Normal, type Pruefmittel, type Wert } from '../../lib/pruefmittel'
 import { hrefFor } from '../../lib/router'
 import { bestaetige } from '../../lib/rueckfrage'
@@ -10,6 +11,7 @@ import { useUngesichert } from '../../lib/ungesichert'
 import { Auswahlliste } from '../Auswahlliste'
 import { MessageStrip } from '../MessageStrip'
 import { StatusBadge } from '../StatusBadge'
+import { Verwerfdialog } from './Sperrdialoge'
 
 const feldId = (feld: string) => `mp-${feld}`
 const fokus = (feld: string) => document.getElementById(feldId(feld))?.focus()
@@ -32,6 +34,7 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
   const protokoll = a.protokoll
   const [holt, setHolt] = useState(false)
   const [ladefehler, setLadefehler] = useState<string | null>(null)
+  const [verwirft, setVerwirft] = useState(false)
   const hauptknopf = useRef<HTMLButtonElement>(null)
   useUngesichert(sitzung.ungesichert)
   useEffect(() => { window.addEventListener('online', sitzung.weiter); return () => window.removeEventListener('online', sitzung.weiter) }, [sitzung])
@@ -83,9 +86,12 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
     setHolt(false)
   }
   const nimmWeg = (n: Normal) => { sitzung.tue(() => entferneNormal(sitzung.nummer, n.nummer)).catch((e: unknown) => setLadefehler(fehlertext(e))) }
+  const wirfWeg = (e?: Entscheidung) => sitzung.tue(() => verwirfProtokoll(sitzung.nummer, sitzung.stand().a.vorgang.version, e))
   const verwirf = async () => {
-    if (!(await bestaetige({ titel: 'Messprotokoll verwerfen?', text: 'Die Messwerte zählen dann nicht. Sie bleiben als storniert im Verlauf stehen.', aktion: 'Verwerfen' }))) return
-    sitzung.tue(() => verwirfProtokoll(sitzung.nummer, sitzung.stand().a.vorgang.version)).catch((e: unknown) => setLadefehler(fehlertext(e)))
+    if (durchgefallen && !a.gesperrt) { setVerwirft(true); return }
+    if (!(await bestaetige({ titel: 'Messprotokoll verwerfen?', text: `Die Messwerte zählen dann nicht. Sie bleiben als storniert im Verlauf stehen.${a.gesperrt ? ' Das Prüfmittel bleibt gesperrt.' : ''}`, aktion: 'Verwerfen' }))) return
+    // Das Urteil zum letzten Wert kann noch unterwegs gewesen sein: Dann verlangt der Server die Entscheidung.
+    wirfWeg().catch((e: unknown) => { if (e instanceof ApiError && e.fields.sperren) setVerwirft(true); else setLadefehler(fehlertext(e)) })
   }
   const dochNicht = async () => {
     // Ein Fehltipp mit Handschuhen soll keine gemessene Spalte kosten.
@@ -166,7 +172,8 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
         ) : null}
         <div className="tw-rm-gang">
           <h3 className="tw-mp-gesamt">Ergebnis {gesamt && alleGemessen ? <StatusBadge tone={gut ? 'positive' : PUNKTURTEIL[gesamt].tone}>{gut ? 'Bestanden' : PUNKTURTEIL[gesamt].text}</StatusBadge> : null}</h3>
-          {fehlt.length > 0 ? <p>{fehlt.join(' ')}</p> : gut ? null : <p>So darf niemand damit messen: Das Prüfmittel ist danach gesperrt.</p>}
+          {a.gesperrt ? <MessageStrip tone="warning" title="Das Prüfmittel ist gesperrt.">{`Es bleibt gesperrt, bis die Kalibrierung bestanden und abgeschlossen ist.${bewerten ? '' : ' Abschließen kann der Prüfmittelbeauftragte.'}`}</MessageStrip> : null}
+          {fehlt.length > 0 ? <p>{fehlt.join(' ')}</p> : gut || a.gesperrt ? null : <p>So darf niemand damit messen: Das Prüfmittel ist danach gesperrt.</p>}
           <div className="tw-rm-knoepfe">
             {misst || bewerten ? <button ref={hauptknopf} type="button" className="tw-btn tw-btn-emphasized tw-rm-knopf tw-rm-haupt" disabled={konflikt || (fehlt.length > 0 && !ungesichert && !laeuft)} onClick={() => sitzung.schliesse(bewerten ? 'Abschliessen' : 'Einreichen')}>{bewerten ? 'Abschließen' : 'Zur Bewertung geben'}</button> : null}
             {misst ? null : <button type="button" className="tw-btn tw-rm-knopf" disabled={konflikt} onClick={() => sitzung.schliesse('Messen')}>Weiter messen</button>}
@@ -175,6 +182,7 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
           </div>
         </div>
       </section>
+      {verwirft ? <Verwerfdialog p={p} verwirf={wirfWeg} onFertig={() => setVerwirft(false)} onAbbruch={() => setVerwirft(false)} /> : null}
     </>
   )
 }
@@ -200,11 +208,22 @@ function Punkt({ x, einheit, stellen, feld, justiert, form, stand, fehler, ohneV
   const wert = justiert ? x.hinterlassen : x.vorgefunden
   const soll = `${messtext(x.soll, stellen)}\u00A0${einheit}`
   const geaendert = form[feld] !== stand[feld]
+  const wechsle = () => {
+    const eingabe = document.getElementById(feldId(feld)) as HTMLInputElement
+    eingabe.focus()
+    flushSync(() => sitzung.setze(feld, vorzeichen(eingabe.value)))
+    // Weitertippen hängt an, statt das Minus zu überschreiben.
+    eingabe.setSelectionRange(eingabe.value.length, eingabe.value.length)
+  }
   return (
     <li className="tw-mp-zeile" data-urteil={(!geaendert && wert?.urteil) || undefined}>
       <label htmlFor={feldId(feld)} className="tw-mp-soll"><span className="tw-label">{x.text ?? `Messpunkt ${x.nr}`}</span><strong>{soll}</strong><span className="tw-caption">{`± ${messtext(x.grenze, stellen)}`}</span></label>
-      <input id={feldId(feld)} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" enterKeyHint="next" autoComplete="off" maxLength={14} readOnly={readOnly} aria-invalid={fehler[feld] ? true : undefined} aria-describedby={`${feldId(feld)}-urteil`} value={form[feld] ?? ''}
-        onFocus={(e) => e.target.select()} onChange={(e) => sitzung.setze(feld, e.target.value)} onBlur={() => sitzung.verlasse(feld)} onKeyDown={onTaste(feld)} />
+      <div className="tw-mp-wert">
+        <input id={feldId(feld)} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" enterKeyHint="next" autoComplete="off" maxLength={14} readOnly={readOnly} aria-invalid={fehler[feld] ? true : undefined} aria-describedby={`${feldId(feld)}-urteil`} value={form[feld] ?? ''}
+          onFocus={(e) => e.target.select()} onChange={(e) => sitzung.setze(feld, e.target.value)} onBlur={() => sitzung.verlasse(feld)} onKeyDown={onTaste(feld)} />
+        {/* Der Druck nimmt dem Feld den Fokus nicht: Sonst ginge der Wert erst mit dem falschen Vorzeichen hinaus. */}
+        {readOnly ? null : <button type="button" className="tw-btn tw-rm-knopf tw-mp-vorzeichen" aria-label={`Vorzeichen wechseln, ${x.text ?? `Messpunkt ${x.nr}`}`} onMouseDown={(e) => e.preventDefault()} onClick={wechsle}>±</button>}
+      </div>
       <div id={`${feldId(feld)}-urteil`} className="tw-mp-urteil" role="status">
         {fehler[feld] ? <span className="tw-msg tw-msg-error">{fehler[feld]}</span> : geaendert ? <span className="tw-muted">{ohneVerbindung ? 'wird später beurteilt' : ''}</span> : wert ? <Urteil w={wert} einheit={einheit} stellen={stellen} /> : null}
       </div>

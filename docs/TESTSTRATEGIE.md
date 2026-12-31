@@ -1056,10 +1056,11 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Rechenregeln des Konzepts (6.3, Fälle 1, 2, 4, 5, 6) von Hand gerechnet: genau auf der Grenze, Vorzeichen, Einheit, Längenanteil, Schutzband | `BewertungTests` |
 | Nur ein kalibriertes, freies Normal in der Frist zählt, auch noch beim Abschluss und nie rückwirkend | `MessprotokollDatenbankTests` „Nur_ein_kalibriertes…“, „Faellt_das_Normal…“, „Spaeter_kalibriertes_Normal…“, `e2e/messprotokoll.spec.ts` |
 | Abgeschlossenes Protokoll bleibt gleich, wenn Plan, Grenze oder Normal sich ändern | `MessprotokollDatenbankTests` „Abgeschlossenes_bleibt…“ |
-| Sperre während der Messung verlangt ein neues Protokoll; Durchgefallenes sperrt mit dem Einreichen | `MessprotokollDatenbankTests` „Eine_Sperre…“, „Nach_einer_Sperre…“, „Meister_misst…“ |
+| Sperre während der Messung verlangt ein neues Protokoll; Durchgefallenes sperrt mit dem Einreichen und wird nur durch Abschluss oder Storno frei | `MessprotokollDatenbankTests` „Eine_Sperre…“, „Nach_einer_Sperre…“, „Meister_misst…“, „Sperre_nach_dem_Einreichen…“, `e2e/messprotokoll.spec.ts` |
+| Durchgefallenes verwerfen: sperren oder Grund, auch am Server; leere Listeneinträge 400 | `MessprotokollDatenbankTests` „Durchgefallenes_verwerfen…“, „Gutes_verwerfen…“, `PruefmittelPages.test.tsx`, `e2e/messprotokoll.spec.ts` |
 | Doppelt gesendet zählt einmal, alter Stand 409, andere Mandanten sehen nichts | `MessprotokollDatenbankTests` „Doppelt_gesendet…“, „Andere_Mandanten…“ |
 | Kein Messwert geht verloren: Verbindung weg, neu geladen, zwei Tablets, falsche Eingabe daneben; ein Punkt wird nie gedeutet | `messprotokoll.test.ts`, `e2e/messprotokoll.spec.ts` |
-| PM11: 2 Klicks und je Messpunkt eine Zahl, Ziele mindestens 56 px, Werkstatt ohne Zugang | `e2e/messprotokoll.spec.ts` |
+| PM11: 2 Klicks und je Messpunkt eine Zahl, Ziele auch in Rückfragen mindestens 56 px, „±“ wechselt das Vorzeichen, Werkstatt ohne Zugang | `e2e/messprotokoll.spec.ts` |
 | Update aus Stufe 1 behält alle Vorgänge und Fristen | `MessprotokollDatenbankTests` „Update_behaelt…“ |
 
 ## Werkzeuge (`werkzeuge`, Stufe 1)

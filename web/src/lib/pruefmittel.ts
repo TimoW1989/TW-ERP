@@ -85,7 +85,7 @@ export interface Vorgang {
   /** Mit Messwerten aus PM11; das Urteil kommt dann nur von dort. */
   mitProtokoll: boolean
 }
-export interface Vorgangsausgabe { pruefmittel: string; bezeichnung: string; seriennummer: string | null; vorgang: Vorgang; /** null bei Kalibrierungen, von denen nur das Ergebnis eingetragen ist. */ protokoll: Protokoll | null }
+export interface Vorgangsausgabe { pruefmittel: string; bezeichnung: string; seriennummer: string | null; /** Das Prüfmittel ist jetzt gesperrt. */ gesperrt: boolean; vorgang: Vorgang; /** null bei Kalibrierungen, von denen nur das Ergebnis eingetragen ist. */ protokoll: Protokoll | null }
 
 export type Punkturteil = 'Bestanden' | 'NichtEindeutig' | 'NichtBestanden'
 /** Was der Server zu einem Messwert gerechnet hat. */

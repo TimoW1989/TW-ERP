@@ -100,7 +100,7 @@ Werkerseiten folgen B13 (große Ziele, Hauptweg nur mit Scanner). Ein Scan zähl
 2. Normale scannen. Ein gesperrtes oder überfälliges Normal wird abgewiesen; das Zeugnis des Normals steht damit am Vorgang (Rückführung).
 3. Temperatur eintippen; außerhalb der Vorgabe warnt die Seite.
 4. Je Messpunkt das Ist eintippen (Ziffernblock, Eingabetaste springt weiter). Abweichung, Auslastung und Urteil erscheinen sofort.
-5. Bei „nicht bestanden“: **Justiert** → zweite Spalte „hinterlassen“ wird gemessen. Die Werte „vorgefunden“ bleiben.
+5. Bei „nicht bestanden“: **Justiert** → zweite Spalte „hinterlassen“ wird gemessen. Die Werte „vorgefunden“ bleiben. Gibt ein Meister Durchgefallenes zur Bewertung, ist das Prüfmittel gesperrt, bis der Prüfmittelbeauftragte die Kalibrierung als bestanden abschließt oder storniert. Wer Durchgefallenes verwirft, entscheidet, ob es gesperrt wird: Vorgabe ja, sonst mit Grund.
 6. **Abschließen** → Gesamturteil, nächste Fälligkeit, Etikett. Bei „vorgefunden nicht bestanden“ entsteht die Rückwirkungsprüfung (Abschnitt 6).
 
 Zwei Klicks plus je Messpunkt eine Zahl. Das Protokoll ist der Nachweis, kein Papier.

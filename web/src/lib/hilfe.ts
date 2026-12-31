@@ -732,7 +732,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   PM11: {
     titel: 'Prüfmittel kalibrieren',
     wozu: 'Ein Prüfmittel im Haus gegen ein Normal messen; Abweichung, Urteil und nächste Fälligkeit rechnet das Programm.',
-    schritte: ['Etikett des Prüfmittels scannen, reinigen, temperieren. Dann das Normal scannen; gesperrte und überfällige gehen nicht.', 'Je Messpunkt den abgelesenen Wert mit Komma eintippen. Die Eingabetaste springt weiter, das Urteil steht daneben.', 'Nicht bestanden? Justieren, „Justiert“ antippen und alles noch einmal messen. Die ersten Werte bleiben stehen.', '„Abschließen“ und das Etikett drucken. Wer nicht bewerten darf, tippt „Zur Bewertung geben“ an.', 'Unterbrochen? Jeder Wert ist gesichert. Das Etikett wieder scannen, auch an einem anderen Tablet.'],
+    schritte: ['Etikett des Prüfmittels scannen, reinigen, temperieren. Dann das Normal scannen; gesperrte und überfällige gehen nicht.', 'Je Messpunkt den abgelesenen Wert mit Komma eintippen, „±“ wechselt das Vorzeichen. Die Eingabetaste springt weiter.', 'Nicht bestanden? Justieren, „Justiert“ antippen, alles neu messen. Eingereicht bleibt es bis zum guten Abschluss gesperrt.', '„Abschließen“ und das Etikett drucken. Wer nicht bewerten darf, tippt „Zur Bewertung geben“ an.', 'Unterbrochen? Jeder Wert ist gesichert. Das Etikett wieder scannen, auch an einem anderen Tablet.'],
     tasten: [['Eingabetaste', 'Nächster Messpunkt'], ZUR_LISTE],
     verwandt: ['PM05', 'PM02', 'PM13'],
     suche: ['Messschieber kalibrieren', 'Endmaß', 'Messprotokoll', 'interne Kalibrierung', 'justieren', 'Messpunkte messen', 'Kalibrierprotokoll ausfüllen'],
