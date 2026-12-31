@@ -140,7 +140,7 @@ test.describe('Kalkulator', () => {
 
   test('nur Tastatur: Kopf, drei Arbeitsgänge, Spalte nachtragen, sichern', async ({ page, request }, info) => {
     const name = `E2E Tastatur ${testnummer(info)}`
-    const tippe = async (...tasten: string[]) => { for (const t of tasten) await (/^(Tab|Enter|Insert|F2|Arrow\w+|Control\+\w+)$/.test(t) ? page.keyboard.press(t) : page.keyboard.type(t)) }
+    const tippe = async (...tasten: string[]) => { for (const t of tasten) await (/^(Tab|Enter|Insert|F2|Arrow\w+|Control(OrMeta)?\+\w+)$/.test(t) ? page.keyboard.press(t) : page.keyboard.type(t)) }
     await page.goto('/#/kalkulation')
     await expect(page.getByRole('combobox', { name: 'Artikel', exact: true })).toBeFocused()
     // Ohne Artikel: Kunde überspringen, Leertaste setzt das Kästchen. Dann der Kopf in Eingabereihenfolge; die Preiseinheit bleibt.
