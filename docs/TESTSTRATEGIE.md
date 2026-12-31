@@ -18,6 +18,7 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx -c Release`, E2E und Visual; Abbruch bei Rot (`-- --alles` macht weiter), Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 | Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), nachts auf `main`, von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf sechzehn Läufern nebeneinander (mit Bildvergleich achtzehn; zwanzig sind zugleich erlaubt); siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
 | Uhrentests | Workflow „Uhrentests“ (`.github/workflows/uhr.yml`), nachts, von Hand oder bei Push auf `pruefung/uhr-**` | .NET-Tests, Datenbanktests und E2E an fünf heiklen Tagen; siehe [unten](#prüfung-in-teilen) | nach Änderungen an Fristen und Terminen; sonst nachts |
+| macOS | Workflow „Entwicklung unter macOS“ (`.github/workflows/mac.yml`), wöchentlich, von Hand oder bei Push auf `pruefung/mac-**` | Build, Web, alle .NET-Tests, Datenbanktests, E2E und der Selbsttest des Leseprozesses auf einem Mac; überspringen darf sich nur, was Windows braucht (`tools/pruefung.mjs macos`). Zählt nicht zu „Prüfung vollständig“; was ein Mac nicht prüfen kann, steht in [ENTWICKLUNG.md](ENTWICKLUNG.md#entwicklung-unter-macos) | nach Änderungen am Leseprozess, an Skripten und Werkzeugen |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
 

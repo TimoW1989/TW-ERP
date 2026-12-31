@@ -1,0 +1,267 @@
+name: Entwicklung unter macOS
+
+# Lässt sich das Projekt auf einem Mac mit Apple-Prozessor bauen, starten und testen? Eingerichtet wird der Läufer mit den Befehlen aus docs/ENTWICKLUNG.md
+# („Entwicklung unter macOS“). Bei Push auf pruefung/mac-**, von Hand und einmal in der Woche auf main. Zum Release zählt weiter nur „Prüfung vollständig“.
+on:
+  schedule:
+    - cron: "23 4 * * 0"
+  workflow_dispatch:
+  push:
+    branches:
+      - "pruefung/mac-**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: mac-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+
+jobs:
+  bau:
+    name: Format, Build, Leseprozess
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - run: dotnet restore TwErp.slnx
+      - run: dotnet build TwErp.slnx -c Release --no-restore
+
+      # Hier Pflicht: In den Tests überspränge sich der Leseprozess nur.
+      - name: Leseprozess, Selbsttest
+        run: src/Host/TwErp.Host/bin/Release/net10.0/twerp-auslesen selbsttest
+
+      # Auch das, was nur unter macOS übersetzt wird (SchutzMacos.cs), sieht nur dieser Lauf.
+      - run: dotnet format TwErp.slnx --verify-no-changes --no-restore
+
+      - name: Für macOS lässt sich kein Paket veröffentlichen
+        run: |
+          for ziel in "" "-r osx-arm64"; do
+            if dotnet publish src/Host/TwErp.Host -c Release $ziel -o "$RUNNER_TEMP/paket" > "$RUNNER_TEMP/publish.log" 2>&1; then echo "::error::Veröffentlicht: $ziel"; exit 1; fi
+            grep -q "Für macOS gibt es kein Paket" "$RUNNER_TEMP/publish.log" || { cat "$RUNNER_TEMP/publish.log"; exit 1; }
+          done
+
+      - name: Schwachstellencheck (NuGet, transitiv, auch die Pakete nur für macOS)
+        run: pwsh tools-dotnet/check-vulnerable.ps1
+
+  web:
+    name: Web (Typen, Lint, Kontrast, Unit-Tests)
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: bash tools/netz.sh 90 npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run contrast
+      - run: npm test
+
+  dotnet:
+    name: .NET-Tests ${{ matrix.teil }}/2
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2]
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Nur die Programme: Die Tests des Betriebswerkzeugs starten damit ihren eigenen Server.
+      - uses: ./.github/actions/mac-datenbank
+        with:
+          datenbank: "false"
+
+      # Die migrieren mit dem gebauten Host.
+      - run: dotnet build src/Host/TwErp.Host -c Release
+      - run: node tools/pruefung.mjs dotnet ${{ matrix.teil }} 2 pruefung
+      - name: Übersprungen ist nur, was Windows braucht
+        if: always()
+        run: node tools/pruefung.mjs macos pruefung
+
+  datenbank:
+    name: Datenbanktests ${{ matrix.teil }}/4
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: ./.github/actions/mac-datenbank
+
+      - run: dotnet build tests/TwErp.Datenbank.Tests -c Release
+      - run: node tools/pruefung.mjs datenbank ${{ matrix.teil }} 4 pruefung
+      - name: Übersprungen ist nichts
+        if: always()
+        run: node tools/pruefung.mjs macos pruefung
+
+  e2e:
+    name: Host mit Datenbank, E2E ${{ matrix.teil }}/6
+    runs-on: macos-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        teil: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: ./.github/actions/aufbau
+      - uses: ./.github/actions/mac-datenbank
+
+      - name: Eingerichtet wie beschrieben, nichts fehlt
+        run: |
+          git config core.hooksPath .githooks
+          npm run einrichtung
+
+      - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 6 pruefung
+      - name: Übersprungen ist nichts
+        if: always()
+        run: node tools/pruefung.mjs macos pruefung
+
+      - name: Spuren roter Versuche hochladen
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: spuren-mac-e2e-${{ matrix.teil }}
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  freigabe:
+    name: freigabe.ps1 mit PowerShell 7
+    runs-on: macos-latest
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      checks: read
+    steps:
+      # Mit Verlauf: Der Nachweis fragt, was sich seit dem letzten Release geändert hat.
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      # Ist dieser Commit schon voll geprüft, muss die Freigabe grün sein. Sonst fehlt genau der Nachweis, und genau die beiden Stufen, die ihn brauchen, sind rot.
+      - name: Freigabe mit Nachweis von GitHub
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if node tools/nachweis.mjs windows; then
+            pwsh tools-dotnet/freigabe.ps1 -Nachweis github
+          else
+            if pwsh tools-dotnet/freigabe.ps1 -Nachweis github -Alles | tee "$RUNNER_TEMP/freigabe.log"; then echo "::error::Ohne Nachweis grün"; exit 1; fi
+            grep -q "FREIGABE NICHT ERTEILT: 2 Stufe(n) rot, 0 nicht gelaufen" "$RUNNER_TEMP/freigabe.log"
+            test "$(grep -c 'FEHLER nach .*Kein Nachweis' "$RUNNER_TEMP/freigabe.log")" = 2
+          fi
+
+  # Was sonst ein Windows-Rechner vor dem Push prüft (.githooks/pre-push, Umfang „betrieb“). Vom Mac aus verlangt der Hook diesen Auftrag (tools/nachweis.mjs).
+  betrieb-windows:
+    name: Betriebswerkzeug unter Windows mit PostgreSQL 18
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      # Der Läufer bringt eine andere Hauptversion mit. Nur die Programme, in den Ordner des Installers; der Test startet seinen eigenen Server.
+      - name: PostgreSQL 18 holen
+        shell: bash
+        env:
+          FASSUNG: 18.7-1
+          PRUEFSUMME: unbekannt
+        run: |
+          curl -fsSL --retry 3 --max-time 300 -o "$RUNNER_TEMP/pg.zip" "https://get.enterprisedb.com/postgresql/postgresql-$FASSUNG-windows-x64-binaries.zip"
+          echo "$PRUEFSUMME *$RUNNER_TEMP/pg.zip" | sha256sum -c - || { sha256sum "$RUNNER_TEMP/pg.zip"; exit 1; }
+          mkdir -p "/c/Program Files/PostgreSQL/18"
+          7z x -bso0 -bsp0 "$RUNNER_TEMP/pg.zip" -o"$RUNNER_TEMP/pg" pgsql/bin pgsql/lib pgsql/share
+          mv "$RUNNER_TEMP"/pg/pgsql/* "/c/Program Files/PostgreSQL/18/"
+          "/c/Program Files/PostgreSQL/18/bin/postgres.exe" --version
+
+      - run: dotnet build src/Host/TwErp.Host -c Release
+      - run: dotnet test tests/TwErp.Betrieb.Tests -c Release --filter FullyQualifiedName~PostgresEchtTests --logger "trx;LogFileName=${{ runner.temp }}/betrieb.trx" -- RunConfiguration.TreatNoTestsAsError=true
+      - name: Keiner hat sich übersprungen
+        shell: bash
+        run: "! grep -q NotExecuted \"$RUNNER_TEMP/betrieb.trx\""

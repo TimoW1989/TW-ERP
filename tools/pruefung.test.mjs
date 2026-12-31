@@ -4,7 +4,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
 import { projekte } from '../tools-dotnet/testen.mjs'
-import { ausListe, ausPlaywright, ausTrx, dauern, klassenteile, nichtGruen, teileE2e, testaufruf, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen, zusammenfassung } from './pruefung.mjs'
+import { ausListe, ausPlaywright, ausTrx, dauern, klassenteile, nichtGruen, teileE2e, testaufruf, uebersprungenMacos, vergleicheDotnet, vergleicheE2e, verteile, WINDOWS, zaehlen, zusammenfassung } from './pruefung.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-pruefung-'))
@@ -167,6 +167,15 @@ describe('Zählung', () => {
   })
 })
 
+it('macOS: übersprungen haben darf sich nur, was Windows braucht', () => {
+  const o = fs.mkdtempSync(path.join(ordner, 'mac-'))
+  expect(() => uebersprungenMacos(o)).toThrow(/nichts gelaufen/)
+  const weg = (name, grund) => `<UnitTestResult testName="${name}" outcome="NotExecuted"><Output><ErrorInfo><Message>${grund}</Message></ErrorInfo></Output></UnitTestResult>`
+  fs.writeFileSync(path.join(o, 'P-1.trx'), `<Results>${weg('A.Rechte', 'Prüft ein Verhalten, das es nur unter Windows gibt.')}<UnitTestResult testName="A.Gut" outcome="Passed" />${weg('A.Lesen', 'Der Leseprozess läuft auf diesem System nicht')}<UnitTestResult testName="A.OhneGrund" outcome="NotExecuted" /></Results>`)
+  fs.writeFileSync(path.join(o, 'e2e-1.json'), JSON.stringify(bericht([{ datei: 'x.spec.ts', titel: 'gut', status: 'expected' }, { datei: 'x.spec.ts', titel: 'weg' }])))
+  expect(uebersprungenMacos(o)).toEqual(['A.Lesen', 'A.OhneGrund', '[chromium] › x.spec.ts › weg'])
+})
+
 it('Teile: übersprungen sein darf nur der Bildvergleich, und nur ohne Vorlagen', () => {
   const gut = { result: 'success', outputs: {} }, weg = { result: 'skipped', outputs: {} }
   const vorlagen = (ja) => ({ result: 'success', outputs: { ja } })
@@ -183,6 +192,15 @@ describe('Workflow', () => {
     const jobs = yml.split(/\n {2}(?=\w+:\n {4}name:)/)
     for (const art of ['dotnet', 'datenbank', 'e2e', 'bilder']) {
       const job = jobs.find((j) => j.startsWith(`${art}:`))
+      const teile = JSON.parse(/teil: (\[.*\])/.exec(job)[1])
+      expect(teile, art).toEqual(teile.map((_, i) => i + 1))
+      expect(job).toContain(`pruefung.mjs ${art} \${{ matrix.teil }} ${teile.length} pruefung`)
+    }
+  })
+  it('auch mac.yml startet genau die Teile, in die geteilt wird', () => {
+    const mac = fs.readFileSync(path.join(wurzel, '.github', 'workflows', 'mac.yml'), 'utf8').split(/\r?\n {2}(?=[\w-]+:\r?\n {4}name:)/)
+    for (const art of ['dotnet', 'datenbank', 'e2e']) {
+      const job = mac.find((j) => j.startsWith(`${art}:`))
       const teile = JSON.parse(/teil: (\[.*\])/.exec(job)[1])
       expect(teile, art).toEqual(teile.map((_, i) => i + 1))
       expect(job).toContain(`pruefung.mjs ${art} \${{ matrix.teil }} ${teile.length} pruefung`)

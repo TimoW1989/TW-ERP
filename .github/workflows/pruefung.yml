@@ -14,6 +14,7 @@ on:
       # Die haben eigene Workflows: bilder.yml und uhr.yml.
       - "!pruefung/bilder-**"
       - "!pruefung/uhr-**"
+      - "!pruefung/mac-**"
 
 permissions:
   contents: read

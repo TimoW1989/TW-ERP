@@ -3,6 +3,8 @@
 #   bash tools/netz.sh <Sekunden für den ersten Versuch> <befehl …>     der zweite darf dreimal so lange dauern
 frist=$1
 shift
+# macOS hat kein timeout; perl gehört dort zum System, und der Wecker gilt nach exec weiter.
+command -v timeout > /dev/null || timeout() { shift; perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }
 timeout --kill-after=10 "$frist" "$@" && exit 0
 echo "::warning title=Neuversuch::$* ist gescheitert oder brauchte länger als $frist s."
-exec timeout --kill-after=10 "$((frist * 3))" "$@"
+timeout --kill-after=10 "$((frist * 3))" "$@"

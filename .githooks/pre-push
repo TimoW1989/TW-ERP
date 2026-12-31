@@ -1,12 +1,16 @@
 #!/bin/sh
 # Vor jedem Push: .NET bauen und testen. Schlägt etwas fehl, wird der Push abgebrochen.
 # Wie viel getestet wird, entscheidet tools/push-umfang.mjs: Prüfzweige und auf GitHub schon grün geprüfte Commits nur bauen;
-# nach Änderungen am Betriebswerkzeug dazu dessen Tests mit PostgreSQL 18 unter Windows; alles andere und jeder Zweifel vollständig.
+# nach Änderungen am Betriebswerkzeug dazu dessen Tests mit PostgreSQL 18 unter Windows (auf anderen Systemen der Nachweis von GitHub); alles andere und jeder Zweifel vollständig.
 # Aktivieren (einmal je Klon):  git config core.hooksPath .githooks
 
 entscheid=$(node tools/push-umfang.mjs) || entscheid="voll"
 umfang=$(printf '%s\n' "$entscheid" | sed -n 1p | tr -d '\r')
 echo "pre-push: Umfang $umfang ($(printf '%s\n' "$entscheid" | sed -n 2p | tr -d '\r'))" >&2
+if [ "$umfang" = gesperrt ]; then
+	echo "pre-push: Push abgebrochen." >&2
+	exit 1
+fi
 
 # Release wie in der CI; sperrt außerdem nicht die Debug-Dateien eines laufenden Entwicklungsservers.
 echo "pre-push: dotnet build -c Release" >&2

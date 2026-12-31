@@ -1,0 +1,21 @@
+name: PostgreSQL 18 unter macOS
+description: Installiert PostgreSQL 18 über Homebrew und richtet es wie auf einem Entwicklungsrechner ein (docs/ENTWICKLUNG.md „Entwicklung unter macOS“).
+inputs:
+  datenbank:
+    description: Dienst starten, Datenbank anlegen und Verbindung als User Secret hinterlegen (true/false)
+    default: "true"
+runs:
+  using: composite
+  steps:
+    - run: bash tools/netz.sh 180 brew install postgresql@18
+      shell: bash
+      env:
+        HOMEBREW_NO_AUTO_UPDATE: "1"
+        HOMEBREW_NO_INSTALL_CLEANUP: "1"
+
+    - if: inputs.datenbank == 'true'
+      run: |
+        brew services start postgresql@18
+        for i in $(seq 60); do /opt/homebrew/opt/postgresql@18/bin/pg_isready -q && break; sleep 1; done
+        node tools/einrichtung.mjs datenbank
+      shell: bash

@@ -5,14 +5,20 @@ using TwErp.Betrieb.Plattform;
 
 namespace TwErp.Betrieb.Tests;
 
+/// <summary>Unter macOS liegt PostgreSQL 18 zum Entwickeln bei Homebrew; dort installiert das Betriebswerkzeug nichts, deshalb kennt es den Ordner nicht.</summary>
+internal static class PgProgramme
+{
+    public static string Ordner { get; } = OperatingSystem.IsMacOS() ? "/opt/homebrew/opt/postgresql@18/bin" : Postgres.StandardBin;
+}
+
 /// <summary>Braucht nur die installierten PostgreSQL-Programme; legt einen eigenen Wegwerf-Cluster im Temp-Ordner an, keinen Dienst.</summary>
 public sealed class PostgresProgrammeFactAttribute : FactAttribute
 {
     public PostgresProgrammeFactAttribute()
     {
-        if (!File.Exists(Path.Combine(Postgres.StandardBin, OperatingSystem.IsWindows() ? "initdb.exe" : "initdb")))
+        if (!File.Exists(Path.Combine(PgProgramme.Ordner, OperatingSystem.IsWindows() ? "initdb.exe" : "initdb")))
         {
-            Skip = $"PostgreSQL-Programme fehlen in {Postgres.StandardBin}.";
+            Skip = $"PostgreSQL-Programme fehlen in {PgProgramme.Ordner}.";
         }
     }
 }
@@ -46,7 +52,7 @@ public sealed class PostgresEchtTests : IDisposable
         Directory.Delete(_ordner, recursive: true);
     }
 
-    private static string Programm(string name) => Path.Combine(Postgres.StandardBin, OperatingSystem.IsWindows() ? name + ".exe" : name);
+    private static string Programm(string name) => Path.Combine(PgProgramme.Ordner, OperatingSystem.IsWindows() ? name + ".exe" : name);
 
     private async Task<string> SqlAsync(string benutzer, string datenbank, string sql)
     {
@@ -83,7 +89,7 @@ public sealed class PostgresEchtTests : IDisposable
     public async Task Ruecksichern_stellt_den_Stand_auch_nach_neuen_Tabellen_und_Schemas_her_und_ist_wiederholbar()
     {
         await StartenAsync();
-        var postgres = new Postgres(_prozess, Postgres.StandardBin);
+        var postgres = new Postgres(_prozess, PgProgramme.Ordner);
         var zugang = new Datenbankzugang("localhost", _port, "twerp_test", "twerp_test", "egal");
         await SqlAsync("twerp_test", "twerp_test", "create schema kern; create table kern.mandant(nummer text primary key); insert into kern.mandant values ('100');");
         var sicherung = Path.Combine(_ordner, "vor-update.dump");
@@ -113,7 +119,7 @@ public sealed class PostgresEchtTests : IDisposable
     {
         await StartenAsync();
         // Wie die Einrichtung: Rolle ohne Sonderrechte, Datenbank mit ihr als Eigentümerin (Postgres.DatenbankEinrichtenAsync).
-        var postgres = new Postgres(_prozess, Postgres.StandardBin);
+        var postgres = new Postgres(_prozess, PgProgramme.Ordner);
         var zugang = new Datenbankzugang("localhost", _port, "twerp_prod", "twerp_prod", "geheim");
         Assert.True(await postgres.DatenbankEinrichtenAsync(_port, "egal", zugang));
         Task<string> Sql(string sql) => SqlAsync("twerp_prod", "twerp_prod", sql);
@@ -161,7 +167,7 @@ public sealed class PostgresEchtTests : IDisposable
         var vorher = await Sql(Schemas);
         Assert.DoesNotContain("fertigung", vorher, StringComparison.Ordinal);
         t.Veroeffentlichen("2026.12.2");
-        var ablauf = new Betriebsablauf(t.Layout, t.Werkzeuge with { Postgres = new Postgres(_prozess, Postgres.StandardBin), Host = host }, t.Ausgabe.Add);
+        var ablauf = new Betriebsablauf(t.Layout, t.Werkzeuge with { Postgres = new Postgres(_prozess, PgProgramme.Ordner), Host = host }, t.Ausgabe.Add);
 
         var fehler = await Assert.ThrowsAsync<BetriebsException>(() => ablauf.AktualisierenAsync("dev", "2026.12.2"));
 

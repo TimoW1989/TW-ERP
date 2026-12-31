@@ -83,6 +83,21 @@ function aufruf([befehl, ...args]) {
   return process.platform === 'win32' && /^np[mx]$/.test(befehl) ? [process.execPath, [cli, ...args]] : [befehl, args]
 }
 
+/** Prozess und alle Nachfahren aus der Liste von `ps -A -o pid=,ppid=`, Kinder zuerst. */
+export function nachfahren(pid, liste) {
+  const paare = liste.split('\n').map((z) => z.trim().split(/\s+/).map(Number)).filter((z) => z.length === 2)
+  const ab = (p) => [...paare.filter(([k, v]) => v === p && k !== p).flatMap(([k]) => ab(k)), p]
+  return ab(pid)
+}
+
+/** Ohne die Enkel (dotnet, Browser, Testhost) liefe der Test nach dem Freigeben weiter und stieße mit dem nächsten zusammen. */
+function beendeBaum(pid) {
+  if (process.platform === 'win32') { spawnSync('taskkill', ['/T', '/F', '/PID', String(pid)]); return }
+  for (const p of nachfahren(pid, spawnSync('ps', ['-A', '-o', 'pid=,ppid='], { encoding: 'utf8' }).stdout ?? '')) {
+    try { process.kill(p, 'SIGTERM') } catch { /* schon beendet */ }
+  }
+}
+
 function lauf(sperre, befehl) {
   return new Promise((fertig) => {
     const [programm, args] = aufruf(befehl)
@@ -92,7 +107,7 @@ function lauf(sperre, befehl) {
     if (kind.pid) schreibe(sperre, [process.pid, kind.pid])
     // Strg+C erreicht auch den Lauf; er räumt selbst auf. Beim zweiten Mal und bei anderen Signalen endet er samt Kindern.
     let strg = 0
-    const beende = () => { if (process.platform === 'win32') spawnSync('taskkill', ['/T', '/F', '/PID', String(kind.pid)]); else kind.kill('SIGTERM') }
+    const beende = () => beendeBaum(kind.pid)
     process.on('SIGINT', () => { if (++strg > 1) beende() })
     for (const s of ['SIGTERM', 'SIGHUP', 'SIGBREAK']) process.on(s, beende)
   })

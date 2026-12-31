@@ -6,7 +6,7 @@ const A = 'a'.repeat(40)
 const B = 'b'.repeat(40)
 const NULL = '0'.repeat(40)
 const zeile = (ziel, commit = A) => `refs/x ${commit} ${ziel} ${NULL}`
-const gruen = { commit: (c) => (c === NULL ? null : c), jetzt: () => ({ commit: A, sauber: true }), nachweis: () => 'grün auf GitHub', windows: () => true, betrieb: () => false }
+const gruen = { commit: (c) => (c === NULL ? null : c), jetzt: () => ({ commit: A, sauber: true }), nachweis: () => 'grün auf GitHub', windows: () => true, betrieb: () => false, windowsRechner: () => true }
 const art = (eingabe, dazu = {}) => umfang(eingabe, { ...gruen, ...dazu })[0]
 const rot = { nachweis: () => { throw new Error('nicht grün') } }
 
@@ -34,6 +34,13 @@ describe('Umfang der Prüfung vor dem Push', () => {
     expect(art(zeile('refs/heads/main'), { betrieb: () => true })).toBe('betrieb')
     expect(fs.readFileSync('.githooks/pre-push', 'utf8')).toContain('~PostgresEchtTests')
     expect(fs.readdirSync('tests/TwErp.Betrieb.Tests').some((d) => d.endsWith('.cs') && fs.readFileSync(`tests/TwErp.Betrieb.Tests/${d}`, 'utf8').includes('class PostgresEchtTests'))).toBe(true)
+  })
+  it('verlangt ohne Windows-Rechner stattdessen den Nachweis von GitHub und sperrt den Push, wenn er fehlt', () => {
+    const mac = { betrieb: () => true, windowsRechner: () => false }
+    expect(umfang(zeile('refs/heads/main'), { ...gruen, ...mac, windowsNachweis: () => 'Windows-Teile grün' })).toEqual(['bauen', 'Windows-Teile grün'])
+    expect(art(zeile('refs/heads/main'), { ...mac, windowsNachweis: () => { throw new Error('nicht grün') } })).toBe('gesperrt')
+    expect(art(zeile('refs/heads/main'), { windowsRechner: () => false })).toBe('bauen')
+    expect(fs.readFileSync('.githooks/pre-push', 'utf8')).toMatch(/= gesperrt \]; then[\s\S]*?exit 1/)
   })
   it('erkennt, ob der Workflow den Windows-Teil verlangt', () => {
     const echt = fs.readFileSync('.github/workflows/pruefung.yml', 'utf8').replaceAll('\r\n', '\n')

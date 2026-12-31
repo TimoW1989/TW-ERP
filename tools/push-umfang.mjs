@@ -2,6 +2,7 @@
 //   bauen     nur Zweige unter pruefung/: Dort prüft der Workflow „Prüfung“ gleich danach alles.
 //             Ebenso jedes Ziel, wenn genau dieser Commit im Workflow „Prüfung“ schon grün ist und der Workflow den Windows-Teil verlangt.
 //   betrieb   wie eben, aber src/Betrieb ist seit dem letzten Release geändert: dazu die Tests mit PostgreSQL 18 unter Windows, die der Läufer nicht hat.
+//             Auf einem Rechner ohne Windows gibt es diese Stufe nicht: Dort muss sie auf GitHub grün sein, sonst „gesperrt“ (kein Push).
 //   windows   grün, aber der Workflow dieses Commits verlangt den Windows-Teil nicht: dazu die Testprojekte, die Windows brauchen.
 //   voll      alles andere, auch jeder Zweifel (nichts lesbar, gemischte Ziele, geänderter Arbeitsordner, kein Netz).
 // Die erste Zeile der Ausgabe ist das Wort, die zweite der Grund.
@@ -9,7 +10,7 @@ import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { pruefe, stand } from './nachweis.mjs'
+import { betriebGeaendert, pruefe, pruefeWindows, stand } from './nachweis.mjs'
 
 const commitVon = (name) => {
   const r = spawnSync('git', ['rev-parse', '--verify', '--quiet', `${name}^{commit}`], { encoding: 'utf8' })
@@ -22,23 +23,18 @@ export const verlangtWindows = (workflow) => {
   return /^ {4}needs: \[[^\]]*\bwindows\b[^\]]*\]/m.test(ende) && /^ {2}windows:/m.test(workflow)
 }
 
-/** Geändert seit dem Release vor diesem Commit; ohne lesbaren Vergleich gilt es als geändert. */
-const betriebGeaendert = () => {
-  const git = (...a) => spawnSync('git', a, { encoding: 'utf8' })
-  const tag = git('describe', '--tags', '--abbrev=0', '--match', 'v*', 'HEAD^')
-  return tag.status !== 0 || git('diff', '--quiet', tag.stdout.trim(), 'HEAD', '--', 'src/Betrieb').status !== 0
-}
-
 const auskunft = {
   commit: commitVon,
   jetzt: stand,
   nachweis: (s) => pruefe('github', s),
   windows: () => verlangtWindows(fs.readFileSync(path.join(import.meta.dirname, '../.github/workflows/pruefung.yml'), 'utf8').replaceAll('\r\n', '\n')),
   betrieb: betriebGeaendert,
+  windowsRechner: () => process.platform === 'win32',
+  windowsNachweis: (s) => pruefeWindows(s),
 }
 
 export function umfang(eingabe, dazu = {}) {
-  const { commit, jetzt, nachweis, windows, betrieb } = { ...auskunft, ...dazu }
+  const { commit, jetzt, nachweis, windows, betrieb, windowsRechner, windowsNachweis } = { ...auskunft, ...dazu }
   const zeilen = eingabe.split('\n').map((z) => z.trim()).filter(Boolean).map((z) => z.split(/\s+/))
   if (!zeilen.length || zeilen.some((z) => z.length !== 4 || !/^[0-9a-f]{40,64}$/.test(z[1]))) return ['voll', 'Ziel des Pushs nicht lesbar']
   if (zeilen.every((z) => /^refs\/heads\/pruefung\/./.test(z[2]))) return ['bauen', 'nur Prüfzweige, die Tests laufen auf GitHub']
@@ -48,6 +44,9 @@ export function umfang(eingabe, dazu = {}) {
     if (zeilen.some((z) => commit(z[1]) !== s.commit)) return ['voll', 'gepusht wird nicht nur der ausgecheckte Commit']
     const grund = nachweis(s)
     if (!windows()) return ['windows', grund]
+    if (betrieb() && !windowsRechner()) {
+      try { return ['bauen', windowsNachweis(s)] } catch (e) { return ['gesperrt', e.message] }
+    }
     return betrieb() ? ['betrieb', `${grund}; src/Betrieb ist seit dem letzten Release geändert`] : ['bauen', grund]
   } catch (e) {
     return ['voll', e.message]
