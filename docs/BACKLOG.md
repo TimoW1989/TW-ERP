@@ -1072,12 +1072,6 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 ## Erledigt
 
-- 2026-12-31 Rundung, noch in keinem Release. Für Anwender:
-  - **Ein Cent zu wenig:** Lag ein Betrag genau auf einem halben Cent und waren Mengen oder Minuten vorher geteilt worden, rundete das Programm manchmal ab statt auf (11 Platten zu je 10/7 kg, 19,25 € je
-    100 kg: 3,02 € statt 3,03 €). Das betraf umgerechnete Mengen, Teuerungszuschläge und Fertigungskosten. Gesicherte Kalkulationen, Angebote und Aufträge bleiben, wie sie sind; neu gerechnet
-    kann ein solcher Betrag um einen Cent steigen, bei gröberer Rundung um eine Stufe.
-  - Gefunden durch `Preis_haengt_nicht_von_der_Einheit_der_Menge_ab`: `Preis.Je` rundete die Menge vor dem Preis, und Reste wie 3,0249…9 wurden nicht als 3,025 erkannt.
-
 - 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Meister“ und „Prüfmittelbeauftragter“. Wer in der Werkstatt zurückmeldet, braucht „Werker“ oder „Meister“.
@@ -1105,6 +1099,12 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
     Seite eine Warnung, und `SPAM` nennt den Befehl zum Nachholen. Unter Windows gibt es keine nächtliche Sicherung; dort ändert sich nichts.
   - **Zuschnitt mit Klemmrand:** Bei schmalen Teilen auf großen Platten nannte der Rechner vereinzelt etwas weniger Teile je Platte, als möglich sind; mit größerem Klemmrand konnten es sogar mehr sein.
     Jetzt sucht er bei jedem Klemmrand gleich gründlich.
+  - **Ein Cent zu wenig:** Lag ein Betrag genau auf einem halben Cent und waren Mengen oder Minuten vorher geteilt worden, rundete das Programm manchmal ab statt auf (11 Platten zu je 10/7 kg, 19,25 € je
+    100 kg: 3,02 € statt 3,03 €). Das betraf umgerechnete Mengen, Teuerungszuschläge und Fertigungskosten. Gesicherte Kalkulationen, Angebote und Aufträge bleiben, wie sie sind; neu gerechnet
+    kann ein solcher Betrag um einen Cent steigen, bei gröberer Rundung um eine Stufe.
+  - **Zurück im Browser:** Gingen Sie zurück, während eine Seite noch lud, konnten ungesicherte Eingaben ohne Rückfrage verloren gehen. Jetzt fragt das Programm auch dann.
+  - **Linux-Server (Administrator):** TW-ERP lässt sich jetzt auch auf einem eigenen Linux-Server einrichten, mit Update über `SPAM`, nächtlicher Sicherung und Umzug von Windows. Schritt für Schritt steht
+    es in `docs/BETRIEB.md`, „Auf einem Linux-Server“. Wer unter Windows bleibt, muss nichts tun.
 
 - 2026-12-29 Korrektur: Release v2026.12.36. Für Anwender:
   - **Was ist nach dem Update zu tun?** Nichts einzustellen. Sehen Sie in `VA06` einmal unter „nur überfällig“ nach: Vor einem Wochenende oder Feiertag können dort jetzt Lieferungen stehen, die bisher fehlten.
