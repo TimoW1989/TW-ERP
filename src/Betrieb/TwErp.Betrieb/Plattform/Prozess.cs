@@ -13,7 +13,13 @@ public interface IProzess
         IReadOnlyDictionary<string, string>? umgebung = null,
         string? eingabe = null,
         CancellationToken ct = default);
+
+    /// <summary>Startet ein Programm und reicht seine Ausgabe stückweise weiter, für Ausgaben, die nicht in den Speicher passen.</summary>
+    Task<Prozessergebnis> MitlesenAsync(string programm, IReadOnlyList<string> argumente, Mitleser ausgabe, CancellationToken ct = default);
 }
+
+/// <summary>Bekommt das nächste Stück der Ausgabe; es gilt nur während des Aufrufs.</summary>
+public delegate void Mitleser(ReadOnlySpan<byte> stueck);
 
 public sealed class Prozess : IProzess
 {
@@ -55,6 +61,30 @@ public sealed class Prozess : IProzess
         catch (OperationCanceledException)
         {
             // Sonst liefe z. B. eine Migration weiter, während der Startwächter schon die Sicherung zurückspielt.
+            prozess.Kill(entireProcessTree: true);
+            await prozess.WaitForExitAsync(CancellationToken.None);
+            throw;
+        }
+    }
+
+    public async Task<Prozessergebnis> MitlesenAsync(string programm, IReadOnlyList<string> argumente, Mitleser ausgabe, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(ausgabe);
+        var start = new ProcessStartInfo(programm, argumente) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false, CreateNoWindow = true };
+        using var prozess = Process.Start(start) ?? throw new BetriebsException($"{programm} ließ sich nicht starten.");
+        try
+        {
+            var fehler = prozess.StandardError.ReadToEndAsync(ct);
+            var puffer = new byte[1 << 17];
+            for (int n; (n = await prozess.StandardOutput.BaseStream.ReadAsync(puffer, ct)) > 0;)
+            {
+                ausgabe(puffer.AsSpan(0, n));
+            }
+            await prozess.WaitForExitAsync(ct);
+            return new Prozessergebnis(prozess.ExitCode, "", await fehler);
+        }
+        catch (Exception)
+        {
             prozess.Kill(entireProcessTree: true);
             await prozess.WaitForExitAsync(CancellationToken.None);
             throw;

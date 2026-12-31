@@ -14,6 +14,7 @@ const string Hilfe = """
       twerp-betrieb aktualisieren --umgebung prod|dev --version JJJJ.M.N [--quelle <ordner>] [--ohne-dev] [--erneut]
       twerp-betrieb zurueck       --umgebung prod|dev [--bestaetigt]
       twerp-betrieb sichern       --umgebung prod|dev
+      twerp-betrieb ruecksichern  --umgebung prod|dev --datei <sicherung.dump> [--bestaetigt]
       twerp-betrieb version
 
     Weitere Schalter: --wurzel <pfad> (Standard C:\TW-ERP), --pg-bin <pfad> (PostgreSQL-Programme).
@@ -39,7 +40,7 @@ try
         return Dienstprogramm.Starten(new Layout(argumente.Wert("--wurzel") ?? Layout.StandardWurzel));
     }
     var umgebung = argumente.Wert("--umgebung") ?? throw new BetriebsException("--umgebung prod|dev fehlt.", 2);
-    if (argumente.Befehl is "einrichten" or "aktualisieren" or "zurueck" or "sichern" && OperatingSystem.IsWindows()
+    if (argumente.Befehl is "einrichten" or "aktualisieren" or "zurueck" or "sichern" or "ruecksichern" && OperatingSystem.IsWindows()
         && !new WindowsPrincipal(WindowsIdentity.GetCurrent()).IsInRole(WindowsBuiltInRole.Administrator))
     {
         throw new BetriebsException("Bitte als Administrator ausführen (Eingabeaufforderung bzw. PowerShell „Als Administrator ausführen“).", 2);
@@ -69,7 +70,10 @@ try
             await ablauf.ZurueckAsync(umgebung, argumente.Schalter("--bestaetigt"), ct);
             break;
         case "sichern":
-            await ablauf.SichernAsync(umgebung, ct);
+            await ablauf.SichernAsync(umgebung, argumente.Schalter("--naechtlich"), ct);
+            break;
+        case "ruecksichern":
+            await ablauf.RuecksichernAsync(umgebung, argumente.Wert("--datei") ?? throw new BetriebsException("--datei fehlt.", 2), argumente.Schalter("--bestaetigt"), ct);
             break;
         default:
             throw new BetriebsException($"Unbekannter Befehl '{argumente.Befehl}'.{Environment.NewLine}{Hilfe}", 2);

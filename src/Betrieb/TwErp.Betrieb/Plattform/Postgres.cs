@@ -82,6 +82,14 @@ public sealed class Postgres(IProzess prozess, string bin) : IPostgres
     public async Task SicherungPruefenAsync(string datei, CancellationToken ct = default) =>
         (await prozess.AusfuehrenAsync(Programm("pg_restore"), ["--list", datei], ct: ct)).Pruefen("Lesetest der Sicherung (pg_restore --list)");
 
+    public async Task<Sicherungsinhalt> InhaltAsync(string datei, CancellationToken ct = default)
+    {
+        var leser = new Inhaltsleser();
+        // Ein Mitlauf statt einer Zwischendatei: Mit den abgelegten Dokumenten ist der Text ein Mehrfaches der Sicherung.
+        (await prozess.MitlesenAsync(Programm("pg_restore"), ["--data-only", "--file=-", datei], leser.Lesen, ct)).Pruefen("Sicherung lesen (pg_restore)");
+        return leser.Fertig();
+    }
+
     public async Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(zugang);

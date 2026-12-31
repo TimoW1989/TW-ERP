@@ -637,20 +637,7 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
             : $"{nach} aktiv, antwortet aber nicht gesund – siehe Log.");
     }
 
-    // ---------- sichern, status ----------
-
-    public async Task<string> SichernAsync(string umgebung, CancellationToken ct = default)
-    {
-        var p = Umgebungsprofil.Fuer(umgebung);
-        await using var sperre = await SperrenAsync(ct);
-        Profil(umgebung);
-        Directory.CreateDirectory(layout.Sicherungen(p.Kennung));
-        var datei = Path.Combine(layout.Sicherungen(p.Kennung), $"manuell-{Zeitstempel()}.dump");
-        await w.Postgres.SichernAsync(ZugangLesen(p.Kennung), datei, ct);
-        await w.Postgres.SicherungPruefenAsync(datei, ct);
-        Melde("Sicherung geschrieben und gelesen: " + datei);
-        return datei;
-    }
+    // ---------- status ----------
 
     public async Task StatusAsync(string umgebung, CancellationToken ct = default)
     {
@@ -665,6 +652,10 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         ausgabe(health is null
             ? "  Health:  keine Antwort"
             : $"  Health:  {health.Status}, Version {health.Version}, Datenbank {health.Datenbank}, ausstehende Migrationen {health.AusstehendeMigrationen}");
+        if (Sicherungsstand(p.Kennung) is { } sicherung)
+        {
+            ausgabe("  Letzte Sicherung: " + sicherung);
+        }
         if (File.Exists(layout.UpdateErgebnis(p.Kennung)))
         {
             ausgabe("  Letztes Update: " + (await File.ReadAllTextAsync(layout.UpdateErgebnis(p.Kennung), ct)).ReplaceLineEndings(" "));

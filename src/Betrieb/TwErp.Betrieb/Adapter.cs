@@ -53,6 +53,9 @@ public interface IPostgres
     /// <summary>Lesetest <c>pg_restore --list</c>; wirft bei unlesbarer Sicherung.</summary>
     Task SicherungPruefenAsync(string datei, CancellationToken ct = default);
 
+    /// <summary>Was in einer Sicherung steht, Tabelle für Tabelle gezählt und mit Prüfsumme (liest die ganze Datei).</summary>
+    Task<Sicherungsinhalt> InhaltAsync(string datei, CancellationToken ct = default);
+
     /// <summary>
     /// Stellt genau den Stand der Sicherung her: prüft sie, entfernt alle eigenen Schemas (auch Tabellen, die eine neuere
     /// Version angelegt hat) und spielt sie ein. Ein abgebrochener Aufruf lässt sich wiederholen.

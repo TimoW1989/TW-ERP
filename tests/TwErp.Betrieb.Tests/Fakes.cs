@@ -76,16 +76,36 @@ internal sealed class FakePostgres : IPostgres
         Vorher?.Invoke("sichern");
         Directory.CreateDirectory(Path.GetDirectoryName(zieldatei)!);
         File.WriteAllText(zieldatei, "dump " + zugang.Datenbank);
+        Inhalte[Path.GetFileName(zieldatei)] = Datenbank;
         return Task.CompletedTask;
     }
 
     public Task SicherungPruefenAsync(string datei, CancellationToken ct = default) =>
         File.Exists(datei) ? Task.CompletedTask : throw new BetriebsException("Sicherung fehlt");
 
+    /// <summary>Inhalt je Sicherung (Dateiname); sonst <see cref="Datenbank"/>.</summary>
+    public Dictionary<string, Sicherungsinhalt> Inhalte { get; } = [];
+
+    /// <summary>Was die nächste Sicherung der Datenbank enthält; das Einspielen ersetzt es.</summary>
+    public Sicherungsinhalt Datenbank { get; set; } = Inhalt("prod", 1);
+
+    /// <summary>Verfälscht, was beim Einspielen ankommt.</summary>
+    public Func<Sicherungsinhalt, Sicherungsinhalt>? Verlust { get; set; }
+
+    public static Sicherungsinhalt Inhalt(string? umgebung, long zeilen, params string[] migrationen) => new(
+        new Dictionary<string, Tabelleninhalt> { ["auftrag.auftrag"] = new(zeilen, $"s{zeilen}"), ["dms.datei"] = new(2, "d") },
+        new Dictionary<string, string>(), new HashSet<string>(migrationen.Length == 0 ? ["kern/001"] : migrationen), umgebung, 0);
+
+    public Task<Sicherungsinhalt> InhaltAsync(string datei, CancellationToken ct = default) => Task.FromResult(Inhalte[Path.GetFileName(datei)]);
+
     public Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
     {
         Aufrufe.Add("ruecksichern " + Path.GetFileName(datei));
         Vorher?.Invoke("ruecksichern");
+        if (Inhalte.TryGetValue(Path.GetFileName(datei), out var inhalt))
+        {
+            Datenbank = Verlust?.Invoke(inhalt) ?? inhalt;
+        }
         return Task.CompletedTask;
     }
 }
