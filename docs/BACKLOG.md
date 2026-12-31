@@ -435,6 +435,18 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+Abnahme der Entwicklung unter macOS vom 31.12.2026, noch offen:
+
+- [ ] **`MM05`, abgelehnte Dateien zu spät gemeldet:** Legt man Dateien ab, bevor die erlaubten Endungen geladen sind, meldet die Seite eine abgelehnte Endung erst beim Anlegen. Empfehlung: nach dem Laden
+  noch einmal prüfen. `e2e/dokumente.spec.ts` wartet so lange und verdeckt es.
+- [ ] **Teiletabelle, Tastenkürzel am Mac:** Sie gehen dort nur mit Strg, üblich ist Cmd. Empfehlung: beide annehmen.
+- [ ] **Stummer Betriebsdienst:** Meldet er sich nicht mehr, steht das nur in `SPAM`, nicht im Hinweisstreifen der Systemverwalter. Empfehlung: Streifen wie bei der ausgefallenen Sicherung.
+- [ ] **Bildvorlage für die Sicherungswarnung in `SPAM` fehlt,** der Bildvergleich sieht sie also nicht.
+- [ ] **Zurück mit ungesicherten Eingaben:** Wechselt die Adresse zweimal, bevor die Oberfläche steht, bleibt der Eintrag dazwischen ohne Nummer. „Zurück“ fragt dann, die Adresszeile zeigt aber die
+  falsche Seite. Nur beim Start möglich und sehr selten.
+- [ ] **Leseprozess unter macOS:** Für die Texterkennung gilt keine Speichergrenze (eigenes Programm, der Wächter läuft dort nicht mit). Nur auf Entwicklungsrechnern.
+- [ ] **`Einsatzpreise.JeGanzesStueck`** rechnet mit gerundeter Preismenge weiter; das kann die sechste Nachkommastelle ändern, keinen Cent. Empfehlung: wie `Preis.Je` in einem Bruch.
+
 Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 - [ ] **Vertrieb sieht Papieraufträge nicht:** Steht eine Position auf „Kein Fertigungsauftrag nötig“, sagt der Kundenauftrag nichts darüber. Ändert der Kunde, weiß der Vertrieb nicht, dass in der
@@ -1059,6 +1071,12 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
 ## Erledigt
+
+- 2026-12-31 Rundung, noch in keinem Release. Für Anwender:
+  - **Ein Cent zu wenig:** Lag ein Betrag genau auf einem halben Cent und waren Mengen oder Minuten vorher geteilt worden, rundete das Programm manchmal ab statt auf (11 Platten zu je 10/7 kg, 19,25 € je
+    100 kg: 3,02 € statt 3,03 €). Das betraf umgerechnete Mengen, Teuerungszuschläge und Fertigungskosten. Gesicherte Kalkulationen, Angebote und Aufträge bleiben, wie sie sind; neu gerechnet
+    kann ein solcher Betrag um einen Cent steigen, bei gröberer Rundung um eine Stufe.
+  - Gefunden durch `Preis_haengt_nicht_von_der_Einheit_der_Menge_ab`: `Preis.Je` rundete die Menge vor dem Preis, und Reste wie 3,0249…9 wurden nicht als 3,025 erkannt.
 
 - 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
   - **Was ist nach dem Update zu tun?**
