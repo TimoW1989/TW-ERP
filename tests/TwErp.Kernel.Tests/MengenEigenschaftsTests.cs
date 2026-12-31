@@ -164,7 +164,11 @@ public class MengenEigenschaftsTests
     [Property(MaxTest = 1000)]
     public Property Im_Alltag_ist_der_Preis_in_jeder_Einheit_auf_den_Cent_gleich() =>
         Prop.ForAll(
-            (from z in Alltagsfaktor.ArrayOf(3) from n in Alltagsfaktor.ArrayOf(3) from a in Gen.Elements(Erreichbar) from b in Gen.Elements(Erreichbar) from c in Gen.Elements(Erreichbar)
+            (from z in Alltagsfaktor.ArrayOf(3)
+             from n in Alltagsfaktor.ArrayOf(3)
+             from a in Gen.Elements(Erreichbar)
+             from b in Gen.Elements(Erreichbar)
+             from c in Gen.Elements(Erreichbar)
              select (new Artikelumrechnung("KG", [new("M2", z[0], n[0]), new("STK", z[1], n[1]), new("PLATTE", z[2], n[2]), new("M", 1m, 0.785m)]), a, b, c)).ToArbitrary(),
             (from menge in Alltagsfaktor from cent in Gen.Choose(1, 100_000) select (menge, cent / 100m)).ToArbitrary(),
             (f, x) =>
