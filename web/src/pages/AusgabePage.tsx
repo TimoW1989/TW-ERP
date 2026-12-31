@@ -118,7 +118,7 @@ function Maschinenfrage({ karte, onWahl, onZurueck }: { karte: string; onWahl: (
     <section className="tw-card tw-rm-karte" aria-labelledby="rz-maschinenfrage">
       <h2 id="rz-maschinenfrage" className="tw-rm-titel">An welcher Maschine?</h2>
       <p>{`Zur Karte ${karte} ist keine Maschine eingetragen.`}</p>
-      {magazine?.length === 0 ? <MessageStrip tone="warning" title="Noch kein Magazin eingerichtet.">Unter „Werkzeugmagazin“ (WZ27) legt die Arbeitsvorbereitung fest, wie viele Plätze eine Maschine hat.</MessageStrip> : <Maschinenwahl magazine={magazine} wert="" onWahl={onWahl} />}
+      {magazine?.length === 0 ? <MessageStrip tone="warning" title="Noch kein Magazin eingerichtet.">Unter „Werkzeugmagazin“ (WZ27) legt die Arbeitsvorbereitung fest, wie viele Plätze eine Maschine hat.</MessageStrip> : <div><Maschinenwahl magazine={magazine} wert="" onWahl={onWahl} /></div>}
       <div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={onZurueck}>Abbrechen</button></div>
     </section>
   )
