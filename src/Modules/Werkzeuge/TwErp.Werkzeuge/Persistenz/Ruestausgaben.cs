@@ -46,12 +46,12 @@ internal sealed record Bezugsanzeige(string Text, string? Transaktion);
 /// <param name="Person">Nur für eigene Bewegungen und für den, der korrigieren darf.</param>
 internal sealed record Halterbewegung(Guid Id, Exemplarbewegungsart Art, string ArtText, string? Komplettwerkzeug, string? Ort, Bezugsanzeige? Bezug, DateTimeOffset Zeit, string? Person, bool Zurueckgenommen, bool Zuruecknehmbar);
 
-/// <param name="Wechselbar">Schneide drehen und Platte wechseln geht ohne neuen Zusammenbau.</param>
+/// <param name="Platten">Lassen sich drehen und wechseln, ohne neu zusammenzubauen; leer, wenn nichts zu wechseln ist.</param>
 /// <param name="Vorschlag">Vorbelegtes Ziel beim Entladen.</param>
 /// <param name="Naechstes">Gleiches Werkzeug, das jetzt genommen werden kann; nur wenn dieses verbraucht ist.</param>
 internal sealed record Halterausgabe(string Kennzeichen, int Version, Exemplarzustand Zustand, string ZustandText, string? Komplettwerkzeug, string? Bezeichnung, bool Gesperrt, Guid? LagerortId, string? Ort, string? Arbeitsplatz, int? Platz, decimal? LaengeMm, decimal? RadiusMm,
     DateTimeOffset? GemessenAm, Messquelle? Messquelle, decimal? SollLaengeMm, decimal? LaengeToleranzMm, decimal? SollRadiusMm, decimal? RadiusToleranzMm, decimal? Rest, DateTimeOffset? RestAm, decimal? Standgroesse, Standgroessenart? Standgroessenart, bool Eingetragen, bool Fest,
-    string? Statt, bool Wechselbar, Entladeziel Vorschlag, IReadOnlyList<Halterteil> Teile, IReadOnlyList<Halterbewegung> Verlauf, Halterzeile? Naechstes);
+    string? Statt, IReadOnlyList<Halterteil> Platten, Entladeziel Vorschlag, IReadOnlyList<Halterteil> Teile, IReadOnlyList<Halterbewegung> Verlauf, Halterzeile? Naechstes);
 
 /// <summary>Zustand eines Halters zu einem Zeitpunkt; liegt als JSON an der Bewegung danach.</summary>
 internal sealed record Halterstand(Exemplarzustand Zustand, Guid? KomplettwerkzeugId, string? Komplettwerkzeug, Guid? LagerortId, string? Arbeitsplatz, int? Platz, decimal? LaengeMm, decimal? RadiusMm, DateTimeOffset? GemessenAm, Messquelle? Messquelle, decimal? Rest, DateTimeOffset? RestAm,

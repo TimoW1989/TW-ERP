@@ -198,8 +198,11 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
             return null;
         }, ct);
 
-    public Task<(IResult? Problem, string Kennzeichen)> MeldenAsync(string kennzeichen, Meldeeingabe e, CancellationToken ct) =>
-        BewegenAsync(kennzeichen, e.Schluessel, e.Version, e.Grund ?? default, e.Bezug, Fund.Muss, async (h, b) =>
+    /// <summary>Wer am Maschinen-PC den Platz antippt, hat keine Karte in der Hand: Was dort gerade läuft, trägt den Verbrauch.</summary>
+    public async Task<(IResult? Problem, string Kennzeichen)> MeldenAsync(string kennzeichen, Meldeeingabe e, CancellationToken ct)
+    {
+        var bezug = e.Bezug ?? (await db.Exemplare.AsNoTracking().Where(h => h.Kennzeichen == kennzeichen).Select(h => h.Arbeitsplatz).FirstOrDefaultAsync(ct) is { } maschine ? await LaufenderAsync(maschine, ct) : null);
+        return await BewegenAsync(kennzeichen, e.Schluessel, e.Version, e.Grund ?? default, bezug, Fund.Muss, async (h, b) =>
         {
             if (e.Grund is not (Exemplarbewegungsart.Bruch or Exemplarbewegungsart.Verschlissen or Exemplarbewegungsart.SchneideGedreht or Exemplarbewegungsart.PlatteGewechselt))
             {
@@ -214,6 +217,18 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
             var typ = await TypAsync(h, ct);
             return ausgefallen ? await VerbrauchtAsync(h, typ, grund, b, ct) : await WechselnAsync(h, typ, grund, e, b, ct);
         }, ct);
+    }
+
+    /// <summary>Der Arbeitsgang, der an der Maschine läuft; bei mehreren wird nicht geraten.</summary>
+    private async Task<Bezugseingabe?> LaufenderAsync(string maschine, CancellationToken ct)
+    {
+        List<Objektbezug> laufend = [];
+        foreach (var quelle in dienste.GetServices<IRuestauftraege>())
+        {
+            laufend.AddRange((await quelle.WartendeAsync(maschine, 2, ct)).Where(a => a.Laeuft).Select(a => a.Bezug));
+        }
+        return laufend is [{ } einer] ? new(einer.Modul, einer.Objektart, einer.Schluessel) : null;
+    }
 
     private async Task<IResult?> VerbrauchtAsync(ExemplarEintrag h, KomplettwerkzeugEintrag typ, Exemplarbewegungsart grund, ExemplarbewegungEintrag b, CancellationToken ct)
     {
@@ -593,9 +608,9 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
         return fehler;
     }
 
-    /// <summary>400 mit <c>bestaetigen</c>: Der Benutzer sieht noch einmal hin und schickt den Wert dann bestätigt.</summary>
+    /// <summary>400 mit <c>warnungen</c>: Der Benutzer sieht noch einmal hin und schickt den Wert dann bestätigt.</summary>
     private static IResult? Abweichung(decimal? laenge, decimal? radius, KomplettwerkzeugEintrag typ) => Halterregeln.Messabweichung(laenge, radius, typ.LaengeMm, typ.LaengeToleranzMm, typ.DurchmesserMm, typ.DurchmesserToleranzMm) is not { Count: > 0 } warnungen ? null
-        : Results.ValidationProblem(warnungen.ToDictionary(w => w.Key, w => new[] { w.Value }), detail: string.Join(" ", warnungen.Values), title: "Messwert weicht ab", extensions: new Dictionary<string, object?> { ["bestaetigen"] = true });
+        : Results.ValidationProblem(warnungen.ToDictionary(w => w.Key, w => new[] { w.Value }), detail: string.Join(" ", warnungen.Values), title: "Messwert weicht ab", extensions: new Dictionary<string, object?> { ["warnungen"] = warnungen.Values });
 
     private void Messen(ExemplarEintrag h, decimal? laenge, decimal? radius, Messquelle? quelle)
     {
@@ -666,8 +681,8 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
         var typ = h.KomplettwerkzeugId is null ? null : await TypAsync(h, ct);
         var klasse = typ is null ? null : await dienst.KlasseAsync(typ.Klasse, ct);
         var orte = await dienst.OrteAsync(new[] { h.LagerortId }.OfType<Guid>(), ct);
-        var (teile, nachschliffe) = await TeileAsync(h, ct);
-        var wechselbar = typ is not null && (await WechselbarAsync(h, typ, ct)).Count > 0;
+        var (teile, nachschliffe) = await TeileAsync(h.Id, h.Teile, ct);
+        var platten = typ is null ? [] : (await TeileAsync(h.Id, await WechselbarAsync(h, typ, ct), ct)).Teile;
         var schneideFehlt = typ is not null && !teile.Any(t => t.Schneidet);
         Halterzeile? naechstes = null;
         if (h.Zustand == Exemplarzustand.Verschlissen)
@@ -677,20 +692,20 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
             naechstes = gleiche.OrderBy(x => x.Zustand == Exemplarzustand.InMaschine ? 0 : 1).ThenByDescending(x => x.Rest ?? 0).ThenBy(x => x.Kennzeichen, StringComparer.Ordinal).FirstOrDefault() is { } n ? (await ZeilenAsync([n], ct))[0] : null;
         }
         return new(h.Kennzeichen, h.Version, h.Zustand, Halterregeln.Text(h.Zustand), h.Komplettwerkzeug, typ?.Bezeichnung, typ?.Gesperrt == true, h.LagerortId, h.LagerortId is { } l ? orte.GetValueOrDefault(l) : null, h.Arbeitsplatz, h.Platz, h.LaengeMm, h.RadiusMm, h.GemessenAm, h.Messquelle,
-            typ?.LaengeMm, typ?.LaengeToleranzMm, typ?.DurchmesserMm / 2, typ?.DurchmesserToleranzMm / 2, h.Rest, h.RestAm, typ?.Standgroesse ?? klasse?.Standgroesse, klasse?.Standgroessenart, h.Eingetragen, h.Fest, h.StattGeklaert ? null : h.Statt, wechselbar,
+            typ?.LaengeMm, typ?.LaengeToleranzMm, typ?.DurchmesserMm / 2, typ?.DurchmesserToleranzMm / 2, h.Rest, h.RestAm, typ?.Standgroesse ?? klasse?.Standgroesse, klasse?.Standgroessenart, h.Eingetragen, h.Fest, h.StattGeklaert ? null : h.Statt, platten,
             Halterregeln.Vorschlag(h.Zustand == Exemplarzustand.Verschlissen, schneideFehlt, h.Rest, nachschliffe), teile, await VerlaufAsync(h, ct), naechstes);
     }
 
-    private async Task<(IReadOnlyList<Halterteil> Teile, int? Nachschliffe)> TeileAsync(ExemplarEintrag h, CancellationToken ct)
+    private async Task<(IReadOnlyList<Halterteil> Teile, int? Nachschliffe)> TeileAsync(Guid halter, List<ExemplarteilEintrag> montiert, CancellationToken ct)
     {
-        var ids = h.Teile.ConvertAll(t => t.KomponenteId);
+        var ids = montiert.ConvertAll(t => t.KomponenteId);
         var komponenten = await db.Komponenten.AsNoTracking().Where(k => ids.Contains(k.Id)).ToDictionaryAsync(k => k.Id, ct);
         var bestand = await dienst.BestandAsync(ids, ct);
-        var herkunft = (await db.Buchungen.AsNoTracking().Where(b => ids.Contains(b.KomponenteId) && b.Art == Buchungsart.Entnahme && b.VonLagerortId != null && db.Exemplarbewegungen.Any(x => x.Id == b.ExemplarbewegungId && x.ExemplarId == h.Id))
+        var herkunft = (await db.Buchungen.AsNoTracking().Where(b => ids.Contains(b.KomponenteId) && b.Art == Buchungsart.Entnahme && b.VonLagerortId != null && db.Exemplarbewegungen.Any(x => x.Id == b.ExemplarbewegungId && x.ExemplarId == halter))
             .OrderByDescending(b => b.Zeit).Join(db.Lagerorte.Where(o => !o.Gesperrt), b => b.VonLagerortId, o => o.Id, (b, o) => new { b.KomponenteId, o.Id }).ToListAsync(ct)).DistinctBy(b => b.KomponenteId).ToDictionary(b => b.KomponenteId, b => b.Id);
         var teile = new List<Halterteil>();
         int? nachschliffe = null;
-        foreach (var t in h.Teile.OrderBy(t => t.Reihenfolge))
+        foreach (var t in montiert.OrderBy(t => t.Reihenfolge))
         {
             var k = komponenten[t.KomponenteId];
             var schneidet = Halterregeln.Schneidet((await dienst.KlasseAsync(k.Klasse, ct)).Art);

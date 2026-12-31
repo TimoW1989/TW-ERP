@@ -177,7 +177,7 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         // Zahlendreher 152 statt 125: erst nachsehen, dann bestätigen. Der Bestand ändert sich dabei nicht.
         var falsch = Montage(s, laenge: 152m);
         var warnung = await Post(werker, H, falsch, HttpStatusCode.BadRequest);
-        Assert.True(J(warnung, "bestaetigen"));
+        Assert.Single(Liste(warnung, "warnungen"));
         Assert.Contains("125", Fehler(warnung, "laengeMm"), StringComparison.Ordinal);
         Assert.Equal("Neu 5", await BestandAsync(c, s.Schneide));
 
@@ -270,11 +270,40 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         Assert.Contains("gebraucht werden 5", (await Tun(c, h, "melden", new { grund = "PlatteGewechselt", teile }, HttpStatusCode.BadRequest)).ToJsonString(), StringComparison.Ordinal);
         h = await Tun(c, h, "melden", new { grund = "Bruch" });
         Assert.Equal([kopf], Liste(h, "teile").Select(t => S(t, "komponente")));
+        // Die Platte fehlt jetzt, zum Wechseln steht sie mit ihrem Platz weiter da.
+        Assert.Equal((platte, 5, s.FachPfad), (S(Liste(h, "platten")[0], "komponente"), I(Liste(h, "platten")[0], "menge"), S(Liste(h, "platten")[0]["orte"]![0], "lagerort")));
         await Tun(c, h, "melden", new { grund = "SchneideGedreht" }, HttpStatusCode.Conflict);
         // Nach dem Bruch neue Platten, die schon entnommen waren: Das Werkzeug ist wieder vollständig, gebucht wird nichts.
         h = await Tun(c, h, "melden", new { grund = "PlatteGewechselt", teile = new[] { new { komponente = platte } } });
         Assert.Equal(("Bereit", 2, "Neu 4"), (S(h, "zustand"), Liste(h, "teile").Count, await BestandAsync(c, platte)));
         await StimmigAsync();
+    }
+
+    [DatenbankFact]
+    public async Task Meldung_ohne_Karte_gehoert_zum_laufenden_Arbeitsgang_der_Maschine()
+    {
+        using var c = Verwalter();
+        using var werker = Werker();
+        var s = await Aufbau(c);
+        async Task<JsonNode> Eingesetzt(int platz) => await Tun(werker, await Post(werker, H, Montage(s)), "laden", new { arbeitsplatz = s.Maschine, platz });
+        var (erster, zweiter) = (await Eingesetzt(1), await Eingesetzt(2));
+        // Es läuft nichts: Die Meldung gilt, aber für keinen Auftrag.
+        var ohne = Liste(await Tun(werker, erster, "melden", new { grund = "Verschlissen" }), "verlauf")[0];
+        Assert.Null(ohne["bezug"]);
+
+        // Arbeitsgang 0010 von 4000003 läuft an dieser Maschine.
+        await db.AusfuehrenAsync($$"""
+            update "{p}fertigung".arbeitsgang g set arbeitsplatz = '{{s.Maschine}}', status = 'Laeuft' from "{p}fertigung".fertigungsauftrag a where a.id = g.fertigungsauftrag_id and a.mandant_nummer = '900' and a.nummer = '4000003' and g.nummer = '0010'
+            """);
+        try
+        {
+            var mit = Liste(await Tun(werker, zweiter, "melden", new { grund = "Bruch" }), "verlauf")[0];
+            Assert.StartsWith("4000003, Arbeitsgang 0010", S(mit["bezug"], "text"), StringComparison.Ordinal);
+        }
+        finally
+        {
+            await db.AusfuehrenAsync($$"""update "{p}fertigung".arbeitsgang set arbeitsplatz = '2101', status = 'Offen' where arbeitsplatz = '{{s.Maschine}}'""");
+        }
     }
 
     // ---- Gleichzeitig, doppelt, zurück ----
