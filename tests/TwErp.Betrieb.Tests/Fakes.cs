@@ -164,6 +164,50 @@ internal sealed class FakeGesundheit(Layout layout, IVerknuepfung verknuepfung, 
     }
 }
 
+/// <summary>Server simuliert: Benutzer, Reverse Proxy, Zeitplan, Leseschutz und eine zweite Maschine.</summary>
+internal sealed class FakeServer(FakeGesundheit gesundheit) : IServer
+{
+    public List<string> Aufrufe { get; } = [];
+
+    public HashSet<string> Konten { get; } = [];
+
+    public Dictionary<string, string> Namen { get; } = [];
+
+    public bool Leseschutz { get; set; } = true;
+
+    /// <summary>Antwort der anderen Maschine; null = nicht erreichbar.</summary>
+    public Gesundheitsantwort? AndereMaschine { get; set; }
+
+    public string Rechnername { get; set; } = "erp.example";
+
+    public Task<bool> KontoAnlegenAsync(string konto, CancellationToken ct = default) => Task.FromResult(Konten.Add(konto));
+
+    public Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, CancellationToken ct = default)
+    {
+        var neu = Namen.GetValueOrDefault(umgebung.Kennung) != name;
+        Namen[umgebung.Kennung] = name;
+        return Task.FromResult(neu);
+    }
+
+    public Task<Gesundheitsantwort?> UeberProxyAsync(string name, string stammzertifikat, CancellationToken ct = default) =>
+        gesundheit.AbfragenAsync(Umgebungsprofil.Fuer(Namen.Single(n => n.Value == name).Key).Health, ct);
+
+    public Task<bool> ZeitplanAsync(Umgebungsprofil umgebung, Layout layout, CancellationToken ct = default)
+    {
+        Aufrufe.Add("zeitplan " + umgebung.Kennung);
+        return Task.FromResult(Aufrufe.Count(a => a == "zeitplan " + umgebung.Kennung) == 1);
+    }
+
+    public Task<Leseschutz> LeseschutzAsync(Umgebungsprofil umgebung, CancellationToken ct = default) =>
+        Task.FromResult(new Leseschutz(Leseschutz, Leseschutz ? "" : "Endwert 77"));
+
+    public Task<Gesundheitsantwort?> AndereMaschineAsync(Uri adresse, string stammzertifikat, CancellationToken ct = default)
+    {
+        Aufrufe.Add("frage " + adresse.Host);
+        return Task.FromResult(AndereMaschine);
+    }
+}
+
 internal sealed class FakeRechte : IRechte
 {
     public List<string> Aufrufe { get; } = [];
@@ -264,15 +308,21 @@ internal sealed class Testinstallation : IDisposable
 
     public Testuhr Uhr { get; } = new();
 
-    public Testinstallation()
+    /// <summary>Nur mit <c>server: true</c>.</summary>
+    public FakeServer Server { get; }
+
+    public Testinstallation(bool server = false)
     {
         Layout = new Layout(Path.Combine(Ordner, "TW-ERP"));
         Gesundheit = new FakeGesundheit(Layout, Verknuepfung, Dienste);
+        Server = new FakeServer(Gesundheit);
         Directory.CreateDirectory(Quelle);
         Werkzeuge = new Werkzeuge(Dienste, Postgres, Host, Gesundheit, new OrdnerQuelle(Quelle), Rechte, Verknuepfung, new SofortWarten(), Uhr)
         {
             HealthZeit = TimeSpan.FromSeconds(3),
             MitBetriebsdienst = true,
+            Server = server ? Server : null,
+            PgBin = "/usr/lib/postgresql/18/bin",
         };
         Ablauf = new Betriebsablauf(Layout, Werkzeuge, Ausgabe.Add);
     }

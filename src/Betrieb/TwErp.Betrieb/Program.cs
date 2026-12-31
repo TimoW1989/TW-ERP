@@ -4,9 +4,14 @@ using TwErp.Betrieb.Plattform;
 
 // Pfadschutz: Programme nie aus dem aktuellen Ordner starten.
 Environment.SetEnvironmentVariable("NoDefaultCurrentDirectoryInExePath", "1");
+if (OperatingSystem.IsLinux())
+{
+    Environment.SetEnvironmentVariable("PATH", Linux.Suchpfad);
+    Linux.RechtevorgabeSetzen();
+}
 Console.OutputEncoding = System.Text.Encoding.UTF8;
 
-const string Hilfe = """
+const string HilfeWindows = """
     twerp-betrieb – Einrichtung und Updates von TW-ERP (Prod/Dev)
 
       twerp-betrieb einrichten    --umgebung prod|dev
@@ -21,13 +26,31 @@ const string Hilfe = """
     einrichten legt auch den Betriebsdienst TwErp-Betrieb für das Update über die Oberfläche an („dienst“ startet nur Windows).
     einrichten, aktualisieren, zurueck und sichern brauchen Administratorrechte. Anleitung: docs/BETRIEB.md
     """;
+const string HilfeLinux = """
+    twerp-betrieb – Einrichtung, Sicherung und Updates von TW-ERP (Prod/Dev)
+
+      twerp-betrieb einrichten    --umgebung prod|dev [--adresse <name>] [--partner <name>] [--version JJJJ.M.N]
+      twerp-betrieb status        --umgebung prod|dev
+      twerp-betrieb aktualisieren --umgebung prod|dev --version JJJJ.M.N [--quelle <ordner>] [--ohne-dev] [--erneut]
+      twerp-betrieb zurueck       --umgebung prod|dev [--bestaetigt]
+      twerp-betrieb sichern       --umgebung prod|dev
+      twerp-betrieb ruecksichern  --umgebung prod|dev --datei <sicherung.dump> [--bestaetigt]
+      twerp-betrieb version
+
+    --adresse: Name, unter dem Browser TW-ERP aufrufen (z. B. erp.example). --partner: Name der anderen Umgebung auf einer anderen Maschine.
+    ruecksichern ersetzt alle Daten der Umgebung durch die der Sicherung, auch einer aus einer Windows-Installation, und gleicht danach ab.
+    Weitere Schalter: --wurzel <pfad> (Standard /opt/twerp), --pg-bin <pfad> (PostgreSQL-Programme).
+    Alles außer status und version braucht root (sudo). Anleitung: docs/BETRIEB.md
+    """;
+
+var hilfe = OperatingSystem.IsWindows() ? HilfeWindows : HilfeLinux;
 
 try
 {
     var argumente = Argumente.Lesen(args);
     if (argumente.Befehl is null or "hilfe" or "-h")
     {
-        Console.WriteLine(Hilfe);
+        Console.WriteLine(hilfe);
         return argumente.Befehl is null ? 2 : 0;
     }
     if (argumente.Befehl == "version")
@@ -46,10 +69,17 @@ try
         throw new BetriebsException("Bitte als Administrator ausführen (Eingabeaufforderung bzw. PowerShell „Als Administrator ausführen“).", 2);
     }
 
+    if (OperatingSystem.IsLinux() && argumente.Befehl is not "status" && !Environment.IsPrivilegedProcess)
+    {
+        throw new BetriebsException("Bitte als root ausführen, z. B. mit sudo davor.", 2);
+    }
+
     using var prozess = new ProzessMitAbbruch();
     using var gesundheit = new HttpGesundheit();
     var p = new Prozess();
-    IReleaseQuelle quelle = argumente.Wert("--quelle") is { } ordner ? new OrdnerQuelle(ordner) : new GitHubQuelle(p, Dienstkonfiguration.StandardRepository);
+    using var https = new HttpsQuelle(Dienstkonfiguration.StandardRepository);
+    IReleaseQuelle quelle = argumente.Wert("--quelle") is { } ordner ? new OrdnerQuelle(ordner)
+        : OperatingSystem.IsWindows() ? new GitHubQuelle(p, Dienstkonfiguration.StandardRepository) : https;
     var werkzeuge = Werkzeugkasten.Erzeugen(p, argumente.Wert("--pg-bin") ?? Postgres.StandardBin, quelle, gesundheit);
     var ablauf = new Betriebsablauf(new Layout(argumente.Wert("--wurzel") ?? Layout.StandardWurzel), werkzeuge, Console.WriteLine);
     var ct = prozess.Token;
@@ -57,7 +87,8 @@ try
     switch (argumente.Befehl)
     {
         case "einrichten":
-            await ablauf.EinrichtenAsync(umgebung, AppContext.BaseDirectory, ct);
+            await ablauf.EinrichtenAsync(umgebung, AppContext.BaseDirectory,
+                new Serverangaben(argumente.Wert("--adresse"), argumente.Wert("--partner"), argumente.Wert("--version")), ct);
             break;
         case "status":
             await ablauf.StatusAsync(umgebung, ct);
@@ -76,7 +107,7 @@ try
             await ablauf.RuecksichernAsync(umgebung, argumente.Wert("--datei") ?? throw new BetriebsException("--datei fehlt.", 2), argumente.Schalter("--bestaetigt"), ct);
             break;
         default:
-            throw new BetriebsException($"Unbekannter Befehl '{argumente.Befehl}'.{Environment.NewLine}{Hilfe}", 2);
+            throw new BetriebsException($"Unbekannter Befehl '{argumente.Befehl}'.{Environment.NewLine}{hilfe}", 2);
     }
     return 0;
 }

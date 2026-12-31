@@ -89,22 +89,3 @@ public static class ScArgumente
         return liste;
     }
 }
-
-/// <summary>systemd (Paket 3): Steuern geht schon, Anlegen der Units übernimmt das Einrichtungsskript auf dem Linux-Server.</summary>
-public sealed class SystemdDienste(IProzess prozess) : IDienste
-{
-    public async Task<bool> ExistiertAsync(string name, CancellationToken ct = default) =>
-        (await prozess.AusfuehrenAsync("systemctl", ["cat", name], ct: ct)).ExitCode == 0;
-
-    public Task AnlegenAsync(DienstDefinition dienst, CancellationToken ct = default) =>
-        throw new BetriebsException("Dienste unter Linux legt das Einrichtungsskript an (Paket 3).");
-
-    public async Task StartenAsync(string name, CancellationToken ct = default) =>
-        (await prozess.AusfuehrenAsync("systemctl", ["start", name], ct: ct)).Pruefen("systemctl start " + name);
-
-    public async Task StoppenAsync(string name, CancellationToken ct = default) =>
-        (await prozess.AusfuehrenAsync("systemctl", ["stop", name], ct: ct)).Pruefen("systemctl stop " + name);
-
-    public async Task<string> ZustandAsync(string name, CancellationToken ct = default) =>
-        (await prozess.AusfuehrenAsync("systemctl", ["is-active", name], ct: ct)).Ausgabe.Trim();
-}

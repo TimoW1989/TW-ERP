@@ -52,6 +52,9 @@ internal static class Aufbewahrung
 /// <summary>Sichern mit Aufbewahrung und Einspielen einer Sicherung, auch aus einer anderen Installation (Umzug).</summary>
 public sealed partial class Betriebsablauf
 {
+    /// <summary>Älter ist die letzte Sicherung nur, wenn die nächtliche ausfällt.</summary>
+    private static readonly TimeSpan Sicherungsalter = TimeSpan.FromHours(36);
+
     /// <param name="naechtlich">Vom Zeitplan: eigener Dateiname, danach gehen überzählige Sicherungen.</param>
     public async Task<string> SichernAsync(string umgebung, bool naechtlich = false, CancellationToken ct = default)
     {
@@ -190,7 +193,7 @@ public sealed partial class Betriebsablauf
         }
         ErgebnisSchreiben(p, version, Erfolgreich, "Sicherung eingespielt");
         File.Delete(layout.UpdateLaeuft(p.Kennung));
-        Melde($"Fertig: {p.Kennung.ToUpperInvariant()} läuft mit den Daten der Sicherung ({p.Adresse}).");
+        Melde($"Fertig: {p.Kennung.ToUpperInvariant()} läuft mit den Daten der Sicherung ({AdresseVon(p.Kennung)}).");
     }
 
     /// <summary>Gegenüberstellung je Tabelle zum Nachlesen; ohne Inhalte.</summary>
@@ -222,7 +225,7 @@ public sealed partial class Betriebsablauf
                 ? Directory.GetFiles(layout.Sicherungen(kennung), "*.dump").Select(d => (Datei: d, Zeit: Aufbewahrung.Zeitpunkt(d))).Where(d => d.Zeit is not null).OrderByDescending(d => d.Zeit).FirstOrDefault()
                 : default;
             return letzte.Datei is null ? "keine"
-                : Path.GetFileName(letzte.Datei);
+                : Path.GetFileName(letzte.Datei) + (w.Server is not null && w.Zeit.GetLocalNow().DateTime - letzte.Zeit > Sicherungsalter ? "  WARNUNG: die nächtliche Sicherung fehlt" : "");
         }
         catch (UnauthorizedAccessException)
         {

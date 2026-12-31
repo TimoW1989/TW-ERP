@@ -165,21 +165,10 @@ public sealed partial class Betriebsablauf
             {
                 continue; // Das Dienstkonto gibt es erst mit dem Dienst.
             }
-            var auftraege = Betriebsordner.Auftraege(layout.Betrieb, kennung);
-            var zustand = Betriebsordner.Zustand(layout.Betrieb, kennung);
-            if (!Directory.Exists(auftraege))
+            if (await AuftragsordnerAnlegenAsync(p, ct))
             {
                 neu.Add($"Auftragsordner für {kennung.ToUpperInvariant()}");
             }
-            foreach (var ordner in new[] { Path.GetDirectoryName(auftraege)!, Path.GetDirectoryName(zustand)!, auftraege, zustand })
-            {
-                Directory.CreateDirectory(ordner);
-            }
-            await w.Rechte.SchuetzenAsync(Path.GetDirectoryName(auftraege)!, ct);
-            await w.Rechte.SchuetzenAsync(Path.GetDirectoryName(zustand)!, ct);
-            await w.Rechte.AuftragsordnerAsync(auftraege, p.Dienstkonto, ct);
-            await w.Rechte.SchuetzenAsync(zustand, ct);
-            await w.Rechte.ErlaubenAsync(zustand, p.Dienstkonto, schreiben: false, ct);
         }
 
         var programm = await BetriebsprogrammAsync(eigenesRelease, version, nurNeuer: true, ct);
@@ -187,23 +176,45 @@ public sealed partial class Betriebsablauf
         {
             neu.Add($"Betriebsdienst {version}");
         }
-        if (!await w.Dienste.ExistiertAsync(Layout.Betriebsdienst, ct))
+        var vorhanden = await w.Dienste.ExistiertAsync(Layout.Betriebsdienst, ct);
+        var dienst = await DienstAbgleichenAsync(new DienstDefinition(
+            Layout.Betriebsdienst,
+            "TW-ERP Betriebsdienst (Updates)",
+            Path.Combine(layout.BetriebAktuell, Layout.BetriebExe),
+            $"dienst --wurzel \"{layout.Wurzel}\"",
+            Konto: null, // SYSTEM bzw. root: muss Dienste steuern und die Sicherungen der Umgebungen schreiben.
+            Abhaengig: null,
+            Sofortstart: true,
+            NeustartNachMs: 5_000,
+            Art: Dienstart.Betriebsdienst,
+            Schreibt: [layout.Wurzel]), ct);
+        if (dienst is not null)
         {
-            await w.Dienste.AnlegenAsync(new DienstDefinition(
-                Layout.Betriebsdienst,
-                "TW-ERP Betriebsdienst (Updates)",
-                Path.Combine(layout.BetriebAktuell, Layout.BetriebExe),
-                $"dienst --wurzel \"{layout.Wurzel}\"",
-                Konto: null, // SYSTEM: muss Dienste steuern und die Sicherungen der Umgebungen schreiben.
-                Abhaengig: null,
-                Sofortstart: true,
-                NeustartNachMs: 5_000), ct);
-            neu.Add("Dienst " + Layout.Betriebsdienst);
+            neu.Add(dienst);
         }
-        else if (programm)
+        if (vorhanden && (programm || dienst is not null))
         {
             await w.Dienste.StoppenAsync(Layout.Betriebsdienst, ct);
         }
+        return neu;
+    }
+
+    /// <summary>Auftrags- und Zustandsordner einer Umgebung; ihr Dienstkonto muss es schon geben.</summary>
+    /// <returns>True, wenn sie neu sind.</returns>
+    private async Task<bool> AuftragsordnerAnlegenAsync(Umgebungsprofil p, CancellationToken ct)
+    {
+        var auftraege = Betriebsordner.Auftraege(layout.Betrieb, p.Kennung);
+        var zustand = Betriebsordner.Zustand(layout.Betrieb, p.Kennung);
+        var neu = !Directory.Exists(auftraege);
+        foreach (var ordner in new[] { Path.GetDirectoryName(auftraege)!, Path.GetDirectoryName(zustand)!, auftraege, zustand })
+        {
+            Directory.CreateDirectory(ordner);
+        }
+        await w.Rechte.SchuetzenAsync(Path.GetDirectoryName(auftraege)!, ct);
+        await w.Rechte.SchuetzenAsync(Path.GetDirectoryName(zustand)!, ct);
+        await w.Rechte.AuftragsordnerAsync(auftraege, p.Dienstkonto, ct);
+        await w.Rechte.SchuetzenAsync(zustand, ct);
+        await w.Rechte.ErlaubenAsync(zustand, p.Dienstkonto, schreiben: false, ct);
         return neu;
     }
 

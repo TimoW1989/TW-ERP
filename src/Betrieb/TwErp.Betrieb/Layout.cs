@@ -22,6 +22,22 @@ public sealed record Umgebungsprofil(string Kennung, int PgPort, int HostPort, s
     /// <summary>Virtuelles Dienstkonto (Windows) bzw. Systembenutzer (Linux).</summary>
     public string Dienstkonto => RuntimeInformation.IsOSPlatform(OSPlatform.Windows) ? @"NT SERVICE\" + HostDienst : "twerp-" + Kennung;
 
+    /// <summary>Linux: Benutzer des Datenbankdienstes, getrennt vom Host und von der anderen Umgebung.</summary>
+    public string PgBenutzer => PgKonto(PgDienst);
+
+    /// <summary><c>TwErp-prod-pg</c> → <c>twerp-prod-pg</c>.</summary>
+    public static string PgKonto(string pgDienst)
+    {
+        ArgumentNullException.ThrowIfNull(pgDienst);
+        return pgDienst.ToLowerInvariant();
+    }
+
+    /// <summary>Linux: Dienst und Zeitgeber der nächtlichen Sicherung.</summary>
+    public string Sicherungsdienst => HostDienst + "-sicherung";
+
+    /// <summary>Linux: Selbsttest des Leseprogramms unter der Härtung des Hosts.</summary>
+    public string Selbsttestdienst => HostDienst + "-selbsttest";
+
     public string Rolle => "twerp_" + Kennung;
 
     public string Datenbank => "twerp_" + Kennung;
@@ -85,6 +101,15 @@ public sealed class Layout(string wurzel)
     public string Laufsperre => Path.Combine(Betrieb, "intern", "lauf.sperre");
 
     public string BetriebLog => Path.Combine(Betrieb, "intern", "dienst.log");
+
+    /// <summary>Linux: Entwicklungsumgebung auf einer anderen Maschine, deren Erfolg hier als „in Dev gelaufen“ gilt.</summary>
+    public string DevMaschine => Path.Combine(Betrieb, "konfig", "dev-maschine.json");
+
+    /// <summary>Gemerktes Stammzertifikat der anderen Maschine.</summary>
+    public string DevStammzertifikat => Path.Combine(Betrieb, "konfig", "dev-stammzertifikat.crt");
+
+    /// <summary>Linux: Stammzertifikat des Reverse Proxy ohne Schlüssel, für jeden zum Laden.</summary>
+    public string Stammzertifikat => Path.Combine(Wurzel, "oeffentlich", "stammzertifikat.crt");
 
     public string Aktuell(string kennung) => Path.Combine(Umgebung(kennung), "aktuell");
 

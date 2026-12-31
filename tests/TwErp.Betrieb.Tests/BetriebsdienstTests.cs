@@ -26,7 +26,7 @@ public sealed class BetriebsdienstTests : IDisposable
         new(_t.Layout, _t.Werkzeuge, konfig ?? new Dienstkonfiguration(), _quelle, ablage ?? Ablage, Alt, _log.Add) { Lesezeit = TimeSpan.FromSeconds(ablage is null ? 60 : 2) };
 
     /// <summary>Unter Windows die echte Ablage mit Prüfung am Handle.</summary>
-    private static IAuftragsablage Ablage => OperatingSystem.IsWindows() ? new WindowsAuftragsablage() : new EinfacheAuftragsablage();
+    private static IAuftragsablage Ablage => OperatingSystem.IsWindows() ? new WindowsAuftragsablage() : OperatingSystem.IsLinux() ? new LinuxAuftragsablage() : new EinfacheAuftragsablage();
 
     private async Task BeideAsync()
     {
@@ -259,7 +259,10 @@ public sealed class BetriebsdienstTests : IDisposable
     public async Task Unlesbare_Dateien_werden_verworfen(string inhalt)
     {
         await _t.EingerichtetAsync("dev");
-        await File.WriteAllTextAsync(Path.Combine(Ordner("dev"), Guid.NewGuid().ToString("N") + ".json"), inhalt);
+        var datei = Path.Combine(Ordner("dev"), Guid.NewGuid().ToString("N") + ".json");
+        await File.WriteAllTextAsync(datei, inhalt);
+        // Eine frische leere Datei könnte unter Linux noch geschrieben werden.
+        File.SetLastWriteTimeUtc(datei, DateTime.UtcNow.AddMinutes(-1));
         await Dienst().TaktAsync();
         NichtsGeschehen("dev");
     }

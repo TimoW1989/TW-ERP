@@ -97,6 +97,9 @@ jobs:
               tar -C "$out" -czf "artifacts/release/TW-ERP-$VERSION-$rid.tar.gz" .
             fi
           done
+          # Ein Befehl für den Server (docs/BETRIEB.md): Das Skript holt genau diese Version.
+          sed "s/@VERSION@/$VERSION/" src/Betrieb/TwErp.Betrieb/Server/server-einrichten.sh > "artifacts/release/TW-ERP-$VERSION-server-einrichten.sh"
+          grep -qx "VERSION=\"$VERSION\"" "artifacts/release/TW-ERP-$VERSION-server-einrichten.sh"
           cd artifacts/release
           sha256sum TW-ERP-* > SHA256SUMS
           cat SHA256SUMS
