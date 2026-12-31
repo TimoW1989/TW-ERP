@@ -108,6 +108,40 @@ describe('Update (SPAM)', () => {
     expect(document.body.textContent).not.toContain('Windows')
   })
 
+  it.each([
+    ['fehlt', null, 'Es gibt noch keine nächtliche Sicherung.', ''],
+    ['gescheitert', '2026-12-21T00:10:00Z', 'Die nächtliche Sicherung ist gescheitert.', 'Die letzte gute ist vom 21.12.26, 01:10.'],
+    ['gescheitert', null, 'Die nächtliche Sicherung ist gescheitert.', 'Eine gute gibt es noch nicht.'],
+    ['zuAlt', '2026-12-20T00:10:00Z', 'Die nächtliche Sicherung ist ausgefallen.', 'Die letzte gute ist vom 20.12.26, 01:10.'],
+  ] as const)('nächtliche Sicherung %s (letzte gute %s): Warnung mit dem Befehl zum Nachholen', async (warnung, zuletzt, titel, text) => {
+    seite = updateseite({ umgebung: 'prod', sicherung: { zuletzt, warnung } })
+    render(<UpdatePage />)
+    const streifen = (await screen.findByText(titel)).closest('[role="status"]')
+    expect(streifen?.textContent).toContain(text)
+    expect(within(streifen as HTMLElement).getByText('twerp-betrieb sichern --umgebung prod --naechtlich').tagName).toBe('CODE')
+    expect(screen.getByRole('region', { name: 'Nächtliche Sicherung' }).textContent).toContain(zuletzt ? text.slice(-16, -1) : 'noch keine')
+  })
+
+  it('nächtliche Sicherung in Ordnung, vor der ersten Nacht oder unbekannt: keine Warnung', async () => {
+    seite = updateseite({ sicherung: { zuletzt: '2026-12-22T00:10:00Z', warnung: null } })
+    render(<UpdatePage />)
+    expect((await screen.findByRole('region', { name: 'Nächtliche Sicherung' })).textContent).toContain('22.12.26, 01:10')
+    expect(document.body.textContent).not.toContain('--naechtlich')
+    cleanup()
+
+    seite = updateseite({ sicherung: { zuletzt: null, warnung: null } })
+    render(<UpdatePage />)
+    expect(await screen.findByText('Die erste läuft in der kommenden Nacht.')).toBeTruthy()
+    expect(document.body.textContent).not.toContain('--naechtlich')
+    cleanup()
+
+    // Windows oder ein Betriebsdienst, der das Feld noch nicht kennt.
+    seite = updateseite({ sicherung: null })
+    render(<UpdatePage />)
+    expect(await screen.findByRole('region', { name: 'Umgebungen' })).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/ächtliche Sicherung/)
+  })
+
   it('die Testantworten haben die Felder des echten Hosts', () => {
     const felder = (name: string) => ANTWORTEN.find((a) => a.name === name)?.felder?.toSorted()
     expect(Object.keys(updateseite()).sort()).toEqual(felder('seite'))
@@ -168,6 +202,31 @@ describe('Hinweis an alle Angemeldeten', () => {
     expect(screen.getByRole('status').textContent).toContain('TW-ERP läuft jetzt mit Version 2026.12.15.')
     expect(screen.getByRole('button', { name: 'Neu laden' })).toBeTruthy()
     expect(screen.getByRole<HTMLInputElement>('textbox', { name: 'Eingabe' }).value).toBe('bleibt')
+  })
+
+  it('Warnung zur nächtlichen Sicherung auf jeder Seite außer SPAM, weggeklickt bis zum nächsten Fall', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-22T18:00:00Z') })
+    const ich = testIch(['system.update.ausfuehren'], true)
+    antwort = hinweis(null, '2026.12.14', undefined, { zuletzt: '2026-12-20T00:10:00Z', warnung: 'zuAlt' })
+    const { rerender } = render(<Updatehinweis ich={ich} version="2026.12.14" />)
+    await weiter(0)
+    expect(screen.getByRole('status').textContent).toContain('Die nächtliche Sicherung ist ausgefallen.Die letzte gute ist vom 20.12.26, 01:10.')
+    expect(screen.getByRole('link', { name: 'Zum Update' }).getAttribute('href')).toBe('#/update')
+    rerender(<Updatehinweis ich={ich} version="2026.12.14" aufUpdateseite />)
+    expect(screen.queryByRole('status')).toBeNull()
+
+    rerender(<Updatehinweis ich={ich} version="2026.12.14" />)
+    fireEvent.click(screen.getByRole('button', { name: 'Meldung schließen' }))
+    await weiter(20_000)
+    expect(screen.queryByRole('status')).toBeNull()
+    antwort = hinweis(null, '2026.12.14', undefined, { zuletzt: '2026-12-20T00:10:00Z', warnung: 'gescheitert' })
+    await weiter(20_000)
+    expect(screen.getByRole('status').textContent).toContain('Die nächtliche Sicherung ist gescheitert.')
+
+    // Nachgeholt: Der Streifen geht von selbst.
+    antwort = hinweis(null)
+    await weiter(20_000)
+    expect(screen.queryByRole('status')).toBeNull()
   })
 
   it('nach dem Rückfall: weiterarbeiten, Systemverwalter kommt zum Grund', async () => {

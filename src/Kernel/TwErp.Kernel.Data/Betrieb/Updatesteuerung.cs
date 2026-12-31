@@ -109,7 +109,9 @@ public sealed partial class Updatesteuerung(
 
     public Betriebszustand? Zustand => dienst.Zustand();
 
-    public bool Antwortet(Betriebszustand? zustand) => zustand is not null && zeit.GetUtcNow() - zustand.Zeit < Lebenszeichen;
+    public bool Antwortet(Betriebszustand? zustand) => Antwortet(zustand, zeit);
+
+    internal static bool Antwortet(Betriebszustand? zustand, TimeProvider zeit) => zustand is not null && zeit.GetUtcNow() - zustand.Zeit < Lebenszeichen;
 
     public async Task<UpdateeinstellungEintrag> EinstellungAsync(CancellationToken ct) =>
         await kern.Updateeinstellungen.FirstOrDefaultAsync(ct) ?? new UpdateeinstellungEintrag();

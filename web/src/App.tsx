@@ -361,7 +361,7 @@ export function App({ initialTheme }: { initialTheme: Theme }) {
           {systemError}
         </div>
       ) : null}
-      {ich && system ? <Updatehinweis ich={ich} version={system.version} /> : null}
+      {ich && system ? <Updatehinweis ich={ich} version={system.version} aufUpdateseite={route.page === 'update'} /> : null}
       {sitzung.zustand === 'abgemeldet' ? (
         <main className="tw-main">
           {zuletzt ? <div role="status" className="tw-strip tw-strip-negative tw-strip-shell">Sitzung beendet. Bitte erneut anmelden; Ihre Eingaben bleiben erhalten.</div> : null}

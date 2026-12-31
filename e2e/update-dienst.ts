@@ -30,6 +30,8 @@ export class Updatedienst {
   protokoll: Lauf[] = []
   einstellungen = { taeglichPruefen: true, vorlaufMinuten: 5 }
   startanfragen: unknown[] = []
+  /** Wie unter Windows: ohne Auskunft. */
+  sicherung: { zuletzt: string | null; warnung: string | null } | null = null
   private geprueft = 0
   private readonly o: Required<Omit<Dienstoptionen, 'jetzt'>> & { jetzt?: string }
 
@@ -61,7 +63,7 @@ export class Updatedienst {
     const methode = r.request().method()
     if (methode === 'GET' && pfad === '/hinweis') {
       const l = this.lauf
-      return antworteWie(r, 'hinweis', { jetzt: this.jetzt(), version: this.version, lauf: l && { status: l.status, auf: l.auf, faelligAm: l.faelligAm, schritt: l.schritt } })
+      return antworteWie(r, 'hinweis', { jetzt: this.jetzt(), version: this.version, lauf: l && { status: l.status, auf: l.auf, faelligAm: l.faelligAm, schritt: l.schritt }, sicherung: this.sicherung?.warnung && !l ? this.sicherung : null })
     }
     if (methode === 'GET') return antworteWie(r, 'seite', this.seite())
     expect(r.request().headers()['x-tw-anfrage']).toBe('1')
@@ -104,7 +106,7 @@ export class Updatedienst {
         { version: NEU, datum: '2026-12-22T17:00:00Z', kandidat: true, aenderungen: ['Update über die Oberfläche', 'Vorartikel: Abweichungen, Sperrgrund, Berichtigen'],
           sperrgrund: umgebung === 'prod' && !inDevGelaufen ? `Version ${NEU} lief auf diesem Rechner noch nicht erfolgreich in der Entwicklungsumgebung. Erst dort einspielen und prüfen, dann hier.` : null },
       ] : [],
-      lauf: this.lauf, protokoll: this.protokoll, ...this.einstellungen,
+      lauf: this.lauf, protokoll: this.protokoll, ...this.einstellungen, sicherung: this.sicherung,
     }
   }
 }
@@ -169,3 +171,13 @@ export const UPDATEANSICHTEN: { name: string; titel: string; open: (page: Page, 
     await expect(page.getByLabel('Einrichtungsbefehl')).toBeVisible()
   } },
 ]
+
+/** Warnung zur nächtlichen Sicherung, nur für axe: dieselben Bausteine wie in den Bildern oben. */
+export const SICHERUNGSANSICHT: (typeof UPDATEANSICHTEN)[number] = {
+  name: 'sicherung', titel: 'Update (SPAM): nächtliche Sicherung ausgefallen', open: async (page, theme) => {
+    const dienst = new Updatedienst({ jetzt: FEST, umgebung: 'prod' })
+    dienst.sicherung = { zuletzt: '2026-12-20T00:10:00Z', warnung: 'zuAlt' }
+    await openUpdate(page, dienst, theme)
+    await expect(page.getByText('Die nächtliche Sicherung ist ausgefallen.')).toBeVisible()
+  },
+}
