@@ -36,6 +36,7 @@ jobs:
           POSTGRES_PASSWORD: ci-wegwerf
           # Sortiert wie im Betrieb (Postgres.cs), nicht wie das Abbild.
           POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=de-DE --locale=C
+          TZ: Europe/Berlin
           POSTGRES_DB: twerp
         ports:
           - 5432:5432
@@ -93,6 +94,7 @@ jobs:
           POSTGRES_PASSWORD: ci-wegwerf
           # Sortiert wie im Betrieb (Postgres.cs), nicht wie das Abbild.
           POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=de-DE --locale=C
+          TZ: Europe/Berlin
           POSTGRES_DB: twerp
         ports:
           - 5432:5432

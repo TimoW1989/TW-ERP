@@ -1071,7 +1071,8 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
 - **„Heute“ einheitlich nach der Uhr des Betriebs:** `Zeitgrenzen` rechnet fest mit Europe/Berlin, Angebote, Aufträge, Kalkulation und Nummernkreise mit der Zeitzone des Rechners. Steht der Rechner auf UTC, sind sich beide
-  nachts bis zu zwei Stunden uneinig (gesehen in der Prüfung vom 1.1.2027, die jetzt in Europe/Berlin läuft). Empfehlung: überall `Zeitgrenzen` verwenden. Kein Fehler, solange der Server auf deutscher Zeit steht; die Einrichtung sorgt dafür.
+  nachts bis zu zwei Stunden uneinig (gesehen in der Prüfung vom 1.1.2027, die jetzt in Europe/Berlin läuft). Einige Stellen nehmen fest UTC (Stichtag einer Kalkulation, „gültig ab“ beim Freigeben eines Index,
+  Entstehungstag einer Charge): Wer zwischen 0 und 2 Uhr arbeitet, bekommt dort das Datum von gestern, auch auf deutscher Uhr. Empfehlung: überall `Zeitgrenzen` verwenden und in den Uhrentests einen Lauf um 0:05 Uhr ergänzen.
 
 ## Erledigt
 
