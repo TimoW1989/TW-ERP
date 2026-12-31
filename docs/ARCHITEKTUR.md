@@ -133,7 +133,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Partner | `BP01` anlegen, `BP02` ändern, `BP03` anzeigen, `OBB8` Zahlungs- und Lieferbedingungen, Standard des Mindestauftragswerts |
 | Preise | `VK11` Preisliste anlegen, `VK12` ändern, `VK13` anzeigen, `VK16` Materialpreise (Einkauf), `VK33` Preisauskunft, `OVK1` Preisregeln und Zuschläge |
 | Angebot | `VA21` Angebot anlegen (Anfrage wählen), `VA22` ändern, `VA23` anzeigen, `VA25` nachfassen, `OVA2` einstellen |
-| Auftrag | `VA01` Auftrag anlegen (aus dem Angebot oder für einen Kunden), `VA02` ändern, Termine zusagen, bestätigen, `VA03` anzeigen, `VA05` offene Aufträge, `OVA1` einstellen |
+| Auftrag | `VA01` Auftrag anlegen (aus dem Angebot oder für einen Kunden), `VA02` ändern, Termine zusagen, bestätigen, `VA03` anzeigen, `VA05` offene Aufträge, `VA41` Rahmen anlegen, `VA42` ändern und abrufen, `VA43` anzeigen, `OVA1` einstellen |
 | Ressourcen | `CR01`/`CR02` Arbeitsplätze, `OP4A` Gruppen und Schichtmodelle, `SCAL` Betriebskalender, `CM01` Kapazitätsübersicht, `CF01`/`CF02`/`CF03` Betriebsmittel anlegen/ändern/anzeigen, `OP4E` Energiepreise, `OP4P` Presszeiten |
 | Prüfmittel | `PM01` anlegen, `PM02` ändern, sperren, kalibrieren, `PM03` anzeigen, `PM05` Prüfmittel und Fälligkeit, `PM13` Kalibrierung anzeigen, `OPM1` einstellen |
 | Kalkulation | `KA01` anlegen, `KA02` ändern, `KA03` anzeigen (beide über die Kalkulationsliste), `KA21` Anfrage anlegen, `KA22` bearbeiten, `KA23` anzeigen, `KA11` Schnittwerte, `KA12` Preise Fremdleistungen, `KA13` Richtpreise Material (Altwerte), `KA14` Arbeitsgangfolgen |
@@ -247,7 +247,7 @@ Nur Namen, Einzelheiten in den Konzepten und im Backlog; Schema und Vertrag erst
 - **partner** (Pakete 1 bis 3 gebaut) – Kundenblatt, Lieferantenbewertung ([Konzept](konzepte/partner.md)).
 - **preise** (Pakete 1 bis 4 gebaut) – offen: Freigabe vereinbarter Preise (VK19), kundenbezogene Preise für Einsatzmaterial, Einlesen aus CSV für VK16 ([Konzept](konzepte/preise.md)).
 - **angebot** (Paket 1 bis 3 gebaut) – offen ist Paket 4 ([Konzept](konzepte/angebot.md)).
-- **auftrag** (Pakete 1 bis 4 gebaut) – offen sind Auftragsbestand und Auftragseingang für die Leitung, Rahmen ([Konzept](konzepte/auftrag.md)). Der Lieferschein gehört zu `versand`.
+- **auftrag** (Pakete 1 bis 5 gebaut) – offen sind Auftragsbestand und Auftragseingang für die Leitung ([Konzept](konzepte/auftrag.md)). Der Lieferschein gehört zu `versand`.
 - **pruefmittel** (Stufe 1 gebaut) – offen sind interne Kalibrierung mit Messpunkten, Ausgabe und Versand, Rückwirkung ([Konzept](konzepte/pruefmittel.md)).
 - **fertigung** – Fertigungsaufträge und Rückmeldung (eigenes Modul, Zielmodell).
 - **plantafel** – Belegung der Arbeitsplätze nach Bereichen; übernimmt dann den Kapazitätsabgleich `CM01` aus `ressourcen`.

@@ -1278,8 +1278,13 @@ Sichern. Kosten, Zuschlagssätze und Preisgrenzen kennt das Modul nicht. Regeln 
 | GET | `/kunden/{partner}`, `/kunden/{partner}/zuletzt` | Karte „Aufträge“ am Kunden; zuletzt bestellte Teile ohne Preis (`auftrag.auftrag.anlegen`) |
 | GET | `/auftraege/{nummer}/vorlage?position=` | Wiederholteil: `{ auftrag, eingang, neu, hinweise, preishinweise }`, gerechnet wie ein neuer Auftrag, nichts gesichert (`auftrag.auftrag.anlegen`); beim Anlegen nennt `vorlage` den früheren Auftrag |
 | GET | `/angebote`, `/angebote/{nummer}`, `/bestellnummer?partner=&nummer=&auftrag=`, `/terminlast`, `/stamm` | angenommene Angebote ohne Auftrag; Stand eines Angebots; dieselbe Bestellnummer in anderen Aufträgen; Zusagen je Woche; Einheiten |
+| GET | `/rahmen?partner=` | woraus sich gerade abrufen lässt: bestätigt, nicht abgelaufen, mit Rest, je Ware eine Zeile, höchstens 200 |
+| POST | `/auftraege/{nummer}/verlaengern` | `{ version, bis, grund? }`: neues Ende der Laufzeit samt nächster Fassung der Auftragsbestätigung (`auftrag.auftrag.bestaetigen`) |
 | GET, PUT | `/einstellung` | Seite OVA1: übliche Lieferzeiten, wer zusagt, Endbetrag, Freigabegrenzen (nur mit Preisrecht; `auftrag.einstellung.aendern`) |
 
+- **Rahmen und Abruf:** `art: "Rahmen"` mit `laufzeitVon`, `laufzeitBis`, `mindermengeJeAbruf` und `positionen[].mindestabruf` legt einen Rahmen an; `{ rahmen, rahmenposition?, abrufnummer?, abrufgrund?, positionen: [{ menge, wunschtermin }] }`
+  einen Abruf, alles Fehlende kommt aus dem Rahmen. Fachregeln in `Rahmenregel`, Laden und Prüfen in `Rahmendienst`. Der Rest steht in keiner Spalte. Wer Mengen von Abrufen ändert, nimmt vorher die Sperre „rahmen“, und zwar immer als letzte;
+  sonst verklemmen sich zwei Anfragen.
 - **Eine Regel für Staffel und Mehrmenge:** Sie steht im Modul Angebot. Der Auftrag fragt `IAngebotAuskunft` und rechnet nichts nach.
 - **Stichtag** ist der Bestelleingang (`eingang`). Ein Preis bleibt stehen, bis sich Kunde, Ware, Menge oder Eingang ändert; verglichen wird `Preisstand.Frage`.
 - **Zwei Bearbeiter:** Zusagen ändern die Version der Einteilung, nicht die des Auftrags. Vertrieb und Arbeitsvorbereitung stören sich deshalb nicht.

@@ -345,7 +345,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
        3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md); offen: Stufen 2 bis 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: die übrigen Stufen, [Werkzeuge](konzepte/werkzeuge.md)).
        4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
-       5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
+       5. ~~`auftrag` Paket 5 (Rahmen und Abruf)~~ (gebaut, [Welle 20](welle20-rahmen.md)), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
           die übrigen Stufen nach Bedarf. **A4** Anbindungen der Anfrage jeweils mit dem Modul.
@@ -503,6 +503,11 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
     - Die Aufgabenliste ordnet nach Wunschtermin: „heute, 15:00“ steht unter „18.01.“.
     - Im Angebot steht „Vielen Dank für Ihre Anfrage Telefon Fr. Beispiel“; ein Text für Anfragen am Telefon fehlt.
 
+- Offen aus Rahmen und Abruf (Welle 20, 01.01.2027, [Lücken](welle20-rahmen.md)):
+  - Einmalkosten am Rahmen: Wann sie berechnet werden, klärt `faktura`. Empfehlung: mit dem ersten Abruf.
+  - Mindestabrufmenge und Mindermengenzuschlag sind nach der Bestätigung fest. Empfehlung: erst auf Wunsch änderbar machen.
+  - Lieferplan des Kunden mit vielen Abrufen einlesen. Empfehlung: mit den Anbindungen.
+  - **Vor dem ersten echten Rahmen:** Text der Bestätigung (Laufzeit, Abnahme der Gesamtmenge, Preisbindung) fachkundig prüfen lassen.
 - Offen aus den Paketen der Welle 15 (28.12.):
   - **Vor der ersten echten Änderung oder Stornierung:** Belegtexte und Stornokosten fachkundig prüfen lassen.
   - **Bekannte Umgehungen der Freigabe:** Die 500 € gelten je Auftrag, ein Geschäft lässt sich auf mehrere verteilen. Wird statt der Übernahme aus dem Angebot ein freier Auftrag erfasst, fehlt der Bezug auf dessen Einmalkosten.
@@ -516,7 +521,6 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 - Offen aus den Paketen der Welle 13 (28.12.):
   - **Vor der ersten echten Auftragsbestätigung:** Alle Belegtexte fachkundig prüfen lassen; ab Werk sind es gekennzeichnete Beispiele.
   - Einmalkosten lassen sich im Auftrag nur aus einem Angebot übernehmen, sonst als freie Position.
-  - Später: Rahmen (5).
 - Offen aus den Paketen der Welle 12 (28.12.):
   - „Kopieren …“ steht in der Liste VA25, nicht in der Liste VA22; dort über das geöffnete Angebot.
   - Der Kalkulator darf keine Angebote anlegen und sieht „Angebot erstellen“ deshalb nicht.

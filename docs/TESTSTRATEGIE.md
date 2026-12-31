@@ -830,6 +830,20 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Arbeitsvorbereitung sieht nirgends einen Betrag | `AuftragTermineDatenbankTests`, `AuftragHostTests`, `e2e/auftrag-termine.spec.ts` |
 | Klicks: Wiederholteil 2, Lieferung aus VA06 2 | `e2e/auftrag-termine.spec.ts` |
 
+## Rahmen und Abruf (Auftrag Paket 5)
+
+| Kriterium | Test |
+|---|---|
+| Handrechnung 13: 1.200 − 850 = 350 übrig, Abruf 400 sind 50 zu viel und brauchen einen Grund; Mindestabruf, Laufzeit, Status, Vorschlag für das neue Ende | `RahmenTests`, `AuftragRahmenDatenbankTests` |
+| Der Rest wird nie unbemerkt negativ, gleich in welcher Folge abgerufen, gekürzt und storniert wird | `RahmenTests` (FsCheck) |
+| Fünf Abrufe zugleich, zwei Änderungen zugleich, Storno neben neuem Abruf: Der Rest wird nie doppelt vergeben | `AuftragRahmenDatenbankTests` |
+| Storno, Kürzung und Löschen geben die Menge zurück; ein überholter Antrag fragt neu | `AuftragRahmenDatenbankTests` |
+| Nur der Abruf erreicht die Fertigung | `AuftragRahmenDatenbankTests` |
+| Doppelte Bestellnummer: verschiedene Abrufe nie, dieselbe Abrufnummer immer | `RahmenTests`, `AuftragRahmenDatenbankTests`, `e2e/rahmenauftrag.spec.ts` |
+| Aufgabe „Rahmen läuft aus“, Verlängern mit neuer Fassung; anderer Mandant sieht nichts | `AuftragRahmenDatenbankTests` |
+| Adressen und Kürzel, Schreibmarke in der Menge, Grundfeld, Hinweis beim neuen Auftrag, Rechte | `Rahmenauftrag.test.tsx` |
+| Klicks: Abruf 2, Verlängern 1; Arbeitsvorbereitung ohne Preise; axe und Bilder | `e2e/rahmenauftrag.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/rahmenauftrag.visual.ts` (Ansichten in `e2e/rahmenauftrag-ansichten.ts`) |
+
 ## Funde der Testrunde (Welle 14)
 
 | Kriterium | Test |
