@@ -5,6 +5,7 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Plan, Pruefmittel, Pruefmittelzeile, Typ } from '../lib/pruefmittel'
 import { mitRechten } from '../testdaten/ich'
 import { MessprotokollPage } from './MessprotokollPage'
+import { RueckfrageDialog } from '../components/RueckfrageDialog'
 import { PruefmitteleinstellungPage } from './PruefmitteleinstellungPage'
 import { PruefmittellistePage } from './PruefmittellistePage'
 import { PruefmittelPage } from './PruefmittelPage'
@@ -221,6 +222,19 @@ describe('Kalibrieren (PM11)', () => {
     await screen.findByRole('list', { name: 'Messpunkte' })
     expect(rufe.filter((r) => r.methode === 'POST').map((r) => r.inhalt)).toEqual([{ normal: 'PM-00007' }])
     expect(onOpen).not.toHaveBeenCalled()
+  })
+  it('„Doch nicht justiert“ löscht gemessene Werte erst nach einer Rückfrage', async () => {
+    const wertVon = (ist: number, urteil: string) => ({ ist, abweichung: 0, auslastung: 0, urteil, pruefen: false })
+    const punkte = [{ nr: 1, text: null, soll: 25, grenze: 0.03, vorgefunden: wertVon(25.05, 'NichtBestanden'), hinterlassen: wertVon(25.01, 'Bestanden') }]
+    const rufe = satzserver((u) => (u.includes('/kalibrierungen/') ? { ...ausgabe, protokoll: { ...protokoll, justiert: true, vorgefunden: 'NichtBestanden', hinterlassen: 'Bestanden', punkte } } : u.endsWith('/PM-00001') ? { ...SATZ, inArbeit: V.nummer } : undefined))
+    zeige(<><MessprotokollPage nummer="PM-00001" onOpen={vi.fn()} /><RueckfrageDialog /></>, PFLEGEN)
+    fireEvent.click(await screen.findByRole('button', { name: 'Doch nicht justiert' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Abbrechen' }))
+    expect(wert('mp-hinterlassen1')).toBe('25,01')
+    expect(rufe.some((r) => r.methode === 'PUT')).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Doch nicht justiert' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Werte löschen' }))
+    await waitFor(() => expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ justiert: false, werte: [{ nr: 1, vorgefunden: 25.05, hinterlassen: null }] }))
   })
   it('ohne Prüfmittel öffnet der Scan eines, nach dem Einreichen das nächste', async () => {
     server(() => [])

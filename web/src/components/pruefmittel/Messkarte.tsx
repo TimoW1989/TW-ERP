@@ -87,6 +87,11 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
     if (!(await bestaetige({ titel: 'Messprotokoll verwerfen?', text: 'Die Messwerte zählen dann nicht. Sie bleiben als storniert im Verlauf stehen.', aktion: 'Verwerfen' }))) return
     sitzung.tue(() => verwirfProtokoll(sitzung.nummer, sitzung.stand().a.vorgang.version)).catch((e: unknown) => setLadefehler(fehlertext(e)))
   }
+  const dochNicht = async () => {
+    // Ein Fehltipp mit Handschuhen soll keine gemessene Spalte kosten.
+    if (punkte.some((x) => form[`hinterlassen${x.nr}`]) && !(await bestaetige({ titel: 'Doch nicht justiert?', text: 'Die Werte nach dem Justieren werden gelöscht. Die vorgefundenen bleiben.', aktion: 'Werte löschen' }))) return
+    sitzung.justiere(false)
+  }
   const alleGemessen = punkte.every((x) => (justiert ? x.hinterlassen : x.vorgefunden) !== null)
   const durchgefallen = protokoll.vorgefunden !== null && protokoll.vorgefunden !== 'Bestanden'
   const entscheiden = bewerten && alleGemessen && gesamt === 'NichtEindeutig'
@@ -116,7 +121,7 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
           <ul className="tw-list-plain tw-mp-normale">
             {protokoll.normale.map((n) => (
               <li key={n.nummer}>
-                <span className="tw-rm-zeilentitel"><strong>{n.bezeichnung}</strong><span>{[n.nummer, n.zeugnisnummer ? `Zeugnis ${n.zeugnisnummer}` : n.kalibrierung].join(' · ')}{n.gueltigBis ? <span data-tag>{` · bis ${formatDate(n.gueltigBis)}`}</span> : null}</span>{n.hindernis ? <span className="tw-msg tw-msg-error" role="alert">{n.hindernis} Bitte ein anderes nehmen und neu messen.</span> : null}</span>
+                <span className="tw-rm-zeilentitel"><strong>{n.bezeichnung}</strong><span>{[n.nummer, n.zeugnisnummer ? `Zeugnis ${n.zeugnisnummer}` : n.kalibrierung].join(' · ')}{n.gueltigBis ? <span data-tag>{` · bis ${formatDate(n.gueltigBis)}`}</span> : null}</span>{n.hindernis ? <span className="tw-msg tw-msg-error" role="alert">{n.hindernis} {punkte.some((x) => x.vorgefunden) ? `${misst ? '' : 'Zuerst „Weiter messen“ antippen. '}Bitte das Protokoll verwerfen und mit einem anderen Normal neu messen.` : 'Bitte ein anderes scannen und dieses entfernen.'}</span> : null}</span>
                 {misst ? <button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" aria-label={`Normal ${n.nummer} entfernen`} onClick={() => nimmWeg(n)}>Entfernen</button> : null}
               </li>
             ))}
@@ -165,7 +170,7 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
           <div className="tw-rm-knoepfe">
             {misst || bewerten ? <button ref={hauptknopf} type="button" className="tw-btn tw-btn-emphasized tw-rm-knopf tw-rm-haupt" disabled={konflikt || (fehlt.length > 0 && !ungesichert && !laeuft)} onClick={() => sitzung.schliesse(bewerten ? 'Abschliessen' : 'Einreichen')}>{bewerten ? 'Abschließen' : 'Zur Bewertung geben'}</button> : null}
             {misst ? null : <button type="button" className="tw-btn tw-rm-knopf" disabled={konflikt} onClick={() => sitzung.schliesse('Messen')}>Weiter messen</button>}
-            {misst && justiert ? <button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={() => sitzung.justiere(false)}>Doch nicht justiert</button> : null}
+            {misst && justiert ? <button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={() => void dochNicht()}>Doch nicht justiert</button> : null}
             {misst ? <button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" disabled={konflikt} onClick={() => void verwirf()}>Verwerfen</button> : null}
           </div>
         </div>
