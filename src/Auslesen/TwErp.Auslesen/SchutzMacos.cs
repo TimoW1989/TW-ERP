@@ -40,7 +40,7 @@ internal static partial class Schutz
         return true;
     }
 
-    /// <summary>macOS setzt keine Speichergrenze durch, deshalb sieht ein eigener Thread nach.</summary>
+    /// <summary>macOS setzt keine Speichergrenze durch, deshalb sieht ein eigener Thread nach. Er endet, wenn der Prozess zu tesseract wird: Für die Texterkennung gilt nur die Rechenzeit.</summary>
     private static void Speicherwaechter()
     {
         if (!long.TryParse(Environment.GetEnvironmentVariable("TWERP_AUSLESEN_MEGABYTE"), out var megabyte))

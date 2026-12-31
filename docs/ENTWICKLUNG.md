@@ -65,29 +65,47 @@ dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 ## Entwicklung unter macOS
 
 Bauen, Starten und Testen gehen auf einem Mac mit Apple-Prozessor (arm64) genauso wie unter Windows. Ausgeliefert wird dafür nichts: Pakete gibt es nur für `win-x64` und `linux-x64`.
-Der Workflow „Entwicklung unter macOS“ (`mac.yml`) richtet einen Läufer mit denselben Befehlen ein und lässt alle Tests laufen.
+Der Workflow „Entwicklung unter macOS“ (`mac.yml`) lässt alle Tests auf einem Mac laufen, eingerichtet mit den Schritten 3 bis 6; Node.js und .NET bringt dort der Läufer mit.
 
 ### Schritt für Schritt
 
-Voraussetzung ist [Homebrew](https://brew.sh). Alle Befehle im Terminal (zsh), ab Schritt 2 an der Wurzel des Repositorys.
+Alles geschieht im Programm „Terminal“ (Programme → Dienstprogramme): Zeile hineinkopieren, Eingabetaste, warten, bis wieder die Eingabemarke `%` erscheint. Fragt es nach dem Passwort, ist das
+des Mac-Kontos gemeint; beim Tippen erscheint nichts.
 
-| Schritt | Befehl | Fassung |
+**Zuerst [Homebrew](https://brew.sh)** mit der Zeile von dort installieren. Am Ende zeigt es unter „Next steps“ Zeilen, die den Befehl `brew` bekannt machen: auch diese kopieren und ausführen.
+Geprüft mit `brew --version`; kommt „command not found“, fehlen die „Next steps“.
+
+| Schritt | Befehl | Was er tut |
 |---|---|---|
-| 1. Werkzeuge | `brew install node@24 postgresql@18 gh powershell` | Node.js 24, PostgreSQL 18, PowerShell 7 |
-| | `brew link --overwrite node@24` | |
-| | `brew install --cask dotnet-sdk` | .NET SDK 10.0.405 oder neueres Feature-Band (`global.json`) |
-| 2. Anmelden, Code holen | `gh auth login`, dann `gh repo clone <besitzer>/<repo> TW-ERP` und `cd TW-ERP` | |
-| 3. Hook einschalten | `git config core.hooksPath .githooks` | |
-| 4. Pakete | `npm ci` und `npx playwright install chromium` | |
-| 5. Datenbank | `brew services start postgresql@18` | |
-| | `npm run einrichtung -- datenbank` | |
-| 6. Bauen | `npm run build` und `dotnet build TwErp.slnx` | |
-| 7. Nachsehen | `npm run einrichtung` | alles „gut“ |
-| 8. Starten | `npm run host`, dann <http://localhost:5080> | |
+| 1. Werkzeuge | `brew install node@24 postgresql@18 gh powershell` | Node.js 24, PostgreSQL 18, GitHub-Programm, PowerShell 7 |
+| | `brew link --overwrite node@24` | macht `node` und `npm` bekannt |
+| | `brew install --cask dotnet-sdk@10` | .NET SDK 10 (`global.json`: 10.0.405 oder neuer). Ohne `@10` käme die neueste Hauptversion, und die passt nicht |
+| | Terminal schließen und neu öffnen | sonst kennt es `dotnet` noch nicht |
+| 2. Anmelden, Code holen | `gh auth login` | Antworten: „GitHub.com“, „HTTPS“, „Yes“, „Login with a web browser“; dann den gezeigten Code im Browser eingeben |
+| | `gh repo clone TimoW1989/TW-ERP` | legt den Ordner `TW-ERP` im aktuellen Ordner an |
+| | `cd TW-ERP` | wechselt hinein. Alles Weitere gilt in diesem Ordner, auch nach jedem neuen Öffnen des Terminals |
+| 3. Hook einschalten | `git config core.hooksPath .githooks` | prüft vor jedem Push |
+| 4. Pakete | `npm ci` | |
+| | `npx playwright install chromium` | Browser für die E2E-Tests |
+| 5. Datenbank | `brew services start postgresql@18` | startet PostgreSQL, künftig auch nach jedem Neustart |
+| | `npm run einrichtung -- datenbank` | legt Rolle und Datenbank `twerp` an |
+| 6. Bauen | `npm run build` | Oberfläche |
+| | `dotnet build TwErp.slnx` | Server; am Ende steht „0 Fehler“ oder „0 Error(s)“ |
+| 7. Nachsehen | `npm run einrichtung` | jede Zeile beginnt mit „gut“; sonst steht darunter der Befehl, der hilft |
+| 8. Starten | `npm run host` | läuft, bis man Ctrl+C drückt; im Browser <http://localhost:5080> öffnen |
 
-- **Schritt 5** legt Rolle und Datenbank `twerp` an wie im Betrieb (Rolle ohne besondere Rechte, Sortierung ICU `de-DE`) und hinterlegt die Verbindung als User Secret des Hosts. Das Passwort ist zufällig und wird
-  nirgends angezeigt. Ist eines davon schon da, ändert der Befehl nichts. Neu anfangen: `dropdb twerp; dropuser twerp`, `dotnet user-secrets remove 'ConnectionStrings:TwErp' --project src/Host/TwErp.Host`.
-- **Beim ersten Start** legt der Host Schemas und Demodaten an; anmelden mit den [Demobenutzern](#anmeldung-und-berechtigungen).
+- **Schritt 5** richtet die Datenbank ein wie im Betrieb (Rolle ohne besondere Rechte, Sortierung ICU `de-DE`) und hinterlegt die Verbindung als User Secret des Hosts. Das Passwort ist zufällig und wird
+  nirgends angezeigt. Ist eines davon schon da, ändert der Befehl nichts.
+- **Datenbank neu anfangen** (löscht alle Daten darin): `npm run host` beenden, diese Zeilen ausführen, dann noch einmal `npm run einrichtung -- datenbank`.
+
+  ```sh
+  /opt/homebrew/opt/postgresql@18/bin/dropdb twerp
+  /opt/homebrew/opt/postgresql@18/bin/dropuser twerp
+  dotnet user-secrets remove 'ConnectionStrings:TwErp' --project src/Host/TwErp.Host
+  ```
+
+- **Beim ersten Start** legt der Host Schemas und Demodaten an; anmelden im Mandanten 900, zum Beispiel als `demo.kalkulator`. Die Passwörter der Demobenutzer stehen in
+  `src/Kernel/TwErp.Kernel.Data/Benutzer/BenutzerStart.cs`, weitere Rollen unter [Anmeldung](#anmeldung-und-berechtigungen).
 - **Port 5080 belegt:** `TW_E2E_PORT=5081 npm run host`. Umgebungsvariablen stehen in zsh vor dem Befehl, nicht als `$env:…`.
 
 ### Testen
@@ -114,12 +132,13 @@ Voraussetzung ist [Homebrew](https://brew.sh). Alle Befehle im Terminal (zsh), a
 | Testversion (`testversion.ps1`) | packt PostgreSQL für Windows ein | niemand; sie wird nur unter Windows gebaut |
 
 Ausliefern vom Mac aus: den Commit nach `pruefung/<name>` pushen und warten, bis „Prüfung vollständig“ grün ist. Ist `src/Betrieb` seit dem letzten Release geändert, denselben Commit auch nach `pruefung/mac-<name>`
-pushen. `freigabe.ps1 -Nachweis github` und der Hook vor dem Push verlangen beides für genau diesen Commit (`node tools/nachweis.mjs windows`); fehlt es, ist die Freigabe rot und der Push nach `main` gesperrt.
+pushen. `freigabe.ps1 -Nachweis github` und der Hook vor dem Push verlangen beides für genau diesen Commit (`node tools/nachweis.mjs windows`); fehlt es, ist die Freigabe rot, und der Hook
+sperrt den Push nach `main` und den eines Tags. Unter Windows liefen stattdessen alle Tests hier; auf dem Mac überspringen sich die für Windows, deshalb gibt es diesen Ersatz dort nicht.
 
 ### Leseprozess unter macOS
 
 `twerp-auslesen` benutzt dieselben Fassungen von PDFium und Tesseract, für `osx-arm64`. Der Schutz ist eine Sandbox des Systems (kein Netz, kein Schreiben, Lesen nur im Programm- und Systembereich), dazu Grenzen für
-Rechenzeit und Speicher. Die Tests dazu laufen auch hier. Für den Betrieb reicht das nicht: Die Schnittstelle gilt bei Apple als veraltet, die Speichergrenze überwacht der Prozess selbst, und ob es eine Datei
+Rechenzeit und Speicher. Die Tests dazu laufen auch hier. Für den Betrieb reicht das nicht: Die Schnittstelle gilt bei Apple als veraltet, die Speichergrenze überwacht der Prozess selbst (für die Texterkennung, ein eigenes Programm, gilt sie nicht), und ob es eine Datei
 gibt, darf er überall nachsehen. Deshalb:
 
 - `SchutzMacos.cs` wird nur für `osx-arm64` übersetzt (`ENTWICKLUNG_MACOS`). Builds für Windows und Linux enthalten nichts davon, auch wenn sie auf einem Mac entstehen.

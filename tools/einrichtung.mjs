@@ -38,6 +38,9 @@ const gut = (text) => ({ stand: 'gut', text })
 const fehlt = (text, hilfe) => ({ stand: 'fehlt', text, hilfe })
 const hinweis = (text, hilfe) => ({ stand: 'hinweis', text, hilfe })
 
+/** Ohne Hauptversion käme die neueste, und die passt nicht zu global.json. */
+export const DOTNET_MAC = `brew install --cask dotnet-sdk@${json('global.json').sdk.version.split('.')[0]}`
+
 /** Name → Ergebnis. „fehlt“ verhindert das Entwickeln, „hinweis“ nicht. */
 export const PRUEFUNGEN = {
   'Node.js': () => {
@@ -48,7 +51,7 @@ export const PRUEFUNGEN = {
   '.NET SDK': () => {
     // global.json entscheidet, ob ein installiertes SDK passt.
     const r = rufe('dotnet', ['--version'])
-    return r.gut ? gut(r.text) : fehlt(`keines, das zu global.json (${json('global.json').sdk.version}) passt`, mac ? 'brew install --cask dotnet-sdk' : win ? 'winget install --id Microsoft.DotNet.SDK.10 --exact' : 'https://learn.microsoft.com/dotnet/core/install/linux')
+    return r.gut ? gut(r.text) : fehlt(`keines, das zu global.json (${json('global.json').sdk.version}) passt`, mac ? DOTNET_MAC : win ? 'winget install --id Microsoft.DotNet.SDK.10 --exact' : 'https://learn.microsoft.com/dotnet/core/install/linux')
   },
   'Git-Hook vor dem Push': () => (rufe('git', ['config', 'core.hooksPath']).text === '.githooks' ? gut('aktiv') : fehlt('nicht aktiv', 'git config core.hooksPath .githooks')),
   'npm-Pakete': () => {
@@ -94,6 +97,8 @@ export function bericht(ergebnisse) {
 function legeDatenbankAn() {
   if (hatVerbindung()) throw new Error('Eine Verbindung ist schon hinterlegt, nichts geändert.')
   const psql = (eingabe) => rufe(`${pgOrdner()}psql`, ['-X', '-q', '-tA', '-v', 'ON_ERROR_STOP=1', '-d', 'postgres'], { input: eingabe })
+  // Gleich nach dem Start des Dienstes nimmt der Server noch keine Verbindung an.
+  for (let i = 0; i < 30 && !rufe(`${pgOrdner()}pg_isready`, ['-q']).gut; i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 1000)
   const da = psql("select (select count(*) from pg_roles where rolname = 'twerp') + (select count(*) from pg_database where datname = 'twerp');")
   if (!da.gut) throw new Error(`PostgreSQL ist nicht als Superuser ohne Passwort erreichbar: ${da.fehler}`)
   if (da.text !== '0') throw new Error('Rolle oder Datenbank twerp gibt es schon, nichts geändert. Verbindung von Hand hinterlegen: docs/ENTWICKLUNG.md „Einrichtung (einmalig)“.')

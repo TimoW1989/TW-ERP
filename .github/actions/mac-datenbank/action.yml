@@ -20,6 +20,5 @@ runs:
     - if: inputs.datenbank == 'true'
       run: |
         brew services start postgresql@18
-        for i in $(seq 60); do /opt/homebrew/opt/postgresql@18/bin/pg_isready -q && break; sleep 1; done
         node tools/einrichtung.mjs datenbank
       shell: bash
