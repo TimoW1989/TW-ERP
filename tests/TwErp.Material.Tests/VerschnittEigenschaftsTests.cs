@@ -80,14 +80,51 @@ public class VerschnittEigenschaftsTests(ITestOutputHelper ausgabe)
         static int Zahl(Verschnittergebnis e, string kennung) => e.Plaene.Sum(p => p.Anzahl * p.Teile.Count(t => t.Kennung == kennung));
     });
 
-    /// <summary>Der Spanner nimmt höchstens Teile weg, nie kommen welche dazu.</summary>
+    /// <summary>Der Spanner nimmt höchstens Teile weg, nie kommen welche dazu. Das gilt auch für unbewiesene Zahlen, denn der Anwender sieht sie nebeneinander.</summary>
     [Property(MaxTest = 60)]
-    public Property Mehr_Klemmrand_nie_mehr_Teile() => Prop.ForAll(Auftrag(1).ToArbitrary(), a =>
+    public Property Mehr_Klemmrand_nie_mehr_Teile() => Prop.ForAll(Auftrag(1).ToArbitrary(), a => KlemmrandNimmtNurTeileWeg(a, 120m, 150m, 200m));
+
+    /// <summary>
+    /// Fall aus dem Zufallstest vom 30.12.2026: (12250 + 3,2) × (2080 + 3,2) ÷ (49,5 × 45,7) = 11.284 Teile. Über 10.000 nennt der Rechner keine Stückzahl, bei keinem Klemmrand.
+    /// </summary>
+    [Fact]
+    public void Ohne_Stueckzahl_bleibt_sie_bei_jedem_Klemmrand_leer()
     {
-        int? Stueck(decimal? k) => Rechner.Rechnen(a with { Grenzen = new(KlemmrandMm: k), Platte = a.Platte with { Anzahl = null } }) is var e && e.Hindernis is not null ? 0 : e.JePlatte?.Hoechstens;
-        var (ohne, klein, gross) = (Stueck(null), Stueck(120m), Stueck(150m));
-        Assert.True(gross <= klein && klein <= ohne, $"{ohne} / {klein} / {gross}");
-    });
+        var a = new Verschnittauftrag([new("1", 46.3m, 42.5m, 25)], new(12_250m, 2080m), 3.2m, 150m, 500m);
+        KlemmrandNimmtNurTeileWeg(a, 120m, 150m);
+        Assert.All(new decimal?[] { null, 120m, 150m }, k =>
+        {
+            var e = Rechner.Rechnen(a with { Grenzen = new(KlemmrandMm: k) });
+            Assert.Equal((null, 1, 0), (e.Hindernis, e.Platten, e.Fehlmenge));
+            Assert.Null(e.JePlatte);
+        });
+    }
+
+    /// <summary>
+    /// Hier liegt die Schrittgrenze der Suche zwischen zwei Klemmrändern: Mit 200 mm wurde die dritte Schnittstufe noch fertig (1.045 Teile), mit 150 mm nicht mehr (1.032).
+    /// </summary>
+    [Fact]
+    public void Schrittgrenze_greift_bei_jedem_Klemmrand_gleich() =>
+        KlemmrandNimmtNurTeileWeg(new([new("1", 201m, 36.8m, 25)], new(4140m, 2080m), 3.2m, 150m, 500m), 120m, 150m, 200m);
+
+    /// <summary>Vergleicht die Stückzahl je Platte ohne Klemmrand und mit jedem der aufsteigenden Klemmränder.</summary>
+    private static void KlemmrandNimmtNurTeileWeg(Verschnittauftrag a, params decimal[] klemmraender)
+    {
+        var (t, p, f) = (a.Teile[0], a.Platte, a.FugeMm);
+        List<(string Rand, int? Stueck, string Zahl)> reihe = [.. klemmraender.Select(k => (decimal?)k).Prepend(null).Select(k =>
+        {
+            var e = Rechner.Rechnen(a with { Grenzen = (a.Grenzen ?? new()) with { KlemmrandMm = k }, Platte = p with { Anzahl = null } });
+            int? stueck = e.Hindernis is not null ? 0 : e.JePlatte?.Hoechstens;
+            return (k is null ? "ohne" : $"{k} mm", stueck, e.Hindernis is not null ? "0 (Hindernis)" : e.JePlatte is { } s ? $"{s.Hoechstens} ({(s.Bewiesen ? "bewiesen" : "unbewiesen")})" : "keine Zahl");
+        })];
+        var fall = $"Teil {t.LaengeMm} × {t.BreiteMm}{(t.Drehen ? "" : ", nicht drehen")}, Platte {p.LaengeMm} × {p.BreiteMm}, Besäumrand {p.BesaeumrandMm}, Fuge {f}, Klemmrand "
+            + string.Join(", ", reihe.Select(r => $"{r.Rand}: {r.Zahl}"));
+
+        // Eine Zahl fehlt nur, wenn nach der Fläche mehr als 10.000 Teile auf die Platte gehen. Ein Vergleich mit einer fehlenden Zahl wäre immer falsch.
+        var zuViele = decimal.Floor((p.LaengeMm - (2 * p.BesaeumrandMm) + f) * (p.BreiteMm - (2 * p.BesaeumrandMm) + f) / ((t.LaengeMm + f) * (t.BreiteMm + f))) > 10_000;
+        Assert.True(reihe.TrueForAll(r => r.Stueck is null == zuViele || (zuViele && r.Stueck == 0)), $"Zahl fehlt oder ist zu viel. {fall}");
+        Assert.True(zuViele || reihe.Zip(reihe.Skip(1)).All(x => x.Second.Stueck <= x.First.Stueck), $"Mehr Klemmrand, mehr Teile. {fall}");
+    }
 
     [Property(MaxTest = 60)]
     public Property Reihenfolge_der_Zeilen_aendert_nichts() => Prop.ForAll(Auftrag(5).ToArbitrary(), a =>

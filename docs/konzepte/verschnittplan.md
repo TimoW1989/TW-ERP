@@ -181,7 +181,8 @@ Nummer, Position, Kunde, Termin); der Rechner `KA31` setzt sie auf „ohne Beleg
 - **Qualität ausgewiesen:** Zu jedem Ergebnis steht eine **untere Schranke** für die Plattenzahl: bei einem Maß `aufrunden(Menge ÷
   größte Stückzahl je Platte)`, sonst `aufrunden(Σ (l + f)(b + f) ÷ (L + f)(B + f))`. Anzeige: „3 Platten, weniger geht nicht“ oder
   „3 Platten, rechnerisch mindestens 2; eine bessere Aufteilung ist nicht ausgeschlossen“. Ebenso für die Stückzahl je Platte: gefunden
-  gegen Flächenschranke. Wurde die Schrittgrenze erreicht, steht das dabei.
+  gegen Flächenschranke. Wurde die Schrittgrenze erreicht, steht das dabei. Wie weit gesucht wird, legt bei einem Maß die Rechnung ohne
+  Klemmrand fest; mit Klemmrand wird genauso weit gesucht. Mehr Klemmrand ergibt deshalb nie mehr Teile je Platte.
 - **Eigene Umsetzung statt Bibliothek (Empfehlung):** Der Rechenkern ist reine Fachlogik ohne Abhängigkeit (wenige hundert Zeilen),
   vollständig mit Handwerten und Eigenschaftstests prüfbar (Q5) und erklärt sein Ergebnis selbst. Fertige Bausteine wären entweder
   allgemeine Optimierer (groß, eigene Lizenzbedingungen, Ergebnis je Version und Laufzeit verschieden; Sägegrenzen, Schnittfolge und
