@@ -174,6 +174,7 @@ public sealed class LeseprozessTests : IDisposable
             CreateNoWindow = true,
         };
         using var prozess = System.Diagnostics.Process.Start(start)!;
+        prozess.StandardInput.Close(); // sonst wartete ein Programm ohne diese Sperre endlos auf die Datei, statt den Test rot zu machen
         Assert.Empty(await prozess.StandardOutput.ReadToEndAsync());
         await prozess.WaitForExitAsync();
         Assert.Equal(77, prozess.ExitCode);
