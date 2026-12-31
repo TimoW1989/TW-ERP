@@ -52,9 +52,6 @@ internal static class Aufbewahrung
 /// <summary>Sichern mit Aufbewahrung und Einspielen einer Sicherung, auch aus einer anderen Installation (Umzug).</summary>
 public sealed partial class Betriebsablauf
 {
-    /// <summary>Älter ist die letzte Sicherung nur, wenn die nächtliche ausfällt.</summary>
-    private static readonly TimeSpan Sicherungsalter = TimeSpan.FromHours(36);
-
     /// <summary>Endung einer Sicherung, die noch nicht fertig ist.</summary>
     private const string Vorlaeufig = ".teil";
 
@@ -62,8 +59,27 @@ public sealed partial class Betriebsablauf
     public async Task<string> SichernAsync(string umgebung, bool naechtlich = false, CancellationToken ct = default)
     {
         var p = Umgebungsprofil.Fuer(umgebung);
+        try
+        {
+            var datei = await SichernAsync(p, naechtlich, ct);
+            if (naechtlich)
+            {
+                File.Delete(layout.SicherungGescheitert(p.Kennung));
+            }
+            return datei;
+        }
+        catch (Exception e) when (naechtlich && e is not OperationCanceledException && (e as BetriebsException)?.ExitCode != ExitGesperrt)
+        {
+            // Läuft nur gerade ein Update, ist nichts gescheitert: Der Zeitplan versucht es gleich noch einmal.
+            NachtGescheitert(p);
+            throw;
+        }
+    }
+
+    private async Task<string> SichernAsync(Umgebungsprofil p, bool naechtlich, CancellationToken ct)
+    {
         await using var sperre = await SperrenAsync(ct);
-        Profil(umgebung);
+        Profil(p.Kennung);
         if (naechtlich)
         {
             // Nach einem Stromausfall holt der Zeitplan die Nacht beim Hochfahren nach: erst aufräumen, sonst sicherte er einen halben Stand.
@@ -82,6 +98,51 @@ public sealed partial class Betriebsablauf
         }
         return datei;
     }
+
+    /// <summary>Merkt den Zeitpunkt für die Anzeige. Geht auch das nicht (Platte voll), fällt die fehlende Sicherung über ihr Alter auf.</summary>
+    private void NachtGescheitert(Umgebungsprofil p)
+    {
+        try
+        {
+            Ersetzen(layout.SicherungGescheitert(p.Kennung), Encoding.UTF8.GetBytes(w.Zeit.GetUtcNow().ToString("O", CultureInfo.InvariantCulture)));
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            ausgabe($"Zeitpunkt nicht vermerkt ({e.GetType().Name}).");
+        }
+    }
+
+    /// <summary>
+    /// Stand der nächtlichen Sicherung für Anzeige und Warnung; null, wo es keine gibt (Windows) oder der Ordner nicht lesbar ist. Es zählen nur
+    /// fertige nächtliche: Eine von Hand oder vor einem Update sagt nichts darüber, ob der Zeitplan noch arbeitet.
+    /// </summary>
+    internal Nachtsicherung? NaechtlicheSicherung(string kennung, DateTimeOffset? seit)
+    {
+        if (w.Server is null)
+        {
+            return null;
+        }
+        try
+        {
+            // Ein Name aus der Zukunft (die Uhr ging einmal falsch) verdeckte sonst jeden späteren Ausfall.
+            var spaetestens = w.Zeit.GetUtcNow() + TimeSpan.FromHours(1);
+            var gut = Dateien(kennung).Where(d => Path.GetFileName(d.Datei).StartsWith(Aufbewahrung.Taeglich, StringComparison.Ordinal))
+                .Select(d => (DateTimeOffset?)d.Zeit).Where(z => z <= spaetestens).Max();
+            var marke = layout.SicherungGescheitert(kennung);
+            return new Nachtsicherung(seit, gut, File.Exists(marke) && DateTimeOffset.TryParseExact(File.ReadAllText(marke), "O", CultureInfo.InvariantCulture, DateTimeStyles.None, out var z) ? z : null);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Fertige Sicherungen mit ihrem Zeitpunkt; die Namen tragen Ortszeit.</summary>
+    private IEnumerable<(string Datei, DateTimeOffset Zeit)> Dateien(string kennung) =>
+        from datei in Directory.Exists(layout.Sicherungen(kennung)) ? Directory.GetFiles(layout.Sicherungen(kennung), "*.dump") : []
+        let zeit = Aufbewahrung.Zeitpunkt(datei)
+        where zeit is not null
+        select (datei, new DateTimeOffset(zeit.Value, w.Zeit.LocalTimeZone.GetUtcOffset(zeit.Value)).ToUniversalTime());
 
     /// <summary>Freier Dateiname; gibt es ihn für diese Sekunde schon, gilt die nächste. Eine vorhandene Sicherung wird nie überschrieben oder gelöscht.</summary>
     private string NeueSicherung(Umgebungsprofil p, string art)
@@ -270,16 +331,22 @@ public sealed partial class Betriebsablauf
         return bericht;
     }
 
-    /// <summary>Alter der jüngsten Sicherung für <c>status</c>; null, wenn der Ordner nicht lesbar ist (ohne root).</summary>
+    /// <summary>Jüngste Sicherung und Warnung zur nächtlichen für <c>status</c>; null, wenn der Ordner nicht lesbar ist (ohne root).</summary>
     private string? Sicherungsstand(string kennung)
     {
         try
         {
-            var letzte = Directory.Exists(layout.Sicherungen(kennung))
-                ? Directory.GetFiles(layout.Sicherungen(kennung), "*.dump").Select(d => (Datei: d, Zeit: Aufbewahrung.Zeitpunkt(d))).Where(d => d.Zeit is not null).OrderByDescending(d => d.Zeit).FirstOrDefault()
-                : default;
-            return letzte.Datei is null ? "keine"
-                : Path.GetFileName(letzte.Datei) + (w.Server is not null && w.Zeit.GetLocalNow().DateTime - letzte.Zeit > Sicherungsalter ? "  WARNUNG: die nächtliche Sicherung fehlt" : "");
+            var letzte = Dateien(kennung).OrderByDescending(d => d.Zeit).FirstOrDefault();
+            if (letzte.Datei is null)
+            {
+                return "keine";
+            }
+            return Path.GetFileName(letzte.Datei) + NaechtlicheSicherung(kennung, letzte.Zeit)?.Warnung(w.Zeit.GetUtcNow()) switch
+            {
+                null => "",
+                Nachtsicherung.Fehlgeschlagen => "  WARNUNG: die nächtliche Sicherung ist gescheitert",
+                _ => "  WARNUNG: die nächtliche Sicherung fehlt",
+            };
         }
         catch (UnauthorizedAccessException)
         {

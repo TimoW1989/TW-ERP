@@ -136,6 +136,9 @@ public sealed class Layout(string wurzel)
 
     public string Sicherungen(string kennung) => Path.Combine(Umgebung(kennung), "sicherungen");
 
+    /// <summary>Zeitpunkt der letzten gescheiterten nächtlichen Sicherung; die nächste gelungene löscht ihn.</summary>
+    public string SicherungGescheitert(string kennung) => Path.Combine(Umgebung(kennung), "sicherung-gescheitert.txt");
+
     /// <summary>Lauf-Marke während eines Updates (Startwächter räumt beim nächsten Aufruf auf).</summary>
     public string UpdateLaeuft(string kennung) => Path.Combine(Umgebung(kennung), "update-laeuft.json");
 

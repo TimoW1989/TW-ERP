@@ -277,6 +277,11 @@ internal sealed class Testuhr : TimeProvider
 
     public DateTimeOffset? Angehalten { get; set; }
 
+    /// <summary>Ortszeit unabhängig vom Rechner, auf dem der Test läuft.</summary>
+    public TimeZoneInfo? Zone { get; set; }
+
+    public override TimeZoneInfo LocalTimeZone => Zone ?? base.LocalTimeZone;
+
     public override DateTimeOffset GetUtcNow() => Angehalten ?? DateTimeOffset.UtcNow + Versatz;
 }
 

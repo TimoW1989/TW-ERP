@@ -33,10 +33,11 @@ const string HilfeLinux = """
       twerp-betrieb status        --umgebung prod|dev
       twerp-betrieb aktualisieren --umgebung prod|dev --version JJJJ.M.N [--quelle <ordner>] [--ohne-dev] [--erneut]
       twerp-betrieb zurueck       --umgebung prod|dev [--bestaetigt]
-      twerp-betrieb sichern       --umgebung prod|dev
+      twerp-betrieb sichern       --umgebung prod|dev [--naechtlich]
       twerp-betrieb ruecksichern  --umgebung prod|dev --datei <sicherung.dump> [--bestaetigt]
       twerp-betrieb version
 
+    --naechtlich: holt eine ausgefallene nächtliche Sicherung nach und löscht überzählige wie der Zeitplan.
     --adresse: Name, unter dem Browser TW-ERP aufrufen (z. B. erp.example). --partner: Name der anderen Umgebung auf einer anderen Maschine.
     ruecksichern ersetzt alle Daten der Umgebung durch die der Sicherung, auch einer aus einer Windows-Installation, und gleicht danach ab.
     Weitere Schalter: --wurzel <pfad> (Standard /opt/twerp), --pg-bin <pfad> (PostgreSQL-Programme).
