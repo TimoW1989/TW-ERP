@@ -80,7 +80,7 @@ test.describe('Werker', () => {
     await tcodeFeld(page).fill('angebot')
     await expect(page.getByRole('listbox', { name: 'Funktionen' })).toHaveCount(0)
     await tcodeFeld(page).fill('melden')
-    await expect(page.getByRole('option')).toHaveText(['CO11Rückmelden'])
+    await expect(page.getByRole('option')).toHaveText(['CO11Rückmelden', 'WZ31Werkzeugausgabe'])
     const kasten = await page.locator('.tw-vorschlag').boundingBox()
     expect(kasten!.x + kasten!.width).toBeLessThanOrEqual(800)
   })
