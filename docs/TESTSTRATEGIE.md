@@ -205,6 +205,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Kriterium | Test |
 |---|---|
 | Referenz Distanzbuchse je Zeile und Staffel 100/500/1.000/5.000; Konsole 25,03 € (n = 50), 202,35 € (n = 1); Welle | `ReferenzkalkulationTests`, `e2e/app.spec.ts`, `e2e/kalkulationen.spec.ts` „Demo Distanzbuchse“ |
+| Preis unabhängig von der Einheit der Menge; Umrechnung und Preis in einem Bruch, Reste geteilter Zahlen kosten keinen Cent. Grenze: `decimal` hat 28 Nachkommastellen, eine Menge von 10⁻¹⁹ m also nur neun Ziffern. Die erlaubte Abweichung ist genau diese halbe letzte Stelle mal Preis; bei üblichen Größen muss der Cent gleich sein | `MengenEigenschaftsTests` (FsCheck), `MengenTests`, `GeldrundungTests`, `KalkulationGrenzfallTests`, `PreisfindungTests` (von Hand gerechnet) |
 | Preiseinheit 1/10/100/1.000: Preis je PE auf Cent, Positionswert aus dem gerundeten Preis, `VK(m)` unabhängig von der PE | `RechenkernEigenschaftsTests` (FsCheck), `e2e/app.spec.ts` „Preiseinheit 100“, `CalcSchema.test.tsx` |
 | Sätze Maschine/Lohn/Rüstlohn, Bedienanteil; Energie nur mit Schalter am Arbeitsplatz (Stichtag) | `ReferenzkalkulationTests`, `KalkulationArbeitsplatzDatenbankTests` „Energie_getrennt…“, `kalkulationFormular.test.ts` |
 | Fremdarbeitsgang Stk/kg/m²/pauschal, Mindestpreis bis zur Grenzmenge, Transport | `ReferenzkalkulationTests`, `RechenkernEigenschaftsTests` (stetig, monoton, ≥ Mindestpreis + Transport), `e2e/app.spec.ts` „Fremdarbeitsgang je kg“ |

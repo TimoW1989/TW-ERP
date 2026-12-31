@@ -59,6 +59,18 @@ public class KalkulationGrenzfallTests
     }
 
     [Fact]
+    public void Geteilte_Minuten_kosten_keinen_Cent()
+    {
+        // (23,5 × 95 + 8,5 × 110 + 23 × 55) ÷ 60 = 4.432,5 ÷ 60 = 73,875 → 73,88 €.
+        var e = Rechenkern.Berechne(Leer() with
+        {
+            Arbeitsgaenge = [new Arbeitsgang("0010", "Einrichten", 23.5m, 0m, 95m), new Arbeitsgang("0020", "Einrichten", 8.5m, 0m, 110m), new Arbeitsgang("0030", "Einrichten", 23m, 0m, 55m)],
+        });
+
+        Assert.Equal(73.88m, e.PreisJePreiseinheit);
+    }
+
+    [Fact]
     public void Kleinstbetraege_gehen_ohne_Zwischenrundung_nicht_verloren()
     {
         var ag = new Arbeitsgang("0010", "Etikettieren", 0m, 0.004m, 60m);
