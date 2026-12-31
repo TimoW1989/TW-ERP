@@ -33,10 +33,16 @@ export function verbindung() {
   return s['ConnectionStrings:TwErp'] ?? s.ConnectionStrings.TwErp
 }
 
+/** Ordner der PostgreSQL-Programme; leer heißt: aus dem PATH. Homebrew legt eine bestimmte Hauptversion nicht in den PATH. */
+export function pgOrdner(da = fs.existsSync) {
+  if (win) return 'C:/Program Files/PostgreSQL/18/bin/'
+  const brew = '/opt/homebrew/opt/postgresql@18/bin/'
+  return process.platform === 'darwin' && da(brew) ? brew : ''
+}
+
 export function sql(text) {
   const kv = Object.fromEntries(verbindung().split(';').filter(Boolean).map((x) => { const i = x.indexOf('='); return [x.slice(0, i).trim().toLowerCase(), x.slice(i + 1)] }))
-  const psql = win ? 'C:/Program Files/PostgreSQL/18/bin/psql.exe' : 'psql'
-  const r = spawnSync(psql, ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-P', 'pager=off', '-h', kv.host, '-p', kv.port ?? '5432', '-U', kv.username ?? kv['user id'], '-d', kv.database],
+  const r = spawnSync(`${pgOrdner()}psql`, ['-X', '-q', '-v', 'ON_ERROR_STOP=1', '-P', 'pager=off', '-h', kv.host, '-p', kv.port ?? '5432', '-U', kv.username ?? kv['user id'], '-d', kv.database],
     { input: text, env: { ...process.env, PGPASSWORD: kv.password, PGCLIENTENCODING: 'UTF8' }, encoding: 'utf8', maxBuffer: 1e8 })
   if (r.status !== 0) throw new Error(r.stderr || String(r.error))
   return r.stdout

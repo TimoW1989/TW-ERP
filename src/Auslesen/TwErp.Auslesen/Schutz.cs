@@ -9,7 +9,8 @@ namespace TwErp.Auslesen;
 /// <summary>
 /// Schutz, unter dem der Leseprozess arbeitet. Windows: Der Host startet ihn mit eingeschränktem Zugriffstoken in einem Job; hier wird
 /// das Anlauftoken abgelegt und die Wirkung geprüft. Linux: Der Prozess schränkt sich selbst ein (kein Netz, kein Schreiben, Lesen nur im Programm- und Systembereich) und
-/// startet sich dann neu, damit die Grenzen für alle Threads gelten, bevor das erste Byte der Datei gelesen ist.
+/// startet sich dann neu, damit die Grenzen für alle Threads gelten, bevor das erste Byte der Datei gelesen ist. macOS: nur im Entwicklungsbuild
+/// (SchutzMacos.cs, ENTWICKLUNG_MACOS); in den Builds für Windows und Linux ist nichts davon enthalten.
 /// </summary>
 internal static partial class Schutz
 {
@@ -24,6 +25,17 @@ internal static partial class Schutz
             Vorladen();
             return RevertToSelf();
         }
+#if ENTWICKLUNG_MACOS
+        if (OperatingSystem.IsMacOS())
+        {
+            if (!MacEinrichten(mitTexterkennung: args is ["selbsttest"]))
+            {
+                return false;
+            }
+            Pdfium.FPDF_InitLibrary();
+            return true;
+        }
+#endif
         if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
         {
             return false;
@@ -67,6 +79,12 @@ internal static partial class Schutz
     /// <summary>Linux: Texterkennung unter demselben Schutz an die Stelle dieses Prozesses setzen. Kehrt nur nach einem Fehler zurück.</summary>
     public static void AlsTexterkennung(int art, int dpi)
     {
+#if ENTWICKLUNG_MACOS
+        if (OperatingSystem.IsMacOS() && MacEinrichten(mitTexterkennung: true) && chdir(Pdfium.Beiwerk("")) == 0)
+        {
+            _ = execve("./tesseract", ["tesseract", .. Leserahmen.Erkennungsargumente(art, dpi), null], ["OMP_THREAD_LIMIT=1", null]);
+        }
+#endif
         if (OperatingSystem.IsLinux() && RuntimeInformation.ProcessArchitecture == Architecture.X64 && LinuxEinschraenken() && chdir(Pdfium.Beiwerk("")) == 0)
         {
             _ = execve("./tesseract", ["tesseract", .. Leserahmen.Erkennungsargumente(art, dpi), null], ["OMP_THREAD_LIMIT=1", null]);
@@ -84,6 +102,12 @@ internal static partial class Schutz
             return OpenProcessToken(GetCurrentProcess(), 0x0008 /* TOKEN_QUERY */, out var token)
                 && IsTokenRestricted(token) && IsProcessInJob(GetCurrentProcess(), 0, out var imJob) && imJob && !WindowsSocketMoeglich();
         }
+#if ENTWICKLUNG_MACOS
+        if (OperatingSystem.IsMacOS())
+        {
+            return !MacNetzMoeglich();
+        }
+#endif
         return socket(2, 1, 0) < 0;
     }
 
@@ -106,7 +130,12 @@ internal static partial class Schutz
             }
         }
         var gelungen = new List<string>();
-        if (OperatingSystem.IsWindows() ? WindowsSocketMoeglich() : socket(2, 1, 0) >= 0)
+#if ENTWICKLUNG_MACOS
+        var netz = MacNetzMoeglich();
+#else
+        var netz = OperatingSystem.IsWindows() ? WindowsSocketMoeglich() : socket(2, 1, 0) >= 0;
+#endif
+        if (netz)
         {
             gelungen.Add("socket");
         }

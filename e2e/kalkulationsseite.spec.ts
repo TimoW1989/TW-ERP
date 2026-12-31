@@ -141,7 +141,7 @@ test.describe('Kalkulator', () => {
 
   test('nur Tastatur: Kopf, drei Arbeitsgänge, Spalte nachtragen, sichern', async ({ page, request }, info) => {
     const name = `E2E Tastatur ${testnummer(info)}`
-    const tippe = async (...tasten: string[]) => { for (const t of tasten) await (/^(Tab|Enter|Insert|F2|Arrow\w+|Control\+\w+)$/.test(t) ? page.keyboard.press(t) : page.keyboard.type(t)) }
+    const tippe = async (...tasten: string[]) => { for (const t of tasten) await (/^(Tab|Enter|Insert|F2|Arrow\w+|Control(OrMeta)?\+\w+)$/.test(t) ? page.keyboard.press(t) : page.keyboard.type(t)) }
     await page.goto('/#/kalkulation')
     await expect(page.getByRole('combobox', { name: 'Artikel', exact: true })).toBeFocused()
     // Ohne Artikel: Kunde überspringen, Leertaste setzt das Kästchen. Dann der Kopf in Eingabereihenfolge; die Preiseinheit bleibt.
@@ -185,7 +185,7 @@ test.describe('Kalkulator', () => {
       await expect(page.getByRole('button', { name: 'Arbeitsgang hinzufügen', exact: true })).toBeFocused()
       const tr = page.getByRole('textbox', { name: 'Rüstzeit 0030' })
       await tr.focus()
-      await tippe('Control+a', '3', 'Control+s')
+      await tippe('ControlOrMeta+a', '3', 'Control+s')
       await expect(page.getByText(`Kalkulation ${nummer} gesichert.`)).toBeVisible()
       await expect(tr).toBeFocused()
       const { auftrag } = (await (await request.get(`${KA}/${(await listenzeilen<{ id: string }>(request, `${KA}?nummer=${nummer}`))[0]?.id}`)).json()) as { auftrag: { losgroesse: number; materialHinweis: string; arbeitsgaenge: object[] } }

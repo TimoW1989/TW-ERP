@@ -18,7 +18,7 @@ internal static partial class Pdfium
     public static string Beiwerk(string datei) => Path.Combine(AppContext.BaseDirectory, "auslesen", datei);
 
     static Pdfium() => NativeLibrary.SetDllImportResolver(typeof(Pdfium).Assembly, (name, _, _) =>
-        name == Bibliothek ? NativeLibrary.Load(Beiwerk(OperatingSystem.IsWindows() ? "pdfium.dll" : "libpdfium.so"), Assembly.GetExecutingAssembly(), DllImportSearchPath.System32) : 0);
+        name == Bibliothek ? NativeLibrary.Load(Beiwerk(OperatingSystem.IsWindows() ? "pdfium.dll" : OperatingSystem.IsMacOS() ? "libpdfium.dylib" : "libpdfium.so"), Assembly.GetExecutingAssembly(), DllImportSearchPath.System32) : 0);
 
     [LibraryImport(Bibliothek)]
     public static partial void FPDF_InitLibrary();

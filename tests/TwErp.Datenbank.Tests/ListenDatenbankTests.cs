@@ -250,8 +250,8 @@ public sealed class ListenDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     public async Task Suchspalten_haben_einen_Trigramm_Index()
     {
         Assert.Equal(3, await db.ZaehleAsync("""
-            select count(*) from pg_indexes where (schemaname, tablename) in (('{p}material', 'artikel'), ('{p}material', 'charge'), ('{p}kalkulation', 'kalkulation'))
-              and indexdef like '%USING gin (suche%gin_trgm_ops)'
+            select count(*) from pg_indexes where case when (schemaname, tablename) in (('{p}material', 'artikel'), ('{p}material', 'charge'), ('{p}kalkulation', 'kalkulation'))
+              then indexdef like '%USING gin (suche%gin_trgm_ops)' end -- erst das Schema: andere löscht ein Test nebenan vielleicht gerade
             """));
     }
 

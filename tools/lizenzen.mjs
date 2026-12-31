@@ -88,6 +88,8 @@ export function verwiesenePakete() {
     const text = lies(path.join(wurzel, d))
     for (const m of text.matchAll(/<PackageReference Include="([^"]+)"((?:[^>/]|\/(?!>))*)(\/>|>[\s\S]*?<\/PackageReference>)/g)) {
       // GeneratePathProperty: Dateien daraus werden einzeln mitgeliefert, auch wenn das Paket sonst nichts beiträgt.
+      // Nur im Entwicklungsbuild unter macOS, den es nicht als Paket gibt (TwErp.Auslesen.csproj); käme davon doch etwas in ein Paket, fände es pruefePaket.
+      if (/==\s*'osx-arm64'/.test(m[2])) continue
       if (/PrivateAssets/.test(m[0]) && !/GeneratePathProperty/.test(m[2])) continue
       pakete.set(m[1], fassung(m[1]))
     }
@@ -146,7 +148,7 @@ export function pruefePaket(ordner) {
     const eigene = p.laufzeit ? texteAus(cache(p.id, p.fassung)) : []
     if (eigene.length === 0 || !eigene.every((t) => text.includes(t))) funde.push(`${p.id} ${p.fassung}`)
   }
-  for (const d of fs.readdirSync(ordner)) if (/\.(dll|exe|so)$/i.test(d) && !EIGEN.test(d) && !dateien.has(d)) funde.push(`${d}: gehört zu keinem bekannten Paket`)
+  for (const d of fs.readdirSync(ordner)) if (/\.(dll|exe|so|dylib)$/i.test(d) && !EIGEN.test(d) && !dateien.has(d)) funde.push(`${d}: gehört zu keinem bekannten Paket`)
   const da = [...verzeichnis(text)].map((k) => k.split(' ')[0])
   for (const d of fs.readdirSync(path.join(ordner, 'auslesen'))) if (!da.includes(AUSLESEN[d])) funde.push(`auslesen/${d}: ohne Hinweis`)
   return funde

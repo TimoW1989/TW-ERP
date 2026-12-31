@@ -25,6 +25,20 @@ describe('Lizenzhinweise', () => {
     expect(fehlende(pakete, text), HILFE).toEqual([])
   })
 
+  it('was nur zum Entwickeln unter macOS dient, steht nicht in der Liste und fiele in einem Paket auf', () => {
+    expect(fs.readFileSync('src/Auslesen/TwErp.Auslesen/TwErp.Auslesen.csproj', 'utf8')).toContain('bblanchon.PDFium.macOS')
+    expect(verwiesenePakete().map((p) => p.id)).not.toContain('bblanchon.PDFium.macOS')
+    const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'lizenzen-'))
+    try {
+      fs.mkdirSync(path.join(ordner, 'auslesen'))
+      fs.copyFileSync(DATEI, path.join(ordner, 'THIRD-PARTY-NOTICES.txt'))
+      for (const d of ['libneu.dylib', 'auslesen/libpdfium.dylib']) fs.writeFileSync(path.join(ordner, d), '')
+      expect(pruefePaket(ordner)).toEqual(['libneu.dylib: gehört zu keinem bekannten Paket', 'auslesen/libpdfium.dylib: ohne Hinweis'])
+    } finally {
+      fs.rmSync(ordner, { recursive: true, force: true })
+    }
+  })
+
   it('ein neues Paket oder eine neue Fassung fällt auf', () => {
     expect(fehlende([{ id: 'react', fassung: '99.0.0' }, { id: 'neu', fassung: '1.0.0' }], text)).toEqual(['react 99.0.0', 'neu 1.0.0'])
   })
