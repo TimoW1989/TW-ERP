@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import type { Feldfehler } from '../../lib/angebot'
 import { ApiError, fehlertext } from '../../lib/api'
 import { freigabezeilen, WARTESTELLE, type Auftrag, type Auftragsaenderung, type Auftragsposition, type Einheit, type Stornogrund } from '../../lib/auftrag'
-import { aenderungsfehler, aenderungsfehlertext, aenderungsformular, aenderungZuEingabe, bestaetigeAenderung, geliefertVon, rechneAenderung, sichereAenderung, STORNOGRUND, type AenderungFormular, type Zeilenform } from '../../lib/auftragAenderung'
+import { aenderungsfehler, aenderungsfehlertext, aenderungsformular, aenderungZuEingabe, bestaetigeAenderung, geliefertVon, nichtsGeaendert, rechneAenderung, sichereAenderung, STORNOGRUND, type AenderungFormular, type Zeilenform } from '../../lib/auftragAenderung'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { formatDate } from '../../lib/datum'
 import { mitFehlerfokus } from '../../lib/fokus'
@@ -44,11 +44,12 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
   const [fehler, setFehler] = useState<Feldfehler>({})
   const [laeuft, setLaeuft] = useState(false)
 
-  const leer = aenderungZuEingabe(form, a, true).eingabe.positionen.length === 0
+  const rahmen = a.art === 'Rahmen'
+  const leer = nichtsGeaendert(aenderungZuEingabe(form, a, true).eingabe)
   const starteRechnen = useEffectEvent((signal: AbortSignal) => {
     const { eingabe, fehler: hier, plaetze } = aenderungZuEingabe(form, a, true)
     const ohne = (text: string | null) => setVorschau({ form, antwort: null, gesendet: [], fehler: text })
-    if (eingabe.positionen.length === 0) { ohne(null); return }
+    if (nichtsGeaendert(eingabe)) { ohne(null); return }
     if (Object.keys(hier).length > 0) { ohne(aenderungsfehlertext(hier, a)); return }
     rechneAenderung(a, eingabe, signal).then((antwort) => setVorschau({ form, antwort, gesendet: plaetze.flatMap((p) => ('neue' in p ? [form.neue[p.neue]?.key ?? 0] : [])), fehler: null }), (e: unknown) => {
       if (!signal.aborted) ohne(e instanceof ApiError && Object.keys(e.fields).length > 0 ? aenderungsfehlertext(aenderungsfehler(e.fields, plaetze), a) : fehlertext(e))
@@ -105,7 +106,7 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
   }, [])
 
   const einheitText = (k: string) => a.positionen.find((p) => p.einheit === k)?.einheitText ?? einheiten.find((e) => e.kennung === k)?.text ?? k
-  const breite = preise ? 7 : 5
+  const breite = (preise ? 7 : 5) - (rahmen ? 1 : 0)
   const zeile = (z: Zeilenform, p: Auftragsposition) => {
     const name = `Position ${p.nummer}`
     const g = antwort?.positionen.find((x) => x.position.id === z.id)
@@ -117,6 +118,7 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
     const wunsch = p.einteilung?.wunschtermin ?? ''
     const geteilt = Boolean(z.teile && z.teile.length > 1)
     const liefert = p.art !== 'Einmalkosten'
+    const ausRahmen = a.art === 'Abruf' && liefert
     const darunter = (key: string, inhalt: ReactNode) => <tr key={key}><td /><td colSpan={breite}>{inhalt}</td></tr>
     return (
       <tbody key={z.id}>
@@ -133,24 +135,24 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
               {preise ? (
                 <>
                   <td className="tw-end">
-                    {preisAendern ? <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" aria-label={`Preis, ${name}`} aria-invalid={f('preis') ? true : undefined} value={z.preis ?? preiswert(preis)} onChange={(e) => setze(z.id, { preis: e.target.value })}
+                    {preisAendern && !ausRahmen ? <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" aria-label={`Preis, ${name}`} aria-invalid={f('preis') ? true : undefined} value={z.preis ?? preiswert(preis)} onChange={(e) => setze(z.id, { preis: e.target.value })}
                       onBlur={() => { if (z.preis !== null && (!z.preis.trim() || parseNumber(z.preis) === (z.menge === feldwert(p.menge) ? p.preis : NaN))) setze(z.id, { preis: null }) }} /> : preis == null ? '–' : formatNumber(preis)}
                     {preis !== p.preis && p.preis != null ? <span className="tw-caption tw-vo-wer">{`bisher ${formatNumber(p.preis)}`}</span> : null}
                   </td>
                   <td className="tw-end">{g?.position.preiseinheit ?? p.preiseinheit}</td>
                 </>
               ) : null}
-              <td data-tag>
+              {rahmen ? null : <td data-tag>
                 {!liefert ? null : geteilt ? <span className="tw-caption">je Teillieferung</span>
                   : <input type="date" className="tw-input-cell" aria-label={`Wunschtermin, ${name}`} aria-invalid={f('wunschtermin') ? true : undefined} value={z.wunschtermin} onChange={(e) => setze(z.id, { wunschtermin: e.target.value })} />}
                 {liefert && !geteilt ? <span className="tw-caption tw-vo-wer">{p.einteilung?.bestaetigterTermin ? `zugesagt ${formatDate(p.einteilung.bestaetigterTermin)}` : wunsch ? `bisher ${formatDate(wunsch)}` : ''}</span> : null}
-              </td>
+              </td>}
             </>
           )}
           <td className="tw-nowrap tw-end">
             {z.storno ? <button type="button" className="tw-link" aria-label={`Doch nicht stornieren, ${name}`} onClick={() => setzeWare(z.id, { storno: null })}>Doch nicht</button> : (
               <>
-                {liefert ? <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={auf} aria-label={`${auf ? 'Weniger' : 'Mehr'} Angaben, ${name}`} onClick={() => klappe(z.id)}>{auf ? 'Weniger' : 'Mehr'}</button> : null}
+                {liefert && !(rahmen && p.art === 'Zuschnitt') ? <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={auf} aria-label={`${auf ? 'Weniger' : 'Mehr'} Angaben, ${name}`} onClick={() => klappe(z.id)}>{auf ? 'Weniger' : 'Mehr'}</button> : null}
                 <Menueknopf text="Stornieren" label={`Stornieren, ${name}`} className="tw-btn-transparent" eintraege={GRUENDE} onWahl={(g) => setzeWare(z.id, { storno: g as Stornogrund, preis: null })} />
               </>
             )}
@@ -165,9 +167,9 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
         )) : null}
         {!z.storno && auf && liefert ? darunter('mehr', (
           <div className="tw-va-mehr">
-            {p.art === 'Zuschnitt' ? null : <div className="tw-label">Artikel<Auswahlliste zelle freitext lade={sucheArtikelMitVorartikeln} spalten={ARTIKELSPALTEN} value={z.artikel} maxLength={40} keineTreffer="Kein Artikel gefunden." aria-label={`Artikel, ${name}`} aria-invalid={f('artikel') ? true : undefined} onChange={(e) => setzeWare(z.id, { artikel: e.target.value, index: '' })} /></div>}
-            {p.art === 'Zuschnitt' ? null : <label className="tw-label">Index<input className="tw-input-cell" autoComplete="off" maxLength={60} placeholder="freigegebener Index" aria-label={`Index, ${name}`} aria-invalid={f('index') ? true : undefined} value={z.index} onChange={(e) => setzeWare(z.id, { index: e.target.value })} /></label>}
-            <Teilfelder teile={z.teile} menge={z.menge} wunschtermin={z.wunschtermin} einheit={p.einheitText} name={name} falsch={Boolean(f('einteilungen'))} onAendern={(teile) => setze(z.id, { teile })} />
+            {p.art === 'Zuschnitt' || ausRahmen ? null : <div className="tw-label">Artikel<Auswahlliste zelle freitext lade={sucheArtikelMitVorartikeln} spalten={ARTIKELSPALTEN} value={z.artikel} maxLength={40} keineTreffer="Kein Artikel gefunden." aria-label={`Artikel, ${name}`} aria-invalid={f('artikel') ? true : undefined} onChange={(e) => setzeWare(z.id, { artikel: e.target.value, index: '' })} /></div>}
+            {p.art === 'Zuschnitt' || ausRahmen ? null : <label className="tw-label">Index<input className="tw-input-cell" autoComplete="off" maxLength={60} placeholder="freigegebener Index" aria-label={`Index, ${name}`} aria-invalid={f('index') ? true : undefined} value={z.index} onChange={(e) => setzeWare(z.id, { index: e.target.value })} /></label>}
+            {rahmen ? null : <Teilfelder teile={z.teile} menge={z.menge} wunschtermin={z.wunschtermin} einheit={p.einheitText} name={name} falsch={Boolean(f('einteilungen'))} onAendern={(teile) => setze(z.id, { teile })} />}
           </div>
         )) : null}
         {texte.length > 0 ? darunter('fehler', <p className="tw-msg tw-msg-error" role="alert">{texte.join(' ')}</p>) : null}
@@ -184,7 +186,7 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
               <tr>
                 <th scope="col" className="tw-end tw-vo-nr">Pos.</th><th scope="col">Bezeichnung</th><th scope="col" className="tw-end tw-vo-menge">Menge</th><th scope="col" className="tw-vo-einheit">Einheit</th>
                 {preise ? <><th scope="col" className="tw-end tw-vo-preis">Preis {a.waehrung}</th><th scope="col" className="tw-end tw-vo-je">je</th></> : null}
-                <th scope="col" className="tw-vo-datum">Wunschtermin</th><th scope="col" className="tw-vo-stornospalte"><span className="tw-visually-hidden">Aktionen</span></th>
+                {rahmen ? null : <th scope="col" className="tw-vo-datum">Wunschtermin</th>}<th scope="col" className="tw-vo-stornospalte"><span className="tw-visually-hidden">Aktionen</span></th>
               </tr>
             </thead>
             {form.zeilen.map((z) => { const p = a.positionen.find((x) => x.id === z.id); return p ? zeile(z, p) : null })}
@@ -195,6 +197,7 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
         <Auftragspositionen titelId="vo-neue-titel" leertext={null} positionen={form.neue} stand={{ ...a, status: 'Erfasst', abweichungen: [], positionen: antwort?.positionen.filter((x) => x.neu).map((x) => x.position) ?? [] }} gesendet={vorschau?.gesendet ?? []} einheiten={einheiten} fehler={fehler} nurLesen={false} preise={preise} preisAendern={preisAendern}
           rechnet={rechnet} zusagen={{}} onAendern={(f) => { setForm((alt) => ({ ...alt, neue: f(alt.neue) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('positionen')))) }} />
         <div className="tw-form-grid tw-vo-anlass">
+          {a.rahmen ? <Field id="vo-ae-laufzeitBis" label="Laufzeit bis" error={fehler.laufzeitBis} hint={form.laufzeitBis === a.rahmen.bis ? undefined : `bisher ${formatDate(a.rahmen.bis)}`}><input id="vo-ae-laufzeitBis" className="tw-input" type="date" min={a.rahmen.von} value={form.laufzeitBis} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, laufzeitBis: wert })); setFehler(({ laufzeitBis: _, ...x }) => x) }} {...fieldAria('vo-ae-laufzeitBis', fehler.laufzeitBis, form.laufzeitBis === a.rahmen.bis ? undefined : 'h')} /></Field> : null}
           <Field id="vo-ae-wer" label="Wer will die Änderung?"><Auswahlliste id="vo-ae-wer" value={form.ausloeser} eintraege={AUSLOESER} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, ausloeser: wert as 'Kunde' | 'Wir' })) }} /></Field>
           <Field id="vo-ae-grund" label="Vermerk (nur intern)" error={fehler.grund}><input id="vo-ae-grund" className="tw-input" maxLength={200} autoComplete="off" value={form.grund} onChange={(e) => { const wert = e.target.value; setForm((f) => ({ ...f, grund: wert })) }} {...fieldAria('vo-ae-grund', fehler.grund)} /></Field>
         </div>

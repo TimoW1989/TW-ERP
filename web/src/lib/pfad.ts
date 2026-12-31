@@ -15,6 +15,7 @@ const ANZEIGE: Readonly<Record<string, { code: string; recht: string; /** Auch w
   VK12: { code: 'VK13', recht: 'preise.liste.aendern' },
   VA22: { code: 'VA23', recht: 'angebot.angebot.aendern' },
   VA02: { code: 'VA03', recht: 'auftrag.auftrag.aendern', oder: 'auftrag.termin.zusagen' },
+  VA42: { code: 'VA43', recht: 'auftrag.auftrag.aendern' },
   CO02: { code: 'CO03', recht: 'fertigung.auftrag.aendern' },
   PM02: { code: 'PM03', recht: 'pruefmittel.pruefmittel.aendern', oder: 'pruefmittel.pruefmittel.sperren' },
   WZ02: { code: 'WZ03', recht: 'werkzeuge.stamm.aendern' },

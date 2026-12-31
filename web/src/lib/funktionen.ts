@@ -82,6 +82,8 @@ export const FUNKTIONEN: readonly Funktion[] = [
     anzeige: { ohne: ['auftrag.auftrag.aendern', 'auftrag.termin.zusagen'], text: 'Stand, Termine und Lieferungen je Auftrag' },
     anlegen: { tcode: 'VA01', titel: 'Auftrag anlegen', route: { page: 'auftrag-anlegen' } },
     zaehler: async (s, ich) => (sagtNurZu((r) => darf(ich, r)) ? zaehle([(await getAuftraege({ wartetAuf: 'Arbeitsvorbereitung', groesse: 1 }, s)).treffer, 'ohne Termin']) : null) },
+  { gruppe: 'vertrieb', tcode: 'VA42', titel: 'Rahmen', text: 'Vereinbarte Gesamtmengen, Rest und Abrufe', route: { page: 'auftraege', rahmen: true },
+    anlegen: { tcode: 'VA41', titel: 'Rahmen anlegen', route: { page: 'auftrag-anlegen', rahmen: true } } },
   { gruppe: 'vertrieb', tcode: 'VA06', titel: 'Versandtermine', text: 'Offene Lieferungen, Rückstand je Kunde', route: { page: 'termine' },
     zaehler: async (s) => zaehle([(await getTermine({ zeitraum: 'Ueberfaellig', groesse: 1 }, s)).treffer, 'überfällig']) },
   { gruppe: 'vertrieb', tcode: 'OVA2', titel: 'Angebote einstellen', text: 'Freigabe, Nachfassen und Gültigkeit für den ganzen Betrieb', route: { page: 'angebote-einstellen' }, einrichten: true },

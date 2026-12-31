@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { ANLEGERECHTE, erwarteteCodes, FUNKTIONSRECHTE } from '../testdaten/funktionsrechte'
 import { testIch } from '../testdaten/ich'
 import { aufSpalten, erlaubteFunktionen, FUNKTIONEN, haeufigeFunktionen, merkeOffeneGruppen, offeneGruppen, verzeichnis, vorschlaege, type Verzeichnisgruppe } from './funktionen'
-import { berechtigungFuer, TCODES } from './router'
+import { berechtigungFuer, hrefFor, TCODES } from './router'
 
 const codes = (rechte: string[], systemverwalter = false) => erlaubteFunktionen(testIch(rechte, systemverwalter)).map((f) => f.tcode).sort()
 const plus = (rechte: string[]) => erlaubteFunktionen(testIch(rechte)).flatMap((f) => f.anlegen?.tcode ?? []).sort()
@@ -21,7 +21,8 @@ describe('Funktionskatalog', () => {
       expect(TCODES[f.tcode]?.page, f.tcode).toBe(f.route.page)
       if (f.anlegen) expect(TCODES[f.anlegen.tcode]?.page, f.anlegen.tcode).toBe(f.anlegen.route.page)
     }
-    expect(new Set(FUNKTIONEN.map((f) => f.route.page)).size).toBe(FUNKTIONEN.length)
+    // Rahmen (VA42) sind dieselbe Seite wie Aufträge, mit anderem Inhalt.
+    expect(new Set(FUNKTIONEN.map((f) => hrefFor(f.route))).size).toBe(FUNKTIONEN.length)
     expect(new Set(FUNKTIONEN.map((f) => f.titel)).size).toBe(FUNKTIONEN.length)
     expect(FUNKTIONEN.map((f) => f.tcode).sort()).toEqual(Object.keys(FUNKTIONSRECHTE).sort())
     expect(FUNKTIONEN.flatMap((f) => f.anlegen?.tcode ?? []).sort()).toEqual(Object.keys(ANLEGERECHTE).sort())

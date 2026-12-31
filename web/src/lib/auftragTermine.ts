@@ -1,6 +1,6 @@
 // Versandtermine und Rückstand (VA06), Aufträge am Kunden (BP03) und das Wiederholteil (VA01).
 import { anfrage } from './api'
-import { formularAus, neuePosition, type Auftrag, type AuftragFormular, type PositionFormular } from './auftrag'
+import { formularAus, neuePosition, type Auftrag, type AuftragFormular, type PositionFormular, type Rahmenzeile } from './auftrag'
 import { formatDate } from './datum'
 import { feldwert, formatNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
@@ -45,6 +45,8 @@ export interface Kundenauftraege {
   lieferungen: Terminzeile[]
   unbestaetigtGesamt: number
   unbestaetigt: { nummer: string; bestellnummer: string | null; eingang: string; wunschtermin: string | null }[]
+  /** Laufende Rahmen mit Restmenge. */
+  rahmen: Rahmenzeile[]
   /** Fehlt ohne das Recht auf Preise. */
   umsatz?: { waehrung: string; jahr: number; offen: number; geliefert: number; geliefertVorjahr: number }[]
 }
@@ -70,7 +72,7 @@ export const offeneMenge = (z: Pick<Terminzeile, 'offen' | 'menge' | 'einheitTex
  * Positionen eines früheren Auftrags als neue im Formular. Sie stehen da, als hätte sie jemand eingetippt: ohne Preis, Index und Termin, denn die kommen beim Rechnen von heute.
  */
 export const positionenAusVorlage = (neu: Auftrag): PositionFormular[] => formularAus(neu).positionen.map((p): PositionFormular => {
-  const leer = { id: null, nummer: null, ausgang: '', bestellposition: '', wunschtermin: '', teile: null, preis: null, preisgrund: '', preiseinheit: '' }
+  const leer = { id: null, nummer: null, ausgang: '', ausRahmen: false, bestellposition: '', wunschtermin: '', teile: null, preis: null, preisgrund: '', preiseinheit: '' }
   if (p.artikel && p.art !== 'Zuschnitt') return { ...neuePosition('Artikel'), ...leer, artikel: p.artikel, menge: p.menge, einheit: p.einheit, kundenSachnummer: p.kundenSachnummer, text: p.text, beistellung: p.beistellung, zeugnis: p.zeugnis }
   return { ...p, ...leer, ...(p.art === 'Zuschnitt' ? { bezeichnung: '', bezeichnungEn: '', lieferzeitAt: '', ...(p.werkstoff ? { artikel: '', index: '' } : {}) } : {}) }
 })

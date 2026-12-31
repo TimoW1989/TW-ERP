@@ -65,7 +65,7 @@ describe('Versandtermine (VA06)', () => {
 
 describe('Aufträge am Kunden (BP03)', () => {
   const k: Kundenauftraege = {
-    auftraege: 3, offen: 7, ueberfaellig: 1, lieferungen: [zeile()], unbestaetigtGesamt: 4, unbestaetigt: [{ nummer: '3000009', bestellnummer: null, eingang: '2027-03-18', wunschtermin: null }],
+    auftraege: 3, offen: 7, ueberfaellig: 1, lieferungen: [zeile()], unbestaetigtGesamt: 4, unbestaetigt: [{ nummer: '3000009', bestellnummer: null, eingang: '2027-03-18', wunschtermin: null }], rahmen: [],
     umsatz: [{ waehrung: 'EUR', jahr: 2027, offen: 690, geliefert: 6210, geliefertVorjahr: 0 }],
   }
   it('zeigt Lieferungen, Unbestätigtes und Umsatz, mit Sprung in die Listen', async () => {
