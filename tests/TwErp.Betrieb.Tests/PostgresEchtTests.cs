@@ -163,7 +163,8 @@ public sealed class PostgresEchtTests : IDisposable
         konfig["ConnectionStrings"]!["TwErp"] = $"Host=localhost;Port={_port};Database=twerp_test;Username=twerp_test;Password={kennwort}";
         await File.WriteAllTextAsync(t.Layout.Konfig("dev"), konfig.ToJsonString());
         var host = new EchteMigration(new HostProgramm(_prozess), t.Host, () => Sql(Schemas));
-        Assert.Equal(0, (await host.MigrierenAsync("", t.Layout.Konfig("dev"), markeSetzen: true)).ExitCode);
+        var erste = await host.MigrierenAsync("", t.Layout.Konfig("dev"), markeSetzen: true);
+        Assert.True(erste.ExitCode == 0, erste.Meldung);
         // Der Stand vor zwei neuen Modulen, mit einer Tabelle, die dem zweiten im Weg steht.
         await Sql("drop schema fertigung cascade; drop schema pruefmittel cascade; create schema pruefmittel; create table pruefmittel.pruefmittel(nr text); insert into pruefmittel.pruefmittel values ('Messschieber');");
         var vorher = await Sql(Schemas);
