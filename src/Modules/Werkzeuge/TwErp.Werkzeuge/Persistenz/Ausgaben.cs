@@ -75,7 +75,7 @@ internal sealed record Komplettwerkzeugeingabe(int Version, string? Bezeichnung,
 internal sealed record Komplettwerkzeugzeile(string Nummer, int Version, string Bezeichnung, string Klasse, decimal? DurchmesserMm, decimal? LaengeMm, string? Aufnahme, int Teile, bool Gesperrt);
 
 /// <param name="Orte">Wo die Komponente neu oder gebraucht liegt.</param>
-internal sealed record Stuecklistenzeile(string Komponente, string Bezeichnung, string? Kurztext, int Menge, bool Gesperrt, int BestandNeu, IReadOnlyList<Bestandszeile> Orte);
+internal sealed record Stuecklistenzeile(string Komponente, string Bezeichnung, string? Kurztext, int Menge, bool Schneidet, bool Gesperrt, int BestandNeu, IReadOnlyList<Bestandszeile> Orte);
 
 internal sealed record Schnittwertzeile(string Gruppe, string GruppeText, decimal? Vc, decimal? Vorschub);
 

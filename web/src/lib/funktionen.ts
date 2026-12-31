@@ -122,6 +122,9 @@ export const FUNKTIONEN: readonly Funktion[] = [
     anlegen: { tcode: 'WZ11', titel: 'Komplettwerkzeug anlegen', route: { page: 'komplettwerkzeug-anlegen' } } },
   { gruppe: 'werkzeuge', tcode: 'WZ22', titel: 'Werkzeuglisten', text: 'Werkzeuge je Teil und Programm', route: { page: 'werkzeuglisten' },
     anlegen: { tcode: 'WZ21', titel: 'Werkzeugliste anlegen', route: { page: 'werkzeugliste-anlegen' } } },
+  { gruppe: 'werkzeuge', tcode: 'WZ25', titel: 'Rüsten', text: 'Welche Werkzeuge im Magazin noch fehlen', route: { page: 'ruesten' } },
+  { gruppe: 'werkzeuge', tcode: 'WZ31', titel: 'Werkzeugausgabe', text: 'Entnehmen, zurückgeben, Bruch melden per Scan', route: { page: 'werkzeugausgabe' } },
+  { gruppe: 'werkzeuge', tcode: 'WZ27', titel: 'Werkzeugmagazin', text: 'Was in welcher Maschine steckt', route: { page: 'werkzeugmagazin' } },
   { gruppe: 'werkzeuge', tcode: 'WZ51', titel: 'Werkzeuge bestellen', text: 'Was nachbestellt werden muss, je Lieferant', route: { page: 'werkzeuge-bestellen' },
     zaehler: async (s) => zaehle([(await getVorschlaege({ groesse: 1 }, s)).treffer, 'offen']) },
   { gruppe: 'werkzeuge', tcode: 'PM05', titel: 'Prüfmittel', text: 'Sperren, kalibrieren, Etiketten drucken', route: { page: 'pruefmittelliste' },
@@ -195,10 +198,10 @@ const TAEGLICH: readonly { passt: (ich: Ich) => boolean; codes: readonly string[
   { passt: (ich) => darf(ich, 'fertigung.auftrag.aendern'), codes: ['VA05', 'CO05', 'CM01', 'KA22', 'KA03', 'MM05', 'CF03', 'WZ05'] },
   { passt: (ich) => darf(ich, 'kalkulation.kalkulation.freigeben'), codes: ['KA22', 'KA03', 'VK33', 'VA22', 'VA05', 'MM03', 'BP03', 'KA31'] },
   { passt: (ich) => darf(ich, 'angebot.angebot.anlegen'), codes: ['KA22', 'VA22', 'VA25', 'VA05', 'VA06', 'VK33', 'BP03', 'VK19'] },
-  { passt: (ich) => darf(ich, 'werkzeuge.bestellung.vorschlagen'), codes: ['WZ51', 'WZ05', 'WZ12', 'WZ22', 'CF03'] },
+  { passt: (ich) => darf(ich, 'werkzeuge.bestellung.vorschlagen'), codes: ['WZ31', 'WZ51', 'WZ05', 'WZ25', 'WZ12', 'WZ22', 'CF03'] },
   { passt: (ich) => darf(ich, 'pruefmittel.kalibrierung.abschliessen'), codes: ['PM05', 'PM13', 'CF03'] },
 ]
-const WERKSTATT = ['CO11', 'CO05', 'WZ05', 'PM05', 'CF03']
+const WERKSTATT = ['CO11', 'WZ25', 'WZ31', 'CO05', 'WZ05', 'PM05', 'CF03']
 /** Womit aufgefüllt wird, auch bei selbst gebauten Rollen. */
 const ALLGEMEIN = ['KA22', 'KA03', 'VA22', 'VA05', 'CO05', 'MM03', 'BP03', 'VK33', 'CM01', 'WZ05', 'PM05', 'CF03', 'CR01', 'VA06', 'VK12', 'MSC3', 'SU01', 'PFCG', 'SM36', 'SPAM']
 

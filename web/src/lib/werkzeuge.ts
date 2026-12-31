@@ -78,11 +78,13 @@ export interface Komponente {
   bestand: Bestandszeile[]
   verwendung: { nummer: string; bezeichnung: string }[]
 }
-export interface Buchungszeile { id: string; art: Buchungsart; artText: string; menge: number; von: string | null; vonZustand: Zustand | null; nach: string | null; nachZustand: Zustand | null; bemerkung: string | null; zeit: string; person: string | null; zurueckgenommen: boolean; istRuecknahme: boolean; zuruecknehmbar: boolean }
-export interface Buchung { schluessel: string; art: Buchungsart; menge: number | null; vonLagerortId: string | null; vonZustand: Zustand | null; nachLagerortId: string | null; nachZustand: Zustand | null; bemerkung: string | null }
+/** Wofür gebucht wird, z. B. ein Arbeitsgang; der Schlüssel gehört dem anderen Modul. */
+export interface Bezug { modul: string; objektart: string; schluessel: string }
+export interface Buchungszeile { /** Auftrag, für den gebucht wurde. */ bezug?: { text: string; transaktion: string | null } | null; id: string; art: Buchungsart; artText: string; menge: number; von: string | null; vonZustand: Zustand | null; nach: string | null; nachZustand: Zustand | null; bemerkung: string | null; zeit: string; person: string | null; zurueckgenommen: boolean; istRuecknahme: boolean; zuruecknehmbar: boolean }
+export interface Buchung { schluessel: string; art: Buchungsart; menge: number | null; vonLagerortId: string | null; vonZustand: Zustand | null; nachLagerortId: string | null; nachZustand: Zustand | null; bemerkung: string | null; bezug?: Bezug | null }
 
 export interface Komplettwerkzeugzeile { nummer: string; version: number; bezeichnung: string; klasse: string; durchmesserMm: number | null; laengeMm: number | null; aufnahme: string | null; teile: number; gesperrt: boolean }
-export interface Stuecklistenzeile { komponente: string; bezeichnung: string; kurztext: string | null; menge: number; gesperrt: boolean; bestandNeu: number; orte: Bestandszeile[] }
+export interface Stuecklistenzeile { komponente: string; bezeichnung: string; kurztext: string | null; menge: number; schneidet: boolean; gesperrt: boolean; bestandNeu: number; orte: Bestandszeile[] }
 export interface Komplettwerkzeug {
   nummer: string; version: number; bezeichnung: string; klasse: string; klasseText: string; art: Werkzeugart
   laengeMm: number | null; laengeToleranzMm: number | null; durchmesserMm: number | null; durchmesserToleranzMm: number | null; auskraglaengeMm: number | null; auskraglaengeToleranzMm: number | null

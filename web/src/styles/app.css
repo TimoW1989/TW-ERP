@@ -1932,6 +1932,26 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-pm-urteil > .tw-msg { flex-basis: 100%; margin: 0; }
 .tw-pm-typ { max-height: 70vh; overflow: auto; }
 
+/* Rüsten, Magazin und Werkzeugausgabe (WZ25, WZ27, WZ31): dasselbe Maß wie Rückmelden. */
+.tw-rm-feld.tw-rz-breit { width: min(100%, 560px); }
+.tw-rz-wahl { height: var(--touch-primary); font-weight: 400; }
+.tw-rz-wahl .tw-auswahl-feld { font-size: var(--text-touch-body-size); }
+.tw-rz-hinweis { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: 400; color: var(--ink-muted); overflow-wrap: anywhere; }
+.tw-rm .tw-rz-schritt { font-size: var(--text-touch-title-size); line-height: var(--text-touch-title-line); font-weight: var(--text-touch-title-weight); }
+.tw-rz-masse { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-6); }
+.tw-rz-masse dt { font-size: var(--text-body-size); line-height: var(--text-body-line); color: var(--ink-muted); }
+.tw-rz-masse dd { margin: 0; font-size: var(--text-touch-number-size); line-height: var(--text-touch-number-line); font-weight: var(--text-touch-number-weight); font-variant-numeric: tabular-nums; }
+.tw-rz-masse small { font-size: var(--text-touch-body-size); font-weight: 400; }
+.tw-rz-teile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-4); }
+.tw-rz-ziele .tw-rm-topf { flex: 1 1 260px; }
+.tw-rz-fest { min-height: var(--touch-primary); font-size: var(--text-touch-body-size); }
+.tw-rm .tw-rz-letzte { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
+.tw-rz-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.tw-rz-voll { flex: 1 1 100%; }
+.tw-rz-platz { flex: none; min-width: 48px; font-size: var(--text-touch-number-size); line-height: var(--text-touch-number-line); font-weight: var(--text-touch-number-weight); font-variant-numeric: tabular-nums; }
+.tw-rz-filter { padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.tw-rz-unten { align-self: flex-end; }
+
 /* Werkzeuge (WZ01 bis WZ51, OWZ1) */
 .tw-wz-bestand li, .tw-wz-verlauf li, .tw-wz-auswahl li { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-1) var(--space-3); }
 .tw-wz-bestand li, .tw-wz-verlauf li { padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }

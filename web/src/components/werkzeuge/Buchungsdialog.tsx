@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ApiError, fehlertext, ungewiss } from '../../lib/api'
 import { neuerSchluessel } from '../../lib/fertigung'
 import { parseNumber } from '../../lib/format'
-import { ZUSTAND, buche, getLagerorte, stueck, type Bestandszeile, type Buchung, type Buchungsart, type Feldfehler, type Komponente, type Lagerort, type Zustand } from '../../lib/werkzeuge'
+import { ZUSTAND, buche, getLagerorte, stueck, type Bestandszeile, type Bezug, type Buchung, type Buchungsart, type Feldfehler, type Komponente, type Lagerort, type Zustand } from '../../lib/werkzeuge'
 import { Auswahlliste } from '../Auswahlliste'
 import { Dialog } from '../Dialog'
 import { Field, fieldAria } from '../Field'
@@ -24,11 +24,13 @@ const ORTSPALTEN = [{ kopf: 'Platz' }]
 const schluesselZu = (b: Pick<Bestandszeile, 'lagerortId' | 'zustand'>) => `${b.lagerortId}|${b.zustand}`
 
 /** Eine Buchung: Was nur einen Platz haben kann, ist schon gewählt, die Menge steht auf 1. Enter bucht, zweimal Drücken bucht einmal. */
-export function Buchungsdialog({ k, art, letzterPlatz, onGebucht, onStand, onAbbruch }: {
+export function Buchungsdialog({ k, art, letzterPlatz, bezug = null, onGebucht, onStand, onAbbruch }: {
   k: Komponente
   art: Buchungsart
   /** Dort lag es zuletzt; Vorschlag für Rückgabe und Zugang, wenn gerade nichts da ist. */
   letzterPlatz: string | null
+  /** Auftrag, für den gebucht wird. */
+  bezug?: Bezug | null
   onGebucht: (k: Komponente, menge: number) => void
   /** Abgelehnt: Vielleicht hat jemand anderes gebucht, die Seite soll nachlesen. */
   onStand: () => void
@@ -77,7 +79,7 @@ export function Buchungsdialog({ k, art, letzterPlatz, onGebucht, onStand, onAbb
     if (v.von && !meldung && !von) falsch.vonLagerort = quellen.length === 0 ? 'Hier liegt nichts, was sich buchen lässt.' : 'Bitte antippen, woher es kommt.'
     if (wohin && !ort) falsch.nachLagerort = 'Bitte den Platz wählen.'
     if (Object.keys(falsch).length > 0) { setFehler(falsch); if (falsch.menge) document.getElementById('wz-b-menge')?.focus(); return }
-    const inhalt: Omit<Buchung, 'schluessel'> = { art, menge: n, vonLagerortId: von?.lagerortId ?? null, vonZustand: von?.zustand ?? null, nachLagerortId: wohin ? ort : null, nachZustand: wohin ? ziel ?? null : null, bemerkung: bemerkung.trim() || null }
+    const inhalt: Omit<Buchung, 'schluessel'> = { art, menge: n, vonLagerortId: von?.lagerortId ?? null, vonZustand: von?.zustand ?? null, nachLagerortId: wohin ? ort : null, nachZustand: wohin ? ziel ?? null : null, bemerkung: bemerkung.trim() || null, ...(bezug ? { bezug } : {}) }
     const text = JSON.stringify(inhalt)
     if (gesendet.current?.inhalt !== text) gesendet.current = { inhalt: text, schluessel: neuerSchluessel() }
     setLaeuft(true)
