@@ -98,8 +98,16 @@ internal sealed class Fertigungsaufloeser(FertigungDbContext db, IBerechtigungen
     public async Task<IReadOnlyDictionary<string, Objektanzeige>> AufloesenAsync(string objektart, IReadOnlyCollection<string> schluessel, CancellationToken ct = default) =>
         objektart == Uebergangsaufgabe.Objektart ? schluessel.Contains(Uebergangsaufgabe.Schluessel) && await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct)
             ? new Dictionary<string, Objektanzeige> { [Uebergangsaufgabe.Schluessel] = new("Melden ohne Charge", Uebergangsaufgabe.Schluessel) } : new Dictionary<string, Objektanzeige>()
+        : objektart == Ruestauftraege.Objektart ? await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct) ? await GaengeAsync(schluessel, ct) : new Dictionary<string, Objektanzeige>()
         : objektart != FertigungsauftragEintrag.Objektart || !await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct) ? new Dictionary<string, Objektanzeige>()
             : await db.Fertigungsauftraege.AsNoTracking().Where(a => schluessel.Contains(a.Nummer)).ToDictionaryAsync(a => a.Nummer, a => new Objektanzeige($"{a.Nummer} {a.Bezeichnung}", $"CO02 {a.Nummer}"), ct);
+
+    private async Task<Dictionary<string, Objektanzeige>> GaengeAsync(IReadOnlyCollection<string> schluessel, CancellationToken ct)
+    {
+        var auftraege = schluessel.Select(s => s.Split('/')[0]).Distinct().ToList();
+        return (await db.Fertigungsauftraege.AsNoTracking().Where(a => auftraege.Contains(a.Nummer)).SelectMany(a => a.Arbeitsgaenge, (a, g) => new { a.Nummer, Gang = g.Nummer, g.Bezeichnung }).ToListAsync(ct))
+            .Where(x => schluessel.Contains(Ruestauftraege.Schluessel(x.Nummer, x.Gang))).ToDictionary(x => Ruestauftraege.Schluessel(x.Nummer, x.Gang), x => new Objektanzeige($"{x.Nummer}, Arbeitsgang {x.Gang} {x.Bezeichnung}", $"CO03 {x.Nummer}"), StringComparer.Ordinal);
+    }
 }
 
 /// <summary>Kunden der Fertigungsaufträge für den Löschschutz des Moduls Partner.</summary>
@@ -166,4 +174,58 @@ internal sealed class Listenverwendung(FertigungDbContext db) : IWerkzeuglistenv
         [.. (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen)
             .SelectMany(a => a.Arbeitsgaenge.Where(g => g.Werkzeugliste == werkzeugliste && g.Status != Gangstatus.Fertig && g.Status != Gangstatus.Entfallen), (a, g) => new { a.Nummer, Gang = g.Nummer })
             .OrderBy(x => x.Nummer).ThenBy(x => x.Gang).Take(20).ToListAsync(ct)).Select(x => new Werkzeuglistenverwendung($"Fertigungsauftrag {x.Nummer}, Arbeitsgang {x.Gang}", $"CO03 {x.Nummer}"))];
+}
+
+/// <summary>Arbeitsgänge für das Rüsten: Das Modul Werkzeuge erfährt, was an einer Maschine dran ist, aber weder Kunde noch Vorgabezeit.</summary>
+internal sealed class Ruestauftraege(FertigungDbContext db) : IRuestauftraege
+{
+    public const string Objektart = "Arbeitsgang";
+
+    /// <summary>Auftrag und Nummer des Arbeitsgangs, z. B. „4000123/0020“; beide ändern sich nie.</summary>
+    public static string Schluessel(string auftrag, string gang) => $"{auftrag}/{gang}";
+
+    public async Task<Ruestauftrag?> FindeAsync(string code, string? arbeitsplatz, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(code);
+        var gelesen = Scancode.Lies(code);
+        if (gelesen is { Art: not Scancode.Fertigungsauftrag })
+        {
+            return null;
+        }
+        var teile = (gelesen?.Schluessel ?? code.Trim()).Split('/');
+        var nummer = teile[0];
+        if (await db.Voll.AsNoTracking().FirstOrDefaultAsync(x => x.Nummer == nummer, ct) is not { } a)
+        {
+            return null;
+        }
+        var platz = Fertigungsregeln.Leer(arbeitsplatz);
+        ArbeitsgangEintrag? gang;
+        string? hinweis = null;
+        if (teile.Length == 2)
+        {
+            gang = a.Folge.FirstOrDefault(g => g.Nummer == teile[1]);
+        }
+        else
+        {
+            (gang, hinweis) = RueckmeldungEndpunkte.Naechster(a, platz);
+            gang ??= a.Folge.LastOrDefault(g => g.Arbeitsplatz == platz) ?? (a.Folge.Count > 0 ? a.Folge[^1] : null);
+        }
+        return gang is null ? null : Auftrag(a, gang, a.Status == Fertigungsstatus.Angelegt ? "Der Auftrag ist noch nicht freigegeben." : hinweis, gelesen?.Text ?? nummer);
+    }
+
+    public async Task<IReadOnlyList<Ruestauftrag>> WartendeAsync(string arbeitsplatz, int hoechstens, CancellationToken ct = default)
+    {
+        var ids = await (from g in db.Arbeitsgaenge.AsNoTracking()
+                         where g.Arbeitsplatz == arbeitsplatz && (g.Status == Gangstatus.Offen || g.Status == Gangstatus.Laeuft || g.Status == Gangstatus.Unterbrochen)
+                         join a in db.Fertigungsauftraege.AsNoTracking().Where(a => a.Status == Fertigungsstatus.Freigegeben || a.Status == Fertigungsstatus.InArbeit) on g.FertigungsauftragId equals a.Id
+                         orderby g.Status == Gangstatus.Offen, a.Endtermin == null, a.Endtermin, a.Nummer, g.Folge
+                         select g.Id).Take(hoechstens).ToListAsync(ct);
+        var auftraege = await db.Voll.AsNoTracking().Where(a => a.Arbeitsgaenge.Any(g => ids.Contains(g.Id))).ToListAsync(ct);
+        var gaenge = auftraege.SelectMany(a => a.Arbeitsgaenge.Where(g => ids.Contains(g.Id)).Select(g => (g.Id, Auftrag: Auftrag(a, g, null, a.Nummer)))).ToDictionary(x => x.Id, x => x.Auftrag);
+        return [.. ids.Where(gaenge.ContainsKey).Select(id => gaenge[id])];
+    }
+
+    private static Ruestauftrag Auftrag(FertigungsauftragEintrag a, ArbeitsgangEintrag g, string? hinweis, string meldecode) => new(new(FertigungModule.Kennung, Objektart, Schluessel(a.Nummer, g.Nummer)), $"Fertigungsauftrag {a.Nummer}, Arbeitsgang {g.Nummer} {g.Bezeichnung}",
+        a.Nummer, $"{g.Nummer} {g.Bezeichnung}", a.Bezeichnung, a.Artikel, a.ArtikelIndex, g.Arbeitsplatz, Math.Max(0, a.Eingang(g) - g.Mengen.Summe), a.Endtermin, g.Programm, g.Werkzeugliste, g.Werkzeuglistenversion, g.Status == Gangstatus.Laeuft,
+        a.Halte.Count == 0 ? null : $"Der Auftrag ist angehalten: {string.Join("; ", a.Halte.Select(h => h.Grund))}", hinweis, meldecode);
 }

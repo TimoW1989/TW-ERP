@@ -123,6 +123,10 @@ internal static class KomplettwerkzeugEndpunkte
         {
             return Antworten.InVerwendung(Was, $"Es steht in {string.Join(", ", listen.Take(5))}. Bitte sperren statt löschen.");
         }
+        if (await db.Exemplarbewegungen.AsNoTracking().AnyAsync(b => b.Komplettwerkzeug == nummer, ct))
+        {
+            return Antworten.InVerwendung(Was, "Es war schon montiert. Bitte sperren statt löschen.");
+        }
         db.Komplettwerkzeuge.Remove(t);
         return await Antworten.SichernAsync(db, Was, ct) ?? Results.NoContent();
     }

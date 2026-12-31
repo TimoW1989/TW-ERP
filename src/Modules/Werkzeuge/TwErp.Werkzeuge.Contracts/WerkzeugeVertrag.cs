@@ -1,4 +1,5 @@
 using TwErp.Kernel.Modules;
+using TwErp.Kernel.Objekte;
 
 namespace TwErp.Werkzeuge.Contracts;
 
@@ -85,6 +86,16 @@ public sealed record WerkzeuglisteInfo(string Nummer, int Versionsnummer, string
 /// <param name="Anzahl">So viele gleiche Werkzeuge braucht es, wenn jedes neu anfängt; mindestens 1.</param>
 public sealed record RuestbedarfInfo(string Komplettwerkzeug, string Bezeichnung, decimal? Bedarf, Standgroessenart? Standgroessenart, decimal? Standgroesse, int Anzahl);
 
+/// <summary>Was gegenüber dem Magazin der Maschine fehlt (Nettobedarf). Der Reststand ist der zuletzt eingetragene, nicht gerechnet.</summary>
+/// <param name="Fehlen">So viele sind noch einzusetzen; 0 = steckt und reicht.</param>
+/// <param name="Steckt">Brauchbare im Magazin.</param>
+/// <param name="Rest">Summe ihrer Reststände; null = unbekannt oder keines.</param>
+public sealed record NettobedarfInfo(string Komplettwerkzeug, string Bezeichnung, int Fehlen, int Steckt, decimal? Bedarf, decimal? Rest, Standgroessenart? Standgroessenart);
+
+/// <param name="Plaetze">Platzzahl des Magazins; null, solange keines eingerichtet ist.</param>
+/// <param name="Entladen">So viele Plätze müssen vorher frei werden.</param>
+public sealed record RuestbedarfNettoInfo(int Fehlen, int? Plaetze, int? Frei, int Entladen, IReadOnlyList<NettobedarfInfo> Zeilen);
+
 /// <summary>Lesender Zugriff auf Werkzeuge und Werkzeuglisten des aktuellen Mandanten.</summary>
 public interface IWerkzeugAuskunft
 {
@@ -100,6 +111,9 @@ public interface IWerkzeugAuskunft
 
     /// <summary>Bruttobedarf einer Werkzeugliste für <paramref name="stueck"/> Teile; leer, wenn es die Version nicht gibt.</summary>
     Task<IReadOnlyList<RuestbedarfInfo>> RuestbedarfAsync(string werkzeugliste, int versionsnummer, int stueck, CancellationToken ct = default);
+
+    /// <summary>Nettobedarf an einem Arbeitsplatz; null, wenn es die Version nicht gibt.</summary>
+    Task<RuestbedarfNettoInfo?> NettobedarfAsync(string arbeitsplatz, string werkzeugliste, int versionsnummer, int stueck, CancellationToken ct = default);
 }
 
 /// <summary>Offener Beleg, der eine Werkzeugliste nennt.</summary>
@@ -115,4 +129,31 @@ public interface IWerkzeuglistenverwendung
 {
     /// <summary>Offene Vorgänge zur Nummer, höchstens 20.</summary>
     Task<IReadOnlyList<Werkzeuglistenverwendung>> OffeneAsync(string werkzeugliste, CancellationToken ct = default);
+}
+
+/// <summary>Arbeitsgang, für den gerüstet wird, ohne Kunde und Preis.</summary>
+/// <param name="Bezug">So merken sich Buchungen, wofür ein Werkzeug verbraucht ist.</param>
+/// <param name="Beleg">Klartext, z. B. „Fertigungsauftrag 4000123, Arbeitsgang 0020 Fräsen“.</param>
+/// <param name="Teil">Bezeichnung des Teils.</param>
+/// <param name="Stueck">So viele sind an diesem Arbeitsgang noch zu fertigen.</param>
+/// <param name="Werkzeugliste">Am Arbeitsgang eingetragen; der Text muss keine Nummer sein.</param>
+/// <param name="Laeuft">Der Arbeitsgang ist gestartet und nicht unterbrochen.</param>
+/// <param name="Halt">Grund, warum nicht gefertigt werden darf; null = frei.</param>
+/// <param name="Hinweis">Was beim Scannen aufgefallen ist, z. B. ein anderer Arbeitsplatz.</param>
+/// <param name="Meldecode">Damit öffnet die Rückmeldung denselben Auftrag.</param>
+public sealed record Ruestauftrag(Objektbezug Bezug, string Beleg, string Auftrag, string Arbeitsgang, string Teil, string? Artikel, string? Index, string? Arbeitsplatz, int Stueck, DateOnly? Endtermin, string? Programm, string? Werkzeugliste, int? Werkzeuglistenversion,
+    bool Laeuft, string? Halt, string? Hinweis, string? Meldecode);
+
+/// <summary>
+/// Erweiterungspunkt „Wofür wird gerüstet?“ (Regel R4): Das Belegmodul kennt Arbeitsgänge, Karten und den Vorrat je Maschine. Das Modul Werkzeuge fragt beim Rüsten und Melden und kennt die Belege nicht. Es prüft vorher das Recht zum Rüsten; die Antwort enthält deshalb weder Kunde noch Preis noch Vorgabezeit.
+/// </summary>
+[Erweiterungspunkt]
+public interface IRuestauftraege
+{
+    /// <summary>Arbeitsgang zu einer gescannten Karte, einer Auftragsnummer oder dem Schlüssel eines <see cref="Ruestauftrag.Bezug"/>.</summary>
+    /// <param name="arbeitsplatz">An dem gerüstet wird: Bei mehreren offenen Arbeitsgängen zählt der dort.</param>
+    Task<Ruestauftrag?> FindeAsync(string code, string? arbeitsplatz, CancellationToken ct = default);
+
+    /// <summary>Offene Arbeitsgänge einer Maschine, der laufende zuerst, dann nach Endtermin; höchstens <paramref name="hoechstens"/>.</summary>
+    Task<IReadOnlyList<Ruestauftrag>> WartendeAsync(string arbeitsplatz, int hoechstens, CancellationToken ct = default);
 }

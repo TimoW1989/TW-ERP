@@ -1,8 +1,10 @@
 using System.Text.Json;
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Kalender;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Werkzeuge.Contracts;
 using TwErp.Werkzeuge.Domain;
@@ -95,9 +97,9 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
         {
             return Antworten.Ungueltig("Buchung", "bemerkung", $"Höchstens {Werkzeugregeln.BemerkungMaxLaenge} Zeichen.");
         }
-        if (e.Bezug is { } b && (Werkzeugregeln.Leer(b.Modul) is not { Length: <= 50 } || Werkzeugregeln.Leer(b.Objektart) is not { Length: <= 50 } || Werkzeugregeln.Leer(b.Schluessel) is not { Length: <= 100 }))
+        if (Bezugsfehler(e.Bezug) is { } unvollstaendig)
         {
-            return Antworten.Ungueltig("Buchung", "bezug", "Ein Bezug braucht Modul, Objektart und Schlüssel.");
+            return unvollstaendig;
         }
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         if (await db.SperrenAsync(nummer, ct) is not { } k)
@@ -138,6 +140,30 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
         return await SichernAsync(transaktion, "Buchung", ct);
     }
 
+    internal static IResult? Bezugsfehler(Bezugseingabe? b) =>
+        b is null || (Werkzeugregeln.Leer(b.Modul) is { Length: <= 50 } && Werkzeugregeln.Leer(b.Objektart) is { Length: <= 50 } && Werkzeugregeln.Leer(b.Schluessel) is { Length: <= 100 }) ? null
+            : Antworten.Ungueltig("Buchung", "bezug", "Ein Bezug braucht Modul, Objektart und Schlüssel.");
+
+    /// <summary>Klartext und Sprung zu den Belegen; was der Benutzer nicht sehen darf, fehlt.</summary>
+    public async Task<Dictionary<Bezugseingabe, Bezugsanzeige>> BezuegeAsync(IEnumerable<Bezugseingabe?> bezuege, CancellationToken ct)
+    {
+        var ergebnis = new Dictionary<Bezugseingabe, Bezugsanzeige>();
+        foreach (var g in bezuege.OfType<Bezugseingabe>().Distinct().GroupBy(b => (b.Modul, b.Objektart)))
+        {
+            if (dienste.GetServices<IObjektbezugAufloeser>().FirstOrDefault(a => a.Modul == g.Key.Modul) is { } aufloeser)
+            {
+                var anzeigen = await aufloeser.AufloesenAsync(g.Key.Objektart!, [.. g.Select(b => b.Schluessel!)], ct);
+                foreach (var b in g.Where(b => anzeigen.ContainsKey(b.Schluessel!)))
+                {
+                    ergebnis[b] = new(anzeigen[b.Schluessel!].Bezeichnung, anzeigen[b.Schluessel!].Transaktion);
+                }
+            }
+        }
+        return ergebnis;
+    }
+
+    internal static Bezugseingabe? Bezug(string? modul, string? objektart, string? schluessel) => modul is null ? null : new(modul, objektart, schluessel);
+
     /// <summary>Gegenbuchung: Die Stücke gehen dahin zurück, wo sie waren. Eigene vom selben Tag darf jeder zurücknehmen, der bucht; alles andere, wer korrigieren darf.</summary>
     public async Task<IResult?> ZuruecknehmenAsync(string nummer, Guid buchung, Guid? schluessel, CancellationToken ct)
     {
@@ -158,6 +184,10 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
         if (await db.Buchungen.AsNoTracking().FirstOrDefaultAsync(x => x.StornoZuId == b.Id, ct) is { } storno)
         {
             return storno.Schluessel == neu ? null : Antworten.InVerwendung("Buchung", "Die Buchung ist schon zurückgenommen.", "schon zurückgenommen");
+        }
+        if (b.ExemplarbewegungId is not null)
+        {
+            return Antworten.InVerwendung("Buchung", "Sie gehört zu einem Werkzeug im Halter. Bitte dort zurücknehmen (WZ31).", "nicht möglich");
         }
         if (b.StornoZuId is not null)
         {
@@ -181,7 +211,7 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
         {
             return Antworten.InVerwendung("Buchung", "Der Platz ist inzwischen gesperrt. Bitte an einen anderen Platz zurückgeben oder einlagern.", "nicht möglich");
         }
-        Eintragen(k, bestand, b.Art, zurueck, neu, -b.Verbrauch, -b.VonBestellung, null, b.BezugModul is null ? null : new(b.BezugModul, b.BezugObjektart, b.BezugSchluessel), b.Id);
+        Eintragen(k, bestand, b.Art, zurueck, neu, -b.Verbrauch, -b.VonBestellung, null, Bezug(b.BezugModul, b.BezugObjektart, b.BezugSchluessel), b.Id);
         return await SichernAsync(transaktion, "Buchung", ct);
     }
 
@@ -202,7 +232,9 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
     public void Anfangsbestand(KomponenteEintrag k, Guid lagerort, int menge) =>
         Eintragen(k, [], Buchungsart.Zugang, new(null, new(lagerort, Bestandszustand.Neu), menge), Guid.CreateVersion7(), 0, 0, null, null, null);
 
-    private void Eintragen(KomponenteEintrag k, List<BestandEintrag> bestand, Buchungsart art, Bewegung bewegung, Guid schluessel, int verbrauch, int vonBestellung, string? bemerkung, Bezugseingabe? bezug, Guid? stornoZu)
+    /// <summary>Ändert Bestand und Verlauf zusammen. Die Komponente ist gesperrt, <paramref name="bestand"/> ist ihr ganzer Bestand und wird mitgeführt.</summary>
+    /// <param name="halterbewegung">Zusammenbau oder Meldung, zu der die Buchung gehört.</param>
+    internal void Eintragen(KomponenteEintrag k, List<BestandEintrag> bestand, Buchungsart art, Bewegung bewegung, Guid schluessel, int verbrauch, int vonBestellung, string? bemerkung, Bezugseingabe? bezug, Guid? stornoZu, Guid? halterbewegung = null)
     {
         var vorher = db.Entry(k).State == EntityState.Added ? 1 : Vorschlag(k);
         if (bewegung.Von is { } von)
@@ -211,6 +243,7 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
             if ((satz.Menge -= bewegung.Menge) == 0)
             {
                 db.Bestaende.Remove(satz);
+                bestand.Remove(satz);
             }
         }
         if (bewegung.Nach is { } nach)
@@ -221,7 +254,9 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
             }
             else
             {
-                db.Bestaende.Add(new() { Id = Guid.CreateVersion7(), MandantNummer = k.MandantNummer, KomponenteId = k.Id, LagerortId = nach.Lagerort, Zustand = nach.Zustand, Menge = bewegung.Menge });
+                satz = new() { Id = Guid.CreateVersion7(), MandantNummer = k.MandantNummer, KomponenteId = k.Id, LagerortId = nach.Lagerort, Zustand = nach.Zustand, Menge = bewegung.Menge };
+                db.Bestaende.Add(satz);
+                bestand.Add(satz);
             }
         }
         k.BestandNeu += bewegung.Neu;
@@ -245,6 +280,7 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
             BezugObjektart = Werkzeugregeln.Leer(bezug?.Objektart),
             BezugSchluessel = Werkzeugregeln.Leer(bezug?.Schluessel),
             StornoZuId = stornoZu,
+            ExemplarbewegungId = halterbewegung,
             Zeit = Jetzt,
             Tag = Heute,
             Von = Benutzer,
@@ -276,15 +312,15 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
     }
 
     /// <summary>Ob die Plätze gesperrt sind; bis zum Ende der Transaktion ändert das niemand.</summary>
-    private async Task<Dictionary<Guid, bool>> OrteFesthaltenAsync(List<Guid> ids, CancellationToken ct)
+    internal async Task<Dictionary<Guid, bool>> OrteFesthaltenAsync(List<Guid> ids, CancellationToken ct)
     {
         await db.OrteFesthaltenAsync(ids, ct);
         return await db.Lagerorte.AsNoTracking().Where(l => ids.Contains(l.Id)).ToDictionaryAsync(l => l.Id, l => l.Gesperrt, ct);
     }
 
-    private static BestandEintrag? Am(List<BestandEintrag> bestand, Bestandsplatz p) => bestand.Find(b => b.LagerortId == p.Lagerort && b.Zustand == p.Zustand);
+    internal static BestandEintrag? Am(List<BestandEintrag> bestand, Bestandsplatz p) => bestand.Find(b => b.LagerortId == p.Lagerort && b.Zustand == p.Zustand);
 
-    private static Bestandsplatz? Platz(Guid? lagerort, Bestandszustand? zustand) => lagerort is { } l && zustand is { } z ? new(l, z) : null;
+    internal static Bestandsplatz? Platz(Guid? lagerort, Bestandszustand? zustand) => lagerort is { } l && zustand is { } z ? new(l, z) : null;
 
     /// <summary>Eigene Buchung von heute, außer Zählungen.</summary>
     public bool Selbst(BuchungEintrag b) => b.Von == Benutzer && b.Tag == Heute && b.Art != Buchungsart.Korrektur;

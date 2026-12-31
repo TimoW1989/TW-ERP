@@ -88,6 +88,7 @@ public sealed class FertigungModule : IModule
         services.AddScoped<IArtikelverwendung, Artikelverwendung>();
         services.AddScoped<IIndexverwendung, Artikelverwendung>();
         services.AddScoped<IWerkzeuglistenverwendung, Listenverwendung>();
+        services.AddScoped<IRuestauftraege, Ruestauftraege>();
         services.AddScoped<IChargenverwendung, Chargenverwendungen>();
         services.AddScoped<IArbeitsplatzverwendung, Arbeitsplatzverwendung>();
         services.AddScoped<IDemodaten, FertigungDemodaten>();

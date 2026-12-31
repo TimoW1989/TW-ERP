@@ -7,7 +7,7 @@ using TwErp.Werkzeuge.Domain;
 
 namespace TwErp.Werkzeuge.Persistenz;
 
-/// <summary>Zwei Schränke, zehn Komponenten, vier Komplettwerkzeuge und zwei Werkzeuglisten. Vom Schaftfräser Ø 12 sind in zwölf Wochen 30 verbraucht: Er steht zum Nachbestellen an.</summary>
+/// <summary>Zwei Schränke, zehn Komponenten, fünf Komplettwerkzeuge, drei Werkzeuglisten und zwei Magazine mit fünf Haltern. Vom Schaftfräser Ø 12 sind in zwölf Wochen 30 verbraucht: Er steht zum Nachbestellen an.</summary>
 internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
     private const string Quelle = "Demodaten";
@@ -44,6 +44,21 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
         new("T-20001", "BOHRER", "Bohrer Ø 8,5 für M10", 140m, 8.5m, "SK40", "2201", ["WK-000008", "WK-000009", "WK-000003"]),
         new("T-20002", "GEWINDEWERKZEUG", "Gewindebohrer M10", 135m, 10m, "SK40", "2201", ["WK-000008", "WK-000004"]),
         new("T-30001", "WENDESCHNEIDPLATTE", "Schruppen außen CNMG 1204", null, null, "Vierkant 25", "2101", ["WK-000006", "WK-000005"]),
+        new("T-30002", "WENDESCHNEIDPLATTE", "Schlichten außen CNMG 1204", null, null, "Vierkant 25", "2101", ["WK-000006", "WK-000005"]),
+    ];
+
+    private static readonly (string Arbeitsplatz, int Plaetze)[] Magazine = [("2101", 12), ("2201", 24)];
+
+    private sealed record Halter(string Kennzeichen, string Werkzeug, decimal? Laenge, decimal? Radius, decimal Rest, string? Arbeitsplatz = null, int? Platz = null, bool Verschlissen = false);
+
+    /// <summary>Für den Drehauftrag an 2101 reicht das Schruppwerkzeug nicht und das zum Schlichten liegt fertig auf dem Wagen.</summary>
+    private static readonly Halter[] Haltersatz =
+    [
+        new("H-00001", "T-10001", 125.012m, 6.003m, 35m, "2201", 1),
+        new("H-00002", "T-10001", 125.108m, 5.998m, 60m),
+        new("H-00003", "T-30001", null, null, 20m, "2101", 1),
+        new("H-00004", "T-30002", null, null, 45m),
+        new("H-00005", "T-20001", 140.254m, 4.25m, 0m, "2201", 2, Verschlissen: true),
     ];
 
     /// <summary>Idempotent: Fehlendes wird angelegt, Vorhandenes bleibt.</summary>
@@ -74,12 +89,16 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
         }
         await ListeAsync(mandant, "WL-00001", "2201", "O1201-FLANSCH", "Flansch, erste Seite", Listenstatus.Freigegeben, [("1", "T-10001", 2.4m), ("2", "T-20001", 0.088m), ("3", "T-20002", 4m)], typen, jetzt, ct);
         await ListeAsync(mandant, "WL-00002", "2101", "O0815-WELLE", "Welle schruppen", Listenstatus.InArbeit, [("1", "T-30001", 1.8m)], typen, jetzt, ct);
+        // Passt zum freigegebenen Fertigungsauftrag 4000003.
+        await ListeAsync(mandant, "WL-00003", "2101", "O2041", "Buchse drehen", Listenstatus.Freigegeben, [("1", "T-30001", 1.2m), ("2", "T-30002", 0.3m)], typen, jetzt, ct);
+        await HalterAsync(mandant, orte["Werkzeugwagen 1"], teile, typen, jetzt, ct);
         await db.SaveChangesAsync(ct);
         await nummern.NachziehenAsync(Werkzeugregeln.Komponentenkreis, Teile[^1].Nummer, ct);
         await nummern.NachziehenAsync(Werkzeugregeln.Typkreis(Werkzeugart.Schaftfraeser), "T-10001", ct);
         await nummern.NachziehenAsync(Werkzeugregeln.Typkreis(Werkzeugart.Bohrer), "T-20002", ct);
-        await nummern.NachziehenAsync(Werkzeugregeln.Typkreis(Werkzeugart.Drehhalter), "T-30001", ct);
-        await nummern.NachziehenAsync(Werkzeugregeln.Listenkreis, "WL-00002", ct);
+        await nummern.NachziehenAsync(Werkzeugregeln.Typkreis(Werkzeugart.Drehhalter), "T-30002", ct);
+        await nummern.NachziehenAsync(Werkzeugregeln.Listenkreis, "WL-00003", ct);
+        await nummern.NachziehenAsync(Halterregeln.Kreis, Haltersatz[^1].Kennzeichen, ct);
     }
 
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
@@ -87,9 +106,13 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         // Versionen, Zeilen, Stücklisten und Merkmale fallen per CASCADE. Gegenbuchungen und Fächer verweisen auf andere ihrer Art: In einer Anweisung prüft die Datenbank erst am Ende.
         await db.Werkzeuglisten.IgnoreQueryFilters().Where(l => l.MandantNummer == mandant).ExecuteDeleteAsync(ct);
-        await db.Komplettwerkzeuge.IgnoreQueryFilters().Where(t => t.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Buchungen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant && b.StornoZuId != null).ExecuteDeleteAsync(ct);
         await db.Buchungen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Exemplarbewegungen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant && b.StornoZuId != null).ExecuteDeleteAsync(ct);
+        await db.Exemplarbewegungen.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Exemplare.IgnoreQueryFilters().Where(h => h.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Magazine.IgnoreQueryFilters().Where(m => m.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Komplettwerkzeuge.IgnoreQueryFilters().Where(t => t.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Bestaende.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Komponenten.IgnoreQueryFilters().Where(k => k.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         for (var geloescht = 1; geloescht > 0;)
@@ -103,6 +126,7 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
         await AnlegenAsync(mandant, ct);
         await transaktion.CommitAsync(ct);
         aufgaben?.Anstossen(mandant, Nachbestellaufgabe.Definition.Kennung, null);
+        aufgaben?.Anstossen(mandant, Bruchaufgabe.Definition.Kennung, null);
     }
 
     private async Task<Dictionary<string, Guid>> OrteAsync(string mandant, CancellationToken ct)
@@ -116,6 +140,58 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
             db.Lagerorte.Add(ort);
         }
         return orte;
+    }
+
+    /// <summary>Wie bei der Aufnahme vorhandener Werkzeuge: Die Teile waren schon entnommen, der Bestand bleibt.</summary>
+    private async Task HalterAsync(string mandant, Guid wagen, Dictionary<string, Guid> teile, Dictionary<string, Guid> typen, DateTimeOffset jetzt, CancellationToken ct)
+    {
+        var magazine = await db.Magazine.IgnoreQueryFilters().Where(m => m.MandantNummer == mandant).Select(m => m.Arbeitsplatz).ToListAsync(ct);
+        db.Magazine.AddRange(Magazine.Where(m => !magazine.Contains(m.Arbeitsplatz)).Select(m => new MagazinEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Arbeitsplatz = m.Arbeitsplatz, Plaetze = m.Plaetze, Version = 1 }));
+        var da = await db.Exemplare.IgnoreQueryFilters().Where(h => h.MandantNummer == mandant).Select(h => new { h.Kennzeichen, h.Arbeitsplatz, h.Platz }).ToListAsync(ct);
+        foreach (var d in Haltersatz.Where(d => !da.Exists(x => x.Kennzeichen == d.Kennzeichen || (d.Platz is not null && x.Arbeitsplatz == d.Arbeitsplatz && x.Platz == d.Platz))))
+        {
+            var h = new ExemplarEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, Kennzeichen = d.Kennzeichen, Zustand = Exemplarzustand.Zerlegt, ErstelltAm = jetzt, GeaendertAm = jetzt, Version = 1 };
+            db.Exemplare.Add(h);
+            var zeit = jetzt.AddDays(-2);
+            Bewegen(h, Exemplarbewegungsart.Montiert, d.Werkzeug, zeit, () =>
+            {
+                (h.Zustand, h.KomplettwerkzeugId, h.Komplettwerkzeug, h.LagerortId) = (Exemplarzustand.Bereit, typen[d.Werkzeug], d.Werkzeug, wagen);
+                (h.LaengeMm, h.RadiusMm, h.Rest, h.RestAm) = (d.Laenge, d.Radius, d.Rest, zeit);
+                (h.GemessenAm, h.Messquelle) = (d.Laenge is null ? null : zeit, d.Laenge is null ? null : Messquelle.Voreinstellgeraet);
+                h.Teile.AddRange(Typen.First(t => t.Nummer == d.Werkzeug).Teile.Select((n, i) => new ExemplarteilEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, ExemplarId = h.Id, KomponenteId = teile[n], Menge = 1, Reihenfolge = i + 1 }));
+            });
+            if (d.Platz is not null)
+            {
+                Bewegen(h, Exemplarbewegungsart.Eingesetzt, d.Werkzeug, zeit.AddMinutes(10), () => (h.Zustand, h.LagerortId, h.Arbeitsplatz, h.Platz, h.Eingetragen) = (Exemplarzustand.InMaschine, null, d.Arbeitsplatz, d.Platz, true));
+            }
+            if (d.Verschlissen)
+            {
+                Bewegen(h, Exemplarbewegungsart.Verschlissen, d.Werkzeug, zeit.AddMinutes(20), () => h.Zustand = Exemplarzustand.Verschlissen);
+            }
+        }
+    }
+
+    private void Bewegen(ExemplarEintrag h, Exemplarbewegungsart art, string werkzeug, DateTimeOffset zeit, Action tun)
+    {
+        var vorher = Halterdienst.Vorher(h);
+        tun();
+        db.Exemplarbewegungen.Add(new()
+        {
+            Id = Guid.CreateVersion7(),
+            MandantNummer = h.MandantNummer,
+            ExemplarId = h.Id,
+            Stand = art switch { Exemplarbewegungsart.Montiert => 1, Exemplarbewegungsart.Eingesetzt => 2, _ => 3 },
+            Schluessel = Guid.CreateVersion7(),
+            Art = art,
+            Komplettwerkzeug = werkzeug,
+            LagerortId = h.LagerortId,
+            Arbeitsplatz = h.Arbeitsplatz,
+            Platz = h.Platz,
+            Vorher = vorher,
+            Zeit = zeit,
+            Tag = DateOnly.FromDateTime(zeit.LocalDateTime),
+            Von = Quelle,
+        });
     }
 
     private static KomponenteEintrag Komponente(Teil t, string mandant, DateTimeOffset jetzt)

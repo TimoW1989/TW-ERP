@@ -46,7 +46,7 @@ internal sealed record Ruecknahme(Guid? Schluessel);
 /// <param name="Person">Nur für eigene Buchungen und für den, der korrigieren darf.</param>
 /// <param name="Zuruecknehmbar">Der Benutzer darf sie zurücknehmen und es ist noch nicht geschehen.</param>
 internal sealed record Buchungszeile(Guid Id, Buchungsart Art, string ArtText, int Menge, string? Von, Bestandszustand? VonZustand, string? Nach, Bestandszustand? NachZustand, string? Bemerkung, DateTimeOffset Zeit, string? Person, bool Zurueckgenommen, bool IstRuecknahme,
-    bool Zuruecknehmbar);
+    bool Zuruecknehmbar, Bezugsanzeige? Bezug);
 
 // ---- Einlesen ----
 
