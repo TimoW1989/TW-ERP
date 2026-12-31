@@ -992,6 +992,12 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Bricht jemand den Fertigungsauftrag einer von mehreren Teillieferungen ab, fehlt genau ihre Menge; ein Ersatz von Hand deckt sie | `DeckungsregelTests`, `AuftragOhneFertigungDatenbankTests` „Abbruch_einer_Teillieferung…“ |
 | Keine Überfertigung: 60 von Hand und die Automatik ergeben 100, auch bei Kundenänderung, Teillieferung, Lieferung, Abbruch und gleichzeitig | `DeckungsregelTests`, `AuftragUeberfertigungDatenbankTests` |
 | `CO01` schlägt für einen weiteren den offenen Rest vor; gedeckt bleibt das Feld leer, bewusst mehr geht | `AuftragUeberfertigungDatenbankTests` „Vorschlag_…“, `FertigungsauftragAnlegenPage.test.tsx` |
+| 300 zufällige Folgen (Kunde ändert, storniert Mengen, liefert; Hand anlegen, ändern, abbrechen, abschließen; freigeben, Fragen beantworten) gegen eine eigene Nachrechnung: Jede Abweichung wird genannt oder gefragt, von selbst entsteht nie zu viel; ein Fehlschlag nennt Startwert und Schritte. Vier Folgen auch durch Anwendung und Datenbank | `DeckungsfolgenTests`, `AuftragDeckungDatenbankTests` „Zufaellige_Folgen…“ |
+| Von Hand angelegter wird größer, Kunde will weniger als von Hand, freigegebener Rest nach Lieferung und Abbruch | `DeckungsregelTests`, `AuftragDeckungDatenbankTests` |
+| Lieferung aus dem Lager vor der Freigabe: Statt einer Karte über die alte Menge kommt die neue Menge oder eine Frage; ganz geliefert entfällt der Auftrag | `DeckungsregelTests` „Vor_der_Freigabe…“, `AuftragDeckungDatenbankTests` „Freigabe_nach_einer_Lieferung…“ |
+| Fertigungsaufträge aus der Version davor (ohne Lieferstand) rechnen nach dem Update richtig weiter | `AuftragDeckungDatenbankTests` „Auftraege_aus_der_Version_davor…“ |
+| Zugleich freigeben, liefern und abbrechen: kein Serverfehler, kein Stück verloren, ein älterer Lieferstand überschreibt keinen neueren | `AuftragDeckungDatenbankTests` „Zugleich_…“, „Aelterer_Lieferstand…“ |
+| `CO01` stand offen, der Kunde hat geändert: nichts entsteht, neue Menge am Feld | `AuftragDeckungDatenbankTests` „Inzwischen_…“, `FertigungsauftragAnlegenPage.test.tsx` |
 | Freie Teile zählen nicht als fehlend und stehen für sich | `AuftragOhneFertigungDatenbankTests` „Ohne_Arbeitsplan…“, `FertigungslistenPages.test.tsx` |
 | Abschließen mit Fehlmenge oder Nacharbeit fragt zuerst; ohne Recht steht da, wer über die Kundenänderung entscheidet | `FertigungsauftragPage.test.tsx` |
 | Stand der Fertigung ohne Eingabe nennt, was die Werkstatt gemeldet hat | `AuftragFertigungDatenbankTests` „Stand_ohne_Eingabe…“ |

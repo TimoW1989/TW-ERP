@@ -25,17 +25,22 @@ internal static class Fertigungsjson
 
 /// <summary>Was der Kundenauftrag inzwischen anders verlangt; die Arbeitsvorbereitung entscheidet.</summary>
 /// <param name="Menge">Neue Menge; null = unverändert, ebenso die übrigen. 0 = dieser Auftrag wird nicht mehr gebraucht.</param>
-internal sealed record Kundenwunsch(int? Menge = null, string? Artikel = null, string? Index = null, int? Kalkulation = null, int? Kalkulationsversion = null, bool Storno = false)
+/// <param name="Bestellt">Zur Menge: was der Kunde zur ganzen Position bestellt hat.</param>
+internal sealed record Kundenwunsch(int? Menge = null, string? Artikel = null, string? Index = null, int? Kalkulation = null, int? Kalkulationsversion = null, bool Storno = false, decimal? Bestellt = null)
 {
     [JsonIgnore]
     public bool Leer => this == new Kundenwunsch();
 }
 
 /// <summary>Was der Kundenauftrag zuletzt verlangte und hier berücksichtigt ist. Nur was davon abweicht, ist eine Änderung des Kunden; eigene Mengen und Termine der Arbeitsvorbereitung sind keine.</summary>
-/// <param name="Geliefert">Schon beim Anlegen geliefert, wird also nicht gefertigt.</param>
+/// <param name="Menge">Was der Kunde von diesem Auftrag braucht; weicht die Menge des Auftrags ab, hat das ein Mensch entschieden.</param>
+/// <param name="Geliefert">Nur an älteren ohne <paramref name="Versandt"/>: beim Anlegen schon geliefert.</param>
 /// <param name="Angerechnet">Stück, die von Hand angelegte Fertigungsaufträge derselben Position beitragen; <paramref name="Menge"/> ist nur der Rest.</param>
 /// <param name="Entbehrlich">Abgebrochen, weil die Menge schon gedeckt war. Braucht der Kunde wieder mehr, darf ein neuer entstehen.</param>
-internal sealed record Kundenstand(int Menge, DateOnly? Termin, string? Artikel, string? Index, int Geliefert = 0, bool Storno = false, IReadOnlyList<Anrechnung>? Angerechnet = null, bool Entbehrlich = false);
+/// <param name="Versandt">Je Teillieferung, was beim letzten Abgleich versandt war.</param>
+/// <param name="Ausgeliefert">Davon aus diesem Auftrag; es bleibt geliefert, auch wenn er abgebrochen wird.</param>
+internal sealed record Kundenstand(int Menge, DateOnly? Termin, string? Artikel, string? Index, int Geliefert = 0, bool Storno = false, IReadOnlyList<Anrechnung>? Angerechnet = null, bool Entbehrlich = false,
+    IReadOnlyList<Versandstand>? Versandt = null, decimal Ausgeliefert = 0m);
 
 /// <summary>
 /// Tabelle <c>fertigung.fertigungsauftrag</c>. Teil, Menge und Forderungen des Kunden sind ein Abbild und folgen den Stammdaten nicht. Kosten gibt es im ganzen Schema nicht.

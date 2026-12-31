@@ -122,7 +122,8 @@ export interface Material {
   bedarf: number
   bedarfKg: number | null
 }
-export interface Kundenwunsch { menge?: number | null; artikel?: string | null; index?: string | null; storno?: boolean }
+/** `menge`: was dieser Auftrag noch braucht, `bestellt`: was der Kunde zur ganzen Position bestellt hat. */
+export interface Kundenwunsch { menge?: number | null; bestellt?: number | null; artikel?: string | null; index?: string | null; storno?: boolean }
 export interface Karte { nummer: number; behaelter: number; von: number; stand: number; gedrucktAm: string; gueltig: boolean }
 export interface Fertigungsauftrag {
   nummer: string
@@ -168,6 +169,8 @@ export interface Fertigungsauftrag {
   istGesamtMin: number
   /** Stück, die von Hand angelegte derselben Position beitragen; dieser fertigt nur den Rest. */
   angerechnet?: Anrechnung[]
+  /** `abweichung`: Stück, die mit allen Fertigungsaufträgen der Position mehr (über null) oder weniger eingeplant sind als bestellt. */
+  bestellung?: { bestellt: number; geliefert: number; abweichung: number } | null
 }
 export interface Anrechnung { nummer: string; menge: number }
 export interface Mengenzeile { topf: Topf; menge: number; grund?: string | null }
@@ -195,13 +198,13 @@ export interface Vorrat { plaetze: { nummer: string; bezeichnung: string; offen:
 export interface Grund { schluessel: string; art: Grundart; bezeichnung: string; gesperrt: boolean; version: number }
 export interface Gruppenzeile { gruppe: string; arbeitsplaetze: string[]; nurFertig: boolean; mitPerson: boolean }
 export interface Einstellung { version: number; gruppen: Gruppenzeile[] }
-/** `rest`: was der Position noch an Fertigungsaufträgen fehlt, wie in CO05. */
-export interface Kundenposition { rest: number; position: number; bezeichnung: string; artikel: string | null; index: string | null; menge: number; einheit: string; termin: string | null; fertigbar: boolean; ohne: boolean; fertigungsauftraege: string[] }
+/** `rest`: was der Position noch an Fertigungsaufträgen fehlt, wie in CO05; `abweichung` wie am Fertigungsauftrag. */
+export interface Kundenposition { rest: number; abweichung: number; position: number; bezeichnung: string; artikel: string | null; index: string | null; menge: number; einheit: string; termin: string | null; fertigbar: boolean; ohne: boolean; fertigungsauftraege: string[] }
 export interface Kundenauftrag { nummer: string; kunde?: string; positionen: Kundenposition[] }
 /** Position, der ein Fertigungsauftrag fehlt, mit der Menge ohne einen; ohne das Recht auf den Kunden fehlen Auftrag, Position und Kunde. */
-export interface Fehlzeile { auftrag?: string; auftragsposition?: number; kunde?: string; artikel: string | null; index: string | null; bezeichnung: string; menge: number; rest: number; einheit: string; termin: string | null; halt: boolean; frei: boolean; ausgeblendetVon: string | null; ausgeblendetAm: string | null }
-/** `frei`: freie Teile, über die noch niemand entschieden hat; sie zählen nicht zu `offen`. */
-export interface Fehlseite extends Listenseite<Fehlzeile> { offen: number; frei: number; ausgeblendet: number }
+export interface Fehlzeile { auftrag?: string; auftragsposition?: number; kunde?: string; artikel: string | null; index: string | null; bezeichnung: string; menge: number; rest: number; einheit: string; termin: string | null; halt: boolean; frei: boolean; ausgeblendetVon: string | null; ausgeblendetAm: string | null; abweichung: number; fertigungsauftraege: string[] }
+/** `abweichend`: es fehlt kein Fertigungsauftrag, aber die Menge weicht ab. `frei`: freie Teile, über die noch niemand entschieden hat; sie zählen nicht zu `offen`. */
+export interface Fehlseite extends Listenseite<Fehlzeile> { offen: number; frei: number; ausgeblendet: number; abweichend: number }
 export interface Positionswahl { auftrag: string; auftragsposition: number }
 export interface Freigabeantwort { freigegeben: string[]; abgelehnt: { nummer: string; text: string }[] }
 
@@ -219,7 +222,7 @@ export interface Rueckmeldung {
   person?: string
 }
 export interface Meldeantwort { meldung: string; stand: number; schongebucht: boolean }
-export interface Neuauftrag { art: Fertigungsart; auftrag?: string; position?: number; artikel?: string; index?: string; bezeichnung?: string; menge: number; endtermin?: string; bemerkung?: string; bekannt?: string[] }
+export interface Neuauftrag { art: Fertigungsart; auftrag?: string; position?: number; artikel?: string; index?: string; bezeichnung?: string; menge: number; endtermin?: string; bemerkung?: string; bekannt?: string[]; bestellt?: number }
 
 // ---- Aufrufe ----
 
@@ -229,7 +232,7 @@ export const getFertigungsauftrag = (nummer: string, signal?: AbortSignal) => an
 export const legeAn = (e: Neuauftrag) => anfrage<Fertigungsauftrag>('POST', A, e)
 export const legeAusAuftragAn = (auftrag: string) => anfrage<{ angelegt: string[] }>('POST', `${A}/aus-auftrag`, { auftrag })
 export const getKundenauftrag = (nummer: string, signal?: AbortSignal) => anfrage<Kundenauftrag>('GET', `${F}/kundenauftraege/${encodeURIComponent(nummer)}`, undefined, signal)
-export const ohneAuftragUrl = ({ ausgeblendet, frei, seite, ...f }: { suche?: string; ausgeblendet?: boolean; frei?: boolean; sortierung?: string; seite?: number; groesse?: number }): string => listenUrl(`${F}/ohne-auftrag`, { ...f, ausgeblendet: ausgeblendet || undefined, frei: frei || undefined, seite: (seite ?? 1) > 1 ? seite : undefined })
+export const ohneAuftragUrl = ({ ausgeblendet, frei, abweichend, seite, ...f }: { suche?: string; ausgeblendet?: boolean; frei?: boolean; abweichend?: boolean; sortierung?: string; seite?: number; groesse?: number }): string => listenUrl(`${F}/ohne-auftrag`, { ...f, ausgeblendet: ausgeblendet || undefined, frei: frei || undefined, abweichend: abweichend || undefined, seite: (seite ?? 1) > 1 ? seite : undefined })
 export const getOhneAuftrag = (f: Parameters<typeof ohneAuftragUrl>[0], signal?: AbortSignal) => anfrage<Fehlseite>('GET', ohneAuftragUrl(f), undefined, signal)
 const gewaehlte = (wahl: readonly Positionswahl[]) => ({ positionen: wahl.map(({ auftrag, auftragsposition }) => ({ auftrag, auftragsposition })) })
 export const holeNach = (wahl: readonly Positionswahl[]) => anfrage<{ positionen: (Positionswahl & { angelegt: string[]; grund: string | null; angerechnet?: Anrechnung[] })[] }>('POST', `${F}/ohne-auftrag/anlegen`, gewaehlte(wahl))
@@ -267,15 +270,20 @@ export const mengentext = (m: Mengenstand): string =>
   ([['gut', m.gut], ['Ausschuss', m.ausschuss], ['Nacharbeit', m.nacharbeit], ['in Klärung', m.klaerung]] as const).filter(([, n]) => n !== 0).map(([t, n]) => `${formatNumber(n, 0)} ${t}`).join(', ')
 export const zeilentext = (zeilen: readonly Mengenzeile[], gruende: ReadonlyMap<string, string>): string =>
   zeilen.map((z) => `${formatNumber(z.menge, 0)} ${z.topf === 'Gut' ? 'gut' : TOPF[z.topf]}${z.grund ? ` (${gruende.get(z.grund) ?? z.grund})` : ''}`).join(', ')
-/** Was der Kunde jetzt will, als Satzteil. */
 /** Übernehmen hieße hier: gar nicht weiterfertigen. */
 export const beendet = (w: Kundenwunsch | null): boolean => w !== null && (w.storno === true || w.menge === 0)
+/** Menge der Position, auch Bruchteile. */
+const bestellmenge = (n: number): string => `${formatNumber(n, Number.isInteger(n) ? 0 : 3)}\u00A0St`
+/** Was der Kunde jetzt will. Deckt dieser Auftrag nur einen Teil der Bestellung, stehen beide Mengen da. */
 export function wunschtext(w: Kundenwunsch): string {
   if (w.storno) return 'Der Kunde hat storniert.'
-  if (w.menge === 0) return 'Der Kunde braucht davon nichts mehr.'
+  if (w.menge === 0) return w.bestellt == null ? 'Der Kunde braucht davon nichts mehr.' : `Bestellt sind jetzt ${bestellmenge(w.bestellt)}. Von diesem Auftrag ist nichts mehr nötig.`
+  if (w.menge != null && w.bestellt != null && w.bestellt !== w.menge) return `Bestellt sind jetzt ${bestellmenge(w.bestellt)}${w.artikel ? ` vom Teil ${mitIndex(w.artikel, w.index ?? null)}` : ''}. Dieser Auftrag braucht davon ${stueck(w.menge)}.`
   const teile = [w.menge == null ? null : `${stueck(w.menge)}`, w.artikel ? `Teil ${mitIndex(w.artikel, w.index ?? null)}` : null].filter(Boolean)
   return `Der Kunde will jetzt ${teile.join(' und ')}.`
 }
+/** „15 St mehr eingeplant als bestellt“; ohne Abweichung leer. */
+export const abweichungstext = (n: number): string => (n === 0 ? '' : `${stueck(Math.abs(n))} ${n > 0 ? 'mehr' : 'weniger'} eingeplant als bestellt`)
 export const neuerSchluessel = (): string => {
   // randomUUID gibt es nur auf verschlüsselten Seiten; im Betrieb laufen Geräte auch ohne.
   if (typeof crypto.randomUUID === 'function') return crypto.randomUUID()

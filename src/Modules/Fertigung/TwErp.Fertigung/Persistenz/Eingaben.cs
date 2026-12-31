@@ -6,7 +6,8 @@ namespace TwErp.Fertigung.Persistenz;
 /// <param name="Auftrag">Kundenauftrag; Teil, Kunde und Forderungen kommen dann aus der Position.</param>
 /// <param name="Bezeichnung">Nur ohne Artikel und Kundenauftrag nötig.</param>
 /// <param name="Bekannt">Fertigungsaufträge der Position, die der Anleger vor sich hatte. Gibt es inzwischen einen weiteren, entsteht nichts; null = nicht prüfen.</param>
-internal sealed record Neueingabe(Fertigungsart? Art, string? Auftrag, int? Position, string? Artikel, string? Index, string? Bezeichnung, int? Menge, DateOnly? Endtermin, string? Bemerkung, IReadOnlyList<string>? Bekannt = null);
+/// <param name="Bestellt">Menge der Position, die der Anleger vor sich hatte. Hat der Kunde sie inzwischen geändert, entsteht nichts; null = nicht prüfen.</param>
+internal sealed record Neueingabe(Fertigungsart? Art, string? Auftrag, int? Position, string? Artikel, string? Index, string? Bezeichnung, int? Menge, DateOnly? Endtermin, string? Bemerkung, IReadOnlyList<string>? Bekannt = null, decimal? Bestellt = null);
 
 internal sealed record Auftragsnummer(string? Auftrag);
 
