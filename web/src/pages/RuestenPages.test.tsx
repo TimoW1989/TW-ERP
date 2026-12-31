@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Halter, Halterzeile, Ruestliste } from '../lib/ruesten'
@@ -75,6 +75,13 @@ describe('Rüsten (WZ25)', () => {
     expect(screen.getByText('Alle Werkzeuge stecken.')).toBeTruthy()
   })
 
+  it('Magazin voll: wie viele heraus müssen und welche', async () => {
+    server((url) => (url.includes('/ruestliste?') ? { ...LISTE, frei: 0, entladen: 1, vorschlag: [{ ...ZEILE, kennzeichen: 'H-00009', zustand: 'InMaschine', arbeitsplatz: '2101', platz: 7 }] } : undefined))
+    zeige(<RuestenPage code="4000003" onOpen={vi.fn()} />)
+    expect((await screen.findByText('1 Werkzeug fehlt')).parentElement?.textContent).toBe('1 Werkzeug fehlt, 0 Plätze sind frei. Vorher 1 entladen.')
+    expect(within(screen.getByRole('region', { name: 'Zuerst entladen, dieser Auftrag braucht sie nicht' })).getByRole('button', { name: /H-00009/ })).toBeTruthy()
+  })
+
   it('nicht mehr verwendetes Werkzeug: kein Knopf, sondern wer zu fragen ist; zu wenig Teile stehen da', async () => {
     const z = LISTE.zeilen[0]
     server((url) => (url.includes('/ruestliste?') ? { ...LISTE, fehlen: 4, zeilen: [{ ...z, gesperrt: true, bereit: [] }, { ...z, komplettwerkzeug: 'T-30001', fehlen: 3, bereit: [], montierbar: 1, knapp: ['Wendeplatte CNMG'] }] } : undefined))
@@ -140,6 +147,31 @@ describe('Werkzeugausgabe (WZ31)', () => {
     zeige(<AusgabePage code="FA4000003-01" />)
     expect(await screen.findByText('Gebucht wird für 4000003/0010 Drehen.')).toBeTruthy()
     expect(rufe.find((r) => r.url.includes('/ruestliste?'))?.url).toContain('arbeitsplatz=2101')
+    // Der Bruch danach gehört zu diesem Auftrag und nennt die Version, die auf dem Schirm stand.
+    fireEvent.change(screen.getByLabelText(/^Halter, Fach oder Karte/), { target: { value: 'WHH-00004' } })
+    fireEvent.submit(screen.getByRole('search'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Verschleiß oder Bruch' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gebrochen' }))
+    expect(await screen.findByText('H-00004: als gebrochen gemeldet.')).toBeTruthy()
+    expect(gebucht(rufe, 'melden')).toEqual([expect.objectContaining({ grund: 'Bruch', version: 3, bezug: LISTE.auftrag?.bezug })])
+  })
+
+  it('zweimal schnell gescannt: Die späte Antwort zum ersten ersetzt den zweiten nicht', async () => {
+    let los = () => undefined as void
+    const warte = new Promise<void>((r) => { los = r })
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      if (url.includes('/exemplare/H-00001')) await warte
+      const h = /exemplare\/(H-\d+)/.exec(url)?.[1]
+      return new Response(JSON.stringify(h ? { ...HALTER, kennzeichen: h } : { zeilen: [], treffer: 0, gesamt: 0, seite: 1, groesse: 50 }), { headers: { 'Content-Type': 'application/json' } })
+    }))
+    zeige(<AusgabePage />)
+    for (const code of ['WHH-00001', 'WHH-00002']) {
+      fireEvent.change(await screen.findByLabelText(/^Halter, Fach oder Karte/), { target: { value: code } })
+      fireEvent.submit(screen.getByRole('search'))
+    }
+    expect(await screen.findByText('H-00002')).toBeTruthy()
+    await act(async () => { los(); await new Promise((r) => { setTimeout(r, 0) }) })
+    expect([screen.queryByText('H-00001'), screen.getByText('H-00002').textContent]).toEqual([null, 'H-00002'])
   })
 
   it('getippt mit „ß“ statt Bindestrich: derselbe Halter, kein neuer', async () => {
