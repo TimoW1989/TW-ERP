@@ -470,7 +470,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 - [ ] **Fremder Code in WZ25** (Charge, Lagerplatz, Internetadresse) meldet „Halter … gibt es nicht“. Empfehlung: „Dieser Code ist keine Karte und kein Halter“.
 - [ ] **Gemeinsames Futter:** Brauchen zwei Zeilen der Rüstliste dieselbe Komponente, zählt „reicht für n“ sie bei beiden. Beim Zusammenbauen stimmt der Bestand.
 - [ ] **Zählung ohne Abweichung** (`WZ03`) hinterlässt keine Buchung; eine Rücknahme danach ist deshalb noch möglich.
-- [ ] **„Bleibt im Magazin“** wird ohne Eintrag im Verlauf umgeschaltet; wer es war, ist nicht zu sehen.
+- [ ] **„Bleibt immer in der Maschine“** wird ohne Eintrag im Verlauf umgeschaltet; wer es war, ist nicht zu sehen.
 - [ ] **Verschlissene Schneide zerlegen:** Mit dem Ziel „Zerlegen“ kommt sie als „gebraucht“ zurück. Empfehlung: bei Verschlissenem nachfragen.
 
 - Offen aus den Paketen der Welle 16 (29.12.):
