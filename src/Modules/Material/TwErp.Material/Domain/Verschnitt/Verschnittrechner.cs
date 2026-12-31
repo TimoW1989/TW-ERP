@@ -186,7 +186,8 @@ public sealed class Verschnittrechner : IVerschnittrechner
 
     /// <summary>Größte Stückzahl einer Sorte auf einer Platte, mit Plan.</summary>
     /// <param name="OhneSpanner">Stückzahl ohne Klemmrand, nur wenn der Klemmrand für dieses Maß eine Rolle spielt.</param>
-    private sealed record Einzelplan(int Stueck, Knoten Plan, bool Bewiesen, int? OhneSpanner);
+    /// <param name="Durchlaeufe">Vollständige Durchläufe der Suche, siehe <see cref="Einmasssuche.Durchlaeufe"/>.</param>
+    private sealed record Einzelplan(int Stueck, Knoten Plan, bool Bewiesen, int? OhneSpanner, int Durchlaeufe);
 
     private static Einzelplan Einzeln(Suchrahmen rahmen, Teilsorte s, int bedarf, long schritte, CancellationToken ct)
     {
@@ -194,11 +195,14 @@ public sealed class Verschnittrechner : IVerschnittrechner
         {
             // Wie viele höchstens auf die Platte gehen, lohnt die Suche nicht; gebraucht werden wenige.
             var (wenige, davon) = new Mischsuche(rahmen, [s], [s.Flaeche], ct).Suchen([bedarf])!.Value;
-            return new(davon[0], wenige, false, null);
+            return new(davon[0], wenige, false, null, 0);
         }
         // Ist jedes Teil in beiden Richtungen so breit wie der Klemmrand, liegt immer genug im Spanner.
         rahmen = Math.Min(s.A, s.B) >= rahmen.Klemmrand ? rahmen with { Klemmrand = 0 } : rahmen;
-        var suche = new Einmasssuche(rahmen, s, schritte, ct);
+        // Die Rechnung ohne Klemmrand legt fest, wie weit gesucht wird. Mit Klemmrand sind es dieselben Durchläufe und höchstens doppelt so viele Schritte, weil jedes Rechteck
+        // nur mit und ohne offene Forderung vorkommt. So greift die Schrittgrenze bei jedem Klemmrand an derselben Stelle, und mehr Klemmrand bringt nie mehr Teile.
+        var ohne = rahmen.Frei ? null : Einzeln(rahmen with { Klemmrand = 0 }, s, bedarf, schritte, ct);
+        var suche = ohne is null ? new Einmasssuche(rahmen, s, schritte, ct) : new Einmasssuche(rahmen, s, 2 * schritte, ct, ohne.Durchlaeufe);
         var (stueck, plan) = suche.Suchen();
         if (plan is null)
         {
@@ -208,13 +212,12 @@ public sealed class Verschnittrechner : IVerschnittrechner
         // Ein knapper Anschlag kann eine Lage verhindern, die nur mit einem anderen Rest messbar wäre: dann nicht als bewiesen ausgeben.
         var bewiesen = !suche.Abgebrochen && rahmen.Anschlag >= Math.Max(rahmen.Laenge, rahmen.Breite);
         int? ohneSpanner = null;
-        if (!rahmen.Frei)
+        if (ohne is not null)
         {
             // Mit Spanner ist die Zahl bewiesen, wenn auch ohne ihn nicht mehr geht.
-            var ohne = Einzeln(rahmen with { Klemmrand = 0 }, s, bedarf, schritte, ct);
             (ohneSpanner, bewiesen) = (Math.Max(ohne.Stueck, stueck), ohne.Bewiesen && ohne.Stueck == stueck);
         }
-        return new(stueck, plan, bewiesen || stueck == rahmen.Flaechenschranke(rahmen.Laenge, rahmen.Breite, s), ohneSpanner);
+        return new(stueck, plan, bewiesen || stueck == rahmen.Flaechenschranke(rahmen.Laenge, rahmen.Breite, s), ohneSpanner, suche.Durchlaeufe);
     }
 
     private static bool ZuViele(Suchrahmen r, Teilsorte t) => r.Flaechenschranke(r.Laenge, r.Breite, t) > TeileJePlatteHoechstens;
