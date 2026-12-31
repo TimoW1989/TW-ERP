@@ -710,7 +710,9 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
             var k = komponenten[t.KomponenteId];
             var schneidet = Halterregeln.Schneidet((await dienst.KlasseAsync(k.Klasse, ct)).Art);
             nachschliffe = schneidet ? Math.Max(nachschliffe ?? 0, k.HoechsteNachschliffe ?? 0) : nachschliffe;
-            teile.Add(new(k.Nummer, k.Bezeichnung, k.Kurztext, t.Menge, schneidet, herkunft.TryGetValue(k.Id, out var ort) ? ort : null, [.. bestand[k.Id]]));
+            // War es schon entnommen, liegt es dort, wo die meisten liegen.
+            Guid? rueckort = herkunft.TryGetValue(k.Id, out var ort) ? ort : bestand[k.Id].Where(b => b.Zustand is Bestandszustand.Neu or Bestandszustand.Gebraucht).OrderByDescending(b => b.Menge).FirstOrDefault()?.LagerortId;
+            teile.Add(new(k.Nummer, k.Bezeichnung, k.Kurztext, t.Menge, schneidet, rueckort, [.. bestand[k.Id]]));
         }
         return (teile, nachschliffe);
     }
