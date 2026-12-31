@@ -309,6 +309,27 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         }
     }
 
+    [DatenbankFact]
+    public async Task Nach_dem_Bruch_macht_eine_neue_Platte_das_Werkzeug_nur_ganz_wenn_nichts_anderes_fehlt()
+    {
+        using var c = Verwalter();
+        var s = await Aufbau(c);
+        var platte = S(await Teil(c, "WENDESCHNEIDPLATTE", "Platte", s.Fach, 6), "nummer")!;
+        // Plattenbohrer mit Futter, zwei Platten und einem Vorbohrer, der sich nur ausgebaut wechseln lässt.
+        var typ = S(await Typ(c, "WENDESCHNEIDPLATTE", null, null, (s.Halter, 1), (platte, 2), (s.Schneide, 1)), "nummer")!;
+        object[] Aus(params string[] teile) => [.. teile.Select(t => new { komponente = t, lagerortId = s.Fach, zustand = "Neu" })];
+        var h = await Post(c, H, new { schluessel = Guid.NewGuid(), komplettwerkzeug = typ, teile = Aus(s.Halter, platte, s.Schneide), lagerortId = s.Wagen });
+        // Nur gewechselt: Der Vorbohrer steckt noch, 6 − 2 − 2 = 2 Platten.
+        h = await Tun(c, h, "melden", new { grund = "PlatteGewechselt", teile = Aus(platte) });
+        Assert.Equal(("Bereit", 3, "Neu 2"), (S(h, "zustand"), Liste(h, "teile").Count, await BestandAsync(c, platte)));
+        h = await Tun(c, h, "melden", new { grund = "Bruch" });
+        Assert.Equal([s.Halter], Liste(h, "teile").Select(t => S(t, "komponente")));
+        var nein = await Tun(c, h, "melden", new { grund = "PlatteGewechselt", teile = Aus(platte) }, HttpStatusCode.Conflict);
+        Assert.Contains(s.Schneide, S(nein, "detail"), StringComparison.Ordinal);
+        Assert.Equal(("Verschlissen", "Neu 2"), (S(await Get(c, $"{H}/{S(h, "kennzeichen")}"), "zustand"), await BestandAsync(c, platte)));
+        await StimmigAsync();
+    }
+
     /// <summary>Drei Aufträge an 2101: 4000001 ist zuerst fällig, 4000003 danach, 4000002 zuletzt.</summary>
     [DatenbankFact]
     public async Task Ohne_Karte_zaehlen_nur_laufende_Arbeitsgaenge_auch_neben_unterbrochenen()

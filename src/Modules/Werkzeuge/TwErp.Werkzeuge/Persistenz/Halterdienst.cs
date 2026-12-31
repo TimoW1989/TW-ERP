@@ -276,6 +276,11 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
                 h.Teile.Add(p);
                 db.Entry(p).State = EntityState.Added;
             }
+            // Beim Bruch ist jede Schneide heraus, auch die, die sich am montierten Werkzeug nicht wechseln lässt.
+            if (!montiert && await FehlendeSchneideAsync(h, typ, ct) is { } fehlt)
+            {
+                return Antworten.InVerwendung(Was, $"Nach dem Bruch fehlt auch {fehlt}. Bitte entladen und neu zusammenbauen.", "nicht möglich");
+            }
         }
         h.Zustand = h.Platz is null ? Exemplarzustand.Bereit : Exemplarzustand.InMaschine;
         // Wie beim Zusammenbauen: Eine gebrauchte oder schon entnommene Platte hat keinen sicheren Stand.
@@ -590,6 +595,19 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
         List<ExemplarteilEintrag> montiert = [.. h.Teile.Where(t => wechselbar.Contains(t.KomponenteId))];
         return montiert.Count > 0 ? montiert : [.. typ.Stueckliste.Where(z => wechselbar.Contains(z.KomponenteId)).OrderBy(z => z.Reihenfolge).GroupBy(z => z.KomponenteId)
             .Select(g => new ExemplarteilEintrag { Id = Guid.CreateVersion7(), ExemplarId = h.Id, KomponenteId = g.Key, Menge = g.Sum(z => z.Menge), Reihenfolge = g.First().Reihenfolge })];
+    }
+
+    private async Task<string?> FehlendeSchneideAsync(ExemplarEintrag h, KomplettwerkzeugEintrag typ, CancellationToken ct)
+    {
+        var fehlen = typ.Stueckliste.OrderBy(z => z.Reihenfolge).Select(z => z.KomponenteId).Where(id => !h.Teile.Exists(t => t.KomponenteId == id)).ToList();
+        foreach (var k in await db.Komponenten.AsNoTracking().Where(k => fehlen.Contains(k.Id)).OrderBy(k => k.Nummer).Select(k => new { k.Nummer, k.Bezeichnung, k.Klasse }).ToListAsync(ct))
+        {
+            if (Halterregeln.Schneidet((await dienst.KlasseAsync(k.Klasse, ct)).Art))
+            {
+                return $"{k.Nummer} {k.Bezeichnung}";
+            }
+        }
+        return null;
     }
 
     private static Dictionary<string, string> Messfehler(decimal? laenge, decimal? radius, decimal? rest)
