@@ -77,11 +77,12 @@ function Verlaengern({ a, r, onFertig }: { a: Auftrag; r: Rahmenangaben; onFerti
     try { onFertig(await verlaengereRahmen(a, bis)) } catch (e) { setFehler(e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e)) }
     setLaeuft(false)
   }
-  const hinweis = 'Preis und Rest bleiben. Es entsteht die nächste Fassung der Auftragsbestätigung.'
   return (
     <MessageStrip tone="warning" title={r.status === 'Abgelaufen' ? `Der Rahmen ist am ${formatDate(r.bis)} abgelaufen.` : `Der Rahmen läuft am ${formatDate(r.bis)} aus.`}>
-      <form className="tw-form tw-vo-grund" noValidate onSubmit={(e) => { e.preventDefault(); void verlaengere() }}>
-        <Field id="vo-verlaengern" label="Verlängern bis" error={fehler} hint={hinweis}><input id="vo-verlaengern" className="tw-input" type="date" min={r.bis} value={bis} onChange={(e) => setBis(e.target.value)} {...fieldAria('vo-verlaengern', fehler, hinweis)} /></Field>
+      Preis und Rest bleiben. Es entsteht die nächste Fassung der Auftragsbestätigung.
+      {/* Kein Startfeld: Sonst verlängerte ein Enter gleich nach dem Öffnen den Vertrag. */}
+      <form className="tw-vo-grund" data-kein-startfeld noValidate onSubmit={(e) => { e.preventDefault(); void verlaengere() }}>
+        <Field id="vo-verlaengern" label="Verlängern bis" error={fehler}><input id="vo-verlaengern" className="tw-input" type="date" min={r.bis} value={bis} onChange={(e) => setBis(e.target.value)} {...fieldAria('vo-verlaengern', fehler)} /></Field>
         <button type="submit" className="tw-btn" disabled={laeuft}>Verlängern</button>
       </form>
     </MessageStrip>

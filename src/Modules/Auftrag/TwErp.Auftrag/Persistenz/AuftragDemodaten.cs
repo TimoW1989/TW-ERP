@@ -49,6 +49,7 @@ internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise numme
                 a.Einteilungen.Clear();
                 a.Positionen.Single().Mindestabruf = 100;
                 Bestaetigen(a, heute.AddDays(-59));
+                (a.FreigabeVon, a.FreigabeAm, a.Freigabestand, a.Freigabepflichtig) = ("Demo Administrator", a.Bestaetigungen.Single().AusgegebenAm, a.Freigabepruefsumme, false);
             }
             else if (a.Nummer == Abrufnummer)
             {

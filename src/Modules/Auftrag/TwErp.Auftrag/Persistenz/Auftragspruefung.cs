@@ -42,10 +42,11 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             {
                 hinweise.Add($"Auftrag {gleich} vom selben Tag hat dieselben Positionen, auch am Telefon bestellt. Bitte prüfen, ob die Bestellung doppelt ist.");
             }
-            if (mitDruck && a is { Bestellart: Bestellart.Schriftlich, Bestelldokument: null, Nummer.Length: > 0 } && dienste.GetService<IDokumente>() is { } dokumente
+            // Der schriftliche Vertrag zu einem Abruf liegt am Rahmen; jeder Abruf fragte sonst noch einmal.
+            if (mitDruck && a.Art != Auftragsart.Abruf && a is { Bestellart: Bestellart.Schriftlich, Bestelldokument: null, Nummer.Length: > 0 } && dienste.GetService<IDokumente>() is { } dokumente
                 && !(await dokumente.ZuAsync(new(AuftragModule.Kennung, AuftragEintrag.Objektart, a.Nummer), ct)).Any(d => d.Art == Dokumentart.Bestellung))
             {
-                hinweise.Add("Die Bestellung des Kunden liegt noch nicht am Auftrag.");
+                hinweise.Add($"Die Bestellung des Kunden liegt noch nicht am {(a.Art == Auftragsart.Rahmen ? "Rahmen" : "Auftrag")}.");
             }
         }
         var tage = await klaerung.TermineAsync(a, heute, ct);

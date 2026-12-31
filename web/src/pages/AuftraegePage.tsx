@@ -134,7 +134,7 @@ export function AuftraegePage({ nurAnzeigen, rahmen = false, onOpen }: { nurAnze
               <tbody>
                 {zeilen.map((a) => (
                   <tr key={a.nummer} className="tw-row-link" onClick={() => onOpen(oeffne(a))}>
-                    <td className="tw-mono"><a className="tw-link" href={hrefFor(oeffne(a))} onClick={(e) => e.stopPropagation()}>{a.nummer}</a>{a.art === 'Abruf' ? <span className="tw-caption tw-vo-unten">{`Abruf aus ${a.rahmen ?? ''}`}</span> : a.art === 'Rahmen' && !rahmen ? <span className="tw-caption tw-vo-unten">Rahmen</span> : null}</td>
+                    <td className="tw-mono"><a className="tw-link" href={hrefFor(oeffne(a))} onClick={(e) => e.stopPropagation()}>{a.nummer}</a>{a.art === 'Abruf' ? <span className="tw-caption tw-vo-unten">Abruf</span> : a.art === 'Rahmen' && !rahmen ? <span className="tw-caption tw-vo-unten">Rahmen</span> : null}</td>
                     <td className="tw-cell-wrap">{a.kunde}</td>
                     <td className="tw-cell-wrap">{a.bestellnummer ?? 'am Telefon'}</td>
                     <td data-tag>{formatDate(a.eingang)}</td>

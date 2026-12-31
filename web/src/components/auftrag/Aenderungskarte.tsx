@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import type { Feldfehler } from '../../lib/angebot'
 import { ApiError, fehlertext } from '../../lib/api'
-import { freigabezeilen, WARTESTELLE, type Auftrag, type Auftragsaenderung, type Auftragsposition, type Einheit, type Stornogrund } from '../../lib/auftrag'
+import { freigabezeilen, mengenzahl, WARTESTELLE, type Auftrag, type Auftragsaenderung, type Auftragsposition, type Einheit, type Stornogrund } from '../../lib/auftrag'
 import { aenderungsfehler, aenderungsfehlertext, aenderungsformular, aenderungZuEingabe, bestaetigeAenderung, geliefertVon, nichtsGeaendert, rechneAenderung, sichereAenderung, STORNOGRUND, type AenderungFormular, type Zeilenform } from '../../lib/auftragAenderung'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { formatDate } from '../../lib/datum'
@@ -130,6 +130,7 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
               <td className="tw-end">
                 {liefert ? <input className="tw-input-cell tw-input-end" inputMode="decimal" autoComplete="off" aria-label={`Menge, ${name}`} aria-invalid={f('menge') ? true : undefined} value={z.menge} onChange={(e) => setzeWare(z.id, { menge: e.target.value })} /> : z.menge}
                 {z.menge !== feldwert(p.menge) ? <span className="tw-caption tw-vo-wer">{`bisher ${feldwert(p.menge)}`}</span> : null}
+                {rahmen && liefert ? <span className="tw-caption tw-vo-wer">{`abgerufen ${mengenzahl(a.rahmen?.positionen.find((x) => x.position === p.nummer)?.abgerufen ?? 0)}`}</span> : null}
               </td>
               <td>{p.einheitText}</td>
               {preise ? (

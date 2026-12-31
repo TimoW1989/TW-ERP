@@ -38,6 +38,7 @@ Grundlage: `docs/konzepte/auftrag.md` (Wege D und E, Abschnitte 7, 13 und 14 mit
 | Mindestabrufmenge statt Mindestauftragswert | wie in Frage 4 entschieden. Der Mindermengenzuschlag gilt je Abruf nur mit dem Haken am Rahmen, ab Werk ohne |
 | Preis | immer der des Rahmens (Rang 0), am Abruf nicht änderbar. Ändert sich der Preis im Rahmen, muss ein noch nicht bestätigter Abruf ihn mit einem Klick übernehmen; bestätigte behalten ihren |
 | Eine Ware je Abruf | dazu Textpositionen. Mehrere Waren sind mehrere Abrufe; Rest, Termin und Storno bleiben damit eindeutig |
+| Bestellung als PDF | Fehlt sie, fragt nur der Rahmen danach. Der Vertrag liegt dort; jeder Abruf kostete sonst einen Klick mehr |
 | Prüfungen | Preisfreigabe und Angaben für den Beleg einmal am Rahmen; Freigabe des Artikels, Beistellung, Erstmuster und Termin bei jedem Abruf, denn erst dann wird gefertigt |
 | Status | Erfasst, Bestätigt, Ausgeschöpft (Rest höchstens null), Abgelaufen; er ergibt sich aus Menge und Tag, niemand setzt ihn |
 | Vorzeitig beenden | „Ändern“ und die Menge auf das Abgerufene kürzen oder die Laufzeit verkürzen. Weniger als abgerufen geht nicht, und eine Position mit Abrufen lässt sich nicht stornieren |

@@ -138,7 +138,7 @@ export function Auftragspositionen({ positionen, stand, gesichert, gesendet, ein
               const fest = nurLesen || p.fest
               const zuschnitt = p.art === 'Zuschnitt'
               const artikel = p.art === 'Artikel' || p.art === 'Fertigteil'
-              const auf = offen.has(p.key) || ANGABEN.some((feld) => f(feld) && !IN_DER_ZEILE.includes(feld)) || (p.id === null && zuschnitt) || (p.art === 'Text' && !nurLesen && p.id === null)
+              const auf = offen.has(p.key) || ANGABEN.some((feld) => f(feld) && !IN_DER_ZEILE.includes(feld)) || (p.id === null && zuschnitt && !p.ausRahmen) || (p.art === 'Text' && !nurLesen && p.id === null)
               const vonHand = p.preis !== null
               const einheit = einheiten.find((e) => e.kennung === p.einheit)?.text ?? g?.einheitText ?? p.einheit
               const je = p.preiseinheit && vonHand && g?.fundpreis == null ? Number(p.preiseinheit) : (g?.preiseinheit ?? 1)

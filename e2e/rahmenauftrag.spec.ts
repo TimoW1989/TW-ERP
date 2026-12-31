@@ -1,7 +1,7 @@
 import type { APIRequestContext, Page } from '@playwright/test'
 import { authDatei } from './anmeldung-zustand'
 import { fuelleZuschnitt, VO } from './auftrag-ansichten'
-import { expect, mitDatenbank, OHNE_DB, test } from './fixtures'
+import { bestaetige, expect, mitDatenbank, OHNE_DB, test } from './fixtures'
 
 // Rahmen und Abruf als Vertrieb mit gezählten Eingaben und Klicks (Konzept Auftrag, Abschnitte 7 und 14, Beispiel 13). Bestätigte Aufträge bleiben als Nachweis stehen.
 test.use({ rolle: 'vertrieb' })
@@ -45,6 +45,8 @@ test('Rahmen anlegen: Kunde, Bestellnummer, Zuschnitt und Gesamtmenge, dann ein 
   await fuelleZuschnitt(page, 'neue Position 2', '1000', '625', '1200')
   await page.getByLabel('Mindestabrufmenge, neue Position 2').fill('100')
   await page.getByRole('button', { name: /^Anlegen und bestätigen/ }).click()
+  // Die Bestellung ist nicht angehängt; am Rahmen fragt das Programm wie bei jedem Auftrag danach.
+  await bestaetige(page, /^Rahmen 3\d{6} bestätigen\?$/, 'Bestätigen')
   const nummer = await nummerAus(page, 'rahmen')
   await expect(page.getByText(`Rahmen ${nummer} angelegt und bestätigt.`)).toBeVisible()
   const a = await lies(request, nummer)
@@ -124,6 +126,7 @@ test('Vorzeitig beenden: die Menge auf das Abgerufene kürzen', async ({ page, r
   await page.getByRole('button', { name: 'Ändern', exact: true }).click()
   await page.getByLabel('Menge, Position 10').fill('850')
   await expect(page.getByRole('table', { name: 'Was sich ändert' })).toContainText('850')
+  await page.getByRole('button', { name: 'Alten Preis behalten' }).click()
   await page.getByRole('button', { name: /^Änderung bestätigen/ }).click()
   await expect(page.getByText('Änderung bestätigt.')).toBeVisible()
   await expect(page.locator('.tw-objhead')).toContainText('ausgeschöpft')

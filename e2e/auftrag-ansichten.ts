@@ -14,7 +14,7 @@ const TAG = '2027-01-12'
 const festerTermin = (t: Einteilung): Einteilung => ({ ...t, wunschtermin: '2027-02-16', fruehester: '2027-02-02', vorschlag: '2027-02-16', bestaetigterTermin: t.bestaetigterTermin && '2027-02-16', hinweis: null })
 export const LAUFZEIT = { von: '2026-11-10', bis: '2027-11-10' }
 const fest = (a: Antwort): Antwort => ({
-  ...a, abruf: a.abruf && { ...a.abruf, ...LAUFZEIT }, rahmen: a.rahmen && { ...a.rahmen, ...LAUFZEIT, verlaengern: '2028-11-10', abrufe: a.rahmen.abrufe.map((x) => ({ ...x, eingang: '2026-11-30', wunschtermin: '2026-12-18', termin: '2026-12-18' })) },
+  ...a, freigabeAm: a.freigabeAm && `${TAG}T08:00:00Z`, abruf: a.abruf && { ...a.abruf, ...LAUFZEIT }, rahmen: a.rahmen && { ...a.rahmen, ...LAUFZEIT, verlaengern: '2028-11-10', abrufe: a.rahmen.abrufe.map((x) => ({ ...x, eingang: '2026-11-30', wunschtermin: '2026-12-18', termin: '2026-12-18' })) },
   bestelldatum: TAG, eingang: TAG, geaendertAm: `${TAG}T08:00:00Z`, bestaetigungen: a.bestaetigungen.map((b) => ({ ...b, datum: TAG, ausgegebenAm: `${TAG}T09:00:00Z`, versendetAm: b.versendetAm ? `${TAG}T09:30:00Z` : null })),
   positionen: a.positionen.map((p) => ({ ...p, einteilung: p.einteilung && festerTermin(p.einteilung), einteilungen: p.einteilungen.map(festerTermin) })),
 })
@@ -61,7 +61,7 @@ export async function fuelleZuschnitt(p: Page, name: string, laenge: string, bre
   }
   await p.getByLabel(`Länge (mm), ${name}`).fill(laenge)
   await p.getByLabel(`Breite (mm), ${name}`).fill(breite)
-  await p.getByLabel(`Menge, ${name}`).fill(menge)
+  await p.getByLabel(`Menge, ${name}`, { exact: true }).fill(menge)
 }
 
 const AM = `${TAG}T08:20:00Z`
