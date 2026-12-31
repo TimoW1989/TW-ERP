@@ -154,13 +154,13 @@ function Vorrat({ maschine, vorrat, ohneMagazin, onKarte, onListe }: { maschine:
           )}
         </section>
       ) : null}
-      <details className="tw-rm-andere"><summary>Ohne Karte: nach Werkzeugliste</summary>
+      <section className="tw-card tw-rm-karte" aria-label="Ohne Karte"><details className="tw-rm-andere"><summary>Ohne Karte: nach Werkzeugliste</summary>
         <form className="tw-rm-mengen" aria-label="Nach Werkzeugliste" noValidate onSubmit={(e) => { e.preventDefault(); sende() }}>
           <Grossfeld id="rz-liste" label="Werkzeugliste" fehler={fehler.liste}><input id="rz-liste" className="tw-rm-eingabe" autoComplete="off" autoCapitalize="characters" spellCheck={false} maxLength={20} aria-invalid={fehler.liste ? true : undefined} aria-describedby={fehler.liste ? 'rz-liste-msg' : undefined} value={liste} onChange={(e) => setListe(e.target.value)} /></Grossfeld>
           <Zahlfeld id="rz-stueck" label="Stück" wert={anzahl} onWert={setAnzahl} fehler={fehler.stueck} />
           <button type="submit" className="tw-btn tw-rm-knopf tw-rz-unten">Zeigen</button>
         </form>
-      </details>
+      </details></section>
     </>
   )
 }
@@ -220,7 +220,7 @@ function Liste({ l, onHalter, onBauen, onFertig, onAndere }: { l: Ruestliste; on
 const Werkzeugname = ({ z }: { z: Ruestzeile }) => (
   <div className="tw-rm-zeilentitel"><strong>{`${z.komplettwerkzeug} ${z.bezeichnung}`}</strong><span>{lagetext(z)}</span>{z.platztext || z.bemerkung ? <span>{[z.platztext ? `laut Liste Platz ${z.platztext}` : null, z.bemerkung].filter(Boolean).join(' · ')}</span> : null}</div>
 )
-const Gesteckt = ({ z, onHalter }: { z: Ruestzeile; onHalter: (k: string, einsetzen: boolean) => void }) => <>{z.steckt.map((h) => <button key={h.kennzeichen} type="button" className="tw-btn tw-rm-knopf" aria-label={`Platz ${h.platz ?? ''}, ${h.kennzeichen}, ${resttext(h)}`} onClick={() => onHalter(h.kennzeichen, false)}>{`Platz ${h.platz ?? ''}, ${resttext(h)}`}</button>)}</>
+const Gesteckt = ({ z, onHalter }: { z: Ruestzeile; onHalter: (k: string, einsetzen: boolean) => void }) => <>{z.steckt.map((h) => <button key={h.kennzeichen} type="button" className="tw-btn tw-rm-knopf" aria-label={`Platz ${h.platz ?? ''}, ${resttext(h)}, ${h.kennzeichen}`} onClick={() => onHalter(h.kennzeichen, false)}>{`Platz ${h.platz ?? ''}, ${resttext(h)}`}</button>)}</>
 
 /** Eine Zeile, die noch Arbeit macht: Fertig Zusammengebautes zuerst, sonst zusammenbauen. */
 function Fehlzeile({ z, onHalter, onBauen }: { z: Ruestzeile; onHalter: (k: string, einsetzen: boolean) => void; onBauen: (typ: string) => void }) {
