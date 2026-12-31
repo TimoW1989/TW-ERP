@@ -78,6 +78,33 @@ describe('Sichern', () => {
     expect(s.ungesichert).toBe(false)
   })
 
+  it('Halbgetipptes geht auch dann nicht mit, wenn ein anderes Feld gesendet wird', async () => {
+    let antworte = (_: Vorgangsausgabe) => undefined as void
+    const { rufe, sende } = server(new Promise((r) => { antworte = r }), ausgabe(3, { 1: [25] }, { temperatur: 20 }))
+    const s = new Messsitzung(ausgabe(1), 0, sende, nie)
+    tippe(s, 'vorgefunden1', '25')
+    tippe(s, 'temperatur', '20')
+    s.setze('vorgefunden2', '5')
+    antworte(ausgabe(2, { 1: [25] }))
+    await ruhe(s)
+    expect(rufe).toHaveLength(2)
+    expect(rufe[1]).toMatchObject({ version: 2, temperatur: 20, werte: [{ vorgefunden: 25 }, { vorgefunden: null }] })
+    expect(s.stand().form.vorgefunden2).toBe('5')
+  })
+
+  it('Wer ohne Verbindung weiter misst: Auch dann geht zuerst dieselbe Sendung hinaus', async () => {
+    const { rufe, sende } = server(new ApiError(0, 'weg'), ausgabe(2, { 1: [25] }), ausgabe(3, { 1: [25], 2: [50] }))
+    const s = new Messsitzung(ausgabe(1), 0, sende, nie)
+    tippe(s, 'vorgefunden1', '25')
+    await vi.waitFor(() => expect(s.stand()).toMatchObject({ ohneVerbindung: true, laeuft: false }))
+    // Kam die erste doch an, wäre alles andere mit der alten Version ein Konflikt mit sich selbst.
+    tippe(s, 'vorgefunden2', '50')
+    await ruhe(s)
+    expect(rufe[1]).toEqual(rufe[0])
+    expect(rufe[2]).toMatchObject({ version: 2, werte: [{ vorgefunden: 25 }, { vorgefunden: 50 }] })
+    expect(s.stand().konflikt).toBe(false)
+  })
+
   it('ohne Antwort geht zuerst dieselbe Sendung noch einmal hinaus, dann das Neue', async () => {
     let nochmal = nie as () => void
     const { rufe, sende } = server(new ApiError(0, 'weg'), ausgabe(2, { 1: [25] }), ausgabe(3, { 1: [25], 2: [50] }))
