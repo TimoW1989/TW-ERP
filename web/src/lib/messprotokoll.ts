@@ -147,6 +147,8 @@ const WIEDERHOLEN_MS = 4000
  * genau dieselbe Sendung noch einmal hinaus: Der Server erkennt sie, falls sie doch angekommen war. Ungesichertes liegt zusätzlich im Browser und übersteht Neuladen und Absturz.
  */
 export class Messsitzung {
+  /** Zuletzt geöffnete Sitzung je Vorgang. Eine verlassene sendet ihren Rest noch, aber nur, solange niemand dasselbe Protokoll wieder offen hat. */
+  static readonly #offene = new Map<string, Messsitzung>()
   #s: Sitzungsstand
   readonly #stellen: number
   readonly #sende: Sender
@@ -165,6 +167,7 @@ export class Messsitzung {
     const stand = formAus(a, stellen)
     const { form, verdraengt } = this.#inArbeit(a) ? setzeEin(stand, hole(a.vorgang.nummer)) : { form: stand, verdraengt: [] }
     this.#s = { a, form, stand, fehler: {}, laeuft: false, ohneVerbindung: false, konflikt: false, ablehnung: null, verdraengt }
+    Messsitzung.#offene.set(this.nummer, this)
   }
 
   readonly abonniere = (h: () => void) => { this.#hoerer.add(h); return () => { this.#hoerer.delete(h) } }
@@ -173,9 +176,11 @@ export class Messsitzung {
   /** Eingaben, die der Server noch nicht hat. */
   get ungesichert() { return Object.keys(eigenes(this.#s.form, this.#s.stand)).some((k) => k !== ERST_BEIM_ABSCHLUSS) }
 
+  get #abgeloest() { return Messsitzung.#offene.get(this.nummer) !== this }
   #inArbeit = (a: Vorgangsausgabe) => a.vorgang.status === 'InArbeit'
   #setze(teil: Partial<Sitzungsstand>) {
     this.#s = { ...this.#s, ...teil }
+    if (this.#abgeloest) return
     if (this.#inArbeit(this.#s.a)) lege(this.nummer, eigenes(this.#s.form, this.#s.stand))
     else lege(this.nummer, {})
     this.#hoerer.forEach((h) => h())
@@ -252,10 +257,10 @@ export class Messsitzung {
   }
 
   async #laufe() {
-    if (this.#s.laeuft || this.#s.konflikt) return
+    if (this.#s.laeuft || this.#s.konflikt || this.#abgeloest) return
     this.#setze({ laeuft: true })
     let nochmal = false
-    while (!this.#s.konflikt) {
+    while (!this.#s.konflikt && !this.#abgeloest) {
       const auftrag = this.#offen ? undefined : this.#auftraege[0]
       const sendung = auftrag ? null : (this.#offen ?? this.#naechste())
       if (!auftrag && !sendung) break

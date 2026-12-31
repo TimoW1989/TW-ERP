@@ -109,6 +109,21 @@ describe('Sichern', () => {
     expect(localStorage).toHaveLength(0)
   })
 
+  it('verlassen und wieder geöffnet: Die alte Sitzung sendet nicht mehr dazwischen und lässt den Speicher in Ruhe', async () => {
+    let nochmal = nie as () => void
+    const alt = server(new ApiError(0, 'weg'))
+    const erste = new Messsitzung(ausgabe(1), 0, alt.sende, (tun) => { nochmal = tun })
+    tippe(erste, 'vorgefunden1', '25')
+    await vi.waitFor(() => expect(erste.stand()).toMatchObject({ ohneVerbindung: true, laeuft: false }))
+    const neu = server(ausgabe(2, { 1: [25] }))
+    const zweite = new Messsitzung(ausgabe(1), 0, neu.sende, nie)
+    nochmal()
+    zweite.weiter()
+    await ruhe(zweite)
+    expect([alt.rufe.length, neu.rufe.length]).toEqual([1, 1])
+    expect(localStorage).toHaveLength(0)
+  })
+
   it('Konflikt: Nach dem Neuladen gilt der fremde Wert, der eigene bleibt, wo dort noch nichts steht', async () => {
     const { rufe, sende } = server(new ApiError(409, 'Inzwischen geändert.', {}, 5), ausgabe(6, { 1: [25.002], 2: [50.001] }))
     const s = new Messsitzung(ausgabe(1), 0, sende, nie)
