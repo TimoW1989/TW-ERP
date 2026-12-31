@@ -18,7 +18,7 @@ using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Pruefmittel;
 
-/// <summary>Prüfmittel: Stamm, Kalibrierplan, Kalibriervorgänge als Kopf, Meldung und Sperre, Fälligkeit und Etikett. Belege anderer Module kennt das Modul nicht.</summary>
+/// <summary>Prüfmittel: Stamm, Kalibrierplan, Kalibriervorgänge mit Messprotokoll, Meldung und Sperre, Fälligkeit und Etikett. Belege anderer Module kennt das Modul nicht.</summary>
 public sealed class PruefmittelModule : IModule
 {
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
@@ -38,6 +38,7 @@ public sealed class PruefmittelModule : IModule
             new("PM02", "Prüfmittel ändern", PruefmittelBerechtigungen.Sehen),
             new("PM03", "Prüfmittel anzeigen", PruefmittelBerechtigungen.Sehen),
             new("PM05", "Prüfmittel und Fälligkeit", PruefmittelBerechtigungen.Sehen),
+            new("PM11", "Prüfmittel kalibrieren", PruefmittelBerechtigungen.Erfassen),
             new("PM13", "Kalibrierung anzeigen", PruefmittelBerechtigungen.Sehen),
             new("OPM1", "Prüfmittel einstellen", PruefmittelBerechtigungen.Sehen),
         ],
@@ -70,6 +71,7 @@ public sealed class PruefmittelModule : IModule
         var api = endpoints.MapGroup("/api/pruefmittel").WithTags("Prüfmittel").MapGroup("").ErfordertDatenbankUndMandant();
         api.MapPruefmittel();
         api.MapKalibrierungen();
+        api.MapProtokolle();
         api.MapEinstellung();
     }
 }

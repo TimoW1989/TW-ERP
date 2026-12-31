@@ -30,6 +30,12 @@ public sealed class PruefmittelHostTests(OhneDatenbankFactory factory) : IClassF
     [InlineData("POST", $"{Eins}/kalibrierungen", "x - x - - x - - x -")]
     [InlineData("PUT", Vorgang, "x - x - - x - - x -")]
     [InlineData("POST", $"{Vorgang}/storno", "x - - - - - - - x -")]
+    [InlineData("GET", "/api/pruefmittel/protokolle", "x - x - - x x x x -")]
+    [InlineData("POST", $"{Eins}/protokoll", "x - x - - x - - x -")]
+    [InlineData("PUT", $"{Vorgang}/protokoll", "x - x - - x - - x -")]
+    [InlineData("POST", $"{Vorgang}/normale", "x - x - - x - - x -")]
+    [InlineData("DELETE", $"{Vorgang}/normale/PM-00007", "x - x - - x - - x -")]
+    [InlineData("POST", $"{Vorgang}/verwerfen", "x - x - - x - - x -")]
     [InlineData("PUT", "/api/pruefmittel/einstellung", "x - - - - - - - x -")]
     [InlineData("PUT", "/api/pruefmittel/typen/WAAGE", "x - - - - - - - x -")]
     public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet)

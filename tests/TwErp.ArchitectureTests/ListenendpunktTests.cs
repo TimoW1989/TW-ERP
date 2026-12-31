@@ -232,6 +232,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/pruefmittel/pruefmittel/etiketten.pdf"] = "ein PDF, höchstens 100 Etiketten",
         ["/api/pruefmittel/kalibrierungen/{vorgang}"] = EinObjekt,
         ["/api/pruefmittel/kalibrierungen/{vorgang}/aenderungen"] = Protokoll,
+        ["/api/pruefmittel/protokolle"] = "angefangene Messprotokolle, höchstens eines je Prüfmittel und nur, solange jemand misst",
         ["/api/pruefmittel/einstellung"] = EinObjekt,
         ["/api/pruefmittel/typen"] = "wenige Typen: " + KleinerStamm,
 

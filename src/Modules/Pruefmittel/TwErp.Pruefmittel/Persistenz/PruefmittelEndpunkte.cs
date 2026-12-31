@@ -38,7 +38,7 @@ internal static class PruefmittelEndpunkte
     }
 
     private static async Task<IResult> Lesen(string nummer, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct) =>
-        await db.Pruefmittel.AsNoTracking().FirstOrDefaultAsync(p => p.Nummer == nummer, ct) is { } p ? Results.Ok(await dienst.AusgabeAsync(await dienst.AkteAsync(p, ct), ct)) : Antworten.NichtGefunden(Was, nummer);
+        await db.Pruefmittel.AsNoTracking().Include(p => p.Messpunkte).FirstOrDefaultAsync(p => p.Nummer == nummer, ct) is { } p ? Results.Ok(await dienst.AusgabeAsync(await dienst.AkteAsync(p, ct), ct)) : Antworten.NichtGefunden(Was, nummer);
 
     private static async Task<IResult> Aenderungen(string nummer, PruefmittelDbContext db, IBerechtigungen rechte, CancellationToken ct) =>
         await db.Pruefmittel.AsNoTracking().Where(x => x.Nummer == nummer).Select(x => (DateTimeOffset?)x.ErstelltAm).FirstOrDefaultAsync(ct) is { } seit
@@ -71,7 +71,7 @@ internal static class PruefmittelEndpunkte
     /// <summary>Die Klasse entscheidet, ob überwacht wird: Sie ändert nur, wer auch freigeben darf.</summary>
     private static async Task<IResult> Aendern(string nummer, Stammeingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {
-        var bisher = await db.Pruefmittel.AsNoTracking().FirstOrDefaultAsync(p => p.Nummer == nummer, ct);
+        var bisher = await db.Pruefmittel.AsNoTracking().Include(p => p.Messpunkte).FirstOrDefaultAsync(p => p.Nummer == nummer, ct);
         if (bisher is null)
         {
             return Antworten.NichtGefunden(Was, nummer);
@@ -150,6 +150,14 @@ internal static class PruefmittelEndpunkte
         }
         p.Bemerkung = Pruefmittelregeln.Leer(e.Bemerkung);
         (p.Weg, p.IntervallMonate, p.Labor) = hilfsmittel ? (Kalibrierweg.Keiner, null, null) : (e.Weg!.Value, e.IntervallMonate, Pruefmittelregeln.Leer(e.Labor));
+        if (hilfsmittel)
+        {
+            p.Plan = Kalibrierplan.Leer;
+        }
+        else if (e.Plan is { } plan)
+        {
+            p.Plan = Stammpruefung.Bereinigt(plan);
+        }
     }
 
     // ---- Status ----

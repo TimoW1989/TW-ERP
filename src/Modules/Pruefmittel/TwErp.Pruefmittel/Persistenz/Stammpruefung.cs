@@ -62,11 +62,16 @@ internal static class Stammpruefung
         {
             // Bei umgezogenen ohne Intervall bleibt es offen, bis jemand den Stamm vervollständigt.
             Plan(f, e.Weg, e.IntervallMonate, bisher is { Umgezogen: true, IntervallMonate: null });
+            // Auch ein unveränderter Plan muss noch zu Messbereich und Fehlergrenze passen, wenn sich die ändern.
+            if ((e.Plan ?? bisher?.Plan) is { } plan)
+            {
+                Protokollvorgabe(f, plan, typen, e.MessbereichVon, e.MessbereichBis, e.Einheit, e.FehlergrenzeFest is { } fest ? new(fest, e.FehlergrenzeJeLaenge ?? 0m) : null);
+            }
         }
         return f;
     }
 
-    public static Dictionary<string, string> Pruefen(Typeingabe e)
+    public static Dictionary<string, string> Pruefen(Typeingabe e, IReadOnlyList<Pruefmitteltyp> typen)
     {
         var f = new Dictionary<string, string>();
         foreach (var (feld, wert) in new[] { ("bezeichnung", e.Bezeichnung), ("messgroesse", e.Messgroesse) })
@@ -86,9 +91,91 @@ internal static class Stammpruefung
         if (e.Klasse is Pruefmittelklasse.Ueberwacht or Pruefmittelklasse.Normal)
         {
             Plan(f, e.Weg, e.IntervallMonate, offen: false);
+            if (e.Plan is { } plan)
+            {
+                Protokollvorgabe(f, plan, typen, e.MessbereichVon, e.MessbereichBis, e.Einheit, e.FehlergrenzeFest is { } fest ? new(fest, e.FehlergrenzeJeLaenge ?? 0m) : null);
+            }
         }
         return f;
     }
+
+    /// <summary>Leere Texte weg, leere Listen statt null.</summary>
+    public static Kalibrierplan Bereinigt(Kalibrierplan p) => p with { Normale = [.. (p.Normale ?? []).Distinct()], Punkte = [.. (p.Punkte ?? []).Select(x => x with { Text = Pruefmittelregeln.Leer(x.Text) })] };
+
+    /// <summary>Vorgabe für das Messprotokoll. Fehler an einem Messpunkt heißen <c>punkt1</c>, <c>punkt2</c> …</summary>
+    private static void Protokollvorgabe(Dictionary<string, string> f, Kalibrierplan p, IReadOnlyList<Pruefmitteltyp> typen, decimal? von, decimal? bis, string? einheit, Fehlergrenze? grenze)
+    {
+        if (!Enum.IsDefined(p.Regel))
+        {
+            f["regel"] = "Bitte die Entscheidungsregel wählen.";
+        }
+        if (Unsicherheit(p.Unsicherheit) is { } unsicher)
+        {
+            f["messunsicherheit"] = unsicher;
+        }
+        else if (p is { Regel: Entscheidungsregel.Schutzband, Unsicherheit: null })
+        {
+            f["messunsicherheit"] = "Das Schutzband braucht die Messunsicherheit.";
+        }
+        foreach (var (feld, wert) in new[] { ("temperaturVon", p.TemperaturVon), ("temperaturBis", p.TemperaturBis) })
+        {
+            if (Temperatur(wert) is { } meldung)
+            {
+                f[feld] = meldung;
+            }
+        }
+        if (p.TemperaturVon > p.TemperaturBis)
+        {
+            f["temperaturBis"] = "Nicht kleiner als der Anfang.";
+        }
+        if (Feuchte(p.FeuchteBis) is { } feucht)
+        {
+            f["feuchteBis"] = feucht;
+        }
+        var normale = p.Normale ?? [];
+        if (normale.Count > Kalibrierplan.NormaleMax || normale.Any(n => !typen.Any(t => t.Schluessel == n && t.Klasse == Pruefmittelklasse.Normal)))
+        {
+            f["normale"] = $"Höchstens {Kalibrierplan.NormaleMax} Typen der Klasse „Normal“.";
+        }
+        var punkte = p.Punkte ?? [];
+        if (punkte.Count > Kalibrierplan.PunkteMax)
+        {
+            f["messpunkte"] = $"Höchstens {Kalibrierplan.PunkteMax} Messpunkte.";
+            return;
+        }
+        if (punkte.Count > 0 && Pruefmittelregeln.Leer(einheit) is null)
+        {
+            f.TryAdd("einheit", "Bitte die Einheit wählen.");
+        }
+        foreach (var (punkt, nr) in punkte.Select((x, i) => (x, i + 1)))
+        {
+            if (Punkt(punkt, von, bis, grenze) is { } meldung)
+            {
+                f[$"punkt{nr}"] = meldung;
+            }
+            else if (punkte.Take(nr - 1).Any(x => x.Soll == punkt.Soll && Pruefmittelregeln.Leer(x.Text) == Pruefmittelregeln.Leer(punkt.Text)))
+            {
+                f[$"punkt{nr}"] = "Diesen Messpunkt gibt es schon. Bitte beschreiben, was sie unterscheidet.";
+            }
+        }
+    }
+
+    private static string? Punkt(Planpunkt p, decimal? von, decimal? bis, Fehlergrenze? grenze) =>
+        Messwert(p.Soll) is { } soll ? soll
+        : p.Soll < von || p.Soll > bis ? "Das Soll liegt außerhalb des Messbereichs."
+        : p.Grenze is <= 0m or > Pruefmittelregeln.MassMax || (p.Grenze is { } g && !Kalibrierplan.Genau(g)) ? "Die Grenze ist größer als 0 und hat höchstens 6 Nachkommastellen."
+        : Kalibrierplan.Grenze(p, grenze) is not > 0m ? "Es fehlt die Grenze, hier oder als Fehlergrenze des Prüfmittels."
+        : p.Text?.Trim().Length > Kalibrierplan.PunkttextMaxLaenge ? $"Höchstens {Kalibrierplan.PunkttextMaxLaenge} Zeichen."
+        : null;
+
+    /// <summary>Meldung zu einem gemessenen Wert oder Soll; gerundet wird nie, deshalb lehnt sie zu viele Stellen ab.</summary>
+    internal static string? Messwert(decimal? wert) => wert is < -Pruefmittelregeln.MassMax or > Pruefmittelregeln.MassMax ? "Dieser Wert ist zu groß." : wert is { } w && !Kalibrierplan.Genau(w) ? "Höchstens 6 Nachkommastellen." : null;
+
+    internal static string? Unsicherheit(decimal? wert) => wert is <= 0m ? "Größer als 0." : Messwert(wert);
+
+    internal static string? Temperatur(decimal? wert) => wert is < -50m or > 100m ? "Von −50 bis 100 °C." : wert is { } w && decimal.Round(w, 2) != w ? "Höchstens 2 Nachkommastellen." : null;
+
+    internal static string? Feuchte(decimal? wert) => wert is < 0m or > 100m ? "Von 0 bis 100 %." : wert is { } w && decimal.Round(w, 2) != w ? "Höchstens 2 Nachkommastellen." : null;
 
     private static void Plan(Dictionary<string, string> f, Kalibrierweg? weg, int? intervall, bool offen)
     {
