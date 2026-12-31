@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Modules;
+using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Vorgang.Contracts;
@@ -75,11 +76,24 @@ internal sealed class Ruestdienst(WerkzeugeDbContext db, Werkzeugdienst dienst, 
             return (Antworten.Ungueltig(Was, "arbeitsplatz", auftrag is null ? "Bitte die Karte scannen oder Maschine und Werkzeugliste wählen." : "Am Arbeitsgang steht keine Maschine. Bitte eine wählen."), null);
         }
         var los = stueck ?? auftrag?.Stueck ?? 1;
-        List<string> hinweise = [.. new[] { auftrag?.Hinweis, auftrag?.Halt, listenhinweis, kopf is not null && kopf.Arbeitsplatz != maschine ? $"Die Werkzeugliste gilt für {kopf.Arbeitsplatz}, gerüstet wird {maschine}." : null }.OfType<string>()];
+        List<string> hinweise = [.. new[] { auftrag?.Hinweis, listenhinweis, kopf is not null && kopf.Arbeitsplatz != maschine ? $"Die Werkzeugliste gilt für {kopf.Arbeitsplatz}, gerüstet wird {maschine}." : null }.OfType<string>()];
         var bedarf = version is null ? [] : await BedarfAsync(version, los, ct);
+        if (bedarf.Count > 0 && await LaufendesAsync(maschine, auftrag?.Bezug, ct) is { } laufendes)
+        {
+            hinweise.Add(laufendes);
+        }
         var schluessel = auftrag?.Bezug.Schluessel ?? kopf?.Nummer ?? maschine;
         return (null, await RechnenAsync(schluessel, auftrag, maschine, kopf, version, los, bedarf, hinweise, ct));
     }
+
+    /// <summary>Gerüstet wird oft, während der vorige Auftrag noch läuft: Der Rest im Magazin ist dann höher als am Ende. Abgezogen wird das hier nicht, also steht es da.</summary>
+    private async Task<string?> LaufendesAsync(string maschine, Objektbezug? eigener, CancellationToken ct) =>
+        (await WartendeAsync(maschine, ct)).Where(a => a.Laeuft && a.Bezug != eigener).Select(a => a.Bezug.Schluessel).ToList() switch
+        {
+            [] => null,
+            [var einer] => $"An {maschine} läuft noch {einer}. Was dieser Auftrag bis zum Ende verbraucht, ist vom Rest nicht abgezogen.",
+            var alle => $"An {maschine} laufen noch {string.Join(", ", alle)}. Was diese Aufträge bis zum Ende verbrauchen, ist vom Rest nicht abgezogen.",
+        };
 
     private async Task<Ruestliste> RechnenAsync(string schluessel, Ruestauftrag? auftrag, string maschine, WerkzeuglisteEintrag? kopf, ListenversionEintrag? version, int los, List<Bedarfszeile> bedarf, List<string> hinweise, CancellationToken ct)
     {

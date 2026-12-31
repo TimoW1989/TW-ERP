@@ -101,6 +101,10 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
         {
             return unvollstaendig;
         }
+        if (await EndeAsync(e.Bezug, schluessel, ct) is { } beendet)
+        {
+            return beendet;
+        }
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         if (await db.SperrenAsync(nummer, ct) is not { } k)
         {
@@ -143,6 +147,30 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
     internal static IResult? Bezugsfehler(Bezugseingabe? b) =>
         b is null || (Werkzeugregeln.Leer(b.Modul) is { Length: <= 50 } && Werkzeugregeln.Leer(b.Objektart) is { Length: <= 50 } && Werkzeugregeln.Leer(b.Schluessel) is { Length: <= 100 }) ? null
             : Antworten.Ungueltig("Buchung", "bezug", "Ein Bezug braucht Modul, Objektart und Schlüssel.");
+
+    /// <summary>
+    /// Eine Karte bleibt in der Werkzeugausgabe stehen, auch wenn der Arbeitsgang längst fertig ist. 400 mit <c>warnungen</c>: Der Benutzer sieht noch einmal hin und schickt die Buchung dann mit <see cref="Bezugseingabe.TrotzEnde"/>. Gefragt wird vor der Transaktion: Sie braucht so keine zweite Verbindung.
+    /// </summary>
+    internal async Task<IResult?> EndeAsync(Bezugseingabe? bezug, Guid schluessel, CancellationToken ct)
+    {
+        if (bezug is null or { TrotzEnde: true })
+        {
+            return null;
+        }
+        var gesucht = new Objektbezug(bezug.Modul!, bezug.Objektart!, bezug.Schluessel!);
+        foreach (var quelle in dienste.GetServices<IRuestauftraege>())
+        {
+            if (await quelle.FindeAsync(gesucht.Schluessel, null, ct) is { Beendet: true } a && a.Bezug == gesucht)
+            {
+                // Schon gebucht, nur die Antwort kam nicht an: Danach fragt niemand mehr.
+                return await db.Buchungen.AnyAsync(b => b.Schluessel == schluessel, ct) || await db.Exemplarbewegungen.AnyAsync(b => b.Schluessel == schluessel, ct) ? null
+                    : Results.Problem($"{a.Beleg} ist schon beendet.", statusCode: StatusCodes.Status400BadRequest, title: "Arbeitsgang ist beendet", extensions: new Dictionary<string, object?> { ["warnungen"] = new[] { new Beendetwarnung("beendet", a.Beleg) } });
+            }
+        }
+        return null;
+    }
+
+    private sealed record Beendetwarnung(string Art, string Beleg);
 
     /// <summary>Klartext und Sprung zu den Belegen; was der Benutzer nicht sehen darf, fehlt.</summary>
     public async Task<Dictionary<Bezugseingabe, Bezugsanzeige>> BezuegeAsync(IEnumerable<Bezugseingabe?> bezuege, CancellationToken ct)

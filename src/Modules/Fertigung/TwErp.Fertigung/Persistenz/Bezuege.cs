@@ -177,7 +177,7 @@ internal sealed class Listenverwendung(FertigungDbContext db) : IWerkzeuglistenv
 }
 
 /// <summary>Arbeitsgänge für das Rüsten: Das Modul Werkzeuge erfährt, was an einer Maschine dran ist, aber weder Kunde noch Vorgabezeit.</summary>
-internal sealed class Ruestauftraege(FertigungDbContext db) : IRuestauftraege
+internal sealed class Ruestauftraege(FertigungDbContext db, IBerechtigungen rechte) : IRuestauftraege
 {
     public const string Objektart = "Arbeitsgang";
 
@@ -210,7 +210,7 @@ internal sealed class Ruestauftraege(FertigungDbContext db) : IRuestauftraege
             (gang, hinweis) = RueckmeldungEndpunkte.Naechster(a, platz);
             gang ??= a.Folge.LastOrDefault(g => g.Arbeitsplatz == platz) ?? (a.Folge.Count > 0 ? a.Folge[^1] : null);
         }
-        return gang is null ? null : Auftrag(a, gang, a.Status == Fertigungsstatus.Angelegt ? "Der Auftrag ist noch nicht freigegeben." : hinweis, gelesen?.Text ?? nummer);
+        return gang is null ? null : Auftrag(a, gang, a.Status == Fertigungsstatus.Angelegt ? "Der Auftrag ist noch nicht freigegeben." : hinweis, gelesen?.Text ?? nummer, await MitGrundAsync(ct));
     }
 
     public async Task<IReadOnlyList<Ruestauftrag>> WartendeAsync(string arbeitsplatz, int hoechstens, CancellationToken ct = default)
@@ -221,11 +221,18 @@ internal sealed class Ruestauftraege(FertigungDbContext db) : IRuestauftraege
                          orderby g.Status != Gangstatus.Laeuft, g.Status == Gangstatus.Offen, a.Endtermin == null, a.Endtermin, a.Nummer, g.Folge
                          select g.Id).Take(hoechstens).ToListAsync(ct);
         var auftraege = await db.Voll.AsNoTracking().Where(a => a.Arbeitsgaenge.Any(g => ids.Contains(g.Id))).ToListAsync(ct);
-        var gaenge = auftraege.SelectMany(a => a.Arbeitsgaenge.Where(g => ids.Contains(g.Id)).Select(g => (g.Id, Auftrag: Auftrag(a, g, null, a.Nummer)))).ToDictionary(x => x.Id, x => x.Auftrag);
+        var mitGrund = await MitGrundAsync(ct);
+        var gaenge = auftraege.SelectMany(a => a.Arbeitsgaenge.Where(g => ids.Contains(g.Id)).Select(g => (g.Id, Auftrag: Auftrag(a, g, null, a.Nummer, mitGrund)))).ToDictionary(x => x.Id, x => x.Auftrag);
         return [.. ids.Where(gaenge.ContainsKey).Select(id => gaenge[id])];
     }
 
-    private static Ruestauftrag Auftrag(FertigungsauftragEintrag a, ArbeitsgangEintrag g, string? hinweis, string meldecode) => new(new(FertigungModule.Kennung, Objektart, Schluessel(a.Nummer, g.Nummer)), $"Fertigungsauftrag {a.Nummer}, Arbeitsgang {g.Nummer} {g.Bezeichnung}",
+    /// <summary>Ein Haltegrund nennt auch Kunden oder Reklamationen: Wer nur Werkzeuge verwaltet, erfährt, dass der Auftrag steht, aber nicht warum.</summary>
+    private Task<bool> MitGrundAsync(CancellationToken ct) => rechte.HatAsync(FertigungBerechtigungen.Sehen, ct);
+
+    private static Ruestauftrag Auftrag(FertigungsauftragEintrag a, ArbeitsgangEintrag g, string? hinweis, string meldecode, bool mitGrund) => new(new(FertigungModule.Kennung, Objektart, Schluessel(a.Nummer, g.Nummer)), $"Fertigungsauftrag {a.Nummer}, Arbeitsgang {g.Nummer} {g.Bezeichnung}",
         a.Nummer, $"{g.Nummer} {g.Bezeichnung}", a.Bezeichnung, a.Artikel, a.ArtikelIndex, g.Arbeitsplatz, Math.Max(0, a.Eingang(g) - g.Mengen.Summe), a.Endtermin, g.Programm, g.Werkzeugliste, g.Werkzeuglistenversion, g.Status == Gangstatus.Laeuft,
-        a.Halte.Count == 0 ? null : $"Der Auftrag ist angehalten: {string.Join("; ", a.Halte.Select(h => h.Grund))}", hinweis, meldecode);
+        a.Halte.Count == 0 ? null : mitGrund ? $"Der Auftrag ist angehalten: {string.Join("; ", a.Halte.Select(h => h.Grund))}" : "Der Auftrag ist auf Halt.", hinweis, meldecode)
+    {
+        Beendet = g.Status is Gangstatus.Fertig or Gangstatus.Entfallen || a.Status is Fertigungsstatus.Abgeschlossen or Fertigungsstatus.Abgebrochen,
+    };
 }

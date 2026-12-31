@@ -138,11 +138,15 @@ public interface IWerkzeuglistenverwendung
 /// <param name="Stueck">So viele sind an diesem Arbeitsgang noch zu fertigen.</param>
 /// <param name="Werkzeugliste">Am Arbeitsgang eingetragen; der Text muss keine Nummer sein.</param>
 /// <param name="Laeuft">Der Arbeitsgang ist gestartet und nicht unterbrochen.</param>
-/// <param name="Halt">Grund, warum nicht gefertigt werden darf; null = frei.</param>
+/// <param name="Halt">Warum nicht gefertigt werden darf, für Benutzer ohne Einsicht in den Beleg nur, dass es so ist; null = frei.</param>
 /// <param name="Hinweis">Was beim Scannen aufgefallen ist, z. B. ein anderer Arbeitsplatz.</param>
 /// <param name="Meldecode">Damit öffnet die Rückmeldung denselben Auftrag.</param>
 public sealed record Ruestauftrag(Objektbezug Bezug, string Beleg, string Auftrag, string Arbeitsgang, string Teil, string? Artikel, string? Index, string? Arbeitsplatz, int Stueck, DateOnly? Endtermin, string? Programm, string? Werkzeugliste, int? Werkzeuglistenversion,
-    bool Laeuft, string? Halt, string? Hinweis, string? Meldecode);
+    bool Laeuft, string? Halt, string? Hinweis, string? Meldecode)
+{
+    /// <summary>Fertig gemeldet, entfallen oder mit dem Beleg beendet: Hier wird nichts mehr verbraucht.</summary>
+    public bool Beendet { get; init; }
+}
 
 /// <summary>
 /// Erweiterungspunkt „Wofür wird gerüstet?“ (Regel R4): Das Belegmodul kennt Arbeitsgänge, Karten und den Vorrat je Maschine. Das Modul Werkzeuge fragt beim Rüsten und Melden und kennt die Belege nicht. Es prüft vorher das Recht zum Rüsten; die Antwort enthält deshalb weder Kunde noch Preis noch Vorgabezeit.

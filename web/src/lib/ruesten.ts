@@ -3,7 +3,7 @@ import type { BadgeTone } from '../components/StatusBadge'
 import { anfrage } from './api'
 import { formatNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
-import { STANDGROESSE, mass, type Bestandszeile, type Bezug, type Lagerort, type Standgroessenart, type Zustand } from './werkzeuge'
+import { STANDGROESSE, fuerBeleg, mass, type Bestandszeile, type Bezug, type Lagerort, type Standgroessenart, type Zustand } from './werkzeuge'
 
 const API = '/api/werkzeuge'
 const H = `${API}/exemplare`
@@ -69,8 +69,8 @@ export interface Halterfilter { suche?: string; zustand?: string; komplettwerkze
 export const halterUrl = (f: Halterfilter): string => listenUrl(H, { ...f, seite: (f.seite ?? 1) > 1 ? f.seite : undefined })
 export const getHalterliste = (f: Halterfilter, signal?: AbortSignal) => anfrage<Listenseite<Halterzeile>>('GET', halterUrl(f), undefined, signal)
 export const getHalter = (kennzeichen: string, signal?: AbortSignal) => anfrage<Halter>('GET', an(H, kennzeichen), undefined, signal)
-export const montiere = (e: Montage) => anfrage<Halter>('POST', H, e)
-const bewege = <E extends Einmal>(was: string) => (kennzeichen: string, e: E) => anfrage<Halter>('POST', an(H, kennzeichen, was), e)
+export const montiere = (e: Montage) => fuerBeleg(e, (x) => anfrage<Halter>('POST', H, x))
+const bewege = <E extends Einmal & { bezug?: Bezug | null }>(was: string) => (kennzeichen: string, e: E) => fuerBeleg(e, (x) => anfrage<Halter>('POST', an(H, kennzeichen, was), x))
 export const messe = bewege<Einmal & { laengeMm: number | null; radiusMm: number | null; messquelle: Messquelle; rest: number | null; bestaetigt: boolean }>('messen')
 export const setzeEin = bewege<Einmal & { arbeitsplatz: string; platz: number; eingetragen: boolean; statt: string | null; stattFuer: string | null; bezug: Bezug | null }>('laden')
 export const trageEin = bewege<Einmal>('eingetragen')

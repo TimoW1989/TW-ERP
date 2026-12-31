@@ -62,7 +62,8 @@ vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus
 | Zahlen deutsch (1.234,56 €) | `format.test.ts` (inkl. fast-check) |
 | Kalkulationsschema mit Rechenweg, Zwischensummen, Ergebnis | `CalcSchema.test.tsx` |
 | Hell/Dunkel umschaltbar und gemerkt | „Theme-Umschalter …“, `theme.test.ts` |
-| Startseite je Rolle (B13): genau das Erlaubte, „Heute“ und „Häufig“ ohne Scrollen von 400 bis 2000 px, alles ab 1707×960, gleiche Breite, keine gekürzten Namen | `e2e/startseite.spec.ts` „Startseite als …“ |
+| Verzeichnis der Startseite: Eine Gruppe ab sechs Zeilen steht nur dann auf zwei Spalten (Überschrift mit „weiter“), wenn sonst keine Zeile Reserve bleibt; drei weitere Funktionen passen noch | `funktionen.test.ts`, `e2e/startseite.spec.ts` |
+| Startseite je Rolle (B13): genau das Erlaubte, „Heute“ und „Häufig“ ohne Scrollen von 400 bis 2000 px, alles ab 1707×960, gleiche Breite, keine gekürzten Namen; mindestens eine Zeile Reserve für jede Rolle bei 1707×960 mit Maus und Finger und bei 1366×768 mit Maus | `e2e/startseite.spec.ts` „Startseite als …“ |
 | Recht im Betrieb entzogen: Funktion, Zahl und Vorschlag verschwinden ohne Neuladen, kein bleibender Ladefehler | `LaunchpadPage.test.tsx`, `api.test.ts`, `e2e/startseite.spec.ts` „Selbst gebaute Rolle …“ |
 | Benutzerwechsel am selben Gerät: Startseite statt Beleg des Vorgängers, eigenes „Zuletzt“ und „Einrichten“ | `tabstand.test.ts`, `e2e/anmeldung.spec.ts` „Nächster Benutzer …“ |
 | Befehlsfeld: Fußzeile und Ansage sagen, was Enter tut; gewählter Vorschlag bleibt im niedrigen Fenster im Bild | `befehl.test.ts`, `Befehlsfeld.test.tsx`, `e2e/befehlsfeld.spec.ts` |
@@ -1097,6 +1098,9 @@ Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem
 | Doppelt gesendet bucht einmal; bleibt die Antwort aus, geht dieselbe Buchung noch einmal hinaus | `WerkzeugeRuestenDatenbankTests`, `RuestenPages.test.tsx` |
 | Zurücknehmen stellt Halter, Magazin und Bestand wieder her, nur die letzte Buchung; nach einer Zählung, auf einen belegten Platz oder wenn ein Teil inzwischen anderswo steckt abgelehnt | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
 | Bruch und Verschleiß tragen den Auftrag, ohne Karte den laufenden Arbeitsgang der Maschine, nie einen unterbrochenen; laufen zwei, keinen | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Arbeitsgang beendet: Jede Buchung darauf fragt erst nach, auch am Fach; schon Gebuchtes noch einmal gesendet und Zurücknehmen fragen nicht | `WerkzeugeRuestenDatenbankTests`, `RuestenPages.test.tsx` |
+| Rüstliste nennt den Auftrag, der an der Maschine noch läuft; Haltegrund nur mit Einsicht in Aufträge, sonst „auf Halt“ | `WerkzeugeRuestenDatenbankTests` |
+| WZ31, Karte ohne Maschine: Auswahl statt Sackgasse | `RuestenPages.test.tsx` |
 | Preise und Lieferanten nur für die bisherigen Rollen, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeRuestenDatenbankTests`, `WerkzeugeHostTests` |
 | Migration behält Daten der Stufe 1 | `WerkzeugeRuestenDatenbankTests` |
 | Ein Scan löst nie den Knopf aus, der gerade den Fokus hat, auch kein fremder Code | `useScan.test.tsx`, `e2e/ruesten.spec.ts` |

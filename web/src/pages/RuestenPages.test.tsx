@@ -2,6 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
+import { RueckfrageDialog } from '../components/RueckfrageDialog'
 import type { Halter, Halterzeile, Ruestliste } from '../lib/ruesten'
 import { mitRechten } from '../testdaten/ich'
 import { AusgabePage } from './AusgabePage'
@@ -38,7 +39,7 @@ function server(antwort: (url: string, methode: string, inhalt: Record<string, u
   }))
   return rufe
 }
-const zeige = (kind: ReactNode, rechte = RUESTEN) => render(<>{mitRechten(rechte, kind)}</>)
+const zeige = (kind: ReactNode, rechte = RUESTEN) => render(<>{mitRechten(rechte, kind)}<RueckfrageDialog /></>)
 const gebucht = (rufe: { url: string; methode: string; inhalt: Record<string, unknown> | null }[], was: string) => rufe.filter((r) => r.methode === 'POST' && r.url.endsWith(`/${was}`)).map((r) => r.inhalt)
 
 describe('Rüsten (WZ25)', () => {
@@ -154,6 +155,39 @@ describe('Werkzeugausgabe (WZ31)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Gebrochen' }))
     expect(await screen.findByText('H-00004: als gebrochen gemeldet.')).toBeTruthy()
     expect(gebucht(rufe, 'melden')).toEqual([expect.objectContaining({ grund: 'Bruch', version: 3, bezug: LISTE.auftrag?.bezug })])
+  })
+
+  it('Arbeitsgang inzwischen beendet: erst fragen, dann dieselbe Buchung bestätigt', async () => {
+    const rufe = server((_, methode, inhalt) => (methode === 'POST' && (inhalt?.bezug as { trotzEnde?: boolean } | null)?.trotzEnde !== true ? problem(400, { detail: 'Beendet.', warnungen: [{ art: 'beendet', beleg: 'Fertigungsauftrag 4000003, Arbeitsgang 0010 Drehen' }] }) : undefined))
+    zeige(<AusgabePage code="FA4000003-01" />)
+    expect(await screen.findByText('Gebucht wird für 4000003/0010 Drehen.')).toBeTruthy()
+    fireEvent.change(screen.getByLabelText(/^Halter, Fach oder Karte/), { target: { value: 'WHH-00004' } })
+    fireEvent.submit(screen.getByRole('search'))
+    fireEvent.click(await screen.findByRole('button', { name: 'Verschleiß oder Bruch' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Gebrochen' }))
+    expect(await screen.findByText(/^Fertigungsauftrag 4000003, Arbeitsgang 0010 Drehen ist schon beendet\./)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Abbrechen' }))
+    expect(await screen.findByText(/Es ist nichts gebucht\./)).toBeTruthy()
+    expect(gebucht(rufe, 'melden')).toHaveLength(1)
+    fireEvent.click(screen.getByRole('button', { name: 'Gebrochen' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Trotzdem buchen' }))
+    expect(await screen.findByText('H-00004: als gebrochen gemeldet.')).toBeTruthy()
+    const [, zweite, dritte] = gebucht(rufe, 'melden')
+    expect([dritte?.schluessel === zweite?.schluessel, dritte?.bezug]).toEqual([true, { ...LISTE.auftrag?.bezug, trotzEnde: true }])
+  })
+
+  it('Karte ohne Maschine: hier wählen, danach wird für den Auftrag gebucht', async () => {
+    const rufe = server((url) => (url.includes('/ruestliste?') && !url.includes('arbeitsplatz=') ? problem(400, { errors: { arbeitsplatz: ['Am Arbeitsgang steht keine Maschine. Bitte eine wählen.'] } }) : undefined))
+    zeige(<AusgabePage code="FA4000003-01" />)
+    expect(await screen.findByRole('heading', { name: 'An welcher Maschine?' })).toBeTruthy()
+    expect(screen.queryByText('Nicht geladen.')).toBeNull()
+    fireEvent.click(await screen.findByLabelText('Maschine'))
+    fireEvent.click(await screen.findByRole('option', { name: '2101 Drehen' }))
+    expect(await screen.findByText('Gebucht wird für 4000003/0010 Drehen.')).toBeTruthy()
+    expect(screen.queryByRole('heading', { name: 'An welcher Maschine?' })).toBeNull()
+    expect(rufe.filter((r) => r.url.includes('/ruestliste?')).at(-1)?.url).toContain('arbeitsplatz=2101')
+    // Die Wahl gilt für diese Karte, nicht für das Gerät.
+    expect(localStorage.getItem('tw-erp.rueckmelden.arbeitsplatz')).toBeNull()
   })
 
   it('zweimal schnell gescannt: Die späte Antwort zum ersten ersetzt den zweiten nicht', async () => {

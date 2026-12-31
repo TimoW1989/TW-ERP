@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using TwErp.Kernel.Listen;
 using TwErp.Werkzeuge.Contracts;
 using TwErp.Werkzeuge.Domain;
@@ -39,7 +40,8 @@ internal sealed record Typverweis(string Nummer, string Bezeichnung);
 /// <param name="Bezug">Wofür; das Modul kennt den Beleg nicht.</param>
 internal sealed record Buchungseingabe(Guid? Schluessel, Buchungsart? Art, int? Menge, Guid? VonLagerortId, Bestandszustand? VonZustand, Guid? NachLagerortId, Bestandszustand? NachZustand, string? Bemerkung, Bezugseingabe? Bezug = null);
 
-internal sealed record Bezugseingabe(string? Modul, string? Objektart, string? Schluessel);
+/// <param name="TrotzEnde">Der Arbeitsgang ist beendet und die Buchung gehört trotzdem dazu.</param>
+internal sealed record Bezugseingabe(string? Modul, string? Objektart, string? Schluessel, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TrotzEnde = false);
 
 internal sealed record Ruecknahme(Guid? Schluessel);
 

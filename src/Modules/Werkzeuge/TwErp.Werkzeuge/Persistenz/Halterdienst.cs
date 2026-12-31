@@ -227,7 +227,7 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
         {
             laufend.AddRange((await quelle.WartendeAsync(maschine, 2, ct)).Where(a => a.Laeuft).Select(a => a.Bezug));
         }
-        return laufend is [{ } einer] ? new(einer.Modul, einer.Objektart, einer.Schluessel) : null;
+        return laufend is [{ } einer] ? new(einer.Modul, einer.Objektart, einer.Schluessel, TrotzEnde: true) : null;
     }
 
     private async Task<IResult?> VerbrauchtAsync(ExemplarEintrag h, KomplettwerkzeugEintrag typ, Exemplarbewegungsart grund, ExemplarbewegungEintrag b, CancellationToken ct)
@@ -393,6 +393,10 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
         if (Werkzeugdienst.Bezugsfehler(bezug) is { } unvollstaendig)
         {
             return (unvollstaendig, kennzeichen);
+        }
+        if (art != Exemplarbewegungsart.Zurueckgenommen && await dienst.EndeAsync(bezug, einmal, ct) is { } beendet)
+        {
+            return (beendet, kennzeichen);
         }
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         await db.SchluesselSperrenAsync(einmal, ct);

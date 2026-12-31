@@ -7,7 +7,7 @@ using TwErp.Werkzeuge.Domain;
 
 namespace TwErp.Werkzeuge.Persistenz;
 
-/// <summary>Zwei Schränke, zehn Komponenten, fünf Komplettwerkzeuge, drei Werkzeuglisten und zwei Magazine mit fünf Haltern. Vom Schaftfräser Ø 12 sind in zwölf Wochen 30 verbraucht: Er steht zum Nachbestellen an.</summary>
+/// <summary>Zwei Schränke, zehn Komponenten, fünf Komplettwerkzeuge, drei Werkzeuglisten und zwei Magazine mit sechs Haltern. Vom Schaftfräser Ø 12 sind in zwölf Wochen 30 verbraucht: Er steht zum Nachbestellen an.</summary>
 internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
     private const string Quelle = "Demodaten";
@@ -49,9 +49,9 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
 
     private static readonly (string Arbeitsplatz, int Plaetze)[] Magazine = [("2101", 12), ("2201", 24)];
 
-    private sealed record Halter(string Kennzeichen, string Werkzeug, decimal? Laenge, decimal? Radius, decimal Rest, string? Arbeitsplatz = null, int? Platz = null, bool Verschlissen = false);
+    private sealed record Halter(string Kennzeichen, string Werkzeug, decimal? Laenge, decimal? Radius, decimal? Rest, string? Arbeitsplatz = null, int? Platz = null, bool Verschlissen = false);
 
-    /// <summary>Für den Drehauftrag an 2101 reicht das Schruppwerkzeug nicht und das zum Schlichten liegt fertig auf dem Wagen.</summary>
+    /// <summary>Für den Drehauftrag an 2101 reicht das Schruppwerkzeug nicht und das zum Schlichten liegt fertig auf dem Wagen. Wie weit der Gewindebohrer an 2201 noch reicht, hat niemand eingetragen.</summary>
     private static readonly Halter[] Haltersatz =
     [
         new("H-00001", "T-10001", 125.012m, 6.003m, 35m, "2201", 1),
@@ -59,6 +59,7 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
         new("H-00003", "T-30001", null, null, 20m, "2101", 1),
         new("H-00004", "T-30002", null, null, 45m),
         new("H-00005", "T-20001", 140.254m, 4.25m, 0m, "2201", 2, Verschlissen: true),
+        new("H-00006", "T-20002", 135.041m, 5m, null, "2201", 3),
     ];
 
     /// <summary>Idempotent: Fehlendes wird angelegt, Vorhandenes bleibt.</summary>
@@ -156,7 +157,7 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
             Bewegen(h, Exemplarbewegungsart.Montiert, d.Werkzeug, zeit, () =>
             {
                 (h.Zustand, h.KomplettwerkzeugId, h.Komplettwerkzeug, h.LagerortId) = (Exemplarzustand.Bereit, typen[d.Werkzeug], d.Werkzeug, wagen);
-                (h.LaengeMm, h.RadiusMm, h.Rest, h.RestAm) = (d.Laenge, d.Radius, d.Rest, zeit);
+                (h.LaengeMm, h.RadiusMm, h.Rest, h.RestAm) = (d.Laenge, d.Radius, d.Rest, d.Rest is null ? null : zeit);
                 (h.GemessenAm, h.Messquelle) = (d.Laenge is null ? null : zeit, d.Laenge is null ? null : Messquelle.Voreinstellgeraet);
                 h.Teile.AddRange(Typen.First(t => t.Nummer == d.Werkzeug).Teile.Select((n, i) => new ExemplarteilEintrag { Id = Guid.CreateVersion7(), MandantNummer = mandant, ExemplarId = h.Id, KomponenteId = teile[n], Menge = 1, Reihenfolge = i + 1 }));
             });

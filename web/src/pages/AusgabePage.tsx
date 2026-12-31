@@ -3,7 +3,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { Halterkarte } from '../components/werkzeuge/Halterkarte'
 import { Halterzeilen } from '../components/werkzeuge/Halterzeilen'
 import { Komponentenkarte } from '../components/werkzeuge/Komponentenkarte'
-import { Scankopf, scanbereit } from '../components/werkzeuge/Scankopf'
+import { Maschinenwahl, Scankopf, scanbereit, useMagazine } from '../components/werkzeuge/Scankopf'
 import { Zusammenbau } from '../components/werkzeuge/Zusammenbau'
 import { ApiError, fehlertext } from '../lib/api'
 import { formatNumber } from '../lib/format'
@@ -23,6 +23,9 @@ const KENNZEICHEN = /^(WH\S*\d\S*|(?!T-)[A-Z]{1,3}-\d+)$/i
 export function AusgabePage({ code }: { code?: string }) {
   const [offen, setOffen] = useState<Offen>(null)
   const [auftrag, setAuftrag] = useState<Ruestkopf | null>(null)
+  /** Karte, deren Arbeitsgang keine Maschine nennt. */
+  const [ohneMaschine, setOhneMaschine] = useState<string | null>(null)
+  const [maschine, setMaschine] = useState(lesePlatz)
   const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text?: string } | null>(null)
   const [suche, setSuche] = useState('')
   const [zustand, setZustand] = useState<Halterzustand | ''>('')
@@ -51,9 +54,16 @@ export function AusgabePage({ code }: { code?: string }) {
     }
   }
   const oeffneHalter = (kennzeichen: string, sonst?: () => void) => void hole(kennzeichen, () => getHalter(kennzeichen), (h) => setOffen({ art: 'halter', h }), sonst)
+  const nimmKarte = (karte: string, an: string) => void hole(karte, async () => {
+    try { return await getRuestliste({ code: karte, arbeitsplatz: an || undefined }) } catch (e) {
+      if (e instanceof ApiError && e.fields.arbeitsplatz) return null
+      throw e
+    }
+  }, (l) => { setOhneMaschine(l ? null : karte); if (l) { setAuftrag(l.auftrag); setMaschine(an) } })
   const nimm = (ziel: Scanziel, getippt: string) => {
     if (fangRef.current?.(ziel)) return
-    if (ziel.art === 'karte') void hole(ziel.code, () => getRuestliste({ code: ziel.code, arbeitsplatz: lesePlatz() || undefined }), (l) => { setAuftrag(l.auftrag); setMeldung(null) })
+    setOhneMaschine(null)
+    if (ziel.art === 'karte') nimmKarte(ziel.code, lesePlatz())
     else if (ziel.art === 'komponente') void hole(ziel.nummer, () => getKomponente(ziel.nummer), (k) => setOffen({ art: 'komponente', k }))
     else {
       const zeigeSuche = () => { folge.current++; setMeldung(null); setOffen(null); setZustand(''); setSuche(getippt) }
@@ -81,7 +91,8 @@ export function AusgabePage({ code }: { code?: string }) {
           <MessageStrip tone="information" title={`Gebucht wird für ${auftrag.auftrag}/${auftrag.arbeitsgang}.`} actions={<><a className="tw-btn tw-rm-knopf" href={hrefFor({ page: 'ruesten', code: auftrag.bezug.schluessel })}>Rüstliste</a><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setAuftrag(null); scanbereit() }}>Ohne Auftrag</button></>}>{auftrag.teil}</MessageStrip>
         ) : null}
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
-        {offen?.art === 'halter' ? <Halterkarte key={offen.h.kennzeichen} h={offen.h} bezug={bezug} maschine={lesePlatz()} fangRef={fangRef} zurueckText="Schließen" onStand={(h) => setOffen({ art: 'halter', h })} onOeffne={(k) => oeffneHalter(k)} onZurueck={schliesse} onGebucht={(h, text) => gebucht({ art: 'halter', h }, text)} />
+        {ohneMaschine ? <Maschinenfrage karte={ohneMaschine} onWahl={(n) => nimmKarte(ohneMaschine, n)} onZurueck={() => { setOhneMaschine(null); scanbereit() }} /> : null}
+        {offen?.art === 'halter' ? <Halterkarte key={offen.h.kennzeichen} h={offen.h} bezug={bezug} maschine={maschine} fangRef={fangRef} zurueckText="Schließen" onStand={(h) => setOffen({ art: 'halter', h })} onOeffne={(k) => oeffneHalter(k)} onZurueck={schliesse} onGebucht={(h, text) => gebucht({ art: 'halter', h }, text)} />
           : offen?.art === 'komponente' ? <Komponentenkarte key={offen.k.nummer} k={offen.k} bezug={bezug} zurueckText="Schließen" onZurueck={schliesse} onStand={() => { getKomponente(offen.k.nummer).then((k) => setOffen({ art: 'komponente', k }), () => undefined) }} onGebucht={(k, text) => gebucht({ art: 'komponente', k }, `${k.nummer}: ${text}`, k.bestellvorschlag > 0 ? 'Der Meldebestand ist erreicht, das Werkzeug steht jetzt zum Nachbestellen an.' : undefined)} />
           : offen?.art === 'bauen' ? <section className="tw-card tw-rm-karte" aria-label="Zusammenbauen"><Zusammenbau key={offen.kennzeichen} typ={null} kennzeichen={offen.kennzeichen} bezug={bezug} fangRef={fangRef} onZurueck={schliesse} onFertig={(h) => gebucht({ art: 'halter', h }, `${h.kennzeichen} ist zusammengebaut.`)} /></section>
           : (
@@ -97,5 +108,18 @@ export function AusgabePage({ code }: { code?: string }) {
           )}
       </div>
     </div>
+  )
+}
+
+/** Am Arbeitsgang steht keine Maschine und am Gerät auch nicht: hier wählen, gilt nur für diese Karte. */
+function Maschinenfrage({ karte, onWahl, onZurueck }: { karte: string; onWahl: (nummer: string) => void; onZurueck: () => void }) {
+  const magazine = useMagazine()
+  return (
+    <section className="tw-card tw-rm-karte" aria-labelledby="rz-maschinenfrage">
+      <h2 id="rz-maschinenfrage" className="tw-rm-titel">An welcher Maschine?</h2>
+      <p>{`Zur Karte ${karte} ist keine Maschine eingetragen.`}</p>
+      {magazine?.length === 0 ? <MessageStrip tone="warning" title="Noch kein Magazin eingerichtet.">Unter „Werkzeugmagazin“ (WZ27) legt die Arbeitsvorbereitung fest, wie viele Plätze eine Maschine hat.</MessageStrip> : <Maschinenwahl magazine={magazine} wert="" onWahl={onWahl} />}
+      <div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={onZurueck}>Abbrechen</button></div>
+    </section>
   )
 }

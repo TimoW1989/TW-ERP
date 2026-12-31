@@ -486,7 +486,6 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 
 Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, steht in [Welle 19](welle19-werkzeuge2.md) unter „Offene Punkte“):
 
-- [ ] **WZ31, Auftrag ohne Maschine:** Hat weder das Gerät noch der Arbeitsgang eine Maschine, steht dort „Bitte eine wählen“, aber keine Auswahl. Ausweg heute: in WZ25 rüsten.
 - [ ] **Kennzeichen nur aus Ziffern** gelten eingetippt als Auftragsnummer; gescannt klappt es. Empfehlung: beim Anlegen ablehnen.
 - [ ] **Fremder Code in WZ25** (Charge, Lagerplatz, Internetadresse) meldet „Halter … gibt es nicht“. Empfehlung: „Dieser Code ist keine Karte und kein Halter“.
 - [ ] **Gemeinsames Futter:** Brauchen zwei Zeilen der Rüstliste dieselbe Komponente, zählt „reicht für n“ sie bei beiden. Beim Zusammenbauen stimmt der Bestand.

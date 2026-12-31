@@ -40,11 +40,14 @@ Die Migration legt nur an und ändert keine Daten der Stufe 1.
 | Einsetzen | Platz aus der Werkzeugliste, sonst der erste freie. Steht das Werkzeug nicht in der Liste, fragt TW-ERP, welches es ersetzt; für die Rüstliste zählt es dann als dieses |
 | Abweichung | „Rüsten fertig“ fragt einmal: „nur dieses Mal“ oder „der Arbeitsvorbereitung vorschlagen“ (Aufgabe an der Werkzeugliste). Die Liste selbst ändert sich nie von allein |
 | Bruch, Verschleiß | Das gebrochene Teil ist verbraucht und mindert den Bestand nicht noch einmal. Verschlissenes bleibt bis zum Entladen im Halter und lässt sich nicht als „bereit“ weglegen |
-| Auftrag | Die gescannte Karte gilt für alles danach. Ohne Karte zählt eine Meldung für den Arbeitsgang, der an der Maschine läuft, wenn es genau einer ist; ein unterbrochener zählt nicht. Hat der Auftrag mehrere offene Arbeitsgänge, gilt der an der Maschine des Geräts |
+| Auftrag | Die gescannte Karte gilt für alles danach. Ohne Karte zählt eine Meldung für den Arbeitsgang, der an der Maschine läuft, wenn es genau einer ist; ein unterbrochener zählt nicht. Hat der Auftrag mehrere offene Arbeitsgänge, gilt der an der Maschine des Geräts. Nennt weder das Gerät noch der Arbeitsgang eine Maschine, fragt WZ31 danach; die Wahl gilt nur für diese Karte |
+| Arbeitsgang beendet | Ist er inzwischen fertig gemeldet, entfallen oder der Auftrag beendet, fragt TW-ERP bei jeder Buchung nach, statt still darauf zu buchen. Bestätigt gilt sie, denn zurückgegeben wird oft erst nach dem Ende |
+| Bruch am Fach ohne Karte | bleibt ohne Auftrag: Das Gerät am Schrank gehört zu keiner Maschine. Wer den Auftrag braucht, scannt vorher die Karte |
+| Anderer Auftrag läuft noch | Die Rüstliste nennt ihn mit Nummer und sagt, dass sein Verbrauch vom Rest nicht abgezogen ist |
 | Entladen | vier Ziele, vorbelegt nach Reststand; jedes Teil dorthin, wo es herkam, sonst dorthin, wo die meisten liegen |
 | Zurücknehmen | nur die letzte Buchung des Halters, eigene vom selben Tag, sonst mit dem Recht zum Korrigieren. Halter, Platz und Bestand stehen danach wie davor. Ist inzwischen gezählt worden, gilt die Zählung |
 | Gleichzeitig | gesperrt wird in fester Reihenfolge (Halter, Magazin, Komponenten, Lagerorte); der Platz ist außerdem in der Datenbank eindeutig. Dieselbe Buchung zweimal gesendet zählt einmal |
-| Rechte | Wer rüstet, sieht die Arbeitsgänge der Maschine ohne Kunde, Preis und Vorgabezeit, auch der Werkzeugverwalter, der sonst keine Aufträge sieht. Preise und Lieferanten sehen weiter nur die Rollen, die sie bisher sahen |
+| Rechte | Wer rüstet, sieht die Arbeitsgänge der Maschine ohne Kunde, Preis und Vorgabezeit, auch der Werkzeugverwalter, der sonst keine Aufträge sieht. Warum ein Auftrag angehalten ist, steht nur bei dem, der Aufträge sehen darf; sonst heißt es „auf Halt“. Preise und Lieferanten sehen weiter nur die Rollen, die sie bisher sahen |
 | Scannen | Gescannt wird überall auf der Seite, auch während ein Feld oder Knopf den Fokus hat. Unbekanntes landet im Suchfeld und löst nichts aus |
 | Verbindlichkeit | Die Rüstliste ist eine Hilfe und keine Freigabe; „Rüsten fertig“ geht auch, wenn etwas fehlt |
 
@@ -76,14 +79,7 @@ Ein fertiges Werkzeug scannen statt antippen spart einen Klick.
 
 1. **Magazine mit eigener Platzzählung** (mehrere Revolver, Kettenmagazin mit Buchstaben) sind nicht abgebildet. Empfehlung: erst ergänzen, wenn eine solche Maschine dazukommt.
 2. **Einrichtblatt auf Papier** gibt es nicht. Empfehlung: nur bauen, wenn an der Maschine kein Gerät steht.
-
-3. **Rüsten, während ein anderer Auftrag läuft:** Die Rüstliste rechnet den Reststand ganz dem gescannten Auftrag zu, auch wenn der laufende noch davon verbraucht. Empfehlung: Hinweis „Vorher läuft noch 4000001 mit diesem Werkzeug“;
-   abziehen erst mit dem gerechneten Reststand (Stufe 3).
-4. **Karte in WZ31 nach dem Ende des Arbeitsgangs:** Der Streifen „Gebucht wird für …“ bleibt stehen, Meldungen zählen weiter für diesen Auftrag. Empfehlung: beim Buchen prüfen, ob der Arbeitsgang noch offen ist, sonst nachfragen.
-5. **Haltegrund an der Rüstliste** ist freier Text. Steht dort ein Kunde, liest ihn auch der Werkzeugverwalter. Empfehlung: dieser Rolle nur „auf Halt“ zeigen.
-6. **Bruch am Fach ohne Karte** (loser Fräser, kein Halter) hat keinen Auftrag, weil das Gerät am Schrank keiner Maschine gehört. Empfehlung: so lassen; wer den Auftrag braucht, scannt vorher die Karte.
-7. **Startseite wird mit der nächsten Funktion zu hoch:** Bei 1707×960 am Fingerbildschirm bleiben dem Administrator 3 px. Mit einer Zeile mehr in „Werkzeuge und Prüfmittel“ sind es 41 px zu viel. Eine eigene Gruppe für Prüf- und Betriebsmittel
-   genügt allein nicht: Dann passt es dort, bei 1366×768 mit Maus fehlt 1 px. Empfehlung: `aufSpalten` darf eine Gruppe ab sechs Zeilen auf zwei Spalten verteilen (Überschrift mit „weiter“ wiederholt), dazu ein Test, der eine Zeile Reserve verlangt.
+3. **Vorrat des laufenden Auftrags abziehen:** Heute steht an der Rüstliste nur, welcher Auftrag an der Maschine noch läuft. Empfehlung: abziehen, sobald der Reststand gerechnet wird (Stufe 3).
 
 ## Für die Release-Notizen (Version nach v2027.1.1)
 

@@ -563,6 +563,8 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         var (schruppen, schlichten) = (Liste(l, "zeilen")[0], Liste(l, "zeilen")[1]);
         Assert.Equal(("T-30001", "ReichtNicht", 3, 122.4m, 20m, 102.4m), (S(schruppen, "komplettwerkzeug"), S(schruppen, "lage"), I(schruppen, "fehlen"), D(schruppen, "bedarf"), D(schruppen, "rest"), D(schruppen, "offen")));
         Assert.Equal(["H-00003"], Liste(schruppen, "steckt").Select(h => S(h, "kennzeichen")));
+        // An 2101 läuft sonst nichts: kein Hinweis auf einen anderen Auftrag.
+        Assert.DoesNotContain("läuft noch", l["hinweise"]!.ToString(), StringComparison.Ordinal);
         // Zwei Drehhalter im Schrank, 42 Platten: Der Halter entscheidet.
         Assert.Equal(2, I(schruppen, "montierbar"));
         Assert.Equal(("T-30002", "Fehlt", 1, 2), (S(schlichten, "komplettwerkzeug"), S(schlichten, "lage"), I(schlichten, "fehlen"), I(schlichten, "platzVorschlag")));
@@ -601,6 +603,101 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         var netto = await scope.ServiceProvider.GetRequiredService<IWerkzeugAuskunft>().NettobedarfAsync("2101", "WL-00003", 1, 102);
         Assert.Equal((3, 12, 10, 0), (netto!.Fehlen, netto.Plaetze, netto.Frei, netto.Entladen));
         await StimmigAsync();
+    }
+
+    /// <summary>Setzt Auftrag und Arbeitsgang 0010 im Demomandanten auf einen Stand.</summary>
+    private Task GangAsync(string mandant, string auftrag, string gang, string status = "InArbeit") => db.AusfuehrenAsync($$"""
+        update "{p}fertigung".fertigungsauftrag set status = '{{status}}' where mandant_nummer = '{{mandant}}' and nummer = '{{auftrag}}';
+        update "{p}fertigung".arbeitsgang g set status = '{{gang}}' from "{p}fertigung".fertigungsauftrag a where a.id = g.fertigungsauftrag_id and a.mandant_nummer = '{{mandant}}' and a.nummer = '{{auftrag}}' and g.nummer = '0010'
+        """);
+
+    [DatenbankFact]
+    public async Task Ruestliste_nennt_was_an_der_Maschine_noch_laeuft()
+    {
+        await db.MandantAnlegenAsync("157", demo: true);
+        using var c = db.Client("157");
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsync(U("/api/system/demo/zuruecksetzen"), null)).StatusCode);
+        using var werker = Werker("157");
+        async Task<List<string>> Laufend(string frage) => [.. (await Get(werker, $"{R}?{frage}"))["hinweise"]!.AsArray().Select(h => h!.ToString()).Where(h => h.Contains("vom Rest nicht abgezogen", StringComparison.Ordinal))];
+
+        await GangAsync("157", "4000001", "Laeuft");
+        Assert.Equal(["An 2101 läuft noch 4000001/0010. Was dieser Auftrag bis zum Ende verbraucht, ist vom Rest nicht abgezogen."], await Laufend("code=4000003/0010"));
+        // Auch ohne Karte, nur nach Liste.
+        Assert.Single(await Laufend("liste=WL-00003&stueck=5"));
+        await GangAsync("157", "4000002", "Laeuft");
+        Assert.Contains("An 2101 laufen noch 4000001/0010, 4000002/0010.", Assert.Single(await Laufend("code=4000003/0010")), StringComparison.Ordinal);
+
+        // Er selbst läuft: Dafür wird ja gerüstet. Unterbrochenes verbraucht gerade nichts.
+        await GangAsync("157", "4000001", "Unterbrochen");
+        await GangAsync("157", "4000002", "Offen");
+        await GangAsync("157", "4000003", "Laeuft");
+        Assert.Empty(await Laufend("code=4000003/0010"));
+    }
+
+    [DatenbankFact]
+    public async Task Haltegrund_steht_nur_fuer_den_der_den_Auftrag_sehen_darf()
+    {
+        await db.MandantAnlegenAsync("158", demo: true);
+        using var c = db.Client("158");
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsync(U("/api/system/demo/zuruecksetzen"), null)).StatusCode);
+        var auftrag = await Get(c, "/api/fertigung/auftraege/4000003");
+        await Post(c, "/api/fertigung/auftraege/4000003/halt", new { version = I(auftrag, "version"), grund = "Reklamation Beispielkunde" });
+        using var werker = Werker("158");
+        using var verwalter = Verwalter("158");
+
+        var liste = await Get(werker, $"{R}?code=4000003/0010");
+        Assert.Contains("Reklamation Beispielkunde", S(liste["auftrag"], "halt"), StringComparison.Ordinal);
+        // Der Grund steht einmal da, nicht noch einmal unter den Hinweisen.
+        Assert.DoesNotContain("Reklamation", string.Join(' ', liste["hinweise"]!.AsArray()), StringComparison.Ordinal);
+
+        liste = await Get(verwalter, $"{R}?code=4000003/0010");
+        Assert.Equal("Der Auftrag ist auf Halt.", S(liste["auftrag"], "halt"));
+        Assert.DoesNotContain("Reklamation", liste.ToJsonString(), StringComparison.Ordinal);
+        var vorrat = await Get(verwalter, $"{R}/vorrat?arbeitsplatz=2101");
+        Assert.True(J(vorrat.AsArray().Single(v => S(v, "auftrag") == "4000003"), "halt"));
+        Assert.DoesNotContain("Reklamation", vorrat.ToJsonString(), StringComparison.Ordinal);
+    }
+
+    /// <summary>Die Karte steht in WZ31 noch da, der Arbeitsgang ist längst fertig: Keine Buchung geht ungefragt auf ihn.</summary>
+    [DatenbankFact]
+    public async Task Auf_einen_beendeten_Arbeitsgang_wird_erst_nach_Rueckfrage_gebucht()
+    {
+        await db.MandantAnlegenAsync("159", demo: true);
+        using var c = db.Client("159");
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsync(U("/api/system/demo/zuruecksetzen"), null)).StatusCode);
+        using var werker = Werker("159");
+        object Auf(bool? trotzEnde = null) => trotzEnde is null ? Bezug("4000003/0010") : new { modul = "fertigung", objektart = "Arbeitsgang", schluessel = "4000003/0010", trotzEnde };
+        var fach = Liste(await Get(werker, $"{K}/WK-000005"), "bestand")[0];
+        object Bruch(Guid schluessel, object bezug) => new { schluessel, art = "Bruch", menge = 1, vonLagerortId = S(fach, "lagerortId"), vonZustand = S(fach, "zustand"), bezug };
+        static void Gefragt(JsonNode n)
+        {
+            Assert.Equal(("beendet", "Fertigungsauftrag 4000003, Arbeitsgang 0010 Drehen"), (S(n["warnungen"]![0], "art"), S(n["warnungen"]![0], "beleg")));
+        }
+
+        // Solange er offen ist, fragt niemand.
+        var schluessel = Guid.NewGuid();
+        await Post(werker, $"{K}/WK-000005/buchungen", Bruch(schluessel, Auf()));
+        var bestand = await BestandAsync(c, "WK-000005");
+        var h3 = await Get(werker, $"{H}/H-00003");
+
+        await GangAsync("159", "4000003", "Fertig");
+        // Dieselbe Buchung noch einmal, weil die Antwort ausblieb: Sie ist schon da.
+        await Post(werker, $"{K}/WK-000005/buchungen", Bruch(schluessel, Auf()));
+        Gefragt(await Post(werker, $"{K}/WK-000005/buchungen", Bruch(Guid.NewGuid(), Auf()), HttpStatusCode.BadRequest));
+        Gefragt(await Tun(werker, h3, "melden", new { grund = "SchneideGedreht", bezug = Auf() }, HttpStatusCode.BadRequest));
+        Gefragt(await Tun(werker, h3, "entladen", new { ziel = "Bereit", lagerortId = S(fach, "lagerortId"), bezug = Auf() }, HttpStatusCode.BadRequest));
+        Assert.Equal((bestand, I(h3, "version")), (await BestandAsync(c, "WK-000005"), I(await Get(werker, $"{H}/H-00003"), "version")));
+
+        // Bestätigt gilt sie, und sie steht am Auftrag. Zurücknehmen fragt nicht noch einmal.
+        await Post(werker, $"{K}/WK-000005/buchungen", Bruch(Guid.NewGuid(), Auf(true)));
+        Assert.NotEqual(bestand, await BestandAsync(c, "WK-000005"));
+        var gedreht = Liste(await Tun(werker, h3, "melden", new { grund = "SchneideGedreht", bezug = Auf(true) }), "verlauf")[0];
+        Assert.StartsWith("4000003, Arbeitsgang 0010", S(gedreht["bezug"], "text"), StringComparison.Ordinal);
+        await Post(werker, $"{H}/H-00003/zuruecknehmen", new { schluessel = Guid.NewGuid(), bewegung = S(gedreht, "id") });
+
+        // Abgebrochen zählt der ganze Auftrag, auch wenn der Arbeitsgang noch offen war.
+        await GangAsync("159", "4000003", "Offen", "Abgebrochen");
+        Gefragt(await Tun(werker, await Get(werker, $"{H}/H-00003"), "melden", new { grund = "SchneideGedreht", bezug = Auf() }, HttpStatusCode.BadRequest));
     }
 
     [DatenbankFact]
@@ -671,7 +768,11 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         await db.MandantAnlegenAsync("152", demo: true);
         using var c = db.Client("152");
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsync(U("/api/system/demo/zuruecksetzen"), null)).StatusCode);
-        // 2201: Platz 1 T-10001 mit 35 min, Platz 2 T-20001 verschlissen. 80 Stück: 192 min → 157 offen → 3; Bohrer 7,04 m → verschlissen zählt nicht → 1; Gewindebohrer → 1.
+        // 2201: Platz 3 T-20002, wie weit der Gewindebohrer noch reicht, weiß niemand.
+        var unklar = Liste(await Get(c, $"{R}?liste=WL-00001&stueck=5"), "zeilen")[2];
+        Assert.Equal(("T-20002", "RestUnbekannt", 0), (S(unklar, "komplettwerkzeug"), S(unklar, "lage"), I(unklar, "fehlen")));
+        await Tun(c, await Get(c, $"{H}/H-00006"), "entladen", new { ziel = "Zerlegen", lagerortId = S((await Get(c, $"{Api}/lagerorte")).AsArray().Single(o => S(o, "pfad") == "Werkzeugwagen 1"), "id") });
+        // Platz 1 T-10001 mit 35 min, Platz 2 T-20001 verschlissen. 80 Stück: 192 min → 157 offen → 3; Bohrer 7,04 m → verschlissen zählt nicht → 1; Gewindebohrer → 1.
         await Put(c, $"{M}/2201", new { version = 1, plaetze = 3 });
         var l = await Get(c, $"{R}?liste=WL-00001&stueck=80");
         Assert.Equal((5, 1, 4), (I(l, "fehlen"), I(l, "frei"), I(l, "entladen")));
@@ -704,7 +805,7 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
 
         // Danach lässt sich der Demomandant wieder zurücksetzen, auch mit Verlauf und Rücknahmen.
         Assert.Equal(HttpStatusCode.OK, (await c.PostAsync(U("/api/system/demo/zuruecksetzen"), null)).StatusCode);
-        Assert.Equal(5, I(await Get(c, H), "treffer"));
+        Assert.Equal(6, I(await Get(c, H), "treffer"));
     }
 
     // ---- Schutz, Rechte, Mandant ----
