@@ -5,7 +5,8 @@ namespace TwErp.Material.Domain.Verschnitt;
 /// die größte verwertbare Restfläche, dann die wenigsten Schnittstufen und Schnitte. Vollständig heißt: Jeder Plan lässt sich so zusammenschieben, dass jede Streifenbreite eine
 /// Summe aus Teilmaßen und Fugen ist, ohne ein Teil zu verlieren; genau diese Breiten werden alle geprüft.
 /// </summary>
-internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schrittgrenze, CancellationToken ct)
+/// <param name="durchlaeufeHoechstens">So viele Durchläufe (je Schnittstufe erst X, dann Y) und nicht mehr, siehe <see cref="Durchlaeufe"/>.</param>
+internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schrittgrenze, CancellationToken ct, int durchlaeufeHoechstens = int.MaxValue)
 {
     private readonly record struct Wert(int Stueck, long Rest, int Schnitte)
     {
@@ -27,6 +28,9 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
     /// <summary>Die Schrittgrenze ist erreicht: Der Plan ist sägbar und gut, aber nur für weniger Schnittstufen vollständig gesucht.</summary>
     public bool Abgebrochen { get; private set; }
 
+    /// <summary>So viele Durchläufe sind vollständig gerechnet; nur sie bestimmen das Ergebnis.</summary>
+    public int Durchlaeufe { get; private set; }
+
     public (int Stueck, Knoten? Plan) Suchen()
     {
         breitenX = Summen(rahmen.Laenge, Achse.X);
@@ -42,12 +46,17 @@ internal sealed class Einmasssuche(Suchrahmen rahmen, Teilsorte teil, long schri
         {
             foreach (var achse in new[] { Achse.X, Achse.Y })
             {
+                if (Durchlaeufe == durchlaeufeHoechstens)
+                {
+                    break;
+                }
                 var z = new Zustand(rahmen.Laenge, rahmen.Breite, achse, stufen, rahmen.Frei);
                 var wert = Ketten(z);
                 if (Abgebrochen)
                 {
                     break;
                 }
+                Durchlaeufe++;
                 if (wert.Stueck > 0 && (start is null || (wert.Stueck, wert.Rest).CompareTo((bester.Stueck, bester.Rest)) > 0
                     || (start.Value.Stufen == stufen && wert.BesserAls(bester))))
                 {

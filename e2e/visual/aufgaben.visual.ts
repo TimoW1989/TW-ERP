@@ -52,6 +52,10 @@ for (const theme of ['light', 'dark'] as const) {
       await page.getByRole('button', { name: 'Mehr zu Aufgabe PM-00001' }).click()
       await page.getByRole('button', { name: 'Weitergeben' }).click()
       await expect(page.getByRole('table', { name: 'Verlauf' })).toBeVisible()
+      // Abgedeckt genügt nicht: Fristen und Texte sind je nach Tag und Uhrzeit verschieden breit und schöben die Spalten daneben.
+      const fest = (stelle: string, text: string) => page.locator(stelle).evaluateAll((alle, neu) => { for (const x of alle) x.textContent = neu }, text)
+      await fest('td:first-child, td[data-tag]', 'morgen, 15:00')
+      await fest('.tw-aufgabe-text, .tw-aufgabe-detail p, table[aria-label="Verlauf"] td.tw-aufgabe', 'Text der Aufgabe')
       await bild(page, `aufgaben-liste-${theme}`, ['td:first-child', 'td[data-tag]', '.tw-aufgabe-text', '.tw-aufgabe-detail p', 'td.tw-aufgabe'])
     })
   })
