@@ -1101,6 +1101,10 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 - „Kein Rezyklat“ (23.12.): Der Hinweis erscheint nur bei Kunststoff. Am Beleg entfällt er, sobald der Artikel einen anderen Werkstoff aus dem Stamm hat, sonst bleibt er zur Vorsicht stehen; im Angebot steht er nur, wenn eine
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
+- **„Heute“ einheitlich nach der Uhr des Betriebs:** `Zeitgrenzen` rechnet fest mit Europe/Berlin, Angebote, Aufträge, Kalkulation und Nummernkreise mit der Zeitzone des Rechners. Steht der Rechner auf UTC, sind sich beide
+  nachts bis zu zwei Stunden uneinig (gesehen in der Prüfung vom 1.1.2027, die jetzt in Europe/Berlin läuft). Einige Stellen nehmen fest UTC (Stichtag einer Kalkulation, „gültig ab“ beim Freigeben eines Index,
+  Entstehungstag einer Charge): Wer zwischen 0 und 2 Uhr arbeitet, bekommt dort das Datum von gestern, auch auf deutscher Uhr. Empfehlung: überall `Zeitgrenzen` verwenden und in den Uhrentests einen Lauf um 0:05 Uhr ergänzen.
+
 ## Erledigt
 
 - Welle 19, Prüfmittel im Haus kalibrieren (nächster Release, die Version nach v2027.1.1). Für Anwender:
@@ -1124,11 +1128,6 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Werkstatt:** „Rückmelden“ steht groß ganz oben.
   - **Feld in der Kopfleiste:** Es findet Funktionen jetzt auch nach ihrem Namen: „schn“ zeigt Schnittwerte und Verschnittplan. Mit ↓ wählen, Enter öffnet, Esc schließt. Kürzel, Nummern und Scans gehen wie bisher; unter der Liste steht, was Enter gerade tut.
   - **Ein Gerät, mehrere Benutzer:** Wer sich nach einem anderen anmeldet, beginnt auf der Startseite und nicht mehr auf dessen Beleg.
-- 2026-12-31 Rundung, noch in keinem Release. Für Anwender:
-  - **Ein Cent zu wenig:** Lag ein Betrag genau auf einem halben Cent und waren Mengen oder Minuten vorher geteilt worden, rundete das Programm manchmal ab statt auf (11 Platten zu je 10/7 kg, 19,25 € je
-    100 kg: 3,02 € statt 3,03 €). Das betraf umgerechnete Mengen, Teuerungszuschläge und Fertigungskosten. Gesicherte Kalkulationen, Angebote und Aufträge bleiben, wie sie sind; neu gerechnet
-    kann ein solcher Betrag um einen Cent steigen, bei gröberer Rundung um eine Stufe.
-  - Gefunden durch `Preis_haengt_nicht_von_der_Einheit_der_Menge_ab`: `Preis.Je` rundete die Menge vor dem Preis, und Reste wie 3,0249…9 wurden nicht als 3,025 erkannt.
 
 - 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
   - **Was ist nach dem Update zu tun?**
@@ -1157,6 +1156,12 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
     Seite eine Warnung, und `SPAM` nennt den Befehl zum Nachholen. Unter Windows gibt es keine nächtliche Sicherung; dort ändert sich nichts.
   - **Zuschnitt mit Klemmrand:** Bei schmalen Teilen auf großen Platten nannte der Rechner vereinzelt etwas weniger Teile je Platte, als möglich sind; mit größerem Klemmrand konnten es sogar mehr sein.
     Jetzt sucht er bei jedem Klemmrand gleich gründlich.
+  - **Ein Cent zu wenig:** Lag ein Betrag genau auf einem halben Cent und waren Mengen oder Minuten vorher geteilt worden, rundete das Programm manchmal ab statt auf (11 Platten zu je 10/7 kg, 19,25 € je
+    100 kg: 3,02 € statt 3,03 €). Das betraf umgerechnete Mengen, Teuerungszuschläge und Fertigungskosten. Gesicherte Kalkulationen, Angebote und Aufträge bleiben, wie sie sind; neu gerechnet
+    kann ein solcher Betrag um einen Cent steigen, bei gröberer Rundung um eine Stufe.
+  - **Zurück im Browser:** Gingen Sie zurück, während eine Seite noch lud, konnten ungesicherte Eingaben ohne Rückfrage verloren gehen. Jetzt fragt das Programm auch dann.
+  - **Linux-Server (Administrator):** TW-ERP lässt sich jetzt auch auf einem eigenen Linux-Server einrichten, mit Update über `SPAM`, nächtlicher Sicherung und Umzug von Windows. Schritt für Schritt steht
+    es in `docs/BETRIEB.md`, „Auf einem Linux-Server“. Wer unter Windows bleibt, muss nichts tun.
 
 - 2026-12-29 Korrektur: Release v2026.12.36. Für Anwender:
   - **Was ist nach dem Update zu tun?** Nichts einzustellen. Sehen Sie in `VA06` einmal unter „nur überfällig“ nach: Vor einem Wochenende oder Feiertag können dort jetzt Lieferungen stehen, die bisher fehlten.

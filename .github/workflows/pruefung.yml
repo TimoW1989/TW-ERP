@@ -25,6 +25,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Uhr des Betriebs. In UTC wären sich Tests und Programm zwischen 0 und 2 Uhr über „heute“ uneinig.
+  TZ: Europe/Berlin
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
 
@@ -166,6 +168,7 @@ jobs:
           POSTGRES_PASSWORD: ci-wegwerf
           # Sortiert wie im Betrieb (Postgres.cs), nicht wie das Abbild.
           POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=de-DE --locale=C
+          TZ: Europe/Berlin
         ports:
           - 5432:5432
         options: >-
@@ -227,6 +230,7 @@ jobs:
           POSTGRES_PASSWORD: ci-wegwerf
           # Sortiert wie im Betrieb (Postgres.cs), nicht wie das Abbild.
           POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=de-DE --locale=C
+          TZ: Europe/Berlin
           POSTGRES_DB: twerp
         ports:
           - 5432:5432
@@ -305,6 +309,7 @@ jobs:
           POSTGRES_PASSWORD: ci-wegwerf
           # Sortiert wie im Betrieb (Postgres.cs), nicht wie das Abbild.
           POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=de-DE --locale=C
+          TZ: Europe/Berlin
           POSTGRES_DB: twerp
         ports:
           - 5432:5432

@@ -19,6 +19,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
+  # Uhr des Betriebs. In UTC wären sich Tests und Programm zwischen 0 und 2 Uhr über „heute“ uneinig.
+  TZ: Europe/Berlin
   DOTNET_CLI_TELEMETRY_OPTOUT: "1"
   DOTNET_NOLOGO: "1"
 
