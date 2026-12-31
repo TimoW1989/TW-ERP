@@ -573,12 +573,12 @@ public sealed class PruefmittelDatenbankTests(DatenbankFixture db) : IClassFixtu
             }
             var lehre = await Get(admin, $"{P}/Lehre_7");
             Assert.Equal(("Kunde", "Demokunde 10001", "Messraum", 77.5m), (T(lehre, "eigentum"), T(lehre, "kunde"), T(lehre, "standort"), lehre["anschaffungswertEuro"]!.GetValue<decimal>()));
-            Assert.Equal(["Typ", "Seriennummer", "Intervall"], Liste(lehre, "fehlt").Select(f => f.ToString()));
+            Assert.Equal(["Typ", "Seriennummer", "Intervall", "Messpunkte"], Liste(lehre, "fehlt").Select(f => f.ToString()));
             Assert.Single((await Get(admin, $"{P}/Lehre_7/aenderungen")).AsArray(), z => z!.ToJsonString().Contains("bernommen. Typ", StringComparison.Ordinal));
             Assert.Contains("PM02 BM-00100", (await Get(admin, "/api/system/nummern?nummer=BM-00100")).ToJsonString(), StringComparison.Ordinal);
             // Zum Vervollständigen reicht PM02; Teilangaben sind erlaubt.
             lehre["seriennummer"] = "L-7";
-            Assert.Equal(["Typ", "Intervall"], Liste(await Put(admin, $"{P}/Lehre_7", lehre), "fehlt").Select(f => f.ToString()));
+            Assert.Equal(["Typ", "Intervall", "Messpunkte"], Liste(await Put(admin, $"{P}/Lehre_7", lehre), "fehlt").Select(f => f.ToString()));
             using var zweiter = host.Als(Systemrollen.Administrator, "140");
             Assert.Equal(["BM-00100"], Liste(await Get(zweiter, P), "zeilen").Select(z => T(z, "nummer")));
         }

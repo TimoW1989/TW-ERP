@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect } from './fixtures'
 
-// Prüfmittel in den Demodaten: PM-00001 überfällig, PM-00004 gesperrt, PM-00005 ungeprüft, PM-00006 Hilfsmittel, PM-00008 wartet auf die Bewertung.
+// Prüfmittel in den Demodaten: PM-00001 überfällig, PM-00004 gesperrt, PM-00005 ungeprüft, PM-00006 Hilfsmittel, PM-00008 hat ein Messprotokoll und wartet auf die Bewertung.
 type Oeffnen = (p: Page, theme: 'light' | 'dark') => Promise<void>
 const auf = async (p: Page, theme: string, hash: string) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), theme); await p.goto(`/#/${hash}`) }
 const satz = async (p: Page, theme: string, nummer: string, anzeigen = false) => { await auf(p, theme, `pruefmittel${anzeigen ? '-anzeigen' : ''}/${nummer}`); await expect(p.getByRole('heading', { level: 1, name: new RegExp(`^${nummer} `) })).toBeVisible() }
@@ -26,10 +26,19 @@ export const PRUEFMITTELANSICHTEN: { name: string; titel: string; open: Oeffnen 
   { name: 'uebersteuern', titel: 'Frist übersteuern (PM02)', open: async (p, t) => { await satz(p, t, 'PM-00001'); await p.getByRole('button', { name: 'Frist übersteuern' }).click(); await expect(p.getByRole('dialog')).toBeVisible() } },
   { name: 'anzeigen', titel: 'Gesperrt anzeigen (PM03)', open: async (p, t) => { await satz(p, t, 'PM-00004', true) } },
   { name: 'bewerten', titel: 'Kalibrierung bewerten (PM13)', open: async (p, t) => {
-    await satz(p, t, 'PM-00008')
-    await p.getByRole('link', { name: 'Öffnen', exact: true }).click()
-    await expect(p.getByRole('form', { name: 'Kalibrierung' })).toBeVisible()
+    await satz(p, t, 'PM-00008', true)
+    await p.getByRole('link', { name: /^Kalibrierung KV-/ }).first().click()
+    await expect(p.getByRole('region', { name: 'Messwerte' })).toBeVisible()
   } },
+  { name: 'messpunkte', titel: 'Messpunkte und Normale (PM02)', open: async (p, t) => {
+    await satz(p, t, 'PM-00002')
+    await p.getByText('Normale, Regel und Umgebung').click()
+    await expect(p.locator('#pm-regel')).toBeVisible()
+    await p.locator('#pm-messpunkte').scrollIntoViewIfNeeded()
+  } },
+  { name: 'messprotokoll', titel: 'Kalibrieren, Einstieg (PM11)', open: async (p, t) => { await auf(p, t, 'messprotokoll'); await expect(p.getByRole('heading', { name: 'Angefangen' })).toBeVisible() } },
+  { name: 'vorbereiten', titel: 'Kalibrieren vorbereiten (PM11)', open: async (p, t) => { await auf(p, t, 'messprotokoll/PM-00002'); await expect(p.getByRole('heading', { name: 'Dann das Normal scannen' })).toBeVisible() } },
+  { name: 'messen', titel: 'Messwerte bewerten (PM11)', open: async (p, t) => { await auf(p, t, 'messprotokoll/PM-00008'); await expect(p.getByRole('list', { name: 'Messpunkte' })).toBeVisible() } },
   { name: 'nachweis', titel: 'Nachweis einer Kalibrierung (PM13)', open: async (p, t) => {
     await satz(p, t, 'PM-00003', true)
     await p.getByRole('link', { name: /^Kalibrierung KV-/ }).first().click()

@@ -131,6 +131,7 @@ export const FUNKTIONEN: readonly Funktion[] = [
     anzeige: { ohne: ['pruefmittel.pruefmittel.sperren'], text: 'Was benutzt werden darf und was fällig ist' },
     anlegen: { tcode: 'PM01', titel: 'Prüfmittel anlegen', route: { page: 'pruefmittel-anlegen' } },
     zaehler: async (s, ich) => (darf(ich, 'pruefmittel.kalibrierung.erfassen') ? zaehle([(await getPruefmittelliste({ zustand: 'Ueberfaellig', groesse: 1 }, s)).treffer, 'überfällig']) : null) },
+  { gruppe: 'werkzeuge', tcode: 'PM11', titel: 'Kalibrieren', text: 'Prüfmittel im Haus messen und beurteilen', route: { page: 'messprotokoll' } },
   { gruppe: 'werkzeuge', tcode: 'PM13', titel: 'Kalibrierungen', text: 'Nachweis einer Kalibrierung öffnen', route: { page: 'kalibrierung' } },
   { gruppe: 'werkzeuge', tcode: 'CF03', titel: 'Betriebsmittel', text: 'Formen, Vorrichtungen, Kundenwerkzeuge und Fristen', route: { page: 'betriebsmittelliste', nurAnzeigen: true },
     anlegen: { tcode: 'CF01', titel: 'Betriebsmittel anlegen', route: { page: 'betriebsmittel-anlegen' } } },
@@ -199,7 +200,7 @@ const TAEGLICH: readonly { passt: (ich: Ich) => boolean; codes: readonly string[
   { passt: (ich) => darf(ich, 'kalkulation.kalkulation.freigeben'), codes: ['KA22', 'KA03', 'VK33', 'VA22', 'VA05', 'MM03', 'BP03', 'KA31'] },
   { passt: (ich) => darf(ich, 'angebot.angebot.anlegen'), codes: ['KA22', 'VA22', 'VA25', 'VA05', 'VA06', 'VK33', 'BP03', 'VK19'] },
   { passt: (ich) => darf(ich, 'werkzeuge.bestellung.vorschlagen'), codes: ['WZ31', 'WZ51', 'WZ05', 'WZ25', 'WZ12', 'WZ22', 'CF03'] },
-  { passt: (ich) => darf(ich, 'pruefmittel.kalibrierung.abschliessen'), codes: ['PM05', 'PM13', 'CF03'] },
+  { passt: (ich) => darf(ich, 'pruefmittel.kalibrierung.abschliessen'), codes: ['PM05', 'PM11', 'PM13', 'CF03'] },
 ]
 const WERKSTATT = ['CO11', 'WZ25', 'WZ31', 'CO05', 'WZ05', 'PM05', 'CF03']
 /** Womit aufgefüllt wird, auch bei selbst gebauten Rollen. */

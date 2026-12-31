@@ -10,11 +10,12 @@ using TwErp.Pruefmittel.Domain;
 namespace TwErp.Pruefmittel.Persistenz;
 
 /// <param name="Version">0, solange der Typ dem Katalog ab Werk entspricht oder neu ist.</param>
+/// <param name="Plan">Vorgabe für das Messprotokoll; null = unverändert.</param>
 internal sealed record Typeingabe(int Version, string? Bezeichnung, string? Messgroesse, Pruefmittelklasse? Klasse, Kalibrierweg? Weg, int? IntervallMonate, string? Einheit, decimal? MessbereichVon, decimal? MessbereichBis, decimal? Aufloesung, decimal? FehlergrenzeFest,
-    decimal? FehlergrenzeJeLaenge, string? VorEinsatz, string? Richtlinie, bool Gesperrt);
+    decimal? FehlergrenzeJeLaenge, string? VorEinsatz, string? Richtlinie, bool Gesperrt, Kalibrierplan? Plan = null);
 
 internal sealed record Typzeile(string Schluessel, int Version, bool AbWerk, string Bezeichnung, string Messgroesse, Pruefmittelklasse Klasse, Kalibrierweg Weg, int? IntervallMonate, string? Einheit, decimal? MessbereichVon, decimal? MessbereichBis, decimal? Aufloesung,
-    decimal? FehlergrenzeFest, decimal? FehlergrenzeJeLaenge, string? VorEinsatz, string? Richtlinie, bool Gesperrt);
+    decimal? FehlergrenzeFest, decimal? FehlergrenzeJeLaenge, string? VorEinsatz, string? Richtlinie, bool Gesperrt, Kalibrierplan Plan);
 
 internal sealed record Einstellungseingabe(int Version, int? VorlaufTage, int? UebersteuernTage);
 
@@ -74,21 +75,21 @@ internal static partial class EinstellungEndpunkte
 
     private static async Task<IResult> Typen(PruefmittelDbContext db, CancellationToken ct)
     {
-        var eigene = await db.Typen.AsNoTracking().ToListAsync(ct);
+        var eigene = await db.Typen.AsNoTracking().Include(t => t.Messpunkte).ToListAsync(ct);
         var version = eigene.ToDictionary(t => t.Schluessel, t => t.Version, StringComparer.Ordinal);
         return Results.Ok(Typkatalog.Mit(eigene.Select(t => t.Typ)).Select(t => new Typzeile(t.Schluessel, version.GetValueOrDefault(t.Schluessel), Typkatalog.AbWerk.Any(w => w.Schluessel == t.Schluessel), t.Bezeichnung, t.Messgroesse, t.Klasse, t.Weg, t.IntervallMonate,
-            t.Einheit, t.Von, t.Bis, t.Aufloesung, t.Fehlergrenze?.Fest, t.Fehlergrenze is { JeLaenge: > 0m } g ? g.JeLaenge : null, t.VorEinsatz, t.Richtlinie, t.Gesperrt)));
+            t.Einheit, t.Von, t.Bis, t.Aufloesung, t.Fehlergrenze?.Fest, t.Fehlergrenze is { JeLaenge: > 0m } g ? g.JeLaenge : null, t.VorEinsatz, t.Richtlinie, t.Gesperrt, t.Plan ?? Kalibrierplan.Leer)));
     }
 
     /// <summary>Legt einen Typ an oder ändert ihn. Vorhandene Prüfmittel behalten ihre Werte: Der Typ ist nur die Vorlage.</summary>
-    private static async Task<IResult> TypPflegen(string schluessel, Typeingabe e, PruefmittelDbContext db, CancellationToken ct)
+    private static async Task<IResult> TypPflegen(string schluessel, Typeingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct)
     {
-        var da = await db.Typen.FirstOrDefaultAsync(t => t.Schluessel == schluessel, ct);
+        var da = await db.Typen.Include(t => t.Messpunkte).FirstOrDefaultAsync(t => t.Schluessel == schluessel, ct);
         if ((da?.Version ?? 0) != e.Version)
         {
             return Antworten.Konflikt(Typ, da?.Version);
         }
-        var fehler = Stammpruefung.Pruefen(e);
+        var fehler = Stammpruefung.Pruefen(e, await dienst.TypenAsync(ct));
         if (!Schluesselmuster().IsMatch(schluessel))
         {
             fehler["schluessel"] = "Großbuchstaben, Ziffern und Unterstrich, höchstens 40 Zeichen.";
@@ -111,6 +112,10 @@ internal static partial class EinstellungEndpunkte
         (da.Einheit, da.MessbereichVon, da.MessbereichBis, da.Aufloesung) = (Pruefmittelregeln.Leer(e.Einheit), e.MessbereichVon, e.MessbereichBis, e.Aufloesung);
         (da.FehlergrenzeFest, da.FehlergrenzeJeLaenge) = (e.FehlergrenzeFest, e.FehlergrenzeJeLaenge == 0m ? null : e.FehlergrenzeJeLaenge);
         (da.VorEinsatz, da.Richtlinie, da.Gesperrt) = (Pruefmittelregeln.Leer(e.VorEinsatz), Pruefmittelregeln.Leer(e.Richtlinie), e.Gesperrt);
+        if (e.Plan is { } plan)
+        {
+            (da.Plan, da.MitPlan) = (hilfsmittel ? Kalibrierplan.Leer : Stammpruefung.Bereinigt(plan), true);
+        }
         return await Antworten.SichernOderKonfliktAsync(db, Typ, ct) ?? await Typen(db, ct);
     }
 

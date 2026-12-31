@@ -17,16 +17,17 @@ type Feld = HTMLInputElement | HTMLTextAreaElement
 interface Anschlag { zeichen: string; feld: Feld | null; vorher: string }
 
 /**
- * Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter. Ein gescanntes Fachetikett gilt auf Werkzeugseiten überall als Nummer:
- * Das Enter löst weder den Knopf mit dem Fokus noch das Sichern aus, und das Feld bekommt seinen Text von davor zurück.
+ * Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter. Ein gescanntes Etikett gilt auf diesen Seiten überall als Nummer:
+ * `lies` erkennt sie; im Code stehen vor ihr zwei Zeichen für die Art. Das Enter löst weder den Knopf mit dem Fokus noch das Sichern aus, und das Feld bekommt seinen Text von davor zurück.
  */
-export const useScan = (onNummer: (nummer: string) => void) => useCode(scannummer, 2, onNummer)
+export const useScan = (onNummer: (nummer: string) => void, lies: (getippt: string) => string | null = scannummer) => useCode(lies, 2, onNummer)
 /** Wie `useScan`, für Seiten, auf denen auch Halter und Auftragskarten gescannt werden. */
 export const useScancode = (onCode: (code: string) => void) => useCode(scancode, 0, onCode)
 
 /** `vorsatz`: Zeichen des Codes, die im Ergebnis fehlen. */
 function useCode(lies: (getippt: string) => string | null, vorsatz: number, onNummer: (nummer: string) => void) {
   const gelesen = useEffectEvent(onNummer)
+  const erkenne = useEffectEvent(lies)
   useEffect(() => {
     let puffer: Anschlag[] = []
     const h = (e: KeyboardEvent) => {
@@ -37,7 +38,7 @@ function useCode(lies: (getippt: string) => string | null, vorsatz: number, onNu
         return
       }
       if (e.key === 'Shift' || e.key === 'CapsLock') return
-      const nummer = e.key === 'Enter' ? lies(puffer.map((a) => a.zeichen).join('')) : null
+      const nummer = e.key === 'Enter' ? erkenne(puffer.map((a) => a.zeichen).join('')) : null
       const erster = nummer ? puffer.at(-(nummer.length + vorsatz)) : undefined
       puffer = []
       if (!nummer) return
@@ -48,7 +49,7 @@ function useCode(lies: (getippt: string) => string | null, vorsatz: number, onNu
     }
     window.addEventListener('keydown', h, true)
     return () => window.removeEventListener('keydown', h, true)
-  }, [lies, vorsatz])
+  }, [vorsatz])
 }
 
 /** Getipptes, das in keinem Textfeld landet, kommt ins Scanfeld: Sonst löste das Enter eines unbekannten Codes den Knopf aus, der gerade den Fokus hat. */

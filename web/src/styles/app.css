@@ -1886,7 +1886,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-rm-eingabe[aria-invalid="true"] { border: 2px solid var(--negative); }
 .tw-rm-zahl { font-size: var(--text-touch-number-size); font-weight: var(--text-touch-number-weight); text-align: right; }
 .tw-rm-text { font-size: var(--text-touch-body-size); }
-.tw-btn.tw-rm-knopf { height: auto; min-height: var(--touch-primary); padding: var(--space-2) var(--space-5); border-radius: var(--radius-md); font-size: var(--text-touch-button-size); line-height: var(--text-touch-button-line); font-weight: var(--text-touch-button-weight); white-space: normal; justify-content: center; }
+.tw-btn.tw-rm-knopf, :root:has(.tw-mp-seite) .tw-frage .tw-btn { height: auto; min-height: var(--touch-primary); padding: var(--space-2) var(--space-5); border-radius: var(--radius-md); font-size: var(--text-touch-button-size); line-height: var(--text-touch-button-line); font-weight: var(--text-touch-button-weight); white-space: normal; justify-content: center; }
 .tw-btn.tw-rm-knopf:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .tw-btn.tw-rm-haupt { flex: 1 1 100%; max-width: 560px; font-size: var(--text-touch-title-size); }
 .tw-rm-karte { padding: var(--space-5); display: flex; flex-direction: column; gap: var(--space-4); }
@@ -1931,6 +1931,42 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-pm-urteil > legend { padding: 0 0 var(--space-1); }
 .tw-pm-urteil > .tw-msg { flex-basis: 100%; margin: 0; }
 .tw-pm-typ { max-height: 70vh; overflow: auto; }
+.tw-pm-typ > .tw-frage-aktionen { position: sticky; bottom: 0; background: var(--surface); padding-block: var(--space-2); }
+/* Kalibrierplan am Prüfmittel und am Typ */
+.tw-mp-plan { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-4); }
+.tw-mp-plan > h3, .tw-mp-plan > p { margin: 0; }
+.tw-mp-plan > .tw-table { width: 100%; max-width: 720px; }
+.tw-mp-plan > .tw-table td { height: auto; padding-block: var(--space-1); vertical-align: top; white-space: normal; }
+.tw-mp-zahlspalte { width: 26%; }
+.tw-mp-planknoepfe { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.tw-mp-mehr { width: 100%; }
+.tw-mp-mehr > summary { color: var(--accent); cursor: pointer; padding: var(--space-1) 0; }
+.tw-mp-normalwahl { grid-column: 1 / -1; }
+.tw-mp-normalwahl > legend { padding: 0 0 var(--space-1); }
+/* Messprotokoll (PM11): je Messpunkt eine Zeile aus Soll, Feld und Urteil; auf schmalen Geräten steht das Urteil darunter. */
+.tw-mp-stand { display: flex; flex-direction: column; align-items: flex-end; gap: var(--space-1); }
+.tw-mp-normale li, .tw-mp-justieren { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); }
+.tw-mp-justieren > .tw-rm-frage { flex: 1 1 260px; }
+.tw-mp-zeile { display: grid; grid-template-columns: minmax(130px, 200px) calc(180px + var(--space-2) + var(--touch-primary)) minmax(0, 1fr); align-items: center; gap: var(--space-1) var(--space-4); padding: var(--space-3); border-top: 1px solid var(--line); border-left: 4px solid transparent; }
+.tw-mp-wert { display: flex; gap: var(--space-2); }
+.tw-mp-wert > .tw-rm-eingabe { flex: 1 1 0; min-width: 0; }
+.tw-mp-zeile > .tw-rm-eingabe, .tw-mp-wert > .tw-rm-eingabe:only-child { flex: none; width: calc(100% - var(--space-2) - var(--touch-primary)); }
+.tw-btn.tw-mp-vorzeichen { flex: none; width: var(--touch-primary); padding: 0; font-size: var(--text-touch-title-size); }
+.tw-mp-zeile[data-urteil="Bestanden"] { border-left-color: var(--positive); }
+.tw-mp-zeile[data-urteil="NichtEindeutig"] { border-left-color: var(--warning); }
+.tw-mp-zeile[data-urteil="NichtBestanden"] { border-left-color: var(--negative); }
+.tw-mp-soll { display: flex; flex-direction: column; }
+.tw-mp-soll > strong { font-size: var(--text-touch-title-size); line-height: var(--text-touch-title-line); font-variant-numeric: tabular-nums; }
+.tw-mp-urteil { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-1) var(--space-4); }
+.tw-mp-urteil .tw-msg { font-size: inherit; line-height: inherit; }
+.tw-mp-abweichung { font-variant-numeric: tabular-nums; }
+.tw-mp-vorher { grid-column: 1 / -1; color: var(--ink-muted); font-size: var(--text-body-size); line-height: var(--text-body-line); }
+.tw-mp-gesamt { display: flex; align-items: center; gap: var(--space-3); }
+@media (max-width: 700px) {
+  .tw-mp-zeile { grid-template-columns: minmax(0, 1fr) calc(160px + var(--space-2) + var(--touch-primary)); }
+  .tw-mp-urteil { grid-column: 1 / -1; }
+}
+@media (max-width: 500px) { .tw-mp-zeile { grid-template-columns: minmax(0, 1fr); } }
 
 /* Rüsten, Magazin und Werkzeugausgabe (WZ25, WZ27, WZ31): dasselbe Maß wie Rückmelden. */
 .tw-rm-feld.tw-rz-breit { width: min(100%, 560px); }

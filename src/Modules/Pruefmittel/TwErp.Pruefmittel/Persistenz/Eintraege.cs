@@ -107,6 +107,24 @@ internal sealed class PruefmittelEintrag : IMandantEigen, IVersioniert, IPartner
     /// <summary>Labor oder Hersteller, zu dem es zum Kalibrieren geht.</summary>
     public string? Labor { get; set; }
 
+    // ---- Vorgabe für das Messprotokoll ----
+
+    public Entscheidungsregel Regel { get; set; }
+
+    /// <summary>Messunsicherheit der Kalibrierung im Haus in <see cref="Einheit"/>; eingetragen, nicht berechnet.</summary>
+    public decimal? Messunsicherheit { get; set; }
+
+    public decimal? TemperaturVon { get; set; }
+
+    public decimal? TemperaturBis { get; set; }
+
+    public decimal? FeuchteBis { get; set; }
+
+    /// <summary>Schlüssel der Typen, von denen je ein Normal verlangt ist, siehe <see cref="Normalliste"/>.</summary>
+    public string? GeforderteNormale { get; set; }
+
+    public List<MesspunktEintrag> Messpunkte { get; } = [];
+
     [AuchBeimAnlegen]
     public DateOnly? FaelligAm { get; set; }
 
@@ -161,17 +179,98 @@ internal sealed class PruefmittelEintrag : IMandantEigen, IVersioniert, IPartner
 
     [NichtProtokolliert]
     public Fehlergrenze? Fehlergrenze => FehlergrenzeFest is { } a ? new(a, FehlergrenzeJeLaenge ?? 0m) : null;
+
+    /// <summary>Nur mit geladenen <see cref="Messpunkte"/>.</summary>
+    [NichtProtokolliert]
+    public Kalibrierplan Plan
+    {
+        get => new(Regel, Messunsicherheit, TemperaturVon, TemperaturBis, FeuchteBis, Normalliste.Lies(GeforderteNormale), [.. Messpunkte.OrderBy(m => m.Nr).Select(m => new Planpunkt(m.Soll, m.Grenze, m.Text))]);
+        set
+        {
+            (Regel, Messunsicherheit, TemperaturVon, TemperaturBis, FeuchteBis, GeforderteNormale) = (value.Regel, value.Unsicherheit, value.TemperaturVon, value.TemperaturBis, value.FeuchteBis, Normalliste.Schreib(value.Normale));
+            Planpunkte.Setzen(Messpunkte, value.Punkte);
+        }
+    }
+}
+
+/// <summary>Messpunkt einer Vorgabe, am Prüfmittel oder am Typ.</summary>
+internal interface IPlanpunkt
+{
+    int Nr { get; set; }
+
+    decimal Soll { get; set; }
+
+    decimal? Grenze { get; set; }
+
+    string? Text { get; set; }
+}
+
+internal static class Planpunkte
+{
+    /// <summary>Ändert vorhandene Zeilen, statt sie zu ersetzen: Das Protokoll nennt so nur, was anders ist.</summary>
+    public static void Setzen<T>(List<T> zeilen, IReadOnlyList<Planpunkt> punkte)
+        where T : IPlanpunkt, new()
+    {
+        zeilen.RemoveAll(z => z.Nr > punkte.Count);
+        foreach (var (punkt, nr) in punkte.Select((p, i) => (p, i + 1)))
+        {
+            var zeile = zeilen.Find(z => z.Nr == nr);
+            if (zeile is null)
+            {
+                zeilen.Add(zeile = new() { Nr = nr });
+            }
+            (zeile.Soll, zeile.Grenze, zeile.Text) = (punkt.Soll, punkt.Grenze, punkt.Text);
+        }
+    }
+}
+
+/// <summary>Typschlüssel in einer Textspalte; im Änderungsprotokoll steht so eine lesbare Zeile.</summary>
+internal static class Normalliste
+{
+    private const string Trenner = ", ";
+
+    public const int MaxLaenge = Kalibrierplan.NormaleMax * (Pruefmittelregeln.TypMaxLaenge + 2);
+
+    public static IReadOnlyList<string> Lies(string? text) => text?.Split(Trenner, StringSplitOptions.RemoveEmptyEntries) ?? [];
+
+    public static string? Schreib(IReadOnlyList<string> schluessel) => schluessel.Count == 0 ? null : string.Join(Trenner, schluessel);
+}
+
+/// <summary>Tabelle <c>pruefmittel.messpunkt</c>: Messpunkte im Kalibrierplan eines Prüfmittels.</summary>
+[ProtokollTeil("Messpunkt", Bezeichner = nameof(Nr))]
+internal sealed class MesspunktEintrag : IMandantEigen, IPlanpunkt
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid PruefmittelId { get; set; }
+
+    [NichtProtokolliert]
+    public int Nr { get; set; }
+
+    public decimal Soll { get; set; }
+
+    /// <summary>null = Fehlergrenze des Prüfmittels.</summary>
+    public decimal? Grenze { get; set; }
+
+    public string? Text { get; set; }
 }
 
 internal enum Vorgangsstatus
 {
+    /// <summary>Messprotokoll begonnen, noch nicht fertig gemessen; höchstens eines je Prüfmittel.</summary>
+    InArbeit,
+
     /// <summary>Eingetragen, noch nicht bewertet; ändert nichts am Prüfmittel.</summary>
     Erfasst,
     Abgeschlossen,
     Storniert,
 }
 
-/// <summary>Tabelle <c>pruefmittel.kalibriervorgang</c>, vorerst nur der Kopf. Abgeschlossen unveränderlich; Messpunkte, Normale und Umgebung hängen später als eigene Tabellen daran.</summary>
+/// <summary>
+/// Tabelle <c>pruefmittel.kalibriervorgang</c>. Abgeschlossen unveränderlich. Mit Messprotokoll (PM11) hängen Messwerte und Normale daran, und alle Vorgaben des Plans stehen als Stand vom Beginn im Vorgang.
+/// </summary>
 [Protokolliert(Objektart, Schluessel = nameof(Nummer))]
 internal sealed class KalibriervorgangEintrag : IMandantEigen, IVersioniert
 {
@@ -187,7 +286,7 @@ internal sealed class KalibriervorgangEintrag : IMandantEigen, IVersioniert
     public string Nummer { get; set; } = "";
 
     [AuchBeimAnlegen]
-    public Vorgangsstatus Status { get; set; }
+    public Vorgangsstatus Status { get; set; } = Vorgangsstatus.Erfasst;
 
     [AuchBeimAnlegen]
     public Kalibrierart Art { get; set; }
@@ -251,7 +350,103 @@ internal sealed class KalibriervorgangEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public DateTimeOffset? StorniertAm { get; set; }
 
+    // ---- Messprotokoll ----
+
+    /// <summary>Die Urteile folgen aus den Messwerten und lassen sich nicht von Hand eintragen.</summary>
+    [NichtProtokolliert]
+    public bool MitProtokoll { get; set; }
+
+    [NichtProtokolliert]
+    public Entscheidungsregel? Regel { get; set; }
+
+    public decimal? Messunsicherheit { get; set; }
+
+    public decimal? Temperatur { get; set; }
+
+    [NichtProtokolliert]
+    public decimal? TemperaturVon { get; set; }
+
+    [NichtProtokolliert]
+    public decimal? TemperaturBis { get; set; }
+
+    public decimal? Feuchte { get; set; }
+
+    [NichtProtokolliert]
+    public decimal? FeuchteBis { get; set; }
+
+    [NichtProtokolliert]
+    public string? GeforderteNormale { get; set; }
+
+    /// <summary>Nach dem ersten Messen eingestellt; dann zählt die zweite Spalte für „hinterlassen“.</summary>
+    public bool Justiert { get; set; }
+
+    /// <summary>Warum nicht eindeutige Messpunkte als bestanden gelten (nur Schutzband).</summary>
+    public string? Entscheidungsgrund { get; set; }
+
+    public List<MesswertEintrag> Messwerte { get; } = [];
+
+    public List<VerwendetesNormalEintrag> Normale { get; } = [];
+
     public int Version { get; set; }
+}
+
+/// <summary>Tabelle <c>pruefmittel.messwert</c>: ein Messpunkt des Protokolls mit Soll und Grenze als Stand vom Beginn.</summary>
+[ProtokollTeil("Messpunkt", Bezeichner = nameof(Nr))]
+internal sealed class MesswertEintrag : IMandantEigen
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid VorgangId { get; set; }
+
+    [NichtProtokolliert]
+    public int Nr { get; set; }
+
+    [NichtProtokolliert]
+    public string? Text { get; set; }
+
+    [NichtProtokolliert]
+    public decimal Soll { get; set; }
+
+    [NichtProtokolliert]
+    public decimal Grenze { get; set; }
+
+    public decimal? Vorgefunden { get; set; }
+
+    public decimal? Hinterlassen { get; set; }
+}
+
+/// <summary>Tabelle <c>pruefmittel.verwendetes_normal</c>: Rückführung als Stand vom Messen. Kein Fremdschlüssel: Der Nachweis bleibt, auch wenn sich am Normal etwas ändert.</summary>
+[ProtokollTeil("Normal", Bezeichner = nameof(Nummer))]
+internal sealed class VerwendetesNormalEintrag : IMandantEigen
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid VorgangId { get; set; }
+
+    [NichtProtokolliert]
+    public string Nummer { get; set; } = "";
+
+    public string Bezeichnung { get; set; } = "";
+
+    public string? Typ { get; set; }
+
+    public string? Seriennummer { get; set; }
+
+    /// <summary>Vorgang, mit dem das Normal selbst zuletzt bestanden hat.</summary>
+    public string Kalibrierung { get; set; } = "";
+
+    public string? Zeugnisnummer { get; set; }
+
+    /// <summary>Labor oder Prüfer dieser Kalibrierung.</summary>
+    public string? Labor { get; set; }
+
+    public DateOnly KalibriertAm { get; set; }
+
+    public DateOnly? GueltigBis { get; set; }
 }
 
 /// <summary>Tabelle <c>pruefmittel.meldung</c>: Sturz, Beschädigung, Verdacht oder Verlust; sperrt, bis sie erledigt ist.</summary>
@@ -322,10 +517,65 @@ internal sealed class PruefmitteltypEintrag : IMandantEigen, IVersioniert
 
     public bool Gesperrt { get; set; }
 
+    // ---- Vorgabe für das Messprotokoll ----
+
+    /// <summary>false = noch nie gepflegt: Dann gilt bei mitgelieferten Typen die Vorgabe ab Werk.</summary>
+    [NichtProtokolliert]
+    public bool MitPlan { get; set; }
+
+    public Entscheidungsregel Regel { get; set; }
+
+    /// <summary>Messunsicherheit der Kalibrierung im Haus in <see cref="Einheit"/>; eingetragen, nicht berechnet.</summary>
+    public decimal? Messunsicherheit { get; set; }
+
+    public decimal? TemperaturVon { get; set; }
+
+    public decimal? TemperaturBis { get; set; }
+
+    public decimal? FeuchteBis { get; set; }
+
+    /// <summary>Schlüssel der Typen, von denen je ein Normal verlangt ist, siehe <see cref="Normalliste"/>.</summary>
+    public string? GeforderteNormale { get; set; }
+
+    public List<TypmesspunktEintrag> Messpunkte { get; } = [];
+
     public int Version { get; set; }
 
+    /// <summary>Nur mit geladenen <see cref="Messpunkte"/>.</summary>
     [NichtProtokolliert]
-    public Pruefmitteltyp Typ => new(Schluessel, Bezeichnung, Messgroesse, Klasse, Weg, IntervallMonate, Einheit, MessbereichVon, MessbereichBis, Aufloesung, FehlergrenzeFest is { } a ? new(a, FehlergrenzeJeLaenge ?? 0m) : null, VorEinsatz, Richtlinie, Gesperrt);
+    public Kalibrierplan Plan
+    {
+        get => new(Regel, Messunsicherheit, TemperaturVon, TemperaturBis, FeuchteBis, Normalliste.Lies(GeforderteNormale), [.. Messpunkte.OrderBy(m => m.Nr).Select(m => new Planpunkt(m.Soll, m.Grenze, m.Text))]);
+        set
+        {
+            (Regel, Messunsicherheit, TemperaturVon, TemperaturBis, FeuchteBis, GeforderteNormale) = (value.Regel, value.Unsicherheit, value.TemperaturVon, value.TemperaturBis, value.FeuchteBis, Normalliste.Schreib(value.Normale));
+            Planpunkte.Setzen(Messpunkte, value.Punkte);
+        }
+    }
+
+    [NichtProtokolliert]
+    public Pruefmitteltyp Typ => new(Schluessel, Bezeichnung, Messgroesse, Klasse, Weg, IntervallMonate, Einheit, MessbereichVon, MessbereichBis, Aufloesung, FehlergrenzeFest is { } a ? new(a, FehlergrenzeJeLaenge ?? 0m) : null, VorEinsatz, Richtlinie, Gesperrt,
+        MitPlan ? Plan : null);
+}
+
+/// <summary>Tabelle <c>pruefmittel.typmesspunkt</c>: Messpunkte in der Vorlage eines Typs.</summary>
+[ProtokollTeil("Messpunkt", Bezeichner = nameof(Nr))]
+internal sealed class TypmesspunktEintrag : IMandantEigen, IPlanpunkt
+{
+    public Guid Id { get; set; } = Guid.CreateVersion7();
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid TypId { get; set; }
+
+    [NichtProtokolliert]
+    public int Nr { get; set; }
+
+    public decimal Soll { get; set; }
+
+    public decimal? Grenze { get; set; }
+
+    public string? Text { get; set; }
 }
 
 /// <summary>Tabelle <c>pruefmittel.einstellung</c>: eine Zeile je Mandant; ohne sie gelten die Vorgaben.</summary>

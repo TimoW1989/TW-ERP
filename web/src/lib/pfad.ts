@@ -58,6 +58,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'partner':
     case 'vereinbarung':
     case 'betriebsmittel': return route.nummer
+    case 'messprotokoll':
     case 'kalibrierung':
     case 'verwendung': return route.nummer ?? null
     case 'ruesten':

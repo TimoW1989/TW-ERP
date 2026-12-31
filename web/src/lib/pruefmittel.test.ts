@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { grenztext, kalibrierungZuEingabe, leererStamm, messbereich, mitTyp, neueKalibrierung, stammZuEingabe, type Typ } from './pruefmittel'
+import { grenztext, kalibrierungZuEingabe, leererStamm, messbereich, mitPunkten, mitTyp, neueKalibrierung, neuerPunkt, planAus, planZuEingabe, stammZuEingabe, type Plan, type Stammform, type Typ } from './pruefmittel'
 
 const glatt = (t: string) => t.replace(/\u00A0/g, ' ')
-const typ = (teil: Partial<Typ>): Typ => ({ schluessel: 'MESSSCHIEBER', version: 0, abWerk: true, bezeichnung: 'Messschieber', messgroesse: 'Länge', klasse: 'Ueberwacht', weg: 'Intern', intervallMonate: 12, einheit: 'mm', messbereichVon: 0, messbereichBis: 150, aufloesung: 0.01, fehlergrenzeFest: 0.03, fehlergrenzeJeLaenge: null, vorEinsatz: null, richtlinie: null, gesperrt: false, ...teil })
-const schraube = typ({ schluessel: 'BUEGELMESSSCHRAUBE', bezeichnung: 'Bügelmessschraube', weg: 'Extern', messbereichBis: 25, aufloesung: 0.001, fehlergrenzeFest: 0.004 })
-const massband = typ({ schluessel: 'MASSBAND', bezeichnung: 'Maßband, Stahlmaßstab', klasse: 'Hilfsmittel', weg: 'Keiner', intervallMonate: null, messbereichVon: null, messbereichBis: null, aufloesung: null, fehlergrenzeFest: null })
+const PLAN: Plan = { regel: 'Einfach', unsicherheit: null, temperaturVon: 18, temperaturBis: 22, feuchteBis: null, normale: ['ENDMASS'], punkte: [{ soll: 0, grenze: null, text: null }, { soll: 41.3, grenze: null, text: null }, { soll: 131.4, grenze: null, text: null }] }
+const typ = (teil: Partial<Typ>): Typ => ({ schluessel: 'MESSSCHIEBER', version: 0, abWerk: true, bezeichnung: 'Messschieber', messgroesse: 'Länge', klasse: 'Ueberwacht', weg: 'Intern', intervallMonate: 12, einheit: 'mm', messbereichVon: 0, messbereichBis: 150, aufloesung: 0.01, fehlergrenzeFest: 0.03, fehlergrenzeJeLaenge: null, vorEinsatz: null, richtlinie: null, gesperrt: false, plan: PLAN, ...teil })
+const schraube = typ({ schluessel: 'BUEGELMESSSCHRAUBE', bezeichnung: 'Bügelmessschraube', weg: 'Extern', messbereichBis: 25, aufloesung: 0.001, fehlergrenzeFest: 0.004, plan: { ...PLAN, punkte: [0, 5.1, 10.3, 25].map((soll) => ({ soll, grenze: null, text: null })) } })
+const massband = typ({ schluessel: 'MASSBAND', bezeichnung: 'Maßband, Stahlmaßstab', klasse: 'Hilfsmittel', weg: 'Keiner', intervallMonate: null, messbereichVon: null, messbereichBis: null, aufloesung: null, fehlergrenzeFest: null, plan: { ...PLAN, temperaturVon: null, temperaturBis: null, normale: [], punkte: [] } })
 
 describe('Anzeige der Prüfmittel', () => {
   it.each([[0, 150, '0–150 mm'], [-20, 60, '-20 bis 60 mm'], [null, 25, 'bis 25 mm'], [5, null, 'ab 5 mm'], [null, null, '']])('Messbereich %s bis %s', (von, bis, text) => expect(glatt(messbereich({ messbereichVon: von, messbereichBis: bis, einheit: 'mm' }))).toBe(text))
@@ -48,5 +49,30 @@ describe('Eingaben', () => {
     const f = { ...neueKalibrierung({ artVorschlag: 'Regel', weg: 'Intern', pruefer: 'A', labor: null }, '2027-01-15'), zeugnisnummer: 'Z', hinterlassen: 'Bestanden', rueckwirkung: 'x', vorgefunden: 'Bestanden', groessteAbweichung: '0,02' }
     expect(kalibrierungZuEingabe(f, 3, true).eingabe).toMatchObject({ version: 3, zeugnisnummer: null, hinterlassen: null, rueckwirkung: null, groessteAbweichung: 0.02, abschliessen: true })
     expect(kalibrierungZuEingabe({ ...f, vorgefunden: 'NichtBestanden', weg: 'Extern' }, 3, false).eingabe).toMatchObject({ zeugnisnummer: 'Z', hinterlassen: 'Bestanden', rueckwirkung: 'x' })
+  })
+})
+
+describe('Kalibrierplan', () => {
+  const soll = (f: Stammform) => f.plan.punkte.map((p) => p.soll)
+  it('kommt mit dem Typ und wandert mit dem Messbereich: 0–25 wird 25–50', () => {
+    const form = mitTyp(leererStamm(), schraube, undefined)
+    expect(soll(form)).toEqual(['0', '5,1', '10,3', '25'])
+    // 25 + 5,1 und 25 + 10,3, ohne Rest aus der Gleitkommarechnung
+    expect(soll(mitPunkten(form, { ...form, messbereichVon: '25', messbereichBis: '50' }, schraube))).toEqual(['25', '30,1', '35,3', '50'])
+    expect(soll(mitPunkten(form, { ...form, messbereichBis: '10,3' }, schraube))).toEqual(['0', '5,1', '10,3'])
+  })
+  it('lässt Messpunkte stehen, die jemand für dieses Gerät eingetragen hat', () => {
+    const form = mitTyp(leererStamm(), typ({}), undefined)
+    const eigen = { ...form, plan: { ...form.plan, messunsicherheit: '0,01', punkte: [...form.plan.punkte, neuerPunkt('150')] } }
+    expect(soll(mitPunkten(eigen, { ...eigen, messbereichBis: '100' }, typ({})))).toEqual(['0', '41,3', '131,4', '150'])
+    const anders = mitTyp(eigen, schraube, typ({}))
+    expect(soll(anders)).toEqual(['0', '41,3', '131,4', '150'])
+    expect(anders.plan.messunsicherheit).toBe('0,01')
+  })
+  it('nennt die Zeile mit dem Fehler, leere Zeilen zählen nicht', () => {
+    const fehler = {}
+    const plan = planZuEingabe({ ...planAus(PLAN), punkte: [neuerPunkt('25,1', '', ' Innen '), neuerPunkt(), neuerPunkt('', '0,02'), neuerPunkt('30.5')] }, fehler)
+    expect(plan.punkte[0]).toEqual({ soll: 25.1, grenze: null, text: 'Innen' })
+    expect(fehler).toEqual({ punkt2: 'Bitte das Soll eintragen.', punkt3: 'Bitte Komma verwenden: 30,5.' })
   })
 })

@@ -1,6 +1,6 @@
 # Konzept Mess- und Prüfmittel (`pruefmittel`)
 
-Stand 29.12.2026. **Stufe 1 ist gebaut** ([Welle 17](../welle17-pruefmittel.md), dort auch die Entscheidungen beim Bau), die Stufen 2 bis 5 sind Konzept. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `instandhaltung`, `qualitaet`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F8, F12–F16, T1–T13, Q5, Konzepte [Kern-Datenmodell](kern-datenmodell.md) (5), [Fertigungsauftrag](fertigung.md) (5, 7, 8, 9), [Automatisierung](automatisierung.md) (Zeile 6), [Dokumente](dokumente.md), [Benutzerverwaltung](benutzerverwaltung.md) und der Code von `ressourcen` und `vorgang`.
+Stand 31.12.2026. **Stufe 1 und Stufe 2 sind gebaut** ([Welle 17](../welle17-pruefmittel.md) und [Welle 19](../welle19-pruefmittel2.md), dort auch die Entscheidungen beim Bau), die Stufen 3 bis 5 sind Konzept. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `instandhaltung`, `qualitaet`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F8, F12–F16, T1–T13, Q5, Konzepte [Kern-Datenmodell](kern-datenmodell.md) (5), [Fertigungsauftrag](fertigung.md) (5, 7, 8, 9), [Automatisierung](automatisierung.md) (Zeile 6), [Dokumente](dokumente.md), [Benutzerverwaltung](benutzerverwaltung.md) und der Code von `ressourcen` und `vorgang`.
 
 Die Recherche zu Normen und Recht ist eine technische Einordnung, **keine Rechtsberatung**. Normtexte sind kostenpflichtig und wurden nur über Sekundärquellen gelesen. Jede Aussage trägt ihre Sicherheit (gesichert / wahrscheinlich / unsicher). Vor einer Zertifizierung mit der Zertifizierungsstelle abstimmen.
 
@@ -100,7 +100,7 @@ Werkerseiten folgen B13 (große Ziele, Hauptweg nur mit Scanner). Ein Scan zähl
 2. Normale scannen. Ein gesperrtes oder überfälliges Normal wird abgewiesen; das Zeugnis des Normals steht damit am Vorgang (Rückführung).
 3. Temperatur eintippen; außerhalb der Vorgabe warnt die Seite.
 4. Je Messpunkt das Ist eintippen (Ziffernblock, Eingabetaste springt weiter). Abweichung, Auslastung und Urteil erscheinen sofort.
-5. Bei „nicht bestanden“: **Justiert** → zweite Spalte „hinterlassen“ wird gemessen. Die Werte „vorgefunden“ bleiben.
+5. Bei „nicht bestanden“: **Justiert** → zweite Spalte „hinterlassen“ wird gemessen. Die Werte „vorgefunden“ bleiben. Gibt ein Meister Durchgefallenes zur Bewertung, ist das Prüfmittel gesperrt, bis der Prüfmittelbeauftragte die Kalibrierung als bestanden abschließt oder storniert. Wer Durchgefallenes verwirft, entscheidet, ob es gesperrt wird: Vorgabe ja, sonst mit Grund.
 6. **Abschließen** → Gesamturteil, nächste Fälligkeit, Etikett. Bei „vorgefunden nicht bestanden“ entsteht die Rückwirkungsprüfung (Abschnitt 6).
 
 Zwei Klicks plus je Messpunkt eine Zahl. Das Protokoll ist der Nachweis, kein Papier.
@@ -230,7 +230,7 @@ Aufwand als grobe Schätzung in Wellen (eine Welle = ein zusammenhängender Arbe
 | Stufe | Inhalt | Aufwand | Braucht |
 |---|---|---|---|
 | **1 Sichtbar und fristsicher** | Modul, Stamm mit Typ, Messbereich, Seriennummer, Klasse; Plan mit Weg und Intervall; Kalibriervorgang **nur als Kopf** (Datum, Weg, Urteil vorgefunden und hinterlassen, größte Abweichung, Zeugnis im DMS); Meldung und Sperre; Fälligkeitsliste, Aufgabe; Umzug; Etikett; `PM01`–`PM05`, `PM13`, `OPM1` | 1 Welle | `dms`, `vorgang`, `druck` (gebaut) |
-| **2 Interne Kalibrierung** | Messpunkte, Normale mit Rückführung, Bewertung nach Regel, Messprotokoll am Tablet (`PM11`) | 1 Welle | Stufe 1 |
+| **2 Interne Kalibrierung** (gebaut) | Messpunkte, Normale mit Rückführung, Bewertung nach Regel, Messprotokoll am Tablet (`PM11`) | 1 Welle | Stufe 1 |
 | **3 Ausgabe und Versand** | Ausgabe und Rückgabe per Scan (`PM21`), Sendung mit Begleitschein, Rücklauf, Kosten (`PM31`) | 1 Welle | Stufe 1; Scanner und Etikettendruck aus `fertigung` Paket 1–2 |
 | **4 Rückwirkung** | `IPruefmittelverwendung`, `PM41`, Intervallvorschlag | ½ Welle, dazu ein kleiner Baustein in `fertigung` | `fertigung` Paket 1, besser Paket 5 |
 | **5 Mit `qualitaet`** | Prüfmittel am Messwert, Eignungshinweis (Auflösung höchstens ein Zehntel der Toleranz), Messmittel mit Funk | mit `qualitaet` | `qualitaet` |

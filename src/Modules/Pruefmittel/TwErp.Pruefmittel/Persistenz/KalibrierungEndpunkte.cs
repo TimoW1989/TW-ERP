@@ -28,14 +28,7 @@ internal static class KalibrierungEndpunkte
         g.MapGet("/aenderungen", Aenderungen).Berechtigung(PruefmittelBerechtigungen.Sehen);
     }
 
-    private static async Task<IResult> Lesen(string vorgang, PruefmittelDbContext db, CancellationToken ct) => await AusgabeAsync(vorgang, db, ct) is { } a ? Results.Ok(a) : Antworten.NichtGefunden(Was, vorgang);
-
-    private static async Task<Vorgangsausgabe?> AusgabeAsync(string vorgang, PruefmittelDbContext db, CancellationToken ct)
-    {
-        var v = await db.Vorgaenge.AsNoTracking().FirstOrDefaultAsync(x => x.Nummer == vorgang, ct);
-        var p = v is null ? null : await db.Pruefmittel.AsNoTracking().Where(x => x.Id == v.PruefmittelId).Select(x => new { x.Nummer, x.Bezeichnung, x.Seriennummer }).FirstOrDefaultAsync(ct);
-        return v is null || p is null ? null : new(p.Nummer, p.Bezeichnung, p.Seriennummer, Vorgangszeile.Aus(v));
-    }
+    private static async Task<IResult> Lesen(string vorgang, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct) => await ProtokollEndpunkte.AusgabeAsync(vorgang, db, dienst, ct) is { } a ? Results.Ok(a) : Antworten.NichtGefunden(Was, vorgang);
 
     private static async Task<IResult> Aenderungen(string vorgang, PruefmittelDbContext db, IBerechtigungen rechte, CancellationToken ct) =>
         await db.Vorgaenge.AsNoTracking().Where(x => x.Nummer == vorgang).Select(x => (DateTimeOffset?)x.ErfasstAm).FirstOrDefaultAsync(ct) is { } seit
@@ -91,9 +84,13 @@ internal static class KalibrierungEndpunkte
         var kosten = await rechte.HatAsync(PruefmittelFeldrechte.KostenSehen, ct);
         return await SchreibenAsync(vorgang, e.Version, db, dienst, (a, v) =>
         {
-            if (v.Status != Vorgangsstatus.Erfasst)
+            if (v.Status is Vorgangsstatus.Abgeschlossen or Vorgangsstatus.Storniert)
             {
                 return Fest(v);
+            }
+            if (v.MitProtokoll)
+            {
+                return Antworten.InVerwendung(Was, "Das Urteil kommt aus den Messwerten. Ändern lässt es sich nur im Messprotokoll (PM11).", "hat ein Messprotokoll");
             }
             if (Einwand(a.Mittel, e, dienst.Heute) is { } einwand)
             {
@@ -122,6 +119,7 @@ internal static class KalibrierungEndpunkte
                 return Fest(v);
             }
             (v.Status, v.Stornogrund, v.StorniertVon, v.StorniertAm) = (Vorgangsstatus.Storniert, grund, dienst.Benutzer, dienst.Jetzt);
+            ProtokollEndpunkte.Eigene(db, a, v);
             Pruefmitteldienst.NeuRechnen(a);
             return null;
         }, ct);
@@ -148,10 +146,10 @@ internal static class KalibrierungEndpunkte
             Antworten.NaechsteVersion(db, v, version);
             return null;
         }, ct);
-        return problem ?? Results.Ok(await AusgabeAsync(vorgang, db, ct));
+        return problem ?? Results.Ok(await ProtokollEndpunkte.AusgabeAsync(vorgang, db, dienst, ct));
     }
 
-    private static IResult Fest(KalibriervorgangEintrag v) => Antworten.InVerwendung(Was, v.Status == Vorgangsstatus.Storniert ? "Der Vorgang ist schon storniert." : "Der Vorgang ist abgeschlossen. Einen Fehler nimmt nur ein Storno zurück.", "lässt sich nicht mehr ändern");
+    internal static IResult Fest(KalibriervorgangEintrag v) => Antworten.InVerwendung(Was, v.Status == Vorgangsstatus.Storniert ? "Der Vorgang ist schon storniert." : v.Status == Vorgangsstatus.Erfasst ? "Das Messprotokoll ist schon eingereicht. Zum Ändern zuerst „Weiter messen“." : "Der Vorgang ist abgeschlossen. Einen Fehler nimmt nur ein Storno zurück.", "lässt sich nicht mehr ändern");
 
     private static async Task<IResult?> AblehnungAsync(Vorgangseingabe e, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct) =>
         e.Abschliessen && !await rechte.HatAsync(PruefmittelBerechtigungen.Abschliessen, ct) ? Endpunktschutz.KeineBerechtigung(dienste, PruefmittelBerechtigungen.Abschliessen) : null;
@@ -265,7 +263,7 @@ internal static class KalibrierungEndpunkte
         }
     }
 
-    private static void Abschliessen(PruefmittelDbContext db, Pruefmitteldienst dienst, Akte a, KalibriervorgangEintrag v)
+    internal static void Abschliessen(PruefmittelDbContext db, Pruefmitteldienst dienst, Akte a, KalibriervorgangEintrag v)
     {
         (v.Status, v.AbgeschlossenVon, v.AbgeschlossenAm) = (Vorgangsstatus.Abgeschlossen, dienst.Benutzer, dienst.Jetzt);
         var zaehlt = v.Art != Kalibrierart.Zwischenpruefung || v.Weg == Kalibrierweg.NurZwischenpruefung;
