@@ -162,7 +162,7 @@ public sealed class BewertungTests
         Assert.Null(Pruefmittelregeln.NormalHindernis(Stand(), tag));
         Assert.Contains("überfällig", Pruefmittelregeln.NormalHindernis(Stand(faellig: tag.AddDays(-1)), tag), StringComparison.Ordinal);
         Assert.Null(Pruefmittelregeln.Hindernis(Stand(faellig: tag.AddDays(-1)), tag));
-        Assert.Contains("Heruntergefallen", Pruefmittelregeln.NormalHindernis(Stand(Pruefmittelstatus.Gesperrt), tag), StringComparison.Ordinal);
+        Assert.Equal("Gesperrt: Heruntergefallen.", Pruefmittelregeln.NormalHindernis(Stand(Pruefmittelstatus.Gesperrt), tag));
         Assert.NotNull(Pruefmittelregeln.NormalHindernis(Stand(Pruefmittelstatus.Ungeprueft), tag));
         Assert.Contains("kein Normal", Pruefmittelregeln.NormalHindernis(Stand(klasse: Pruefmittelklasse.Ueberwacht), tag), StringComparison.Ordinal);
     }

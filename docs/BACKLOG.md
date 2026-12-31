@@ -452,6 +452,20 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   auf 35 älteren Seiten und Bausteinen steht das Muster noch 71-mal. Bekannt ist dort kein Fall. Empfehlung: alle umstellen und mit einer eigenen ESLint-Regel verbieten.
 - [ ] **`CO05`, Knopf „Ohne Fertigungsauftrag“** ohne Zahl. Empfehlung: Zahl wie an den Schaltern, wenn sie ohne zweite Abfrage zu haben ist.
 
+Offen aus der Abnahme „Prüfmittel im Haus kalibrieren“ ([Welle 19](welle19-pruefmittel2.md)):
+
+- [ ] **Meister hebt die Sperre eines durchgefallenen Prüfmittels selbst auf:** „Weiter messen“, Werte berichtigen, wieder einreichen. Es ist frei, bevor der Prüfmittelbeauftragte abschließt.
+  Empfehlung: Die Sperre aus dem Protokoll fällt erst beim Abschließen oder Stornieren.
+- [ ] **Durchgefallen gemessen und verworfen:** Das Prüfmittel bleibt frei, nur der Verlauf zeigt es. Empfehlung: beim Verwerfen eines nicht bestandenen Protokolls fragen, ob es gesperrt werden soll.
+- [ ] **Istmaß des Normals:** Gerechnet wird gegen das Nennmaß. Ein Sollwert von 25,0003 lässt sich bei Messbereich 0–25 nicht eintragen. Empfehlung: Korrektur je Messpunkt mit Stufe 3.
+- [ ] **Passt das Normal?** Fordert der Plan keinen Typ, nimmt das Protokoll jedes gültige Normal, auch mit fremder Einheit oder eingeschränktem Bereich. Empfehlung: Hinweis, nicht sperren.
+- [ ] **Zwei Normale, die sich gegenseitig kalibrieren**, fallen nicht auf. Empfehlung: Hinweis beim Scannen.
+- [ ] **Messunsicherheit am Tablet geändert:** Die Abweichung vom Plan steht nirgends. Empfehlung: Hinweis im Protokoll und im Nachweis.
+- [ ] **Nachweis (`PM13`)** zeigt Bezeichnung und Seriennummer aus dem heutigen Stamm. Empfehlung: mit dem Plan in den Vorgang kopieren.
+- [ ] **Rückfragen am Tablet:** „Abbrechen“ und „Verwerfen“ sind knapp 30 px hoch, mit Handschuhen zu klein. Empfehlung: `RueckfrageDialog` auf Tablet-Seiten mit 56 px hohen Knöpfen.
+- [ ] **Leerer Eintrag in `werte` oder `punkte`** (nur über die Schnittstelle möglich) gibt 500 statt 400. Es geht nichts verloren. Empfehlung: gemeinsam für alle Listen in Eingaben abweisen.
+- [ ] **Minuszeichen am Tablet:** Manche Zifferntastaturen haben keines; am Nullpunkt wird es gebraucht. Empfehlung: Taste „±“ neben dem Feld, am echten Gerät prüfen.
+
 Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 
 - [ ] **Beigestelltes Material:** Der Eigentümer einer Charge fehlt im Stamm; ob sie dem richtigen Kunden gehört, prüft das Programm nicht. Empfehlung: Eigentümer an der Charge, vor `lager`.

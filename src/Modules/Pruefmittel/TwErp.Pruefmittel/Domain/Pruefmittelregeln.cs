@@ -74,7 +74,12 @@ public static class Pruefmittelregeln
     public static string? NormalHindernis(Pruefmittelstand s, DateOnly stichtag)
     {
         ArgumentNullException.ThrowIfNull(s);
-        return s.Klasse != Pruefmittelklasse.Normal ? "Das ist kein Normal. Kalibriert wird nur mit Prüfmitteln der Klasse „Normal“." : Hindernis(s with { UebersteuertBis = null }, stichtag);
+        if (s.Klasse != Pruefmittelklasse.Normal)
+        {
+            return "Das ist kein Normal. Kalibriert wird nur mit Prüfmitteln der Klasse „Normal“.";
+        }
+        // Dahinter steht noch, was zu tun ist; der Grund einer Sperre endet selten mit einem Punkt.
+        return Hindernis(s with { UebersteuertBis = null }, stichtag) is { } h ? h[^1] is '.' or '!' or '?' ? h : h + "." : null;
     }
 
     /// <summary>
