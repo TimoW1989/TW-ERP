@@ -263,9 +263,10 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
         {
             return Antworten.InVerwendung(Was, platten.Count == 0 ? "An diesem Werkzeug lässt sich keine Schneide wechseln. Bitte entladen und neu zusammenbauen." : "Die Platte ist gebrochen. Bitte „Platte gewechselt“ antippen.", "nicht möglich");
         }
+        var neueSchneide = true;
         if (grund == Exemplarbewegungsart.PlatteGewechselt)
         {
-            var (problem, _) = await EntnehmenAsync(platten, e.Teile, null, b, ct);
+            (var problem, neueSchneide) = await EntnehmenAsync(platten, e.Teile, null, b, ct);
             if (problem is not null)
             {
                 return problem;
@@ -277,7 +278,8 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
             }
         }
         h.Zustand = h.Platz is null ? Exemplarzustand.Bereit : Exemplarzustand.InMaschine;
-        Reststand(h, typ.Standgroesse ?? (await dienst.KlasseAsync(typ.Klasse, ct)).Standgroesse);
+        // Wie beim Zusammenbauen: Eine gebrauchte oder schon entnommene Platte hat keinen sicheren Stand.
+        Reststand(h, neueSchneide ? typ.Standgroesse ?? (await dienst.KlasseAsync(typ.Klasse, ct)).Standgroesse : null);
         return null;
     }
 

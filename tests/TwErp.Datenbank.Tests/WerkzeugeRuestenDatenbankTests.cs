@@ -266,6 +266,9 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         Assert.Equal((45m, "Neu 9"), (D(h, "rest"), await BestandAsync(c, platte)));
         h = await Tun(c, h, "melden", new { grund = "PlatteGewechselt", teile, bezug = Bezug("4000003/0010") });
         Assert.Equal((45m, "Neu 4"), (D(h, "rest"), await BestandAsync(c, platte)));
+        // Schon entnommene Platten: Wie viel die noch schaffen, weiß niemand.
+        h = await Tun(c, h, "melden", new { grund = "PlatteGewechselt", teile = new[] { new { komponente = platte } } });
+        Assert.Equal((null, "Neu 4"), (D(h, "rest"), await BestandAsync(c, platte)));
         // Vier sind keine fünf.
         Assert.Contains("gebraucht werden 5", (await Tun(c, h, "melden", new { grund = "PlatteGewechselt", teile }, HttpStatusCode.BadRequest)).ToJsonString(), StringComparison.Ordinal);
         h = await Tun(c, h, "melden", new { grund = "Bruch" });
@@ -275,7 +278,7 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         await Tun(c, h, "melden", new { grund = "SchneideGedreht" }, HttpStatusCode.Conflict);
         // Nach dem Bruch neue Platten, die schon entnommen waren: Das Werkzeug ist wieder vollständig, gebucht wird nichts.
         h = await Tun(c, h, "melden", new { grund = "PlatteGewechselt", teile = new[] { new { komponente = platte } } });
-        Assert.Equal(("Bereit", 2, "Neu 4"), (S(h, "zustand"), Liste(h, "teile").Count, await BestandAsync(c, platte)));
+        Assert.Equal(("Bereit", 2, "Neu 4", null), (S(h, "zustand"), Liste(h, "teile").Count, await BestandAsync(c, platte), D(h, "rest")));
         await StimmigAsync();
     }
 
