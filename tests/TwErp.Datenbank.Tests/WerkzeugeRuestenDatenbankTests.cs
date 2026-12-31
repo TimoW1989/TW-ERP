@@ -531,6 +531,12 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         erster = await Tun(c, erster, "entladen", new { ziel = "Zerlegen", lagerortId = s.Fach });
         await Post(c, $"{K}/{s.Schneide}/buchungen", new { schluessel = Guid.NewGuid(), art = "Korrektur", menge = 0, nachLagerortId = s.Fach, nachZustand = "Gebraucht" });
         Assert.Contains("gezählt", S(await Zurueck(erster, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        // Das Futter aus dem zerlegten Werkzeug steckt inzwischen in einem anderen.
+        var zweiter = await Tun(c, await Post(c, H, Montage(s)), "entladen", new { ziel = "Schrott", lagerortId = s.Wagen });
+        var wieder = Montage(s);
+        (wieder["teile"]![0]!["zustand"], wieder["teile"]![0]!["lagerortId"]) = ("Gebraucht", s.Wagen);
+        await Post(c, H, wieder);
+        Assert.Contains($"{s.Halter} liegt nicht mehr dort", S(await Zurueck(zweiter, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
         // Eine Buchung am Halter lässt sich nicht einzeln an der Komponente zurücknehmen.
         var einzeln = Liste(await Get(c, $"{K}/{s.Halter}/buchungen"), "zeilen")[0];
         await Post(c, $"{K}/{s.Halter}/buchungen/{S(einzeln, "id")}/zuruecknehmen", new { schluessel = Guid.NewGuid() }, HttpStatusCode.Conflict);
@@ -625,6 +631,16 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         await Rest(null);
         stand = await Stand();
         Assert.Equal(("RestUnbekannt", 0, null), (stand.Lage, stand.Fehlen, stand.Uebrig));
+        // Statt des zweiten steckt ein Bohrer mit 20 m Rest: Meter sagen nichts über Minuten.
+        var bohrer = S(await Teil(c, "BOHRER", "Bohrer", s.Fach, 1), "nummer")!;
+        var bohrtyp = S(await Typ(c, "BOHRER", null, null, (bohrer, 1)), "nummer")!;
+        var ersatz = await Post(c, H, new { schluessel = Guid.NewGuid(), komplettwerkzeug = bohrtyp, teile = new[] { new { komponente = bohrer, lagerortId = s.Fach, zustand = "Neu" } }, lagerortId = s.Wagen, rest = 20m });
+        await Tun(c, halter[1], "entladen", new { ziel = "Bereit", lagerortId = s.Wagen });
+        ersatz = await Tun(c, ersatz, "laden", new { arbeitsplatz = s.Maschine, platz = 2, statt = s.Typ, stattFuer = S(liste, "nummer") });
+        stand = await Stand();
+        Assert.Equal(("RestUnbekannt", 0, null), (stand.Lage, stand.Fehlen, stand.Uebrig));
+        await Tun(c, ersatz, "entladen", new { ziel = "Bereit", lagerortId = s.Wagen });
+        halter[1] = await Tun(c, await Get(c, $"{H}/{S(halter[1], "kennzeichen")}"), "laden", new { arbeitsplatz = s.Maschine, platz = 2 });
         // Leer gefahren: 60 reichen zwar für 24, aber auf dem zweiten Platz steckt nichts Brauchbares.
         await Rest(0m);
         stand = await Stand();
@@ -632,6 +648,21 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         await using var scope = Systemkontext.Beginnen(db.Factory.Services, "900", "Test");
         var netto = await scope.ServiceProvider.GetRequiredService<IWerkzeugAuskunft>().NettobedarfAsync(s.Maschine, S(liste, "nummer")!, 1, 10);
         Assert.Equal((1, 1), (netto!.Zeilen[0].Fehlen, netto.Zeilen[0].Steckt));
+    }
+
+    [DatenbankFact]
+    public async Task Ruestliste_baut_aus_neuen_Schneiden_nicht_aus_gebrauchten()
+    {
+        using var c = Verwalter();
+        var s = await Aufbau(c, halter: 3, schneiden: 1);
+        var liste = await Post(c, $"{Api}/listen", new { version = 0, arbeitsplatz = s.Maschine, programm = "R" + s.Maschine, zeilen = new[] { new { platz = "1", komplettwerkzeug = s.Typ, eingriffJeTeil = 2.4m } } }, HttpStatusCode.Created);
+        await Post(c, $"{Api}/listen/{S(liste, "nummer")}/1/freigeben", new { version = I(liste, "version") });
+        async Task<int> Montierbar() => I(Assert.Single(Liste(await Get(c, $"{R}?liste={S(liste, "nummer")}&stueck=10"), "zeilen")), "montierbar");
+        Assert.Equal(1, await Montierbar());
+        // Der einzige Fräser kommt gebraucht zurück: Drei Futter helfen dann nichts.
+        await Tun(c, await Post(c, H, Montage(s)), "entladen", new { ziel = "Zerlegen", lagerortId = s.Fach });
+        Assert.Equal(("Gebraucht 1", "Gebraucht 1, Neu 2"), (await BestandAsync(c, s.Schneide), string.Join(", ", (await BestandAsync(c, s.Halter)).Split(", ").Order(StringComparer.Ordinal))));
+        Assert.Equal(0, await Montierbar());
     }
 
     [DatenbankFact]
