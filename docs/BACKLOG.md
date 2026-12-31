@@ -410,8 +410,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
     Betriebssystems) mit Anmeldung per PIN/Ausweis; Update per Installer/Migration-Bundle.
     Stand 31.12.2026: Linux-Server mit HTTPS, nächtlicher Sicherung, Umzug aus der Windows-Installation und Update (Befehl und SPAM) umgesetzt, Anleitung in
     [BETRIEB.md](BETRIEB.md#auf-einem-linux-server). Offen: Sicherung selbst auf ein zweites Ziel kopieren, Prod-Kopie nach Dev (`--prod-kopie`), Signatur der
-    Releases, nächtliche Sicherung unter Windows, Kiosk-Tablets. Aus der Abnahme 31.12.: Ausgefallene nächtliche Sicherung in der Oberfläche melden
-    (heute nur `twerp-betrieb status`); `ruecksichern` braucht eine lesbare bisherige Datenbank, bei beschädigter hilft nur eine neu eingerichtete
+    Releases, nächtliche Sicherung unter Windows, Kiosk-Tablets. Erledigt 31.12.: Ausgefallene nächtliche Sicherung meldet die Oberfläche
+    (SPAM und Streifen für Systemverwalter). Aus der Abnahme 31.12.: `ruecksichern` braucht eine lesbare bisherige Datenbank, bei beschädigter hilft nur eine neu eingerichtete
     Maschine; Abgleich meldet das leere Datum 0001-01-01 als Abweichung, wenn der Server in einer Zeitzone westlich von UTC steht.
     Update (auch Windows, seit jeher): sichert vor dem Anhalten; nach einem Rückfall fehlt, was in diesen Sekunden erfasst wurde.
 14. **Faktura als eigenes Paket** (Nutzer 21.12.: aus dem MVP herausgelöst): Rechnung,
@@ -1083,6 +1083,8 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   - **Prüfmittel sperren und kalibrieren:** Jeder in der Werkstatt sperrt ein heruntergefallenes Messmittel mit zwei Klicks. Der Prüfmittelbeauftragte bekommt eine Aufgabe, trägt die Kalibrierung ein und
     druckt das neue Etikett. Liegt die Abweichung über der Grenze, lässt sich „bestanden“ nicht abschließen.
   - **Kleinigkeiten:** Auf schmalen Bildschirmen ragen Tabellen am Partner und in den Preisregeln nicht mehr aus der Karte. Suchfelder, AG-Nummern und Maße in den Skizzen sind ganz zu lesen.
+  - **Nächtliche Sicherung (Linux-Server, `SPAM`):** Die Update-Seite zeigt, wann die letzte gute nächtliche Sicherung lief. Ist eine gescheitert oder ausgefallen, sehen Systemverwalter auf jeder
+    Seite eine Warnung, und `SPAM` nennt den Befehl zum Nachholen. Unter Windows gibt es keine nächtliche Sicherung; dort ändert sich nichts.
   - **Zuschnitt mit Klemmrand:** Bei schmalen Teilen auf großen Platten nannte der Rechner vereinzelt etwas weniger Teile je Platte, als möglich sind; mit größerem Klemmrand konnten es sogar mehr sein.
     Jetzt sucht er bei jedem Klemmrand gleich gründlich.
 

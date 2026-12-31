@@ -227,6 +227,9 @@ async function teilEinrichten() {
   const gesehen = still(`set -a; PGPASSWORD=$(cat /opt/twerp/prod/admin/pg-superuser.txt) /usr/lib/postgresql/18/bin/psql -h 127.0.0.1 -p 5433 -U postgres -d twerp_prod -tAc "select ip from benutzer.anmeldeereignis where anmeldename = 'niemand'"`)
   assert.ok(gesehen && gesehen !== '198.51.100.7', `Absender im Protokoll: ${gesehen}`)
 
+  abschnitt('Vor der ersten Nacht: keine Warnung')
+  assert.deepEqual(await bis('Stand der Sicherung', async () => (await b.gut('GET', '/api/system/update')).json().sicherung, 60), { zuletzt: null, warnung: null })
+
   abschnitt('Sichern und zurückspielen')
   const sicherung = /gelesen: (\S+\.dump)/.exec(auf('twerp-betrieb sichern --umgebung prod').text)[1]
   const zweites = await b.ablegen('danach.pdf', schriftfeld({ Zeichnungsnummer: 'P-2' }))
@@ -238,6 +241,23 @@ async function teilEinrichten() {
   auf('systemctl start TwErp-prod-sicherung && ls -l /opt/twerp/prod/sicherungen | grep taeglich-')
   auf('systemctl list-timers --no-pager TwErp-prod-sicherung.timer | grep TwErp-prod-sicherung')
   assert.match(auf('twerp-betrieb status --umgebung prod').text, /Letzte Sicherung: taeglich-/)
+
+  abschnitt('Nächtliche Sicherung: Stand und Warnung in der Oberfläche')
+  // Der Betriebsdienst schreibt seinen Stand alle zehn Sekunden.
+  const stand = (was, passt) => bis(was, async () => { const s = (await b.gut('GET', '/api/system/update')).json().sicherung; return s && passt(s) && s }, 60)
+  const hinweis = async () => (await b.gut('GET', '/api/system/update/hinweis')).json().sicherung
+  const gut = await stand('gute nächtliche Sicherung', (s) => s.zuletzt)
+  assert.equal(gut.warnung, null)
+  assert.ok(Math.abs(Date.now() - Date.parse(gut.zuletzt)) < 30 * 60_000, `Zeitpunkt in Ortszeit gelesen: ${gut.zuletzt}`)
+  assert.equal(await hinweis(), null)
+  auf("mkdir -p /root/kaputt && printf '#!/bin/sh\nexit 1\n' > /root/kaputt/pg_dump && chmod +x /root/kaputt/pg_dump")
+  auf('twerp-betrieb sichern --umgebung prod --naechtlich --pg-bin /root/kaputt', { darf: [1] })
+  assert.deepEqual(await stand('gescheiterte Sicherung', (s) => s.warnung), { zuletzt: gut.zuletzt, warnung: 'gescheitert' })
+  assert.equal((await hinweis()).warnung, 'gescheitert')
+  // Der Befehl, den die Oberfläche nennt.
+  auf('twerp-betrieb sichern --umgebung prod --naechtlich')
+  assert.notEqual((await stand('nachgeholte Sicherung', (s) => !s.warnung)).zuletzt, gut.zuletzt)
+  assert.equal(await hinweis(), null)
 
   abschnitt('Strom weg mitten im Einspielen')
   const drittes = await b.ablegen('drittes.pdf', schriftfeld({ Zeichnungsnummer: 'P-3' }))
@@ -319,6 +339,9 @@ async function teilUpdate() {
   await b.anmelden()
   const erstes = await b.ablegen('zeichnung.pdf', zeichnung())
   assert.ok(await b.gesund(VEROEFFENTLICHT, 'dev'))
+  // Eingerichtet hat das neue Werkzeug: Das veröffentlichte Programm liest den Zustand des neueren Betriebsdienstes.
+  const alt = await bis('Betriebsdienst bereit', async () => { const s = (await b.gut('GET', '/api/system/update')).json(); return s.dienst === 'bereit' && s })
+  assert.equal(alt.dienstversion, V1)
 
   abschnitt('Update, zurück und wieder vor')
   auf(`twerp-betrieb aktualisieren --umgebung dev --version ${V1} --quelle /root/pakete`)
