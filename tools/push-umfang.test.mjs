@@ -42,6 +42,20 @@ describe('Umfang der Prüfung vor dem Push', () => {
     expect(art(zeile('refs/heads/main'), { windowsRechner: () => false })).toBe('bauen')
     expect(fs.readFileSync('.githooks/pre-push', 'utf8')).toMatch(/= gesperrt \]; then[\s\S]*?exit 1/)
   })
+  it('lässt ohne Windows-Rechner nichts ungeprüft nach main oder als Tag hinaus: Dort überspringen sich die Windows-Tests', () => {
+    const mac = { windowsRechner: () => false }
+    const zweifel = [rot, { windows: () => false }, { windows: () => { throw new Error('nicht lesbar') } }, { jetzt: () => { throw new Error('kein git') } }, { commit: () => B }]
+    for (const ziel of ['refs/heads/main', 'refs/tags/v1']) for (const z of zweifel) {
+      expect(art(zeile(ziel), { ...z, ...mac })).toBe('gesperrt')
+      expect(art([zeile('refs/heads/pruefung/x'), zeile(ziel)].join('\n'), { ...z, ...mac })).toBe('gesperrt')
+      expect(art(zeile(ziel), z)).not.toBe('gesperrt')
+    }
+    expect(art('unsinn', mac)).toBe('gesperrt')
+    // Andere Zweige und das Löschen sind kein Release.
+    expect(art(zeile('refs/heads/betrieb/x'), { ...rot, ...mac })).toBe('voll')
+    expect(art(zeile('refs/tags/v1', NULL), mac)).toBe('voll')
+    expect(art(zeile('refs/heads/pruefung/x'), { ...rot, ...mac })).toBe('bauen')
+  })
   it('erkennt, ob der Workflow den Windows-Teil verlangt', () => {
     const echt = fs.readFileSync('.github/workflows/pruefung.yml', 'utf8').replaceAll('\r\n', '\n')
     expect(verlangtWindows(echt)).toBe(true)
