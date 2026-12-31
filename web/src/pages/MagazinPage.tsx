@@ -3,12 +3,11 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Halterkarte } from '../components/werkzeuge/Halterkarte'
 import { Wahlfeld, Zahlfeld } from '../components/werkzeuge/Ruestfelder'
-import { Maschinenwahl, Scankopf, scanbereit, useMagazine } from '../components/werkzeuge/Scankopf'
+import { Scankopf, scanbereit, useMagazine } from '../components/werkzeuge/Scankopf'
 import { uebrige, useSenden } from '../components/werkzeuge/useSenden'
 import { ApiError, fehlertext, getArbeitsplaetze } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatNumber } from '../lib/format'
-import { merkePlatz } from '../lib/geraet'
 import type { Route } from '../lib/router'
 import { bereiche, freiePlaetze, getHalter, getMagazin, pflegeMagazin, resttext, type Halter, type Magazin, type Magazinzeile, type Scanziel } from '../lib/ruesten'
 import { lies } from '../lib/werkzeuge'
@@ -46,9 +45,7 @@ export function MagazinPage({ arbeitsplatz, onOpen }: { arbeitsplatz?: string; o
   const frei = m ? freiePlaetze(m) : []
   return (
     <div className="tw-listpage tw-rm">
-      <Scankopf titel="Werkzeugmagazin" label="Halter scannen oder Kennzeichen eintippen" onZiel={nimm}>
-        {magazine && magazine.length > 0 ? <Maschinenwahl magazine={magazine} wert={arbeitsplatz ?? ''} onWahl={(n) => { merkePlatz(n); onOpen({ page: 'werkzeugmagazin', arbeitsplatz: n }) }} /> : null}
-      </Scankopf>
+      <Scankopf titel="Werkzeugmagazin" label="Halter scannen oder Kennzeichen eintippen" onZiel={nimm} />
       <div className="tw-listbody">
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
         {h ? <Halterkarte key={h.kennzeichen} h={h} bezug={null} maschine={arbeitsplatz ?? ''} fangRef={fangRef} zurueckText={arbeitsplatz ? 'Zum Magazin' : 'Schließen'} onStand={setH} onOeffne={oeffne} onZurueck={zurueck} onGebucht={(neu, text) => { setH(neu); setMeldung({ tone: 'positive', title: text }); scanbereit() }} />
@@ -107,7 +104,7 @@ function Uebersicht({ magazine, onWahl, onNeu }: { magazine: readonly Magazinzei
           ))}
         </ul>
       )}
-      {onNeu ? <div className="tw-rm-knoepfe tw-rm-karte"><button type="button" className="tw-btn tw-rm-knopf" onClick={onNeu}>Weiteres Magazin einrichten</button></div> : null}
+      {onNeu ? <div className="tw-rm-karte"><div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-rm-knopf" onClick={onNeu}>Weiteres Magazin einrichten</button></div></div> : null}
     </section>
   )
 }

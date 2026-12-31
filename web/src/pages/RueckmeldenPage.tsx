@@ -396,7 +396,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                         : misst && g.phase === 'Ruesten' && !halt ? <button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft || wartend !== null} onClick={() => sende('RuestenFertig')}>Rüsten fertig</button> : null}
                       {misst ? <><button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft || wartend !== null} onClick={() => setSchritt('unterbrechen')}>Unterbrechen</button><button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft || wartend !== null} onClick={() => setSchritt('stoerung')}>Störung</button></> : null}
                       {restknopf}
-                      {g.werkzeugliste && darf('werkzeuge.ruesten.buchen') ? <a className="tw-btn tw-rm-knopf" href={hrefFor({ page: 'ruesten', code: `${a.nummer}/${g.nummer}` })}>Werkzeuge rüsten</a> : null}
+                      {(g.werkzeugliste || g.programm) && darf('werkzeuge.ruesten.buchen') ? <a className="tw-btn tw-rm-knopf" href={hrefFor({ page: 'ruesten', code: `${a.nummer}/${g.nummer}` })}>Werkzeuge rüsten</a> : null}
                     </div>
                   </form>
                 ) : schritt === 'abweichung' ? (

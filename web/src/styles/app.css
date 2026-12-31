@@ -272,7 +272,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 
 /* Niedriger Bildschirm (1366 × 768; mit dem Finger wegen der höheren Zeilen auch 1707 × 960): enger, damit das Verzeichnis noch hineinpasst. */
 @media (max-height: 800px) and (min-width: 901px), (pointer: coarse) and (max-height: 1000px) and (min-width: 901px) {
-  .tw-start { padding-top: var(--space-3); padding-bottom: var(--space-3); gap: var(--space-3); }
+  .tw-start { padding-top: var(--space-3); padding-bottom: var(--space-2); gap: var(--space-3); }
   .tw-start-kopf { margin-bottom: var(--space-1); }
   .tw-verz { padding-top: var(--space-2); }
   .tw-verz-gruppe { padding-bottom: var(--space-2); }
@@ -1934,7 +1934,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 
 /* Rüsten, Magazin und Werkzeugausgabe (WZ25, WZ27, WZ31): dasselbe Maß wie Rückmelden. */
 .tw-rm-feld.tw-rz-breit { width: min(100%, 560px); }
-.tw-rz-wahl { height: var(--touch-primary); font-weight: 400; }
+.tw-rm-feld .tw-rz-wahl { width: 100%; height: var(--touch-primary); font-weight: 400; }
 .tw-rz-wahl .tw-auswahl-feld { font-size: var(--text-touch-body-size); }
 .tw-rz-hinweis { font-size: var(--text-body-size); line-height: var(--text-body-line); font-weight: 400; color: var(--ink-muted); overflow-wrap: anywhere; }
 .tw-rm .tw-rz-schritt { font-size: var(--text-touch-title-size); line-height: var(--text-touch-title-line); font-weight: var(--text-touch-title-weight); }
@@ -1944,7 +1944,8 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-rz-masse small { font-size: var(--text-touch-body-size); font-weight: 400; }
 .tw-rz-teile { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: var(--space-4); }
 .tw-rz-ziele .tw-rm-topf { flex: 1 1 260px; }
-.tw-rz-fest { min-height: var(--touch-primary); font-size: var(--text-touch-body-size); }
+.tw-check.tw-rz-fest { min-height: var(--touch-primary); gap: var(--space-3); font-size: var(--text-touch-body-size); }
+.tw-rz-fest input { flex: none; width: 24px; height: 24px; }
 .tw-rm .tw-rz-letzte { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding-top: var(--space-4); border-top: 1px solid var(--line); }
 .tw-rz-zeile { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-4); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
 .tw-rz-voll { flex: 1 1 100%; }

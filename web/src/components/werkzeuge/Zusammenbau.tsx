@@ -48,6 +48,10 @@ export function Zusammenbau({ typ, kennzeichen, bezug, fangRef, onFertig, onZuru
   })
   useEffect(() => { fangRef.current = (z) => nimm(z); return () => { fangRef.current = null } }, [fangRef])
 
+  // Steht das Werkzeug schon fest, fehlen nur die Maße; sonst beginnt es mit der Frage, welches.
+  const bereit = typ === null || da !== null
+  useEffect(() => { if (bereit) document.getElementById(typ === null ? 'rz-typ' : 'rz-laenge')?.focus() }, [bereit, typ])
+
   const baue = (bestaetigt: boolean) => {
     const falsch: Record<string, string> = {}
     const [laengeMm, radiusMm, reststand] = [lies(laenge, 'laengeMm', falsch), lies(radius, 'radiusMm', falsch), lies(rest, 'rest', falsch)]
@@ -80,7 +84,7 @@ export function Zusammenbau({ typ, kennzeichen, bezug, fangRef, onFertig, onZuru
         <>
           <Teilewahl teile={da.stueckliste} wahl={wahl} onWahl={(k, w) => { setWahl((x) => ({ ...x, [k]: w })); setzeFehler({}) }} fehler={(k, i) => fehler[`teil.${k}`] ?? fehler[`teile[${i}]`]} />
           <div className="tw-rm-mengen">
-            <Zahlfeld id="rz-laenge" label="Länge in mm" wert={laenge} onWert={setLaenge} hinweis={soll(da.laengeMm, da.laengeToleranzMm)} fehler={fehler.laengeMm} startfokus />
+            <Zahlfeld id="rz-laenge" label="Länge in mm" wert={laenge} onWert={setLaenge} hinweis={soll(da.laengeMm, da.laengeToleranzMm)} fehler={fehler.laengeMm} />
             <Zahlfeld id="rz-radius" label="Radius in mm" wert={radius} onWert={setRadius} hinweis={soll(da.durchmesserMm === null ? null : da.durchmesserMm / 2, da.durchmesserToleranzMm === null ? null : da.durchmesserToleranzMm / 2)} fehler={fehler.radiusMm} />
             {da.standgroessenart ? <Zahlfeld id="rz-rest" label={`Rest in ${STANDGROESSE[da.standgroessenart].einheit}`} wert={rest} onWert={setRest} hinweis={`Leer: neu, ${groesse(da.standgroesse ?? da.standgroesseKlasse, da.standgroessenart)}`} fehler={fehler.rest} /> : null}
           </div>

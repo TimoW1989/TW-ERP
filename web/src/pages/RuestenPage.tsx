@@ -146,7 +146,7 @@ function Vorrat({ maschine, vorrat, ohneMagazin, onKarte, onListe }: { maschine:
                   <button type="button" className="tw-rm-zeile" onClick={() => onKarte(v)}>
                     <span className="tw-rm-zeilentitel"><strong>{v.teil}</strong><span>{[`${v.auftrag}/${v.arbeitsgang}`, v.index ? `Index ${v.index}` : null, v.programm ? `Programm ${v.programm}` : null].filter(Boolean).join(' · ')}</span></span>
                     {v.laeuft ? <StatusBadge tone="information">läuft</StatusBadge> : null}{v.halt ? <StatusBadge tone="warning">angehalten</StatusBadge> : null}
-                    <span className="tw-rm-zeilenende"><strong>{stueck(v.stueck)}</strong>{v.endtermin ? <span>{`bis ${formatDate(v.endtermin)}`}</span> : null}</span>
+                    <span className="tw-rm-zeilenende"><strong>{stueck(v.stueck)}</strong>{v.endtermin ? <span data-tag>{`bis ${formatDate(v.endtermin)}`}</span> : null}</span>
                   </button>
                 </li>
               ))}

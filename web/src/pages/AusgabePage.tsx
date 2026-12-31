@@ -13,8 +13,11 @@ import { hrefFor } from '../lib/router'
 import { HALTERZUSTAND, deute, getHalter, getHalterliste, getRuestliste, type Halter, type Halterzeile, type Halterzustand, type Ruestkopf, type Scanziel } from '../lib/ruesten'
 import { getKomponente, type Komponente } from '../lib/werkzeuge'
 
-type Offen = { art: 'halter'; h: Halter } | { art: 'komponente'; k: Komponente } | { art: 'bauen' } | null
+type Offen = { art: 'halter'; h: Halter } | { art: 'komponente'; k: Komponente } | { art: 'bauen'; kennzeichen: string | null } | null
 const FILTER: readonly { zustand: Halterzustand | ''; text: string }[] = [{ zustand: '', text: 'Alle' }, { zustand: 'Bereit', text: HALTERZUSTAND.Bereit.text }, { zustand: 'InMaschine', text: HALTERZUSTAND.InMaschine.text }, { zustand: 'Verschlissen', text: HALTERZUSTAND.Verschlissen.text }, { zustand: 'Zerlegt', text: HALTERZUSTAND.Zerlegt.text }]
+
+/** Gescannt („WHH-00003“) oder getippt wie ein vergebenes Kennzeichen („H-00003“). */
+const KENNZEICHEN = /^(WH\S*\d\S*|(?!T-)[A-Z]{1,3}-\d+)$/i
 
 /** Werkzeugausgabe (WZ31): scannen und buchen. Halter, Fach oder Auftragskarte erkennt die Seite selbst; ohne Scanner sucht dasselbe Feld. */
 export function AusgabePage({ code }: { code?: string }) {
@@ -52,7 +55,14 @@ export function AusgabePage({ code }: { code?: string }) {
     if (fangRef.current?.(ziel)) return
     if (ziel.art === 'karte') void hole(ziel.code, () => getRuestliste({ code: ziel.code }), (l) => { setAuftrag(l.auftrag); setMeldung(null) })
     else if (ziel.art === 'komponente') void hole(ziel.nummer, () => getKomponente(ziel.nummer), (k) => setOffen({ art: 'komponente', k }))
-    else oeffneHalter(ziel.kennzeichen, () => { setOffen(null); setZustand(''); setSuche(getippt) })
+    else {
+      const zeigeSuche = () => { folge.current++; setMeldung(null); setOffen(null); setZustand(''); setSuche(getippt) }
+      // „T-10001“ oder „Fräser“ ist kein Kennzeichen, sondern ein Suchwort.
+      // Ein frisch beklebter Halter ist noch nicht bekannt: Er wird es mit dem ersten Zusammenbau.
+      const neu = () => { setMeldung({ tone: 'information', title: `${ziel.kennzeichen} ist neu.`, text: 'Bitte wählen, welches Werkzeug darin steckt.' }); setOffen({ art: 'bauen', kennzeichen: ziel.kennzeichen }) }
+      if (KENNZEICHEN.test(getippt)) oeffneHalter(ziel.kennzeichen, /^WH/i.test(getippt) ? neu : zeigeSuche)
+      else zeigeSuche()
+    }
   }
   const vonRoute = useEffectEvent((was: string) => { const z = deute(was); if (z) nimm(z, was) })
   useEffect(() => {
@@ -68,15 +78,15 @@ export function AusgabePage({ code }: { code?: string }) {
       <Scankopf titel="Werkzeugausgabe" label="Halter, Fach oder Karte scannen, oder suchen" onZiel={nimm} />
       <div className="tw-listbody">
         {auftrag ? (
-          <MessageStrip tone="information" title={`Gebucht wird für ${auftrag.auftrag}/${auftrag.arbeitsgang}.`} actions={<><a className="tw-btn tw-rm-knopf" href={hrefFor({ page: 'ruesten', code: `${auftrag.auftrag}/${auftrag.arbeitsgang}` })}>Rüstliste</a><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setAuftrag(null); scanbereit() }}>Ohne Auftrag</button></>}>{auftrag.teil}</MessageStrip>
+          <MessageStrip tone="information" title={`Gebucht wird für ${auftrag.auftrag}/${auftrag.arbeitsgang}.`} actions={<><a className="tw-btn tw-rm-knopf" href={hrefFor({ page: 'ruesten', code: auftrag.bezug.schluessel })}>Rüstliste</a><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setAuftrag(null); scanbereit() }}>Ohne Auftrag</button></>}>{auftrag.teil}</MessageStrip>
         ) : null}
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
         {offen?.art === 'halter' ? <Halterkarte key={offen.h.kennzeichen} h={offen.h} bezug={bezug} maschine={lesePlatz()} fangRef={fangRef} zurueckText="Schließen" onStand={(h) => setOffen({ art: 'halter', h })} onOeffne={(k) => oeffneHalter(k)} onZurueck={schliesse} onGebucht={(h, text) => gebucht({ art: 'halter', h }, text)} />
           : offen?.art === 'komponente' ? <Komponentenkarte key={offen.k.nummer} k={offen.k} bezug={bezug} zurueckText="Schließen" onZurueck={schliesse} onStand={() => { getKomponente(offen.k.nummer).then((k) => setOffen({ art: 'komponente', k }), () => undefined) }} onGebucht={(k, text) => gebucht({ art: 'komponente', k }, `${k.nummer}: ${text}`, k.bestellvorschlag > 0 ? 'Der Meldebestand ist erreicht, das Werkzeug steht jetzt zum Nachbestellen an.' : undefined)} />
-          : offen?.art === 'bauen' ? <section className="tw-card tw-rm-karte" aria-label="Zusammenbauen"><Zusammenbau typ={null} kennzeichen={null} bezug={bezug} fangRef={fangRef} onZurueck={schliesse} onFertig={(h) => gebucht({ art: 'halter', h }, `${h.kennzeichen} ist zusammengebaut.`)} /></section>
+          : offen?.art === 'bauen' ? <section className="tw-card tw-rm-karte" aria-label="Zusammenbauen"><Zusammenbau key={offen.kennzeichen} typ={null} kennzeichen={offen.kennzeichen} bezug={bezug} fangRef={fangRef} onZurueck={schliesse} onFertig={(h) => gebucht({ art: 'halter', h }, `${h.kennzeichen} ist zusammengebaut.`)} /></section>
           : (
             <>
-              <div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setMeldung(null); setOffen({ art: 'bauen' }) }}>Werkzeug zusammenbauen</button></div>
+              <div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setMeldung(null); setOffen({ art: 'bauen', kennzeichen: null }) }}>Werkzeug zusammenbauen</button></div>
               <section className="tw-card" aria-labelledby="rz-liste-titel">
                 <header className="tw-card-head"><h2 id="rz-liste-titel" className="tw-card-title">{suche ? `Halter zu „${suche}“` : 'Halter'}</h2>{suche ? <button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setSuche(''); scanbereit() }}>Alle zeigen</button> : null}</header>
                 <fieldset className="tw-rm-toepfe tw-rz-filter"><legend className="tw-visually-hidden">Zustand</legend>{FILTER.map((f) => <label key={f.zustand} className="tw-rm-topf"><input type="radio" name="rz-zustand" checked={zustand === f.zustand} onChange={() => setZustand(f.zustand)} />{f.text}</label>)}</fieldset>

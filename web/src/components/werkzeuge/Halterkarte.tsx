@@ -72,7 +72,7 @@ export function Halterkarte({ h, bezug, maschine, ziel = null, start = 'haupt', 
         <StatusBadge tone={HALTERZUSTAND[h.zustand].tone}>{HALTERZUSTAND[h.zustand].text}</StatusBadge>
       </div>
       {montiert && schritt !== 'messen' ? <Messwerte h={h} /> : null}
-      {montiert && h.gemessenAm && schritt === 'haupt' ? <p className="tw-rz-hinweis">{`Gemessen ${h.messquelle ? `${MESSQUELLE[h.messquelle]} ` : ''}am ${formatDate(h.gemessenAm.slice(0, 10))}${h.restAm ? `, Reststand vom ${formatDate(h.restAm.slice(0, 10))}` : ''}`}</p> : null}
+      {montiert && h.gemessenAm && schritt === 'haupt' ? <p className="tw-rz-hinweis" data-tag>{`Gemessen ${h.messquelle ? `${MESSQUELLE[h.messquelle]} ` : ''}am ${formatDate(h.gemessenAm.slice(0, 10))}${h.restAm ? `, Reststand vom ${formatDate(h.restAm.slice(0, 10))}` : ''}`}</p> : null}
       {h.gesperrt ? <MessageStrip tone="warning" title={`${h.komplettwerkzeug ?? ''} wird nicht mehr verwendet.`}>Es lässt sich nicht mehr einsetzen.</MessageStrip> : null}
       {schritt === 'haupt' ? (
         <>
@@ -93,14 +93,14 @@ export function Halterkarte({ h, bezug, maschine, ziel = null, start = 'haupt', 
             </div>
           ) : null}
           {h.zustand === 'InMaschine' && buchen ? <label className="tw-check tw-rz-fest"><input type="checkbox" checked={h.fest} onChange={(e) => void fest(e.target.checked)} />Bleibt immer in der Maschine, nie zum Entladen vorschlagen</label> : null}
-          {letzte && buchen ? <p className="tw-rz-letzte"><span>{`Zuletzt: ${letzte.artText}, ${zeitpunkt(letzte.zeit)}`}</span> <button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} onClick={() => void zurueck()}>Zurücknehmen</button></p> : null}
+          {letzte && buchen ? <p className="tw-rz-letzte"><span data-tag>{`Zuletzt: ${letzte.artText}, ${zeitpunkt(letzte.zeit)}`}</span> <button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} onClick={() => void zurueck()}>Zurücknehmen</button></p> : null}
           <div className="tw-rm-knoepfe"><a className="tw-btn tw-rm-knopf" href={halteretikettUrl(h.kennzeichen)} target="_blank" rel="noreferrer">Etikett drucken</a><button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={onZurueck}>{zurueckText}</button></div>
           <Einzelheiten h={h} />
         </>
       ) : schritt === 'bauen' ? <Zusammenbau typ={null} kennzeichen={h.kennzeichen} bezug={bezug} fangRef={fangRef} onZurueck={() => zeige('haupt')} onFertig={gebucht(`${h.kennzeichen} ist zusammengebaut.`)} />
-        : schritt === 'einsetzen' ? <Einsetzen h={h} bezug={bezug} maschine={maschine} ziel={ziel} abgelehnt={abgelehnt} onZurueck={() => (ziel ? onZurueck() : zeige('haupt'))} onFertig={(neu) => gebucht(`${neu.kennzeichen} steckt in ${orttext(neu)}.`, 'eingesetzt')(neu)} />
+        : schritt === 'einsetzen' ? <Einsetzen h={h} bezug={bezug} maschine={maschine} ziel={ziel} abgelehnt={abgelehnt} onMessen={() => zeige('messen')} onZurueck={() => (ziel ? onZurueck() : zeige('haupt'))} onFertig={(neu) => gebucht(`${neu.kennzeichen} steckt in ${orttext(neu)}.`, 'eingesetzt')(neu)} />
         : schritt === 'entladen' ? <Entladen h={h} bezug={bezug} abgelehnt={abgelehnt} onZurueck={() => zeige('haupt')} onFertig={(neu) => gebucht(neu.zustand === 'Zerlegt' ? `${neu.kennzeichen} ist entladen und leer.` : `${neu.kennzeichen} liegt jetzt in ${orttext(neu)}.`)(neu)} />
-        : schritt === 'messen' ? <Messen h={h} abgelehnt={abgelehnt} onZurueck={() => zeige('haupt')} onFertig={gebucht(`${h.kennzeichen}: Messwerte gesichert.`)} />
+        : schritt === 'messen' ? <Messen h={h} abgelehnt={abgelehnt} onZurueck={() => zeige('haupt')} onFertig={(neu) => { gebucht(`${h.kennzeichen}: Messwerte gesichert.`)(neu); if (ziel && neu.zustand === 'Bereit') setSchritt('einsetzen') }} />
         : schritt === 'platte' ? <Plattenwechsel h={h} fehler={fehler} laeuft={laeuft} onZurueck={() => zeige('melden')} onWahl={(teile) => melde('PlatteGewechselt', teile)} />
         : (
           <div className="tw-rm-form" role="group" aria-label="Melden">
@@ -122,7 +122,7 @@ const Zurueck = ({ onClick }: { onClick: () => void }) => <button type="button" 
 const KEINES = '-'
 
 /** In die Maschine: Platz vorbelegt, Länge und Radius stehen darüber zum Abtippen in die Steuerung. */
-function Einsetzen({ h, bezug, maschine, ziel, abgelehnt, onFertig, onZurueck }: Schrittangaben & { bezug: Bezug | null; maschine: string; ziel: Ruestziel | null }) {
+function Einsetzen({ h, bezug, maschine, ziel, abgelehnt, onMessen, onFertig, onZurueck }: Schrittangaben & { bezug: Bezug | null; maschine: string; ziel: Ruestziel | null; onMessen: () => void }) {
   const [magazine, setMagazine] = useState<readonly Magazinzeile[] | null>(null)
   const [wahl, setWahl] = useState(ziel?.arbeitsplatz ?? h.arbeitsplatz ?? maschine)
   const [magazin, setMagazin] = useState<Magazin | null>(null)
@@ -160,7 +160,7 @@ function Einsetzen({ h, bezug, maschine, ziel, abgelehnt, onFertig, onZurueck }:
   return (
     <form className="tw-rm-form" aria-label="Einsetzen" noValidate onSubmit={(e) => { e.preventDefault(); setze(gemessen) }}>
       {sonst ? <MessageStrip tone="negative" title="Nicht eingesetzt.">{sonst}</MessageStrip> : null}
-      {gemessen ? null : <MessageStrip tone="warning">Dieses Werkzeug ist noch nicht gemessen. In der Maschine messen und hier unter „Messen“ eintragen.</MessageStrip>}
+      {gemessen ? null : <MessageStrip tone="warning" title="Noch nicht gemessen." actions={<button type="button" className="tw-btn tw-rm-knopf" onClick={onMessen}>Messen</button>}>Jetzt eintragen, oder nach dem Einsetzen in der Maschine messen.</MessageStrip>}
       {magazine?.length === 0 ? <MessageStrip tone="warning" title="Noch kein Magazin eingerichtet.">Die Arbeitsvorbereitung legt es unter „Werkzeugmagazin“ (WZ27) an.</MessageStrip> : null}
       {fremd ? (
         <fieldset className="tw-rm-toepfe tw-rz-ziele"><legend>{`${h.komplettwerkzeug ?? ''} steht nicht in der Werkzeugliste. Welches ersetzt es?`}</legend>
