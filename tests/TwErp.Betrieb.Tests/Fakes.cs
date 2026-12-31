@@ -73,15 +73,19 @@ internal sealed class FakePostgres : IPostgres
     public Task SichernAsync(Datenbankzugang zugang, string zieldatei, CancellationToken ct = default)
     {
         Aufrufe.Add("sichern " + Path.GetFileName(zieldatei));
-        Vorher?.Invoke("sichern");
+        // Wie pg_dump: Bricht es ab, steht schon eine halbe Datei da.
         Directory.CreateDirectory(Path.GetDirectoryName(zieldatei)!);
         File.WriteAllText(zieldatei, "dump " + zugang.Datenbank);
-        Inhalte[Path.GetFileName(zieldatei)] = Datenbank;
+        Vorher?.Invoke("sichern");
+        Inhalte[Fertigname(zieldatei)] = Datenbank;
         return Task.CompletedTask;
     }
 
     public Task SicherungPruefenAsync(string datei, CancellationToken ct = default) =>
         File.Exists(datei) ? Task.CompletedTask : throw new BetriebsException("Sicherung fehlt");
+
+    /// <summary>Dateiname ohne die Endung, die eine Sicherung bis zu ihrer Fertigstellung trägt.</summary>
+    private static string Fertigname(string datei) => Path.GetFileName(datei).Replace(".teil", "", StringComparison.Ordinal);
 
     /// <summary>Inhalt je Sicherung (Dateiname); sonst <see cref="Datenbank"/>.</summary>
     public Dictionary<string, Sicherungsinhalt> Inhalte { get; } = [];
@@ -96,13 +100,13 @@ internal sealed class FakePostgres : IPostgres
         new Dictionary<string, Tabelleninhalt> { ["auftrag.auftrag"] = new(zeilen, $"s{zeilen}"), ["dms.datei"] = new(2, "d") },
         new Dictionary<string, string>(), new HashSet<string>(migrationen.Length == 0 ? ["kern/001"] : migrationen), umgebung, 0);
 
-    public Task<Sicherungsinhalt> InhaltAsync(string datei, CancellationToken ct = default) => Task.FromResult(Inhalte[Path.GetFileName(datei)]);
+    public Task<Sicherungsinhalt> InhaltAsync(string datei, CancellationToken ct = default) => Task.FromResult(Inhalte[Fertigname(datei)]);
 
     public Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
     {
         Aufrufe.Add("ruecksichern " + Path.GetFileName(datei));
         Vorher?.Invoke("ruecksichern");
-        if (Inhalte.TryGetValue(Path.GetFileName(datei), out var inhalt))
+        if (Inhalte.TryGetValue(Fertigname(datei), out var inhalt))
         {
             Datenbank = Verlust?.Invoke(inhalt) ?? inhalt;
         }

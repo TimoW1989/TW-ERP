@@ -55,25 +55,22 @@ public sealed partial class Betriebsablauf
     /// <summary>Älter ist die letzte Sicherung nur, wenn die nächtliche ausfällt.</summary>
     private static readonly TimeSpan Sicherungsalter = TimeSpan.FromHours(36);
 
+    /// <summary>Endung einer Sicherung, die noch nicht fertig ist.</summary>
+    private const string Vorlaeufig = ".teil";
+
     /// <param name="naechtlich">Vom Zeitplan: eigener Dateiname, danach gehen überzählige Sicherungen.</param>
     public async Task<string> SichernAsync(string umgebung, bool naechtlich = false, CancellationToken ct = default)
     {
         var p = Umgebungsprofil.Fuer(umgebung);
         await using var sperre = await SperrenAsync(ct);
         Profil(umgebung);
-        Directory.CreateDirectory(layout.Sicherungen(p.Kennung));
+        if (naechtlich)
+        {
+            // Nach einem Stromausfall holt der Zeitplan die Nacht beim Hochfahren nach: erst aufräumen, sonst sicherte er einen halben Stand.
+            await AufraeumenAsync(p, ct);
+        }
         var datei = Path.Combine(layout.Sicherungen(p.Kennung), $"{(naechtlich ? Aufbewahrung.Taeglich : "manuell-")}{Zeitstempel()}.dump");
-        try
-        {
-            await w.Postgres.SichernAsync(ZugangLesen(p.Kennung), datei, ct);
-            await w.Postgres.SicherungPruefenAsync(datei, ct);
-        }
-        catch when (naechtlich)
-        {
-            // Eine halbe Sicherung sähe aus wie eine gute und verdrängte beim Aufräumen eine ältere.
-            File.Delete(datei);
-            throw;
-        }
+        await SicherungSchreibenAsync(p, datei, ct);
         Melde("Sicherung geschrieben und gelesen: " + datei);
         if (naechtlich)
         {
@@ -84,6 +81,31 @@ public sealed partial class Betriebsablauf
             }
         }
         return datei;
+    }
+
+    /// <summary>
+    /// Sichert unter vorläufigem Namen: Eine halbe Sicherung (Platte voll, Strom weg) sähe sonst aus wie eine gute, füllte die Platte weiter und
+    /// verdrängte beim Aufräumen eine ältere.
+    /// </summary>
+    private async Task SicherungSchreibenAsync(Umgebungsprofil p, string datei, CancellationToken ct)
+    {
+        var ordner = layout.Sicherungen(p.Kennung);
+        Directory.CreateDirectory(ordner);
+        foreach (var rest in Directory.GetFiles(ordner, "*" + Vorlaeufig))
+        {
+            File.Delete(rest);
+        }
+        try
+        {
+            await w.Postgres.SichernAsync(ZugangLesen(p.Kennung), datei + Vorlaeufig, ct);
+            await w.Postgres.SicherungPruefenAsync(datei + Vorlaeufig, ct);
+            File.Move(datei + Vorlaeufig, datei);
+        }
+        catch
+        {
+            File.Delete(datei + Vorlaeufig);
+            throw;
+        }
     }
 
     /// <summary>
@@ -124,34 +146,51 @@ public sealed partial class Betriebsablauf
         }
 
         var vorher = Path.Combine(layout.Sicherungen(p.Kennung), $"{Aufbewahrung.VorRuecksichern}{Zeitstempel()}.dump");
-        await w.Postgres.SichernAsync(zugang, vorher, ct);
-        var bisher = await w.Postgres.InhaltAsync(vorher, ct);
-        var unbekannt = vorlage.Migrationen.Except(bisher.Migrationen).Order(StringComparer.Ordinal).ToList();
-        if (unbekannt.Count > 0 || !bestaetigt)
+        if (bestaetigt)
+        {
+            // Erst anhalten, dann sichern: Was sonst währenddessen erfasst würde, fehlte nach einem Rückfall. Bricht es vor der fertigen Sicherung ab,
+            // startet der Startwächter den Host nur wieder.
+            Ersetzen(layout.UpdateLaeuft(p.Kennung), JsonSerializer.SerializeToUtf8Bytes(new Updatemarke(version, aktiv, Releaseziel(layout.Vorher(p.Kennung)), vorher, w.Zeit.GetUtcNow()), Json));
+        }
+        try
+        {
+            if (bestaetigt)
+            {
+                await w.Dienste.StoppenAsync(p.HostDienst, ct);
+            }
+            await SicherungSchreibenAsync(p, vorher, ct);
+            var bisher = await w.Postgres.InhaltAsync(vorher, ct);
+            var unbekannt = vorlage.Migrationen.Except(bisher.Migrationen).Order(StringComparer.Ordinal).ToList();
+            if (unbekannt.Count > 0)
+            {
+                throw new BetriebsException($"Die Sicherung stammt aus einer neueren Version als der hier aktiven {version} ({unbekannt.Count} unbekannte Datenbankschritte, z. B. {unbekannt[^1]}). Erst diese Umgebung aktualisieren. Nichts geändert.", 5);
+            }
+            if (vorlage.WindowsSchluessel > 0)
+            {
+                Melde($"  Hinweis: {vorlage.WindowsSchluessel} Anmeldeschlüssel gelten nur auf dem Rechner, von dem die Sicherung stammt. Alle melden sich hier neu an; Passwörter bleiben gültig.");
+            }
+            Melde("  Ersetzt wird: " + bisher.Kurz());
+            if (!bestaetigt)
+            {
+                throw new BetriebsException("Alle Daten dieser Umgebung werden ersetzt. Zum Ausführen erneut mit --bestaetigt aufrufen.", 7);
+            }
+        }
+        catch (Exception e) when (!bestaetigt || e is not OperationCanceledException)
         {
             File.Delete(vorher);
-        }
-        if (unbekannt.Count > 0)
-        {
-            throw new BetriebsException($"Die Sicherung stammt aus einer neueren Version als der hier aktiven {version} ({unbekannt.Count} unbekannte Datenbankschritte, z. B. {unbekannt[^1]}). Erst diese Umgebung aktualisieren. Nichts geändert.", 5);
-        }
-        if (vorlage.WindowsSchluessel > 0)
-        {
-            Melde($"  Hinweis: {vorlage.WindowsSchluessel} Anmeldeschlüssel gelten nur auf dem Rechner, von dem die Sicherung stammt. Alle melden sich hier neu an; Passwörter bleiben gültig.");
-        }
-        Melde("  Ersetzt wird: " + bisher.Kurz());
-        if (!bestaetigt)
-        {
-            throw new BetriebsException("Alle Daten dieser Umgebung werden ersetzt. Zum Ausführen erneut mit --bestaetigt aufrufen.", 7);
+            if (bestaetigt)
+            {
+                await w.Dienste.StartenAsync(p.HostDienst, ct);
+                File.Delete(layout.UpdateLaeuft(p.Kennung));
+            }
+            throw;
         }
         Melde("  Sicherung des bisherigen Stands: " + vorher);
 
-        var marke = new Updatemarke(version, aktiv, Releaseziel(layout.Vorher(p.Kennung)), vorher, w.Zeit.GetUtcNow());
-        Ersetzen(layout.UpdateLaeuft(p.Kennung), JsonSerializer.SerializeToUtf8Bytes(marke, Json));
-        var kontrolle = Path.Combine(layout.Sicherungen(p.Kennung), "kontrolle.dump");
+        // Endung „.teil“: Bleibt sie nach einem Stromausfall liegen, löscht sie die nächste Sicherung.
+        var kontrolle = Path.Combine(layout.Sicherungen(p.Kennung), "kontrolle" + Vorlaeufig);
         try
         {
-            await w.Dienste.StoppenAsync(p.HostDienst, ct);
             await w.Postgres.RuecksichernAsync(zugang, datei, ct);
             Melde("  Eingespielt, vergleiche …");
             await w.Postgres.SichernAsync(zugang, kontrolle, ct);
@@ -180,6 +219,8 @@ public sealed partial class Betriebsablauf
         catch (Exception e) when (e is not OperationCanceledException)
         {
             Melde($"  Fehler: {e.Message}. Stelle den bisherigen Stand wieder her …");
+            // Ist die Platte voll, braucht der Rückfall diesen Platz.
+            File.Delete(kontrolle);
             await w.Dienste.StoppenAsync(p.HostDienst, ct);
             await w.Postgres.RuecksichernAsync(zugang, vorher, ct);
             await w.Dienste.StartenAsync(p.HostDienst, ct);
