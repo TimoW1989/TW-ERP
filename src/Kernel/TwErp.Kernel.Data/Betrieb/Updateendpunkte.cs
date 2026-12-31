@@ -30,19 +30,26 @@ public sealed record UpdatelaufAusgabe(
         new(l.Id, l.Von, l.Auf, l.Anmeldename, l.AngelegtAm, l.FaelligAm, l.Status, schritt, l.BeendetAm, l.Grund);
 }
 
+/// <summary>Nächtliche Sicherung dieser Umgebung.</summary>
+/// <param name="Zuletzt">Letzte gute; null = noch keine.</param>
+/// <param name="Warnung"><c>fehlt</c>, <c>gescheitert</c>, <c>zuAlt</c> oder null (<see cref="Nachtsicherung.Warnung"/>).</param>
+public sealed record SicherungAusgabe(DateTimeOffset? Zuletzt, string? Warnung);
+
 /// <summary>Seite „Update“ (SPAM).</summary>
 /// <param name="Dienst"><c>bereit</c>, <c>antwortetNicht</c>, <c>fehlt</c>, <c>nichtUnterstuetzt</c> oder <c>keineInstallation</c>.</param>
 /// <param name="Einrichtungsbefehl">Genauer Befehl für die einmalige Einrichtung (als Administrator), wenn der Dienst fehlt; unter Linux auch der zum Neustart, wenn er nicht antwortet.</param>
+/// <param name="Sicherung">Null, wenn nichts bekannt ist: unter Windows, bei einem älteren oder stummen Betriebsdienst.</param>
 /// <param name="Startsperre">Warum der angemeldete Benutzer generell kein Update starten kann; sonst null.</param>
 public sealed record UpdateseiteAusgabe(
     DateTimeOffset Jetzt, string? Umgebung, string Installiert, string Dienst, string? Dienstversion, string? Stoerung, string? Einrichtungsbefehl, string? Startsperre,
     IReadOnlyList<Umgebungsstand> Umgebungen, DateTimeOffset? Geprueft, DateTimeOffset? Pruefversuch, string? Prueffehler, IReadOnlyList<UpdateversionAusgabe> Versionen,
-    UpdatelaufAusgabe? Lauf, IReadOnlyList<UpdatelaufAusgabe> Protokoll, bool TaeglichPruefen, int VorlaufMinuten);
+    UpdatelaufAusgabe? Lauf, IReadOnlyList<UpdatelaufAusgabe> Protokoll, bool TaeglichPruefen, int VorlaufMinuten, SicherungAusgabe? Sicherung);
 
 /// <summary>Hinweis an alle angemeldeten Benutzer: nur was sie zum Sichern und Warten brauchen.</summary>
 public sealed record UpdatehinweisLauf(string Status, string Auf, DateTimeOffset FaelligAm, string? Schritt);
 
-public sealed record UpdatehinweisAusgabe(DateTimeOffset Jetzt, string Version, UpdatehinweisLauf? Lauf);
+/// <param name="Sicherung">Nur bei einer Warnung und nur für Benutzer, die auch die Seite „Update“ sehen dürfen.</param>
+public sealed record UpdatehinweisAusgabe(DateTimeOffset Jetzt, string Version, UpdatehinweisLauf? Lauf, SicherungAusgabe? Sicherung);
 
 /// <summary>Update über die Oberfläche unter <c>/api/system/update</c>.</summary>
 public static class Updateendpunkte
@@ -66,11 +73,12 @@ public static class Updateendpunkte
     {
         var u = app.MapGroup("/api/system/update").WithTags("System");
         // Aus dem Speicher, auch ohne Datenbank: jeder angemeldete Browser fragt regelmäßig.
-        u.MapGet("/hinweis", (Updatestand stand, IBetriebsdienstzugang dienst, Hostversion host, TimeProvider zeit) =>
+        u.MapGet("/hinweis", async (Updatestand stand, IBetriebsdienstzugang dienst, Hostversion host, TimeProvider zeit, HttpContext http) =>
         {
             var lauf = stand.Offen;
             return new UpdatehinweisAusgabe(zeit.GetUtcNow(), host.Version,
-                lauf is null ? null : new UpdatehinweisLauf(lauf.Status, lauf.Auf, lauf.FaelligAm, Schritt(lauf, dienst.Zustand())));
+                lauf is null ? null : new UpdatehinweisLauf(lauf.Status, lauf.Auf, lauf.FaelligAm, Schritt(lauf, dienst.Zustand())),
+                lauf is null && Sicherung(dienst.Zustand(), zeit) is { Warnung: not null } sicherung && await DarfSeiteAsync(http) ? sicherung : null);
         }).NurAngemeldet();
 
         // Das Update betrifft alle Mandanten: Das Recht aus einer Rolle genügt nicht, der Benutzer muss Systemverwalter sein.
@@ -125,6 +133,15 @@ public static class Updateendpunkte
 
     private const string Demosperre = "Demobenutzer haben bekannte Passwörter und können deshalb keine Updates einspielen. Bitte mit einem eigenen Systemverwalter anmelden.";
 
+    /// <summary>Dieselbe Regel wie für die Seite: das Recht und der Systemverwalter. Fragt die Datenbank, deshalb erst bei einer Warnung.</summary>
+    private static async Task<bool> DarfSeiteAsync(HttpContext http) =>
+        await http.RequestServices.GetRequiredService<IBerechtigungen>().HatAsync(Kernberechtigungen.UpdateAusfuehren, http.RequestAborted)
+        && await http.RequestServices.GetRequiredService<Anmeldedienst>().IstSystemverwalterAsync();
+
+    /// <summary>Schweigt der Betriebsdienst, ist sein letzter Stand kein Beleg: Gesichert wird auch ohne ihn.</summary>
+    private static SicherungAusgabe? Sicherung(Betriebszustand? zustand, TimeProvider zeit) =>
+        zustand?.Sicherung is { } s && Updatesteuerung.Antwortet(zustand, zeit) ? new SicherungAusgabe(s.Gut, s.Warnung(zeit.GetUtcNow())) : null;
+
     private static string? Schritt(UpdatelaufEintrag lauf, Betriebszustand? zustand) =>
         lauf.Status == Updatestatus.Beauftragt && zustand?.Lauf is { } l && l.Kennung == lauf.Id.ToString("N") ? l.Schritt : null;
 
@@ -148,7 +165,7 @@ public static class Updateendpunkte
                 .Select(x => new UpdateversionAusgabe(x.Version, x.Datum, x.Kandidat, x.Aenderungen, s.Sperrgrund(zustand!, x.Version)))],
             offen is null ? null : UpdatelaufAusgabe.Aus(offen, Schritt(offen, zustand)),
             [.. laeufe.Where(l => l != offen).Select(l => UpdatelaufAusgabe.Aus(l, null))],
-            einstellung.TaeglichPruefen, einstellung.VorlaufMinuten));
+            einstellung.TaeglichPruefen, einstellung.VorlaufMinuten, Sicherung(zustand, zeit)));
     }
 
     private static async Task<IResult> StartenAsync(UpdateEingabe? e, Updatesteuerung s, Anmeldedienst anmeldung, IAktuellerBenutzer ich, CancellationToken ct)

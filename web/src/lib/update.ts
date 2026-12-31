@@ -21,6 +21,8 @@ export interface Updatelauf {
 }
 /** sperrgrund: Klartext, warum sich die Version hier nicht einspielen lässt (z. B. lief noch nicht in Dev). */
 export interface Updateversion { version: string; datum: string | null; kandidat: boolean; aenderungen: string[]; sperrgrund: string | null }
+/** Nächtliche Sicherung: `zuletzt` = letzte gute, null = noch keine. */
+export interface Sicherung { zuletzt: string | null; warnung: 'fehlt' | 'gescheitert' | 'zuAlt' | null }
 export interface Updateseite {
   jetzt: string
   umgebung: 'prod' | 'dev' | null
@@ -40,9 +42,11 @@ export interface Updateseite {
   protokoll: Updatelauf[]
   taeglichPruefen: boolean
   vorlaufMinuten: number
+  /** null: nichts bekannt (Windows, älterer oder stummer Betriebsdienst). */
+  sicherung: Sicherung | null
 }
 export interface HinweisLauf { status: 'geplant' | 'beauftragt'; auf: string; faelligAm: string; schritt: Schritt | null }
-export interface Hinweis { jetzt: string; version: string; lauf: HinweisLauf | null }
+export interface Hinweis { jetzt: string; version: string; lauf: HinweisLauf | null; /** Nur bei einer Warnung und nur für Systemverwalter mit dem Recht für Updates. */ sicherung: Sicherung | null }
 
 export const getUpdateseite = (signal?: AbortSignal) => anfrage<Updateseite>('GET', U, undefined, signal)
 export const getHinweis = (signal?: AbortSignal) => anfrage<Hinweis>('GET', `${U}/hinweis`, undefined, signal)
@@ -71,6 +75,21 @@ export const ERGEBNIS: Record<Laufstatus, { text: string; ton: 'neutral' | 'info
   unveraendert: { text: 'Nicht eingespielt', ton: 'warning' },
   abgebrochen: { text: 'Abgebrochen', ton: 'neutral' },
   verfallen: { text: 'Nicht gestartet', ton: 'warning' },
+}
+
+const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' })
+export const zeit = (iso: string | null) => (iso ? ZEIT.format(new Date(iso)) : '–')
+
+const SICHERUNGSWARNUNG = {
+  fehlt: 'Es gibt noch keine nächtliche Sicherung.',
+  gescheitert: 'Die nächtliche Sicherung ist gescheitert.',
+  zuAlt: 'Die nächtliche Sicherung ist ausgefallen.',
+} as const
+
+/** Warnung zur nächtlichen Sicherung in Klartext; null, wenn es nichts zu warnen gibt. */
+export function sicherungswarnung(s: Sicherung | null | undefined): { titel: string; text: string } | null {
+  if (!s?.warnung) return null
+  return { titel: SICHERUNGSWARNUNG[s.warnung], text: s.zuletzt ? `Die letzte gute ist vom ${zeit(s.zuletzt)}.` : s.warnung === 'fehlt' ? '' : 'Eine gute gibt es noch nicht.' }
 }
 
 /** „in 5 Minuten“; ändert sich höchstens einmal je Minute, damit Vorleseprogramme nicht dauernd sprechen. */
@@ -128,7 +147,8 @@ const NEU_FRAGEN = 'tw-erp:updatehinweis'
 export const hinweisAktualisieren = () => { window.dispatchEvent(new Event(NEU_FRAGEN)) }
 
 /** Fragt den Hinweis regelmäßig ab. `geladen` = Version, mit der diese Seite geladen wurde; `uhr` = Abweichung zur Serverzeit. */
-export function useUpdatehinweis(geladen: string): { anzeige: Anzeige; uhr: number; schliessen: () => void } {
+export function useUpdatehinweis(geladen: string): { anzeige: Anzeige; uhr: number; sicherung: Sicherung | null; schliessen: () => void } {
+  const [sicherung, setSicherung] = useState<Sicherung | null>(null)
   const [anzeige, setAnzeige] = useState<Anzeige>({ art: 'keine' })
   const [uhr, setUhr] = useState(0)
   const stand = useRef(anzeige)
@@ -143,6 +163,7 @@ export function useUpdatehinweis(geladen: string): { anzeige: Anzeige; uhr: numb
       try {
         antwort = await getHinweis(ctrl.signal)
         setUhr(Date.parse(antwort.jetzt) - Date.now())
+        setSicherung(antwort.sicherung)
       } catch (e) {
         // 0 = keine Verbindung, 502–504 = Proxy vor dem angehaltenen Server; alles andere sagt nichts über das Update.
         unklar = !(e instanceof ApiError && (e.status === 0 || (e.status >= 502 && e.status <= 504)))
@@ -157,7 +178,7 @@ export function useUpdatehinweis(geladen: string): { anzeige: Anzeige; uhr: numb
     window.addEventListener(NEU_FRAGEN, sofort)
     return () => { ctrl.abort(); clearTimeout(zeit); window.removeEventListener(NEU_FRAGEN, sofort) }
   }, [])
-  return { anzeige, uhr, schliessen: () => { stand.current = { art: 'keine' }; setAnzeige({ art: 'keine' }) } }
+  return { anzeige, uhr, sicherung, schliessen: () => { stand.current = { art: 'keine' }; setAnzeige({ art: 'keine' }) } }
 }
 
 /** Uhrzeit, die im angegebenen Abstand weiterläuft (Countdown). */

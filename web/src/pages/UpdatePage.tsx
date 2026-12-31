@@ -8,12 +8,10 @@ import { Updateschritte } from '../components/Updateschritte'
 import { ApiError, fehlertext } from '../lib/api'
 import { hrefFor } from '../lib/router'
 import {
-  einstellungenSichern, ERGEBNIS, getUpdateseite, hinweisAktualisieren, restzeit, updateAbbrechen, updateStarten, useJetzt, versionenPruefen, VORLAUF_MAX,
+  einstellungenSichern, ERGEBNIS, getUpdateseite, hinweisAktualisieren, restzeit, sicherungswarnung, updateAbbrechen, updateStarten, useJetzt, versionenPruefen, VORLAUF_MAX, zeit,
   type Updatelauf, type Updateseite, type Updateversion,
 } from '../lib/update'
 
-const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' })
-const zeit = (iso: string | null) => (iso ? ZEIT.format(new Date(iso)) : '–')
 const NAME = { prod: 'Produktiv', dev: 'Entwicklung' } as const
 
 interface Meldung { tone: Tone; title: string; text: string }
@@ -107,6 +105,7 @@ export function UpdatePage() {
           {seite === null ? (meldung ? null : <p className="tw-muted">Stand wird geladen …</p>) : (
             <>
               <Dienstzustand seite={seite} />
+              <Sicherungswarnung seite={seite} />
               {seite.lauf ? <Laufkarte lauf={seite.lauf} uhr={uhr} onAbbrechen={() => void abbrechen()} /> : null}
               {!seite.lauf && letzter?.status === 'rueckfall' ? (
                 <MessageStrip tone="negative" title={`Das Update auf ${letzter.auf} ist gescheitert.`}>
@@ -121,6 +120,7 @@ export function UpdatePage() {
         {seite ? (
           <div className="tw-col-side">
             <Umgebungen seite={seite} />
+            <Nachtsicherung seite={seite} />
             <Einstellungen key={`${seite.taeglichPruefen}-${seite.vorlaufMinuten}`} seite={seite} onMeldung={setMeldung} onGesichert={() => void laden()} />
           </div>
         ) : null}
@@ -171,6 +171,31 @@ function Dienstzustand({ seite }: { seite: Updateseite }) {
       </Card>
     )
   }
+}
+
+/** Nächtliche Sicherung gescheitert, ausgefallen oder nie gelaufen: Der Befehl holt sie nach und nennt, wenn es nicht geht, den Grund. */
+function Sicherungswarnung({ seite }: { seite: Updateseite }) {
+  const warnung = sicherungswarnung(seite.sicherung)
+  if (!warnung) return null
+  return (
+    <MessageStrip tone="warning" title={warnung.titel}>
+      {warnung.text} Jetzt nachholen, auf dem Server als root (<code>su -</code> oder <code>sudo -i</code>): <code>twerp-betrieb sichern --umgebung {seite.umgebung} --naechtlich</code>. Gelingt es nicht, nennt der Befehl den Grund.
+    </MessageStrip>
+  )
+}
+
+/** Ohne Auskunft des Betriebsdienstes fehlt die Karte, statt etwas zu behaupten. */
+function Nachtsicherung({ seite }: { seite: Updateseite }) {
+  if (!seite.sicherung) return null
+  const { zuletzt, warnung } = seite.sicherung
+  return (
+    <Card title="Nächtliche Sicherung" id="card-sicherung">
+      <dl className="tw-werte">
+        <div><dt>Letzte gute</dt><dd>{zuletzt ? zeit(zuletzt) : 'noch keine'}</dd></div>
+      </dl>
+      {!zuletzt && !warnung ? <p className="tw-caption">Die erste läuft in der kommenden Nacht.</p> : null}
+    </Card>
+  )
 }
 
 function Laufkarte({ lauf, uhr, onAbbrechen }: { lauf: Updatelauf; uhr: number; onAbbrechen: () => void }) {

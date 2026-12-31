@@ -39,7 +39,10 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     {
         public TimeSpan Versatz { get; set; }
 
-        public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Versatz;
+        /// <summary>Feste Zeit statt der echten.</summary>
+        public DateTimeOffset? Angehalten { get; set; }
+
+        public override DateTimeOffset GetUtcNow() => Angehalten ?? DateTimeOffset.UtcNow + Versatz;
     }
 
     private static Uri U(string pfad = "") => new("/api/system/update" + pfad, UriKind.Relative);
@@ -63,7 +66,7 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         await scope.ServiceProvider.GetRequiredService<Updatesteuerung>().DurchlaufAsync(CancellationToken.None);
     }
 
-    private void DienstMeldet(string umgebung = "dev", Laufstand? lauf = null, string[]? inDev = null, string? stoerung = null, DateTimeOffset? geprueft = null, TimeSpan? alter = null)
+    private void DienstMeldet(string umgebung = "dev", Laufstand? lauf = null, string[]? inDev = null, string? stoerung = null, DateTimeOffset? geprueft = null, TimeSpan? alter = null, Nachtsicherung? sicherung = null)
     {
         Directory.CreateDirectory(Betriebsordner.Auftraege(_betrieb, umgebung));
         Directory.CreateDirectory(Betriebsordner.Zustand(_betrieb, umgebung));
@@ -72,7 +75,7 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
             Zustandsformat.Nummer, jetzt - (alter ?? TimeSpan.Zero), Installiert,
             [new Umgebungsstand("dev", Installiert, null), new Umgebungsstand("prod", Installiert, null)], inDev ?? [],
             new Versionspruefung(geprueft ?? jetzt, geprueft ?? jetzt, null, [new Veroeffentlichung(Neu, jetzt, true, ["Neues"]), new Veroeffentlichung(Installiert, jetzt, true, [])]),
-            stoerung, lauf)));
+            stoerung, lauf, sicherung)));
     }
 
     private Updateauftrag? Auftrag(string umgebung = "dev")
@@ -400,6 +403,52 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
             Assert.Contains("geplanten Zeitpunkt", protokoll[1].GetProperty("grund").GetString(), StringComparison.Ordinal);
         }
         await AufraeumenAsync(host);
+    }
+
+    // ---------- Nächtliche Sicherung ----------
+
+    private static DateTimeOffset Utc(string zeit) => DateTimeOffset.Parse(zeit, System.Globalization.CultureInfo.InvariantCulture);
+
+    private static (string? Zuletzt, string? Warnung)? Sicherung(JsonElement antwort) =>
+        antwort.GetProperty("sicherung") is { ValueKind: JsonValueKind.Object } s ? (s.GetProperty("zuletzt").GetString(), s.GetProperty("warnung").GetString()) : null;
+
+    [DatenbankFact]
+    public async Task Naechtliche_Sicherung_steht_auf_der_Seite_und_ihre_Warnung_nur_beim_Systemverwalter_im_Hinweis()
+    {
+        // Weit voraus, damit kein Cookie nach der echten Uhr abläuft.
+        _uhr.Angehalten = Utc("2099-01-13T12:10:00Z");
+        var host = Host();
+        var (verwalter, _) = await AngemeldetAsync(host);
+        var (administrator, _) = await AngemeldetAsync(host, systemverwalter: false);
+        var (ohneRecht, _) = await AngemeldetAsync(host, systemverwalter: true, rolle: Systemrollen.Vertrieb);
+        using (verwalter)
+        using (administrator)
+        using (ohneRecht)
+        {
+            var (seit, nacht, spaeter) = (Utc("2099-01-01T08:00:00Z"), Utc("2099-01-12T00:10:00Z"), Utc("2099-01-13T00:20:00Z"));
+            const string Nacht = "2099-01-12T00:10:00+00:00";
+            foreach (var (stand, seite, warnt) in new (Nachtsicherung?, (string?, string?)?, bool)[]
+            {
+                (null, null, false),
+                (new(seit, nacht, null), (Nacht, null), false), // genau 36 Stunden
+                (new(seit, nacht.AddSeconds(-1), null), ("2099-01-12T00:09:59+00:00", "zuAlt"), true),
+                (new(seit, nacht, spaeter), (Nacht, "gescheitert"), true),
+                (new(seit, null, null), (null, "fehlt"), true),
+                (new(Utc("2099-01-13T08:00:00Z"), null, null), (null, null), false), // heute eingerichtet
+            })
+            {
+                DienstMeldet(sicherung: stand);
+                Assert.Equal(seite, Sicherung(await SeiteAsync(verwalter)));
+                Assert.Equal(warnt ? seite : null, Sicherung(await verwalter.GetFromJsonAsync<JsonElement>(U("/hinweis"))));
+                Assert.Null(Sicherung(await administrator.GetFromJsonAsync<JsonElement>(U("/hinweis"))));
+                Assert.Null(Sicherung(await ohneRecht.GetFromJsonAsync<JsonElement>(U("/hinweis"))));
+            }
+
+            // Steht der Betriebsdienst, weiß niemand, ob seitdem gesichert wurde.
+            DienstMeldet(sicherung: new(seit, null, spaeter), alter: TimeSpan.FromMinutes(2));
+            Assert.Null(Sicherung(await SeiteAsync(verwalter)));
+            Assert.Null(Sicherung(await verwalter.GetFromJsonAsync<JsonElement>(U("/hinweis"))));
+        }
     }
 
     private sealed record Antwort(string Name, string Methode, string Pfad, int Status, string[]? Felder);

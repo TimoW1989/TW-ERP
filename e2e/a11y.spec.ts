@@ -17,7 +17,7 @@ import { LEITUNGSANSICHTEN } from './leitung-ansichten'
 import { PARTNERANSICHTEN } from './partner-ansichten'
 import { PREISANSICHTEN } from './preise-ansichten'
 import { UEBERFUEHRUNGSANSICHTEN } from './ueberfuehrung-ansichten'
-import { UPDATEANSICHTEN } from './update-dienst'
+import { SICHERUNGSANSICHT, UPDATEANSICHTEN } from './update-dienst'
 import { PRESSENANSICHTEN } from './pressen-ansichten'
 import { VERSCHNITTANSICHTEN } from './verschnitt-ansichten'
 
@@ -190,6 +190,7 @@ const VIEWS: { name: string; db?: boolean; open: (p: Page, t: 'light' | 'dark') 
   ...DUBLETTENANSICHTEN.map((a) => ({ name: `Dubletten: ${a.titel}`, db: true, open: a.open })),
   ...DOKUMENTANSICHTEN.map((a) => ({ name: `Dokumente: ${a.titel}`, db: true, open: a.open })),
   ...UPDATEANSICHTEN.map((a) => ({ name: `Update (SPAM): ${a.titel}`, db: true, open: a.open })),
+  { name: SICHERUNGSANSICHT.titel, db: true, open: SICHERUNGSANSICHT.open },
 ]
 
 /** Als Arbeitsvorbereitung: Demoaufgaben legt der Wächter Sekunden nach dem Start bzw. Zurücksetzen an. */

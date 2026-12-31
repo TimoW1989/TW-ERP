@@ -348,14 +348,23 @@ Nicht in der Sicherung stehen von Hand geänderte Einträge in `C:\TW-ERP\prod\k
 Jede Nacht gegen ein Uhr entsteht eine geprüfte Sicherung in `/opt/twerp/<umg>/sicherungen/`. Prod behält 14 Nächte und acht Wochen, Dev drei Nächte, dazu
 die letzten fünf vor einem Update; was Sie mit `sichern` von Hand anlegen, bleibt immer. War die Maschine nachts aus, holt sie es beim Start nach.
 
-Scheitert eine nächtliche Sicherung, versucht sie es noch einige Male; **von selbst meldet sie sich nicht**. Deshalb ab und zu `twerp-betrieb status` ansehen
-(etwa beim monatlichen Update des Systems). Den Grund nennt `journalctl -u TwErp-prod-sicherung -n 50`.
+Scheitert eine nächtliche Sicherung, versucht sie es noch einige Male. Die Transaktion SPAM zeigt, wann die letzte gute lief. **Ist sie gescheitert, älter als
+36 Stunden oder nie gelaufen, warnt TW-ERP** dort und mit einem Streifen über jeder Seite; das sehen nur Systemverwalter mit dem Recht für Updates. Als root nachholen:
+
+```bash
+twerp-betrieb sichern --umgebung prod --naechtlich
+```
+
+Gelingt es, verschwindet die Warnung nach einer halben Minute; sonst nennt der Befehl den Grund. Den der vergangenen Nacht zeigt
+`journalctl -u TwErp-prod-sicherung -n 50`, den nächsten Termin `systemctl list-timers TwErp-prod-sicherung.timer`. Eine Sicherung von Hand ohne `--naechtlich`
+oder vor einem Update zählt dafür nicht. War die Maschine länger aus, steht die Warnung da, bis die nachgeholte Sicherung fertig ist. TW-ERP verschickt keine
+E-Mail, und solange der Betriebsdienst nicht antwortet, sagt es zur Sicherung nichts; `twerp-betrieb status` geht immer.
 
 **Diese Sicherungen liegen auf derselben Maschine.** Gegen einen Defekt hilft nur eine Kopie an einem anderen Ort: entweder die ganze Maschine sichern
 (das kann jeder Virtualisierer) oder den Ordner `sicherungen` regelmäßig wegkopieren. Einmal ausprobieren, ob sich eine Kopie wieder einspielen lässt.
 
 ```bash
-twerp-betrieb status --umgebung prod                                     # nennt auch die letzte Sicherung und warnt, wenn sie zu alt ist
+twerp-betrieb status --umgebung prod                                     # nennt auch die letzte Sicherung und warnt, wenn die nächtliche fehlt
 twerp-betrieb sichern --umgebung prod
 twerp-betrieb ruecksichern --umgebung prod --datei <datei> --bestaetigt  # ersetzt alle Daten; der bisherige Stand wird vorher gesichert
 ```
@@ -383,6 +392,7 @@ Das Betriebssystem etwa monatlich aktualisieren, abends: `apt-get update && apt-
 | Browser warnt vor der Verbindung | Schritt 3 auf diesem Gerät, danach Browser neu starten |
 | Browser meldet Fehler 502 | TW-ERP startet noch oder steht: `twerp-betrieb status --umgebung prod`, dann `journalctl -u TwErp-prod -n 50` |
 | „Dieser Container erlaubt dem System nicht, Dienste abzuschotten“ | Verschachtelung einschalten, Container neu starten, Befehl wiederholen |
+| Oberfläche: „Die nächtliche Sicherung ist ausgefallen“ oder „… gescheitert“ | `twerp-betrieb sichern --umgebung prod --naechtlich`; der Befehl holt sie nach oder nennt den Grund ([Sicherungen](#5-sicherungen)) |
 | Zeichnungen werden nicht ausgelesen | `twerp-betrieb einrichten --umgebung prod`; der Befehl prüft den Leseschutz und nennt den Grund |
 | Oberfläche: „Der Betriebsdienst antwortet nicht“ | `systemctl restart TwErp-Betrieb`; Protokoll: `/opt/twerp/betrieb/intern/dienst.log` |
 | Anderer Name gewünscht | `twerp-betrieb einrichten --umgebung prod --adresse neu.example` |
