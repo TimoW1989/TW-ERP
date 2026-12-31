@@ -251,10 +251,10 @@ jobs:
         shell: bash
         env:
           FASSUNG: 18.7-1
-          PRUEFSUMME: unbekannt
+          PRUEFSUMME: ead0bbc27fb678fa24dcf86b738981323042abd073c744103bf7f3aed23f9a33
         run: |
           curl -fsSL --retry 3 --max-time 300 -o "$RUNNER_TEMP/pg.zip" "https://get.enterprisedb.com/postgresql/postgresql-$FASSUNG-windows-x64-binaries.zip"
-          echo "$PRUEFSUMME *$RUNNER_TEMP/pg.zip" | sha256sum -c - || { sha256sum "$RUNNER_TEMP/pg.zip"; exit 1; }
+          (cd "$RUNNER_TEMP" && echo "$PRUEFSUMME *pg.zip" | sha256sum -c -)
           mkdir -p "/c/Program Files/PostgreSQL/18"
           7z x -bso0 -bsp0 "$RUNNER_TEMP/pg.zip" -o"$RUNNER_TEMP/pg" pgsql/bin pgsql/lib pgsql/share
           mv "$RUNNER_TEMP"/pg/pgsql/* "/c/Program Files/PostgreSQL/18/"

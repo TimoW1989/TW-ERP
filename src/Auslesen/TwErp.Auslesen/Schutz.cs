@@ -28,7 +28,12 @@ internal static partial class Schutz
 #if ENTWICKLUNG_MACOS
         if (OperatingSystem.IsMacOS())
         {
-            return MacEinrichten(mitTexterkennung: args is ["selbsttest"]);
+            if (!MacEinrichten(mitTexterkennung: args is ["selbsttest"]))
+            {
+                return false;
+            }
+            Pdfium.FPDF_InitLibrary();
+            return true;
         }
 #endif
         if (!OperatingSystem.IsLinux() || RuntimeInformation.ProcessArchitecture != Architecture.X64)
