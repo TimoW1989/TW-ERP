@@ -44,7 +44,15 @@ internal sealed class Partnerbezug(AuftragDbContext db) : IPartnerbezug
 /// <summary>Bestellte Artikel: Ein laufender Auftrag hindert das Archivieren, jeder das Löschen; wer noch den alten Index bestellt hat, steht am Artikel.</summary>
 internal sealed class Artikelverwendung(AuftragDbContext db) : IArtikelverwendung, IIndexverwendung
 {
-    private IQueryable<AuftragEintrag> Laufende => db.Auftraege.AsNoTracking().Where(a => a.Status != Auftragsstatus.Abgeschlossen && a.Status != Auftragsstatus.Storniert);
+    /// <summary>Ein Rahmen wird nie „abgeschlossen“; er hält seinen Artikel bis zum Ende der Laufzeit.</summary>
+    private IQueryable<AuftragEintrag> Laufende
+    {
+        get
+        {
+            var heute = Auftragsdienst.Heute();
+            return db.Auftraege.AsNoTracking().Where(a => a.Status != Auftragsstatus.Abgeschlossen && a.Status != Auftragsstatus.Storniert && (a.Art != Auftragsart.Rahmen || a.LaufzeitBis >= heute));
+        }
+    }
 
     public Task<IReadOnlyDictionary<string, IReadOnlyList<string>>> VerwendungAsync(IReadOnlyCollection<string> artikelnummern, CancellationToken ct = default) => LesenAsync(Laufende, artikelnummern, ct);
 
@@ -88,5 +96,5 @@ internal sealed class Auftragsaufloeser(AuftragDbContext db, IBerechtigungen rec
 
     public async Task<IReadOnlyDictionary<string, Objektanzeige>> AufloesenAsync(string objektart, IReadOnlyCollection<string> schluessel, CancellationToken ct = default) =>
         objektart != AuftragEintrag.Objektart || !await rechte.HatAsync(AuftragBerechtigungen.Sehen, ct) ? new Dictionary<string, Objektanzeige>()
-            : await db.Auftraege.AsNoTracking().Where(a => schluessel.Contains(a.Nummer)).ToDictionaryAsync(a => a.Nummer, a => new Objektanzeige($"{a.Nummer} {a.Kunde}", $"VA02 {a.Nummer}"), ct);
+            : await db.Auftraege.AsNoTracking().Where(a => schluessel.Contains(a.Nummer)).ToDictionaryAsync(a => a.Nummer, a => new Objektanzeige($"{a.Nummer} {a.Kunde}", $"{(a.Art == Auftragsart.Rahmen ? "VA42" : "VA02")} {a.Nummer}"), ct);
 }

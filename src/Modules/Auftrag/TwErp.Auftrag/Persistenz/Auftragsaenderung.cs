@@ -65,15 +65,19 @@ internal sealed partial class Auftragsdienst
             vonHand |= geaendert;
             zaehlt |= neue.Count > 0;
         }
+        Laufzeit(alt, neu, e, fehler);
         IReadOnlyList<string> hinweise = [];
+        var ueberzogen = 0m;
         if (fehler.Count == 0)
         {
             // Ein neuer Termin allein rechnet nichts neu; der Betrag bleibt auf den Cent.
             await WerkstoffMerkenAsync(neu, ct);
             hinweise = zaehlt ? await preise.ZuschlaegeAsync(neu, ct) : [];
             neu.Rechnen();
+            (var fragen, ueberzogen) = await AbrufmengeAsync(neu, e, nurRechnen, fehler, ct);
+            hinweise = [.. fragen, .. hinweise];
         }
-        return (new(zeilen, neu.Zuschlaege, hinweise), fehler, vonHand && !await rechte.HatAsync(AuftragBerechtigungen.PreisAendern, ct));
+        return (new(zeilen, neu.Zuschlaege, hinweise, neu.LaufzeitBis == alt.LaufzeitBis ? null : neu.LaufzeitBis, ueberzogen), fehler, vonHand && !await rechte.HatAsync(AuftragBerechtigungen.PreisAendern, ct));
     }
 
     private async Task<(Antragsposition? Zeile, bool VonHand, bool Zaehlt)> AendernAsync(AuftragEintrag alt, AuftragEintrag neu, PositionEintrag vorher, PositionEintrag p, AenderungPositionEingabe x, AenderungEingabe e,
@@ -98,7 +102,8 @@ internal sealed partial class Auftragsdienst
             if (geliefert == 0)
             {
                 p.Status = Positionsstatus.Storniert;
-                return (new(p, teile, Storno: grund), false, true);
+                await RahmengrenzenAsync(neu, vorher, p, x, feld, fehler, ct);
+                return fehler.Count > vorherFehler ? default : (new(p, teile, Storno: grund), false, true);
             }
             // Geliefertes bleibt bestellt; storniert ist nur, was noch fehlt.
             foreach (var t in teile)
@@ -118,6 +123,7 @@ internal sealed partial class Auftragsdienst
         {
             Ware(p, x, geliefert, artikel, feld, fehler);
             Teilen(neu, p, x, feld, fehler);
+            await RahmengrenzenAsync(neu, vorher, p, x, feld, fehler, ct);
         }
         if (fehler.Count > vorherFehler)
         {
@@ -222,7 +228,8 @@ internal sealed partial class Auftragsdienst
     /// <summary>Teillieferungen und Wunschtermine. Eine Nummer bleibt bei ihrer Teillieferung, denn Folgebelege verweisen darauf.</summary>
     private static void Teilen(AuftragEintrag neu, PositionEintrag p, AenderungPositionEingabe x, string feld, Dictionary<string, string> fehler)
     {
-        if (!Auftragsregeln.Liefert(p.Art))
+        // Ein Rahmen hat keine Teillieferungen.
+        if (!Auftragsregeln.Liefert(p.Art) || neu.Art == Auftragsart.Rahmen)
         {
             return;
         }
@@ -397,7 +404,7 @@ internal sealed partial class Auftragsdienst
     {
         var heute = Heute();
         var stellen = Enumerable.Range(0, eingaben.Count).Where(i => eingaben[i].Neu is not null).ToList();
-        var dazu = new AuftragEintrag { Id = neu.Id, Partner = neu.Partner, Kunde = neu.Kunde, Waehrung = neu.Waehrung, Sprache = neu.Sprache, Eingang = heute, Bestelldatum = heute, Zuschlagstag = heute, Grenzen = neu.Grenzen };
+        var dazu = new AuftragEintrag { Id = neu.Id, Partner = neu.Partner, Kunde = neu.Kunde, Waehrung = neu.Waehrung, Sprache = neu.Sprache, Eingang = heute, Bestelldatum = heute, Zuschlagstag = heute, Grenzen = neu.Grenzen, Art = neu.Art };
         Dictionary<string, string> meldungen = [];
         var vonHand = await PositionenAsync(dazu, [.. stellen.Select(i => eingaben[i].Neu! with { Id = null })], nurRechnen, meldungen, ct);
         foreach (var (feld, text) in meldungen)
@@ -508,6 +515,7 @@ internal sealed partial class Auftragsdienst
                 t.Version++;
             }
         }
+        a.LaufzeitBis = werte.LaufzeitBis ?? a.LaufzeitBis;
         a.Zuschlaege = werte.Zuschlaege;
         a.Rechnen();
         return null;
@@ -571,6 +579,11 @@ internal sealed partial class Auftragsdienst
     /// </summary>
     public async Task<bool> BrauchtStandAsync(AuftragEintrag alt, AuftragEintrag neu, Antragswerte werte, CancellationToken ct)
     {
+        // Ein Rahmen beschäftigt die Fertigung nicht; das tun erst seine Abrufe.
+        if (neu.Art == Auftragsart.Rahmen)
+        {
+            return false;
+        }
         var einstellung = await termine.EinstellungAsync(ct);
         return werte.Positionen.Any(w =>
         {
@@ -638,6 +651,10 @@ internal sealed partial class Auftragsdienst
     public static IReadOnlyList<Aenderungszeile> Vergleich(AuftragEintrag alt, AuftragEintrag neu)
     {
         List<Aenderungszeile> l = [];
+        if (alt.LaufzeitBis != neu.LaufzeitBis)
+        {
+            l.Add(new(null, Aenderungsmerkmal.Laufzeit, null, new(Tag: alt.LaufzeitBis), new(Tag: neu.LaufzeitBis)));
+        }
         foreach (var p in neu.Geordnet)
         {
             void Zeile(Aenderungsmerkmal merkmal, Aenderungswert? vorher, Aenderungswert? nachher) => l.Add(new(p.Nummer, merkmal, p.Bezeichnung, vorher, nachher));

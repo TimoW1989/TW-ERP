@@ -65,7 +65,9 @@ internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOn
 
 /// <summary>Neue Werte eines Änderungsantrags: jede betroffene Position so, wie sie nach der Bestätigung aussieht. So wird bestätigt, was alle gesehen haben, auch wenn sich inzwischen eine Preisliste ändert.</summary>
 /// <param name="Zuschlaege">Zuschläge des geänderten Auftrags (<see cref="AuftragEintrag.Zuschlaege"/>).</param>
-internal sealed record Antragswerte(IReadOnlyList<Antragsposition> Positionen, string? Zuschlaege, IReadOnlyList<string> Hinweise)
+/// <param name="LaufzeitBis">Neues Ende eines Rahmens; null = bleibt.</param>
+/// <param name="Ueberzogen">Nur beim Abruf: Um so viel ist der Rahmen danach überzogen. Ruft jemand vor der Bestätigung noch etwas ab, gilt die Entscheidung darüber nicht mehr.</param>
+internal sealed record Antragswerte(IReadOnlyList<Antragsposition> Positionen, string? Zuschlaege, IReadOnlyList<string> Hinweise, DateOnly? LaufzeitBis = null, decimal Ueberzogen = 0m)
 {
     public string AlsJson() => Auftragsjson.Schreibe(this);
 

@@ -6,13 +6,13 @@ using TwErp.Auftrag.Domain;
 
 namespace TwErp.Auftrag.Persistenz;
 
-/// <summary>Vertrag <see cref="IAuftragAuskunft"/>: bestätigte Aufträge ohne Preise.</summary>
+/// <summary>Vertrag <see cref="IAuftragAuskunft"/>: bestätigte Aufträge ohne Preise. Rahmen gehören nicht dazu: Gefertigt und geliefert werden nur ihre Abrufe.</summary>
 internal sealed class AuftragAuskunft(AuftragDbContext db) : IAuftragAuskunft
 {
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
     public async Task<AuftragInfo?> LesenAsync(string nummer, CancellationToken ct = default) =>
-        await db.Auftraege.AsNoTracking().Include(a => a.Positionen).Include(a => a.Einteilungen).AsSplitQuery().FirstOrDefaultAsync(a => a.Nummer == nummer && a.Status != Auftragsstatus.Erfasst, ct) is { } a
+        await db.Auftraege.AsNoTracking().Include(a => a.Positionen).Include(a => a.Einteilungen).AsSplitQuery().FirstOrDefaultAsync(a => a.Nummer == nummer && a.Art != Auftragsart.Rahmen && a.Status != Auftragsstatus.Erfasst, ct) is { } a
             ? new(a.Nummer, a.Partner, a.Kunde, a.Bestellnummer, [.. a.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art)).Select(p => Position(a, p))])
             : null;
 
@@ -22,7 +22,7 @@ internal sealed class AuftragAuskunft(AuftragDbContext db) : IAuftragAuskunft
         var teile = await (from t in db.Einteilungen.AsNoTracking().Where(t => !t.Erledigt && t.Geliefert < t.Menge)
                            join p in db.Positionen on t.PositionId equals p.Id
                            join a in db.Auftraege on p.AuftragId equals a.Id
-                           where a.Status != Auftragsstatus.Erfasst && p.Status != Positionsstatus.Geliefert && p.Status != Positionsstatus.Berechnet && p.Status != Positionsstatus.Storniert
+                           where a.Art != Auftragsart.Rahmen && a.Status != Auftragsstatus.Erfasst && p.Status != Positionsstatus.Geliefert && p.Status != Positionsstatus.Berechnet && p.Status != Positionsstatus.Storniert
                                && p.Art != Auftragspositionsart.Einmalkosten && p.Art != Auftragspositionsart.Text
                            select new { p.Id, a.Nummer, a.Kunde, Position = p.Nummer, p.Art, p.Artikel, p.ArtikelIndex, p.Bezeichnung, p.Menge, p.Einheit, Halt = a.Halt || p.Halt, Teil = t.Nummer, Teilmenge = t.Menge, t.Geliefert, Termin = t.BestaetigterTermin }).ToListAsync(ct);
         // Was davon schon hinaus ist, braucht die Fertigung nur zu Positionen mit mehreren Teillieferungen: Sonst hielte sie Geliefertes für noch verfügbar.

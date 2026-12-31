@@ -37,8 +37,8 @@ public sealed class AuftragModule : IModule
         Nutzt = ["angebot", "dms", "druck", "material", "partner", "preise", "vorgang"],
         Veroeffentlicht = [typeof(AuftragAngelegt), typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert), typeof(AuftragAbgeschlossen)],
         Abonniert = [typeof(ArtikelFreigegeben), typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(KundeGesperrt), typeof(KundeEntsperrt), typeof(VorgabeGeaendert)],
-        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp, Lieferaufgabe.Vorgangstyp, Terminaufgabe.Vorgangstyp],
-        Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition, Lieferaufgabe.Definition, Terminaufgabe.Definition],
+        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp, Lieferaufgabe.Vorgangstyp, Terminaufgabe.Vorgangstyp, Rahmenaufgabe.Vorgangstyp],
+        Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition, Lieferaufgabe.Definition, Terminaufgabe.Definition, Rahmenaufgabe.Definition],
         Nummernkreise = [new(Auftragsregeln.Nummernkreis, "Aufträge", Auftragsregeln.Nummernformat, Auftragsregeln.NummerVon, Auftragsregeln.NummerBis)],
         Transaktionscodes =
         [
@@ -47,6 +47,9 @@ public sealed class AuftragModule : IModule
             new("VA03", "Auftrag anzeigen", AuftragBerechtigungen.Sehen),
             new("VA05", "Offene Aufträge", AuftragBerechtigungen.Sehen),
             new("VA06", "Versandtermine und Rückstand", AuftragBerechtigungen.Sehen),
+            new("VA41", "Rahmen anlegen", AuftragBerechtigungen.Anlegen),
+            new("VA42", "Rahmen ändern", AuftragBerechtigungen.Sehen),
+            new("VA43", "Rahmen anzeigen", AuftragBerechtigungen.Sehen),
             new("OVA1", "Aufträge einstellen", AuftragBerechtigungen.Sehen),
         ],
     };
@@ -67,6 +70,8 @@ public sealed class AuftragModule : IModule
         services.AddScoped<IAufgabenquelle, Preisfreigabeaufgabe>();
         services.AddScoped<IAufgabenquelle, Lieferaufgabe>();
         services.AddScoped<IAufgabenquelle, Terminaufgabe>();
+        services.AddScoped<IAufgabenquelle, Rahmenaufgabe>();
+        services.AddScoped<Rahmendienst>();
         services.AddScoped<Terminuebersicht>();
         services.AddScoped<Terminwaechter>();
         services.AddScoped<Kundenblatt>();
@@ -99,6 +104,7 @@ public sealed class AuftragModule : IModule
         gespeichert.MapAbgleich();
         gespeichert.MapAenderung();
         gespeichert.MapLieferung();
+        gespeichert.MapRahmen();
         gespeichert.MapUebersicht();
         gespeichert.MapEinstellung();
     }

@@ -45,6 +45,11 @@ internal sealed partial class Auftragsdienst
             fehler["position"] = "Dieses Merkmal gibt es hier nicht.";
             return (fehler, false);
         }
+        if (entscheidung == Abweichungsentscheidung.Uebernommen && merkmal is Abweichungsmerkmal.Preis or Abweichungsmerkmal.Index && p is not null && AusRahmen(a, p))
+        {
+            fehler["entscheidung"] = merkmal == Abweichungsmerkmal.Preis ? PreisAusRahmen : "Artikel und Index kommen aus dem Rahmen. Bitte dort ändern.";
+            return (fehler, false);
+        }
         var zeile = a.Abweichungen.FirstOrDefault(x => x.Merkmal == merkmal && x.PositionId == p?.Id);
         var (vorher, eigen) = (zeile?.Entscheidung, await EigenAsync(a, p, merkmal, ct));
         var grund = Text(fehler, "abweichungsgrund", e.Grund, Auftragsregeln.GrundMaxLaenge);
@@ -295,6 +300,11 @@ internal sealed partial class Auftragsdienst
     /// <summary>Gefundener Preis zu Menge und Index von jetzt; ein Preis von Hand bleibt.</summary>
     private async Task NeuBepreisenAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct)
     {
+        if (AusRahmen(a, p))
+        {
+            await RahmenpreisAsync(a, p, ct);
+            return;
+        }
         var vonHand = p.Preisquelle == Auftragspreisquelle.Hand && (p.Fundpreis is null || a.Abweichungen.Any(x => x.PositionId == p.Id && x is { Merkmal: Abweichungsmerkmal.Preis, Entscheidung: Abweichungsentscheidung.Uebernommen }));
         if (p.Angebotsposition is { } nr && await AnnahmeAsync(a, nr, ct) is var (q, angenommen) && angenommen.Annahme.Menge == p.Menge && Abgleichregel.Gleich(angenommen.Annahme.Index, p.ArtikelIndex))
         {
@@ -319,6 +329,7 @@ internal sealed partial class Auftragsdienst
     }
 
     private static Auftragspreisquelle Fundquelle(PositionEintrag p) => p.Fundpreis is null ? Auftragspreisquelle.Keine
+        : Preisstand.Aus(p.Preisstand)?.Frage == Auftragspreise.AusRahmen ? Auftragspreisquelle.Rahmen
         : Preisstand.Aus(p.Preisstand)?.Herkunft?.StartsWith("Angebot ", StringComparison.Ordinal) == true ? Auftragspreisquelle.Angebot : Auftragspreisquelle.Preisliste;
 
     private async Task<(Angebotsauskunft Angebot, Angebotsposition Position)?> AnnahmeAsync(AuftragEintrag a, int position, CancellationToken ct) =>
@@ -414,9 +425,10 @@ internal sealed partial class Auftragsdienst
         foreach (var p in a.Positionen)
         {
             var index = p.ArtikelIndex;
-            p.Erstmuster = p is { Art: Auftragspositionsart.Fertigteil, Artikel: { } artikel } && Kunden is { } kunden
+            // Ein Rahmen liefert nichts; das Erstmuster gehört zu seinem ersten Abruf.
+            p.Erstmuster = a.Art != Auftragsart.Rahmen && p is { Art: Auftragspositionsart.Fertigteil, Artikel: { } artikel } && Kunden is { } kunden
                 && (await kunden.VorgabenAsync(new(a.Partner, Artikel: artikel), ct)).Any(v => v.Art == Vorgabeart.Erstmuster && v.Wert == ErstmusterVerlangt)
-                && !await db.Auftraege.AsNoTracking().AnyAsync(x => x.Id != a.Id && x.Status != Auftragsstatus.Erfasst && x.Status != Auftragsstatus.Storniert && x.Positionen.Any(y => y.Artikel == artikel && y.ArtikelIndex == index), ct);
+                && !await db.Auftraege.AsNoTracking().AnyAsync(x => x.Id != a.Id && x.Art != Auftragsart.Rahmen && x.Status != Auftragsstatus.Erfasst && x.Status != Auftragsstatus.Storniert && x.Positionen.Any(y => y.Artikel == artikel && y.ArtikelIndex == index), ct);
         }
     }
 

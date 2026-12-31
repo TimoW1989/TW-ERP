@@ -68,6 +68,11 @@ internal sealed class Klaerungsdienst(IBerechtigungen rechte, Auftragsdienst die
         }
         foreach (var p in a.Geordnet.Where(p => p.Artikel is not null && p.Art != Auftragspositionsart.Einmalkosten))
         {
+            // Vereinbaren lässt sich ein Rahmen, bevor Artikel und Zeichnung freigegeben sind; danach fragt der erste Abruf.
+            if (a.Art == Auftragsart.Rahmen)
+            {
+                continue;
+            }
             void Offen(string text, string transaktion = "MM02") => offen.Add(new(Wartestelle.Arbeitsvorbereitung, $"Position {p.Nummer}: {text}", p.Nummer, null, $"#/t/{transaktion}/{p.Artikel}"));
             if (stamm.GetValueOrDefault(p.Artikel!) is not { } artikel)
             {
@@ -178,7 +183,8 @@ internal sealed class Klaerungsdienst(IBerechtigungen rechte, Auftragsdienst die
         {
             return l;
         }
-        if (p is { Beistellung: true, Materialeingang: null })
+        // Wann und wie viel Material kommt, klärt jeder Abruf für sich.
+        if (a.Art != Auftragsart.Rahmen && p is { Beistellung: true, Materialeingang: null })
         {
             l.Add(Klaerungsart.Beistellung);
         }

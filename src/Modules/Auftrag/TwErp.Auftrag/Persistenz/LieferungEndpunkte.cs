@@ -64,6 +64,11 @@ internal static class LieferungEndpunkte
         {
             (p.Halt, p.Haltgrund) = (halt, halt ? grund : null);
         }
+        // Die Folgemodule kennen einen Rahmen nicht; sein Halt verhindert neue Abrufe.
+        if (a.Art == Auftragsart.Rahmen)
+        {
+            return;
+        }
         db.Veroeffentlichen(new AuftragGeaendert(a.Nummer, a.Partner, Bestaetigung(a), a.Halt, p is null ? [] : [new(p.Nummer, AuftragEndpunkte.Teil(a, p), AuftragEndpunkte.Teil(a, p), p.Halt)]));
     }
 
@@ -175,6 +180,7 @@ internal static class LieferungEndpunkte
 
     private static IResult? Unlieferbar(AuftragEintrag? a, string nummer) =>
         a is null ? Antworten.NichtGefunden(Was, nummer)
+        : a.Art == Auftragsart.Rahmen ? Antworten.InVerwendung(Was, $"Auftrag {nummer} ist ein Rahmen. Geliefert wird aus seinen Abrufen.", "hat nichts zu liefern")
         : !a.Aenderbar ? Antworten.InVerwendung(Was, a.Status == Auftragsstatus.Erfasst ? $"Auftrag {nummer} ist noch nicht bestätigt." : $"Auftrag {nummer} ist {Auftragsregeln.Text(a.Status)}.", "hat nichts zu liefern")
         : a.Halt ? Antworten.InVerwendung(Was, $"Auftrag {nummer} steht auf Halt: {a.Haltgrund}", "steht auf Halt")
         : null;
