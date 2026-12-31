@@ -788,7 +788,7 @@ Bereitschaft ohne Angabe = 0; ohne Preis 0 €/h mit Hinweis; intern ungerundet)
 NAC, Schichtmodelle „2-Schicht Mo–Fr“ und „1-Schicht“, sechs Arbeitsplätze mit Energiebedarf, Feiertage 2026 und 2027,
 Energiepreise (Strom 0,24 €/kWh ab 2026 und 0,26 € ab 2027, Gas 0,085 €, Druckluft 0,31 € je kWh), sieben Betriebsmittel
 (Kundenform BM-00006 „Demokunde 10001“ bald fällig; Fristen relativ zum Tag des Anlegens). Prüfmittel PM-00001 … PM-00008 liegen im Modul
-`pruefmittel`: überfällig, bald fällig, frei, gesperrt, ungeprüft, Hilfsmittel, Normal, zu bewerten. Die Energie ist noch nicht im Stundensatz (`ArbeitsplatzInfo.StundensatzEuro` = Maschine + Lohn).
+`pruefmittel`: überfällig, bald fällig, frei, gesperrt, ungeprüft, Hilfsmittel, Normal, zu bewerten mit fertigem Messprotokoll. Die Energie ist noch nicht im Stundensatz (`ArbeitsplatzInfo.StundensatzEuro` = Maschine + Lohn).
 
 Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetails (400 mit
 `errors` je Feld, 409 bei veralteter `version` mit `aktuelleVersion` oder wenn ein Stammsatz noch verwendet wird).

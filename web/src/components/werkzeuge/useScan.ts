@@ -9,11 +9,12 @@ type Feld = HTMLInputElement | HTMLTextAreaElement
 interface Anschlag { zeichen: string; feld: Feld | null; vorher: string }
 
 /**
- * Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter. Ein gescanntes Fachetikett gilt auf Werkzeugseiten überall als Nummer:
- * Das Enter löst weder den Knopf mit dem Fokus noch das Sichern aus, und das Feld bekommt seinen Text von davor zurück.
+ * Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter. Ein gescanntes Etikett gilt auf diesen Seiten überall als Nummer:
+ * `lies` erkennt sie; im Code stehen vor ihr zwei Zeichen für die Art. Das Enter löst weder den Knopf mit dem Fokus noch das Sichern aus, und das Feld bekommt seinen Text von davor zurück.
  */
-export function useScan(onNummer: (nummer: string) => void) {
+export function useScan(onNummer: (nummer: string) => void, lies: (getippt: string) => string | null = scannummer) {
   const gelesen = useEffectEvent(onNummer)
+  const erkenne = useEffectEvent(lies)
   useEffect(() => {
     let puffer: Anschlag[] = []
     const h = (e: KeyboardEvent) => {
@@ -24,7 +25,7 @@ export function useScan(onNummer: (nummer: string) => void) {
         return
       }
       if (e.key === 'Shift' || e.key === 'CapsLock') return
-      const nummer = e.key === 'Enter' ? scannummer(puffer.map((a) => a.zeichen).join('')) : null
+      const nummer = e.key === 'Enter' ? erkenne(puffer.map((a) => a.zeichen).join('')) : null
       const erster = nummer ? puffer.at(-(nummer.length + 2)) : undefined
       puffer = []
       if (!nummer) return

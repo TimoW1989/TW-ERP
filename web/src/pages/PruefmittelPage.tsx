@@ -14,9 +14,10 @@ import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { mitFehlerfokus } from '../lib/fokus'
+import { feldwert } from '../lib/format'
 import { zeitpunkt } from '../lib/protokoll'
 import {
-  ART, KLASSE, URTEIL, VORGANGSSTATUS, WEG, aenderePruefmittel, erfasseKalibrierung, etikettenUrl, getPruefmittel, getPruefmittelaenderungen, getPruefmitteleinstellung, getTypen, gibFrei, grenztext, leererStamm, legePruefmittelAn, mass, messbereich, mustereAus,
+  ART, KLASSE, URTEIL, VORGANGSSTATUS, WEG, aenderePruefmittel, ausserHaus, erfasseKalibrierung, etikettenUrl, getPruefmittel, getPruefmittelaenderungen, getPruefmitteleinstellung, getTypen, gibFrei, grenztext, leererStamm, legePruefmittelAn, mass, messbereich, mustereAus,
   neueKalibrierung, stammAus, stammAusVorlage, stammZuEingabe, type Pruefmittel, type Typ,
 } from '../lib/pruefmittel'
 import { hrefFor, type Route } from '../lib/router'
@@ -155,6 +156,9 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
   const werkstatt = nurLesen && !kalibrierbar
   const freizugeben = handeln && darf('pruefmittel.pruefmittel.freigeben') && (p.klasse === 'Hilfsmittel' ? p.status !== 'Frei' : p.status === 'Verloren' || p.status === 'AusserHaus' || weg)
   const offeneVorgaenge = p?.vorgaenge.filter((v) => v.status === 'Erfasst') ?? []
+  /** Mit Messpunkten geht es ans Messprotokoll; was zum Labor muss, wird hier nur eingetragen. */
+  const messbar = kalibrierbar && p.plan.punkte.length > 0
+  const zuerstMessen = messbar && !ausserHaus(p.weg)
 
   return (
     <div className="tw-objpage">
@@ -172,7 +176,8 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
                 {neu && !nurLesen ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || laedt} onClick={() => void sichern(true)}>Sichern und Etikett drucken <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
                 {neu && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || laedt} onClick={() => void sichern(false)}>Nur sichern</button> : null}
                 {p && !nurLesen ? <button type="button" className={geaendert || !kalibrierbar ? 'tw-btn tw-btn-emphasized' : 'tw-btn'} disabled={laeuft || laedt} onClick={() => void sichern(false)}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
-                {kalibrierbar ? <button type="button" className={geaendert ? 'tw-btn' : 'tw-btn tw-btn-emphasized'} disabled={laeuft} onClick={() => { setMeldung(null); setKalibriert(true) }}>Kalibrierung eintragen</button> : null}
+                {messbar ? <a className={geaendert || !zuerstMessen ? 'tw-btn' : 'tw-btn tw-btn-emphasized'} href={hrefFor({ page: 'messprotokoll', nummer: p.nummer })}>{p.inArbeit ? 'Weiter messen' : zuerstMessen ? 'Kalibrieren' : 'Zwischenprüfen'}</a> : null}
+                {kalibrierbar ? <button type="button" className={geaendert || zuerstMessen ? 'tw-btn' : 'tw-btn tw-btn-emphasized'} disabled={laeuft} onClick={() => { setMeldung(null); setKalibriert(true) }}>Kalibrierung eintragen</button> : null}
                 {handeln && !weg && p.status !== 'Verloren' && darf('pruefmittel.pruefmittel.sperren') ? <button type="button" className={werkstatt ? 'tw-btn tw-btn-negative tw-rm-knopf' : 'tw-btn tw-btn-negative'} disabled={laeuft} onClick={() => setDialog('sperren')}>Sperren</button> : null}
                 {handeln && p.uebersteuerbarBis && darf('pruefmittel.frist.uebersteuern') ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => setDialog('uebersteuern')}>Frist übersteuern</button> : null}
                 {freizugeben ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void begruende({ titel: `${p.nummer} ${p.klasse === 'Hilfsmittel' ? 'freigeben' : 'zurückholen'}?`, text: p.klasse === 'Hilfsmittel' ? 'Danach darf es wieder benutzt werden.' : 'Es bleibt gesperrt, bis eine Kalibrierung bestanden ist.', aktion: p.klasse === 'Hilfsmittel' ? 'Freigeben' : 'Zurückholen', ton: 'normal' }, (g) => gibFrei(p, g), p.klasse === 'Hilfsmittel' ? 'Freigegeben.' : 'Wieder da, bitte kalibrieren.')}>{p.klasse === 'Hilfsmittel' ? 'Freigeben' : 'Wieder da'}</button> : null}
@@ -222,7 +227,7 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
           {p ? (
             <>
               {p.vorEinsatz ? <Card title="Vor jedem Benutzen" id="card-pm-einsatz"><p>{p.vorEinsatz}</p></Card> : null}
-              {offeneVorgaenge.map((v) => <MessageStrip key={v.nummer} tone="warning" title={`${v.nummer} wartet auf die Bewertung.`} actions={<a className="tw-btn" href={hrefFor({ page: 'kalibrierung', nummer: v.nummer })}>Öffnen</a>}>Bis dahin gilt der alte Stand.</MessageStrip>)}
+              {offeneVorgaenge.map((v) => <MessageStrip key={v.nummer} tone="warning" title={`${v.nummer} wartet auf die Bewertung.`} actions={<a className="tw-btn" href={hrefFor(v.mitProtokoll && kalibrierbar ? { page: 'messprotokoll', nummer: p.nummer } : { page: 'kalibrierung', nummer: v.nummer })}>Öffnen</a>}>{v.hinterlassen === 'NichtBestanden' && v.mitProtokoll ? 'Es ist durchgefallen und bis dahin gesperrt.' : 'Bis dahin gilt der alte Stand.'}</MessageStrip>)}
               <Card title="Kalibrierungen" id="card-pm-vorgaenge">
                 {p.vorgaenge.length === 0 ? <p className="tw-muted">{p.klasse === 'Hilfsmittel' ? 'Hilfsmittel werden nicht kalibriert.' : p.umgezogen ? 'Noch keine. Die Fälligkeit stammt aus den Betriebsmitteln.' : 'Noch keine.'}</p> : (
                   <table className="tw-table" aria-labelledby="card-pm-vorgaenge">
@@ -261,7 +266,7 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
 function Angaben({ p }: { p: Pruefmittel }) {
   const zeilen: readonly (readonly [string, string | null | undefined])[] = [
     ['Typ', p.typText], ['Seriennummer', p.seriennummer], ['Hersteller', [p.hersteller, p.modell].filter(Boolean).join(' ')], ['Wofür', KLASSE[p.klasse]], ['Messbereich', messbereich(p)], ['Ablesbar auf', p.aufloesung === null ? null : mass(p.aufloesung, p.einheit)],
-    ['Erlaubte Abweichung', grenztext(p)], ['Einschränkung', p.einschraenkung], ['Kalibrierung', p.klasse === 'Hilfsmittel' ? null : [WEG[p.weg], p.labor].filter(Boolean).join(', ')], ['Richtlinie', p.richtlinie], ['Arbeitsplatz', p.arbeitsplatz], ['Lagerort', p.standort],
+    ['Erlaubte Abweichung', grenztext(p)], ['Messpunkte', p.plan.punkte.length === 0 ? null : `${p.plan.punkte.map((x) => feldwert(x.soll)).join(' · ')} ${p.einheit ?? ''}`], ['Einschränkung', p.einschraenkung], ['Kalibrierung', p.klasse === 'Hilfsmittel' ? null : [WEG[p.weg], p.labor].filter(Boolean).join(', ')], ['Richtlinie', p.richtlinie], ['Arbeitsplatz', p.arbeitsplatz], ['Lagerort', p.standort],
     ['Gehört', p.eigentum === 'Kunde' ? `Kunde ${p.kunde ?? ''}` : p.eigentum === 'Mitarbeiter' ? `Mitarbeiter ${p.mitarbeiter ?? ''}` : null], ['Kennzeichnung des Eigentümers', p.fremdkennzeichnung], ['Angeschafft am', p.angeschafftAm ? formatDate(p.angeschafftAm) : null],
     ['Anschaffungswert', p.anschaffungswertEuro === undefined || p.anschaffungswertEuro === null ? null : mass(p.anschaffungswertEuro, '€')], ['Bemerkung', p.bemerkung],
   ]

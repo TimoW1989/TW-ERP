@@ -343,8 +343,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
           Terminverschiebungen für die Leitung, Preisvereinbarung aus dem Auftrag, [Auftrag](konzepte/auftrag.md) Abschnitt 17) und
           ~~Anfragemodul Schritte 1 bis 6~~ (gebaut mit Welle 16; offen: Schritte 7 und 8, [Anfragebearbeitung](konzepte/anfragebearbeitung.md) 11.9).
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
-       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md); offen: Stufen 2 bis 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: die übrigen Stufen, [Werkzeuge](konzepte/werkzeuge.md)).
-       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
+       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufe 2~~ (gebaut, [Welle 19](welle19-pruefmittel2.md); offen: Stufen 3 bis 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: die übrigen Stufen, [Werkzeuge](konzepte/werkzeuge.md)).
+       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufe 3.
        5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
@@ -1073,6 +1073,17 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 
 ## Erledigt
 
+- Welle 19, Prüfmittel im Haus kalibrieren (nächster Release, die Version nach v2027.1.1). Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Messpunkte (Prüfmittelbeauftragter):** Prüfen Sie in `OPM1` je Typ die Messpunkte und wogegen gemessen wird; die mitgelieferten sind Richtwerte. Ihre vorhandenen Prüfmittel stehen in `PM05`
+      unter „Angaben fehlen“, bis Sie am Prüfmittel „Messpunkte aus dem Typ übernehmen“ antippen.
+    - **Normale:** Legen Sie Endmaßsatz und Einstellringe in `PM01` an, mit Zeugnis und Kalibrierdatum. Ohne gültiges Normal beginnt kein Messprotokoll.
+  - **Kalibrieren am Tablet (`PM11`):** Prüfmittel scannen, Normal scannen, je Messpunkt den abgelesenen Wert eintippen. Abweichung und Urteil stehen sofort daneben. „Abschließen“ rechnet die nächste
+    Fälligkeit und druckt auf Wunsch das Etikett. Überfällige und gesperrte Normale weist das Programm ab.
+  - **Nicht bestanden?** Justieren, „Justiert“ antippen und noch einmal messen. Was Sie vorgefunden haben, bleibt im Nachweis stehen.
+  - **Unterbrechen:** Jeder Wert ist gleich gesichert, auch wenn das WLAN kurz weg ist. Zum Weitermachen das Etikett wieder scannen, auch an einem anderen Tablet.
+  - **Meister:** Sie messen und geben es zur Bewertung; abschließen kann der Prüfmittelbeauftragte. Durchgefallenes ist sofort gesperrt.
+  - **Nachweis (`PM13`):** zeigt alle Messwerte, das Normal mit Zeugnis und die Temperatur. Abgeschlossenes ändert sich nicht mehr, auch wenn Sie später Grenzen oder Messpunkte ändern.
 - Welle 18, Startseite (nächster Release). Für Anwender:
   - **Neue Startseite:** Oben steht unter „Heute“, was drängt und woran Sie zuletzt gearbeitet haben. Darunter unter „Häufig“ die Kacheln für Ihre tägliche Arbeit; „+“ legt gleich etwas Neues an. „Alle Funktionen“
     zeigt alles, was Sie öffnen dürfen, nach dem Ablauf im Betrieb geordnet.

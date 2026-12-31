@@ -2,8 +2,9 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
-import type { Pruefmittel, Pruefmittelzeile, Typ } from '../lib/pruefmittel'
+import type { Plan, Pruefmittel, Pruefmittelzeile, Typ } from '../lib/pruefmittel'
 import { mitRechten } from '../testdaten/ich'
+import { MessprotokollPage } from './MessprotokollPage'
 import { PruefmitteleinstellungPage } from './PruefmitteleinstellungPage'
 import { PruefmittellistePage } from './PruefmittellistePage'
 import { PruefmittelPage } from './PruefmittelPage'
@@ -16,14 +17,15 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); window.location.hash = '' })
 const SEHEN = 'pruefmittel.pruefmittel.sehen'
 const PFLEGEN = [SEHEN, 'pruefmittel.pruefmittel.anlegen', 'pruefmittel.pruefmittel.aendern', 'pruefmittel.pruefmittel.sperren', 'pruefmittel.kalibrierung.erfassen', 'pruefmittel.kalibrierung.abschliessen', 'pruefmittel.einstellung.aendern']
 
-const TYP: Typ = { schluessel: 'MESSSCHIEBER', version: 0, abWerk: true, bezeichnung: 'Messschieber', messgroesse: 'Länge', klasse: 'Ueberwacht', weg: 'Intern', intervallMonate: 12, einheit: 'mm', messbereichVon: 0, messbereichBis: 150, aufloesung: 0.01, fehlergrenzeFest: 0.03, fehlergrenzeJeLaenge: null, vorEinsatz: null, richtlinie: null, gesperrt: false }
+const PLAN: Plan = { regel: 'Einfach', unsicherheit: null, temperaturVon: 18, temperaturBis: 22, feuchteBis: null, normale: ['ENDMASS'], punkte: [{ soll: 0, grenze: null, text: null }, { soll: 41.3, grenze: null, text: null }, { soll: 131.4, grenze: null, text: null }] }
+const TYP: Typ = { schluessel: 'MESSSCHIEBER', version: 0, abWerk: true, bezeichnung: 'Messschieber', messgroesse: 'Länge', klasse: 'Ueberwacht', weg: 'Intern', intervallMonate: 12, einheit: 'mm', messbereichVon: 0, messbereichBis: 150, aufloesung: 0.01, fehlergrenzeFest: 0.03, fehlergrenzeJeLaenge: null, vorEinsatz: null, richtlinie: null, gesperrt: false, plan: PLAN }
 const ZEILE = {
   nummer: 'PM-00001', version: 4, bezeichnung: 'Messschieber 0–150 mm', typ: 'MESSSCHIEBER', typText: 'Messschieber', klasse: 'Ueberwacht', status: 'Frei', einsetzbar: true, hindernis: null, frist: 'Ok', faelligAm: '2027-01-31', uebersteuertBis: null, seriennummer: 'S-1', ort: '2101', erfasst: null, fehlt: [],
   messbereichVon: 0, messbereichBis: 150, einheit: 'mm',
 } as unknown as Pruefmittelzeile
 const SATZ = {
   ...ZEILE, hersteller: null, modell: null, partner: null, kunde: null, mitarbeiter: null, eigentum: 'Eigen', fremdkennzeichnung: null, aufloesung: 0.01, fehlergrenzeFest: 0.03, fehlergrenzeJeLaenge: null, einschraenkung: null, weg: 'Intern', intervallMonate: 12, labor: null, arbeitsplatz: null, standort: null,
-  angeschafftAm: null, bemerkung: null, vorEinsatz: null, richtlinie: null, umgezogen: false, uebersteuerbarBis: null, artVorschlag: 'Regel', pruefer: 'Prüfer A', vorgaenge: [], meldungen: [],
+  angeschafftAm: null, bemerkung: null, vorEinsatz: null, richtlinie: null, umgezogen: false, uebersteuerbarBis: null, artVorschlag: 'Regel', pruefer: 'Prüfer A', vorgaenge: [], meldungen: [], plan: PLAN, inArbeit: null,
 } as unknown as Pruefmittel
 const EINSTELLUNG = { version: 0, vorlaufTage: 30, uebersteuernTage: 14, uebersteuernMax: 14, einheiten: ['mm', 'Nm'] }
 
@@ -160,5 +162,69 @@ describe('Liste (PM05) und Einstellungen (OPM1)', () => {
     tippe('opm-t-messgroesse', 'Durchmesser')
     fireEvent.click(screen.getAllByRole('button', { name: 'Sichern' }).at(-1) as HTMLElement)
     await waitFor(() => expect(rufe.find((r) => r.methode === 'PUT')).toMatchObject({ url: expect.stringMatching(/typen\/E_PRUEFSTIFT_GROSS$/) as string, inhalt: { version: 0, bezeichnung: 'Prüfstift ⌀ groß', intervallMonate: 12, messbereichVon: null } }))
+  })
+})
+
+describe('Messpunkte (PM02)', () => {
+  it('gehen mit, eine Zahl mit Punkt wird an ihrer Zeile gemeldet', async () => {
+    const rufe = satzserver((_, m) => (m === 'PUT' ? { ...SATZ, version: 5 } : undefined))
+    zeige(<PruefmittelPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
+    const zweiter = await screen.findByRole('textbox', { name: 'Soll für Messpunkt 2' })
+    fireEvent.change(zweiter, { target: { value: '41.3' } })
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(zweiter.getAttribute('aria-invalid')).toBe('true'))
+    expect(rufe.some((r) => r.methode === 'PUT')).toBe(false)
+    fireEvent.change(zweiter, { target: { value: '41,5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Messpunkt 3 entfernen' }))
+    fireEvent.keyDown(window, { key: 's', ctrlKey: true })
+    await waitFor(() => expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ plan: { normale: ['ENDMASS'], punkte: [{ soll: 0 }, { soll: 41.5 }] } }))
+  })
+  it('„Kalibrieren“ führt ans Messprotokoll, ohne Messpunkte bleibt nur das Eintragen', async () => {
+    satzserver(() => undefined)
+    const { unmount } = zeige(<PruefmittelPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
+    expect((await screen.findByRole('link', { name: 'Kalibrieren' })).getAttribute('href')).toBe('#/messprotokoll/PM-00001')
+    unmount()
+    satzserver((u) => (u.endsWith('/PM-00001') ? { ...SATZ, plan: { ...PLAN, punkte: [] } } : undefined))
+    zeige(<PruefmittelPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
+    await screen.findByRole('button', { name: 'Kalibrierung eintragen' })
+    expect(screen.queryByRole('link', { name: 'Kalibrieren' })).toBeNull()
+  })
+})
+
+describe('Kalibrieren (PM11)', () => {
+  const scanne = (code: string) => { for (const key of [...code, 'Enter']) fireEvent.keyDown(document.activeElement ?? document.body, { key }) }
+  const V = { nummer: 'KV-2027-00009', version: 1, status: 'InArbeit', art: 'Regel', weg: 'Intern', pruefer: 'A', einheit: 'mm', mitProtokoll: true, rueckwirkung: null, bemerkung: null, hinterlassen: null }
+  const protokoll = {
+    regel: 'Einfach', messunsicherheit: null, temperatur: null, temperaturVon: null, temperaturBis: null, feuchte: null, feuchteBis: null, justiert: false, entscheidungsgrund: null, vorgefunden: null, hinterlassen: null, hinweise: [], fehlt: ['Es fehlt 1 Messpunkt.'], gefordert: [],
+    normale: [{ nummer: 'PM-00007', bezeichnung: 'Endmaßsatz', kalibrierung: 'KV-1', zeugnisnummer: 'Z-1', labor: null, kalibriertAm: '2026-05-01', gueltigBis: null, hindernis: null }], punkte: [{ nr: 1, text: null, soll: 25, grenze: 0.03, vorgefunden: null, hinterlassen: null }],
+  }
+  const ausgabe = { vorgang: V, protokoll, pruefmittel: 'PM-00001', bezeichnung: 'x', seriennummer: null }
+
+  it('schon beim Laden gescanntes Normal zählt, und erst dieser Scan legt etwas an', async () => {
+    let geladen = (_: unknown) => undefined as void
+    const spaet = new Promise((r) => { geladen = r as typeof geladen })
+    const rufe = satzserver((u, m) => (m === 'POST' ? ausgabe : u.endsWith('/PM-00001') ? spaet : undefined))
+    const onOpen = vi.fn()
+    zeige(<MessprotokollPage nummer="PM-00001" onOpen={onOpen} />, PFLEGEN)
+    scanne('PMPM-00007')
+    expect(rufe.some((r) => r.methode === 'POST')).toBe(false)
+    geladen(SATZ)
+    await screen.findByRole('list', { name: 'Messpunkte' })
+    expect(rufe.filter((r) => r.methode === 'POST').map((r) => r.inhalt)).toEqual([{ normal: 'PM-00007' }])
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+  it('ohne Prüfmittel öffnet der Scan eines, nach dem Einreichen das nächste', async () => {
+    server(() => [])
+    const onOpen = vi.fn()
+    const { unmount } = zeige(<MessprotokollPage onOpen={onOpen} />, PFLEGEN)
+    await screen.findByText(/Kein angefangenes Protokoll/)
+    scanne('PMPM-00003')
+    expect(onOpen).toHaveBeenLastCalledWith({ page: 'messprotokoll', nummer: 'PM-00003' })
+    unmount()
+    satzserver((u) => (u.includes('/kalibrierungen/') ? { ...ausgabe, vorgang: { ...V, status: 'Erfasst' } } : u.endsWith('/PM-00001') ? { ...SATZ, vorgaenge: [{ ...V, status: 'Erfasst' }] } : undefined))
+    zeige(<MessprotokollPage nummer="PM-00001" onOpen={onOpen} />, PFLEGEN)
+    await screen.findByText('Wartet auf die Bewertung')
+    scanne('PMPM-00004')
+    expect(onOpen).toHaveBeenLastCalledWith({ page: 'messprotokoll', nummer: 'PM-00004' })
   })
 })

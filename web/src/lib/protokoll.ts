@@ -476,6 +476,8 @@ const PRUEFMITTELWEG = { Intern: 'im Haus', Extern: 'Hersteller oder Labor', Ext
 const PRUEFMITTELURTEIL = { Bestanden: 'bestanden', NichtBestanden: 'nicht bestanden' }
 const PRUEFMITTELPROTOKOLL: Protokollnamen = {
   felder: {
+    Regel: 'Regel für das Urteil', Messunsicherheit: 'Messunsicherheit', Temperatur: 'Temperatur', TemperaturVon: 'Temperatur von', TemperaturBis: 'Temperatur bis', Feuchte: 'Luftfeuchte', FeuchteBis: 'Luftfeuchte bis', GeforderteNormale: 'Normale', Justiert: 'Justiert',
+    Entscheidungsgrund: 'Trotzdem bestanden, weil', Soll: 'Soll', Grenze: 'Erlaubte Abweichung', Text: 'Stück oder Stelle', Bezeichnung: 'Bezeichnung', GueltigBis: 'gültig bis', KalibriertAm: 'kalibriert am', Kalibrierung: 'Vorgang der Kalibrierung',
     AngeschafftAm: 'Angeschafft am', Aufloesung: 'Ablesbar auf', Einschraenkung: 'Einschränkung', FaelligAm: 'Fällig am', FehlergrenzeFest: 'Erlaubte Abweichung', FehlergrenzeJeLaenge: 'Erlaubte Abweichung je Einheit der Länge', Fehlergrenze: 'Erlaubte Abweichung',
     Fremdkennzeichnung: 'Kennzeichnung des Eigentümers', Hersteller: 'Hersteller', IntervallMonate: 'Intervall in Monaten', Klasse: 'Wofür', Labor: 'Labor', MessbereichBis: 'Messbereich bis', MessbereichVon: 'Messbereich von', Mitarbeiter: 'Mitarbeiter', Modell: 'Modell',
     Seriennummer: 'Seriennummer', Sperrtext: 'Grund der Sperre', Standort: 'Lagerort', UebersteuertBis: 'Frist übersteuert bis', UebersteuertGrund: 'Grund für das Übersteuern', Weg: 'Kalibrierung', Typ: 'Typ', Kunde: 'Kunde', Eigentum: 'Gehört',
@@ -484,8 +486,8 @@ const PRUEFMITTELPROTOKOLL: Protokollnamen = {
   },
   werte: {
     Klasse: { Ueberwacht: 'überwacht', Hilfsmittel: 'Hilfsmittel', Normal: 'Normal zum Kalibrieren' }, Weg: PRUEFMITTELWEG, Vorgefunden: PRUEFMITTELURTEIL, Hinterlassen: PRUEFMITTELURTEIL,
-    Status: { Ungeprueft: 'ungeprüft', Frei: 'frei', Gesperrt: 'gesperrt', AusserHaus: 'außer Haus', Verloren: 'verloren', Ausgemustert: 'ausgemustert', Erfasst: 'zu bewerten', Abgeschlossen: 'abgeschlossen', Storniert: 'storniert' },
-    Art: { Erstpruefung: 'Erstprüfung', Regel: 'regelmäßig', Ausserplanmaessig: 'außer der Reihe', Zwischenpruefung: 'Zwischenprüfung' }, Eigentum: { Eigen: 'eigen', Kunde: 'Kunde', Mitarbeiter: 'Mitarbeiter' },
+    Status: { Ungeprueft: 'ungeprüft', Frei: 'frei', Gesperrt: 'gesperrt', AusserHaus: 'außer Haus', Verloren: 'verloren', Ausgemustert: 'ausgemustert', InArbeit: 'angefangen', Erfasst: 'zu bewerten', Abgeschlossen: 'abgeschlossen', Storniert: 'storniert' },
+    Art: { Erstpruefung: 'Erstprüfung', Regel: 'regelmäßig', Ausserplanmaessig: 'außer der Reihe', Zwischenpruefung: 'Zwischenprüfung' }, Regel: { Einfach: 'bis zur Grenze bestanden', Schutzband: 'Grenze minus Messunsicherheit' }, Eigentum: { Eigen: 'eigen', Kunde: 'Kunde', Mitarbeiter: 'Mitarbeiter' },
   },
 }
 

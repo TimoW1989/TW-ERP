@@ -1,17 +1,19 @@
 import { useEffect, useState } from 'react'
 import { getArbeitsplaetze, type Arbeitsplatz } from '../../lib/api'
 import { useDarf } from '../../lib/berechtigungen'
-import { KLASSE, WEG, auswahl, ausserHaus, mitTyp, type Pruefmittel, type Stammfeld, type Stammform, type Typ } from '../../lib/pruefmittel'
+import { KLASSE, WEG, auswahl, ausserHaus, belegtePunkte, mitPunkten, mitTyp, punktvorschlag, type Pruefmittel, type Stammfeld, type Stammform, type Typ } from '../../lib/pruefmittel'
 import { Auswahlliste } from '../Auswahlliste'
 import { Card } from '../Card'
 import { Field, fieldAria } from '../Field'
 import { Kundenname } from '../partner/Kundenname'
 import { Partnermarke } from '../partner/Partnermarke'
+import { Planfelder } from './Planfelder'
 
 const PLATZSPALTEN = [{ kopf: 'Nr.', mono: true }, { kopf: 'Bezeichnung' }]
 const EIGENTUM = [{ wert: 'Eigen', text: 'Eigen' }, { wert: 'Kunde', text: 'Kunde' }, { wert: 'Mitarbeiter', text: 'Mitarbeiter' }]
 const KLASSEN = auswahl(KLASSE)
 const WEGE = auswahl(WEG, ['Keiner'])
+const PLANFEHLER = /^(punkt\d+|messpunkte|normale|regel|messunsicherheit|temperatur(Von|Bis)|feuchteBis)$/
 interface Angaben { hint?: string; required?: boolean; max?: number; wide?: boolean; /** Zahlenfeld; '' = ohne Einheit. */ unit?: string; typ?: string; mono?: boolean }
 
 /** Stamm und Plan eines Prüfmittels. Mit dem Typ sind Messbereich, Fehlergrenze und Intervall vorbelegt. */
@@ -33,7 +35,9 @@ export function Stammfelder({ form, setForm, fehler, setFehler, typen, einheiten
     getArbeitsplaetze(ctrl.signal).then(setPlaetze, () => undefined)
     return () => ctrl.abort()
   }, [])
-  const setze = (feld: Stammfeld) => (e: { target: { value: string } }) => { const w = e.target.value; setForm((f) => ({ ...f, [feld]: w })); setFehler((f) => ({ ...f, [feld]: undefined })) }
+  /** Anderer Messbereich, andere Messpunkte. Einem vorhandenen Prüfmittel ohne Punkte schreibt niemand ungefragt welche hinein. */
+  const nachziehen = (f: Stammform, neu: Stammform) => ((f.messbereichVon === neu.messbereichVon && f.messbereichBis === neu.messbereichBis) || (p !== null && f.plan.punkte.length === 0) ? neu : mitPunkten(f, neu, typen.find((t) => t.schluessel === f.typ)))
+  const setze = (feld: Stammfeld) => (e: { target: { value: string } }) => { const w = e.target.value; setForm((f) => nachziehen(f, { ...f, [feld]: w })); setFehler((f) => ({ ...f, [feld]: undefined })) }
   const waehleTyp = (e: { target: { value: string } }) => {
     const wert = e.target.value
     const neu = typen.find((t) => t.schluessel === wert)
@@ -55,6 +59,8 @@ export function Stammfelder({ form, setForm, fehler, setFehler, typen, einheiten
   const hilfsmittel = form.klasse === 'Hilfsmittel'
   const einheit = form.einheit
   const typ = typen.find((t) => t.schluessel === form.typ)
+  const vorschlag = punktvorschlag(typ, form.messbereichVon, form.messbereichBis)
+  const imHaus = form.weg === 'Intern' || form.weg === 'NurZwischenpruefung'
   const platz = plaetze.find((x) => x.nummer === form.arbeitsplatz)
   return (
     <>
@@ -91,6 +97,10 @@ export function Stammfelder({ form, setForm, fehler, setFehler, typen, einheiten
             {feld('intervallMonate', 'Alle', { unit: 'Monate', required: !p?.umgezogen || p.intervallMonate !== null, max: 3, hint: 'Fällig ist es am Ende des Monats' })}
             {ausserHaus(form.weg) ? feld('labor', 'Labor oder Hersteller', { wide: true }) : null}
           </div>
+          <Planfelder id="pm" plan={form.plan} einheit={einheit} fehler={fehler} normaltypen={typen.filter((t) => t.klasse === 'Normal')}
+            setPlan={(f) => { setForm((alt) => ({ ...alt, plan: f(alt.plan) })); setFehler((alt) => Object.fromEntries(Object.entries(alt).filter(([k]) => !PLANFEHLER.test(k)))) }}
+            vorschlag={belegtePunkte(form.plan).length === 0 ? vorschlag.length : 0} onVorschlag={() => setForm((alt) => ({ ...alt, plan: { ...alt.plan, punkte: vorschlag } }))}
+            hinweis={imHaus ? 'Für das Messprotokoll (PM11). Ohne eigene Grenze gilt die erlaubte Abweichung von oben.' : 'Nur nötig, wenn zwischendurch auch im Haus geprüft wird.'} />
         </Card>
       )}
       <Card title="Ort und Eigentum" id="card-pm-ort">

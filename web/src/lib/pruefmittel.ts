@@ -1,8 +1,9 @@
-// Prüfmittel (PM01–PM05, PM13, OPM1): Typen, Aufrufe und reine Funktionen. Status, Frist und Einsetzbarkeit rechnet nur der Server.
+// Prüfmittel (PM01–PM05, PM13, OPM1; das Messprotokoll PM11 steht in messprotokoll.ts): Typen, Aufrufe und reine Funktionen. Status, Frist und Einsetzbarkeit rechnet nur der Server.
 import type { BadgeTone } from '../components/StatusBadge'
 import { anfrage, type Aenderung } from './api'
 import { feldwert, formatNumber, parseNumber, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
+import { formularstand } from './ungesichert'
 
 const API = '/api/pruefmittel'
 const P = `${API}/pruefmittel`
@@ -15,7 +16,8 @@ export type Frist = 'Keine' | 'InOrdnung' | 'BaldFaellig' | 'Ueberfaellig'
 export type Weg = 'Intern' | 'Extern' | 'ExternAkkreditiert' | 'NurZwischenpruefung' | 'Keiner'
 export type Art = 'Erstpruefung' | 'Regel' | 'Ausserplanmaessig' | 'Zwischenpruefung'
 export type Urteil = 'Bestanden' | 'NichtBestanden'
-export type Vorgangsstatus = 'Erfasst' | 'Abgeschlossen' | 'Storniert'
+export type Vorgangsstatus = 'InArbeit' | 'Erfasst' | 'Abgeschlossen' | 'Storniert'
+export type Regel = 'Einfach' | 'Schutzband'
 export type Sperrgrund = 'Heruntergefallen' | 'Beschaedigt' | 'Unplausibel' | 'Verloren' | 'Sonstiges'
 export type Zustand = 'Ueberfaellig' | 'BaldFaellig' | 'Gesperrt' | 'Ungeprueft' | 'Bewerten' | 'Unvollstaendig' | 'Ausgemustert'
 
@@ -27,7 +29,8 @@ export const STATUS: Readonly<Record<Status, { text: string; tone: BadgeTone }>>
 export const WEG: Readonly<Record<Weg, string>> = { Intern: 'Im Haus', Extern: 'Hersteller oder Labor', ExternAkkreditiert: 'Akkreditiertes Labor', NurZwischenpruefung: 'Nur Zwischenprüfung', Keiner: 'Keine Kalibrierung' }
 export const ART: Readonly<Record<Art, string>> = { Erstpruefung: 'Erstprüfung', Regel: 'Regelmäßig', Ausserplanmaessig: 'Außer der Reihe', Zwischenpruefung: 'Zwischenprüfung' }
 export const URTEIL: Readonly<Record<Urteil, string>> = { Bestanden: 'Bestanden', NichtBestanden: 'Nicht bestanden' }
-export const VORGANGSSTATUS: Readonly<Record<Vorgangsstatus, { text: string; tone: BadgeTone }>> = { Erfasst: { text: 'Zu bewerten', tone: 'warning' }, Abgeschlossen: { text: 'Abgeschlossen', tone: 'positive' }, Storniert: { text: 'Storniert', tone: 'neutral' } }
+export const VORGANGSSTATUS: Readonly<Record<Vorgangsstatus, { text: string; tone: BadgeTone }>> = { InArbeit: { text: 'Angefangen', tone: 'information' }, Erfasst: { text: 'Zu bewerten', tone: 'warning' }, Abgeschlossen: { text: 'Abgeschlossen', tone: 'positive' }, Storniert: { text: 'Storniert', tone: 'neutral' } }
+export const REGEL: Readonly<Record<Regel, string>> = { Einfach: 'Bis zur Grenze bestanden', Schutzband: 'Grenze minus Messunsicherheit' }
 export const SPERRGRUND: Readonly<Record<Sperrgrund, string>> = { Heruntergefallen: 'Heruntergefallen', Beschaedigt: 'Beschädigt', Unplausibel: 'Anzeige unplausibel', Verloren: 'Verloren', Sonstiges: 'Sonstiges' }
 export const auswahl = <K extends string>(texte: Readonly<Record<K, string>>, ohne: readonly K[] = []): { wert: K; text: string }[] => (Object.keys(texte) as K[]).filter((k) => !ohne.includes(k)).map((wert) => ({ wert, text: texte[wert] }))
 
@@ -79,8 +82,36 @@ export interface Vorgang {
   stornogrund: string | null
   storniertVon: string | null
   storniertAm: string | null
+  /** Mit Messwerten aus PM11; das Urteil kommt dann nur von dort. */
+  mitProtokoll: boolean
 }
-export interface Vorgangsausgabe { pruefmittel: string; bezeichnung: string; seriennummer: string | null; vorgang: Vorgang }
+export interface Vorgangsausgabe { pruefmittel: string; bezeichnung: string; seriennummer: string | null; vorgang: Vorgang; /** null bei Kalibrierungen, von denen nur das Ergebnis eingetragen ist. */ protokoll: Protokoll | null }
+
+export type Punkturteil = 'Bestanden' | 'NichtEindeutig' | 'NichtBestanden'
+/** Was der Server zu einem Messwert gerechnet hat. */
+export interface Wert { ist: number; abweichung: number; auslastung: number; urteil: Punkturteil; /** So weit daneben, dass ein Tippfehler wahrscheinlich ist. */ pruefen: boolean }
+export interface Messpunkt { nr: number; text: string | null; soll: number; grenze: number; vorgefunden: Wert | null; hinterlassen: Wert | null }
+export interface Normal { nummer: string; bezeichnung: string; seriennummer: string | null; kalibrierung: string; zeugnisnummer: string | null; labor: string | null; kalibriertAm: string; gueltigBis: string | null; /** Warum es inzwischen nicht mehr geht. */ hindernis: string | null }
+export interface Protokoll {
+  regel: Regel
+  messunsicherheit: number | null
+  temperatur: number | null
+  temperaturVon: number | null
+  temperaturBis: number | null
+  feuchte: number | null
+  feuchteBis: number | null
+  justiert: boolean
+  entscheidungsgrund: string | null
+  normale: Normal[]
+  gefordert: { schluessel: string; bezeichnung: string; vorhanden: boolean }[]
+  punkte: Messpunkt[]
+  vorgefunden: Punkturteil | null
+  hinterlassen: Punkturteil | null
+  hinweise: string[]
+  fehlt: string[]
+}
+/** Vorgabe für das Messprotokoll, am Typ und am Prüfmittel. */
+export interface Plan { regel: Regel; unsicherheit: number | null; temperaturVon: number | null; temperaturBis: number | null; feuchteBis: number | null; normale: string[]; punkte: { soll: number; grenze: number | null; text: string | null }[] }
 export interface Meldung { grund: Sperrgrund; grundText: string; text: string | null; zeit: string; von: string; /** Vorgang oder „Freigabe“; null = offen. */ erledigtDurch: string | null }
 
 interface Masse { messbereichVon: number | null; messbereichBis: number | null; einheit: string | null; aufloesung: number | null; fehlergrenzeFest: number | null; fehlergrenzeJeLaenge: number | null }
@@ -97,6 +128,7 @@ export interface Typ extends Masse {
   vorEinsatz: string | null
   richtlinie: string | null
   gesperrt: boolean
+  plan: Plan
 }
 export interface Pruefmittel extends Masse {
   nummer: string
@@ -141,6 +173,9 @@ export interface Pruefmittel extends Masse {
   umgezogen: boolean
   vorgaenge: Vorgang[]
   meldungen: Meldung[]
+  plan: Plan
+  /** Nummer des angefangenen Messprotokolls. */
+  inArbeit: string | null
 }
 export interface Einstellung { version: number; vorlaufTage: number; uebersteuernTage: number; uebersteuernMax: number; einheiten: string[] }
 
@@ -183,23 +218,64 @@ export function grenztext(m: Pick<Masse, 'fehlergrenzeFest' | 'fehlergrenzeJeLae
 }
 export const anzahl = (n: number): string => (n === 1 ? '1 Prüfmittel' : `${formatNumber(n, 0)} Prüfmittel`)
 
+// ---- Kalibrierplan ----
+
+export interface Punktform { key: number; soll: string; grenze: string; text: string }
+export interface Planform { regel: Regel; messunsicherheit: string; temperaturVon: string; temperaturBis: string; feuchteBis: string; normale: readonly string[]; punkte: readonly Punktform[] }
+export const LEERER_PLAN: Planform = { regel: 'Einfach', messunsicherheit: '', temperaturVon: '', temperaturBis: '', feuchteBis: '', normale: [], punkte: [] }
+let zeilenschluessel = 0
+export const neuerPunkt = (soll = '', grenze = '', text = ''): Punktform => ({ key: ++zeilenschluessel, soll, grenze, text })
+export const planAus = (p: Plan): Planform => ({
+  regel: p.regel, messunsicherheit: feldwert(p.unsicherheit), temperaturVon: feldwert(p.temperaturVon), temperaturBis: feldwert(p.temperaturBis), feuchteBis: feldwert(p.feuchteBis), normale: p.normale,
+  punkte: p.punkte.map((x) => neuerPunkt(feldwert(x.soll), feldwert(x.grenze), x.text ?? '')),
+})
+/** Leere Zeilen zählen nicht; `punktzeile` in den Fehlern ist die Stelle in der gesendeten Liste. */
+export const belegtePunkte = (f: Planform): Punktform[] => f.punkte.filter((p) => p.soll.trim() || p.grenze.trim() || p.text.trim())
+export function planZuEingabe(f: Planform, fehler: Feldfehler): Plan {
+  return {
+    regel: f.regel, unsicherheit: lies(f.messunsicherheit, 'messunsicherheit', fehler), temperaturVon: lies(f.temperaturVon, 'temperaturVon', fehler), temperaturBis: lies(f.temperaturBis, 'temperaturBis', fehler), feuchteBis: lies(f.feuchteBis, 'feuchteBis', fehler), normale: [...f.normale],
+    punkte: belegtePunkte(f).map((p, i) => {
+      const soll = lies(p.soll, `punkt${i + 1}`, fehler)
+      if (soll === null && !fehler[`punkt${i + 1}`]) fehler[`punkt${i + 1}`] = 'Bitte das Soll eintragen.'
+      return { soll: soll ?? 0, grenze: lies(p.grenze, `punkt${i + 1}`, fehler), text: p.text.trim() || null }
+    }),
+  }
+}
+const STELLEN = 1e6
+/** Messpunkte des Typs, verschoben auf den Messbereich des Geräts: aus 0–25 mm werden bei 25–50 mm 25 bis 50. Was darüber hinausgeht, entfällt. */
+export function punktvorschlag(t: Typ | undefined, von: string, bis: string): Punktform[] {
+  if (!t) return []
+  const start = parseNumber(von)
+  const ende = parseNumber(bis)
+  const versatz = Number.isNaN(start) || t.messbereichVon === null ? 0 : start - t.messbereichVon
+  return t.plan.punkte.map((p) => ({ ...p, soll: Math.round((p.soll + versatz) * STELLEN) / STELLEN })).filter((p) => Number.isNaN(ende) || p.soll <= ende).map((p) => neuerPunkt(feldwert(p.soll), feldwert(p.grenze), p.text ?? ''))
+}
+const gleichePunkte = (a: readonly Punktform[], b: readonly Punktform[]) => formularstand(a) === formularstand(b)
+/** Typ oder Messbereich geändert: Die Messpunkte ziehen nach, solange sie noch der Vorschlag sind. */
+export function mitPunkten(vorher: Stammform, nachher: Stammform, typ: Typ | undefined, typVorher = typ): Stammform {
+  if (vorher.plan.punkte.length > 0 && !gleichePunkte(vorher.plan.punkte, punktvorschlag(typVorher, vorher.messbereichVon, vorher.messbereichBis))) return { ...nachher, plan: { ...nachher.plan, punkte: vorher.plan.punkte } }
+  const punkte = punktvorschlag(typ, nachher.messbereichVon, nachher.messbereichBis)
+  return gleichePunkte(punkte, nachher.plan.punkte) ? nachher : { ...nachher, plan: { ...nachher.plan, punkte } }
+}
+
 // ---- Stammformular ----
 
 const TEXTE = ['bezeichnung', 'typ', 'klasse', 'hersteller', 'modell', 'seriennummer', 'einheit', 'einschraenkung', 'arbeitsplatz', 'standort', 'eigentum', 'kunde', 'partner', 'mitarbeiter', 'fremdkennzeichnung', 'angeschafftAm', 'bemerkung', 'weg', 'labor'] as const
 const ZAHLEN = ['messbereichVon', 'messbereichBis', 'aufloesung', 'fehlergrenzeFest', 'fehlergrenzeJeLaenge', 'anschaffungswertEuro', 'intervallMonate'] as const
 export type Stammfeld = (typeof TEXTE)[number] | (typeof ZAHLEN)[number]
-export type Stammform = Record<Stammfeld, string>
+export type Stammform = Record<Stammfeld, string> & { plan: Planform }
 
-const LEER = Object.fromEntries([...TEXTE, ...ZAHLEN].map((k) => [k, ''])) as Stammform
-export const leererStamm = (): Stammform => ({ ...LEER, klasse: 'Ueberwacht', weg: 'Intern', eigentum: 'Eigen' })
+const LEER = Object.fromEntries([...TEXTE, ...ZAHLEN].map((k) => [k, ''])) as Record<Stammfeld, string>
+export const leererStamm = (): Stammform => ({ ...LEER, plan: LEERER_PLAN, klasse: 'Ueberwacht', weg: 'Intern', eigentum: 'Eigen' })
 export const stammAus = (p: Pruefmittel): Stammform => ({
   ...(Object.fromEntries(TEXTE.map((k) => [k, p[k] ?? ''])) as Record<(typeof TEXTE)[number], string>),
   ...(Object.fromEntries(ZAHLEN.map((k) => [k, feldwert(p[k])])) as Record<(typeof ZAHLEN)[number], string>),
+  plan: planAus(p.plan),
 })
 /** Gleiches Gerät noch einmal: alles außer dem, was es nur einmal gibt. */
 export const stammAusVorlage = (p: Pruefmittel): Stammform => ({ ...stammAus(p), seriennummer: '', fremdkennzeichnung: '', angeschafftAm: '', bemerkung: '' })
 
-const typwerte = (t: Typ | undefined): Partial<Stammform> => (t ? {
+const typwerte = (t: Typ | undefined): Partial<Record<Stammfeld, string>> => (t ? {
   bezeichnung: [t.bezeichnung.split(',')[0], messbereich(t).replace(/\u00A0/g, ' ')].filter(Boolean).join(' '), klasse: t.klasse, weg: t.weg, intervallMonate: feldwert(t.intervallMonate), einheit: t.einheit ?? '',
   messbereichVon: feldwert(t.messbereichVon), messbereichBis: feldwert(t.messbereichBis), aufloesung: feldwert(t.aufloesung), fehlergrenzeFest: feldwert(t.fehlergrenzeFest), fehlergrenzeJeLaenge: feldwert(t.fehlergrenzeJeLaenge),
 } : {})
@@ -209,7 +285,9 @@ export function mitTyp(form: Stammform, neu: Typ | undefined, alt: Typ | undefin
   if (!neu) return ergebnis
   const vorher = { ...leererStamm(), ...typwerte(alt) }
   for (const [feld, wert] of Object.entries(typwerte(neu)) as [Stammfeld, string][]) if (form[feld] === '' || form[feld] === vorher[feld]) ergebnis[feld] = wert
-  return ergebnis
+  // Die Punkte ziehen in `mitPunkten` nach; der übrige Plan bleibt, wenn ihn jemand für dieses Gerät eingetragen hat.
+  const unberuehrt = formularstand({ ...form.plan, punkte: [] }) === formularstand({ ...(alt ? planAus(alt.plan) : LEERER_PLAN), punkte: [] })
+  return mitPunkten(form, unberuehrt ? { ...ergebnis, plan: { ...planAus(neu.plan), punkte: form.plan.punkte } } : ergebnis, neu, alt)
 }
 
 type Feldfehler = Partial<Record<string, string>>
@@ -228,7 +306,7 @@ export function stammZuEingabe(form: Stammform, version: number): { eingabe: obj
   if (typeof eingabe.intervallMonate === 'number' && !Number.isInteger(eingabe.intervallMonate)) fehler.intervallMonate = 'Bitte eine ganze Zahl.'
   // Ohne Kunde gilt auch seine Nummer nicht; leer heißt für den Server „nur Text“.
   eingabe.partner = form.eigentum === 'Kunde' ? form.partner : null
-  if (form.klasse === 'Hilfsmittel') { eingabe.weg = 'Keiner'; eingabe.intervallMonate = null }
+  if (form.klasse === 'Hilfsmittel') { eingabe.weg = 'Keiner'; eingabe.intervallMonate = null } else eingabe.plan = planZuEingabe(form.plan, fehler)
   return { eingabe, fehler }
 }
 
