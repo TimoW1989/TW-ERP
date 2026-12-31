@@ -23,7 +23,8 @@ internal sealed class Ruestdienst(WerkzeugeDbContext db, Werkzeugdienst dienst, 
 
     private sealed record Typ(Guid Id, string Nummer, string Bezeichnung, bool Gesperrt, Standgroessenart? Art, decimal? Standgroesse, IReadOnlyList<(Guid Komponente, int Menge)> Stueckliste);
 
-    private sealed record Bedarfszeile(Typ Typ, Listenbedarf Bedarf, IReadOnlyList<string> Plaetze, string? Bemerkung);
+    /// <param name="Lueckenhaft">Nur ein Teil der Zeilen nennt einen Eingriff: Der Bedarf ist höher als die Summe.</param>
+    private sealed record Bedarfszeile(Typ Typ, Listenbedarf Bedarf, IReadOnlyList<string> Plaetze, string? Bemerkung, bool Lueckenhaft);
 
     public async Task<Ruestauftrag?> AuftragAsync(string code, string? arbeitsplatz, CancellationToken ct)
     {
@@ -91,6 +92,8 @@ internal sealed class Ruestdienst(WerkzeugeDbContext db, Werkzeugdienst dienst, 
         {
             hinweise.Add($"Für {maschine} ist noch kein Magazin eingerichtet (WZ27).");
         }
+
+        hinweise.AddRange(bedarf.Where(b => b.Lueckenhaft).Select(b => $"{b.Typ.Nummer}: Nicht jede Zeile der Werkzeugliste nennt den Eingriff. Gebraucht wird mehr, als hier steht."));
 
         var arten = bedarf.ToDictionary(b => b.Typ.Nummer, b => b.Typ.Art, StringComparer.Ordinal);
         List<Magazinwerkzeug> steckt = [.. magazin.Select(h => Steckend(h, zeilen[h.Kennzeichen], schluessel, arten))];
@@ -205,7 +208,7 @@ internal sealed class Ruestdienst(WerkzeugeDbContext db, Werkzeugdienst dienst, 
         {
             var typ = typen[g.Key];
             decimal? bedarf = g.Any(z => z.EingriffJeTeil is not null) ? g.Sum(z => z.EingriffJeTeil) * los : null;
-            return new Bedarfszeile(typ, new(typ.Nummer, bedarf, typ.Standgroesse, g.Count()), [.. g.Select(z => z.Platz).OfType<string>()], Werkzeugregeln.Leer(string.Join("; ", g.Select(z => z.Bemerkung).OfType<string>().Distinct())));
+            return new Bedarfszeile(typ, new(typ.Nummer, bedarf, typ.Standgroesse, g.Count()), [.. g.Select(z => z.Platz).OfType<string>()], Werkzeugregeln.Leer(string.Join("; ", g.Select(z => z.Bemerkung).OfType<string>().Distinct())), bedarf is not null && g.Any(z => z.EingriffJeTeil is null));
         })];
     }
 

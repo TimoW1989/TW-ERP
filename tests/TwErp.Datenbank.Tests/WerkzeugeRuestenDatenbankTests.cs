@@ -598,6 +598,43 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
     }
 
     [DatenbankFact]
+    public async Task Ruestliste_sagt_nicht_dass_es_reicht_wenn_das_niemand_weiss()
+    {
+        using var c = Verwalter();
+        var s = await Aufbau(c);
+        // Zwei Plätze für dasselbe Werkzeug; nur eine Zeile nennt den Eingriff. 10 × 2,4 = 24 min, eine Schneide hält 60.
+        object Zeile(string platz, decimal? eingriff) => new { platz, komplettwerkzeug = s.Typ, eingriffJeTeil = eingriff };
+        var liste = await Post(c, $"{Api}/listen", new { version = 0, arbeitsplatz = s.Maschine, programm = "R" + s.Maschine, zeilen = new[] { Zeile("1", 2.4m), Zeile("2", null) } }, HttpStatusCode.Created);
+        await Post(c, $"{Api}/listen/{S(liste, "nummer")}/1/freigeben", new { version = I(liste, "version") });
+        List<JsonNode> halter = [];
+        foreach (var platz in new[] { 1, 2 })
+        {
+            halter.Add(await Tun(c, await Post(c, H, Montage(s)), "laden", new { arbeitsplatz = s.Maschine, platz }));
+        }
+        async Task<(string? Lage, int Fehlen, decimal? Uebrig, string Hinweise)> Stand()
+        {
+            var l = await Get(c, $"{R}?liste={S(liste, "nummer")}&stueck=10");
+            var z = Assert.Single(Liste(l, "zeilen"));
+            return (S(z, "lage"), I(z, "fehlen"), D(z, "rest"), string.Join(' ', l["hinweise"]!.AsArray().Select(x => x!.ToString())));
+        }
+        async Task Rest(decimal? rest) => halter[1] = await Tun(c, halter[1], "messen", new { laengeMm = 125.012m, radiusMm = 6.003m, rest });
+
+        var stand = await Stand();
+        Assert.Equal(("Steckt", 0, 120m), (stand.Lage, stand.Fehlen, stand.Uebrig));
+        Assert.Contains($"{s.Typ}: Nicht jede Zeile", stand.Hinweise, StringComparison.Ordinal);
+        await Rest(null);
+        stand = await Stand();
+        Assert.Equal(("RestUnbekannt", 0, null), (stand.Lage, stand.Fehlen, stand.Uebrig));
+        // Leer gefahren: 60 reichen zwar für 24, aber auf dem zweiten Platz steckt nichts Brauchbares.
+        await Rest(0m);
+        stand = await Stand();
+        Assert.Equal(("ReichtNicht", 1, 60m), (stand.Lage, stand.Fehlen, stand.Uebrig));
+        await using var scope = Systemkontext.Beginnen(db.Factory.Services, "900", "Test");
+        var netto = await scope.ServiceProvider.GetRequiredService<IWerkzeugAuskunft>().NettobedarfAsync(s.Maschine, S(liste, "nummer")!, 1, 10);
+        Assert.Equal((1, 1), (netto!.Zeilen[0].Fehlen, netto.Zeilen[0].Steckt));
+    }
+
+    [DatenbankFact]
     public async Task Ruestliste_mit_gesperrtem_Werkzeug_vollem_Magazin_und_leerem_Magazin()
     {
         await db.MandantAnlegenAsync("152", demo: true);
