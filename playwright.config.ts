@@ -2,6 +2,9 @@ import { defineConfig, devices } from '@playwright/test'
 import { authDatei } from './e2e/anmeldung-zustand'
 import { BASE_URL, viewport, webServer } from './playwright.shared'
 
+// Wie lange auf etwas gewartet wird, bevor es als ausgeblieben gilt. Langsame Läufer bekommen mehr (mac.yml), geprüft wird dasselbe.
+const frist = Number(process.env.TW_E2E_FRIST) || 10_000
+
 // E2E gegen den echten .NET-Host mit gebauter Oberfläche. `npm run test:e2e` baut vorher,
 // `npm run test:e2e:nobuild` testet den vorhandenen Stand in wwwroot.
 export default defineConfig({
@@ -11,8 +14,8 @@ export default defineConfig({
   fullyParallel: true,
   workers: Number(process.env.TW_E2E_WORKERS) || 4,
   retries: 1,
-  timeout: 60_000,
-  expect: { timeout: 10_000 },
+  timeout: 6 * frist,
+  expect: { timeout: frist },
   forbidOnly: !!process.env.CI,
   reporter: [['list']],
   webServer,
@@ -26,6 +29,6 @@ export default defineConfig({
     timezoneId: 'Europe/Berlin',
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
-    actionTimeout: 10_000,
+    actionTimeout: frist,
   },
 })

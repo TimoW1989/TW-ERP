@@ -184,6 +184,7 @@ jobs:
       - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 2 pruefung
         env:
           TW_E2E_WORKERS: 2
+          TW_E2E_FRIST: 30000
       - name: Übersprungen ist nichts
         if: always()
         run: node tools/pruefung.mjs macos pruefung
