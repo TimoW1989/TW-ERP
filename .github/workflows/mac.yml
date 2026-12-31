@@ -13,6 +13,7 @@ on:
 permissions:
   contents: read
 
+# Wenige große Teile: GitHub gibt nur etwa drei bis fünf Läufer mit macOS gleichzeitig her, und jeder Teil baut erst.
 concurrency:
   group: mac-${{ github.ref }}
   cancel-in-progress: true
@@ -44,7 +45,12 @@ jobs:
 
       # Hier Pflicht: In den Tests überspränge sich der Leseprozess nur.
       - name: Leseprozess, Selbsttest
-        run: src/Host/TwErp.Host/bin/Release/net10.0/twerp-auslesen selbsttest
+        run: |
+          src/Host/TwErp.Host/bin/Release/net10.0/twerp-auslesen selbsttest | tee "$RUNNER_TEMP/selbsttest"
+          grep -q "Schutz: wirksam" "$RUNNER_TEMP/selbsttest"
+          # Mit den Grenzen, die der Host setzt, und auch mit einer, die der Wächter durchsetzen muss.
+          TWERP_AUSLESEN_SEKUNDEN=180 TWERP_AUSLESEN_MEGABYTE=1024 src/Host/TwErp.Host/bin/Release/net10.0/twerp-auslesen selbsttest
+          if TWERP_AUSLESEN_MEGABYTE=8 src/Host/TwErp.Host/bin/Release/net10.0/twerp-auslesen selbsttest; then echo "::error::Speichergrenze wirkt nicht"; exit 1; fi
 
       # Auch das, was nur unter macOS übersetzt wird (SchutzMacos.cs), sieht nur dieser Lauf.
       - run: dotnet format TwErp.slnx --verify-no-changes --no-restore
@@ -121,13 +127,13 @@ jobs:
         run: node tools/pruefung.mjs macos pruefung
 
   datenbank:
-    name: Datenbanktests ${{ matrix.teil }}/4
+    name: Datenbanktests ${{ matrix.teil }}/2
     runs-on: macos-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4]
+        teil: [1, 2]
     steps:
       - uses: actions/checkout@v7
         id: code
@@ -148,19 +154,19 @@ jobs:
       - uses: ./.github/actions/mac-datenbank
 
       - run: dotnet build tests/TwErp.Datenbank.Tests -c Release
-      - run: node tools/pruefung.mjs datenbank ${{ matrix.teil }} 4 pruefung
+      - run: node tools/pruefung.mjs datenbank ${{ matrix.teil }} 2 pruefung
       - name: Übersprungen ist nichts
         if: always()
         run: node tools/pruefung.mjs macos pruefung
 
   e2e:
-    name: Host mit Datenbank, E2E ${{ matrix.teil }}/6
+    name: Host mit Datenbank, E2E ${{ matrix.teil }}/3
     runs-on: macos-latest
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4, 5, 6]
+        teil: [1, 2, 3]
     steps:
       - uses: actions/checkout@v7
         id: code
@@ -178,7 +184,7 @@ jobs:
           git config core.hooksPath .githooks
           npm run einrichtung
 
-      - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 6 pruefung
+      - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 3 pruefung
       - name: Übersprungen ist nichts
         if: always()
         run: node tools/pruefung.mjs macos pruefung

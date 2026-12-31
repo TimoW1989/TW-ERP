@@ -184,7 +184,7 @@ test.describe('Kalkulator', () => {
       await expect(page.getByRole('button', { name: 'Arbeitsgang hinzufügen', exact: true })).toBeFocused()
       const tr = page.getByRole('textbox', { name: 'Rüstzeit 0030' })
       await tr.focus()
-      await tippe('Control+a', '3', 'Control+s')
+      await tippe('ControlOrMeta+a', '3', 'Control+s')
       await expect(page.getByText(`Kalkulation ${nummer} gesichert.`)).toBeVisible()
       await expect(tr).toBeFocused()
       const { auftrag } = (await (await request.get(`${KA}/${(await listenzeilen<{ id: string }>(request, `${KA}?nummer=${nummer}`))[0]?.id}`)).json()) as { auftrag: { losgroesse: number; materialHinweis: string; arbeitsgaenge: object[] } }

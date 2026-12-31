@@ -31,7 +31,8 @@ internal static partial class Schutz
             Console.Error.WriteLine(Marshal.PtrToStringUTF8(fehler));
             return false;
         }
-        if (!Grenzen())
+        // Ohne RLIMIT_DATA: macOS nimmt keinen Wert an, der unter dem schon Belegten liegt. Das übernimmt der Wächter.
+        if (!Grenze(0 /* CPU */, "TWERP_AUSLESEN_SEKUNDEN", 1) || !Setzen(4 /* CORE */, 0))
         {
             return false;
         }

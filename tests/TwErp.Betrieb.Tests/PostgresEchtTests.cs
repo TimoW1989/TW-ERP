@@ -32,7 +32,7 @@ public sealed class PostgresEchtTests : IDisposable
     private readonly string _ordner = Directory.CreateTempSubdirectory("twerp-pg-").FullName;
     private readonly Prozess _prozess = new();
     private readonly int _port = FreierPort();
-    private Process? _server;
+    private bool _gestartet;
 
     private static int FreierPort()
     {
@@ -43,11 +43,9 @@ public sealed class PostgresEchtTests : IDisposable
 
     public void Dispose()
     {
-        if (_server is not null)
+        if (_gestartet)
         {
-            _server.Kill(entireProcessTree: true);
-            _server.WaitForExit(10_000);
-            _server.Dispose();
+            PgCtl("stop", "-m", "immediate");
         }
         Directory.Delete(_ordner, recursive: true);
     }
@@ -66,23 +64,27 @@ public sealed class PostgresEchtTests : IDisposable
         var daten = Path.Combine(_ordner, "daten");
         var init = await _prozess.AusfuehrenAsync(Programm("initdb"), ["-D", daten, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--locale=C", "--no-instructions"]);
         Assert.True(init.ExitCode == 0, init.Fehler);
-        _server = Process.Start(new ProcessStartInfo(Programm("postgres"), ["-D", daten, "-p", $"{_port}", "-c", "listen_addresses=localhost", "-c", "unix_socket_directories=", "-c", "fsync=off"])
+        await File.AppendAllTextAsync(Path.Combine(daten, "postgresql.conf"), $"\nport = {_port}\nlisten_addresses = 'localhost'\nunix_socket_directories = ''\nfsync = off\n");
+        _gestartet = true;
+        var protokoll = Path.Combine(_ordner, "server.log");
+        if (PgCtl("start", "-l", protokoll, "-t", "120") != 0)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        });
-        for (var i = 0; ; i++)
-        {
-            try
-            {
-                await SqlAsync("postgres", "postgres", "create role twerp_test login; create database twerp_test owner twerp_test template template0;");
-                return;
-            }
-            catch (InvalidOperationException) when (i < 60)
-            {
-                await Task.Delay(500);
-            }
+            await using var datei = new FileStream(protokoll, FileMode.OpenOrCreate, FileAccess.Read, FileShare.ReadWrite);
+            Assert.Fail("PostgreSQL startet nicht: " + await new StreamReader(datei).ReadToEndAsync());
         }
+        await SqlAsync("postgres", "postgres", "create role twerp_test login");
+        await SqlAsync("postgres", "postgres", "create database twerp_test owner twerp_test template template0");
+    }
+
+    /// <summary>
+    /// Über pg_ctl, weil es unter Windows Administratorrechte vorher abgibt; der Server selbst verweigert damit den Start. Ohne umgeleitete Ausgabe: Der Server erbte sie,
+    /// und das Warten auf ihr Ende hörte nie auf.
+    /// </summary>
+    private int PgCtl(string befehl, params string[] weitere)
+    {
+        using var lauf = Process.Start(new ProcessStartInfo(Programm("pg_ctl"), [befehl, "-s", "-w", "-D", Path.Combine(_ordner, "daten"), .. weitere]) { UseShellExecute = false, CreateNoWindow = true })!;
+        lauf.WaitForExit();
+        return lauf.ExitCode;
     }
 
     [PostgresProgrammeFact]
