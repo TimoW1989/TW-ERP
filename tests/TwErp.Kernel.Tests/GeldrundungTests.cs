@@ -27,6 +27,18 @@ public class GeldrundungTests
         Assert.Equal(Zahl(erwartet), Geldrundung.Runden(75.5625m, stufe));
 
     [Fact]
+    public void Der_Rest_geteilter_Zahlen_kostet_keinen_Cent()
+    {
+        // Rüsten 23,5 min zu 95 €/h, 8,5 min zu 110 €/h, 23 min zu 55 €/h: (2.232,5 + 935 + 1.265) ÷ 60 = 4.432,5 ÷ 60 = 73,875 → 73,88 €. Einzeln geteilt und addiert ergibt decimal 73,874999….
+        var summe = (95m * 23.5m / 60m) + (110m * 8.5m / 60m) + (55m * 23m / 60m);
+        Assert.NotEqual(73.875m, summe);
+        Assert.Equal(73.88m, Geldrundung.Cent(summe));
+        Assert.Equal(73.90m, Geldrundung.Runden(summe, Rundungsstufe.FuenfCent)); // 73,875 × 20 = 1.477,5 → 1.478 ÷ 20
+        // Ein echter Unterschied bleibt: 13 Stellen hinter dem Komma sind kein Rechenrest.
+        Assert.Equal(73.87m, Geldrundung.Cent(73.8749999999999m));
+    }
+
+    [Fact]
     public void Positionswert_rechnet_mit_dem_gerundeten_Preis()
     {
         // Nr. 3: 72,08 × 10 = 720,80 (ungerundet wären es 720,75); 12,50 je 100 Stk × 250 = 31,25.

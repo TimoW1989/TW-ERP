@@ -1,12 +1,20 @@
 #!/bin/sh
 # Vor jedem Push: .NET bauen und testen. Schlägt etwas fehl, wird der Push abgebrochen.
 # Wie viel getestet wird, entscheidet tools/push-umfang.mjs: Prüfzweige und auf GitHub schon grün geprüfte Commits nur bauen;
-# nach Änderungen am Betriebswerkzeug dazu dessen Tests mit PostgreSQL 18 unter Windows; alles andere und jeder Zweifel vollständig.
+# nach Änderungen am Betriebswerkzeug dazu dessen Tests mit PostgreSQL 18 unter Windows (auf anderen Systemen der Nachweis von GitHub); alles andere und jeder Zweifel vollständig.
+# Ohne Windows überspringen sich die Windows-Tests: Nach main und für Tags geht dort nur, was GitHub geprüft hat.
 # Aktivieren (einmal je Klon):  git config core.hooksPath .githooks
 
-entscheid=$(node tools/push-umfang.mjs) || entscheid="voll"
+entscheid=$(node tools/push-umfang.mjs) || case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*) entscheid="voll" ;;
+*) entscheid=$(printf 'gesperrt\ntools/push-umfang.mjs läuft nicht') ;;
+esac
 umfang=$(printf '%s\n' "$entscheid" | sed -n 1p | tr -d '\r')
 echo "pre-push: Umfang $umfang ($(printf '%s\n' "$entscheid" | sed -n 2p | tr -d '\r'))" >&2
+if [ "$umfang" = gesperrt ]; then
+	echo "pre-push: Push abgebrochen." >&2
+	exit 1
+fi
 
 # Sonst bleiben nach jedem Push untätige Build-Helfer liegen und belegen mehrere GB Arbeitsspeicher.
 export MSBUILDDISABLENODEREUSE=1

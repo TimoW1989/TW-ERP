@@ -26,14 +26,16 @@ public readonly record struct Preis(decimal Betrag, decimal Preismenge, string E
         {
             return Ergebnis.Schlecht<decimal>("Die Preismenge muss größer als 0 sein.");
         }
-        var inPreiseinheit = Umrechner.Umrechnen(menge, Einheit, umrechnung, artikel);
-        if (!inPreiseinheit.Ok)
+        var weg = Umrechner.Plan(menge.Einheit, Einheit, umrechnung, artikel);
+        if (!weg.Ok)
         {
-            return Ergebnis.Schlecht<decimal>(inPreiseinheit.Fehler!);
+            return Ergebnis.Schlecht<decimal>(weg.Fehler!);
         }
-        var betrag = Betrag;
-        var preismenge = Preismenge;
-        return Rechnen.Sicher(() => Rechnen.Bruch(inPreiseinheit.Wert.Wert, [betrag], [preismenge]));
+        // Umrechnung und Preis in einem Bruch: 11 Platten zu 10/7 kg sind 15,714… kg; mit dieser gerundeten Menge weitergerechnet würden aus 3,025 € 3,0249… € und damit ein Cent weniger.
+        var (z, n) = weg.Wert;
+        decimal[] zaehler = [.. z, Betrag];
+        decimal[] nenner = [.. n, Preismenge];
+        return Rechnen.Sicher(() => Rechnen.Bruch(menge.Wert, zaehler, nenner));
     }
 }
 
@@ -154,7 +156,7 @@ public static class Umrechner
     }
 
     /// <summary>Gesamtbruch Quelle → Ziel (Zähler- und Nennerfaktoren).</summary>
-    private static Ergebnis<(List<decimal> Z, List<decimal> N)> Plan(string quelle, string ziel, Artikelumrechnung? u, string? artikel)
+    internal static Ergebnis<(List<decimal> Z, List<decimal> N)> Plan(string quelle, string ziel, Artikelumrechnung? u, string? artikel)
     {
         if (string.IsNullOrWhiteSpace(quelle) || string.IsNullOrWhiteSpace(ziel))
         {

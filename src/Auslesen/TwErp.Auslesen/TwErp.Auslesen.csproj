@@ -12,10 +12,15 @@
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
     <AuslesenZiel Condition="'$(RuntimeIdentifier)' != ''">$(RuntimeIdentifier)</AuslesenZiel>
     <AuslesenZiel Condition="'$(AuslesenZiel)' == '' and $([MSBuild]::IsOSPlatform('Windows'))">win-x64</AuslesenZiel>
+    <!-- macOS nur zum Entwickeln: Das Ziel „NurEntwicklungUnterMacos“ lässt kein Paket dafür zu. -->
+    <AuslesenZiel Condition="'$(AuslesenZiel)' == '' and $([MSBuild]::IsOSPlatform('OSX'))">osx-$([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture.ToString().ToLowerInvariant())</AuslesenZiel>
     <AuslesenZiel Condition="'$(AuslesenZiel)' == ''">linux-x64</AuslesenZiel>
+    <!-- Den Schutz für macOS gibt es nur in Builds für macOS; in denen für Windows und Linux steht davon nichts. -->
+    <DefineConstants Condition="'$(AuslesenZiel)' == 'osx-arm64'">$(DefineConstants);ENTWICKLUNG_MACOS</DefineConstants>
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="SchutzMacos.cs" Condition="'$(AuslesenZiel)' != 'osx-arm64'" />
     <Compile Include="..\..\Modules\Dms\TwErp.Dms\Domain\Auslesen\Rohformat.cs" Link="Rohformat.cs" />
   </ItemGroup>
 
@@ -23,6 +28,7 @@
   <ItemGroup>
     <PackageReference Include="bblanchon.PDFium.Win32" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
     <PackageReference Include="bblanchon.PDFium.Linux" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
+    <PackageReference Include="bblanchon.PDFium.macOS" Condition="'$(AuslesenZiel)' == 'osx-arm64'" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
     <PackageReference Include="NAPS2.Tesseract.Binaries" ExcludeAssets="all" PrivateAssets="all" GeneratePathProperty="true" />
     <!-- Nur Daten: PackageDownload holt sie ohne die Programmbibliothek, von der diese Pakete abhängen. -->
     <PackageDownload Include="TesseractOCR.Languages.German" Version="[$(SprachdatenVersion)]" />
@@ -36,6 +42,10 @@
   <ItemGroup Condition="'$(AuslesenZiel)' == 'linux-x64'">
     <Content Include="$(PkgBblanchon_PDFium_Linux)\runtimes\linux-x64\native\libpdfium.so" Link="auslesen\libpdfium.so" />
     <Content Include="$(PkgNAPS2_Tesseract_Binaries)\contentFiles\_linux\tesseract" Link="auslesen\tesseract" />
+  </ItemGroup>
+  <ItemGroup Condition="'$(AuslesenZiel)' == 'osx-arm64'">
+    <Content Include="$(PkgBblanchon_PDFium_macOS)\runtimes\osx-arm64\native\libpdfium.dylib" Link="auslesen\libpdfium.dylib" />
+    <Content Include="$(PkgNAPS2_Tesseract_Binaries)\contentFiles\_macarm\tesseract" Link="auslesen\tesseract" />
   </ItemGroup>
   <ItemGroup>
     <Content Include="$(NuGetPackageRoot)tesseractocr.languages.german\$(SprachdatenVersion)\tessdata\deu.traineddata" Link="auslesen\deu.traineddata" />
@@ -57,6 +67,17 @@
   <!-- NuGet entpackt ohne verlässliche Dateirechte; das Kopieren übernimmt sie, deshalb hier an der Quelle setzen. -->
   <Target Name="TexterkennungAusfuehrbar" BeforeTargets="PrepareForBuild" Condition="'$(AuslesenZiel)' == 'linux-x64' and !$([MSBuild]::IsOSPlatform('Windows'))">
     <Exec Command="chmod +x &quot;$(PkgNAPS2_Tesseract_Binaries)/contentFiles/_linux/tesseract&quot;" />
+  </Target>
+  <Target Name="TexterkennungAusfuehrbarMacos" BeforeTargets="PrepareForBuild" Condition="'$(AuslesenZiel)' == 'osx-arm64' and !$([MSBuild]::IsOSPlatform('Windows'))">
+    <Exec Command="chmod +x &quot;$(PkgNAPS2_Tesseract_Binaries)/contentFiles/_macarm/tesseract&quot;" />
+  </Target>
+
+  <!-- Unter macOS ist der Schutz schwächer (docs/ENTWICKLUNG.md „Entwicklung unter macOS“). Das reicht zum Entwickeln und wird nie ausgeliefert. -->
+  <Target Name="NurEntwicklungUnterMacos" BeforeTargets="GetCopyToPublishDirectoryItems;PrepareForPublish" Condition="$(AuslesenZiel.StartsWith('osx'))">
+    <Error Text="Für macOS gibt es kein Paket, nur den Entwicklungsbuild. Zum Veröffentlichen das Ziel angeben: -r win-x64 oder -r linux-x64." />
+  </Target>
+  <Target Name="NurAppleProzessor" BeforeTargets="PrepareForBuild" Condition="$(AuslesenZiel.StartsWith('osx')) and '$(AuslesenZiel)' != 'osx-arm64'">
+    <Error Text="Unter macOS läuft die Entwicklung nur auf Rechnern mit Apple-Prozessor (osx-arm64), gefunden: $(AuslesenZiel)." />
   </Target>
 
 </Project>

@@ -33,6 +33,22 @@ describe('Verlauf vor dem ersten Rendern', () => {
     await vi.waitFor(() => expect(result.current[0].page).toBe('launchpad'))
     expect(window.history.state).toEqual({ tw: 0 })
   })
+
+  it('Adresse wechselt, während useRoute entsteht, und das hashchange steht noch aus: eigene Nummer, sonst ginge „Zurück“ ohne Rückfrage', async () => {
+    vi.resetModules()
+    const [frisch, ungesichert] = [await import('./useRoute'), await import('./ungesichert')]
+    window.history.replaceState(null, '', '#/')
+    frisch.verfolgeVerlauf()
+    window.location.hash = '#/kalkulation'
+    const { result } = renderHook(() => { ungesichert.useUngesichert(true); return frisch.useRoute() })
+    expect(window.history.state).toEqual({ tw: 1 })
+    await act(async () => { await new Promise((f) => setTimeout(f, 20)) })
+    expect([result.current[2], window.history.state]).toEqual([null, { tw: 1 }])
+    act(() => window.history.back())
+    await vi.waitFor(() => expect(result.current[2]).not.toBeNull())
+    expect(result.current[0].page).toBe('kalkulation')
+    ungesichert.verwirfUngesichertes()
+  })
 })
 
 describe('useRoute', () => {

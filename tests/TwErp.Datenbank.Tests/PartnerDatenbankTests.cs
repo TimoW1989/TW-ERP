@@ -240,7 +240,7 @@ public sealed class PartnerDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.DoesNotContain("100008", await Suche(vertrieb, "Demokunde"));
         Assert.Contains("100008", await Suche(vertrieb, "Demokunde", "&gesperrte=true"));
         Assert.Equal(["100008"], await Suche(vertrieb, "", "&nummern=100008"));
-        Assert.Equal(1, await db.ZaehleAsync("select count(*) from pg_indexes where schemaname = '{p}partner' and tablename = 'partner' and indexdef like '%USING gin (suche%gin_trgm_ops)'"));
+        Assert.Equal(1, await db.ZaehleAsync("select count(*) from pg_indexes where case when schemaname = '{p}partner' and tablename = 'partner' then indexdef like '%USING gin (suche%gin_trgm_ops)' end"));
     }
 
     [DatenbankFact]

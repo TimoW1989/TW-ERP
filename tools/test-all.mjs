@@ -3,6 +3,7 @@
 //   npm run test:all -- --nobuild   → vorhandenen Stand in wwwroot testen
 //   npm run test:all -- --github    → .NET-Tests und E2E nur nachweisen (Workflow „Prüfung“ grün für diesen Commit); hier laufen
 //                                     die Bilder und die Testprojekte, die Windows brauchen
+//                                     Unter macOS und Linux ist beides Teil des Nachweises, dann bleibt nichts zu tun.
 //   npm run test:all -- --alles     → nach einer roten Stufe weitermachen
 // dotnet kommt aus dem PATH. Die Stufen laufen nacheinander: Jede lastet den Rechner allein aus, nebeneinander wurden Tests rot.
 import { spawn } from 'node:child_process'
@@ -11,6 +12,7 @@ import { fileURLToPath } from 'node:url'
 import { projekte } from '../tools-dotnet/testen.mjs'
 import { pruefe, schreibe, stand } from './nachweis.mjs'
 import { WINDOWS } from './pruefung.mjs'
+import { umgestellt } from './bilder.mjs'
 
 const win = process.platform === 'win32'
 const env = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: '1' }
@@ -61,10 +63,14 @@ async function main(angaben) {
     return r
   }
   const windows = [...projekte()].filter(([n]) => WINDOWS.includes(n)).map(([, p]) => p)
+  // Die Vorlagen kommen aus dem Container; der Browser dieses Rechners zeichnet anders. Verglichen wird im Workflow „Prüfung“.
+  const bilderHier = win || !umgestellt()
+  if (!bilderHier) console.log(`[test:all] Bilder werden hier nicht verglichen${github ? ', der Nachweis enthält sie' : ': Das macht der Workflow „Prüfung“ (oder mit Docker node tools/bilder.mjs vergleichen)'}.`)
+  if (!bilderHier && github) return 0
   const stufen = [
     ...(nobuild ? [] : [() => lauf('build', win ? 'npm.cmd' : 'npm', ['run', 'build'])]),
     ...(github ? windows.map((p) => () => dotnet([p])) : [() => dotnet(['TwErp.slnx']), () => lauf('e2e', npx, ['playwright', 'test'])]),
-    () => lauf('visual', npx, ['playwright', 'test', '-c', 'playwright.visual.config.ts']),
+    ...(bilderHier ? [() => lauf('visual', npx, ['playwright', 'test', '-c', 'playwright.visual.config.ts'])] : []),
   ]
   const ergebnisse = []
   for (const stufe of stufen) {

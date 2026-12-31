@@ -128,6 +128,9 @@ prüft er wie fremden Inhalt (`Rohpruefung`). Es gibt keinen Arbeitsordner und k
 | Speicher, Rechenzeit | Job mit einem Prozess | `setrlimit` |
 | Host endet | Job beendet den Prozess | Eingabe endet, Rechenzeitgrenze |
 
+Für die Entwicklung unter macOS gibt es einen eigenen, schwächeren Schutz und dieselben Fassungen der Bibliotheken (`bblanchon.PDFium.macOS`); beides kommt in kein Paket
+([ENTWICKLUNG.md](../ENTWICKLUNG.md#leseprozess-unter-macos)).
+
 Der Prozess probiert vor dem Lesen, ob ein Socket aufgeht, und liest dann nichts. Lässt sich der Schutz nicht einrichten, meldet der Dienst „nicht verfügbar“; ungeschützt gelesen
 wird nie. Die Umgebung des Hosts (Verbindungsdaten) wird nicht weitergegeben.
 

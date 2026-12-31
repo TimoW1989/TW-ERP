@@ -5,7 +5,7 @@ import { hatUngesichertes, verwirfUngesichertes } from './ungesichert'
 /** Startroute; ?t=KA03 wird zu #/kalkulationen umgeschrieben (Zurück-Taste und Lesezeichen bleiben sauber). */
 function anfang(): Route {
   const { route, umschreiben } = startRoute(window.location.search, window.location.hash)
-  if (umschreiben) window.history.replaceState(null, '', `${window.location.pathname}${hrefFor(route)}`)
+  if (umschreiben) window.history.replaceState(window.history.state, '', `${window.location.pathname}${hrefFor(route)}`)
   return route
 }
 
@@ -24,7 +24,7 @@ const nummeriere = (n: number) => window.history.replaceState({ tw: n }, '')
  * Wechsel der Adresse in dieser Lücke (Link, Lesezeichen) ließ den Eintrag davor ohne Nummer. „Zurück“ dorthin sah dann wie ein neuer
  * Link aus und sprang noch einen Eintrag weiter zurück – aus der Anwendung hinaus, ohne Rückfrage.
  */
-const verlauf = { position: 0 }
+const verlauf = { position: 0, verfolgt: false }
 
 /** Neuer Eintrag (Link, Adresszeile) bekommt die nächste Nummer, bekannter setzt die Position. */
 function merke() {
@@ -33,11 +33,15 @@ function merke() {
   if (nummer === null) nummeriere(verlauf.position)
 }
 
-/** Beim Start (main.tsx) vor allem anderen: aktuellen Eintrag übernehmen; bis useRoute steht, zählt dieser Hörer weiter. */
+/**
+ * Beim Start (main.tsx) vor allem anderen: aktuellen Eintrag übernehmen; bis useRoute steht, zählt dieser Hörer weiter. Ist der Eintrag beim zweiten Aufruf
+ * (useRoute) ohne Nummer, hat die Adresse gerade gewechselt und ihr hashchange steht noch aus: Er ist neu und bekommt nicht die Nummer des vorigen.
+ */
 export function verfolgeVerlauf(): void {
   const nummer = eintragsnummer()
-  if (nummer === null) nummeriere(verlauf.position)
-  else verlauf.position = nummer
+  if (nummer !== null) verlauf.position = nummer
+  else nummeriere(verlauf.verfolgt ? ++verlauf.position : verlauf.position)
+  verlauf.verfolgt = true
   window.addEventListener('hashchange', merke)
 }
 

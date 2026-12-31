@@ -28,7 +28,7 @@ internal abstract class GeschuetzterProzess : IDisposable
     /// <param name="nachladen">Der Prozess muss nach dem Start noch Dateien aus dem Programmordner lesen (Texterkennung).</param>
     public static GeschuetzterProzess Starten(string programm, IReadOnlyList<string> argumente, Prozessgrenzen grenzen, bool nachladen = false) =>
         OperatingSystem.IsWindows() ? new WindowsProzess(programm, argumente, grenzen, nachladen)
-        : OperatingSystem.IsLinux() ? new LinuxProzess(programm, argumente, grenzen)
+        : OperatingSystem.IsLinux() || OperatingSystem.IsMacOS() ? new UnixProzess(programm, argumente, grenzen)
         : throw new PlatformNotSupportedException("Das Auslesen gibt es nur unter Windows und Linux.");
 
     /// <summary>
@@ -57,12 +57,15 @@ internal abstract class GeschuetzterProzess : IDisposable
     }
 }
 
-/// <summary>Linux: Der Prozess schränkt sich beim Start selbst ein (Landlock, seccomp, Ressourcengrenzen) und liest ohne Schutz nichts.</summary>
-internal sealed class LinuxProzess : GeschuetzterProzess
+/// <summary>
+/// Linux: Der Prozess schränkt sich beim Start selbst ein (Landlock, seccomp, Ressourcengrenzen) und liest ohne Schutz nichts. Unter macOS ebenso, mit den Mitteln
+/// dort; das Programm dafür gibt es nur im Entwicklungsbuild.
+/// </summary>
+internal sealed class UnixProzess : GeschuetzterProzess
 {
     private readonly Process _prozess;
 
-    public LinuxProzess(string programm, IReadOnlyList<string> argumente, Prozessgrenzen grenzen)
+    public UnixProzess(string programm, IReadOnlyList<string> argumente, Prozessgrenzen grenzen)
     {
         var start = new ProcessStartInfo(programm, argumente)
         {

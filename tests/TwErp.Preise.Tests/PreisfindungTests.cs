@@ -56,6 +56,19 @@ public class PreisfindungTests
     }
 
     [Theory]
+    // 1,15 €/kg + 10 % = 1,265 €/kg; ÷ 11 Stk je kg = 0,115 → 0,12 €.
+    [InlineData(Zuschlagsbezug.Prozent, "10", 11, 1, "1.15", "0.12")]
+    // (1,35 + 0,40) €/kg × 5 kg ÷ 14 Stk = 8,75 ÷ 14 = 0,625 → 0,63 €.
+    [InlineData(Zuschlagsbezug.JeKg, "0.40", 14, 5, "1.35", "0.63")]
+    public void Teuerung_im_Preis_verliert_keinen_Cent(Zuschlagsbezug bezug, string wert, int stueck, int kg, string preis, string erwartet)
+    {
+        var teil = Zuschnitt() with { Umrechnung = new("KG", [new("STK", stueck, kg)]) };
+        var teuerung = new Zuschlagsregel(Zuschlagsart.Materialteuerung, bezug, Zahl(wert), null, null, new(2026, 1, 1), ImBeleg: false);
+
+        Assert.Equal(Zahl(erwartet), Preis(Preisfindung.Finde(new(Maerz, new(1, "STK"), teil), [Standard(Gruppe(1, 20, 30, (0, Zahl(preis))))], teuerung: teuerung)).Betrag);
+    }
+
+    [Theory]
     [InlineData("100", "6.20")]
     [InlineData("99.999", "6.80")]
     public void Beispiel_4_Staffelgrenze_zaehlt_mit(string kg, string erwartet) =>

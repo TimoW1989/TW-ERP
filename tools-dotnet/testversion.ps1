@@ -18,6 +18,7 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { throw 'Die Testversion enthält PostgreSQL für Windows und wird nur unter Windows gebaut.' }
 $root = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..'))
 $vorlage = Join-Path $PSScriptRoot 'testversion'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'

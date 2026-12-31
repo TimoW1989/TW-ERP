@@ -228,7 +228,7 @@ test.describe('als Vertrieb', () => {
       await page.locator('#bn-ustIdNr').fill('DE123456789')
       await page.keyboard.press('Control+s')
       await expect(page.locator('#bn-ustIdNr')).toBeFocused()
-      await expect(page.locator('#bn-ustIdNr-msg')).toContainText('Prüfziffer')
+      await expect(page.locator('#bn-ustIdNr-msg')).toContainText('Die Prüfziffer der USt-IdNr. stimmt nicht.')
       await page.locator('#bn-ustIdNr').fill('DE000000100')
       await expect(page.getByRole('status').filter({ hasText: 'Gibt es schon?' })).toContainText('gleiche USt-IdNr.')
       await page.keyboard.press('Control+s')

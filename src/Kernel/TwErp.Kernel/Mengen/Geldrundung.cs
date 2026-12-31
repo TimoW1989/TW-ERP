@@ -22,14 +22,21 @@ public enum Rundungsstufe
 /// </summary>
 public static class Geldrundung
 {
+    /// <summary>
+    /// Ab der 16. Nachkommastelle steht nur noch der Rest geteilter Zahlen: Drei Drittel ergeben 0,999…, und aus genau 3,025 € wird 3,0249999999999999999999999999. Ohne ihn zu entfernen, fehlte ein Cent.
+    /// </summary>
+    private const int StellenOhneRechenrest = 15;
+
+    private static decimal OhneRechenrest(decimal betrag) => Math.Round(betrag, StellenOhneRechenrest);
+
     /// <summary>Auf Cent: 72,075 → 72,08.</summary>
-    public static decimal Cent(decimal betrag) => Math.Round(betrag, 2, MidpointRounding.AwayFromZero);
+    public static decimal Cent(decimal betrag) => Math.Round(OhneRechenrest(betrag), 2, MidpointRounding.AwayFromZero);
 
     /// <summary>Auf die Stufe: 75,5625 → 75,55 bei <see cref="Rundungsstufe.FuenfCent"/>.</summary>
     public static decimal Runden(decimal betrag, Rundungsstufe stufe) => stufe switch
     {
         Rundungsstufe.Cent => Cent(betrag),
-        Rundungsstufe.Eins or Rundungsstufe.ZehnCent or Rundungsstufe.FuenfCent => Math.Round(betrag * (int)stufe, 0, MidpointRounding.AwayFromZero) / (int)stufe,
+        Rundungsstufe.Eins or Rundungsstufe.ZehnCent or Rundungsstufe.FuenfCent => Math.Round(OhneRechenrest(betrag) * (int)stufe, 0, MidpointRounding.AwayFromZero) / (int)stufe,
         _ => throw new ArgumentOutOfRangeException(nameof(stufe), stufe, "Unbekannte Rundungsstufe."),
     };
 

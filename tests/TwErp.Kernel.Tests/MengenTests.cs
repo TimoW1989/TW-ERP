@@ -48,6 +48,60 @@ public class MengenTests
         Assert.Equal(70912.5m, Umrechner.Umrechnen(new Menge(38125m, "CM2"), "G", Platte).Wert.Wert);
     }
 
+    [Theory]
+    // 11 × 10/7 kg × 19,25 € ÷ 100 kg = 2.117,5 ÷ 700 = 3,025 € → 3,03 €; mit 15,714285… kg gerechnet waren es 3,0249… € und 3,02 €.
+    [InlineData(7, 10, 11, "19.25", "3.025", "3.03")]
+    // 5 × 19/7 kg × 11,90 € ÷ 100 kg = 1.130,5 ÷ 700 = 1,615 € → 1,62 €.
+    [InlineData(7, 19, 5, "11.90", "1.615", "1.62")]
+    public void Umrechnung_und_Preis_sind_ein_Bruch(int platten, int kg, int menge, string jeHundertKg, string genau, string cent)
+    {
+        var e = new Preis(Zahl(jeHundertKg), 100m, "KG").Je(new Menge(menge, "PLATTE"), new("KG", [new("PLATTE", platten, kg)]));
+
+        Assert.Equal(Zahl(genau), e.Wert);
+        Assert.Equal(Zahl(cent), Geldrundung.Cent(e.Wert));
+    }
+
+    [Fact]
+    public void Winzige_Menge_mit_Preis_je_Tonne_stimmt_bis_zur_letzten_Stelle()
+    {
+        // 0,680884 mm² ÷ 10⁶ ÷ 351.620,016 × 0,001763739 Stk ÷ 397,29537 × 0,679220277 kg ÷ 1.000 × 423.869 € ÷ 100 = 2,474928470477…·10⁻¹⁷ € (mit Brüchen auf 60 Stellen gerechnet).
+        var u = new Artikelumrechnung("STK", [new("KG", 0.679220277m, 397.29537m), new("M", 0.408423163m, 10251.1601m), new("M2", 351620.016m, 0.001763739m)]);
+
+        Assert.Equal(0.0000000000000000247492847048m, new Preis(423869m, 100m, "T").Je(new Menge(0.680884m, "MM2"), u).Wert);
+        // Derselbe Weg über Meter: ÷ 10251,1601 × 0,408423163 → 1,36072763759911…·10⁻¹⁹ m; decimal behält davon neun Ziffern hinter den Nullen.
+        Assert.Equal(0.0000000000000000001360727638m, Umrechner.Umrechnen(new Menge(0.680884m, "MM2"), "M", u).Wert.Wert);
+    }
+
+    [Theory]
+    [InlineData("1", "3", "0.3333333333333333333333333333")]
+    [InlineData("2", "3", "0.6666666666666666666666666667")]
+    [InlineData("-2", "3", "-0.6666666666666666666666666667")]
+    [InlineData("200000000000000000000000000", "3", "66666666666666666666666666.667")]
+    [InlineData("1", "20000000000000000000000000000", "0")] // genau die Hälfte der letzten Stelle: zur geraden
+    [InlineData("3", "20000000000000000000000000000", "0.0000000000000000000000000002")]
+    [InlineData("79228162514264337593543950335", "1", "79228162514264337593543950335")]
+    [InlineData("0", "7", "0")]
+    public void Ein_Preis_wird_einmal_auf_die_letzte_Stelle_gerundet(string menge, string preismenge, string erwartet) =>
+        Assert.Equal(Zahl(erwartet), new Preis(1m, Zahl(preismenge), "STK").Je(new Menge(Zahl(menge), "STK")).Wert);
+
+    [Fact]
+    public void Nur_ein_zu_grosses_Ergebnis_ist_zu_gross()
+    {
+        // 10²⁸ × 100 ÷ 1.000 passt, obwohl 10³⁰ dazwischen nicht passte.
+        Assert.Equal(1_000_000_000_000_000_000_000_000_000m, new Preis(100m, 1000m, "STK").Je(new Menge(10_000_000_000_000_000_000_000_000_000m, "STK")).Wert);
+        Assert.Contains("zu groß", new Preis(100m, 1m, "STK").Je(new Menge(10_000_000_000_000_000_000_000_000_000m, "STK")).Fehler, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Nullen_am_Ende_bleiben_wie_eingegeben()
+    {
+        // 12,50 × 250 ÷ 100 = 31,25; ein aufgehender Bruch füllt nicht auf 28 Stellen auf.
+        Assert.Equal("31.25", new Preis(12.50m, 100m, "STK").Je(new Menge(250m, "STK")).Wert.ToString(System.Globalization.CultureInfo.InvariantCulture));
+        Assert.Equal("1.50", new Preis(1.50m, 1m, "STK").Je(new Menge(1m, "STK")).Wert.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    private static decimal Zahl(string text) => decimal.Parse(text, System.Globalization.CultureInfo.InvariantCulture);
+
     [Fact]
     public void Preise_der_Abnahme()
     {
