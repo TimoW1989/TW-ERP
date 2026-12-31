@@ -69,6 +69,15 @@ public static class Pruefmittelregeln
     }
 
     /// <summary>
+    /// Klartext, warum sich damit am Stichtag nicht kalibrieren lässt; null = brauchbar. Strenger als <see cref="Hindernis"/>: Eine übersteuerte Frist gilt hier nicht, denn von einem Normal hängen alle Prüfmittel ab, die damit kalibriert werden.
+    /// </summary>
+    public static string? NormalHindernis(Pruefmittelstand s, DateOnly stichtag)
+    {
+        ArgumentNullException.ThrowIfNull(s);
+        return s.Klasse != Pruefmittelklasse.Normal ? "Das ist kein Normal. Kalibriert wird nur mit Prüfmitteln der Klasse „Normal“." : Hindernis(s with { UebersteuertBis = null }, stichtag);
+    }
+
+    /// <summary>
     /// Letzter Tag, bis zu dem sich die abgelaufene Frist übersteuern lässt. Die Tage zählen ab der ersten Übersteuerung derselben Frist: Verlängern verschafft keine weiteren.
     /// </summary>
     /// <param name="seit">Beginn der ersten Übersteuerung dieser Frist; null = noch keine.</param>
