@@ -138,6 +138,11 @@ internal static class Stammpruefung
             f["normale"] = $"Höchstens {Kalibrierplan.NormaleMax} Typen der Klasse „Normal“.";
         }
         var punkte = p.Punkte ?? [];
+        if (punkte.Any(x => x is null))
+        {
+            f["messpunkte"] = "Ein Eintrag der Liste ist leer.";
+            return;
+        }
         if (punkte.Count > Kalibrierplan.PunkteMax)
         {
             f["messpunkte"] = $"Höchstens {Kalibrierplan.PunkteMax} Messpunkte.";

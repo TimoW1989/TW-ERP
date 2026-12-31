@@ -107,6 +107,11 @@ public sealed class MessprotokollDatenbankTests(DatenbankFixture db) : IClassFix
 
     private static string Pfad(JsonNode v) => $"{K}/{T(v, "vorgang", "nummer")}/protokoll";
 
+    private static int Version(JsonNode v) => v["vorgang"]!["version"]!.GetValue<int>();
+
+    private static Task<JsonNode> Verwerfen(HttpClient c, JsonNode v, bool? sperren, string? grund, HttpStatusCode? erwartet = null) =>
+        Post(c, $"{K}/{T(v, "vorgang", "nummer")}/verwerfen", new { version = Version(v), sperren, grund }, erwartet);
+
     private static async Task<(string Nummer, JsonNode Protokoll)> Begonnen(HttpClient c, JsonObject mittel, string normal)
     {
         var nummer = T(await Post(c, P, mittel, HttpStatusCode.Created), "nummer")!;
@@ -339,16 +344,109 @@ public sealed class MessprotokollDatenbankTests(DatenbankFixture db) : IClassFix
         await Put(c, $"{K}/{T(v, "vorgang", "nummer")}", Kopf(v["vorgang"]!["version"]!.GetValue<int>(), "Regel", Heute), HttpStatusCode.Conflict);
         await Post(meister, $"{K}/{T(v, "vorgang", "nummer")}/verwerfen", new { version = v["vorgang"]!["version"]!.GetValue<int>() }, HttpStatusCode.Conflict);
 
-        // Weiter messen, justieren, einreichen: Die eigene Sperre fällt, das Urteil des Beauftragten macht den Rest.
+        // Weiter messen, Wert ändern, justieren, einreichen: Nichts davon macht es frei. Das tut erst das Urteil des Beauftragten.
         v = await Put(meister, Pfad(v), Eingabe(v, "Messen", [100.05m], [null]));
         Assert.Equal(("InArbeit", null), (T(v, "vorgang", "status"), T(v, "vorgang", "vorgefunden")));
         Assert.Equal("Gesperrt", T(await Get(c, $"{P}/{nummer}"), "status"));
+        v = await Put(meister, Pfad(v), Eingabe(v, "Einreichen", [100m]));
+        Assert.Equal(("Bestanden", "true"), (T(v, "vorgang", "hinterlassen"), T(v, "gesperrt")));
+        Assert.Equal("Gesperrt", T(await Get(c, $"{P}/{nummer}"), "status"));
         v = await Put(meister, Pfad(v), Eingabe(v, "Einreichen", [100.05m], [100.01m]));
         Assert.Equal(("NichtBestanden", "Bestanden"), (T(v, "vorgang", "vorgefunden"), T(v, "vorgang", "hinterlassen")));
-        Assert.Equal("Frei", T(await Get(c, $"{P}/{nummer}"), "status"));
+        p = await Get(c, $"{P}/{nummer}");
+        Assert.Equal("Gesperrt", T(p, "status"));
+        Assert.Single(Liste(p, "meldungen"));
         v = await Put(c, Pfad(v), Eingabe(v, "Abschliessen", rueckwirkung: "Nichts geprüft", hinterlassen: []));
-        Assert.Equal("Abgeschlossen", T(v, "vorgang", "status"));
-        Assert.Empty(Liste(await Get(c, $"{P}/{nummer}"), "meldungen"));
+        Assert.Equal(("Abgeschlossen", "false"), (T(v, "vorgang", "status"), T(v, "gesperrt")));
+        p = await Get(c, $"{P}/{nummer}");
+        Assert.Equal("Frei", T(p, "status"));
+        Assert.Empty(Liste(p, "meldungen"));
+    }
+
+    /// <summary>Durchgefallen eingereicht: Verwerfen hebt die Sperre nicht auf, der Storno des Beauftragten schon.</summary>
+    [DatenbankFact]
+    public async Task Sperre_nach_dem_Einreichen_faellt_durch_Storno_nicht_durch_Verwerfen()
+    {
+        using var c = Beauftragter();
+        using var meister = Meister();
+        var normal = await Normal(c);
+        var (nummer, v) = await Begonnen(c, Mittel(soll: [100m]), normal);
+        v = await Put(meister, Pfad(v), Eingabe(v, "Einreichen", [100.05m]));
+        await Post(c, $"{K}/{T(v, "vorgang", "nummer")}/storno", new { version = Version(v), grund = "Falsches Gerät" });
+        Assert.Equal("Ungeprueft", T(await Get(c, $"{P}/{nummer}"), "status"));
+
+        v = await Post(meister, $"{P}/{nummer}/protokoll", new { normal }, HttpStatusCode.Created);
+        v = await Put(meister, Pfad(v), Eingabe(v, "Einreichen", [100.05m]));
+        v = await Put(meister, Pfad(v), Eingabe(v, "Messen", [100.05m]));
+        // Gesperrt ist es schon: Es gibt nichts mehr zu entscheiden, und „nicht sperren“ hebt nichts auf.
+        v = await Verwerfen(meister, v, sperren: false, grund: "Falsch abgelesen");
+        Assert.Equal(("Storniert", "Falsch abgelesen", "true"), (T(v, "vorgang", "status"), T(v, "vorgang", "stornogrund"), T(v, "gesperrt")));
+        Assert.Equal("Gesperrt", T(await Get(c, $"{P}/{nummer}"), "status"));
+        v = await Post(c, $"{P}/{nummer}/protokoll", new { normal }, HttpStatusCode.Created);
+        await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [100m]));
+        Assert.Equal("Frei", T(await Get(c, $"{P}/{nummer}"), "status"));
+    }
+
+    /// <summary>Wer ein Protokoll mit durchgefallenem Messpunkt verwirft, entscheidet über das Prüfmittel; ohne Sperre nur mit Grund.</summary>
+    [DatenbankTheory]
+    [InlineData(100.05, null)]
+    // Nach dem Justieren wieder gut: Vorgefunden war es schlecht, und wie es jetzt steht, hat niemand abgeschlossen.
+    [InlineData(100.05, 100.0)]
+    public async Task Durchgefallenes_verwerfen_verlangt_eine_Entscheidung(double vorgefunden, double? hinterlassen)
+    {
+        using var c = Beauftragter();
+        using var meister = Meister();
+        var normal = await Normal(c);
+        var (nummer, v) = await Begonnen(c, Mittel(soll: [0m, 100m]), normal);
+        await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [0m, 100m]));
+        async Task<JsonNode> Durchgefallen()
+        {
+            var x = await Post(meister, $"{P}/{nummer}/protokoll", new { normal }, HttpStatusCode.Created);
+            return await Put(meister, Pfad(x), Eingabe(x, "Messen", [null, (decimal)vorgefunden], hinterlassen is { } h ? [null, (decimal)h] : null));
+        }
+
+        v = await Durchgefallen();
+        Assert.Contains("nicht bestanden", Fehler(await Verwerfen(meister, v, null, null, HttpStatusCode.BadRequest), "sperren"), StringComparison.Ordinal);
+        // Ein Grund allein ist noch keine Entscheidung.
+        Assert.NotEmpty(Fehler(await Verwerfen(meister, v, null, "Falsch abgelesen", HttpStatusCode.BadRequest), "sperren"));
+        Assert.Contains("falsch abgelesen", Fehler(await Verwerfen(meister, v, false, "  ", HttpStatusCode.BadRequest), "grund"), StringComparison.Ordinal);
+        Assert.NotEmpty(Fehler(await Verwerfen(meister, v, false, new string('x', 301), HttpStatusCode.BadRequest), "grund"));
+        Assert.Equal("InArbeit", T(await Get(c, $"{K}/{T(v, "vorgang", "nummer")}"), "vorgang", "status"));
+        v = await Verwerfen(meister, v, false, "Falsch abgelesen");
+        Assert.Equal(("Storniert", "Falsch abgelesen"), (T(v, "vorgang", "status"), T(v, "vorgang", "stornogrund")));
+        Assert.Equal("Frei", T(await Get(c, $"{P}/{nummer}"), "status"));
+
+        v = await Durchgefallen();
+        v = await Verwerfen(meister, v, true, null);
+        Assert.Equal(("Storniert", "true"), (T(v, "vorgang", "status"), T(v, "gesperrt")));
+        var p = await Get(c, $"{P}/{nummer}");
+        Assert.Equal(("Gesperrt", $"Anzeige unplausibel: Messprotokoll {T(v, "vorgang", "nummer")} nicht bestanden"), (T(p, "status"), T(p, "sperrtext")));
+        // Frei macht es erst die nächste bestandene Kalibrierung.
+        v = await Post(c, $"{P}/{nummer}/protokoll", new { normal }, HttpStatusCode.Created);
+        await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [0m, 100m]));
+        Assert.Equal("Frei", T(await Get(c, $"{P}/{nummer}"), "status"));
+    }
+
+    /// <summary>Ohne durchgefallenen Messpunkt gibt es nichts zu entscheiden; ein leerer Listeneintrag ist ein Eingabefehler, kein Serverfehler.</summary>
+    [DatenbankFact]
+    public async Task Gutes_verwerfen_fragt_nicht_und_leere_Listeneintraege_werden_abgewiesen()
+    {
+        using var c = Beauftragter();
+        var (nummer, v) = await Begonnen(c, Mittel(soll: [0m, 100m]), await Normal(c));
+        var mitLuecke = Eingabe(v, "Messen", [0m, null]);
+        mitLuecke["werte"]!.AsArray().Add((JsonNode?)null);
+        Assert.Contains("leer", Fehler(await Put(c, Pfad(v), mitLuecke, HttpStatusCode.BadRequest), "werte"), StringComparison.Ordinal);
+        v = await Put(c, Pfad(v), Eingabe(v, "Messen", [0m, null]));
+        v = await Verwerfen(c, v, null, null);
+        Assert.Equal(("Storniert", "Messprotokoll verworfen"), (T(v, "vorgang", "status"), T(v, "vorgang", "stornogrund")));
+
+        foreach (var (feld, fehler) in new[] { ("punkte", "messpunkte"), ("normale", "normale") })
+        {
+            var stamm = Mittel(soll: [0m]);
+            stamm["version"] = (await Get(c, $"{P}/{nummer}"))["version"]!.GetValue<int>();
+            stamm["plan"]![feld] = new JsonArray((JsonNode?)null);
+            Assert.NotEmpty(Fehler(await Put(c, $"{P}/{nummer}", stamm, HttpStatusCode.BadRequest), fehler));
+        }
     }
 
     [DatenbankFact]

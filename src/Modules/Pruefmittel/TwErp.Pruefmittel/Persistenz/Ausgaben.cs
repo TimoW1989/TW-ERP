@@ -38,8 +38,13 @@ internal sealed record Vorgangszeile(string Nummer, int Version, Vorgangsstatus 
 }
 
 /// <summary>Vorgang mit dem Prüfmittel, zu dem er gehört (PM11, PM13).</summary>
+/// <param name="Gesperrt">Das Prüfmittel ist es jetzt, gleich aus welchem Grund; PM11 sagt damit, dass Messen allein es nicht frei macht.</param>
 /// <param name="Protokoll">null, wenn nur der Kopf eingetragen ist.</param>
-internal sealed record Vorgangsausgabe(string Pruefmittel, string Bezeichnung, string? Seriennummer, Vorgangszeile Vorgang, Protokollausgabe? Protokoll);
+internal sealed record Vorgangsausgabe(string Pruefmittel, string Bezeichnung, string? Seriennummer, bool Gesperrt, Vorgangszeile Vorgang, Protokollausgabe? Protokoll);
+
+/// <param name="Sperren">Pflicht, wenn ein Messpunkt nicht bestanden ist und das Prüfmittel noch benutzt werden darf.</param>
+/// <param name="Grund">Pflicht, wenn es dann nicht gesperrt wird; steht am Vorgang.</param>
+internal sealed record Verwerfeneingabe(int Version, bool? Sperren, string? Grund);
 
 /// <param name="Normal">Nummer des ersten Normals; der Scan beginnt das Protokoll.</param>
 internal sealed record Protokollbeginn(string? Normal);

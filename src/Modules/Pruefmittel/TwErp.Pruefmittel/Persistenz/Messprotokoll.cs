@@ -80,6 +80,9 @@ internal static class Messprotokoll
     /// <summary>Gibt es etwas zu entscheiden? Sonst wäre eine Begründung gegenstandslos.</summary>
     public static bool NichtEindeutig(KalibriervorgangEintrag v) => Vorgefunden(v) == Punkturteil.NichtEindeutig || Hinterlassen(v) == Punkturteil.NichtEindeutig;
 
+    /// <summary>Mindestens ein Messwert ist nicht bestanden. Nicht eindeutig zählt dazu: Das gilt bis zu einer Begründung als nicht bestanden.</summary>
+    public static bool Durchgefallen(KalibriervorgangEintrag v) => Vorgefunden(v) > Punkturteil.Bestanden || Hinterlassen(v) > Punkturteil.Bestanden;
+
     /// <summary>Was vor dem Einreichen und Abschließen fehlt, je Feld der Schnittstelle.</summary>
     public static Dictionary<string, string> Fehlt(KalibriervorgangEintrag v, IReadOnlyList<Pruefmitteltyp> typen)
     {

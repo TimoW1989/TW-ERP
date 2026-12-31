@@ -123,20 +123,38 @@ internal static class ProtokollEndpunkte
         }
         var (_, problem) = await NormalAsync(db, normal, bisher.PruefmittelId, bisher.Datum, ct);
         return await AendernAsync(vorgang, null, db, dienst, (_, v) => v.Normale.RemoveAll(n => n.Nummer == normal) > 0, ct,
-            v => problem is not null && v.Normale.Exists(n => n.Nummer == normal) && v.Messwerte.Exists(m => (m.Vorgefunden ?? m.Hinterlassen) is not null) ? PruefmittelEndpunkte.Geht($"{normal}: {problem} {NeuMessen}") : null);
+            (_, v) => problem is not null && v.Normale.Exists(n => n.Nummer == normal) && v.Messwerte.Exists(m => (m.Vorgefunden ?? m.Hinterlassen) is not null) ? PruefmittelEndpunkte.Geht($"{normal}: {problem} {NeuMessen}") : null);
     }
 
     /// <summary>Ein angefangenes Protokoll beiseitelegen. Es bleibt mit seinen Werten als storniert im Verlauf; ein eingereichtes nimmt nur ein Storno zurück.</summary>
-    private static Task<IResult> Verwerfen(string vorgang, Grundeingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct) => AendernAsync(vorgang, e.Version, db, dienst, (_, v) =>
+    /// <remarks>Mit durchgefallenem Messpunkt nur mit einer Entscheidung über das Prüfmittel: Sonst ginge es stillschweigend zurück in die Halle.</remarks>
+    private static Task<IResult> Verwerfen(string vorgang, Verwerfeneingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct)
     {
-        (v.Status, v.Stornogrund, v.StorniertVon, v.StorniertAm) = (Vorgangsstatus.Storniert, Pruefmittelregeln.Leer(e.Grund) is { Length: <= Pruefmittelregeln.GrundMaxLaenge } g ? g : "Messprotokoll verworfen", dienst.Benutzer, dienst.Jetzt);
-        return true;
-    }, ct);
+        var grund = Pruefmittelregeln.Leer(e.Grund);
+        return AendernAsync(vorgang, e.Version, db, dienst, (a, v) =>
+        {
+            (v.Status, v.Stornogrund, v.StorniertVon, v.StorniertAm) = (Vorgangsstatus.Storniert, grund ?? "Messprotokoll verworfen", dienst.Benutzer, dienst.Jetzt);
+            if (e.Sperren == true && Entscheiden(a, v))
+            {
+                NichtBestanden(dienst, a, v);
+            }
+            return true;
+        }, ct, (a, v) => grund?.Length > Pruefmittelregeln.GrundMaxLaenge ? Antworten.Ungueltig(Was, "grund", $"Höchstens {Pruefmittelregeln.GrundMaxLaenge} Zeichen.")
+            : !Entscheiden(a, v) || e.Sperren == true ? null
+            : e.Sperren is null ? Antworten.Ungueltig(Was, "sperren", "Ein Messpunkt ist nicht bestanden. Bitte entscheiden, ob das Prüfmittel gesperrt wird.")
+            : grund is null ? Antworten.Ungueltig(Was, "grund", "Bitte kurz begründen, warum es nicht gesperrt wird, z. B. „falsch abgelesen“.")
+            : null, nurVorgang: e.Sperren != true);
+    }
+
+    /// <summary>Was schon gesperrt ist, bleibt es; dort gibt es nichts zu entscheiden.</summary>
+    private static bool Entscheiden(Akte a, KalibriervorgangEintrag v) => a.Mittel.Status is not (Pruefmittelstatus.Gesperrt or Pruefmittelstatus.Verloren or Pruefmittelstatus.Ausgemustert) && Messprotokoll.Durchgefallen(v);
+
+    private static void NichtBestanden(Pruefmitteldienst dienst, Akte a, KalibriervorgangEintrag v) => dienst.Melden(a, Sperrgrund.Unplausibel, $"Messprotokoll {v.Nummer} nicht bestanden", Bezug(v));
 
     /// <summary>Ändert ein Protokoll in Arbeit unter der Sperre des Prüfmittels. Ohne Version für Schritte, die sich gefahrlos wiederholen lassen.</summary>
     /// <param name="tun">false, wenn schon alles so ist.</param>
     /// <param name="einwand">Warum es hier nicht geht; null = es geht.</param>
-    private static async Task<IResult> AendernAsync(string vorgang, int? version, PruefmittelDbContext db, Pruefmitteldienst dienst, Func<Akte, KalibriervorgangEintrag, bool> tun, CancellationToken ct, Func<KalibriervorgangEintrag, IResult?>? einwand = null)
+    private static async Task<IResult> AendernAsync(string vorgang, int? version, PruefmittelDbContext db, Pruefmitteldienst dienst, Func<Akte, KalibriervorgangEintrag, bool> tun, CancellationToken ct, Func<Akte, KalibriervorgangEintrag, IResult?>? einwand = null, bool nurVorgang = true)
     {
         if (await MittelAsync(vorgang, db, ct) is not { } nummer)
         {
@@ -153,7 +171,7 @@ internal static class ProtokollEndpunkte
             {
                 return KalibrierungEndpunkte.Fest(v);
             }
-            if (einwand?.Invoke(v) is { } nein)
+            if (einwand?.Invoke(a, v) is { } nein)
             {
                 return nein;
             }
@@ -162,7 +180,7 @@ internal static class ProtokollEndpunkte
                 Antworten.NaechsteVersion(db, v, v.Version);
             }
             return null;
-        }, ct, nurVorgang: true);
+        }, ct, nurVorgang);
         return problem ?? Results.Ok(await AusgabeAsync(vorgang, db, dienst, ct));
     }
 
@@ -182,14 +200,14 @@ internal static class ProtokollEndpunkte
         {
             return Antworten.NichtGefunden(Was, vorgang);
         }
+        if (Ungueltig(stand, e) is { Count: > 0 } fehler)
+        {
+            return Antworten.Ungueltig(Was, fehler);
+        }
         // Schon so gesichert: Die Antwort ist verloren gegangen, oder jemand hat doppelt getippt.
         if (stand.Status == Ziel(e.Schritt) && Gleich(stand, e))
         {
             return Results.Ok(await AusgabeAsync(vorgang, db, dienst, ct));
-        }
-        if (Ungueltig(stand, e) is { Count: > 0 } fehler)
-        {
-            return Antworten.Ungueltig(Was, fehler);
         }
         var typen = await dienst.TypenAsync(ct);
         var messtag = Werte(stand, e) ? dienst.Heute : stand.Datum;
@@ -228,10 +246,10 @@ internal static class ProtokollEndpunkte
                 }
                 v.Entscheidungsgrund = e.Schritt == Protokollschritt.Abschliessen && Messprotokoll.NichtEindeutig(v) ? Pruefmittelregeln.Leer(e.Entscheidungsgrund) : null;
                 Messprotokoll.Bewerten(v);
-                Eigene(db, a, v);
             }
             if (e.Schritt == Protokollschritt.Abschliessen)
             {
+                Eigene(db, a, v);
                 KalibrierungEndpunkte.Abschliessen(db, dienst, a, v);
             }
             else
@@ -239,11 +257,11 @@ internal static class ProtokollEndpunkte
                 v.Status = Ziel(e.Schritt);
                 if (e.Schritt == Protokollschritt.Einreichen)
                 {
-                    // Bis zur Bewertung soll niemand mit etwas messen, das gerade durchgefallen ist.
+                    // Bis zur Bewertung soll niemand mit etwas messen, das gerade durchgefallen ist. Neue Werte heben die Sperre nicht auf: Darüber urteilt, wer abschließt.
                     Pruefmitteldienst.NeuRechnen(a);
                     if (v.Hinterlassen == Kalibrierurteil.NichtBestanden)
                     {
-                        dienst.Melden(a, Sperrgrund.Unplausibel, $"Messprotokoll {v.Nummer} nicht bestanden", Bezug(v));
+                        NichtBestanden(dienst, a, v);
                     }
                 }
             }
@@ -262,7 +280,7 @@ internal static class ProtokollEndpunkte
 
     private static string Bezug(KalibriervorgangEintrag v) => $"{PruefmittelModule.Kennung}/{KalibriervorgangEintrag.Objektart}/{v.Nummer}";
 
-    /// <summary>Nimmt die Meldung zurück, die dieses Protokoll beim Einreichen selbst ausgelöst hat: Ab jetzt zählt sein Ergebnis oder sein Storno.</summary>
+    /// <summary>Nimmt die Meldung zurück, die dieses Protokoll beim Einreichen selbst ausgelöst hat. Nur beim Abschließen und beim Storno: Ab dann zählt sein Ergebnis.</summary>
     internal static void Eigene(PruefmittelDbContext db, Akte a, KalibriervorgangEintrag v)
     {
         var bezug = Bezug(v);
@@ -297,6 +315,11 @@ internal static class ProtokollEndpunkte
             {
                 f[feld] = meldung;
             }
+        }
+        if (e.Werte?.Any(w => w is null) == true)
+        {
+            f["werte"] = "Ein Eintrag der Liste ist leer.";
+            return f;
         }
         foreach (var w in e.Werte ?? [])
         {
@@ -420,7 +443,7 @@ internal static class ProtokollEndpunkte
     public static async Task<Vorgangsausgabe?> AusgabeAsync(string vorgang, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct)
     {
         var v = await db.Vorgaenge.AsNoTracking().Include(x => x.Messwerte).Include(x => x.Normale).AsSplitQuery().FirstOrDefaultAsync(x => x.Nummer == vorgang, ct);
-        var p = v is null ? null : await db.Pruefmittel.AsNoTracking().Where(x => x.Id == v.PruefmittelId).Select(x => new { x.Nummer, x.Bezeichnung, x.Seriennummer }).FirstOrDefaultAsync(ct);
+        var p = v is null ? null : await db.Pruefmittel.AsNoTracking().Where(x => x.Id == v.PruefmittelId).Select(x => new { x.Nummer, x.Bezeichnung, x.Seriennummer, x.Status }).FirstOrDefaultAsync(ct);
         if (v is null || p is null)
         {
             return null;
@@ -432,6 +455,6 @@ internal static class ProtokollEndpunkte
                 ? (await NormaleErneutAsync(db, v, v.Datum, ct)).Where(n => n.Value.Problem is not null).ToDictionary(n => n.Key, n => n.Value.Problem!) : [];
             protokoll = Messprotokoll.Ausgabe(v, await dienst.TypenAsync(ct), hindernisse);
         }
-        return new(p.Nummer, p.Bezeichnung, p.Seriennummer, Vorgangszeile.Aus(v), protokoll);
+        return new(p.Nummer, p.Bezeichnung, p.Seriennummer, p.Status is Pruefmittelstatus.Gesperrt or Pruefmittelstatus.Verloren, Vorgangszeile.Aus(v), protokoll);
     }
 }
