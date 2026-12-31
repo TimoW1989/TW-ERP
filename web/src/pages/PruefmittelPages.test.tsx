@@ -78,6 +78,13 @@ describe('Prüfmittel (PM02)', () => {
     expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ version: 4 })
   })
 
+  it.each([['Ueberwacht', 'bis es kalibriert ist.'], ['Hilfsmittel', 'bis es wieder freigegeben ist.']])('Der Sperrdialog sagt, wie es wieder frei wird: %s', async (klasse, text) => {
+    satzserver((u) => (u.endsWith('/PM-00001') ? { ...SATZ, klasse } : undefined))
+    zeige(<PruefmittelPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sperren' }))
+    expect(screen.getByRole('dialog').textContent).toContain(text)
+  })
+
   it('Sperren wegen „Sonstiges“ verlangt einen Satz', async () => {
     const rufe = satzserver(() => undefined)
     zeige(<PruefmittelPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
