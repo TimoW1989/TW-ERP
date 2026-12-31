@@ -124,8 +124,16 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
         {
             v.Normale.Add(new()
             {
-                MandantNummer = p.MandantNummer, Nummer = normal.Nummer, Bezeichnung = normal.Bezeichnung, Typ = normal.Typ, Seriennummer = normal.Seriennummer, Kalibrierung = zeugnis.Nummer, Zeugnisnummer = zeugnis.Zeugnisnummer, Labor = zeugnis.Pruefer,
-                KalibriertAm = zeugnis.Datum, GueltigBis = normal.FaelligAm,
+                MandantNummer = p.MandantNummer,
+                Nummer = normal.Nummer,
+                Bezeichnung = normal.Bezeichnung,
+                Typ = normal.Typ,
+                Seriennummer = normal.Seriennummer,
+                Kalibrierung = zeugnis.Nummer,
+                Zeugnisnummer = zeugnis.Zeugnisnummer,
+                Labor = zeugnis.Pruefer,
+                KalibriertAm = zeugnis.Datum,
+                GueltigBis = normal.FaelligAm,
             });
         }
         Messprotokoll.Bewerten(v);
