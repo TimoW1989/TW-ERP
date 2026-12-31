@@ -1077,6 +1077,8 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   - **Prüfmittel sperren und kalibrieren:** Jeder in der Werkstatt sperrt ein heruntergefallenes Messmittel mit zwei Klicks. Der Prüfmittelbeauftragte bekommt eine Aufgabe, trägt die Kalibrierung ein und
     druckt das neue Etikett. Liegt die Abweichung über der Grenze, lässt sich „bestanden“ nicht abschließen.
   - **Kleinigkeiten:** Auf schmalen Bildschirmen ragen Tabellen am Partner und in den Preisregeln nicht mehr aus der Karte. Suchfelder, AG-Nummern und Maße in den Skizzen sind ganz zu lesen.
+  - **Zuschnitt mit Klemmrand:** Bei schmalen Teilen auf großen Platten nannte der Rechner vereinzelt etwas weniger Teile je Platte, als möglich sind; mit größerem Klemmrand konnten es sogar mehr sein.
+    Jetzt sucht er bei jedem Klemmrand gleich gründlich.
 
 - 2026-12-29 Korrektur: Release v2026.12.36. Für Anwender:
   - **Was ist nach dem Update zu tun?** Nichts einzustellen. Sehen Sie in `VA06` einmal unter „nur überfällig“ nach: Vor einem Wochenende oder Feiertag können dort jetzt Lieferungen stehen, die bisher fehlten.
