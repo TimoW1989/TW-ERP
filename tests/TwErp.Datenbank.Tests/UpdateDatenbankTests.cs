@@ -478,6 +478,7 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
             DienstMeldet(alter: TimeSpan.FromMinutes(3));
             seite = await SeiteAsync(client);
             Assert.Equal("antwortetNicht", seite.GetProperty("dienst").GetString());
+            Assert.Equal(OperatingSystem.IsWindows() ? null : "systemctl restart TwErp-Betrieb", seite.GetProperty("einrichtungsbefehl").GetString());
             Assert.Equal(HttpStatusCode.Conflict, (await StartenAsync(client)).StatusCode);
 
             DienstMeldet(stoerung: "Unsichere Dateirechte");

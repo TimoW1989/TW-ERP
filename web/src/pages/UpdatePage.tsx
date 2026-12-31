@@ -137,7 +137,7 @@ export function UpdatePage() {
 function Dienstzustand({ seite }: { seite: Updateseite }) {
   const [kopiert, setKopiert] = useState(false)
   // Der Befehl verrät das System des Servers; der Browser kann auf einem ganz anderen laufen.
-  const server = seite.einrichtungsbefehl?.startsWith('sudo ') === true
+  const server = seite.einrichtungsbefehl !== null && !seite.einrichtungsbefehl.startsWith('&')
   switch (seite.dienst) {
     case 'bereit': return seite.stoerung
       ? <MessageStrip tone="negative" title="Updates sind gerade nicht möglich.">{seite.stoerung}</MessageStrip>
@@ -145,7 +145,7 @@ function Dienstzustand({ seite }: { seite: Updateseite }) {
     case 'antwortetNicht': return (
       <MessageStrip tone="negative" title="Der Betriebsdienst antwortet nicht.">
         {seite.einrichtungsbefehl
-          ? <>Auf dem Server neu starten: <code>{seite.einrichtungsbefehl}</code></>
+          ? <>Auf dem Server als root (<code>su -</code> oder <code>sudo -i</code>) neu starten: <code>{seite.einrichtungsbefehl}</code></>
           : 'Auf dem Rechner mit TW-ERP in der Windows-Diensteverwaltung den Dienst „TW-ERP Betriebsdienst (Updates)“ (TwErp-Betrieb) starten.'}
       </MessageStrip>
     )
@@ -159,7 +159,7 @@ function Dienstzustand({ seite }: { seite: Updateseite }) {
       <Card title="Einmalige Einrichtung" id="card-einrichtung">
         <p>TW-ERP selbst darf keine Programme austauschen. Das übernimmt ein eigener kleiner {server ? 'Dienst' : 'Windows-Dienst'}, der Betriebsdienst. Er wird einmal eingerichtet und gilt dann für beide Umgebungen:</p>
         <ol className="tw-punkte">
-          <li>{server ? 'Am Server anmelden, zum Beispiel mit ssh.' : 'Auf dem Rechner mit TW-ERP im Startmenü „PowerShell“ suchen, mit der rechten Maustaste „Als Administrator ausführen“.'}</li>
+          <li>{server ? 'Am Server anmelden, zum Beispiel mit ssh, und zu root wechseln (su - oder sudo -i).' : 'Auf dem Rechner mit TW-ERP im Startmenü „PowerShell“ suchen, mit der rechten Maustaste „Als Administrator ausführen“.'}</li>
           <li>Diesen Befehl einfügen und mit Enter starten:</li>
         </ol>
         <pre className="tw-befehl" tabIndex={0} aria-label="Einrichtungsbefehl">{seite.einrichtungsbefehl}</pre>

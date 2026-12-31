@@ -410,7 +410,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
     Betriebssystems) mit Anmeldung per PIN/Ausweis; Update per Installer/Migration-Bundle.
     Stand 31.12.2026: Linux-Server mit HTTPS, nächtlicher Sicherung, Umzug aus der Windows-Installation und Update (Befehl und SPAM) umgesetzt, Anleitung in
     [BETRIEB.md](BETRIEB.md#auf-einem-linux-server). Offen: Sicherung selbst auf ein zweites Ziel kopieren, Prod-Kopie nach Dev (`--prod-kopie`), Signatur der
-    Releases, nächtliche Sicherung unter Windows, Kiosk-Tablets.
+    Releases, nächtliche Sicherung unter Windows, Kiosk-Tablets. Aus der Abnahme 31.12.: Ausgefallene nächtliche Sicherung in der Oberfläche melden
+    (heute nur `twerp-betrieb status`); `ruecksichern` braucht eine lesbare bisherige Datenbank, bei beschädigter hilft nur eine neu eingerichtete
+    Maschine; Abgleich meldet das leere Datum 0001-01-01 als Abweichung, wenn der Server in einer Zeitzone westlich von UTC steht.
 14. **Faktura als eigenes Paket** (Nutzer 21.12.: aus dem MVP herausgelöst): Rechnung,
     XRechnung/ZUGFeRD, Export an die Finanzbuchhaltung – dann vollständig. Bis dahin Übergabe an vorhandene Faktura
     (Export der Auftrags-/Lieferdaten).

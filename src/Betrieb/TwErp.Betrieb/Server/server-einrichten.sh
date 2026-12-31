@@ -6,6 +6,8 @@ set -euo pipefail
 VERSION="@VERSION@"
 QUELLE="https://github.com/TimoW1989/TW-ERP/releases/download"
 WURZEL=/opt/twerp
+# Gibt es das schon, ist die Maschine eingerichtet.
+WERKZEUG="$WURZEL/betrieb/aktuell/twerp-betrieb"
 
 hilfe() {
   cat <<'TEXT'
@@ -30,7 +32,7 @@ abbruch() { printf 'FEHLER: %s\n' "$*" >&2; exit 1; }
 aus_os_release() { (. /etc/os-release && printf '%s' "${!1:-unbekannt}"); }
 
 pruefe_maschine() {
-  [ "$(id -u)" = 0 ] || abbruch "Bitte als root ausführen, z. B. mit sudo davor."
+  [ "$(id -u)" = 0 ] || abbruch "Bitte als root ausführen, vorher wechseln mit su - oder sudo -i."
   [ -r /etc/os-release ] || abbruch "Das ist kein Debian 13."
   case "$(aus_os_release ID):$(aus_os_release VERSION_ID)" in
     debian:13) ;;
@@ -41,7 +43,8 @@ pruefe_maschine() {
   [ -d /run/systemd/system ] || abbruch "Hier läuft kein systemd. Ein reiner Anwendungscontainer genügt nicht, nötig ist eine virtuelle Maschine oder ein Systemcontainer."
   local frei speicher
   frei=$(df --output=avail -BM /opt | tail -1 | tr -dc 0-9)
-  [ "$frei" -ge 3000 ] || abbruch "Unter /opt sind nur $frei MB frei, für die Einrichtung sind mindestens 3000 nötig (empfohlen: 30 GB Platte)."
+  # Ein weiterer Lauf braucht den Platz nicht noch einmal.
+  [ -x "$WERKZEUG" ] || [ "$frei" -ge 3000 ] || abbruch "Unter /opt sind nur $frei MB frei, für die Einrichtung sind mindestens 3000 nötig (empfohlen: 30 GB Platte)."
   speicher=$(awk '/^MemTotal/ { print int($2 / 1024) }' /proc/meminfo)
   [ "$speicher" -ge 1800 ] || melde "WARNUNG: Nur $speicher MB Arbeitsspeicher. Empfohlen sind 2 GB je Umgebung, besser 3 GB."
 }
@@ -139,7 +142,7 @@ main() {
   setze_zeitzone
 
   # Auf einer eingerichteten Maschine gilt das Werkzeug, das dort schon läuft; neue Versionen kommen nur über „aktualisieren“.
-  local werkzeug="$WURZEL/betrieb/aktuell/twerp-betrieb"
+  local werkzeug="$WERKZEUG"
   if [ ! -x "$werkzeug" ]; then
     ARBEIT=$(mktemp -d /var/tmp/twerp.XXXXXX)
     trap 'rm -rf "$ARBEIT"' EXIT

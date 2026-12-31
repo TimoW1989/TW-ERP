@@ -96,15 +96,15 @@ describe('Update (SPAM)', () => {
   })
 
   it('auf einem Linux-Server nennt die Seite dessen Befehle statt Windows', async () => {
-    seite = updateseite({ dienst: 'fehlt', einrichtungsbefehl: 'sudo /opt/twerp/releases/2026.12.14/twerp-betrieb einrichten --umgebung prod', versionen: [], geprueft: null, umgebungen: [] })
+    seite = updateseite({ dienst: 'fehlt', einrichtungsbefehl: '/opt/twerp/releases/2026.12.14/twerp-betrieb einrichten --umgebung prod', versionen: [], geprueft: null, umgebungen: [] })
     render(<UpdatePage />)
-    expect(await screen.findByText(/Am Server anmelden/)).toBeTruthy()
+    expect(await screen.findByText(/Am Server anmelden.*zu root wechseln/)).toBeTruthy()
     expect(document.body.textContent).not.toMatch(/Windows|PowerShell/)
     cleanup()
 
-    seite = updateseite({ dienst: 'antwortetNicht', einrichtungsbefehl: 'sudo systemctl restart TwErp-Betrieb' })
+    seite = updateseite({ dienst: 'antwortetNicht', einrichtungsbefehl: 'systemctl restart TwErp-Betrieb' })
     render(<UpdatePage />)
-    expect((await screen.findByText('sudo systemctl restart TwErp-Betrieb')).tagName).toBe('CODE')
+    expect((await screen.findByText('systemctl restart TwErp-Betrieb')).tagName).toBe('CODE')
     expect(document.body.textContent).not.toContain('Windows')
   })
 

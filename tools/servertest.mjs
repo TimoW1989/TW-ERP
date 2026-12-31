@@ -173,6 +173,11 @@ const laufzeit = () => still('systemctl show -p Id -p MainPID TwErp-prod TwErp-p
 async function teilEinrichten() {
   const name = 'erp.example'
   paketeAblegen(V1)
+  abschnitt('Falsche Prüfsumme: Das Skript richtet nichts ein')
+  auf("mkdir -p /root/falsch && cp /root/pakete/TW-ERP-* /root/falsch/ && sed 's/^[0-9a-f]\\{8\\}/00000000/' /root/pakete/SHA256SUMS > /root/falsch/SHA256SUMS")
+  assert.match(auf(`bash /root/server-einrichten.sh --umgebung prod --adresse ${name} --paket /root/falsch`, { darf: [1] }).text, /Prüfsumme von .* stimmt nicht/)
+  auf('test ! -e /opt/twerp && ! ls /var/tmp/twerp.* 2>/dev/null && rm -r /root/falsch')
+
   if (process.env.ART === 'behaelter') {
     abschnitt('Container ohne Verschachtelung: verständliche Meldung statt halber Sachen')
     const ohne = einrichten('prod', name, '', { darf: [0, 1] })
@@ -234,9 +239,21 @@ async function teilEinrichten() {
   auf('systemctl list-timers --no-pager TwErp-prod-sicherung.timer | grep TwErp-prod-sicherung')
   assert.match(auf('twerp-betrieb status --umgebung prod').text, /Letzte Sicherung: taeglich-/)
 
+  abschnitt('Strom weg mitten im Einspielen')
+  const drittes = await b.ablegen('drittes.pdf', schriftfeld({ Zeichnungsnummer: 'P-3' }))
+  const protokoll = '/opt/twerp/prod/logs/betrieb.log'
+  auf(`: > ${protokoll}; setsid nohup twerp-betrieb ruecksichern --umgebung prod --datei ${sicherung} --bestaetigt > /dev/null 2>&1 & for _ in $(seq 6000); do grep -q 'Sicherung des bisherigen Stands' ${protokoll} && exit 0; sleep 0.02; done; exit 1`)
+  execFileSync('sudo', ['incus', 'restart', '--force', 'ziel'])
+  const wieder = await bis('Maschine nach dem Stromausfall', () => browser(name))
+  await bis('Startwächter fertig', async () => auf('test ! -e /opt/twerp/prod/update-laeuft.json', { still: true }) && wieder.gesund(V1, 'prod'), 240)
+  assert.match(still(`cat ${protokoll}`), /Unterbrochenes Update/)
+  await wieder.anmelden()
+  await wieder.pruefeDokument(erstes)
+  await wieder.pruefeDokument(drittes)
+
   abschnitt('Absturz und Neustart')
   auf('systemctl kill -s KILL TwErp-prod')
-  await bis('Host nach dem Absturz', async () => Number(still('systemctl show -p NRestarts --value TwErp-prod')) > 0 && (await b.gesund(V1, 'prod')))
+  await bis('Host nach dem Absturz', async () => Number(still('systemctl show -p NRestarts --value TwErp-prod')) > 0 && (await wieder.gesund(V1, 'prod')))
   execFileSync('sudo', ['incus', 'restart', 'ziel'])
   const danach = await bis('Maschine nach dem Neustart', () => browser(name))
   await bis('Health nach dem Neustart', () => danach.gesund(V1, 'prod'))

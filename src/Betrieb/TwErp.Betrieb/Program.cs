@@ -40,7 +40,7 @@ const string HilfeLinux = """
     --adresse: Name, unter dem Browser TW-ERP aufrufen (z. B. erp.example). --partner: Name der anderen Umgebung auf einer anderen Maschine.
     ruecksichern ersetzt alle Daten der Umgebung durch die der Sicherung, auch einer aus einer Windows-Installation, und gleicht danach ab.
     Weitere Schalter: --wurzel <pfad> (Standard /opt/twerp), --pg-bin <pfad> (PostgreSQL-Programme).
-    Alles außer status und version braucht root (sudo). Anleitung: docs/BETRIEB.md
+    Alles außer status und version braucht root (su - oder sudo -i). Anleitung: docs/BETRIEB.md
     """;
 
 var hilfe = OperatingSystem.IsWindows() ? HilfeWindows : HilfeLinux;
@@ -71,7 +71,7 @@ try
 
     if (OperatingSystem.IsLinux() && argumente.Befehl is not "status" && !Environment.IsPrivilegedProcess)
     {
-        throw new BetriebsException("Bitte als root ausführen, z. B. mit sudo davor.", 2);
+        throw new BetriebsException("Bitte als root ausführen, vorher wechseln mit su - oder sudo -i.", 2);
     }
 
     using var prozess = new ProzessMitAbbruch();

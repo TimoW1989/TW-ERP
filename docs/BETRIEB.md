@@ -274,11 +274,12 @@ Das dauert wenige Minuten und richtet ein: PostgreSQL 18 mit eigenem Datenbank-C
 Reverse Proxy mit HTTPS und eigener Zertifizierungsstelle, die nächtliche Sicherung, den Betriebsdienst für Updates und die deutsche Zeitzone. Von
 außen erreichbar sind nur HTTPS (443) und HTTP (80, leitet um); TW-ERP und die Datenbank hören nur auf die Maschine selbst.
 
-- Derselbe Befehl darf jederzeit noch einmal laufen; er ergänzt, was fehlt, und ändert sonst nichts („Nichts zu tun“).
+- Bricht die Einrichtung ab (Netz weg, Fenster zu), denselben Befehl noch einmal ausführen; in einem neuen Fenster zuerst wieder die Zeile `V=…`.
+- Ab jetzt gibt es auf der Maschine den Befehl `twerp-betrieb`. Mit ihm lässt sich die **Einrichtung wiederholen**, das Skript braucht es dafür nicht mehr:
+  `twerp-betrieb einrichten --umgebung prod`. Er ergänzt, was fehlt, und ändert sonst nichts („Nichts zu tun“).
 - Steht am Ende **„Leseschutz … wirksam“**, ist auch das Auslesen von Zeichnungen und E-Mails bereit. Eine **WARNUNG zum Leseschutz** heißt: TW-ERP läuft,
   liest aber nichts aus, weil es das nie ungeschützt tut.
 - Prod und Dev auf **einer** Maschine geht ebenfalls: den Befehl zweimal ausführen, mit zwei verschiedenen Namen und ohne `--partner`.
-- Ab jetzt gibt es auf der Maschine den Befehl `twerp-betrieb`.
 
 ### 3. Geräten das Zertifikat bekannt machen
 
@@ -328,6 +329,7 @@ und nichts davon ist an den alten Rechner gebunden. Die alte Installation bleibt
    twerp-betrieb ruecksichern --umgebung prod --datei /home/benutzer/manuell-20270105-180000.dump --bestaetigt
    ```
 
+   Der erste Befehl endet mit „Zum Ausführen erneut mit --bestaetigt aufrufen“ und ändert nichts. Der zweite hält TW-ERP an, bis er fertig ist.
    Danach steht dort **„Abgleich: alles angekommen“**. Dafür sichert das Werkzeug den neuen Stand und vergleicht ihn Tabelle für Tabelle mit der
    Vorlage: Zahl der Zeilen, Inhalt samt aller abgelegten Dateien, Zählerstände. Die Liste liegt in `/opt/twerp/prod/logs/abgleich-….txt`. Weicht etwas
    ab, kommt der vorige Stand zurück und die Meldung nennt die Stelle.
@@ -345,6 +347,9 @@ Nicht in der Sicherung stehen von Hand geänderte Einträge in `C:\TW-ERP\prod\k
 
 Jede Nacht gegen ein Uhr entsteht eine geprüfte Sicherung in `/opt/twerp/<umg>/sicherungen/`. Prod behält 14 Nächte und acht Wochen, Dev drei Nächte, dazu
 die letzten fünf vor einem Update; was Sie mit `sichern` von Hand anlegen, bleibt immer. War die Maschine nachts aus, holt sie es beim Start nach.
+
+Scheitert eine nächtliche Sicherung, versucht sie es noch einige Male; **von selbst meldet sie sich nicht**. Deshalb ab und zu `twerp-betrieb status` ansehen
+(etwa beim monatlichen Update des Systems). Den Grund nennt `journalctl -u TwErp-prod-sicherung -n 50`.
 
 **Diese Sicherungen liegen auf derselben Maschine.** Gegen einen Defekt hilft nur eine Kopie an einem anderen Ort: entweder die ganze Maschine sichern
 (das kann jeder Virtualisierer) oder den Ordner `sicherungen` regelmäßig wegkopieren. Einmal ausprobieren, ob sich eine Kopie wieder einspielen lässt.
@@ -366,7 +371,7 @@ twerp-betrieb zurueck --umgebung dev --bestaetigt
 
 Prüfsumme, Sicherung vorher und automatischer Rückfall bei Fehlern sind dieselben. Bei zwei Maschinen fragt Prod alle fünf Minuten, was in Dev gesund läuft
 (`--partner` beim Einrichten); nur das bietet es an. Dabei gilt nur das Zertifikat, das Prod beim Einrichten von Dev geholt hat. Wurde Dev neu aufgesetzt,
-auf Prod `/opt/twerp/betrieb/konfig/dev-stammzertifikat.crt` löschen und den Einrichtungsbefehl mit `--partner` wiederholen.
+auf Prod `/opt/twerp/betrieb/konfig/dev-stammzertifikat.crt` löschen, danach `twerp-betrieb einrichten --umgebung prod --partner erp-dev.example`.
 
 Das Betriebssystem etwa monatlich aktualisieren, abends: `apt-get update && apt-get upgrade`, danach `reboot`. TW-ERP startet von selbst.
 
@@ -378,9 +383,12 @@ Das Betriebssystem etwa monatlich aktualisieren, abends: `apt-get update && apt-
 | Browser warnt vor der Verbindung | Schritt 3 auf diesem Gerät, danach Browser neu starten |
 | Browser meldet Fehler 502 | TW-ERP startet noch oder steht: `twerp-betrieb status --umgebung prod`, dann `journalctl -u TwErp-prod -n 50` |
 | „Dieser Container erlaubt dem System nicht, Dienste abzuschotten“ | Verschachtelung einschalten, Container neu starten, Befehl wiederholen |
-| Zeichnungen werden nicht ausgelesen | Einrichtungsbefehl wiederholen; er prüft den Leseschutz und nennt den Grund |
+| Zeichnungen werden nicht ausgelesen | `twerp-betrieb einrichten --umgebung prod`; der Befehl prüft den Leseschutz und nennt den Grund |
 | Oberfläche: „Der Betriebsdienst antwortet nicht“ | `systemctl restart TwErp-Betrieb`; Protokoll: `/opt/twerp/betrieb/intern/dienst.log` |
-| Anderer Name gewünscht | Einrichtungsbefehl mit dem neuen `--adresse` wiederholen |
+| Anderer Name gewünscht | `twerp-betrieb einrichten --umgebung prod --adresse neu.example` |
+| `twerp-betrieb`: „Befehl nicht gefunden“ oder „Bitte als root ausführen“ | zu root wechseln mit `su -` (der Strich gehört dazu) oder `sudo -i` |
+| Einspielen oder Update brach ab (Strom weg, Fenster zu) | nichts tun: Der Betriebsdienst stellt binnen weniger Minuten den vorigen Stand her; `twerp-betrieb status --umgebung prod` |
+| Datenbank oder Maschine defekt | neue Maschine wie in Schritt 2 einrichten, dann die jüngste Kopie einer Sicherung einspielen wie in Schritt 4b, Punkt 4. Geräten das neue Zertifikat bekannt machen (Schritt 3) |
 
 Dienste: `TwErp-prod`, `TwErp-prod-pg` (Datenbank), `TwErp-Betrieb`, `caddy` (Reverse Proxy), `TwErp-prod-sicherung.timer`. Alles von TW-ERP liegt unter `/opt/twerp`,
 gegliedert wie unter [Ordner](#ordner), die Dienste in `/etc/systemd/system/TwErp-*`, der Reverse Proxy in `/etc/caddy/twerp/`. Eigene Änderungen an einem Dienst nur mit

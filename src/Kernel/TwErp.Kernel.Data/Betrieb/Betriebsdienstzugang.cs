@@ -30,12 +30,13 @@ public sealed record BetriebsdienstOptionen(string? Ordner, string? Umgebung, bo
     /// <summary>So heißt der Dienst in Meldungen auf diesem System.</summary>
     internal static string Dienstbezeichnung => OperatingSystem.IsWindows() ? "Windows-Dienst TwErp-Betrieb" : "Dienst TwErp-Betrieb";
 
-    /// <summary>Befehl zum Kopieren, der einen fehlenden oder stehenden Betriebsdienst in Gang bringt; null, wenn es dafür keinen gibt.</summary>
+    /// <summary>Befehl zum Kopieren, der einen fehlenden oder stehenden Betriebsdienst in Gang bringt; null, wenn es dafür keinen gibt. Ohne
+    /// <c>sudo</c>: Ein Debian, bei dessen Installation root ein Passwort bekam, hat es nicht; die Seite sagt, dass es root braucht.</summary>
     internal string? Befehl(string dienst) => (dienst, OperatingSystem.IsWindows()) switch
     {
         ("fehlt", true) => $"& \"{Path.Combine(AppContext.BaseDirectory, "twerp-betrieb.exe")}\" einrichten --umgebung {Umgebung}",
-        ("fehlt", false) => $"sudo {Path.Combine(AppContext.BaseDirectory, "twerp-betrieb")} einrichten --umgebung {Umgebung}",
-        ("antwortetNicht", false) => "sudo systemctl restart TwErp-Betrieb",
+        ("fehlt", false) => $"{Path.Combine(AppContext.BaseDirectory, "twerp-betrieb")} einrichten --umgebung {Umgebung}",
+        ("antwortetNicht", false) => "systemctl restart TwErp-Betrieb",
         _ => null,
     };
 
