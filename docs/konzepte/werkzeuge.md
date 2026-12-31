@@ -100,7 +100,7 @@ Schema `werkzeuge`, alle Tabellen mandanteneigen und protokolliert, Maße und Me
 1. `WZ11`: Typ anlegen, Komponenten aus der Suche in die Stückliste ziehen, Sollmaße eintragen. Die Nummer wird der Werkzeugname im CAM.
 2. An der Werkbank: Halter scannen, Typ wählen (oder Rüstliste antippen, 4.3). Das System zeigt die Stückliste mit Fächern und bucht die Entnahme der Komponenten mit einem Tipp.
 3. Messen. Ohne Schnittstelle: Länge und Radius eintippen; das System warnt, wenn der Wert außerhalb der Solltoleranz liegt (schützt vor Zahlendreher). Mit Dateiweg (Stufe 4): Das Voreinstellgerät schreibt seine Messdatei in einen Ordner, TW-ERP ordnet sie über das Halterkennzeichen zu.
-4. Exemplar ist „bereit“, Ort = Werkzeugwagen. Etikett mit Nummer, Länge, Radius und Code, wenn die Maschine einen Scanner hat oder getippt wird.
+4. Exemplar ist „bereit“, Ort = Werkzeugwagen. Das Etikett am Halter trägt nur Kennzeichen und Code: Länge und Radius ändern sich mit jeder Messung, die T-Nummer mit jedem Umbau. Beides steht nach dem Scan auf dem Schirm.
 
 **4.3 Rüsten eines Auftrags am Maschinen-PC (`WZ25`), Rolle Werker.**
 1. Arbeitsgang über die Materialkarte scannen oder aus dem Arbeitsvorrat wählen, Knopf „Werkzeuge“.
