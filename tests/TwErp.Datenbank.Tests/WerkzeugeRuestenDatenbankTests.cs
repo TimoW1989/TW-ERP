@@ -419,6 +419,59 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         await StimmigAsync();
     }
 
+    /// <summary>Kein Teil entsteht oder verschwindet: Was angeschafft wurde, liegt im Schrank, steckt in einem Halter oder ist gebrochen. Die Folge ist mit festem Startwert gewürfelt.</summary>
+    [DatenbankFact]
+    public async Task Viele_buchen_zugleich_und_jedes_Teil_ist_genau_einmal_da()
+    {
+        using var c = Verwalter();
+        var s = await Aufbau(c, halter: 4, schneiden: 12, plaetze: 3);
+        var halter = new List<string>();
+        for (var i = 0; i < 4; i++)
+        {
+            halter.Add(S(await Post(c, H, Montage(s)), "kennzeichen")!);
+        }
+        string[] wuerfe = ["laden", "laden", "entladen", "zerlegen", "melden", "zurueck", "zurueck"], ziele = ["Zerlegen", "ZumSchleifen", "Schrott"];
+        var gelungen = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        await Task.WhenAll(Enumerable.Range(0, 5).Select(async wer =>
+        {
+            var wuerfel = new Random(4711 + wer);
+            for (var i = 0; i < 40; i++)
+            {
+                var kennzeichen = halter[wuerfel.Next(halter.Count)];
+                var h = await Get(c, $"{H}/{kennzeichen}");
+                // Leere Halter werden wieder zusammengebaut, sonst fände die Hälfte der Würfe nichts zu tun.
+                var was = S(h, "zustand") == "Zerlegt" && wuerfel.Next(4) > 0 ? "montieren" : wuerfe[wuerfel.Next(wuerfe.Length)];
+                var futter = S(h, "zustand") == "Zerlegt" && await BestandAsync(c, s.Halter) is var lage && lage.Contains("Gebraucht", StringComparison.Ordinal) ? "Gebraucht" : "Neu";
+                var montage = Montage(s, kennzeichen);
+                montage["teile"]![0]!["zustand"] = futter;
+                var schluessel = Guid.NewGuid();
+                var version = I(h, "version");
+                using var a = was switch
+                {
+                    "montieren" => await c.PostAsJsonAsync(U(H), montage),
+                    "laden" => await c.PostAsJsonAsync(U($"{H}/{kennzeichen}/laden"), new { schluessel, version, arbeitsplatz = s.Maschine, platz = wuerfel.Next(1, 4) }),
+                    "entladen" => await c.PostAsJsonAsync(U($"{H}/{kennzeichen}/entladen"), new { schluessel, version, ziel = "Bereit", lagerortId = wuerfel.Next(2) == 0 ? s.Wagen : s.Fach }),
+                    "zerlegen" => await c.PostAsJsonAsync(U($"{H}/{kennzeichen}/entladen"), new { schluessel, version, ziel = ziele[wuerfel.Next(ziele.Length)], lagerortId = s.Fach }),
+                    "melden" => await c.PostAsJsonAsync(U($"{H}/{kennzeichen}/melden"), new { schluessel, version, grund = wuerfel.Next(2) == 0 ? "Bruch" : "Verschlissen" }),
+                    _ => await c.PostAsJsonAsync(U($"{H}/{kennzeichen}/zuruecknehmen"), new { schluessel, bewegung = S(Liste(h, "verlauf").FirstOrDefault(b => J(b, "zuruecknehmbar")), "id") ?? Guid.NewGuid().ToString() }),
+                };
+                Assert.True((int)a.StatusCode is 200 or 400 or 409, $"{was}: {a.StatusCode} {await a.Content.ReadAsStringAsync()}");
+                if (a.IsSuccessStatusCode)
+                {
+                    gelungen.AddOrUpdate(was, 1, (_, n) => n + 1);
+                }
+            }
+        }));
+        Assert.All(wuerfe.Append("montieren").Distinct(), was => Assert.True(gelungen.GetValueOrDefault(was) > 0, $"{was} ist nie gelungen: {string.Join(", ", gelungen)}"));
+        Task<long> Vorhanden(string komponente) => db.ZaehleAsync($$"""
+            select ((select coalesce(sum(b.menge), 0) from "{p}werkzeuge".bestand b where b.komponente_id = k.id) + (select coalesce(sum(t.menge), 0) from "{p}werkzeuge".exemplarteil t where t.komponente_id = k.id)
+                    + (select coalesce(sum(case when x.storno_zu_id is null then x.menge else -x.menge end), 0) from "{p}werkzeuge".buchung x where x.komponente_id = k.id and x.art = 'Bruch'))::bigint
+            from "{p}werkzeuge".komponente k where k.mandant_nummer = '900' and k.nummer = '{{komponente}}'
+            """);
+        Assert.Equal((4, 12), (await Vorhanden(s.Halter), await Vorhanden(s.Schneide)));
+        await StimmigAsync();
+    }
+
     [DatenbankFact]
     public async Task Zuruecknehmen_stellt_Halter_und_Bestand_wieder_her()
     {
