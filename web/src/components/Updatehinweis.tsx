@@ -1,7 +1,7 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { Ich } from '../lib/api'
 import { darf, UPDATE_AUSFUEHREN } from '../lib/benutzer'
-import { restzeit, useJetzt, useUpdatehinweis, type Anzeige } from '../lib/update'
+import { restzeit, sicherungswarnung, useJetzt, useUpdatehinweis, type Anzeige } from '../lib/update'
 import { MessageStrip } from './MessageStrip'
 import { Updateschritte } from './Updateschritte'
 
@@ -11,12 +11,26 @@ const LANGE_MS = 10 * 60_000
 /**
  * Update-Hinweis für alle Angemeldeten; steht einmal in App.tsx. Vor dem Start ein Streifen mit Restzeit, während des Updates
  * ein Dialog über der Seite (Eingaben bleiben stehen, die Seite verbindet sich selbst wieder), danach Ergebnis und Neuladen.
+ * Ohne Update steht hier für Systemverwalter die Warnung zur nächtlichen Sicherung; auf der Update-Seite selbst steht sie ausführlich.
  */
-export function Updatehinweis({ ich, version }: { ich: Ich; version: string }) {
-  const { anzeige, uhr, schliessen } = useUpdatehinweis(version)
+export function Updatehinweis({ ich, version, aufUpdateseite = false }: { ich: Ich; version: string; aufUpdateseite?: boolean }) {
+  const { anzeige, uhr, sicherung, schliessen } = useUpdatehinweis(version)
+  /** Weggeklickte Warnung; eine andere erscheint wieder, dieselbe nach dem Neuladen. */
+  const [gesehen, setGesehen] = useState('')
   const jetzt = useJetzt(anzeige.art === 'geplant' || anzeige.art === 'gesperrt') + uhr
   switch (anzeige.art) {
-    case 'keine': return null
+    case 'keine': {
+      const warnung = sicherungswarnung(sicherung)
+      const fall = `${sicherung?.warnung} ${sicherung?.zuletzt}`
+      if (!warnung || aufUpdateseite || fall === gesehen) return null
+      return (
+        <Streifen>
+          <MessageStrip tone="warning" title={warnung.titel} onClose={() => setGesehen(fall)} actions={<a className="tw-link" href="#/update">Zum Update</a>}>
+            {warnung.text} Was jetzt zu tun ist, steht auf der Seite „Update“.
+          </MessageStrip>
+        </Streifen>
+      )
+    }
     case 'geplant': return (
       <Streifen>
         <MessageStrip tone="warning" title={`Update ${restzeit(anzeige.lauf.faelligAm, jetzt)}, bitte sichern.`}

@@ -1,0 +1,181 @@
+name: Server
+
+# Serverbetrieb unter Linux auf echten Maschinen mit systemd (tools/servertest.mjs): Einrichtung auf einem frischen Debian 13, als unprivilegierter
+# Container und als virtuelle Maschine, dazu Ubuntu 24.04; Neustart, HTTPS, Sicherung, Umzug aus einer Windows-Installation und Update
+# von einer veröffentlichten Version. Nachts auf main, von Hand oder bei Push auf pruefung/server-**.
+on:
+  schedule:
+    - cron: "37 3 * * *"
+  workflow_dispatch:
+  push:
+    branches:
+      - "pruefung/server-**"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: server-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  DOTNET_CLI_TELEMETRY_OPTOUT: "1"
+  DOTNET_NOLOGO: "1"
+  # Höher als jede echte Version, damit sie als Update gelten; die letzte startet absichtlich nicht.
+  V1: 2027.12.98
+  V2: 2027.12.99
+  KAPUTT: 2027.12.100
+  VEROEFFENTLICHT: 2026.12.36
+
+jobs:
+  paket:
+    name: Pakete bauen
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+
+      - name: Einrichtungsskript prüfen
+        run: shellcheck src/Betrieb/TwErp.Betrieb/Server/server-einrichten.sh
+
+      - run: |
+          npm ci
+          npm run build
+
+      - name: Drei Versionen, eine davon startet nicht
+        run: |
+          set -euo pipefail
+          mkdir pakete
+          for v in "$V1" "$V2"; do
+            for projekt in src/Host/TwErp.Host/TwErp.Host.csproj src/Betrieb/TwErp.Betrieb/TwErp.Betrieb.csproj; do
+              dotnet publish "$projekt" -c Release -r linux-x64 --self-contained true -o "aus/$v" \
+                -p:Version="$v" -p:DebugType=none -p:SatelliteResourceLanguages=de --nologo
+            done
+            tar -C "aus/$v" -czf "pakete/TW-ERP-$v-linux-x64.tar.gz" .
+          done
+          printf '#!/bin/sh\ncase "$1" in --version) echo %s ;; migrieren) echo MIGRATIONEN_ANGEWENDET=0 ;; *) exit 1 ;; esac\n' "$KAPUTT" > "aus/$V2/TwErp.Host"
+          tar -C "aus/$V2" -czf "pakete/TW-ERP-$KAPUTT-linux-x64.tar.gz" .
+          sed "s/@VERSION@/$V1/" src/Betrieb/TwErp.Betrieb/Server/server-einrichten.sh > pakete/server-einrichten.sh
+          (cd pakete && sha256sum TW-ERP-* > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pakete
+          path: pakete/
+          retention-days: 1
+          compression-level: 0
+
+  quelle:
+    name: Windows-Installation für den Umzug
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - name: Veröffentlichte Version holen
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release download "v$VEROEFFENTLICHT" -p "TW-ERP-$VEROEFFENTLICHT-win-x64.zip" -p SHA256SUMS
+          grep "TW-ERP-$VEROEFFENTLICHT-win-x64.zip" SHA256SUMS | sha256sum --check
+          7z x -bd -oalt "TW-ERP-$VEROEFFENTLICHT-win-x64.zip" > /dev/null
+
+      # Prod und Dev einrichten, benutzen, sichern. PostgreSQL liegt auf dem Läufer schon bereit (PGBIN).
+      - run: node tools/servertest.mjs quelle
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: umzug
+          path: umzug/
+          retention-days: 1
+
+  server:
+    name: ${{ matrix.art }}, ${{ matrix.teil }}
+    needs: [paket, quelle]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        art: [ubuntu, behaelter, vm]
+        teil: [einrichten, umzug, update]
+        include:
+          - { art: behaelter, teil: zwei }
+    env:
+      ART: ${{ matrix.art }}
+    steps:
+      - uses: actions/checkout@v7
+        id: code
+        timeout-minutes: 2
+        continue-on-error: true
+      - uses: actions/checkout@v7
+        if: steps.code.outcome != 'success'
+        timeout-minutes: 4
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: pakete
+          path: pakete
+      - uses: actions/download-artifact@v7
+        with:
+          name: umzug
+          path: umzug
+
+      - name: Frische Maschine
+        run: |
+          set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq incus > /dev/null
+          [ "$ART" != vm ] || sudo apt-get install -y -qq qemu-system-x86 ovmf > /dev/null
+          sudo incus admin init --minimal
+          # Auf dem Läufer verwirft Docker weitergeleitete Pakete fremder Netze.
+          sudo iptables -I FORWARD -i incusbr0 -j ACCEPT
+          sudo iptables -I FORWARD -o incusbr0 -j ACCEPT
+          if [ "$ART" = vm ]; then
+            sudo incus launch images:debian/13 ziel --vm -c limits.memory=4GiB -c limits.cpu=3 -c security.secureboot=false -d root,size=20GiB
+          elif [ "$ART" = ubuntu ]; then
+            sudo incus launch images:ubuntu/24.04 ziel -c security.nesting=true
+          else
+            sudo incus launch images:debian/13 ziel $([ "${{ matrix.teil }}" = einrichten ] || echo -c security.nesting=true)
+          fi
+          for _ in $(seq 90); do sudo incus exec ziel -- systemctl is-system-running --wait >/dev/null 2>&1 && break; sleep 2; done
+          for _ in $(seq 30); do sudo incus exec ziel -- getent hosts deb.debian.org >/dev/null && break; sleep 2; done
+          sudo incus exec ziel -- sh -c 'cat /etc/os-release | head -1; uname -r; free -m; df -h /'
+
+      - run: node tools/servertest.mjs ${{ matrix.teil }}
+
+      - name: Protokolle bei Fehlern
+        if: failure()
+        run: |
+          sudo incus exec ziel -- bash -c 'systemctl --failed --no-pager; ss -ltnp; ls -la /opt/twerp /opt/twerp/*/konfig; getfacl -p /opt /opt/twerp/*/konfig/twerp.json; systemctl --no-pager list-units "TwErp*" caddy*; for u in TwErp-prod TwErp-prod-pg TwErp-prod-selbsttest TwErp-dev TwErp-dev-pg TwErp-dev-selbsttest TwErp-Betrieb caddy; do echo "=== $u"; journalctl --no-pager -n 40 -u $u | sed "s/Einrichtungscode: [^ ]*/Einrichtungscode: …/"; done; tail -n 40 /opt/twerp/betrieb/intern/dienst.log /opt/twerp/*/logs/betrieb.log' || true

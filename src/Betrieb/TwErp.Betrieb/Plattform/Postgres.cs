@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Runtime.InteropServices;
+using System.Runtime.Versioning;
+using System.Text;
 
 namespace TwErp.Betrieb.Plattform;
 
@@ -9,6 +11,9 @@ namespace TwErp.Betrieb.Plattform;
 /// </summary>
 public sealed class Postgres(IProzess prozess, string bin) : IPostgres
 {
+    /// <summary>Auf beiden Systemen gleich, sonst stünden Listen nach dem Umzug in anderer Reihenfolge.</summary>
+    private static readonly string[] Sortierung = ["--locale-provider=icu", "--icu-locale=de-DE", "--locale=C"];
+
     public static string StandardBin => RuntimeInformation.IsOSPlatform(OSPlatform.Windows)
         ? @"C:\Program Files\PostgreSQL\18\bin"
         : "/usr/lib/postgresql/18/bin";
@@ -25,13 +30,17 @@ public sealed class Postgres(IProzess prozess, string bin) : IPostgres
 
     public async Task ClusterAnlegenAsync(string datenordner, int port, string superuserPasswort, string dienstname, CancellationToken ct = default)
     {
+        if (OperatingSystem.IsLinux())
+        {
+            await ClusterUnterLinuxAsync(datenordner, port, superuserPasswort, dienstname, ct);
+            return;
+        }
         var pwfile = Path.Combine(Path.GetTempPath(), $"twerp-pw-{Guid.NewGuid():N}.txt");
         await File.WriteAllTextAsync(pwfile, superuserPasswort, ct);
         try
         {
             (await prozess.AusfuehrenAsync(Programm("initdb"),
-                ["-D", datenordner, "-U", "postgres", "--pwfile=" + pwfile, "-A", "scram-sha-256", "-E", "UTF8",
-                 "--locale-provider=icu", "--icu-locale=de-DE", "--locale=C", "--no-instructions"], ct: ct)).Pruefen("initdb");
+                ["-D", datenordner, "-U", "postgres", "--pwfile=" + pwfile, "-A", "scram-sha-256", "-E", "UTF8", .. Sortierung, "--no-instructions"], ct: ct)).Pruefen("initdb");
         }
         finally
         {
@@ -45,6 +54,42 @@ public sealed class Postgres(IProzess prozess, string bin) : IPostgres
             (await prozess.AusfuehrenAsync(Programm("pg_ctl"), ["register", "-N", dienstname, "-D", datenordner, "-S", "auto", "-w"], ct: ct))
                 .Pruefen("pg_ctl register");
         }
+    }
+
+    /// <summary>
+    /// PostgreSQL startet nie als root: Der Datenordner gehört dem Benutzer des Dienstes, und <c>initdb</c> läuft unter ihm. Verbindungen gibt es
+    /// nur über den eigenen Rechner mit Passwort; der übliche Unix-Socket läge in einem Ordner des Systems und wird nicht gebraucht.
+    /// </summary>
+    [SupportedOSPlatform("linux")]
+    private async Task ClusterUnterLinuxAsync(string datenordner, int port, string superuserPasswort, string dienstname, CancellationToken ct)
+    {
+        var konto = Umgebungsprofil.PgKonto(dienstname);
+        var (benutzer, gruppe) = Linux.Konto(konto) ?? throw new BetriebsException($"Systembenutzer {konto} fehlt.");
+        var pwfile = Path.Combine(Path.GetTempPath(), $"twerp-pw-{Guid.NewGuid():N}.txt");
+        try
+        {
+            await using (var datei = new FileStream(pwfile, new FileStreamOptions
+            {
+                Mode = FileMode.CreateNew,
+                Access = FileAccess.Write,
+                UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite,
+            }))
+            {
+                await datei.WriteAsync(Encoding.UTF8.GetBytes(superuserPasswort), ct);
+            }
+            Linux.BesitzerSetzen(pwfile, benutzer, gruppe);
+            Linux.BesitzerSetzen(datenordner, benutzer, gruppe);
+            File.SetUnixFileMode(datenordner, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
+            (await prozess.AusfuehrenAsync("env",
+                ["-C", "/", "setpriv", $"--reuid={konto}", $"--regid={konto}", "--clear-groups", "--no-new-privs", Programm("initdb"), "-D", datenordner, "-U", "postgres", "--pwfile=" + pwfile,
+                 "-A", "scram-sha-256", "-E", "UTF8", .. Sortierung, "--data-checksums", "--no-instructions"], ct: ct)).Pruefen("initdb");
+        }
+        finally
+        {
+            File.Delete(pwfile);
+        }
+        await File.AppendAllTextAsync(Path.Combine(datenordner, "postgresql.conf"),
+            $"\n# TW-ERP (twerp-betrieb)\nport = {port.ToString(CultureInfo.InvariantCulture)}\nlisten_addresses = 'localhost'\nunix_socket_directories = ''\n", ct);
     }
 
     public async Task<bool> DatenbankEinrichtenAsync(int port, string superuserPasswort, Datenbankzugang zugang, CancellationToken ct = default)
@@ -81,6 +126,14 @@ public sealed class Postgres(IProzess prozess, string bin) : IPostgres
 
     public async Task SicherungPruefenAsync(string datei, CancellationToken ct = default) =>
         (await prozess.AusfuehrenAsync(Programm("pg_restore"), ["--list", datei], ct: ct)).Pruefen("Lesetest der Sicherung (pg_restore --list)");
+
+    public async Task<Sicherungsinhalt> InhaltAsync(string datei, CancellationToken ct = default)
+    {
+        var leser = new Inhaltsleser();
+        // Ein Mitlauf statt einer Zwischendatei: Mit den abgelegten Dokumenten ist der Text ein Mehrfaches der Sicherung.
+        (await prozess.MitlesenAsync(Programm("pg_restore"), ["--data-only", "--file=-", datei], leser.Lesen, ct)).Pruefen("Sicherung lesen (pg_restore)");
+        return leser.Fertig();
+    }
 
     public async Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
     {

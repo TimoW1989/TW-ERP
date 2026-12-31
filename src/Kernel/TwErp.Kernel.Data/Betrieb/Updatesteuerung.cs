@@ -109,7 +109,9 @@ public sealed partial class Updatesteuerung(
 
     public Betriebszustand? Zustand => dienst.Zustand();
 
-    public bool Antwortet(Betriebszustand? zustand) => zustand is not null && zeit.GetUtcNow() - zustand.Zeit < Lebenszeichen;
+    public bool Antwortet(Betriebszustand? zustand) => Antwortet(zustand, zeit);
+
+    internal static bool Antwortet(Betriebszustand? zustand, TimeProvider zeit) => zustand is not null && zeit.GetUtcNow() - zustand.Zeit < Lebenszeichen;
 
     public async Task<UpdateeinstellungEintrag> EinstellungAsync(CancellationToken ct) =>
         await kern.Updateeinstellungen.FirstOrDefaultAsync(ct) ?? new UpdateeinstellungEintrag();
@@ -251,7 +253,7 @@ public sealed partial class Updatesteuerung(
         }
         if (zeit.GetUtcNow() - (lauf.BeauftragtAm ?? lauf.FaelligAm) > Antwortfrist)
         {
-            await BeendenAsync(lauf, Updatestatus.Beauftragt, Updatestatus.Verfallen, "Der Betriebsdienst hat den Auftrag nicht angenommen. Läuft der Windows-Dienst TwErp-Betrieb?", ct);
+            await BeendenAsync(lauf, Updatestatus.Beauftragt, Updatestatus.Verfallen, $"Der Betriebsdienst hat den Auftrag nicht angenommen. Läuft der {BetriebsdienstOptionen.Dienstbezeichnung}?", ct);
         }
     }
 

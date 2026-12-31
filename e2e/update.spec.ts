@@ -130,6 +130,18 @@ test('Ohne Betriebsdienst steht der Einrichtungsbefehl da', async ({ page }) => 
   await expect(page.getByRole('button', { name: 'Jetzt prüfen' })).toBeDisabled()
 })
 
+test('Ausgefallene nächtliche Sicherung: Warnung auf der Startseite führt zum Befehl', async ({ page }) => {
+  const dienst = new Updatedienst({ umgebung: 'prod' })
+  dienst.sicherung = { zuletzt: '2026-12-20T00:10:00Z', warnung: 'zuAlt' }
+  await dienst.einrichten(page)
+  await page.goto('/#/')
+  const streifen = page.getByRole('status').filter({ hasText: 'Die nächtliche Sicherung ist ausgefallen.' })
+  await expect(streifen).toBeVisible()
+  await streifen.getByRole('link', { name: 'Zum Update' }).click()
+  await expect(page.getByText('twerp-betrieb sichern --umgebung prod --naechtlich')).toBeVisible()
+  await expect(streifen).toHaveCount(1)
+})
+
 test.describe('ohne Systemverwalter (echter Host)', () => {
   test.use({ expectedConsoleErrors: [/status of 403/] })
 

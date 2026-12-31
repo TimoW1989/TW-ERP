@@ -73,19 +73,43 @@ internal sealed class FakePostgres : IPostgres
     public Task SichernAsync(Datenbankzugang zugang, string zieldatei, CancellationToken ct = default)
     {
         Aufrufe.Add("sichern " + Path.GetFileName(zieldatei));
-        Vorher?.Invoke("sichern");
+        // Wie pg_dump: Bricht es ab, steht schon eine halbe Datei da.
         Directory.CreateDirectory(Path.GetDirectoryName(zieldatei)!);
         File.WriteAllText(zieldatei, "dump " + zugang.Datenbank);
+        Vorher?.Invoke("sichern");
+        Inhalte[Fertigname(zieldatei)] = Datenbank;
         return Task.CompletedTask;
     }
 
     public Task SicherungPruefenAsync(string datei, CancellationToken ct = default) =>
         File.Exists(datei) ? Task.CompletedTask : throw new BetriebsException("Sicherung fehlt");
 
+    /// <summary>Dateiname ohne die Endung, die eine Sicherung bis zu ihrer Fertigstellung trägt.</summary>
+    private static string Fertigname(string datei) => Path.GetFileName(datei).Replace(".teil", "", StringComparison.Ordinal);
+
+    /// <summary>Inhalt je Sicherung (Dateiname); sonst <see cref="Datenbank"/>.</summary>
+    public Dictionary<string, Sicherungsinhalt> Inhalte { get; } = [];
+
+    /// <summary>Was die nächste Sicherung der Datenbank enthält; das Einspielen ersetzt es.</summary>
+    public Sicherungsinhalt Datenbank { get; set; } = Inhalt("prod", 1);
+
+    /// <summary>Verfälscht, was beim Einspielen ankommt.</summary>
+    public Func<Sicherungsinhalt, Sicherungsinhalt>? Verlust { get; set; }
+
+    public static Sicherungsinhalt Inhalt(string? umgebung, long zeilen, params string[] migrationen) => new(
+        new Dictionary<string, Tabelleninhalt> { ["auftrag.auftrag"] = new(zeilen, $"s{zeilen}"), ["dms.datei"] = new(2, "d") },
+        new Dictionary<string, string>(), new HashSet<string>(migrationen.Length == 0 ? ["kern/001"] : migrationen), umgebung, 0);
+
+    public Task<Sicherungsinhalt> InhaltAsync(string datei, CancellationToken ct = default) => Task.FromResult(Inhalte[Fertigname(datei)]);
+
     public Task RuecksichernAsync(Datenbankzugang zugang, string datei, CancellationToken ct = default)
     {
         Aufrufe.Add("ruecksichern " + Path.GetFileName(datei));
         Vorher?.Invoke("ruecksichern");
+        if (Inhalte.TryGetValue(Fertigname(datei), out var inhalt))
+        {
+            Datenbank = Verlust?.Invoke(inhalt) ?? inhalt;
+        }
         return Task.CompletedTask;
     }
 }
@@ -141,6 +165,50 @@ internal sealed class FakeGesundheit(Layout layout, IVerknuepfung verknuepfung, 
         return Task.FromResult<Gesundheitsantwort?>(Kaputt.Contains(version)
             ? new Gesundheitsantwort(503, version, umgebung, "fehler", 0)
             : new Gesundheitsantwort(200, version, umgebung, "ok", 0));
+    }
+}
+
+/// <summary>Server simuliert: Benutzer, Reverse Proxy, Zeitplan, Leseschutz und eine zweite Maschine.</summary>
+internal sealed class FakeServer(FakeGesundheit gesundheit) : IServer
+{
+    public List<string> Aufrufe { get; } = [];
+
+    public HashSet<string> Konten { get; } = [];
+
+    public Dictionary<string, string> Namen { get; } = [];
+
+    public bool Leseschutz { get; set; } = true;
+
+    /// <summary>Antwort der anderen Maschine; null = nicht erreichbar.</summary>
+    public Gesundheitsantwort? AndereMaschine { get; set; }
+
+    public string Rechnername { get; set; } = "erp.example";
+
+    public Task<bool> KontoAnlegenAsync(string konto, CancellationToken ct = default) => Task.FromResult(Konten.Add(konto));
+
+    public Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, CancellationToken ct = default)
+    {
+        var neu = Namen.GetValueOrDefault(umgebung.Kennung) != name;
+        Namen[umgebung.Kennung] = name;
+        return Task.FromResult(neu);
+    }
+
+    public Task<Gesundheitsantwort?> UeberProxyAsync(string name, string stammzertifikat, CancellationToken ct = default) =>
+        gesundheit.AbfragenAsync(Umgebungsprofil.Fuer(Namen.Single(n => n.Value == name).Key).Health, ct);
+
+    public Task<bool> ZeitplanAsync(Umgebungsprofil umgebung, Layout layout, CancellationToken ct = default)
+    {
+        Aufrufe.Add("zeitplan " + umgebung.Kennung);
+        return Task.FromResult(Aufrufe.Count(a => a == "zeitplan " + umgebung.Kennung) == 1);
+    }
+
+    public Task<Leseschutz> LeseschutzAsync(Umgebungsprofil umgebung, CancellationToken ct = default) =>
+        Task.FromResult(new Leseschutz(Leseschutz, Leseschutz ? "" : "Endwert 77"));
+
+    public Task<Gesundheitsantwort?> AndereMaschineAsync(Uri adresse, string stammzertifikat, CancellationToken ct = default)
+    {
+        Aufrufe.Add("frage " + adresse.Host);
+        return Task.FromResult(AndereMaschine);
     }
 }
 
@@ -202,12 +270,19 @@ internal sealed class FakeRechte : IRechte
         Unsicher is { } u && pfad.Contains(u, StringComparison.Ordinal) ? $"{pfad} ist für Benutzer beschreibbar" : null;
 }
 
-/// <summary>Systemzeit mit verstellbarem Versatz.</summary>
+/// <summary>Systemzeit mit verstellbarem Versatz oder angehalten.</summary>
 internal sealed class Testuhr : TimeProvider
 {
     public TimeSpan Versatz { get; set; }
 
-    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Versatz;
+    public DateTimeOffset? Angehalten { get; set; }
+
+    /// <summary>Ortszeit unabhängig vom Rechner, auf dem der Test läuft.</summary>
+    public TimeZoneInfo? Zone { get; set; }
+
+    public override TimeZoneInfo LocalTimeZone => Zone ?? base.LocalTimeZone;
+
+    public override DateTimeOffset GetUtcNow() => Angehalten ?? DateTimeOffset.UtcNow + Versatz;
 }
 
 internal sealed class SofortWarten : IWarten
@@ -244,15 +319,21 @@ internal sealed class Testinstallation : IDisposable
 
     public Testuhr Uhr { get; } = new();
 
-    public Testinstallation()
+    /// <summary>Nur mit <c>server: true</c>.</summary>
+    public FakeServer Server { get; }
+
+    public Testinstallation(bool server = false)
     {
         Layout = new Layout(Path.Combine(Ordner, "TW-ERP"));
         Gesundheit = new FakeGesundheit(Layout, Verknuepfung, Dienste);
+        Server = new FakeServer(Gesundheit);
         Directory.CreateDirectory(Quelle);
         Werkzeuge = new Werkzeuge(Dienste, Postgres, Host, Gesundheit, new OrdnerQuelle(Quelle), Rechte, Verknuepfung, new SofortWarten(), Uhr)
         {
             HealthZeit = TimeSpan.FromSeconds(3),
             MitBetriebsdienst = true,
+            Server = server ? Server : null,
+            PgBin = "/usr/lib/postgresql/18/bin",
         };
         Ablauf = new Betriebsablauf(Layout, Werkzeuge, Ausgabe.Add);
     }

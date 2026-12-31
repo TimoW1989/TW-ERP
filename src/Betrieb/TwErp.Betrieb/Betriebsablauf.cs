@@ -25,10 +25,15 @@ public sealed record Werkzeuge(
     public TimeSpan HealthZeit { get; init; } = TimeSpan.FromSeconds(60);
 
     /// <summary>Update über die Oberfläche: gibt es den Betriebsdienst auf dieser Plattform?</summary>
-    public bool MitBetriebsdienst { get; init; } = OperatingSystem.IsWindows();
+    public bool MitBetriebsdienst { get; init; } = OperatingSystem.IsWindows() || OperatingSystem.IsLinux();
+
+    /// <summary>Nur auf einem Linux-Server: Benutzer, HTTPS, Zeitplan, Leseschutz.</summary>
+    public IServer? Server { get; init; }
 
     /// <summary>Abweichender Ordner der PostgreSQL-Programme (<c>--pg-bin</c>), damit der Betriebsdienst denselben nimmt.</summary>
     public string? PgBin { get; init; }
+
+    public string PgProgramm(string name) => Path.Combine(PgBin ?? "", name).Replace('\\', '/');
 
     /// <summary>
     /// Der Betriebsdienst startet Programme nur aus Ordnern, die kein niedriger berechtigtes Konto ändern kann. Beim Aufruf
@@ -72,13 +77,21 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
             Directory.CreateDirectory(ordner);
             await w.Rechte.SchuetzenAsync(ordner, ct);
         }
-        try
+        for (var versuch = 1; ; versuch++)
         {
-            return new FileStream(layout.Laufsperre, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-        }
-        catch (IOException)
-        {
-            throw new BetriebsException("Es läuft gerade ein anderer Vorgang an dieser Installation (Update, Sicherung oder Einrichtung). Bitte später erneut versuchen.", ExitGesperrt);
+            try
+            {
+                return new FileStream(layout.Laufsperre, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
+            }
+            catch (IOException) when (w.Server is not null && versuch < 15)
+            {
+                // Auf dem Server hält der Betriebsdienst sie öfter für einen Augenblick (Aufräumen, Abgleich mit DEV).
+                await w.Warten.WartenAsync(TimeSpan.FromSeconds(1), ct);
+            }
+            catch (IOException)
+            {
+                throw new BetriebsException("Es läuft gerade ein anderer Vorgang an dieser Installation (Update, Sicherung oder Einrichtung). Bitte später erneut versuchen.", ExitGesperrt);
+            }
         }
     }
 
@@ -90,6 +103,11 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         {
             strom.Write(inhalt);
             strom.Flush(flushToDisk: true);
+        }
+        if (OperatingSystem.IsLinux())
+        {
+            // Ausdrücklich: Vererbt der Ordner eine Rechteliste (ACL), gilt die Rechtevorgabe des Prozesses nicht.
+            File.SetUnixFileMode(neu, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
         for (var versuch = 1; ; versuch++)
         {
@@ -131,24 +149,28 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
     /// und aktiviert das Release, in dem das Werkzeug liegt. Was schon da ist, bleibt unverändert.
     /// </summary>
     /// <returns>Anzahl der Änderungen (0 = alles war schon eingerichtet).</returns>
-    public async Task<int> EinrichtenAsync(string umgebung, string eigenesRelease, CancellationToken ct = default)
+    public async Task<int> EinrichtenAsync(string umgebung, string eigenesRelease, Serverangaben? angaben = null, CancellationToken ct = default)
     {
         var p = Umgebungsprofil.Fuer(umgebung);
         int aenderungen;
         await using (await SperrenAsync(ct))
         {
             Profil(umgebung);
-            aenderungen = await EinrichtenAsync(p, eigenesRelease, ct);
+            aenderungen = await EinrichtenAsync(p, eigenesRelease, angaben ?? new Serverangaben(), ct);
         }
         if (w.MitBetriebsdienst)
         {
             // Erst ohne Sperre: der Dienst räumt beim Start selbst auf.
             await w.Dienste.StartenAsync(Layout.Betriebsdienst, ct);
         }
+        if (_ohneLeseschutz)
+        {
+            throw new BetriebsException("Eingerichtet, aber ohne Leseschutz (siehe WARNUNG oben).", ExitOhneLeseschutz);
+        }
         return aenderungen;
     }
 
-    private async Task<int> EinrichtenAsync(Umgebungsprofil p, string eigenesRelease, CancellationToken ct)
+    private async Task<int> EinrichtenAsync(Umgebungsprofil p, string eigenesRelease, Serverangaben angaben, CancellationToken ct)
     {
         var aenderungen = 0;
         void Neu(string was)
@@ -156,6 +178,11 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
             aenderungen++;
             Melde("  angelegt: " + was);
         }
+
+        // Vor der ersten Änderung: Ein unbrauchbarer Name soll nichts Halbes hinterlassen.
+        var name = w.Server is { } vorab ? ServernameWaehlen(vorab, p.Kennung, angaben) : null;
+        var partnername = w.Server is not null && angaben.Partner is { } andereMaschine ? NameAus(andereMaschine) : null;
+        var neustart = false;
 
         Melde($"Einrichtung {p.Kennung.ToUpperInvariant()} in {layout.Umgebung(p.Kennung)}");
         foreach (var ordner in new[] { layout.Releases, layout.KonfigOrdner(p.Kennung), layout.AdminOrdner(p.Kennung), layout.Daten(p.Kennung), layout.Logs(p.Kennung), layout.Sicherungen(p.Kennung) })
@@ -171,6 +198,14 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         if (await AbsichernAsync(eigenesRelease, ct))
         {
             Neu("Rechte: nur Administratoren ändern Programme, Datenbank und Sicherungen");
+            neustart = true;
+        }
+        foreach (var konto in w.Server is null ? [] : new[] { p.Dienstkonto, p.PgBenutzer })
+        {
+            if (await w.Server!.KontoAnlegenAsync(konto, ct))
+            {
+                Neu("Systembenutzer " + konto);
+            }
         }
 
         var superuser = File.Exists(layout.Superuser(p.Kennung)) ? (await File.ReadAllTextAsync(layout.Superuser(p.Kennung), ct)).Trim() : null;
@@ -188,6 +223,15 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         {
             throw new BetriebsException($"Cluster in {layout.PgDaten(p.Kennung)} vorhanden, aber {layout.Superuser(p.Kennung)} fehlt.");
         }
+        if (w.Server is not null && await DienstAbgleichenAsync(PgDienst(p), ct) is { } pgNeu)
+        {
+            Neu(pgNeu);
+            if (await w.Dienste.ExistiertAsync(p.HostDienst, ct))
+            {
+                await w.Dienste.StoppenAsync(p.HostDienst, ct);
+            }
+            await w.Dienste.StoppenAsync(p.PgDienst, ct);
+        }
         await w.Dienste.StartenAsync(p.PgDienst, ct);
 
         Datenbankzugang zugang;
@@ -200,6 +244,17 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
             zugang = new Datenbankzugang("localhost", p.PgPort, p.Datenbank, p.Rolle, Passwort());
             await KonfigSchreibenAsync(p, zugang, ct);
             Neu("Konfiguration " + layout.Konfig(p.Kennung));
+        }
+        if (name is not null)
+        {
+            if (ServerkonfigAbgleichen(p.Kennung, name, partnername))
+            {
+                Neu("Adresse https://" + name);
+                neustart = true;
+            }
+            // Schon hier: Migriert wird als Dienstbenutzer, und er muss dafür die Konfiguration lesen.
+            await w.Rechte.ErlaubenAsync(layout.KonfigOrdner(p.Kennung), p.Dienstkonto, schreiben: false, ct);
+            await w.Rechte.ErlaubenAsync(layout.Daten(p.Kennung), p.Dienstkonto, schreiben: true, ct);
         }
         if (await w.Postgres.DatenbankEinrichtenAsync(p.PgPort, superuser, zugang, ct))
         {
@@ -214,8 +269,22 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
 
         var version = await w.Host.VersionAsync(eigenesRelease, ct);
         var release = layout.Release(version);
-        if (!Directory.Exists(release))
+        var eingerichtet = w.Verknuepfung.Ziel(layout.Aktuell(p.Kennung)) is not null;
+        if (angaben.Version is { } gewuenscht && !eingerichtet)
         {
+            if (!Versionsnummer.IstGueltig(gewuenscht))
+            {
+                throw new BetriebsException("Version muss die Form JJJJ.M.N haben, z. B. 2026.12.1.", 2);
+            }
+            release = await BereitstellenAsync(gewuenscht, ct);
+            Neu($"Release {gewuenscht}");
+        }
+        else if (!Directory.Exists(release) && !(name is not null && eingerichtet))
+        {
+            if (!Directory.Exists(Path.Combine(eigenesRelease, "wwwroot")))
+            {
+                throw new BetriebsException($"Neben {Layout.BetriebExe} liegt kein vollständiges Release. Bitte die Version angeben: --version JJJJ.M.N", 2);
+            }
             OrdnerKopieren(eigenesRelease, release);
             await w.Rechte.ProgrammordnerAbsichernAsync(release, ct: ct);
             Neu($"Release {version}");
@@ -230,17 +299,22 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
                 throw new BetriebsException($"Migration fehlgeschlagen (Exit {lauf.ExitCode}): {lauf.Meldung}");
             }
             w.Verknuepfung.Setzen(layout.Aktuell(p.Kennung), release);
-            Neu($"Version {version} aktiv ({lauf.Angewendet} Migrationen, Umgebungsmarke {p.Kennung})");
+            Neu($"Version {Path.GetFileName(release)} aktiv ({lauf.Angewendet} Migrationen, Umgebungsmarke {p.Kennung})");
         }
 
-        if (!await w.Dienste.ExistiertAsync(p.HostDienst, ct))
+        if (name is not null && w.MitBetriebsdienst)
         {
-            await w.Dienste.AnlegenAsync(HostDienst(p), ct);
-            Neu("Dienst " + p.HostDienst);
+            // Der Host darf unter Linux nur in Ordner schreiben, die es bei seinem Start schon gibt.
+            await AuftragsordnerAnlegenAsync(p, ct);
+        }
+        if (await DienstAbgleichenAsync(HostDienst(p), ct) is { } hostNeu)
+        {
+            Neu(hostNeu);
+            neustart = true;
         }
         await w.Rechte.ErlaubenAsync(layout.KonfigOrdner(p.Kennung), p.Dienstkonto, schreiben: false, ct);
         await w.Rechte.ErlaubenAsync(layout.Daten(p.Kennung), p.Dienstkonto, schreiben: true, ct);
-        if (partner.Contains(p.Kennung))
+        if (partner.Contains(p.Kennung) || (neustart && name is not null))
         {
             // Der Host liest die Konfiguration nur beim Start: ein laufender Dienst startet neu.
             await w.Dienste.StoppenAsync(p.HostDienst, ct);
@@ -261,12 +335,24 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         {
             Neu(was);
         }
+        if (name is not null)
+        {
+            await ServerAbschliessenAsync(w.Server!, p, name, aktiv, Neu, ct);
+            if (partnername is not null && p.Kennung == "prod")
+            {
+                await PartnerMerkenAsync(w.Server!, partnername, ct);
+            }
+        }
 
         Melde(aenderungen == 0 ? "Nichts zu tun – alles war schon eingerichtet." : $"{aenderungen} Änderungen.");
-        Melde($"TW-ERP {p.Kennung.ToUpperInvariant()} {aktiv} läuft: {p.Adresse}");
+        Melde($"TW-ERP {p.Kennung.ToUpperInvariant()} {aktiv} läuft: {AdresseVon(p.Kennung)}");
         if (File.Exists(layout.Einrichtungscode(p.Kennung)))
         {
             Melde($"Ersteinrichtung: Einrichtungscode steht in {layout.Einrichtungscode(p.Kennung)}");
+        }
+        if (name is not null)
+        {
+            Melde($"Damit Browser der Verbindung vertrauen: http://{name}/stammzertifikat.crt auf jedem Gerät einmal installieren (docs/BETRIEB.md).");
         }
         return aenderungen;
     }
@@ -285,6 +371,10 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         await using var sperre = await SperrenAsync(ct);
         Profil(umgebung);
         await AufraeumenAsync(p, ct);
+        if (p.Kennung == "prod" && w.Server is { } server && DevmaschineLesen() is { } devmaschine)
+        {
+            await DevUebernehmenAsync(server, devmaschine, ct);
+        }
 
         var freigaben = Freigaben.Laden(layout.Freigaben);
         if (freigaben.Ablehnung(p.Kennung, version, ohneDev, erneut) is { } ablehnung)
@@ -370,7 +460,8 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         File.Delete(layout.UpdateLaeuft(p.Kennung));
         AlteReleasesLoeschen();
         await PartnerUebernehmenAsync(p, partner, ct);
-        Melde($"Fertig: {p.Kennung.ToUpperInvariant()} läuft mit {version} ({p.Adresse}).");
+        await LeseschutzPruefenAsync(p, ct);
+        Melde($"Fertig: {p.Kennung.ToUpperInvariant()} läuft mit {version} ({AdresseVon(p.Kennung)}).");
     }
 
     /// <summary>Alten Stand wiederherstellen; liefert die Ausnahme für den Aufrufer. Scheitert das selbst, bleibt die Marke liegen.</summary>
@@ -637,27 +728,14 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
             : $"{nach} aktiv, antwortet aber nicht gesund – siehe Log.");
     }
 
-    // ---------- sichern, status ----------
-
-    public async Task<string> SichernAsync(string umgebung, CancellationToken ct = default)
-    {
-        var p = Umgebungsprofil.Fuer(umgebung);
-        await using var sperre = await SperrenAsync(ct);
-        Profil(umgebung);
-        Directory.CreateDirectory(layout.Sicherungen(p.Kennung));
-        var datei = Path.Combine(layout.Sicherungen(p.Kennung), $"manuell-{Zeitstempel()}.dump");
-        await w.Postgres.SichernAsync(ZugangLesen(p.Kennung), datei, ct);
-        await w.Postgres.SicherungPruefenAsync(datei, ct);
-        Melde("Sicherung geschrieben und gelesen: " + datei);
-        return datei;
-    }
+    // ---------- status ----------
 
     public async Task StatusAsync(string umgebung, CancellationToken ct = default)
     {
         var p = Umgebungsprofil.Fuer(umgebung);
         var aktuell = w.Verknuepfung.Ziel(layout.Aktuell(p.Kennung));
         var vorher = w.Verknuepfung.Ziel(layout.Vorher(p.Kennung));
-        ausgabe($"Umgebung {p.Kennung.ToUpperInvariant()} ({p.Adresse})");
+        ausgabe($"Umgebung {p.Kennung.ToUpperInvariant()} ({AdresseVon(p.Kennung)})");
         ausgabe($"  aktiv:   {(aktuell is null ? "– (nicht eingerichtet)" : Path.GetFileName(aktuell))}");
         ausgabe($"  vorher:  {(vorher is null ? "–" : Path.GetFileName(vorher))}");
         ausgabe($"  Dienste: {p.HostDienst} {await w.Dienste.ZustandAsync(p.HostDienst, ct)}, {p.PgDienst} {await w.Dienste.ZustandAsync(p.PgDienst, ct)}");
@@ -665,6 +743,10 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         ausgabe(health is null
             ? "  Health:  keine Antwort"
             : $"  Health:  {health.Status}, Version {health.Version}, Datenbank {health.Datenbank}, ausstehende Migrationen {health.AusstehendeMigrationen}");
+        if (Sicherungsstand(p.Kennung) is { } sicherung)
+        {
+            ausgabe("  Letzte Sicherung: " + sicherung);
+        }
         if (File.Exists(layout.UpdateErgebnis(p.Kennung)))
         {
             ausgabe("  Letztes Update: " + (await File.ReadAllTextAsync(layout.UpdateErgebnis(p.Kennung), ct)).ReplaceLineEndings(" "));
@@ -737,7 +819,8 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         Path.Combine(layout.Aktuell(p.Kennung), Layout.HostExe),
         $"--konfig \"{layout.Konfig(p.Kennung)}\"",
         p.Dienstkonto,
-        p.PgDienst);
+        p.PgDienst,
+        Schreibt: w.MitBetriebsdienst ? [layout.Daten(p.Kennung), Betriebsordner.Auftraege(layout.Betrieb, p.Kennung)] : [layout.Daten(p.Kennung)]);
 
     /// <summary>Zufallspasswort ohne Sonderzeichen (sicher in Verbindungszeichenfolgen und pwfile).</summary>
     public static string Passwort()
@@ -775,7 +858,7 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
             umgebung["Partner"] = new JsonObject
             {
                 ["Name"] = andere.ToUpperInvariant(),
-                ["Adresse"] = Umgebungsprofil.Fuer(andere).Adresse.AbsoluteUri,
+                ["Adresse"] = AdresseVon(andere).AbsoluteUri,
             };
             await File.WriteAllTextAsync(datei, konfig.ToJsonString(Json), ct);
             geaendert.Add(kennung);

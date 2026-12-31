@@ -1,6 +1,6 @@
 [
-  { "name": "seite", "methode": "GET", "pfad": "", "status": 200, "felder": ["jetzt", "umgebung", "installiert", "dienst", "dienstversion", "stoerung", "einrichtungsbefehl", "startsperre", "umgebungen", "geprueft", "pruefversuch", "prueffehler", "versionen", "lauf", "protokoll", "taeglichPruefen", "vorlaufMinuten"] },
-  { "name": "hinweis", "methode": "GET", "pfad": "/hinweis", "status": 200, "felder": ["jetzt", "version", "lauf"] },
+  { "name": "seite", "methode": "GET", "pfad": "", "status": 200, "felder": ["jetzt", "umgebung", "installiert", "dienst", "dienstversion", "stoerung", "einrichtungsbefehl", "startsperre", "umgebungen", "geprueft", "pruefversuch", "prueffehler", "versionen", "lauf", "protokoll", "taeglichPruefen", "vorlaufMinuten", "sicherung"] },
+  { "name": "hinweis", "methode": "GET", "pfad": "/hinweis", "status": 200, "felder": ["jetzt", "version", "lauf", "sicherung"] },
   { "name": "starten", "methode": "POST", "pfad": "", "status": 202, "felder": ["id", "von", "auf", "benutzer", "angelegtAm", "faelligAm", "status", "schritt", "beendetAm", "grund"] },
   { "name": "abbrechen", "methode": "POST", "pfad": "/abbrechen", "status": 204, "felder": null },
   { "name": "pruefen", "methode": "POST", "pfad": "/pruefen", "status": 202, "felder": null },

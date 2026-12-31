@@ -4,7 +4,9 @@ using TwErp.Betrieb.Vertrag;
 namespace TwErp.Betrieb;
 
 /// <summary>Was der Betriebsdienst über einen Neustart hinweg wissen muss.</summary>
-public sealed record Dienstgedaechtnis(Dictionary<string, DateTimeOffset> Erledigt, Dictionary<string, Laufstand> Laeufe, Versionspruefung Pruefung)
+/// <param name="SicherungSeit">Seit wann der Dienst je Umgebung nächtliche Sicherungen erwartet; ältere Versionen kennen das Feld nicht.</param>
+public sealed record Dienstgedaechtnis(
+    Dictionary<string, DateTimeOffset> Erledigt, Dictionary<string, Laufstand> Laeufe, Versionspruefung Pruefung, Dictionary<string, DateTimeOffset>? SicherungSeit = null)
 {
     public static Dienstgedaechtnis Leer() => new(new(StringComparer.Ordinal), new(StringComparer.Ordinal), Versionspruefung.Leer);
 }
@@ -25,6 +27,7 @@ public sealed class Betriebsdienst
     private static readonly TimeSpan Zukunft = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Pruefabstand = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan Wiederholung = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan DevAbstand = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan Lebenszeichen = TimeSpan.FromSeconds(10);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -46,6 +49,7 @@ public sealed class Betriebsdienst
     private DateTimeOffset _naechsterStartwaechter;
     private DateTimeOffset _naechstesLebenszeichen;
     private DateTimeOffset _letzteAbfrage;
+    private DateTimeOffset _naechsterDevAbgleich;
 
     /// <param name="version">Version des laufenden Dienstprogramms (Anzeige, Selbstaktualisierung).</param>
     /// <param name="melde">Zeile für das Protokoll des Dienstes.</param>
@@ -82,6 +86,12 @@ public sealed class Betriebsdienst
                 return true;
             }
         }
+        if (jetzt >= _naechsterDevAbgleich)
+        {
+            _naechsterDevAbgleich = jetzt + DevAbstand;
+            await DevAbgleichenAsync(ct);
+        }
+        SicherungErwarten(jetzt);
         var gearbeitet = false;
         foreach (var kennung in Layout.Kennungen.Where(Eingerichtet))
         {
@@ -97,6 +107,37 @@ public sealed class Betriebsdienst
 
     private bool Eingerichtet(string kennung) =>
         File.Exists(_layout.Konfig(kennung)) && Directory.Exists(Betriebsordner.Auftraege(_layout.Betrieb, kennung));
+
+    /// <summary>
+    /// Merkt, seit wann es eine Umgebung gibt: Vor der ersten Nacht fehlt keine Sicherung, danach schon. Eine entfernte und neu eingerichtete
+    /// Umgebung beginnt von vorn.
+    /// </summary>
+    private void SicherungErwarten(DateTimeOffset jetzt)
+    {
+        if (_w.Server is null)
+        {
+            return;
+        }
+        var seit = _gedaechtnis.SicherungSeit ?? [];
+        var neu = Layout.Kennungen.Where(Eingerichtet).ToDictionary(k => k, k => seit.TryGetValue(k, out var bisher) ? bisher : jetzt, StringComparer.Ordinal);
+        if (neu.Count == seit.Count && neu.Keys.All(seit.ContainsKey))
+        {
+            return;
+        }
+        lock (_schreiben)
+        {
+            _gedaechtnis = _gedaechtnis with { SicherungSeit = neu };
+        }
+        try
+        {
+            GedaechtnisSchreiben();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Nur die Anzeige: Aufträge gehen trotzdem. Nach einem Neustart zählt die Frist von vorn.
+            _melde($"Gedächtnis nicht geschrieben ({e.GetType().Name}).");
+        }
+    }
 
     // ---------- Startwächter ----------
 
@@ -161,6 +202,25 @@ public sealed class Betriebsdienst
         {
             _melde("Betriebsdienst nicht aktualisiert: " + Einzeilig(e.Message));
             return false;
+        }
+    }
+
+    /// <summary>Läuft DEV auf einer anderen Maschine, kennt die Oberfläche von PROD so die dort erprobten Versionen.</summary>
+    private async Task DevAbgleichenAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _ablauf.DevAbgleichenAsync(ct);
+        }
+        catch (BetriebsException e) when (e.ExitCode == Betriebsablauf.ExitGesperrt)
+        {
+            // Ein Vorgang von Hand läuft: beim nächsten Mal.
+        }
+#pragma warning disable CA1031 // Nur die Freigabe neuer Versionen hängt daran; der Dienst arbeitet weiter.
+        catch (Exception e) when (e is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            _melde("DEV auf der anderen Maschine nicht abgefragt: " + Einzeilig(e.Message));
         }
     }
 
@@ -412,7 +472,8 @@ public sealed class Betriebsdienst
             foreach (var kennung in Layout.Kennungen.Where(Eingerichtet))
             {
                 var zustand = new Betriebszustand(Zustandsformat.Nummer, _w.Zeit.GetUtcNow(), _version, umgebungen, inDev,
-                    _gedaechtnis.Pruefung, stoerung, _gedaechtnis.Laeufe.GetValueOrDefault(kennung));
+                    _gedaechtnis.Pruefung, stoerung, _gedaechtnis.Laeufe.GetValueOrDefault(kennung),
+                    _ablauf.NaechtlicheSicherung(kennung, _gedaechtnis.SicherungSeit?.TryGetValue(kennung, out var seit) == true ? seit : null));
                 try
                 {
                     Betriebsablauf.Ersetzen(Betriebsordner.Zustandsdatei(_layout.Betrieb, kennung), Zustandsformat.Schreiben(zustand));

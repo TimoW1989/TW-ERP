@@ -52,14 +52,41 @@ public sealed record Versionspruefung(DateTimeOffset? Versuch, DateTimeOffset? E
 
 public sealed record Umgebungsstand(string Kennung, string? Aktiv, string? Vorher);
 
+/// <summary>
+/// Nächtliche Sicherung einer Umgebung auf einem Linux-Server: nur Zeitpunkte, keine Pfade und keine Fehlertexte. Der Dienst nennt, was war;
+/// ob das eine Warnung wert ist, entscheidet der Leser mit <see cref="Warnung"/> zu seiner eigenen Zeit.
+/// </summary>
+/// <param name="Seit">Seitdem beobachtet der Betriebsdienst die Umgebung; davor konnte keine Nacht ausfallen, von der er wüsste.</param>
+/// <param name="Gut">Letzte fertige und geprüfte nächtliche Sicherung.</param>
+/// <param name="Gescheitert">Letzter gescheiterter Versuch, solange keiner danach gelang.</param>
+public sealed record Nachtsicherung(DateTimeOffset? Seit, DateTimeOffset? Gut, DateTimeOffset? Gescheitert)
+{
+    public const string Fehlt = "fehlt";
+    public const string Fehlgeschlagen = "gescheitert";
+    public const string ZuAlt = "zuAlt";
+
+    /// <summary>
+    /// Eine Nacht ist ausgefallen: 24 Stunden bis zur nächsten und ein halber Tag dazu, für Wiederholungen, Zeitumstellung und einen Rechner, der
+    /// nachts aus war und morgens nachholt.
+    /// </summary>
+    public static readonly TimeSpan Hoechstalter = TimeSpan.FromHours(36);
+
+    /// <summary><see cref="Fehlt"/>, <see cref="Fehlgeschlagen"/>, <see cref="ZuAlt"/> oder null, wenn alles in Ordnung oder nichts bekannt ist.</summary>
+    public string? Warnung(DateTimeOffset jetzt) =>
+        Gescheitert is { } gescheitert && !(Gut >= gescheitert) ? Fehlgeschlagen
+        : !(jetzt - (Gut ?? Seit) > Hoechstalter) ? null
+        : Gut is null ? Fehlt : ZuAlt;
+}
+
 /// <summary>Zustandsdatei, die der Betriebsdienst je Umgebung schreibt und der Host nur lesen darf.</summary>
 /// <param name="Zeit">Lebenszeichen: ist es alt, läuft der Betriebsdienst nicht.</param>
 /// <param name="InDevGelaufen">Versionen, die Prod nehmen darf.</param>
 /// <param name="Stoerung">Klartext, warum der Dienst gerade keine Updates ausführt (z. B. unsichere Rechte); sonst null.</param>
 /// <param name="Lauf">Laufendes oder letztes Update dieser Umgebung.</param>
+/// <param name="Sicherung">Null: keine nächtliche Sicherung auf diesem System (Windows), oder ein älterer Betriebsdienst, der sie nicht meldet.</param>
 public sealed record Betriebszustand(
     int Format, DateTimeOffset Zeit, string Dienstversion, IReadOnlyList<Umgebungsstand> Umgebungen, IReadOnlyList<string> InDevGelaufen,
-    Versionspruefung Pruefung, string? Stoerung, Laufstand? Lauf)
+    Versionspruefung Pruefung, string? Stoerung, Laufstand? Lauf, Nachtsicherung? Sicherung = null)
 {
     public const string Dateiname = "zustand.json";
 }

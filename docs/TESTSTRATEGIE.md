@@ -18,6 +18,7 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx -c Release`, E2E und Visual; Abbruch bei Rot (`-- --alles` macht weiter), Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 | Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), nachts auf `main`, von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf sechzehn Läufern nebeneinander (mit Bildvergleich achtzehn; zwanzig sind zugleich erlaubt); siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
 | Uhrentests | Workflow „Uhrentests“ (`.github/workflows/uhr.yml`), nachts, von Hand oder bei Push auf `pruefung/uhr-**` | .NET-Tests, Datenbanktests und E2E an fünf heiklen Tagen; siehe [unten](#prüfung-in-teilen) | nach Änderungen an Fristen und Terminen; sonst nachts |
+| Server | Workflow „Server“ (`.github/workflows/server.yml`), nachts, von Hand oder bei Push auf `pruefung/server-**` | Einrichtung, Neustart, HTTPS, Sicherung, Umzug von Windows und Update auf echten Linux-Maschinen: Debian 13 als Container und als VM, Ubuntu 24.04 (`tools/servertest.mjs`) | nach Änderungen an `twerp-betrieb`, Units, Rechten, Leseschutz; sonst nachts |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
 
@@ -420,6 +421,8 @@ E2E räumt eigene Artikel mit `artikelLoeschen` weg: löschen, wo der Löschschu
 | Rechte, Systemverwalter, Demobenutzer, CSRF, Passwort und Kontosperre, Vorlauf, Abbrechen, einmalige Übergabe, Ergebnis nach Neustart, Verfall, Versionsprüfung höchstens täglich und abschaltbar; Hinweis verlängert die Sitzung nicht | `UpdateDatenbankTests` |
 | Hinweis, Sperre, Wiederverbinden, Ergebnis, Neuladen; Eingaben bleiben | `update.test.ts`, `UpdatePage.test.tsx`, `e2e/update.spec.ts` (Betriebsdienst simuliert) |
 | Antworten des Hosts (Status, Inhalt, Felder) = was Oberfläche und nachgestellte Antworten annehmen: gemeinsame Datei `tests/updateantworten.json` | `UpdateDatenbankTests` „Antworten_des_Hosts …“ (echter Host), `UpdatePage.test.tsx`, `e2e/update-dienst.ts` |
+| Nächtliche Sicherung (Linux-Server): letzte gute, gescheitert, älter als 36 Stunden, nie gelaufen, vor der ersten Nacht; `.teil`, von Hand und vor einem Update zählen nicht; Windows und ältere Betriebsdienste ohne Angabe; Dienst und Programm verschieden alt | `NachtsicherungTests` (feste Uhr), `UpdateDatenbankTests` „Naechtliche_Sicherung…“, `UpdatePage.test.tsx`, `e2e/update.spec.ts`, `tools/servertest.mjs` |
+| Warnung im Hinweis nur mit Recht und als Systemverwalter | `UpdateDatenbankTests` „Naechtliche_Sicherung…“ |
 | Leere Antwort mit jedem Status, unlesbare Antwort und Programmfehler ergeben nie einen technischen Text | `api.test.ts` (`fehlertext`) |
 | „Jetzt prüfen“: wird geprüft, dann neue Version, neuester Stand oder ohne Ergebnis | `UpdatePage.test.tsx`, `e2e/update.spec.ts` |
 | axe und Bilder hell/dunkel | `e2e/a11y.spec.ts`, `e2e/visual/update.visual.ts` |

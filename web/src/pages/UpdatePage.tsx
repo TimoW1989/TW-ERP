@@ -8,12 +8,10 @@ import { Updateschritte } from '../components/Updateschritte'
 import { ApiError, fehlertext } from '../lib/api'
 import { hrefFor } from '../lib/router'
 import {
-  einstellungenSichern, ERGEBNIS, getUpdateseite, hinweisAktualisieren, restzeit, updateAbbrechen, updateStarten, useJetzt, versionenPruefen, VORLAUF_MAX,
+  einstellungenSichern, ERGEBNIS, getUpdateseite, hinweisAktualisieren, restzeit, sicherungswarnung, updateAbbrechen, updateStarten, useJetzt, versionenPruefen, VORLAUF_MAX, zeit,
   type Updatelauf, type Updateseite, type Updateversion,
 } from '../lib/update'
 
-const ZEIT = new Intl.DateTimeFormat('de-DE', { dateStyle: 'short', timeStyle: 'short' })
-const zeit = (iso: string | null) => (iso ? ZEIT.format(new Date(iso)) : '–')
 const NAME = { prod: 'Produktiv', dev: 'Entwicklung' } as const
 
 interface Meldung { tone: Tone; title: string; text: string }
@@ -107,6 +105,7 @@ export function UpdatePage() {
           {seite === null ? (meldung ? null : <p className="tw-muted">Stand wird geladen …</p>) : (
             <>
               <Dienstzustand seite={seite} />
+              <Sicherungswarnung seite={seite} />
               {seite.lauf ? <Laufkarte lauf={seite.lauf} uhr={uhr} onAbbrechen={() => void abbrechen()} /> : null}
               {!seite.lauf && letzter?.status === 'rueckfall' ? (
                 <MessageStrip tone="negative" title={`Das Update auf ${letzter.auf} ist gescheitert.`}>
@@ -121,6 +120,7 @@ export function UpdatePage() {
         {seite ? (
           <div className="tw-col-side">
             <Umgebungen seite={seite} />
+            <Nachtsicherung seite={seite} />
             <Einstellungen key={`${seite.taeglichPruefen}-${seite.vorlaufMinuten}`} seite={seite} onMeldung={setMeldung} onGesichert={() => void laden()} />
           </div>
         ) : null}
@@ -136,13 +136,17 @@ export function UpdatePage() {
 /** Was fehlt, bis Updates hier gehen; ohne Beanstandung nichts. */
 function Dienstzustand({ seite }: { seite: Updateseite }) {
   const [kopiert, setKopiert] = useState(false)
+  // Der Befehl verrät das System des Servers; der Browser kann auf einem ganz anderen laufen.
+  const server = seite.einrichtungsbefehl !== null && !seite.einrichtungsbefehl.startsWith('&')
   switch (seite.dienst) {
     case 'bereit': return seite.stoerung
       ? <MessageStrip tone="negative" title="Updates sind gerade nicht möglich.">{seite.stoerung}</MessageStrip>
       : seite.startsperre ? <MessageStrip tone="warning" title="Nur ansehen.">{seite.startsperre}</MessageStrip> : null
     case 'antwortetNicht': return (
       <MessageStrip tone="negative" title="Der Betriebsdienst antwortet nicht.">
-        Auf dem Rechner mit TW-ERP in der Windows-Diensteverwaltung den Dienst „TW-ERP Betriebsdienst (Updates)“ (TwErp-Betrieb) starten.
+        {seite.einrichtungsbefehl
+          ? <>Auf dem Server als root (<code>su -</code> oder <code>sudo -i</code>) neu starten: <code>{seite.einrichtungsbefehl}</code></>
+          : 'Auf dem Rechner mit TW-ERP in der Windows-Diensteverwaltung den Dienst „TW-ERP Betriebsdienst (Updates)“ (TwErp-Betrieb) starten.'}
       </MessageStrip>
     )
     case 'nichtUnterstuetzt': return (
@@ -153,9 +157,9 @@ function Dienstzustand({ seite }: { seite: Updateseite }) {
     )
     case 'fehlt': return (
       <Card title="Einmalige Einrichtung" id="card-einrichtung">
-        <p>TW-ERP selbst darf keine Programme austauschen. Das übernimmt ein eigener kleiner Windows-Dienst, der Betriebsdienst. Er wird einmal eingerichtet und gilt dann für beide Umgebungen:</p>
+        <p>TW-ERP selbst darf keine Programme austauschen. Das übernimmt ein eigener kleiner {server ? 'Dienst' : 'Windows-Dienst'}, der Betriebsdienst. Er wird einmal eingerichtet und gilt dann für beide Umgebungen:</p>
         <ol className="tw-punkte">
-          <li>Auf dem Rechner mit TW-ERP im Startmenü „PowerShell“ suchen, mit der rechten Maustaste „Als Administrator ausführen“.</li>
+          <li>{server ? 'Am Server anmelden, zum Beispiel mit ssh, und zu root wechseln (su - oder sudo -i).' : 'Auf dem Rechner mit TW-ERP im Startmenü „PowerShell“ suchen, mit der rechten Maustaste „Als Administrator ausführen“.'}</li>
           <li>Diesen Befehl einfügen und mit Enter starten:</li>
         </ol>
         <pre className="tw-befehl" tabIndex={0} aria-label="Einrichtungsbefehl">{seite.einrichtungsbefehl}</pre>
@@ -167,6 +171,31 @@ function Dienstzustand({ seite }: { seite: Updateseite }) {
       </Card>
     )
   }
+}
+
+/** Nächtliche Sicherung gescheitert, ausgefallen oder nie gelaufen: Der Befehl holt sie nach und nennt, wenn es nicht geht, den Grund. */
+function Sicherungswarnung({ seite }: { seite: Updateseite }) {
+  const warnung = sicherungswarnung(seite.sicherung)
+  if (!warnung) return null
+  return (
+    <MessageStrip tone="warning" title={warnung.titel}>
+      {warnung.text} Jetzt nachholen, auf dem Server als root (<code>su -</code> oder <code>sudo -i</code>): <code>twerp-betrieb sichern --umgebung {seite.umgebung} --naechtlich</code>. Gelingt es nicht, nennt der Befehl den Grund.
+    </MessageStrip>
+  )
+}
+
+/** Ohne Auskunft des Betriebsdienstes fehlt die Karte, statt etwas zu behaupten. */
+function Nachtsicherung({ seite }: { seite: Updateseite }) {
+  if (!seite.sicherung) return null
+  const { zuletzt, warnung } = seite.sicherung
+  return (
+    <Card title="Nächtliche Sicherung" id="card-sicherung">
+      <dl className="tw-werte">
+        <div><dt>Letzte gute</dt><dd>{zuletzt ? zeit(zuletzt) : 'noch keine'}</dd></div>
+      </dl>
+      {!zuletzt && !warnung ? <p className="tw-caption">Die erste läuft in der kommenden Nacht.</p> : null}
+    </Card>
+  )
 }
 
 function Laufkarte({ lauf, uhr, onAbbrechen }: { lauf: Updatelauf; uhr: number; onAbbrechen: () => void }) {
