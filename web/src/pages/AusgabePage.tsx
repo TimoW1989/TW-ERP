@@ -53,7 +53,7 @@ export function AusgabePage({ code }: { code?: string }) {
   const oeffneHalter = (kennzeichen: string, sonst?: () => void) => void hole(kennzeichen, () => getHalter(kennzeichen), (h) => setOffen({ art: 'halter', h }), sonst)
   const nimm = (ziel: Scanziel, getippt: string) => {
     if (fangRef.current?.(ziel)) return
-    if (ziel.art === 'karte') void hole(ziel.code, () => getRuestliste({ code: ziel.code }), (l) => { setAuftrag(l.auftrag); setMeldung(null) })
+    if (ziel.art === 'karte') void hole(ziel.code, () => getRuestliste({ code: ziel.code, arbeitsplatz: lesePlatz() || undefined }), (l) => { setAuftrag(l.auftrag); setMeldung(null) })
     else if (ziel.art === 'komponente') void hole(ziel.nummer, () => getKomponente(ziel.nummer), (k) => setOffen({ art: 'komponente', k }))
     else {
       const zeigeSuche = () => { folge.current++; setMeldung(null); setOffen(null); setZustand(''); setSuche(getippt) }

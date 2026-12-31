@@ -134,6 +134,23 @@ describe('Werkzeugausgabe (WZ31)', () => {
     expect(gebucht(rufe, 'exemplare')).toEqual([expect.objectContaining({ kennzeichen: 'SK40-17', komplettwerkzeug: 'T-10001', lagerortId: 'w', laengeMm: 125.012, radiusMm: null, rest: null, teile: [{ komponente: 'WK-000001', lagerortId: 'f', zustand: 'Neu' }] })])
   })
 
+  it('Auftragskarte: Von mehreren offenen Arbeitsgängen zählt der an der Maschine dieses Geräts', async () => {
+    localStorage.setItem('tw-erp.rueckmelden.arbeitsplatz', '2101')
+    const rufe = server(() => undefined)
+    zeige(<AusgabePage code="FA4000003-01" />)
+    expect(await screen.findByText('Gebucht wird für 4000003/0010 Drehen.')).toBeTruthy()
+    expect(rufe.find((r) => r.url.includes('/ruestliste?'))?.url).toContain('arbeitsplatz=2101')
+  })
+
+  it('getippt mit „ß“ statt Bindestrich: derselbe Halter, kein neuer', async () => {
+    const rufe = server(() => undefined)
+    zeige(<AusgabePage />)
+    fireEvent.change(await screen.findByLabelText(/^Halter, Fach oder Karte/), { target: { value: 'WHHß00004' } })
+    fireEvent.submit(screen.getByRole('search'))
+    expect(await screen.findByText('120,500')).toBeTruthy()
+    expect(rufe.some((r) => r.url.endsWith('/exemplare/H-00004'))).toBe(true)
+  })
+
   it('ein Suchwort sucht in der Liste, statt einen Halter zu verlangen', async () => {
     const rufe = server(() => undefined)
     zeige(<AusgabePage />)
