@@ -1087,8 +1087,17 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 - „Kein Rezyklat“ (23.12.): Der Hinweis erscheint nur bei Kunststoff. Am Beleg entfällt er, sobald der Artikel einen anderen Werkstoff aus dem Stamm hat, sonst bleibt er zur Vorsicht stehen; im Angebot steht er nur, wenn eine
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
+- **„Heute“ einheitlich nach der Uhr des Betriebs:** `Zeitgrenzen` rechnet fest mit Europe/Berlin, Angebote, Aufträge, Kalkulation und Nummernkreise mit der Zeitzone des Rechners. Steht der Rechner auf UTC, sind sich beide
+  nachts bis zu zwei Stunden uneinig (gesehen in der Prüfung vom 1.1.2027, die jetzt in Europe/Berlin läuft). Einige Stellen nehmen fest UTC (Stichtag einer Kalkulation, „gültig ab“ beim Freigeben eines Index,
+  Entstehungstag einer Charge): Wer zwischen 0 und 2 Uhr arbeitet, bekommt dort das Datum von gestern, auch auf deutscher Uhr. Empfehlung: überall `Zeitgrenzen` verwenden und in den Uhrentests einen Lauf um 0:05 Uhr ergänzen.
+
 ## Erledigt
 
+- 2027-01-01 Welle 20, Rahmen und Abruf, noch in keinem Release. Für Anwender:
+  - **Rahmen (`VA41`, `VA42`, `VA43`):** Gesamtmenge, Preis und Laufzeit vereinbaren und danach abrufen. Vereinbart, abgerufen und übrig stehen immer dabei.
+  - **Abruf:** „Abruf“ am Rahmen, Menge eintragen, bestätigen. Der Preis kommt aus dem Rahmen. Ist der Abruf größer als der Rest, zu klein oder zu spät, fragt das Programm nach dem Grund.
+  - **Rahmen läuft aus:** 30 Tage vorher kommt eine Aufgabe; ein Klick verlängert und erzeugt die nächste Auftragsbestätigung.
+  - **Neuer Auftrag:** Läuft für das Teil schon ein Rahmen, sagt es das Programm.
 - Welle 18, Startseite (nächster Release). Für Anwender:
   - **Neue Startseite:** Oben steht unter „Heute“, was drängt und woran Sie zuletzt gearbeitet haben. Darunter unter „Häufig“ die Kacheln für Ihre tägliche Arbeit; „+“ legt gleich etwas Neues an. „Alle Funktionen“
     zeigt alles, was Sie öffnen dürfen, nach dem Ablauf im Betrieb geordnet.
@@ -1130,6 +1139,12 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
     Seite eine Warnung, und `SPAM` nennt den Befehl zum Nachholen. Unter Windows gibt es keine nächtliche Sicherung; dort ändert sich nichts.
   - **Zuschnitt mit Klemmrand:** Bei schmalen Teilen auf großen Platten nannte der Rechner vereinzelt etwas weniger Teile je Platte, als möglich sind; mit größerem Klemmrand konnten es sogar mehr sein.
     Jetzt sucht er bei jedem Klemmrand gleich gründlich.
+  - **Ein Cent zu wenig:** Lag ein Betrag genau auf einem halben Cent und waren Mengen oder Minuten vorher geteilt worden, rundete das Programm manchmal ab statt auf (11 Platten zu je 10/7 kg, 19,25 € je
+    100 kg: 3,02 € statt 3,03 €). Das betraf umgerechnete Mengen, Teuerungszuschläge und Fertigungskosten. Gesicherte Kalkulationen, Angebote und Aufträge bleiben, wie sie sind; neu gerechnet
+    kann ein solcher Betrag um einen Cent steigen, bei gröberer Rundung um eine Stufe.
+  - **Zurück im Browser:** Gingen Sie zurück, während eine Seite noch lud, konnten ungesicherte Eingaben ohne Rückfrage verloren gehen. Jetzt fragt das Programm auch dann.
+  - **Linux-Server (Administrator):** TW-ERP lässt sich jetzt auch auf einem eigenen Linux-Server einrichten, mit Update über `SPAM`, nächtlicher Sicherung und Umzug von Windows. Schritt für Schritt steht
+    es in `docs/BETRIEB.md`, „Auf einem Linux-Server“. Wer unter Windows bleibt, muss nichts tun.
 
 - 2026-12-29 Korrektur: Release v2026.12.36. Für Anwender:
   - **Was ist nach dem Update zu tun?** Nichts einzustellen. Sehen Sie in `VA06` einmal unter „nur überfällig“ nach: Vor einem Wochenende oder Feiertag können dort jetzt Lieferungen stehen, die bisher fehlten.

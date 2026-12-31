@@ -28,7 +28,7 @@ export async function festeTage(p: Page, aendere: (a: Antwort) => Json = () => (
   await p.clock.setFixedTime(new Date(`${TAG}T10:00:00`))
   await p.route((u) => /\/api\/auftrag\/auftraege\/(\d{7}|rechnen)(\/rechnen)?$/.test(u.pathname), async (r) => {
     // Für den Server läge der feste Tag in der Zukunft; er bekommt den heutigen.
-    const heute = new Date().toISOString().slice(0, 10)
+    const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })
     const antwort = await r.fetch({ postData: r.request().postData()?.replaceAll(TAG, heute) })
     if (!antwort.ok()) return r.fulfill({ response: antwort })
     const a = fest((await antwort.json()) as Antwort)
