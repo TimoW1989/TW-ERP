@@ -87,7 +87,7 @@ public sealed record WerkzeuglisteInfo(string Nummer, int Versionsnummer, string
 public sealed record RuestbedarfInfo(string Komplettwerkzeug, string Bezeichnung, decimal? Bedarf, Standgroessenart? Standgroessenart, decimal? Standgroesse, int Anzahl);
 
 /// <summary>Was gegenüber dem Magazin der Maschine fehlt (Nettobedarf). Der Reststand ist der zuletzt eingetragene, nicht gerechnet.</summary>
-/// <param name="Fehlen">So viele sind noch einzusetzen; 0 = steckt und reicht.</param>
+/// <param name="Fehlen">So viele sind noch einzusetzen; 0 = es stecken genug. Ob sie reichen, ist bei unbekanntem <paramref name="Rest"/> offen.</param>
 /// <param name="Steckt">Brauchbare im Magazin.</param>
 /// <param name="Rest">Summe ihrer Reststände; null = unbekannt oder keines.</param>
 public sealed record NettobedarfInfo(string Komplettwerkzeug, string Bezeichnung, int Fehlen, int Steckt, decimal? Bedarf, decimal? Rest, Standgroessenart? Standgroessenart);

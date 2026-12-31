@@ -7,15 +7,21 @@ namespace TwErp.Werkzeuge.Domain;
 public sealed record Listenbedarf(string Werkzeug, decimal? Bedarf, decimal? Standgroesse, int Plaetze = 1);
 
 /// <summary>Ein Werkzeug im Magazin.</summary>
-/// <param name="Rest">Zuletzt eingetragener Reststand; null = unbekannt.</param>
+/// <param name="Rest">Zuletzt eingetragener Reststand; null = unbekannt, 0 = verbraucht.</param>
 /// <param name="Verbraucht">Gebrochen, verschlissen oder gesperrt: Es belegt den Platz, zählt aber nicht.</param>
 /// <param name="Fest">Standardwerkzeug, das immer steckt.</param>
-public sealed record Magazinwerkzeug(int Platz, string Werkzeug, decimal? Rest, bool Verbraucht = false, bool Fest = false);
+public sealed record Magazinwerkzeug(int Platz, string Werkzeug, decimal? Rest, bool Verbraucht = false, bool Fest = false)
+{
+    public bool Verbraucht { get; } = Verbraucht || Rest <= 0;
+}
 
 public enum Ruestlage
 {
     /// <summary>Steckt schon und reicht.</summary>
     Steckt,
+
+    /// <summary>Es stecken genug, aber von einem weiß niemand, wie viel es noch schafft: Das muss ein Mensch ansehen.</summary>
+    RestUnbekannt,
 
     /// <summary>Kein brauchbares im Magazin.</summary>
     Fehlt,
@@ -69,7 +75,7 @@ public static class Ruestrechnung
         decimal? offen = l.Bedarf is { } bedarf && !unbekannt ? Math.Max(0, bedarf - (rest ?? 0)) : null;
         var nachStand = offen is > 0 && l.Standgroesse is > 0 ? Werkzeugregeln.Anzahl(offen, l.Standgroesse) : 0;
         var fehlen = Math.Max(nachStand, plaetze - da.Count);
-        var lage = da.Count == 0 ? Ruestlage.Fehlt : fehlen <= 0 && offen is null or 0 ? Ruestlage.Steckt : Ruestlage.ReichtNicht;
+        var lage = da.Count == 0 ? Ruestlage.Fehlt : fehlen > 0 || offen > 0 ? Ruestlage.ReichtNicht : unbekannt && l.Bedarf is not null ? Ruestlage.RestUnbekannt : Ruestlage.Steckt;
         return new(l.Werkzeug, lage, Math.Max(0, lage == Ruestlage.ReichtNicht ? Math.Max(1, fehlen) : fehlen), l.Bedarf, rest, offen);
     }
 

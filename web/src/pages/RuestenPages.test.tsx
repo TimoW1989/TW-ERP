@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Halter, Halterzeile, Ruestliste } from '../lib/ruesten'
@@ -56,6 +56,23 @@ describe('Rüsten (WZ25)', () => {
     expect(gebucht(rufe, 'laden')).toEqual([expect.objectContaining({ version: 3, arbeitsplatz: '2101', platz: 2, eingetragen: true, statt: null, stattFuer: null, bezug: LISTE.auftrag?.bezug })])
     fireEvent.click(screen.getByRole('button', { name: 'Rüsten fertig' }))
     expect(onOpen).toHaveBeenCalledWith({ page: 'rueckmelden', code: 'FA4000003-01' })
+  })
+
+  it('unbekannter Rest: keine Entwarnung, sondern eine eigene Gruppe mit dem Weg zum Halter', async () => {
+    const steckt = { ...ZEILE, zustand: 'InMaschine' as const, arbeitsplatz: '2101', platz: 2, rest: null }
+    const z = { ...LISTE.zeilen[0], fehlen: 0, offen: null, bereit: [], steckt: [steckt] }
+    let zeilen: object[] = [{ ...z, lage: 'RestUnbekannt', rest: null }]
+    server((url) => (url.includes('/ruestliste?') ? { ...LISTE, fehlen: 0, zeilen } : undefined))
+    const { unmount } = zeige(<RuestenPage code="4000003" onOpen={vi.fn()} />)
+    expect(await screen.findByText('Bei einem Werkzeug ist der Rest unbekannt.')).toBeTruthy()
+    expect(screen.queryByText('Alles da.')).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Steckt, Rest unbekannt' })).getByRole('button', { name: 'Platz 2, Rest unbekannt, H-00004' })).toBeTruthy()
+    unmount()
+    // Nennt die Liste keinen Eingriff, steht alles da; „reicht“ verspricht die Seite nicht.
+    zeilen = [{ ...z, lage: 'Steckt', bedarf: null, rest: null }]
+    zeige(<RuestenPage code="4000003" onOpen={vi.fn()} />)
+    expect(await screen.findByText('Alles da.')).toBeTruthy()
+    expect(screen.getByText('Alle Werkzeuge stecken.')).toBeTruthy()
   })
 
   it('nicht mehr verwendetes Werkzeug: kein Knopf, sondern wer zu fragen ist; zu wenig Teile stehen da', async () => {

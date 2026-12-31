@@ -45,7 +45,8 @@ export interface Magazinzeile { arbeitsplatz: string; bezeichnung: string | null
 /** `plaetze` null: Für die Maschine ist noch kein Magazin eingerichtet. */
 export interface Magazin { arbeitsplatz: string; bezeichnung: string | null; version: number; plaetze: number | null; belegt: Halterzeile[] }
 
-export type Ruestlage = 'Steckt' | 'Fehlt' | 'ReichtNicht'
+/** `RestUnbekannt`: Es stecken genug, aber ob sie reichen, weiß niemand. */
+export type Ruestlage = 'Steckt' | 'RestUnbekannt' | 'Fehlt' | 'ReichtNicht'
 export interface Ruestzeile {
   komplettwerkzeug: string; bezeichnung: string; lage: Ruestlage; fehlen: number; bedarf: number | null; rest: number | null; offen: number | null; standgroessenart: Standgroessenart | null; standgroesse: number | null; gesperrt: boolean
   platztext: string | null; platzVorschlag: number | null; bemerkung: string | null; steckt: Halterzeile[]; bereit: Halterzeile[]; montierbar: number; knapp: string[]
@@ -115,7 +116,8 @@ export const orttext = (h: Pick<Halterzeile, 'arbeitsplatz' | 'platz' | 'ort'>):
 export function lagetext(z: Ruestzeile): string {
   const wieviele = z.fehlen === 1 ? 'eines' : String(z.fehlen)
   if (z.lage === 'Fehlt') return `${wieviele} einsetzen${z.bedarf === null ? '' : `, gebraucht werden ${groesse(z.bedarf, z.standgroessenart)}`}`
-  if (z.lage === 'ReichtNicht') return `noch ${wieviele} einsetzen: gebraucht werden ${groesse(z.bedarf, z.standgroessenart)}, im Magazin sind ${groesse(z.rest, z.standgroessenart)}`
+  if (z.lage === 'ReichtNicht') return `noch ${wieviele} einsetzen: gebraucht werden ${groesse(z.bedarf, z.standgroessenart)}, ${z.rest === null ? 'der Rest im Magazin ist unbekannt' : `im Magazin sind ${groesse(z.rest, z.standgroessenart)}`}`
+  if (z.lage === 'RestUnbekannt') return `gebraucht werden ${groesse(z.bedarf, z.standgroessenart)}, der Rest im Magazin ist unbekannt`
   return z.bedarf === null ? 'im Magazin' : `reicht für ${groesse(z.bedarf, z.standgroessenart)}`
 }
 /** Zahlen zu Bereichen: 1, 2, 3, 7 → „1–3, 7“. */

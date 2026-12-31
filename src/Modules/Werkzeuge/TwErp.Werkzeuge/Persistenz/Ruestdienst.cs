@@ -131,9 +131,9 @@ internal sealed class Ruestdienst(WerkzeugeDbContext db, Werkzeugdienst dienst, 
     private static Magazinwerkzeug Steckend(ExemplarEintrag h, Halterzeile zeile, string schluessel, Dictionary<string, Standgroessenart?> arten)
     {
         var gilt = Gilt(h, schluessel);
-        // 60 Minuten Rest sagen nichts über Meter.
+        // 60 Minuten Rest sagen nichts über Meter; bei 0 ist die Einheit egal.
         var vergleichbar = !arten.TryGetValue(gilt, out var art) || art == zeile.Standgroessenart;
-        return new(h.Platz!.Value, gilt, vergleichbar ? h.Rest : null, !zeile.Brauchbar, h.Fest);
+        return new(h.Platz!.Value, gilt, vergleichbar || h.Rest <= 0 ? h.Rest : null, !zeile.Brauchbar, h.Fest);
     }
 
     private static int? Platzvorschlag(IReadOnlyList<string> liste, HashSet<int> vergeben, HashSet<int> genannt, int? plaetze)
@@ -235,7 +235,7 @@ internal sealed class Ruestdienst(WerkzeugeDbContext db, Werkzeugdienst dienst, 
             return null;
         }
         var liste = await RechnenAsync("", null, arbeitsplatz, null, version, stueck, await BedarfAsync(version, stueck, ct), [], ct);
-        return new(liste.Fehlen, liste.Plaetze, liste.Frei, liste.Entladen, [.. liste.Zeilen.Select(z => new NettobedarfInfo(z.Komplettwerkzeug, z.Bezeichnung, z.Fehlen, z.Steckt.Count(h => h.Brauchbar), z.Bedarf, z.Rest, z.Standgroessenart))]);
+        return new(liste.Fehlen, liste.Plaetze, liste.Frei, liste.Entladen, [.. liste.Zeilen.Select(z => new NettobedarfInfo(z.Komplettwerkzeug, z.Bezeichnung, z.Fehlen, z.Steckt.Count(h => h is { Brauchbar: true, Rest: not <= 0 }), z.Bedarf, z.Rest, z.Standgroessenart))]);
     }
 
     // ---- Rüsten fertig ----

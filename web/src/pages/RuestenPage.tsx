@@ -90,7 +90,7 @@ export function RuestenPage({ code, onOpen }: { code?: string; onOpen: (route: R
   }
   const zielZu = (h: Halter, liste: Ruestliste): Ruestziel => {
     const zeile = liste.zeilen.find((z) => z.komplettwerkzeug === h.komplettwerkzeug)
-    const fehlende = liste.zeilen.filter((z) => z.lage !== 'Steckt')
+    const fehlende = liste.zeilen.filter((z) => z.fehlen > 0)
     return { arbeitsplatz: liste.arbeitsplatz, platz: zeile?.platzVorschlag ?? null, stattFuer: liste.schluessel, statt: zeile ? [] : (fehlende.length > 0 ? fehlende : liste.zeilen).map((z) => ({ nummer: z.komplettwerkzeug, bezeichnung: z.bezeichnung, platz: z.platzVorschlag })) }
   }
   const bezug = l?.auftrag?.bezug ?? null
@@ -167,7 +167,8 @@ function Vorrat({ maschine, vorrat, ohneMagazin, onKarte, onListe }: { maschine:
 
 function Liste({ l, onHalter, onBauen, onFertig, onAndere }: { l: Ruestliste; onHalter: (kennzeichen: string, einsetzen: boolean) => void; onBauen: (typ: string) => void; onFertig: () => void; onAndere: () => void }) {
   const a = l.auftrag
-  const offen = l.zeilen.filter((z) => z.lage !== 'Steckt')
+  const offen = l.zeilen.filter((z) => z.lage === 'Fehlt' || z.lage === 'ReichtNicht')
+  const unklar = l.zeilen.filter((z) => z.lage === 'RestUnbekannt')
   const da = l.zeilen.filter((z) => z.lage === 'Steckt')
   return (
     <>
@@ -183,7 +184,8 @@ function Liste({ l, onHalter, onBauen, onFertig, onAndere }: { l: Ruestliste; on
         {a?.halt ? <MessageStrip tone="warning" title="Angehalten.">{a.halt}</MessageStrip> : null}
         {l.hinweise.map((h) => <MessageStrip key={h} tone="warning">{h}</MessageStrip>)}
         {l.zeilen.length === 0 ? null : l.fehlen > 0 ? <p className="tw-rz-summe"><strong>{l.fehlen === 1 ? '1 Werkzeug fehlt' : `${formatNumber(l.fehlen, 0)} Werkzeuge fehlen`}</strong>{l.frei === null ? '' : `, ${l.frei === 1 ? '1 Platz ist' : `${formatNumber(l.frei, 0)} Plätze sind`} frei${l.entladen > 0 ? `. Vorher ${formatNumber(l.entladen, 0)} entladen.` : '.'}`}</p>
-          : <MessageStrip tone="positive" title="Alles da.">Alle Werkzeuge stecken und reichen für den Auftrag.</MessageStrip>}
+          : unklar.length > 0 ? <MessageStrip tone="warning" title={unklar.length === 1 ? 'Bei einem Werkzeug ist der Rest unbekannt.' : `Bei ${formatNumber(unklar.length, 0)} Werkzeugen ist der Rest unbekannt.`}>Alle Werkzeuge stecken. Bitte nachsehen, ob die Schneiden für den Auftrag reichen.</MessageStrip>
+            : <MessageStrip tone="positive" title="Alles da.">{l.zeilen.some((z) => z.bedarf === null) ? 'Alle Werkzeuge stecken.' : 'Alle Werkzeuge stecken und reichen für den Auftrag.'}</MessageStrip>}
         <div className="tw-rm-knoepfe">
           {l.zeilen.length > 0 ? <button type="button" className={`tw-btn tw-rm-knopf${l.fehlen === 0 ? ' tw-btn-emphasized tw-rm-haupt' : ''}`} onClick={onFertig}>Rüsten fertig</button> : null}
           <button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={onAndere}>Anderer Auftrag</button>
@@ -199,6 +201,12 @@ function Liste({ l, onHalter, onBauen, onFertig, onAndere }: { l: Ruestliste; on
         <section className="tw-card" aria-labelledby="rz-fehlt">
           <header className="tw-card-head"><h2 id="rz-fehlt" className="tw-card-title">Fehlt oder reicht nicht</h2></header>
           <ul className="tw-list-plain tw-rm-vorrat">{offen.map((z) => <Fehlzeile key={z.komplettwerkzeug} z={z} onHalter={onHalter} onBauen={onBauen} />)}</ul>
+        </section>
+      ) : null}
+      {unklar.length > 0 ? (
+        <section className="tw-card" aria-labelledby="rz-unklar">
+          <header className="tw-card-head"><h2 id="rz-unklar" className="tw-card-title">Steckt, Rest unbekannt</h2></header>
+          <ul className="tw-list-plain tw-rm-vorrat">{unklar.map((z) => <li key={z.komplettwerkzeug} className="tw-rz-zeile"><Werkzeugname z={z} /><StatusBadge tone="warning">bitte prüfen</StatusBadge><Gesteckt z={z} onHalter={onHalter} /></li>)}</ul>
         </section>
       ) : null}
       {da.length > 0 ? (

@@ -97,7 +97,25 @@ public sealed class RuestrechnungTests
     {
         var z = Assert.Single(Ruestrechnung.Rechnen([new("A", 500m, 60m)], [Steckt(1, "A")], 24, []).Zeilen);
 
-        Assert.Equal(new Nettobedarf("A", Ruestlage.Steckt, 0, 500m, null, null), z);
+        Assert.Equal(new Nettobedarf("A", Ruestlage.RestUnbekannt, 0, 500m, null, null), z);
+        // Eines mit 60, eines unbekannt: Auch die Summe kennt niemand. Nennt die Liste zwei Plätze, fehlt bei einem das zweite.
+        Assert.Equal(Ruestlage.RestUnbekannt, Ruestrechnung.Rechnen([new("A", 50m, 60m)], [Steckt(1, "A", 60m), Steckt(2, "A")], 24, []).Zeilen[0].Lage);
+        Assert.Equal(new Nettobedarf("A", Ruestlage.ReichtNicht, 1, 50m, null, null), Ruestrechnung.Rechnen([new("A", 50m, 60m, 2)], [Steckt(1, "A")], 24, []).Zeilen[0]);
+        // Ohne Eingriff gibt es nichts zu vergleichen: Es steckt.
+        Assert.Equal(Ruestlage.Steckt, Ruestrechnung.Rechnen([new("A", null, 60m)], [Steckt(1, "A")], 24, []).Zeilen[0].Lage);
+    }
+
+    [Fact]
+    public void Reststand_null_zaehlt_wie_verbraucht()
+    {
+        // Ohne Eingriff: Platz 1 ist leer gefahren, also fehlt eines, und Platz 1 geht zuerst hinaus.
+        var r = Ruestrechnung.Rechnen([new("A", null, 60m)], [Steckt(1, "A", 0m), Steckt(2, "X", 60m)], 2, []);
+        Assert.Equal((Ruestlage.Fehlt, 1, 1), (r.Zeilen[0].Lage, r.Zeilen[0].Fehlen, r.Entladen));
+        Assert.Equal([1], r.Vorschlag);
+        // Zwei Plätze, eines leer: 60 reichen für 50, aber das zweite fehlt.
+        Assert.Equal((Ruestlage.ReichtNicht, 1), Ruestrechnung.Rechnen([new("A", 50m, 60m, 2)], [Steckt(1, "A", 0m), Steckt(2, "A", 60m)], 24, []).Zeilen.Select(z => (z.Lage, z.Fehlen)).Single());
+        // Leer und unbekannt nebeneinander: Das leere zählt nicht, vom anderen weiß niemand, wie lange es hält.
+        Assert.Equal((Ruestlage.RestUnbekannt, 0), Ruestrechnung.Rechnen([new("A", 50m, 60m)], [Steckt(1, "A", 0m), Steckt(2, "A")], 24, []).Zeilen.Select(z => (z.Lage, z.Fehlen)).Single());
     }
 
     [Fact]

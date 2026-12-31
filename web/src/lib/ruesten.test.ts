@@ -24,6 +24,8 @@ describe('Anzeige', () => {
     const glatt = (z: Partial<Ruestzeile>) => lagetext({ ...Z, ...z }).replace(/\s/g, ' ')
     expect([glatt({}), glatt({ bedarf: null, fehlen: 2 }), glatt({ lage: 'ReichtNicht', fehlen: 3, bedarf: 122.4, rest: 20 }), glatt({ lage: 'Steckt', bedarf: null }), glatt({ lage: 'Steckt' })])
       .toEqual(['eines einsetzen, gebraucht werden 30,6 min', '2 einsetzen', 'noch 3 einsetzen: gebraucht werden 122,4 min, im Magazin sind 20 min', 'im Magazin', 'reicht für 30,6 min'])
+    // Ohne Reststand steht nie da, dass es reicht.
+    expect([glatt({ lage: 'RestUnbekannt', fehlen: 0 }), glatt({ lage: 'ReichtNicht' })]).toEqual(['gebraucht werden 30,6 min, der Rest im Magazin ist unbekannt', 'noch eines einsetzen: gebraucht werden 30,6 min, der Rest im Magazin ist unbekannt'])
   })
   it('freie Plätze als Bereiche', () => {
     const frei = freiePlaetze({ plaetze: 9, belegt: [{ ...H, platz: 3 }, { ...H, platz: 6 }] })
