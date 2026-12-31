@@ -180,7 +180,10 @@ jobs:
           git config core.hooksPath .githooks
           npm run einrichtung
 
+      # Der Läufer hat drei Kerne; vier Browser, Host und Texterkennung zugleich reißen dort Grenzen, die von der Dauer abhängen.
       - run: node tools/pruefung.mjs e2e ${{ matrix.teil }} 2 pruefung
+        env:
+          TW_E2E_WORKERS: 2
       - name: Übersprungen ist nichts
         if: always()
         run: node tools/pruefung.mjs macos pruefung

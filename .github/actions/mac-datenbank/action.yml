@@ -7,6 +7,10 @@ inputs:
 runs:
   using: composite
   steps:
+    # Spotlight indiziert sonst jede gebaute Datei und lastet den Läufer aus.
+    - run: sudo mdutil -a -i off > /dev/null
+      shell: bash
+
     - run: bash tools/netz.sh 180 brew install postgresql@18
       shell: bash
       env:
