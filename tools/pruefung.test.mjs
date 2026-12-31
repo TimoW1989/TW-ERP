@@ -199,12 +199,13 @@ describe('Workflow', () => {
   })
   it('auch mac.yml startet genau die Teile, in die geteilt wird', () => {
     const mac = fs.readFileSync(path.join(wurzel, '.github', 'workflows', 'mac.yml'), 'utf8').split(/\r?\n {2}(?=[\w-]+:\r?\n {4}name:)/)
-    for (const art of ['dotnet', 'datenbank', 'e2e']) {
+    for (const art of ['datenbank', 'e2e']) {
       const job = mac.find((j) => j.startsWith(`${art}:`))
       const teile = JSON.parse(/teil: (\[.*\])/.exec(job)[1])
       expect(teile, art).toEqual(teile.map((_, i) => i + 1))
       expect(job).toContain(`pruefung.mjs ${art} \${{ matrix.teil }} ${teile.length} pruefung`)
     }
+    expect(mac.find((j) => j.startsWith('dotnet:'))).toContain('pruefung.mjs dotnet 1 1 pruefung')
   })
   it('die Datenbanktests liegen im eigenen Teil, alle übrigen Projekte in „dotnet“', () => {
     expect([...projekte().keys()]).toContain('TwErp.Datenbank.Tests')
