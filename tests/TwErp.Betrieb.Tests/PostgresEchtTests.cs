@@ -208,7 +208,7 @@ public sealed class PostgresEchtTests : IDisposable
             insert into kern."Beleg"("Text", am) values (E'Zeile 1\r\nZeile 2\tTab \\ M\u00fcller', '2026-07-01 12:00:00.5+02'), ('', '0001-01-01 00:00:00+00');
             create table dms.datei(id int primary key, inhalt bytea); insert into dms.datei select 1, decode(repeat('0d0a5c2e00ff', 50000), 'hex');
             """);
-        var echt = new Postgres(_prozess, Postgres.StandardBin);
+        var echt = new Postgres(_prozess, PgProgramme.Ordner);
         var stand = "select (select string_agg(b::text, '|' order by id) from kern.\"Beleg\" b) || (select md5(inhalt) from dms.datei) || (select last_value from kern.\"Beleg_id_seq\")";
         var vorlage = Path.Combine(_ordner, "umzug.dump");
         await echt.SichernAsync(new Datenbankzugang("localhost", _port, "twerp_test", "twerp_test", "egal"), vorlage);
