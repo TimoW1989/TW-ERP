@@ -272,9 +272,16 @@ public sealed class MessprotokollDatenbankTests(DatenbankFixture db) : IClassFix
         v = await Get(c, $"{K}/{T(v, "vorgang", "nummer")}");
         Assert.Contains("Beschädigt", T(Liste(v, "protokoll", "normale")[0], "hindernis"), StringComparison.Ordinal);
         Assert.Contains("Beschädigt", Fehler(await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [100.01m]), HttpStatusCode.BadRequest), "normale"), StringComparison.Ordinal);
-        await c.DeleteAsync(U($"{K}/{T(v, "vorgang", "nummer")}/normale/{normal}"));
+        // Das Normal austauschen und die alten Werte behalten: Dann stünde im Nachweis eines, an dem nie gemessen worden ist.
+        var weg = U($"{K}/{T(v, "vorgang", "nummer")}/normale/{normal}");
+        Assert.Contains("neu messen", T(await Lies(await c.DeleteAsync(weg), HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
         v = await Post(c, $"{K}/{T(v, "vorgang", "nummer")}/normale", new { nummer = ersatz });
-        await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [100.01m]));
+        Assert.Contains("Beschädigt", Fehler(await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [100.01m]), HttpStatusCode.BadRequest), "normale"), StringComparison.Ordinal);
+        // Ohne Messwerte darf es weg, und mit neuen zählt das andere.
+        v = await Put(c, Pfad(v), Eingabe(v, "Messen", [null]));
+        v = await Lies(await c.DeleteAsync(weg), HttpStatusCode.OK);
+        v = await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [100.02m]));
+        Assert.Equal(ersatz, T(Liste(v, "protokoll", "normale").Single(), "nummer"));
     }
 
     /// <summary>Der Nachweis zeigt für immer, womit und wogegen gemessen worden ist, auch wenn danach Plan, Toleranz und Normal andere sind.</summary>
@@ -478,6 +485,72 @@ public sealed class MessprotokollDatenbankTests(DatenbankFixture db) : IClassFix
         Assert.Equal("2030-02-28", T(await Get(c, $"{P}/{nummer}"), "faelligAm"));
         // Ab dem 01.03. nimmt niemand mehr dieses Normal.
         Assert.Contains("überfällig", Fehler(await Post(c, $"{P}/{nummer}/protokoll", new { normal }, HttpStatusCode.BadRequest), "normale"), StringComparison.Ordinal);
+    }
+
+    /// <summary>Eingereicht mit guten Werten, dann heruntergefallen: Ein einzelner nachgereichter Wert macht aus der alten Messung keine nach dem Sturz.</summary>
+    [DatenbankFact]
+    public async Task Nach_einer_Sperre_macht_ein_geaenderter_Wert_ein_eingereichtes_Protokoll_nicht_neu()
+    {
+        var uhr = new Uhr();
+        uhr.Stelle(2027, 3, 1, 8);
+        await using var host = db.NeuerHost().WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(uhr)));
+        using var c = host.Als(Systemrollen.Pruefmittelbeauftragter);
+        var (nummer, v) = await Begonnen(c, Mittel(soll: [0m, 100m]), await Normal(c, new(2027, 2, 10)));
+        v = await Put(c, Pfad(v), Eingabe(v, "Einreichen", [0m, 100m]));
+        uhr.Stelle(2027, 3, 2, 8);
+        await Post(c, $"{P}/{nummer}/sperren", new { grund = "Heruntergefallen" });
+        uhr.Stelle(2027, 3, 3, 8);
+        foreach (var schritt in new[] { "Einreichen", "Abschliessen" })
+        {
+            Assert.Contains("während der Messung", T(await Put(c, Pfad(v), Eingabe(v, schritt, [0m, 100.01m]), HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        }
+        // Die Bewertung der alten Messung selbst geht; die Sperre bleibt.
+        v = await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [0m, 100m]));
+        Assert.Equal(("Abgeschlossen", "2027-03-01"), (T(v, "vorgang", "status"), T(v, "vorgang", "datum")));
+        Assert.Equal("Gesperrt", T(await Get(c, $"{P}/{nummer}"), "status"));
+    }
+
+    /// <summary>Muss das Prüfmittel seit dem Beginn zum Labor, zählt die begonnene Zwischenprüfung nicht mehr als Kalibrierung.</summary>
+    [DatenbankFact]
+    public async Task Weg_waehrend_der_Messung_geaendert_gilt_beim_Abschluss()
+    {
+        using var c = Beauftragter();
+        var stamm = Mittel(weg: "NurZwischenpruefung", soll: [100m]);
+        var (nummer, v) = await Begonnen(c, stamm, await Normal(c));
+        (stamm["version"], stamm["weg"]) = ((await Get(c, $"{P}/{nummer}"))["version"]!.GetValue<int>(), "ExternAkkreditiert");
+        await Put(c, $"{P}/{nummer}", stamm);
+        v = await Put(c, Pfad(v), Eingabe(v, "Abschliessen", [100m], art: "Zwischenpruefung"));
+        Assert.Equal(("Intern", null), (T(v, "vorgang", "weg"), T(v, "vorgang", "naechsteFaelligkeit")));
+        var p = await Get(c, $"{P}/{nummer}");
+        Assert.Equal(("Ungeprueft", null), (T(p, "status"), T(p, "faelligAm")));
+    }
+
+    /// <summary>
+    /// Normal am 10.02.2027 kalibriert, 24 Monate: gut bis 28.02.2029. Am 28.02. begonnen, am 01.03. fertig gemessen. Dass es am 02.03. neu kalibriert wird, macht es für den 01.03. nicht rückwirkend gültig.
+    /// Umgekehrt trägt eine Messung vom 28.02. auch danach die alte Frist und das alte Zeugnis.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Spaeter_kalibriertes_Normal_gilt_nicht_rueckwirkend()
+    {
+        var uhr = new Uhr();
+        uhr.Stelle(2027, 2, 10, 8);
+        await using var host = db.NeuerHost().WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(uhr)));
+        using var c = host.Als(Systemrollen.Pruefmittelbeauftragter);
+        var normal = await Normal(c, new(2027, 2, 10));
+        uhr.Stelle(2029, 2, 28, 15);
+        var (_, zuSpaet) = await Begonnen(c, Mittel(soll: [0m, 100m]), normal);
+        zuSpaet = await Put(c, Pfad(zuSpaet), Eingabe(zuSpaet, "Messen", [0m, null]));
+        var (_, rechtzeitig) = await Begonnen(c, Mittel(soll: [100m]), normal);
+        rechtzeitig = await Put(c, Pfad(rechtzeitig), Eingabe(rechtzeitig, "Einreichen", [100m]));
+        uhr.Stelle(2029, 3, 1, 8);
+        zuSpaet = await Put(c, Pfad(zuSpaet), Eingabe(zuSpaet, "Messen", [0m, 100m]));
+        uhr.Stelle(2029, 3, 2, 8);
+        var alt = T(Liste(rechtzeitig, "protokoll", "normale")[0], "kalibrierung");
+        await Post(c, $"{P}/{normal}/kalibrierungen", Kopf((await Get(c, $"{P}/{normal}"))["version"]!.GetValue<int>(), "Regel", new(2029, 3, 2)));
+        Assert.Contains("überfällig", Fehler(await Put(c, Pfad(zuSpaet), Eingabe(zuSpaet, "Einreichen", [0m, 100m]), HttpStatusCode.BadRequest), "normale"), StringComparison.Ordinal);
+        rechtzeitig = await Put(c, Pfad(rechtzeitig), Eingabe(rechtzeitig, "Abschliessen", [100m]));
+        var n = Liste(rechtzeitig, "protokoll", "normale").Single();
+        Assert.Equal((alt, "2027-02-10", "2029-02-28"), (T(n, "kalibrierung"), T(n, "kalibriertAm"), T(n, "gueltigBis")));
     }
 
     // ---- Vorgaben ----

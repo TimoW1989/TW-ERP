@@ -27,8 +27,9 @@ Die Migration ändert nichts an Vorhandenem. Vorhandene Prüfmittel haben noch k
 | Doppelt gesendet | dieselbe Sendung noch einmal ändert nichts. Ein alter Stand bekommt 409; nach „Neu laden“ gilt der fremde Wert, der eigene bleibt, wo dort noch nichts steht |
 | Vorgaben | werden beim Beginn kopiert. Spätere Änderungen an Plan, Grenze oder Normal ändern kein Protokoll |
 | Normal | muss kalibriert, frei und in der Frist sein, geprüft beim Scannen, Einreichen und Abschließen; maßgeblich ist der Tag der Messung. Eine übersteuerte Frist gilt hier nicht: Ein zweifelhaftes Normal macht alles zweifelhaft, was daran gemessen wurde |
+| Normal fällt aus | Sind schon Werte da, lässt es sich nicht austauschen: verwerfen und neu messen. Sonst stünde im Nachweis ein Normal, an dem nie gemessen worden ist. Eine spätere Kalibrierung des Normals gilt nicht rückwirkend |
 | Datum | Tag der letzten geänderten Messung, nicht der des Abschlusses |
-| Während der Messung gesperrt | verwerfen und neu messen. Sonst gäbe eine Messung von vor dem Sturz das Gerät wieder frei |
+| Während der Messung gesperrt | verwerfen und neu messen. Sonst gäbe eine Messung von vor dem Sturz das Gerät wieder frei. Das gilt auch, wenn jemand an einem schon eingereichten Protokoll noch einen Wert ändert |
 | Meister und Beauftragter | Der Meister misst und gibt zur Bewertung, der Beauftragte schließt ab. Durchgefallenes ist schon mit dem Einreichen gesperrt |
 | Justieren | danach zählen nur neue Werte, und zwar an allen Punkten: Justieren verschiebt meist mehr als den einen |
 | Nicht eindeutig (Schutzband) | gilt als nicht bestanden, bis der Beauftragte es begründet |

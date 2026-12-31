@@ -22,6 +22,9 @@ internal static class Messprotokoll
     /// <summary>Muss es zum Labor, geht im Haus nur eine Zwischenprüfung: Sie verschiebt die Frist nicht und hebt keine Sperre auf.</summary>
     public static bool NurZwischenpruefung(PruefmittelEintrag p) => p.Weg is Kalibrierweg.Extern or Kalibrierweg.ExternAkkreditiert;
 
+    /// <summary>Nur wo der Plan nichts anderes verlangt, ersetzt die Zwischenprüfung die Kalibrierung.</summary>
+    public static Kalibrierweg Weg(PruefmittelEintrag p) => p.Weg == Kalibrierweg.NurZwischenpruefung ? p.Weg : Kalibrierweg.Intern;
+
     /// <summary>Kopiert den Plan in den Vorgang. Spätere Änderungen am Prüfmittel berühren das Protokoll nicht mehr.</summary>
     public static KalibriervorgangEintrag Beginnen(PruefmittelEintrag p, Kalibrierart art, string nummer, string wer, DateTimeOffset jetzt, DateOnly heute)
     {
@@ -32,7 +35,7 @@ internal static class Messprotokoll
             Nummer = nummer,
             Status = Vorgangsstatus.InArbeit,
             Art = NurZwischenpruefung(p) ? Kalibrierart.Zwischenpruefung : art,
-            Weg = p.Weg == Kalibrierweg.NurZwischenpruefung ? p.Weg : Kalibrierweg.Intern,
+            Weg = Weg(p),
             Datum = heute,
             Pruefer = wer[..Math.Min(wer.Length, Pruefmittelregeln.TextMaxLaenge)],
             Einheit = p.Einheit,

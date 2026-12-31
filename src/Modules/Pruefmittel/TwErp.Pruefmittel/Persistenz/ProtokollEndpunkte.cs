@@ -16,6 +16,7 @@ namespace TwErp.Pruefmittel.Persistenz;
 internal static class ProtokollEndpunkte
 {
     private const string Was = "Messprotokoll";
+    private const string NeuMessen = "Bitte das Protokoll verwerfen und mit einem anderen Normal neu messen.";
 
     public static void MapProtokolle(this RouteGroupBuilder api)
     {
@@ -113,8 +114,17 @@ internal static class ProtokollEndpunkte
         }, ct);
     }
 
-    private static Task<IResult> NormalWeg(string vorgang, string normal, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct) =>
-        AendernAsync(vorgang, null, db, dienst, (_, v) => v.Normale.RemoveAll(n => n.Nummer == normal) > 0, ct);
+    /// <summary>Ein irrtümlich gescanntes Normal geht weg. Fällt eines aus, an dem schon gemessen worden ist, bleibt es: Sonst stünde im Nachweis ein anderes als das benutzte.</summary>
+    private static async Task<IResult> NormalWeg(string vorgang, string normal, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct)
+    {
+        if (await db.Vorgaenge.AsNoTracking().FirstOrDefaultAsync(v => v.Nummer == vorgang && v.MitProtokoll, ct) is not { } bisher)
+        {
+            return Antworten.NichtGefunden(Was, vorgang);
+        }
+        var (_, problem) = await NormalAsync(db, normal, bisher.PruefmittelId, bisher.Datum, ct);
+        return await AendernAsync(vorgang, null, db, dienst, (_, v) => v.Normale.RemoveAll(n => n.Nummer == normal) > 0, ct,
+            v => problem is not null && v.Normale.Exists(n => n.Nummer == normal) && v.Messwerte.Exists(m => (m.Vorgefunden ?? m.Hinterlassen) is not null) ? PruefmittelEndpunkte.Geht($"{normal}: {problem} {NeuMessen}") : null);
+    }
 
     /// <summary>Ein angefangenes Protokoll beiseitelegen. Es bleibt mit seinen Werten als storniert im Verlauf; ein eingereichtes nimmt nur ein Storno zurück.</summary>
     private static Task<IResult> Verwerfen(string vorgang, Grundeingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct) => AendernAsync(vorgang, e.Version, db, dienst, (_, v) =>
@@ -125,7 +135,8 @@ internal static class ProtokollEndpunkte
 
     /// <summary>Ändert ein Protokoll in Arbeit unter der Sperre des Prüfmittels. Ohne Version für Schritte, die sich gefahrlos wiederholen lassen.</summary>
     /// <param name="tun">false, wenn schon alles so ist.</param>
-    private static async Task<IResult> AendernAsync(string vorgang, int? version, PruefmittelDbContext db, Pruefmitteldienst dienst, Func<Akte, KalibriervorgangEintrag, bool> tun, CancellationToken ct)
+    /// <param name="einwand">Warum es hier nicht geht; null = es geht.</param>
+    private static async Task<IResult> AendernAsync(string vorgang, int? version, PruefmittelDbContext db, Pruefmitteldienst dienst, Func<Akte, KalibriervorgangEintrag, bool> tun, CancellationToken ct, Func<KalibriervorgangEintrag, IResult?>? einwand = null)
     {
         if (await MittelAsync(vorgang, db, ct) is not { } nummer)
         {
@@ -141,6 +152,10 @@ internal static class ProtokollEndpunkte
             if (v.Status != Vorgangsstatus.InArbeit)
             {
                 return KalibrierungEndpunkte.Fest(v);
+            }
+            if (einwand?.Invoke(v) is { } nein)
+            {
+                return nein;
             }
             if (tun(a, v))
             {
@@ -198,11 +213,12 @@ internal static class ProtokollEndpunkte
             {
                 return PruefmittelEndpunkte.Geht("Für dieses Prüfmittel ist schon ein anderes Messprotokoll angefangen.");
             }
-            // Zwischen Beginn und Einreichen gesperrt: Ein Teil der Werte kann von vor dem Sturz stammen.
-            if (e.Schritt != Protokollschritt.Messen && v.Status == Vorgangsstatus.InArbeit && a.Meldungen.Find(m => m.Zeit > v.ErfasstAm && m.Bezug != Bezug(v) && m.FreigegebenAm is null) is { } meldung)
+            // Zwischen Beginn und Einreichen gesperrt: Ein Teil der Werte kann von vor dem Sturz stammen. Ein nachgereichter Wert macht auch ein eingereichtes nicht neu.
+            if (e.Schritt != Protokollschritt.Messen && (v.Status == Vorgangsstatus.InArbeit || Werte(v, e)) && a.Meldungen.Find(m => m.Zeit > v.ErfasstAm && m.Bezug != Bezug(v) && m.FreigegebenAm is null) is { } meldung)
             {
                 return PruefmittelEndpunkte.Geht($"Das Prüfmittel ist während der Messung gesperrt worden ({Lebenslauf.Sperrtext(meldung.Grund, meldung.Text)}). Bitte dieses Protokoll verwerfen und neu messen.");
             }
+            v.Weg = Messprotokoll.Weg(a.Mittel);
             Uebernehmen(v, e, messtag);
             if (e.Schritt != Protokollschritt.Messen)
             {
@@ -333,7 +349,7 @@ internal static class ProtokollEndpunkte
             var (jetzt, problem) = normale.GetValueOrDefault(n.Nummer);
             if (jetzt is null)
             {
-                f["normale"] = $"{n.Nummer}: {problem ?? "Das Normal ist gerade erst dazugekommen, bitte noch einmal senden."} Bitte mit einem anderen Normal messen.";
+                f["normale"] = problem is null ? $"{n.Nummer} ist gerade erst dazugekommen. Bitte noch einmal senden." : $"{n.Nummer}: {problem} {(v.Status == Vorgangsstatus.Erfasst ? "Zuerst „Weiter messen“ antippen. " : "")}{NeuMessen}";
                 continue;
             }
             // Ist die Kalibrierung des Normals inzwischen storniert, trägt die davor die Rückführung.
@@ -378,9 +394,15 @@ internal static class ProtokollEndpunkte
         var zeugnis = await db.Vorgaenge.AsNoTracking()
             .Where(v => v.PruefmittelId == n.Id && v.Status == Vorgangsstatus.Abgeschlossen && v.Hinterlassen == Kalibrierurteil.Bestanden && v.Datum <= messtag && (v.Art != Kalibrierart.Zwischenpruefung || v.Weg == Kalibrierweg.NurZwischenpruefung))
             .OrderByDescending(v => v.Datum).ThenByDescending(v => v.AbgeschlossenAm).FirstOrDefaultAsync(ct);
-        return zeugnis is null
-            ? (null, "Für dieses Normal ist noch keine Kalibrierung eingetragen. Ohne sein Zeugnis fehlt die Rückführung.")
-            : (new() { Nummer = n.Nummer, Bezeichnung = n.Bezeichnung, Typ = n.Typ, Seriennummer = n.Seriennummer, Kalibrierung = zeugnis.Nummer, Zeugnisnummer = zeugnis.Zeugnisnummer, Labor = zeugnis.Pruefer, KalibriertAm = zeugnis.Datum, GueltigBis = n.FaelligAm }, null);
+        if (zeugnis is null)
+        {
+            return (null, "Für dieses Normal ist noch keine Kalibrierung eingetragen. Ohne sein Zeugnis fehlt die Rückführung.");
+        }
+        // Nach dem Messtag neu kalibriert: Für ihn gilt die Frist des Zeugnisses von damals, nicht die neue.
+        var gueltigBis = zeugnis.NaechsteFaelligkeit < n.FaelligAm ? zeugnis.NaechsteFaelligkeit : n.FaelligAm;
+        return Pruefmittelregeln.NormalHindernis(n.Stand with { FaelligAm = gueltigBis }, messtag) is { } damals
+            ? (null, damals)
+            : (new() { Nummer = n.Nummer, Bezeichnung = n.Bezeichnung, Typ = n.Typ, Seriennummer = n.Seriennummer, Kalibrierung = zeugnis.Nummer, Zeugnisnummer = zeugnis.Zeugnisnummer, Labor = zeugnis.Pruefer, KalibriertAm = zeugnis.Datum, GueltigBis = gueltigBis }, null);
     }
 
     private static async Task<Dictionary<string, (VerwendetesNormalEintrag? Normal, string? Problem)>> NormaleErneutAsync(PruefmittelDbContext db, KalibriervorgangEintrag v, DateOnly messtag, CancellationToken ct)
