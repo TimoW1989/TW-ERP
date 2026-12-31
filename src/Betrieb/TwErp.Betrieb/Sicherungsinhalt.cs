@@ -70,7 +70,7 @@ internal sealed class Inhaltsleser
     /// <summary>Längere Felder der mitgelesenen Tabellen werden abgeschnitten; Schlüssel und Kennungen sind kürzer.</summary>
     private const int Mitlesegrenze = 1 << 16;
 
-    private static readonly SearchValues<byte> Feldende = SearchValues.Create("\t\n"u8);
+    private static readonly SearchValues<byte> Feldende = SearchValues.Create("\t\n\r"u8);
 
     private readonly Dictionary<string, Tabelleninhalt> _tabellen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> _zaehler = new(StringComparer.Ordinal);
@@ -139,6 +139,11 @@ internal sealed class Inhaltsleser
         if (ende < 0)
         {
             return [];
+        }
+        if (stueck[ende] == (byte)'\r')
+        {
+            // Unter Windows beendet pg_restore Zeilen mit CR LF. Zu den Daten gehört ein rohes CR nie, darin steht es als \r.
+            return stueck[(ende + 1)..];
         }
         var zeilenende = stueck[ende] == (byte)'\n';
         if (zeilenende && _spalte == 0 && !_feldLang && _feld.WrittenSpan.SequenceEqual("\\."u8))

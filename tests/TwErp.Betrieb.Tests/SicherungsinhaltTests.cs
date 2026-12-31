@@ -72,13 +72,31 @@ public sealed class SicherungsinhaltTests
         Assert.Empty(Lesen(Deutsch).Abweichungen(Lesen(utc)));
     }
 
+    /// <summary>So kommt die Ausgabe unter Windows an.</summary>
+    [Theory]
+    [InlineData(1)]
+    [InlineData(int.MaxValue)]
+    public void Zeilenenden_von_Windows_sind_kein_Inhalt(int stueck)
+    {
+        var leser = new Inhaltsleser();
+        var alles = Encoding.UTF8.GetBytes(Deutsch.ReplaceLineEndings("\r\n"));
+        foreach (var teil in alles.Chunk(stueck))
+        {
+            leser.Lesen(teil);
+        }
+
+        Assert.Empty(Lesen(Deutsch).Abweichungen(leser.Fertig()));
+    }
+
     [Theory]
     [InlineData("Meier", "Maier", "auftrag.Auftrag: Inhalt weicht ab (2 Zeilen)")]
     [InlineData("12:00:00.5+02", "12:00:00.5+01", "auftrag.Auftrag: Inhalt weicht ab (2 Zeilen)")]
     [InlineData("nummer_seq', 17", "nummer_seq', 18", "Zähler auftrag.nummer_seq: 18, true statt 17, true")]
     [InlineData("COPY auftrag.leer", "COPY auftrag.andere", "auftrag.andere: ist zu viel")]
+    [InlineData("COPY auftrag.leer (id) FROM stdin;\n\\.\n", "", "auftrag.leer: fehlt")]
+    [InlineData("SELECT pg_catalog.setval('auftrag.nummer_seq', 17, true);", "", "Zähler auftrag.nummer_seq: fehlt statt 17, true")]
     public void Jede_Aenderung_faellt_auf(string alt, string neu, string erwartet) =>
-        Assert.Equal(erwartet, Lesen(Deutsch).Abweichungen(Lesen(Deutsch.Replace(alt, neu, StringComparison.Ordinal)))[0]);
+        Assert.Equal(erwartet, Lesen(Deutsch).Abweichungen(Lesen(Deutsch.ReplaceLineEndings("\n").Replace(alt, neu, StringComparison.Ordinal)))[0]);
 
     [Fact]
     public void Verschobene_Spaltengrenze_faellt_auf()
