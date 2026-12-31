@@ -1071,3 +1071,21 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Scan in ein Textfeld bucht nichts und verändert es nicht | `useScan.test.tsx`, `e2e/werkzeuge.spec.ts` |
 | 20.000 Komponenten: Liste, Suche und Vorschläge fassen nur wenige Zeilen an | `WerkzeugeDatenbankTests` „Zwanzigtausend…“ |
 | Klicks: entnehmen 2, zurückgeben 2, anlegen 5, nachbestellen 2; kein Überstehen bei 400, 800 und 1280 px | `e2e/werkzeuge.spec.ts` |
+
+## Werkzeuge: Rüsten (`werkzeuge`, Stufe 2)
+
+Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem Programm.
+
+| Kriterium | Test |
+|---|---|
+| Netto-Rüstliste: Mehrfachbedarf, mehrere gleiche Werkzeuge im Magazin, unbekannter Reststand, gesperrtes Werkzeug, volles und leeres Magazin | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests` |
+| Demoauftrag 4000003, 102 Stück: 122,4 min gebraucht, 20 min da → 3 fehlen; dazu das Schlichtwerkzeug → 4 fehlen, 11 Plätze frei | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Teile im Schrank reichen nur für einen Teil des Bedarfs, auch wenn sich Komplettwerkzeuge eine Komponente teilen | `WerkzeugeRuestenDatenbankTests` |
+| Bestand = Summe der Buchungen, in SQL nachgerechnet nach jedem Ablauf und nach 48 gleichzeitigen Buchungen; kein Platz doppelt belegt, kein Halter an zwei Stellen | `WerkzeugeRuestenDatenbankTests` (`StimmigAsync`) |
+| Doppelt gesendet bucht einmal; bleibt die Antwort aus, geht dieselbe Buchung noch einmal hinaus | `WerkzeugeRuestenDatenbankTests`, `RuestenPages.test.tsx` |
+| Zurücknehmen stellt Halter, Magazin und Bestand wieder her, nur die letzte Buchung; nach einer Zählung oder auf einen belegten Platz abgelehnt | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Bruch und Verschleiß tragen den Auftrag, ohne Karte den laufenden Arbeitsgang der Maschine | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Preise und Lieferanten nur für die bisherigen Rollen, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeRuestenDatenbankTests`, `WerkzeugeHostTests` |
+| Migration behält Daten der Stufe 1 | `WerkzeugeRuestenDatenbankTests` |
+| Ein Scan löst nie den Knopf aus, der gerade den Fokus hat, auch kein fremder Code | `useScan.test.tsx`, `e2e/ruesten.spec.ts` |
+| Klicks: zusammenbauen und einsetzen 3, Bruch am Magazin melden 3, entladen 2; kein Überstehen bei 400, 800 und 1280 px | `e2e/ruesten.spec.ts` |
