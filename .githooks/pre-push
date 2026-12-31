@@ -8,6 +8,9 @@ entscheid=$(node tools/push-umfang.mjs) || entscheid="voll"
 umfang=$(printf '%s\n' "$entscheid" | sed -n 1p | tr -d '\r')
 echo "pre-push: Umfang $umfang ($(printf '%s\n' "$entscheid" | sed -n 2p | tr -d '\r'))" >&2
 
+# Sonst bleiben nach jedem Push untätige Build-Helfer liegen und belegen mehrere GB Arbeitsspeicher.
+export MSBUILDDISABLENODEREUSE=1
+
 # Release wie in der CI; sperrt außerdem nicht die Debug-Dateien eines laufenden Entwicklungsservers.
 echo "pre-push: dotnet build -c Release" >&2
 dotnet build TwErp.slnx -c Release --nologo -v q || {
