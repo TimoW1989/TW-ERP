@@ -10,7 +10,7 @@ public sealed record Hostversion(string Version);
 /// <summary>Verbindung zum Betriebsdienst (Update über die Oberfläche).</summary>
 /// <param name="Ordner">Ordner <c>betrieb</c> der Installation (<c>Betrieb:Ordner</c>); null in Entwicklung und Testversion.</param>
 /// <param name="Umgebung">Eigene Umgebung; Aufträge gehen immer nur an sie.</param>
-/// <param name="Unterstuetzt">Den Betriebsdienst gibt es bisher nur unter Windows.</param>
+/// <param name="Unterstuetzt">Den Betriebsdienst gibt es unter Windows und Linux.</param>
 /// <param name="WaechterAktiv">Hintergrunddienst läuft (<c>Betrieb:Updatewaechter</c>, Standard true; Tests rufen ihn ausdrücklich).</param>
 public sealed record BetriebsdienstOptionen(string? Ordner, string? Umgebung, bool Unterstuetzt, bool WaechterAktiv)
 {
@@ -23,9 +23,21 @@ public sealed record BetriebsdienstOptionen(string? Ordner, string? Umgebung, bo
         return new BetriebsdienstOptionen(
             konfiguration["Betrieb:Ordner"] is { Length: > 0 } ordner ? ordner : null,
             umgebung.Kennung,
-            OperatingSystem.IsWindows(),
+            OperatingSystem.IsWindows() || OperatingSystem.IsLinux(),
             konfiguration.GetValue("Betrieb:Updatewaechter", true));
     }
+
+    /// <summary>So heißt der Dienst in Meldungen auf diesem System.</summary>
+    internal static string Dienstbezeichnung => OperatingSystem.IsWindows() ? "Windows-Dienst TwErp-Betrieb" : "Dienst TwErp-Betrieb";
+
+    /// <summary>Befehl zum Kopieren, der einen fehlenden oder stehenden Betriebsdienst in Gang bringt; null, wenn es dafür keinen gibt.</summary>
+    internal string? Befehl(string dienst) => (dienst, OperatingSystem.IsWindows()) switch
+    {
+        ("fehlt", true) => $"& \"{Path.Combine(AppContext.BaseDirectory, "twerp-betrieb.exe")}\" einrichten --umgebung {Umgebung}",
+        ("fehlt", false) => $"sudo {Path.Combine(AppContext.BaseDirectory, "twerp-betrieb")} einrichten --umgebung {Umgebung}",
+        ("antwortetNicht", false) => "sudo systemctl restart TwErp-Betrieb",
+        _ => null,
+    };
 
     /// <summary>
     /// Ordner <c>betrieb</c> aus dem Ort der Konfiguration <c>&lt;Wurzel&gt;/&lt;Umgebung&gt;/konfig/twerp.json</c>. So findet auch eine schon

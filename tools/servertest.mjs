@@ -1,5 +1,5 @@
 // Prüft den Serverbetrieb auf einer echten Maschine mit systemd (Workflow server.yml): einrichten, zweiter Lauf, Neustart, HTTPS, Anmeldung,
-// Zeichnung auslesen, Sicherung, Umzug aus einer Windows-Installation, Update mit Rückfall.
+// Zeichnung auslesen, Sicherung, Umzug aus einer Windows-Installation, Update mit Rückfall, Update über die Oberfläche.
 //   node tools/servertest.mjs quelle|einrichten|umzug|update|zwei
 // Eingerichtet wird die Maschine „ziel“ (incus) auf einem Wegwerf-Läufer, nie der Läufer selbst: Auf ihm belegen eigene Programme mitunter Port 443.
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -281,6 +281,17 @@ async function teilUmzug() {
   assert.equal((await b.gut('GET', '/api/system')).json().partner.adresse, 'https://erp-dev.example/')
 }
 
+/** Die Maschine sieht statt GitHub sich selbst: Die Adressen der Bezugsquelle stehen fest im Programm. */
+function bezugsquelleNachstellen(version) {
+  const ordner = `/srv/bezug/TimoW1989/TW-ERP/releases/download/v${version}`
+  const liste = JSON.stringify([{ draft: false, prerelease: true, tag_name: `v${version}`, published_at: '2027-12-01T08:00:00Z', body: '## Änderungen\n\n- Probe' }])
+  auf(`mkdir -p ${ordner} /srv/api/repos/TimoW1989/TW-ERP && cp /root/pakete/TW-ERP-${version}-linux-x64.tar.gz /root/pakete/SHA256SUMS ${ordner}/ && printf '%s' '${liste}' > /srv/api/repos/TimoW1989/TW-ERP/releases
+printf 'https://github.com {\\n\\ttls internal\\n\\troot * /srv/bezug\\n\\tfile_server\\n}\\nhttps://api.github.com {\\n\\ttls internal\\n\\troot * /srv/api\\n\\tfile_server\\n}\\n' > /etc/caddy/twerp/bezug.caddy
+cp /opt/twerp/oeffentlich/stammzertifikat.crt /usr/local/share/ca-certificates/probe.crt && update-ca-certificates >/dev/null
+echo '127.0.0.1 github.com api.github.com' >> /etc/hosts
+systemctl restart caddy TwErp-Betrieb`)
+}
+
 async function teilUpdate() {
   const name = 'erp-dev.example'
   paketeAblegen(V1, V2, KAPUTT)
@@ -316,6 +327,20 @@ async function teilUpdate() {
   auf(`twerp-betrieb aktualisieren --umgebung dev --version ${V2} --quelle /root/falsch`, { darf: [4] })
   assert.ok(await b.gesund(V1, 'dev'))
 
+  abschnitt('Update über die Oberfläche')
+  bezugsquelleNachstellen(V2)
+  await bis('Betriebsdienst bereit', async () => (await b.gut('GET', '/api/system/update')).json().dienst === 'bereit')
+  await b.gut('POST', '/api/system/update/pruefen')
+  const seite = await bis('neue Version in der Liste', async () => { const s = (await b.gut('GET', '/api/system/update')).json(); return s.versionen.some((v) => v.version === V2) && s })
+  assert.equal(seite.versionen[0].sperrgrund ?? null, null)
+  assert.equal((await b.anfrage('POST', '/api/system/update', { version: V2, vorlaufMinuten: 0, passwort: 'falsch' })).status, 400)
+  await b.gut('POST', '/api/system/update', { version: V2, vorlaufMinuten: 0, passwort: CHEF.passwort })
+  await bis(`${V2} aktiv`, () => b.gesund(V2, 'dev'), 240)
+  const fertig = await bis('Lauf abgeschlossen', async () => { const s = (await b.gut('GET', '/api/system/update')).json(); return !s.lauf && s }, 120)
+  assert.equal(fertig.protokoll[0].status, 'erfolgreich')
+  await b.pruefeDokument(erstes)
+  await b.liest(erstes)
+  await bis('Betriebsdienst mit neuer Programmkopie', async () => still('twerp-betrieb version') === V2 && (await b.gut('GET', '/api/system/update')).json().dienst === 'bereit')
 }
 
 /** Der empfohlene Aufbau: Prod und Dev auf eigenen Maschinen. Prod nimmt nur, was drüben gesund läuft, und fragt das über HTTPS. */

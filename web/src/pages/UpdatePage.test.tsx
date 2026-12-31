@@ -95,6 +95,19 @@ describe('Update (SPAM)', () => {
     expect(screen.getByRole<HTMLButtonElement>('button', { name: '2026.12.15 einspielen …' }).disabled).toBe(false)
   })
 
+  it('auf einem Linux-Server nennt die Seite dessen Befehle statt Windows', async () => {
+    seite = updateseite({ dienst: 'fehlt', einrichtungsbefehl: 'sudo /opt/twerp/releases/2026.12.14/twerp-betrieb einrichten --umgebung prod', versionen: [], geprueft: null, umgebungen: [] })
+    render(<UpdatePage />)
+    expect(await screen.findByText(/Am Server anmelden/)).toBeTruthy()
+    expect(document.body.textContent).not.toMatch(/Windows|PowerShell/)
+    cleanup()
+
+    seite = updateseite({ dienst: 'antwortetNicht', einrichtungsbefehl: 'sudo systemctl restart TwErp-Betrieb' })
+    render(<UpdatePage />)
+    expect((await screen.findByText('sudo systemctl restart TwErp-Betrieb')).tagName).toBe('CODE')
+    expect(document.body.textContent).not.toContain('Windows')
+  })
+
   it('die Testantworten haben die Felder des echten Hosts', () => {
     const felder = (name: string) => ANTWORTEN.find((a) => a.name === name)?.felder?.toSorted()
     expect(Object.keys(updateseite()).sort()).toEqual(felder('seite'))
