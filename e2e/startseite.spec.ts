@@ -8,6 +8,12 @@ import { stelleFristen } from './leitung-ansichten'
 // Startseite (Welle 18): „Heute“, „Häufig“ und „Alle Funktionen“ je Rolle; Maße nach Leitplanke B13.
 const main = (page: Page) => page.locator('main')
 const scrollt = (page: Page) => main(page).evaluate((el) => el.scrollHeight - el.clientHeight)
+/** Freie Höhe unter dem Verzeichnis bis zum gewohnten Rand, in Zeilen des Verzeichnisses. */
+const reserve = (page: Page) => main(page).evaluate((el) => {
+  const rand = parseFloat(getComputedStyle(el.querySelector('.tw-start')!).paddingBottom)
+  const zeile = el.querySelector('.tw-verz-gruppe > ul .tw-fn')?.getBoundingClientRect().height ?? 28
+  return Math.floor((el.getBoundingClientRect().bottom - rand - el.querySelector('.tw-verz')!.getBoundingClientRect().bottom) / zeile * 10) / 10
+})
 /** Unterkante des Bereichs, der tiefer endet: „Häufig“, in der Werkstatt „Heute“. */
 const untenBis = (page: Page) => page.evaluate(() => Math.max(...['.tw-heute', '.tw-haeufig'].map((s) => document.querySelector(s)?.getBoundingClientRect().bottom ?? 0)) - window.innerHeight)
 
@@ -39,7 +45,8 @@ for (const rolle of Object.keys(ROLLEN) as Rollenname[]) test.describe(`Startsei
       const wo = `${width}×${height}`
       await expect.poll(() => untenBis(page), `„Heute“ und „Häufig“ ohne Scrollen, ${wo}`).toBeLessThanOrEqual(0)
       if (width >= 1707) expect(await scrollt(page), `ganze Seite ohne Scrollen, ${wo}`).toBe(0)
-      if (width === 1366 && rolle !== 'system') expect(await scrollt(page), `ganze Seite ohne Scrollen, ${wo}`).toBe(0)
+      if (width === 1366) expect(await scrollt(page), `ganze Seite ohne Scrollen, ${wo}`).toBe(0)
+      if (width === 1366 || width === 1707) expect(await reserve(page), `Platz für eine weitere Funktion, ${wo}`).toBeGreaterThanOrEqual(1)
       expect(await main(page).evaluate((el) => el.scrollWidth - el.clientWidth), `kein waagerechtes Scrollen, ${wo}`).toBe(0)
       const breiten = await page.locator('.tw-heute, .tw-haeufig .tw-tiles, .tw-verz').evaluateAll((b) => b.map((x) => { const r = x.getBoundingClientRect(); return `${Math.round(r.left)}–${Math.round(r.right)}` }))
       expect(new Set(breiten).size, `alle Bereiche gleich breit, ${wo}: ${breiten.join(' ')}`).toBe(1)
@@ -47,6 +54,33 @@ for (const rolle of Object.keys(ROLLEN) as Rollenname[]) test.describe(`Startsei
       expect(gekuerzt, `Namen ganz zu lesen, ${wo}`).toEqual([])
     }
   })
+})
+
+for (const rolle of Object.keys(ROLLEN) as Rollenname[]) test.describe(`Startseite als ${rolle} mit dem Finger`, () => {
+  test.use({ rolle, hasTouch: true, isMobile: true, viewport: { width: 1707, height: 960 } })
+  test('1707×960: ganz ohne Scrollen, mit Platz für eine weitere Funktion', async ({ page, request }) => {
+    test.skip(!(await mitDatenbank(request)), OHNE_DB)
+    await volleStartseite(page)
+    await openLaunchpad(page)
+    await page.waitForLoadState('networkidle')
+    expect(await scrollt(page)).toBe(0)
+    expect(await reserve(page)).toBeGreaterThanOrEqual(1)
+    const gekuerzt = await page.locator('.tw-verz h3:visible, .tw-fn-titel:visible').evaluateAll((t) => t.filter((x) => x.scrollWidth > x.clientWidth + 1 || x.getBoundingClientRect().height > 44).map((x) => x.textContent))
+    expect(gekuerzt, 'Namen und Überschriften ganz und in einer Zeile').toEqual([])
+  })
+})
+
+test('Eine lange Gruppe steht nur geteilt da, wo sie sonst nicht passt; die Fortsetzung heißt „weiter“', async ({ page }) => {
+  const ueberschriften = page.locator('.tw-verz h3')
+  await openLaunchpad(page)
+  await expect(ueberschriften).toHaveCount(8)
+  await page.setViewportSize({ width: 1366, height: 768 })
+  await expect(ueberschriften.filter({ hasText: 'weiter' })).toHaveText(['Werkzeuge und Prüfmittel, weiter'])
+  // Jede Funktion genau einmal, in derselben Reihenfolge wie ungeteilt.
+  const geteilt = await page.locator('.tw-verz .tw-fn-code').allTextContents()
+  await page.setViewportSize({ width: 1707, height: 960 })
+  await expect(ueberschriften).toHaveCount(8)
+  expect(geteilt).toEqual(await page.locator('.tw-verz .tw-fn-code').allTextContents())
 })
 
 test.describe('Werkstatt am Tablet und Telefon', () => {

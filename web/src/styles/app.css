@@ -253,6 +253,7 @@ button.tw-tile:hover { border-color: var(--accent); }
 .tw-verz { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); align-items: start; column-gap: var(--space-5); background: var(--surface); border: 1px solid var(--line); border-radius: var(--radius-md); box-shadow: var(--shadow-card); padding: var(--space-4) var(--space-4) 0; }
 .tw-verz ul { list-style: none; margin: 0; padding: 0; }
 .tw-verz-gruppe { padding-bottom: var(--space-4); container-type: inline-size; }
+.tw-verz-weiter { font-weight: 400; color: var(--ink-muted); }
 .tw-verz-gruppe h3 { margin: 0; font-size: var(--text-body-size); line-height: var(--control-compact); font-weight: 600; }
 .tw-fn { display: grid; grid-template-columns: minmax(0, 1fr) var(--space-5); align-items: center; column-gap: var(--space-1); margin: 0 calc(-1 * var(--space-2)); }
 .tw-fn-link { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; align-items: center; column-gap: var(--space-2); height: var(--control-compact); padding: 0 var(--space-2); border-radius: var(--radius-sm); color: var(--ink); text-decoration: none; min-width: 0; }
@@ -272,10 +273,11 @@ button.tw-tile:hover { border-color: var(--accent); }
 
 /* Niedriger Bildschirm (1366 × 768; mit dem Finger wegen der höheren Zeilen auch 1707 × 960): enger, damit das Verzeichnis noch hineinpasst. */
 @media (max-height: 800px) and (min-width: 901px), (pointer: coarse) and (max-height: 1000px) and (min-width: 901px) {
-  .tw-start { padding-top: var(--space-3); padding-bottom: var(--space-2); gap: var(--space-3); }
+  .tw-start { padding-top: var(--space-3); padding-bottom: var(--space-3); gap: var(--space-3); }
   .tw-start-kopf { margin-bottom: var(--space-1); }
   .tw-verz { padding-top: var(--space-2); }
   .tw-verz-gruppe { padding-bottom: var(--space-2); }
+  .tw-verz-gruppe h3 { line-height: calc(var(--control-compact) - var(--space-1)); }
 }
 @media (max-width: 900px) {
   .tw-heute { flex-direction: column; }
