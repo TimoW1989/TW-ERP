@@ -135,6 +135,24 @@ public sealed class RuecksichernTests : IDisposable
     }
 
     [Fact]
+    public async Task Zwei_Laeufe_in_derselben_Sekunde_lassen_die_erste_Sicherung_stehen()
+    {
+        await VorbereitenAsync(FakePostgres.Inhalt("prod", 500));
+        _t.Uhr.Angehalten = DateTimeOffset.UtcNow;
+        await _t.Ablauf.RuecksichernAsync("prod", _datei, bestaetigt: true);
+        var erste = Assert.Single(Sicherungen());
+
+        await Assert.ThrowsAsync<BetriebsException>(() => _t.Ablauf.RuecksichernAsync("prod", _datei, bestaetigt: false));
+        Assert.Equal(erste, Assert.Single(Sicherungen()));
+        await _t.Ablauf.RuecksichernAsync("prod", _datei, bestaetigt: true);
+
+        Assert.Equal(2, Sicherungen().Length);
+        Assert.Equal(1, _t.Postgres.Inhalte[Path.GetFileName(erste)].Tabellen["auftrag.auftrag"].Zeilen);
+        Assert.NotEqual(await _t.Ablauf.SichernAsync("prod"), await _t.Ablauf.SichernAsync("prod"));
+        NichtsZurueckgeblieben();
+    }
+
+    [Fact]
     public async Task Naechtliche_Sicherung_raeumt_erst_ein_unterbrochenes_Einspielen_auf()
     {
         await VorbereitenAsync(FakePostgres.Inhalt("prod", 500));

@@ -12,7 +12,7 @@ internal static class Aufbewahrung
     public const string VorUpdate = "vor-update-";
     public const string VorRuecksichern = "vor-ruecksichern-";
 
-    private const string Zeitformat = "yyyyMMdd-HHmmss";
+    public const string Zeitformat = "yyyyMMdd-HHmmss";
 
     /// <summary>Zeitpunkt aus dem Dateinamen; null, wenn er keinen hat.</summary>
     public static DateTime? Zeitpunkt(string datei)
@@ -69,7 +69,7 @@ public sealed partial class Betriebsablauf
             // Nach einem Stromausfall holt der Zeitplan die Nacht beim Hochfahren nach: erst aufräumen, sonst sicherte er einen halben Stand.
             await AufraeumenAsync(p, ct);
         }
-        var datei = Path.Combine(layout.Sicherungen(p.Kennung), $"{(naechtlich ? Aufbewahrung.Taeglich : "manuell-")}{Zeitstempel()}.dump");
+        var datei = NeueSicherung(p, naechtlich ? Aufbewahrung.Taeglich : "manuell-");
         await SicherungSchreibenAsync(p, datei, ct);
         Melde("Sicherung geschrieben und gelesen: " + datei);
         if (naechtlich)
@@ -81,6 +81,19 @@ public sealed partial class Betriebsablauf
             }
         }
         return datei;
+    }
+
+    /// <summary>Freier Dateiname; gibt es ihn für diese Sekunde schon, gilt die nächste. Eine vorhandene Sicherung wird nie überschrieben oder gelöscht.</summary>
+    private string NeueSicherung(Umgebungsprofil p, string art)
+    {
+        for (var zeit = w.Zeit.GetLocalNow(); ; zeit = zeit.AddSeconds(1))
+        {
+            var datei = Path.Combine(layout.Sicherungen(p.Kennung), art + zeit.ToString(Aufbewahrung.Zeitformat, CultureInfo.InvariantCulture) + ".dump");
+            if (!File.Exists(datei))
+            {
+                return datei;
+            }
+        }
     }
 
     /// <summary>
@@ -145,7 +158,7 @@ public sealed partial class Betriebsablauf
             throw new BetriebsException("In der Sicherung fehlt, welche Datenbankschritte sie enthält. Ob sie zu dieser Version passt, lässt sich so nicht sagen. Nichts geändert.", 5);
         }
 
-        var vorher = Path.Combine(layout.Sicherungen(p.Kennung), $"{Aufbewahrung.VorRuecksichern}{Zeitstempel()}.dump");
+        var vorher = NeueSicherung(p, Aufbewahrung.VorRuecksichern);
         if (bestaetigt)
         {
             // Erst anhalten, dann sichern: Was sonst währenddessen erfasst würde, fehlte nach einem Rückfall. Bricht es vor der fertigen Sicherung ab,

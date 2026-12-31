@@ -270,12 +270,14 @@ internal sealed class FakeRechte : IRechte
         Unsicher is { } u && pfad.Contains(u, StringComparison.Ordinal) ? $"{pfad} ist für Benutzer beschreibbar" : null;
 }
 
-/// <summary>Systemzeit mit verstellbarem Versatz.</summary>
+/// <summary>Systemzeit mit verstellbarem Versatz oder angehalten.</summary>
 internal sealed class Testuhr : TimeProvider
 {
     public TimeSpan Versatz { get; set; }
 
-    public override DateTimeOffset GetUtcNow() => DateTimeOffset.UtcNow + Versatz;
+    public DateTimeOffset? Angehalten { get; set; }
+
+    public override DateTimeOffset GetUtcNow() => Angehalten ?? DateTimeOffset.UtcNow + Versatz;
 }
 
 internal sealed class SofortWarten : IWarten
