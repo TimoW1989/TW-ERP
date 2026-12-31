@@ -11,6 +11,7 @@ import { FERTIGUNGSANSICHTEN } from './fertigung-ansichten'
 import { FIRMENDATENANSICHTEN } from './firmenangaben-ansichten'
 import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
 import { PRUEFMITTELANSICHTEN } from './pruefmittel-ansichten'
+import { RUESTANSICHTEN } from './ruesten-ansichten'
 import { WERKZEUGANSICHTEN } from './werkzeuge-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
 import { DUBLETTENANSICHTEN } from './dubletten-ansichten'
@@ -268,7 +269,7 @@ test.describe('Prüfmittel', () => {
 
 test.describe('Werkzeuge', () => {
   test.use({ expectedConsoleErrors: [/status of 400 .*\/api\/werkzeuge\//] })
-  pruefe(WERKZEUGANSICHTEN.map((a) => ({ name: `Werkzeuge: ${a.titel}`, db: true, open: a.open })))
+  pruefe([...WERKZEUGANSICHTEN, ...RUESTANSICHTEN].map((a) => ({ name: `Werkzeuge: ${a.titel}`, db: true, open: a.open })))
 })
 
 test.describe('ohne Anmeldung', () => {
