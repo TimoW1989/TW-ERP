@@ -404,6 +404,8 @@
   },
   "Auftrag": {
     "AbgleichVon": [],
+    "Abrufgrund": [],
+    "Abrufnummer": [],
     "Abweichung 1.Entscheidung": [
       "Offen",
       "Uebernommen",
@@ -463,6 +465,7 @@
     "Lieferung 1.Menge": [],
     "Lieferung 1.Ruecknahmegrund": [],
     "Lieferung 1.Vermerk": [],
+    "MindermengeJeAbruf": [],
     "Netto": [],
     "Partner": [],
     "Position 1.Art": [
@@ -492,6 +495,7 @@
     "Position 1.LieferzeitAt": [],
     "Position 1.Materialeingang": [],
     "Position 1.Menge": [],
+    "Position 1.Mindestabruf": [],
     "Position 1.Oberflaeche": [],
     "Position 1.Preis": [],
     "Position 1.Preiseinheit": [],
@@ -500,7 +504,8 @@
       "Keine",
       "Angebot",
       "Preisliste",
-      "Hand"
+      "Hand",
+      "Rahmen"
     ],
     "Position 1.Status": [
       "Offen",

@@ -95,6 +95,7 @@ public sealed class ListenendpunktTests(OhneDatenbankFactory factory) : IClassFi
         ["/api/auftrag/termine/rueckstand"] = "Summen und höchstens zehn Kunden, der mit dem ältesten Termin zuerst",
         ["/api/auftrag/kunden/{partner}"] = "Summen, höchstens fünf Lieferungen und drei unbestätigte Aufträge",
         ["/api/auftrag/kunden/{partner}/zuletzt"] = "höchstens acht Teile, das jüngste zuerst",
+        ["/api/auftrag/rahmen"] = "höchstens 200 laufende Rahmen, der mit dem nächsten Ende zuerst",
         ["/api/auftrag/pruefliste"] = "offene Positionen mit einem Anlass zum Prüfen, höchstens 200",
         ["/api/auftrag/einstellung"] = EinObjekt,
 
