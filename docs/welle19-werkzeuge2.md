@@ -33,14 +33,14 @@ Die Migration legt nur an und ändert keine Daten der Stufe 1.
 |---|---|
 | Halter | Das Kennzeichen bleibt am Halter, das Werkzeug darin wechselt. Ein neues Etikett ist erst ab dem ersten Zusammenbau bekannt; bleibt das Feld leer, vergibt TW-ERP die Nummer `H-00001` |
 | Magazin | Plätze 1 bis n, wie an der Steuerung. Ohne eingerichtetes Magazin lässt sich nichts einsetzen |
-| Rüstliste | rechnet Bedarf der Werkzeugliste gegen den Reststand im Magazin: 102 Teile × 1,2 min = 122,4 min, da sind 20 min, es fehlen 102,4 min; eines hält 45 min → 3 einsetzen. Ein gesperrtes Werkzeug zählt nie als vorhanden, ein unbekannter Reststand nicht als ausreichend |
-| Reststand | wird eingegeben oder mit einer Meldung gesetzt, nie geraten. Gerechnet wird er erst mit Stufe 3. Voll ist er nur bei einer neu entnommenen Schneide |
+| Rüstliste | rechnet Bedarf der Werkzeugliste gegen den Reststand im Magazin: 102 Teile × 1,2 min = 122,4 min, da sind 20 min, es fehlen 102,4 min; eines hält 45 min → 3 einsetzen. Ein gesperrtes Werkzeug zählt nie als vorhanden, ein leer gefahrenes (Rest 0) wie ein verbrauchtes. Steckt eines mit unbekanntem Reststand, heißt die Zeile „Steckt, Rest unbekannt“, und „Alles da“ erscheint nicht. Nennt die Werkzeugliste den Eingriff gar nicht oder nur an einem Teil der Zeilen, sagt TW-ERP nicht, dass es reicht |
+| Reststand | wird eingegeben oder mit einer Meldung gesetzt, nie geraten. Gerechnet wird er erst mit Stufe 3. Voll ist er nur bei einer neu entnommenen Schneide, auch bei „Platte gewechselt“. Fehlt nach einem Bruch noch eine andere Schneide, macht der Wechsel das Werkzeug nicht wieder brauchbar |
 | Zusammenbauen | bucht die Teile aus dem vorgeschlagenen Fach; „war schon entnommen“ bucht nichts. Je Komponente ein Platz. Eine gebrauchte Schneide schlägt TW-ERP nie von selbst vor |
 | Messwert neben dem Soll | Rückfrage statt Ablehnung |
 | Einsetzen | Platz aus der Werkzeugliste, sonst der erste freie. Steht das Werkzeug nicht in der Liste, fragt TW-ERP, welches es ersetzt; für die Rüstliste zählt es dann als dieses |
 | Abweichung | „Rüsten fertig“ fragt einmal: „nur dieses Mal“ oder „der Arbeitsvorbereitung vorschlagen“ (Aufgabe an der Werkzeugliste). Die Liste selbst ändert sich nie von allein |
 | Bruch, Verschleiß | Das gebrochene Teil ist verbraucht und mindert den Bestand nicht noch einmal. Verschlissenes bleibt bis zum Entladen im Halter und lässt sich nicht als „bereit“ weglegen |
-| Auftrag | Die gescannte Karte gilt für alles danach. Ohne Karte zählt eine Meldung für den Arbeitsgang, der an der Maschine läuft, wenn es genau einer ist |
+| Auftrag | Die gescannte Karte gilt für alles danach. Ohne Karte zählt eine Meldung für den Arbeitsgang, der an der Maschine läuft, wenn es genau einer ist; ein unterbrochener zählt nicht. Hat der Auftrag mehrere offene Arbeitsgänge, gilt der an der Maschine des Geräts |
 | Entladen | vier Ziele, vorbelegt nach Reststand; jedes Teil dorthin, wo es herkam, sonst dorthin, wo die meisten liegen |
 | Zurücknehmen | nur die letzte Buchung des Halters, eigene vom selben Tag, sonst mit dem Recht zum Korrigieren. Halter, Platz und Bestand stehen danach wie davor. Ist inzwischen gezählt worden, gilt die Zählung |
 | Gleichzeitig | gesperrt wird in fester Reihenfolge (Halter, Magazin, Komponenten, Lagerorte); der Platz ist außerdem in der Datenbank eindeutig. Dieselbe Buchung zweimal gesendet zählt einmal |
@@ -52,7 +52,7 @@ Die Migration legt nur an und ändert keine Daten der Stufe 1.
 
 1. Der Reststand sinkt mit der Fertigung noch nicht von selbst; das gehört zu Stufe 3. Bis dahin trägt ihn ein, wer misst oder meldet.
 2. „Platte gewechselt“ braucht einen Tipp mehr als die übrigen Meldungen: Er zeigt, aus welchem Fach die neue kommt.
-3. Das Etikett am Halter trägt Kennzeichen und Code, nicht Länge und Radius: Die ändern sich mit jeder Messung, das Kennzeichen bleibt.
+3. Das Etikett am Halter trägt nur Kennzeichen und Code. Länge und Radius ändern sich mit jeder Messung, die T-Nummer mit jedem Umbau; das Kennzeichen bleibt.
 4. Der Knopf am Arbeitsgang heißt „Werkzeuge rüsten“ und erscheint, wenn eine Werkzeugliste oder ein Programm dort steht.
 
 ## Klicks (gezählt in `e2e/ruesten.spec.ts`)
@@ -76,6 +76,14 @@ Ein fertiges Werkzeug scannen statt antippen spart einen Klick.
 
 1. **Magazine mit eigener Platzzählung** (mehrere Revolver, Kettenmagazin mit Buchstaben) sind nicht abgebildet. Empfehlung: erst ergänzen, wenn eine solche Maschine dazukommt.
 2. **Einrichtblatt auf Papier** gibt es nicht. Empfehlung: nur bauen, wenn an der Maschine kein Gerät steht.
+
+3. **Rüsten, während ein anderer Auftrag läuft:** Die Rüstliste rechnet den Reststand ganz dem gescannten Auftrag zu, auch wenn der laufende noch davon verbraucht. Empfehlung: Hinweis „Vorher läuft noch 4000001 mit diesem Werkzeug“;
+   abziehen erst mit dem gerechneten Reststand (Stufe 3).
+4. **Karte in WZ31 nach dem Ende des Arbeitsgangs:** Der Streifen „Gebucht wird für …“ bleibt stehen, Meldungen zählen weiter für diesen Auftrag. Empfehlung: beim Buchen prüfen, ob der Arbeitsgang noch offen ist, sonst nachfragen.
+5. **Haltegrund an der Rüstliste** ist freier Text. Steht dort ein Kunde, liest ihn auch der Werkzeugverwalter. Empfehlung: dieser Rolle nur „auf Halt“ zeigen.
+6. **Bruch am Fach ohne Karte** (loser Fräser, kein Halter) hat keinen Auftrag, weil das Gerät am Schrank keiner Maschine gehört. Empfehlung: so lassen; wer den Auftrag braucht, scannt vorher die Karte.
+7. **Startseite wird mit der nächsten Funktion zu hoch:** Bei 1707×960 am Fingerbildschirm bleiben dem Administrator 3 px. Mit einer Zeile mehr in „Werkzeuge und Prüfmittel“ sind es 41 px zu viel. Eine eigene Gruppe für Prüf- und Betriebsmittel
+   genügt allein nicht: Dann passt es dort, bei 1366×768 mit Maus fehlt 1 px. Empfehlung: `aufSpalten` darf eine Gruppe ab sechs Zeilen auf zwei Spalten verteilen (Überschrift mit „weiter“ wiederholt), dazu ein Test, der eine Zeile Reserve verlangt.
 
 ## Für die Release-Notizen (Version nach v2027.1.1)
 

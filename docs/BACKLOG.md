@@ -463,6 +463,16 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
   Arbeitsvorbereitung). Lesbar und bedienbar, aber unsauber; betrifft jede Seite, nicht nur die Fertigung.
 - [ ] **Gedruckte Zeichnung:** Fußzeile „Ausdruck vom …, gilt nur mit Index …“ fehlt. Empfehlung: mit dem Druck aus `dms`.
 
+Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, steht in [Welle 19](welle19-werkzeuge2.md) unter „Offene Punkte“):
+
+- [ ] **WZ31, Auftrag ohne Maschine:** Hat weder das Gerät noch der Arbeitsgang eine Maschine, steht dort „Bitte eine wählen“, aber keine Auswahl. Ausweg heute: in WZ25 rüsten.
+- [ ] **Kennzeichen nur aus Ziffern** gelten eingetippt als Auftragsnummer; gescannt klappt es. Empfehlung: beim Anlegen ablehnen.
+- [ ] **Fremder Code in WZ25** (Charge, Lagerplatz, Internetadresse) meldet „Halter … gibt es nicht“. Empfehlung: „Dieser Code ist keine Karte und kein Halter“.
+- [ ] **Gemeinsames Futter:** Brauchen zwei Zeilen der Rüstliste dieselbe Komponente, zählt „reicht für n“ sie bei beiden. Beim Zusammenbauen stimmt der Bestand.
+- [ ] **Zählung ohne Abweichung** (`WZ03`) hinterlässt keine Buchung; eine Rücknahme danach ist deshalb noch möglich.
+- [ ] **„Bleibt im Magazin“** wird ohne Eintrag im Verlauf umgeschaltet; wer es war, ist nicht zu sehen.
+- [ ] **Verschlissene Schneide zerlegen:** Mit dem Ziel „Zerlegen“ kommt sie als „gebraucht“ zurück. Empfehlung: bei Verschlissenem nachfragen.
+
 - Offen aus den Paketen der Welle 16 (29.12.):
   - **Angebot, Erinnerung vor dem Ablauf:** Gilt ein Angebot bis zu einem freien Tag, kommt die Erinnerung einen Arbeitstag früher als gezählt: gültig bis Samstag, drei Arbeitstage vorher ergibt
     Dienstag statt Mittwoch. Ohne Betriebskalender rechnet das Programm Mittwoch. Ursache wie beim Rückstand in `VA06` (v2026.12.36): Der Kalender geht von einem freien Tag erst auf den letzten

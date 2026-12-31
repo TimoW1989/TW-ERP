@@ -1080,11 +1080,12 @@ Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem
 |---|---|
 | Netto-Rüstliste: Mehrfachbedarf, mehrere gleiche Werkzeuge im Magazin, unbekannter Reststand, gesperrtes Werkzeug, volles und leeres Magazin | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests` |
 | Demoauftrag 4000003, 102 Stück: 122,4 min gebraucht, 20 min da → 3 fehlen; dazu das Schlichtwerkzeug → 4 fehlen, 11 Plätze frei | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
-| Teile im Schrank reichen nur für einen Teil des Bedarfs, auch wenn sich Komplettwerkzeuge eine Komponente teilen | `WerkzeugeRuestenDatenbankTests` |
-| Bestand = Summe der Buchungen, in SQL nachgerechnet nach jedem Ablauf und nach 48 gleichzeitigen Buchungen; kein Platz doppelt belegt, kein Halter an zwei Stellen | `WerkzeugeRuestenDatenbankTests` (`StimmigAsync`) |
+| Teile im Schrank reichen nur für einen Teil des Bedarfs; gebrauchte Schneiden zählen dabei nicht | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests` |
+| Reststand 0, Reststand unbekannt, Meter gegen Minuten, Eingriff fehlt an einem Teil der Zeilen: TW-ERP sagt nie, dass es reicht | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests`, `ruesten.test.ts`, `RuestenPages.test.tsx` |
+| Bestand = Summe der Buchungen, in SQL nachgerechnet nach jedem Ablauf und nach 48 gleichzeitigen Buchungen; nach 200 gewürfelten Buchungen von fünf Leuten ist jedes Teil genau einmal da: im Schrank, im Halter oder verbraucht; kein Platz doppelt belegt, kein Halter an zwei Stellen | `WerkzeugeRuestenDatenbankTests` (`StimmigAsync`) |
 | Doppelt gesendet bucht einmal; bleibt die Antwort aus, geht dieselbe Buchung noch einmal hinaus | `WerkzeugeRuestenDatenbankTests`, `RuestenPages.test.tsx` |
-| Zurücknehmen stellt Halter, Magazin und Bestand wieder her, nur die letzte Buchung; nach einer Zählung oder auf einen belegten Platz abgelehnt | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
-| Bruch und Verschleiß tragen den Auftrag, ohne Karte den laufenden Arbeitsgang der Maschine | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Zurücknehmen stellt Halter, Magazin und Bestand wieder her, nur die letzte Buchung; nach einer Zählung, auf einen belegten Platz oder wenn ein Teil inzwischen anderswo steckt abgelehnt | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Bruch und Verschleiß tragen den Auftrag, ohne Karte den laufenden Arbeitsgang der Maschine, nie einen unterbrochenen; laufen zwei, keinen | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
 | Preise und Lieferanten nur für die bisherigen Rollen, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeRuestenDatenbankTests`, `WerkzeugeHostTests` |
 | Migration behält Daten der Stufe 1 | `WerkzeugeRuestenDatenbankTests` |
 | Ein Scan löst nie den Knopf aus, der gerade den Fokus hat, auch kein fremder Code | `useScan.test.tsx`, `e2e/ruesten.spec.ts` |
