@@ -631,8 +631,10 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         Assert.Contains($"WZ31 {S(h, "kennzeichen")}", (await Get(werker, $"/api/system/nummern?nummer=wh{S(h, "kennzeichen")}")).ToJsonString(), StringComparison.Ordinal);
         using var pdf = PdfDocument.Open(await werker.GetByteArrayAsync(U($"{H}/etiketten.pdf?nummern={S(h, "kennzeichen")}")));
         var etikett = string.Join(' ', pdf.GetPage(1).GetWords().Select(w => w.Text));
-        Assert.Contains(s.Typ, etikett, StringComparison.Ordinal);
-        Assert.Contains("125,012", etikett, StringComparison.Ordinal);
+        Assert.Contains(S(h, "kennzeichen")!, etikett, StringComparison.Ordinal);
+        // Morgen steckt ein anderes Werkzeug mit anderen Maßen im Halter: Ein alter Wert vom Etikett käme sonst in die Steuerung.
+        Assert.DoesNotContain(s.Typ, etikett, StringComparison.Ordinal);
+        Assert.DoesNotContain("125,012", etikett, StringComparison.Ordinal);
     }
 
     [DatenbankFact]

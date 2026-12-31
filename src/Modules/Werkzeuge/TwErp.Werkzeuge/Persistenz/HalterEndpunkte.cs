@@ -1,4 +1,3 @@
-using System.Globalization;
 using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
@@ -79,8 +78,8 @@ internal static class HalterEndpunkte
     internal static IQueryable<ExemplarEintrag> Gesucht(IQueryable<ExemplarEintrag> abfrage, string? suche) =>
         Suchtext.Woerter(suche).Aggregate(abfrage, (q, wort) => q.Where(Suchfilter.MitNummern<ExemplarEintrag>(wort, h => h.Suche)));
 
-    /// <summary>Anhänger mit Kennzeichen, Komplettwerkzeug und Maßen; der Code gilt dem Halter und bleibt gültig, wenn der Inhalt wechselt.</summary>
-    private static async Task<IResult> Etiketten(string[]? nummern, WerkzeugeDbContext db, Halterdienst halter, IServiceProvider dienste, CancellationToken ct)
+    /// <summary>Etikett mit Kennzeichen und Code; es bleibt gültig, wenn der Inhalt wechselt.</summary>
+    private static async Task<IResult> Etiketten(string[]? nummern, WerkzeugeDbContext db, IServiceProvider dienste, CancellationToken ct)
     {
         if (dienste.GetService<IEtikettdruck>() is not { } druck)
         {
@@ -91,14 +90,9 @@ internal static class HalterEndpunkte
         {
             return Results.Problem(title: "Kein Etikett", detail: $"Bitte 1 bis {EtikettenMax} vorhandene Halter auswählen.", statusCode: StatusCodes.Status404NotFound);
         }
-        var datei = await druck.FachetikettenAsync([.. (await halter.ZeilenAsync(gewaehlt, ct)).Select(h => new Fachetikett(h.Kennzeichen, new Scancode(Scancode.Werkzeughalter, h.Kennzeichen).Text, h.Komplettwerkzeug is null ? "Werkzeughalter" : $"{h.Komplettwerkzeug} {h.Bezeichnung}", Masse(h), null, null))], ct);
+        // Das Etikett klebt am Halter, Werkzeug und Maße darin wechseln: Was sich ändert, steht nicht darauf.
+        var datei = await druck.FachetikettenAsync([.. gewaehlt.Select(h => new Fachetikett(h.Kennzeichen, new Scancode(Scancode.Werkzeughalter, h.Kennzeichen).Text, "Werkzeughalter", null, null, null))], ct);
         return new Etikettantwort(datei.Pdf, datei.Dateiname);
-    }
-
-    private static string? Masse(Halterzeile h)
-    {
-        var de = CultureInfo.GetCultureInfo("de-DE");
-        return Werkzeugregeln.Leer(string.Join(", ", new[] { h.LaengeMm is { } l ? string.Create(de, $"L {l:0.000} mm") : null, h.RadiusMm is { } r ? string.Create(de, $"R {r:0.000} mm") : null }.OfType<string>()));
     }
 
     // ---- Magazin ----
