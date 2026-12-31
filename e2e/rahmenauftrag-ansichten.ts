@@ -23,6 +23,7 @@ export const RAHMENAUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: P
     await expect(p.getByRole('button', { name: 'Verlängern' })).toBeVisible()
   } },
   { name: 'anlegen', titel: 'Neuer Rahmen (VA41)', open: async (p, t) => {
+    await p.route('**/api/auftrag/kunden/100001/zuletzt', (r) => r.fulfill({ json: [] }))
     await oeffneAuftrag(p, t, 'rahmen-anlegen/100001')
     await p.getByLabel('Bestellnummer').fill('R-2027-01')
     await p.getByRole('button', { name: 'neue Position 1 entfernen' }).click()
