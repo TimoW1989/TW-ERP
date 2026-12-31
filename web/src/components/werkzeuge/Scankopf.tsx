@@ -2,14 +2,15 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { deute, getMagazine, type Magazinzeile, type Scanziel } from '../../lib/ruesten'
 import { Auswahlliste } from '../Auswahlliste'
 import { Kamerascan, kameraMoeglich } from '../fertigung/Kamerascan'
-import { useScancode, useUmlenken } from './useScan'
+import { scannertext, useScancode, useUmlenken } from './useScan'
 
 /** Kopf der Werkstattseiten: ein Feld für alles, was sich scannen oder eintippen lässt. Gescannt wird überall auf der Seite, das Feld braucht den Fokus nicht. */
 export function Scankopf({ titel, label, onZiel, children }: { titel: string; label: string; onZiel: (ziel: Scanziel, getippt: string) => void; children?: ReactNode }) {
   const [text, setText] = useState('')
   const [kamera, setKamera] = useState(false)
   const feld = useRef<HTMLInputElement>(null)
-  const nimm = (was: string) => {
+  const nimm = (eingabe: string) => {
+    const was = scannertext(eingabe)
     setText('')
     setKamera(false)
     const ziel = deute(was)

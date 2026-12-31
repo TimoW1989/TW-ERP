@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { scancode, scannummer, useScan } from './useScan'
+import { scancode, scannertext, scannummer, useScan } from './useScan'
 
 afterEach(cleanup)
 const gebucht = vi.fn()
@@ -26,6 +26,9 @@ describe('Fachetikett scannen', () => {
   })
   it('Werkstattseiten: Halter, Fach und Auftragskarte, ganz am Ende', () => {
     expect([scancode('WHH-00003'), scancode('125WHH-00003'), scancode('WKWK-000001'), scancode('fa4000003-02'), scancode('H-00003'), scancode('CH26-000013'), scancode('WHAT')]).toEqual(['WHH-00003', 'WHH-00003', 'WKWK-000001', 'FA4000003-02', null, null, null])
+  })
+  it('Scanner mit englischer Belegung: „ß“ vor einer Ziffer ist der Bindestrich', () => {
+    expect([scancode('WHHß00003'), scancode('FA4000003ß02'), scannummer('WKWKß000001'), scannertext('Maß groß')]).toEqual(['WHH-00003', 'FA4000003-02', 'WK-000001', 'Maß groß'])
   })
   it('in ein Textfeld gescannt: der Text bleibt, wie er war, und das Enter bucht nichts', () => {
     const onNummer = vi.fn()

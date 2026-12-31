@@ -1,13 +1,16 @@
 import { useEffect, useEffectEvent } from 'react'
 
+/** Ein Scanner mit englischer Belegung liefert an einem deutschen Rechner „ß“ statt „-“; der Server liest Codes genauso (Scancode.Lies). */
+export const scannertext = (getippt: string): string => getippt.replace(/ß(?=\d)/g, '-')
+
 /** Nummer aus dem Code des Fachetiketts („WKWK-000001“), wenn das zuletzt Getippte damit endet. */
 export function scannummer(getippt: string): string | null {
-  return /WK(WK-\d{6,})$/i.exec(getippt)?.[1]?.toUpperCase() ?? null
+  return /WK(WK-\d{6,})$/i.exec(scannertext(getippt))?.[1]?.toUpperCase() ?? null
 }
 
 /** Halter, Fachetikett oder Auftragskarte: der ganze Code, wie er gescannt wurde. */
 export function scancode(getippt: string): string | null {
-  return /(WKWK-\d{6,}|FA\d{4,}-\d{2,}|WH(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{0,19})$/i.exec(getippt)?.[0].toUpperCase() ?? null
+  return /(WKWK-\d{6,}|FA\d{4,}-\d{2,}|WH(?=[A-Z0-9-]*\d)[A-Z0-9][A-Z0-9-]{0,19})$/i.exec(scannertext(getippt))?.[0].toUpperCase() ?? null
 }
 
 type Feld = HTMLInputElement | HTMLTextAreaElement
