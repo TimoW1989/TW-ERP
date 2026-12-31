@@ -154,6 +154,6 @@ public interface IRuestauftraege
     /// <param name="arbeitsplatz">An dem gerüstet wird: Bei mehreren offenen Arbeitsgängen zählt der dort.</param>
     Task<Ruestauftrag?> FindeAsync(string code, string? arbeitsplatz, CancellationToken ct = default);
 
-    /// <summary>Offene Arbeitsgänge einer Maschine, der laufende zuerst, dann nach Endtermin; höchstens <paramref name="hoechstens"/>.</summary>
+    /// <summary>Offene Arbeitsgänge einer Maschine: laufende, dann unterbrochene, dann wartende, je nach Endtermin; höchstens <paramref name="hoechstens"/>.</summary>
     Task<IReadOnlyList<Ruestauftrag>> WartendeAsync(string arbeitsplatz, int hoechstens, CancellationToken ct = default);
 }

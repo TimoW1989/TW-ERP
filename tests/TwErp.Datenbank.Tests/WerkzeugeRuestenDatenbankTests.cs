@@ -306,6 +306,34 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         }
     }
 
+    /// <summary>Drei Aufträge an 2101: 4000001 ist zuerst fällig, 4000003 danach, 4000002 zuletzt.</summary>
+    [DatenbankFact]
+    public async Task Ohne_Karte_zaehlen_nur_laufende_Arbeitsgaenge_auch_neben_unterbrochenen()
+    {
+        await db.MandantAnlegenAsync("156", demo: true);
+        using var c = db.Client("156");
+        Assert.Equal(HttpStatusCode.OK, (await c.PostAsync(U("/api/system/demo/zuruecksetzen"), null)).StatusCode);
+        using var werker = Werker("156");
+        async Task<string?> Bezogen(string status1, string status2, string status3)
+        {
+            foreach (var (auftrag, status) in new[] { ("4000001", status1), ("4000002", status2), ("4000003", status3) })
+            {
+                await db.AusfuehrenAsync($$"""
+                    update "{p}fertigung".fertigungsauftrag set status = 'InArbeit' where mandant_nummer = '156' and nummer = '{{auftrag}}';
+                    update "{p}fertigung".arbeitsgang g set status = '{{status}}' from "{p}fertigung".fertigungsauftrag a where a.id = g.fertigungsauftrag_id and a.mandant_nummer = '156' and a.nummer = '{{auftrag}}' and g.nummer = '0010'
+                    """);
+            }
+            return S(Liste(await Tun(werker, await Get(werker, $"{H}/H-00003"), "melden", new { grund = "SchneideGedreht" }), "verlauf")[0]["bezug"], "text");
+        }
+
+        // Zwei laufen: Wofür, weiß niemand. Der unterbrochene davor darf den zweiten nicht verdecken.
+        Assert.Null(await Bezogen("Unterbrochen", "Laeuft", "Laeuft"));
+        // Zwei früher fällige sind unterbrochen: Der eine laufende trägt den Verbrauch.
+        Assert.StartsWith("4000002, Arbeitsgang 0010", await Bezogen("Unterbrochen", "Laeuft", "Unterbrochen"), StringComparison.Ordinal);
+        // Der Arbeitsgang ist zwischendurch fertig gemeldet: Dann gilt die Meldung für keinen Auftrag.
+        Assert.Null(await Bezogen("Unterbrochen", "Fertig", "Unterbrochen"));
+    }
+
     // ---- Gleichzeitig, doppelt, zurück ----
 
     [DatenbankFact]

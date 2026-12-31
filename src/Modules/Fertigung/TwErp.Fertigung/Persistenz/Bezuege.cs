@@ -218,7 +218,7 @@ internal sealed class Ruestauftraege(FertigungDbContext db) : IRuestauftraege
         var ids = await (from g in db.Arbeitsgaenge.AsNoTracking()
                          where g.Arbeitsplatz == arbeitsplatz && (g.Status == Gangstatus.Offen || g.Status == Gangstatus.Laeuft || g.Status == Gangstatus.Unterbrochen)
                          join a in db.Fertigungsauftraege.AsNoTracking().Where(a => a.Status == Fertigungsstatus.Freigegeben || a.Status == Fertigungsstatus.InArbeit) on g.FertigungsauftragId equals a.Id
-                         orderby g.Status == Gangstatus.Offen, a.Endtermin == null, a.Endtermin, a.Nummer, g.Folge
+                         orderby g.Status != Gangstatus.Laeuft, g.Status == Gangstatus.Offen, a.Endtermin == null, a.Endtermin, a.Nummer, g.Folge
                          select g.Id).Take(hoechstens).ToListAsync(ct);
         var auftraege = await db.Voll.AsNoTracking().Where(a => a.Arbeitsgaenge.Any(g => ids.Contains(g.Id))).ToListAsync(ct);
         var gaenge = auftraege.SelectMany(a => a.Arbeitsgaenge.Where(g => ids.Contains(g.Id)).Select(g => (g.Id, Auftrag: Auftrag(a, g, null, a.Nummer)))).ToDictionary(x => x.Id, x => x.Auftrag);
