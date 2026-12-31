@@ -18,6 +18,7 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx -c Release`, E2E und Visual; Abbruch bei Rot (`-- --alles` macht weiter), Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 | Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), nachts auf `main`, von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf sechzehn Läufern nebeneinander (mit Bildvergleich achtzehn; zwanzig sind zugleich erlaubt); siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
 | Uhrentests | Workflow „Uhrentests“ (`.github/workflows/uhr.yml`), nachts, von Hand oder bei Push auf `pruefung/uhr-**` | .NET-Tests, Datenbanktests und E2E an fünf heiklen Tagen; siehe [unten](#prüfung-in-teilen) | nach Änderungen an Fristen und Terminen; sonst nachts |
+| Server | Workflow „Server“ (`.github/workflows/server.yml`), nachts, von Hand oder bei Push auf `pruefung/server-**` | Einrichtung, Neustart, HTTPS, Sicherung, Umzug von Windows und Update auf echten Linux-Maschinen: Debian 13 als Container und als VM, Ubuntu 24.04 (`tools/servertest.mjs`) | nach Änderungen an `twerp-betrieb`, Units, Rechten, Leseschutz; sonst nachts |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
 

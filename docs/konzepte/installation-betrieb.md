@@ -1,7 +1,7 @@
 # Installation und Betrieb: Server, Umgebungen Prod/Dev, Releases und Updates
 
-Stand 22.12.2026 · Paket 1 und das Update über die Oberfläche (4.5, aus Paket 4 vorgezogen) umgesetzt (Anleitung
-[BETRIEB.md](../BETRIEB.md)), Pakete 2, 3 und der Rest von 4 offen · Bezug: Backlog 13 „Serverinstallation und Update“,
+Stand 31.12.2026 · Paket 1, das Update über die Oberfläche (4.5, aus Paket 4 vorgezogen) und Paket 3 „Linux-Server“ (6) umgesetzt (Anleitung
+[BETRIEB.md](../BETRIEB.md)), Reste von Paket 2 und 4 offen · Bezug: Backlog 13 „Serverinstallation und Update“,
 [Benutzerverwaltung](benutzerverwaltung.md) 2.5 (Erstinstallation), [ENTWICKLUNG.md](../ENTWICKLUNG.md)
 (Konfiguration, Migration-Bundles, Testversion).
 
@@ -113,9 +113,12 @@ Ordnerlogik (Windows | Linux):
 C:\TW-ERP\releases\<version>\            | /opt/twerp/releases/<version>/      (entpackt, nur lesen)
 C:\TW-ERP\<umg>\aktuell  → Junction       | /opt/twerp/<umg>/aktuell → Symlink   (aktive Version)
 C:\TW-ERP\<umg>\vorher   → Junction       | /opt/twerp/<umg>/vorher  → Symlink   (Rückfall)
-C:\TW-ERP\<umg>\konfig\twerp.json         | /etc/twerp/<umg>.json                (ACL: nur Dienstkonto + Admins)
-C:\TW-ERP\<umg>\pg\  logs\  sicherungen\  | /var/lib/twerp/<umg>/ …, /var/backups/twerp/<umg>/
+C:\TW-ERP\<umg>\konfig\twerp.json         | /opt/twerp/<umg>/konfig/twerp.json  (nur Dienstkonto + Admins)
+C:\TW-ERP\<umg>\pg\  logs\  sicherungen\  | /opt/twerp/<umg>/pg/ logs/ sicherungen/
 ```
+
+Unter Linux bewusst dieselbe eine Wurzel statt `/etc` und `/var/lib`: Der Host leitet aus dem Ort seiner Konfiguration den Ordner des
+Betriebsdienstes ab, die Rechteprüfung hat eine Grenze, und eine Anleitung gilt für beide Systeme.
 
 Der Host liest die Konfiguration aus `--konfig <pfad>` bzw. `TWERP_KONFIG` (neu; heute nur
 `appsettings.Local.json` im Programmordner – das bleibt für Testversion und Entwicklung).
@@ -175,12 +178,12 @@ Dienste zu verwalten.
 
 `twerp-betrieb aktualisieren --umgebung dev --version 2026.12.3`:
 
-1. **Holen:** Laptop über `gh release download` (angemeldet); Server mit fine-grained Token „nur lesen, nur
-   dieses Repo“ in `/etc/twerp/github-token` (600). Freigaberegel 4.3 prüfen.
+1. **Holen:** Laptop über `gh release download` (angemeldet); Server
+   und Betriebsdienst über HTTPS ohne Anmeldung (das Repository ist öffentlich). Freigaberegel 4.3 prüfen.
 2. **Prüfen:** SHA-256 gegen `SHA256SUMS`; Abweichung → Abbruch, nichts geändert. Entpacken nach
    `releases\<v>`; `TwErp.Host --version` muss die erwartete Version melden.
 3. **Sichern:** `pg_dump -Fc` nach `sicherungen\vor-update-<v>-<zeit>.dump`, `pg_restore --list` als Lesetest;
-   auf dem Server zusätzlich ein Snapshot von Container bzw. VM (Paket 3). Marke `update-laeuft.json`.
+   einen Snapshot der Maschine löst das Werkzeug nicht aus, dafür bräuchte es Rechte am Rechner darunter. Marke `update-laeuft.json`.
 4. **Stoppen:** Dienst `TwErp-<umg>` stoppen (PostgreSQL läuft weiter).
 5. **Migrieren:** neuer Host als Einmal-Befehl `TwErp.Host migrieren --konfig …` (gleicher Code wie
    `BereiteDatenbankVorAsync`, Reihenfolge kern → benutzer → Module, Exit-Code). Ein Binary statt vier
@@ -236,7 +239,7 @@ Freigaben werden als ganze Datei ersetzt. War nur noch die Marke zu löschen, bl
 Version eine Tabelle angelegt hatte.
 
 **Selbstaktualisierung.** Der Dienst läuft aus einer eigenen Kopie `betrieb/programme/<version>`. Erst wenn eine Version in **Prod** läuft,
-kopiert er sie, prüft, dass sie startet, stellt `betrieb/aktuell` um und beendet sich; Windows startet ihn mit der neuen Kopie.
+kopiert er sie, prüft, dass sie startet, stellt `betrieb/aktuell` um und beendet sich; Windows bzw. systemd startet ihn mit der neuen Kopie.
 
 **Angreifersicht.**
 
@@ -247,9 +250,13 @@ kopiert er sie, prüft, dass sie startet, stellt `betrieb/aktuell` um und beende
 | Windows-Benutzer ohne Verwalterrechte | nach `einrichten` nichts; **davor** konnte er alles in `C:\TW-ERP` ändern | – |
 | Bezugsquelle übernommen | Code mit Systemrechten, schon beim Update von Dev | – (Signatur offen, Paket 4) |
 
-Offene Restrisiken: keine Signatur; der Dienst und `TwErp.Host migrieren` laufen als SYSTEM (eigenes Konto mit gezielten Rechten wäre enger);
-das Protokoll des Betriebsdienstes nennt den Benutzer nach Angabe des Hosts. Linux: Verträge und Oberfläche sind vorbereitet, der Dienst meldet
-„nicht unterstützt“ (Paket 3: systemd-Dienst, Dateirechte).
+Offene Restrisiken: keine Signatur; der Dienst und unter Windows auch `TwErp.Host migrieren` laufen als SYSTEM (eigenes Konto mit gezielten Rechten wäre
+enger); das Protokoll des Betriebsdienstes nennt den Benutzer nach Angabe des Hosts.
+
+**Linux** (umgesetzt 31.12.2026): derselbe Dienst als systemd-Unit unter root, dieselben Prüfungen. Migriert wird dort als Dienstbenutzer. Der Auftragsordner
+gehört root, die Gruppe des Hosts darf nur anlegen (`1730`: kein Auflisten, das Sticky-Bit schützt fremde Dateien). Anders als unter Windows darf der Host
+seine eigenen, noch nicht abgeholten Aufträge wieder lesen und löschen; das nützt niemandem. Gelesen wird ohne Verknüpfungen zu folgen, geprüft am offenen
+Deskriptor (gewöhnliche Datei, ein Verweis), eine Pipe hält den Dienst nicht an.
 
 ## 5. Browserzugriff und Kiosk-Tablets (kurz)
 
@@ -297,10 +304,32 @@ Nächtliche Sicherung mit Aufbewahrung und Kopie auf ein zweites Sicherungsziel,
 Rücksicherung bei Migrationsfehler, Upgrade-Probe in CI, `abnehmen` + Freigabe per `gh release edit`,
 `freigabe.ps1 -Release`.
 
-### Paket 3 – Linux-Server
+Davon erledigt mit Paket 3: `ruecksichern` (beide Systeme) sowie nächtliche Sicherung mit Aufbewahrung (Linux). Offen: Kopie auf ein zweites Ziel, `--prod-kopie`,
+Zeitplan unter Windows.
 
-Linux-Adapter (`systemctl`, `pg_dump` auf dem Server), Einrichtungsskript für Container bzw. VM, Reverse Proxy + TLS,
-Forwarded Headers an, Umzug Laptop → Server per Dump, nächtliche Sicherung von Container bzw. VM, Snapshot vor Update.
+### Paket 3 – Linux-Server (umgesetzt 31.12.2026)
+
+Anleitung: [BETRIEB.md](../BETRIEB.md#auf-einem-linux-server). Ein Skript (`TW-ERP-<v>-server-einrichten.sh`, liegt jedem Release bei) installiert die Pakete,
+prüft das Release gegen `SHA256SUMS` und ruft `twerp-betrieb einrichten`; alles Weitere ist C# und damit testbar.
+
+| Punkt | Entscheidung |
+|---|---|
+| Maschine | Debian 13, eine je Umgebung; VM empfohlen, unprivilegierter Container mit Verschachtelung möglich. Beide Umgebungen auf einer Maschine gehen auch |
+| Datenbank | PostgreSQL 18 aus der Paketquelle des Projekts; eigener Cluster unter eigenem Benutzer `twerp-<umg>-pg`, nur 127.0.0.1, kein Unix-Socket, Prüfsummen an |
+| Host | Unit `TwErp-<umg>` unter `twerp-<umg>`: keine Fähigkeiten, Dateisystem schreibgeschützt bis auf `daten` und den Auftragsordner, Netz nur zum eigenen Rechner. Ohne `MemoryDenyWriteExecute`: .NET übersetzt zur Laufzeit |
+| Leseschutz | Landlock und seccomp setzt der Leseprozess selbst. Die Einrichtung und jedes Update starten `twerp-auslesen selbsttest` und die Gegenprobe `schutzprobe` als Unit mit genau der Härtung des Hosts (ein Test hält beide gleich). Greift der Schutz nicht: laute Warnung, Exit-Code 11, TW-ERP läuft ohne Auslesen |
+| HTTPS | Caddy aus der Distribution, eigene Zertifizierungsstelle, Fernsteuerung aus. Über HTTP nur Umleitung und Stammzertifikat. `X-Forwarded-*` gilt nur von 127.0.0.1 |
+| Erst Dev, dann Prod | bei zwei Maschinen fragt Prod das `/health` von Dev über HTTPS (`--partner`) und vertraut dabei nur dem Stammzertifikat, das es bei der Einrichtung geholt hat |
+| Sicherung | Timer je Umgebung, Aufbewahrung wie in 4.4; Handsicherungen bleiben |
+| Umzug | `ruecksichern`: Umgebungsmarke und Datenbankschritte müssen passen, der bisherige Stand wird gesichert, danach Abgleich je Tabelle (Zeilen, SHA-256 je Zeile unabhängig von Reihenfolge und Zeitzone, Zähler) zwischen Vorlage und neuem Dump; Abweichung → Rückfall |
+
+**Wo Daten liegen (geprüft 31.12.2026):** Alles Fachliche steht in der Datenbank, auch die abgelegten Dateien (`dms`), Benutzer mit Passwort-Hash und die
+Data-Protection-Schlüssel (`benutzer.schluessel`). Diese sind unverschlüsselt abgelegt, also **nicht** per DPAPI an Windows gebunden; fände sich doch ein
+gebundener, meldet ihn das Einspielen, und alle melden sich neu an. Außerhalb liegen nur `twerp.json` (Verbindung, Handeinstellungen), `betriebsdienst.json`,
+Freigaben und Protokolle; sie gehören zur Maschine und ziehen nicht um.
+
+**Geprüft** auf echten Maschinen mit systemd: Workflow „Server“ (`.github/workflows/server.yml`), Debian 13 als unprivilegierter Container und als VM,
+dazu Ubuntu 24.04; Umzug aus einer Windows-Installation der veröffentlichten Version.
 
 ### Paket 4 – Komfort
 
@@ -312,9 +341,8 @@ gegen einen mitgelieferten Schlüssel geprüft), engeres Konto für den Betriebs
 - Paket 1: `twerp-betrieb einrichten` einmal **als Administrator** starten (UAC-Abfrage bestätigt er selbst);
   je Umgebung den Einrichtungscode eingeben und den ersten Systemverwalter mit eigenem Passwort anlegen;
   Dev-Abnahme bestätigen. Datenbank-Passwörter erzeugt das Werkzeug, niemand muss sie kennen.
-- Paket 3: Platz auf dem Zielserver schaffen, zwei Linux-Container oder VMs anlegen bzw. das Einrichtungsskript
-  dort ausführen, IP/DNS-Namen vergeben, fine-grained GitHub-Token (nur lesen) anlegen und hinterlegen, ggf.
-  DNS-API-Zugang für das öffentliche Zertifikat, Freigabe auf dem zweiten Sicherungsziel.
+- Paket 3: Platz auf dem Zielserver schaffen, zwei VMs (oder Container) mit Debian 13 anlegen, Namen im Router vergeben, das
+  Einrichtungsskript ausführen, Stammzertifikat auf die Geräte bringen, eine Kopie der Sicherungen außer Haus einrichten.
 
 ## 7. Offene Fragen an den Nutzer
 
