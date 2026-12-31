@@ -25,6 +25,7 @@ public sealed class Betriebsdienst
     private static readonly TimeSpan Zukunft = TimeSpan.FromMinutes(1);
     private static readonly TimeSpan Pruefabstand = TimeSpan.FromSeconds(30);
     private static readonly TimeSpan Wiederholung = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan DevAbstand = TimeSpan.FromMinutes(5);
     private static readonly TimeSpan Lebenszeichen = TimeSpan.FromSeconds(10);
     private static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -46,6 +47,7 @@ public sealed class Betriebsdienst
     private DateTimeOffset _naechsterStartwaechter;
     private DateTimeOffset _naechstesLebenszeichen;
     private DateTimeOffset _letzteAbfrage;
+    private DateTimeOffset _naechsterDevAbgleich;
 
     /// <param name="version">Version des laufenden Dienstprogramms (Anzeige, Selbstaktualisierung).</param>
     /// <param name="melde">Zeile für das Protokoll des Dienstes.</param>
@@ -81,6 +83,11 @@ public sealed class Betriebsdienst
                 ZustandSchreiben();
                 return true;
             }
+        }
+        if (jetzt >= _naechsterDevAbgleich)
+        {
+            _naechsterDevAbgleich = jetzt + DevAbstand;
+            await DevAbgleichenAsync(ct);
         }
         var gearbeitet = false;
         foreach (var kennung in Layout.Kennungen.Where(Eingerichtet))
@@ -161,6 +168,25 @@ public sealed class Betriebsdienst
         {
             _melde("Betriebsdienst nicht aktualisiert: " + Einzeilig(e.Message));
             return false;
+        }
+    }
+
+    /// <summary>Läuft DEV auf einer anderen Maschine, kennt die Oberfläche von PROD so die dort erprobten Versionen.</summary>
+    private async Task DevAbgleichenAsync(CancellationToken ct)
+    {
+        try
+        {
+            await _ablauf.DevAbgleichenAsync(ct);
+        }
+        catch (BetriebsException e) when (e.ExitCode == Betriebsablauf.ExitGesperrt)
+        {
+            // Ein Vorgang von Hand läuft: beim nächsten Mal.
+        }
+#pragma warning disable CA1031 // Nur die Freigabe neuer Versionen hängt daran; der Dienst arbeitet weiter.
+        catch (Exception e) when (e is not OperationCanceledException)
+#pragma warning restore CA1031
+        {
+            _melde("DEV auf der anderen Maschine nicht abgefragt: " + Einzeilig(e.Message));
         }
     }
 

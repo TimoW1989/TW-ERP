@@ -32,7 +32,7 @@ public sealed record UpdatelaufAusgabe(
 
 /// <summary>Seite „Update“ (SPAM).</summary>
 /// <param name="Dienst"><c>bereit</c>, <c>antwortetNicht</c>, <c>fehlt</c>, <c>nichtUnterstuetzt</c> oder <c>keineInstallation</c>.</param>
-/// <param name="Einrichtungsbefehl">Genauer Befehl für die einmalige Einrichtung (als Administrator), nur wenn der Dienst fehlt.</param>
+/// <param name="Einrichtungsbefehl">Genauer Befehl für die einmalige Einrichtung (als Administrator), wenn der Dienst fehlt; unter Linux auch der zum Neustart, wenn er nicht antwortet.</param>
 /// <param name="Startsperre">Warum der angemeldete Benutzer generell kein Update starten kann; sonst null.</param>
 public sealed record UpdateseiteAusgabe(
     DateTimeOffset Jetzt, string? Umgebung, string Installiert, string Dienst, string? Dienstversion, string? Stoerung, string? Einrichtungsbefehl, string? Startsperre,
@@ -140,7 +140,7 @@ public static class Updateendpunkte
         var einstellung = await s.EinstellungAsync(ct);
         return Results.Ok(new UpdateseiteAusgabe(
             zeit.GetUtcNow(), optionen.Umgebung, host.Version, dienst, zustand?.Dienstversion, zustand?.Stoerung,
-            dienst == "fehlt" ? $"& \"{Path.Combine(AppContext.BaseDirectory, "twerp-betrieb.exe")}\" einrichten --umgebung {optionen.Umgebung}" : null,
+            optionen.Befehl(dienst),
             await anmeldung.IstDemobenutzerAsync() ? Demosperre : null,
             zustand?.Umgebungen ?? [],
             zustand?.Pruefung.Erfolg, zustand?.Pruefung.Versuch, zustand?.Pruefung.Fehler,
@@ -179,5 +179,5 @@ public static class Updateendpunkte
 
     private static IResult Konflikt(string titel, string detail) => Results.Problem(title: titel, detail: detail, statusCode: StatusCodes.Status409Conflict);
 
-    private static IResult KeinDienst() => Konflikt("Betriebsdienst antwortet nicht", "Der Windows-Dienst TwErp-Betrieb ist nicht eingerichtet oder läuft nicht.");
+    private static IResult KeinDienst() => Konflikt("Betriebsdienst antwortet nicht", $"Der {BetriebsdienstOptionen.Dienstbezeichnung} ist nicht eingerichtet oder läuft nicht.");
 }

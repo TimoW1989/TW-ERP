@@ -118,7 +118,7 @@ jobs:
       # Die migrieren mit dem gebauten Host.
       - run: dotnet build src/Host/TwErp.Host -c Release
       - run: node tools/pruefung.mjs dotnet 1 1 pruefung
-      - name: Übersprungen ist nur, was Windows braucht
+      - name: Übersprungen ist nur, was Windows oder Linux braucht
         if: always()
         run: node tools/pruefung.mjs macos pruefung
 

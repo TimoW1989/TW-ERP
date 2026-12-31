@@ -471,13 +471,14 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         {
             var seite = await SeiteAsync(client);
             Assert.Equal("fehlt", seite.GetProperty("dienst").GetString());
-            Assert.EndsWith("twerp-betrieb.exe\" einrichten --umgebung dev", seite.GetProperty("einrichtungsbefehl").GetString(), StringComparison.Ordinal);
+            Assert.EndsWith(OperatingSystem.IsWindows() ? "twerp-betrieb.exe\" einrichten --umgebung dev" : "twerp-betrieb einrichten --umgebung dev", seite.GetProperty("einrichtungsbefehl").GetString(), StringComparison.Ordinal);
             Assert.Equal(HttpStatusCode.Conflict, (await StartenAsync(client)).StatusCode);
             Assert.Equal(HttpStatusCode.Conflict, (await client.PostAsync(U("/pruefen"), null)).StatusCode);
 
             DienstMeldet(alter: TimeSpan.FromMinutes(3));
             seite = await SeiteAsync(client);
             Assert.Equal("antwortetNicht", seite.GetProperty("dienst").GetString());
+            Assert.Equal(OperatingSystem.IsWindows() ? null : "systemctl restart TwErp-Betrieb", seite.GetProperty("einrichtungsbefehl").GetString());
             Assert.Equal(HttpStatusCode.Conflict, (await StartenAsync(client)).StatusCode);
 
             DienstMeldet(stoerung: "Unsichere Dateirechte");

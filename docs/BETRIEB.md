@@ -1,7 +1,8 @@
-# Betrieb: TW-ERP auf dem Laptop mit Prod und Dev
+# Betrieb: TW-ERP mit Prod und Dev
 
-Anleitung für die Installation als Windows-Dienste mit Aufruf aus dem Browser. Hintergrund und spätere
-Ausbaustufen (Linux-Server, HTTPS): [konzepte/installation-betrieb.md](konzepte/installation-betrieb.md).
+Anleitung für die Installation als Windows-Dienste mit Aufruf aus dem Browser und, für den Dauerbetrieb,
+[auf einem Linux-Server](#auf-einem-linux-server) samt Umzug dorthin. Hintergrund:
+[konzepte/installation-betrieb.md](konzepte/installation-betrieb.md).
 
 ## Was Sie bekommen
 
@@ -213,8 +214,9 @@ twerp-betrieb.exe zurueck --umgebung prod --bestaetigt   # zurück auf die vorig
 
 `zurueck` spielt die Sicherung von vor dem letzten Update zurück: **seitdem erfasste Daten gehen verloren.** Die
 verlassene Version wird danach nicht mehr angeboten. Vor jedem Update entsteht automatisch eine Sicherung
-`vor-update-<version>-<zeit>.dump`. Nächtliche Sicherungen mit Aufbewahrung und Kopie auf ein zweites Sicherungsziel kommen mit Paket 2;
-bis dahin bei Bedarf `sichern` von Hand.
+`vor-update-<version>-<zeit>.dump`. Eine beliebige Sicherung derselben Umgebung spielt `ruecksichern --umgebung prod --datei <datei>` ein (nennt erst, was
+passieren würde; mit `--bestaetigt` ersetzt es alle Daten und gleicht danach ab). Nächtliche Sicherungen gibt es [auf dem Linux-Server](#5-sicherungen);
+unter Windows bei Bedarf `sichern` von Hand.
 
 Abgelegte Dokumente (Zeichnungen, STEP, E-Mails) liegen in der Datenbank und sind in jeder Sicherung enthalten; es gibt keinen Ordner, den man zusätzlich
 kopieren muss. Sicherung und Update dauern dadurch mit der Menge der Dateien länger (rund anderthalb Minuten je GB). Größte Datei: `Dokumente:MaxMegabyte` in
@@ -225,6 +227,172 @@ dürfen den Programmordner lesen, das setzt `einrichten` ohnehin. Dauer rund 0,2
 Dasselbe Programm liest E-Mails (.eml, .msg) und Briefe; dabei wird nichts aus dem Netz nachgeladen. Ausschalten je Mandant in SM36 („Zeichnungen auslesen“, „Anfrage aus Mail und Text vorschlagen“); erfassen und ablegen geht dann von Hand weiter. Meldet die Oberfläche „steht auf diesem Server nicht zur Verfügung“, nennt das Protokoll des
 Dienstes den Grund: Das Programm fehlt, oder der Schutz lässt sich nicht einrichten. Ungeschützt gelesen wird nie. Dateien, die jemand hochlädt und nie übernimmt, löscht der Dienst nach drei Tagen
 (`Dokumente:EingangStunden`). Lizenzhinweise der mitgelieferten Programme: `THIRD-PARTY-NOTICES.txt` im Programmordner.
+
+## Auf einem Linux-Server
+
+Für den Dauerbetrieb: TW-ERP läuft Tag und Nacht, alle Arbeitsplätze öffnen es über einen Namen im Netz mit HTTPS. Die Anleitung setzt keine
+Linux-Kenntnisse voraus; die Befehle lassen sich zeilenweise kopieren. `erp.example` und `erp-dev.example` stehen für Ihre eigenen Namen.
+
+### 1. Maschine vorbereiten
+
+Nötig ist ein frisches **Debian 13** (64 Bit, Intel oder AMD), **eine Maschine je Umgebung**: eine für Prod, eine für Dev.
+
+| | empfohlen |
+|---|---|
+| Art | **virtuelle Maschine** |
+| Prod | 2 Kerne, 3 GB Arbeitsspeicher, 40 GB Platte (mehr, wenn viele Zeichnungen abgelegt werden) |
+| Dev | 2 Kerne, 2 GB Arbeitsspeicher, 20 GB Platte |
+
+Warum eine virtuelle Maschine: Zeichnungen und E-Mails von außen liest TW-ERP in einem eingesperrten Programm, und die Sperre setzt der Kern des
+Betriebssystems durch. In einer virtuellen Maschine ist das ein eigener Kern, in einem Container der des Rechners darunter. Ein **unprivilegierter
+Container** geht auch und braucht weniger Speicher; dann in seinen Einstellungen am besten gleich die Verschachtelung („nesting“) einschalten. Manche Rechner
+brauchen sie; fehlt sie dort, sagt es die Einrichtung. Container für einzelne Programme (ohne systemd) gehen nicht.
+
+Beim Installieren von Debian genügen „SSH-Server“ und „Standard-Systemwerkzeuge“, keine grafische Oberfläche. Dann:
+
+1. Der Maschine im Router immer dieselbe IP-Adresse geben.
+2. Im Router (oder im eigenen Namensdienst) den Namen eintragen, z. B. `erp.example` → Adresse der Prod-Maschine, `erp-dev.example` → Dev-Maschine.
+3. An einem Arbeitsplatz prüfen: `ping erp.example` zeigt die richtige Adresse.
+
+### 2. Einrichten
+
+An der Maschine anmelden (z. B. `ssh benutzer@erp.example`) und zu root wechseln (`su -`, Passwort von root; auf manchen Systemen `sudo -i`). Dann,
+mit der Version, die eingerichtet werden soll:
+
+```bash
+V=2027.1.1
+apt-get update && apt-get install -y curl
+curl -fLO "https://github.com/TimoW1989/TW-ERP/releases/download/v$V/TW-ERP-$V-server-einrichten.sh"
+bash "TW-ERP-$V-server-einrichten.sh" --umgebung prod --adresse erp.example
+```
+
+Auf der Dev-Maschine genauso mit `--umgebung dev --adresse erp-dev.example`. **Zuerst Dev einrichten**, dann Prod mit dem Zusatz
+`--partner erp-dev.example`: So weiß Prod, welche Versionen in Dev schon laufen, und die Anmeldeseite bietet beide Umgebungen an. Auf Dev zeigt
+`--partner erp.example` zurück auf Prod.
+
+Das dauert wenige Minuten und richtet ein: PostgreSQL 18 mit eigenem Datenbank-Cluster, TW-ERP als Dienst unter einem eigenen Benutzer ohne Rechte, den
+Reverse Proxy mit HTTPS und eigener Zertifizierungsstelle, die nächtliche Sicherung, den Betriebsdienst für Updates und die deutsche Zeitzone. Von
+außen erreichbar sind nur HTTPS (443) und HTTP (80, leitet um); TW-ERP und die Datenbank hören nur auf die Maschine selbst.
+
+- Bricht die Einrichtung ab (Netz weg, Fenster zu), denselben Befehl noch einmal ausführen; in einem neuen Fenster zuerst wieder die Zeile `V=…`.
+- Ab jetzt gibt es auf der Maschine den Befehl `twerp-betrieb`. Mit ihm lässt sich die **Einrichtung wiederholen**, das Skript braucht es dafür nicht mehr:
+  `twerp-betrieb einrichten --umgebung prod`. Er ergänzt, was fehlt, und ändert sonst nichts („Nichts zu tun“).
+- Steht am Ende **„Leseschutz … wirksam“**, ist auch das Auslesen von Zeichnungen und E-Mails bereit. Eine **WARNUNG zum Leseschutz** heißt: TW-ERP läuft,
+  liest aber nichts aus, weil es das nie ungeschützt tut.
+- Prod und Dev auf **einer** Maschine geht ebenfalls: den Befehl zweimal ausführen, mit zwei verschiedenen Namen und ohne `--partner`.
+
+### 3. Geräten das Zertifikat bekannt machen
+
+Die Zertifizierungsstelle gehört nur Ihnen, deshalb warnt jeder Browser, bis das Gerät sie kennt. Einmal je Gerät `http://erp.example/stammzertifikat.crt`
+öffnen und das Zertifikat „TW-ERP Stammzertifikat“ installieren (für Dev noch einmal mit dessen Namen):
+
+| Gerät | Weg |
+|---|---|
+| Windows | Datei öffnen → Zertifikat installieren → Lokaler Computer → „Alle Zertifikate in folgendem Speicher“ → **Vertrauenswürdige Stammzertifizierungsstellen** |
+| macOS | Datei öffnen (Schlüsselbundverwaltung, Schlüsselbund „System“) → Zertifikat doppelt anklicken → Vertrauen → **Immer vertrauen** |
+| iPhone, iPad | Datei in Safari öffnen → Einstellungen → Profil geladen → installieren; danach Einstellungen → Allgemein → Info → **Zertifikatsvertrauenseinstellungen** → einschalten |
+| Android | Datei laden → Einstellungen → Sicherheit → Verschlüsselung → Zertifikat installieren → **CA-Zertifikat** |
+
+Firefox übernimmt unter Windows und macOS die Einstellung des Systems. Danach den Browser neu starten. Das Zertifikat gilt zehn Jahre; der geheime
+Schlüssel dazu verlässt die Maschine nie. Wer sichergehen will, vergleicht den Fingerabdruck:
+`openssl x509 -noout -fingerprint -sha256 -in /opt/twerp/oeffentlich/stammzertifikat.crt`.
+
+### 4a. Neu anfangen
+
+`cat /opt/twerp/prod/daten/einrichtung.txt` zeigt den Einrichtungscode. `https://erp.example` öffnen, Code eingeben, ersten Systemverwalter anlegen – wie unter
+Windows.
+
+### 4b. Bestehende Windows-Installation übernehmen
+
+Alles, was Sie erfasst haben, steht in der Datenbank: auch Zeichnungen, E-Mails, Benutzer, Passwörter und Anmeldeschlüssel. Eine Sicherung genügt also,
+und nichts davon ist an den alten Rechner gebunden. Die alte Installation bleibt unverändert, bis Sie sie selbst entfernen.
+
+1. Die Version auf dem Server muss **gleich oder neuer** sein als die unter Windows; sonst bricht das Einspielen ab, ohne etwas zu ändern.
+2. **Auf dem Windows-Rechner** (PowerShell als Administrator) TW-ERP anhalten, damit niemand mehr etwas erfasst, und sichern:
+
+   ```powershell
+   Stop-Service TwErp-prod
+   & "C:\TW-ERP\prod\aktuell\twerp-betrieb.exe" sichern --umgebung prod
+   ```
+
+   Die letzte Zeile der Ausgabe nennt die Datei, z. B. `C:\TW-ERP\prod\sicherungen\manuell-20270105-180000.dump`.
+3. Auf den Server kopieren (im selben Fenster; der Doppelpunkt am Ende gehört dazu):
+
+   ```powershell
+   scp C:\TW-ERP\prod\sicherungen\manuell-20270105-180000.dump benutzer@erp.example:
+   ```
+
+4. **Auf dem Server** (als root) erst ansehen, was passieren würde, dann einspielen:
+
+   ```bash
+   twerp-betrieb ruecksichern --umgebung prod --datei /home/benutzer/manuell-20270105-180000.dump
+   twerp-betrieb ruecksichern --umgebung prod --datei /home/benutzer/manuell-20270105-180000.dump --bestaetigt
+   ```
+
+   Der erste Befehl endet mit „Zum Ausführen erneut mit --bestaetigt aufrufen“ und ändert nichts. Der zweite hält TW-ERP an, bis er fertig ist.
+   Danach steht dort **„Abgleich: alles angekommen“**. Dafür sichert das Werkzeug den neuen Stand und vergleicht ihn Tabelle für Tabelle mit der
+   Vorlage: Zahl der Zeilen, Inhalt samt aller abgelegten Dateien, Zählerstände. Die Liste liegt in `/opt/twerp/prod/logs/abgleich-….txt`. Weicht etwas
+   ab, kommt der vorige Stand zurück und die Meldung nennt die Stelle.
+5. `https://erp.example` öffnen und mit dem gewohnten Benutzer und Passwort anmelden. Ein paar Belege und eine Zeichnung ansehen.
+6. Erst wenn alles stimmt: unter Windows `Set-Service TwErp-prod -StartupType Disabled`, damit niemand versehentlich im alten Stand weiterarbeitet. Die
+   Kopie auf dem Server löschen (`rm /home/benutzer/manuell-….dump`).
+
+Dev genauso mit `dev` statt `prod`; oder Dev frisch beginnen, es enthält nur Demodaten. Prod-Daten lassen sich nicht nach Dev einspielen und umgekehrt.
+
+Nicht in der Sicherung stehen von Hand geänderte Einträge in `C:\TW-ERP\prod\konfig\twerp.json` (z. B. `Dokumente:MaxMegabyte`) und in
+`C:\TW-ERP\betrieb\konfig\betriebsdienst.json`. Wer dort etwas geändert hat, trägt es in `/opt/twerp/prod/konfig/twerp.json` nach und startet mit
+`systemctl restart TwErp-prod` neu. Die Datenbankverbindung darin nie übernehmen. Tablets mit Gerätekopplung koppeln Sie neu, weil sich die Adresse ändert.
+
+### 5. Sicherungen
+
+Jede Nacht gegen ein Uhr entsteht eine geprüfte Sicherung in `/opt/twerp/<umg>/sicherungen/`. Prod behält 14 Nächte und acht Wochen, Dev drei Nächte, dazu
+die letzten fünf vor einem Update; was Sie mit `sichern` von Hand anlegen, bleibt immer. War die Maschine nachts aus, holt sie es beim Start nach.
+
+Scheitert eine nächtliche Sicherung, versucht sie es noch einige Male; **von selbst meldet sie sich nicht**. Deshalb ab und zu `twerp-betrieb status` ansehen
+(etwa beim monatlichen Update des Systems). Den Grund nennt `journalctl -u TwErp-prod-sicherung -n 50`.
+
+**Diese Sicherungen liegen auf derselben Maschine.** Gegen einen Defekt hilft nur eine Kopie an einem anderen Ort: entweder die ganze Maschine sichern
+(das kann jeder Virtualisierer) oder den Ordner `sicherungen` regelmäßig wegkopieren. Einmal ausprobieren, ob sich eine Kopie wieder einspielen lässt.
+
+```bash
+twerp-betrieb status --umgebung prod                                     # nennt auch die letzte Sicherung und warnt, wenn sie zu alt ist
+twerp-betrieb sichern --umgebung prod
+twerp-betrieb ruecksichern --umgebung prod --datei <datei> --bestaetigt  # ersetzt alle Daten; der bisherige Stand wird vorher gesichert
+```
+
+### 6. Updates
+
+Wie unter Windows: in Dev über die Oberfläche (Transaktion SPAM) einspielen und prüfen, dann in Prod. Von Hand:
+
+```bash
+twerp-betrieb aktualisieren --umgebung dev --version 2027.1.2
+twerp-betrieb zurueck --umgebung dev --bestaetigt
+```
+
+Prüfsumme, Sicherung vorher und automatischer Rückfall bei Fehlern sind dieselben. Bei zwei Maschinen fragt Prod alle fünf Minuten, was in Dev gesund läuft
+(`--partner` beim Einrichten); nur das bietet es an. Dabei gilt nur das Zertifikat, das Prod beim Einrichten von Dev geholt hat. Wurde Dev neu aufgesetzt,
+auf Prod `/opt/twerp/betrieb/konfig/dev-stammzertifikat.crt` löschen, danach `twerp-betrieb einrichten --umgebung prod --partner erp-dev.example`.
+
+Das Betriebssystem etwa monatlich aktualisieren, abends: `apt-get update && apt-get upgrade`, danach `reboot`. TW-ERP startet von selbst.
+
+### 7. Wenn etwas nicht geht
+
+| Anzeichen | Abhilfe |
+|---|---|
+| Browser findet die Adresse nicht | Namen im Router prüfen; `ping erp.example` |
+| Browser warnt vor der Verbindung | Schritt 3 auf diesem Gerät, danach Browser neu starten |
+| Browser meldet Fehler 502 | TW-ERP startet noch oder steht: `twerp-betrieb status --umgebung prod`, dann `journalctl -u TwErp-prod -n 50` |
+| „Dieser Container erlaubt dem System nicht, Dienste abzuschotten“ | Verschachtelung einschalten, Container neu starten, Befehl wiederholen |
+| Zeichnungen werden nicht ausgelesen | `twerp-betrieb einrichten --umgebung prod`; der Befehl prüft den Leseschutz und nennt den Grund |
+| Oberfläche: „Der Betriebsdienst antwortet nicht“ | `systemctl restart TwErp-Betrieb`; Protokoll: `/opt/twerp/betrieb/intern/dienst.log` |
+| Anderer Name gewünscht | `twerp-betrieb einrichten --umgebung prod --adresse neu.example` |
+| `twerp-betrieb`: „Befehl nicht gefunden“ oder „Bitte als root ausführen“ | zu root wechseln mit `su -` (der Strich gehört dazu) oder `sudo -i` |
+| Einspielen oder Update brach ab (Strom weg, Fenster zu) | nichts tun: Der Betriebsdienst stellt binnen weniger Minuten den vorigen Stand her; `twerp-betrieb status --umgebung prod` |
+| Datenbank oder Maschine defekt | neue Maschine wie in Schritt 2 einrichten, dann die jüngste Kopie einer Sicherung einspielen wie in Schritt 4b, Punkt 4. Geräten das neue Zertifikat bekannt machen (Schritt 3) |
+
+Dienste: `TwErp-prod`, `TwErp-prod-pg` (Datenbank), `TwErp-Betrieb`, `caddy` (Reverse Proxy), `TwErp-prod-sicherung.timer`. Alles von TW-ERP liegt unter `/opt/twerp`,
+gegliedert wie unter [Ordner](#ordner), die Dienste in `/etc/systemd/system/TwErp-*`, der Reverse Proxy in `/etc/caddy/twerp/`. Eigene Änderungen an einem Dienst nur mit
+`systemctl edit TwErp-prod`; die Dateien selbst setzt `einrichten` zurück.
 
 ## Ordner
 
@@ -254,6 +422,6 @@ Den Betriebsdienst (`TwErp-Betrieb`, `C:\TW-ERP\betrieb`) erst mit der letzten U
 ## Neues Release veröffentlichen (Entwicklung)
 
 Version in `Directory.Build.props` setzen (`JJJJ.M.N`), committen, Tag `v<Version>` pushen. Der Workflow
-`.github/workflows/release.yml` baut beide Pakete (`win-x64`, `linux-x64`), `SHA256SUMS` und `CHANGES.md` und legt
+`.github/workflows/release.yml` baut beide Pakete (`win-x64`, `linux-x64`), das Einrichtungsskript für Server, `SHA256SUMS` und `CHANGES.md` und legt
 ein **Prerelease** an. Vorher `tools-dotnet/freigabe.ps1`: Es prüft auch, dass das Auslesen aus dem fertigen, schreibgeschützten Paket läuft. Nach der Dev-Abnahme kann der Prerelease-Haken entfernt werden
 (`gh release edit v<Version> --prerelease=false`); geprüft wird das vom Werkzeug erst ab Paket 2.

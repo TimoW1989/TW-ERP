@@ -167,11 +167,11 @@ describe('Zählung', () => {
   })
 })
 
-it('macOS: übersprungen haben darf sich nur, was Windows braucht', () => {
+it('macOS: übersprungen haben darf sich nur, was Windows oder Linux braucht', () => {
   const o = fs.mkdtempSync(path.join(ordner, 'mac-'))
   expect(() => uebersprungenMacos(o)).toThrow(/nichts gelaufen/)
   const weg = (name, grund) => `<UnitTestResult testName="${name}" outcome="NotExecuted"><Output><ErrorInfo><Message>${grund}</Message></ErrorInfo></Output></UnitTestResult>`
-  fs.writeFileSync(path.join(o, 'P-1.trx'), `<Results>${weg('A.Rechte', 'Prüft ein Verhalten, das es nur unter Windows gibt.')}<UnitTestResult testName="A.Gut" outcome="Passed" />${weg('A.Lesen', 'Der Leseprozess läuft auf diesem System nicht')}<UnitTestResult testName="A.OhneGrund" outcome="NotExecuted" /></Results>`)
+  fs.writeFileSync(path.join(o, 'P-1.trx'), `<Results>${weg('A.Rechte', 'Prüft ein Verhalten, das es nur unter Windows gibt.')}${weg('A.Modus', 'Dateirechte dieser Art gibt es nur unter Linux.')}<UnitTestResult testName="A.Gut" outcome="Passed" />${weg('A.Lesen', 'Der Leseprozess läuft auf diesem System nicht')}<UnitTestResult testName="A.OhneGrund" outcome="NotExecuted" /></Results>`)
   fs.writeFileSync(path.join(o, 'e2e-1.json'), JSON.stringify(bericht([{ datei: 'x.spec.ts', titel: 'gut', status: 'expected' }, { datei: 'x.spec.ts', titel: 'weg' }])))
   expect(uebersprungenMacos(o)).toEqual(['A.Lesen', 'A.OhneGrund', '[chromium] › x.spec.ts › weg'])
 })

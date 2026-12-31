@@ -1,7 +1,6 @@
 using System.Globalization;
 using System.Net.Http.Json;
 using System.Runtime.InteropServices;
-using System.Runtime.Versioning;
 using System.Text.Json.Serialization;
 using System.Text.RegularExpressions;
 
@@ -22,8 +21,18 @@ public sealed partial class HostProgramm(IProzess prozess) : IHostProgramm
 
     public async Task<Migrationslauf> MigrierenAsync(string releaseOrdner, string konfig, bool markeSetzen, CancellationToken ct = default)
     {
-        List<string> argumente = markeSetzen ? ["migrieren", "--marke-setzen", "--konfig", konfig] : ["migrieren", "--konfig", konfig];
-        var ergebnis = await prozess.AusfuehrenAsync(Path.Combine(releaseOrdner, Layout.HostExe), argumente,
+        List<string> argumente = [];
+        var programm = Path.Combine(releaseOrdner, Layout.HostExe);
+        if (OperatingSystem.IsLinux() && Environment.IsPrivilegedProcess)
+        {
+            // Als Dienstbenutzer: Was im Release steht, bekommt beim Migrieren nicht mehr Rechte als im Betrieb.
+            var kennung = Path.GetFileName(Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(konfig))))!;
+            var konto = Umgebungsprofil.Fuer(kennung).Dienstkonto;
+            argumente = ["-C", releaseOrdner, "LANG=de_DE.UTF-8", "setpriv", $"--reuid={konto}", $"--regid={konto}", "--clear-groups", "--no-new-privs", programm];
+            programm = "env";
+        }
+        argumente.AddRange(markeSetzen ? ["migrieren", "--marke-setzen", "--konfig", konfig] : ["migrieren", "--konfig", konfig]);
+        var ergebnis = await prozess.AusfuehrenAsync(programm, argumente,
             new Dictionary<string, string> { ["ASPNETCORE_ENVIRONMENT"] = "Production" }, ct: ct);
         var treffer = Angewendet().Match(ergebnis.Ausgabe);
         return new Migrationslauf(
@@ -40,9 +49,10 @@ public sealed partial class HostProgramm(IProzess prozess) : IHostProgramm
 }
 
 /// <summary><c>GET /health</c> mit kurzer Zeitgrenze.</summary>
-public sealed class HttpGesundheit : IGesundheit, IDisposable
+/// <param name="handler">Für HTTPS mit eigener Zertifizierungsstelle; sonst Standard.</param>
+public sealed class HttpGesundheit(HttpMessageHandler? handler = null) : IGesundheit, IDisposable
 {
-    private readonly HttpClient _client = new() { Timeout = TimeSpan.FromSeconds(3) };
+    private readonly HttpClient _client = new(handler ?? new HttpClientHandler()) { Timeout = TimeSpan.FromSeconds(3) };
 
     private sealed record Antwort(
         [property: JsonPropertyName("version")] string? Version,
@@ -94,33 +104,6 @@ public sealed class GitHubQuelle(IProzess prozess, string repository) : IRelease
             .Pruefen("gh release download");
         return Path.Combine(zielordner, paketname);
     }
-}
-
-/// <summary>Linux (Paket 3): nur Besitzer darf lesen; Dienstkonten richtet das Einrichtungsskript ein.</summary>
-[UnsupportedOSPlatform("windows")]
-public sealed class LinuxRechte : IRechte
-{
-    public Task SchuetzenAsync(string ordner, CancellationToken ct = default)
-    {
-        File.SetUnixFileMode(ordner, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.UserExecute);
-        return Task.CompletedTask;
-    }
-
-    public Task ErlaubenAsync(string ordner, string konto, bool schreiben, CancellationToken ct = default) => Task.CompletedTask;
-
-    public Task PgOrdnerFreigebenAsync(string ordner, CancellationToken ct = default) => Task.CompletedTask;
-
-    public Task PgOrdnerAbsichernAsync(string ordner, CancellationToken ct = default) => Task.CompletedTask;
-
-    public Task<bool> WurzelAbsichernAsync(string wurzel, CancellationToken ct = default) => Task.FromResult(false);
-
-    public Task ProgrammordnerAbsichernAsync(string ordner, bool mitInhalt = true, CancellationToken ct = default) => Task.CompletedTask;
-
-    public Task AuftragsordnerAsync(string ordner, string konto, CancellationToken ct = default) => throw NichtUnterstuetzt();
-
-    public string? UnsichereStelle(string pfad, string? wurzel, bool mitInhalt) => null;
-
-    internal static BetriebsException NichtUnterstuetzt() => new("Der Betriebsdienst (Update über die Oberfläche) wird unter Linux noch nicht unterstützt.", 2);
 }
 
 /// <summary>Windows: Junction (<c>mklink /J</c>, ohne Adminrechte); Linux: symbolischer Link.</summary>
@@ -178,11 +161,12 @@ public static class Werkzeugkasten
         new HostProgramm(prozess),
         gesundheit,
         quelle,
-        OperatingSystem.IsWindows() ? new WindowsRechte() : new LinuxRechte(),
+        OperatingSystem.IsWindows() ? new WindowsRechte() : OperatingSystem.IsLinux() ? new LinuxRechte() : throw new PlatformNotSupportedException(),
         new Verknuepfung(prozess),
         new Warten(),
         TimeProvider.System)
     {
         PgBin = Path.GetFullPath(pgBin),
+        Server = OperatingSystem.IsLinux() ? new Linuxserver(prozess, new SystemdDienste(prozess)) : null,
     };
 }

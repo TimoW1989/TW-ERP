@@ -6,6 +6,14 @@ public sealed class BetriebsException(string message, int exitCode = 1) : Except
     public int ExitCode { get; } = exitCode;
 }
 
+/// <summary>Wofür ein Dienst da ist; danach richtet sich unter Linux, was ihm die Unit erlaubt.</summary>
+public enum Dienstart
+{
+    Host,
+    Datenbank,
+    Betriebsdienst,
+}
+
 /// <summary>Windows-Dienst bzw. systemd-Unit, die das Werkzeug anlegt.</summary>
 /// <param name="Name">z. B. <c>TwErp-dev</c> oder <c>TwErp-dev-pg</c>.</param>
 /// <param name="Programm">Pfad zur exe (über die Verknüpfung <c>aktuell</c>).</param>
@@ -14,8 +22,11 @@ public sealed class BetriebsException(string message, int exitCode = 1) : Except
 /// <param name="Abhaengig">Dienst, der vorher laufen muss (PostgreSQL).</param>
 /// <param name="Sofortstart">Startet gleich beim Hochfahren statt verzögert (Betriebsdienst: räumt vor den Hosts auf).</param>
 /// <param name="NeustartNachMs">Wartezeit, bis Windows den beendeten Dienst neu startet.</param>
+/// <param name="Art">Nur Linux: Vorlage der Unit.</param>
+/// <param name="Schreibt">Nur Linux: Ordner, in die der Dienst schreiben darf; alles andere sieht er schreibgeschützt.</param>
 public sealed record DienstDefinition(
-    string Name, string Anzeigename, string Programm, string Argumente, string? Konto, string? Abhaengig, bool Sofortstart = false, int NeustartNachMs = 60_000);
+    string Name, string Anzeigename, string Programm, string Argumente, string? Konto, string? Abhaengig, bool Sofortstart = false, int NeustartNachMs = 60_000,
+    Dienstart Art = Dienstart.Host, IReadOnlyList<string>? Schreibt = null);
 
 /// <summary>Dienststeuerung (Windows: sc.exe, Linux: systemctl). Im Test simuliert.</summary>
 public interface IDienste
@@ -23,6 +34,10 @@ public interface IDienste
     Task<bool> ExistiertAsync(string name, CancellationToken ct = default);
 
     Task AnlegenAsync(DienstDefinition dienst, CancellationToken ct = default);
+
+    /// <summary>Bringt einen vorhandenen Dienst auf den Stand der Definition; wirksam mit seinem nächsten Start.</summary>
+    /// <returns>True, wenn sich etwas geändert hat. Unter Windows bleibt ein vorhandener Dienst, wie er ist.</returns>
+    Task<bool> AbgleichenAsync(DienstDefinition dienst, CancellationToken ct = default) => Task.FromResult(false);
 
     Task StartenAsync(string name, CancellationToken ct = default);
 
@@ -52,6 +67,9 @@ public interface IPostgres
 
     /// <summary>Lesetest <c>pg_restore --list</c>; wirft bei unlesbarer Sicherung.</summary>
     Task SicherungPruefenAsync(string datei, CancellationToken ct = default);
+
+    /// <summary>Was in einer Sicherung steht, Tabelle für Tabelle gezählt und mit Prüfsumme (liest die ganze Datei).</summary>
+    Task<Sicherungsinhalt> InhaltAsync(string datei, CancellationToken ct = default);
 
     /// <summary>
     /// Stellt genau den Stand der Sicherung her: prüft sie, entfernt alle eigenen Schemas (auch Tabellen, die eine neuere
@@ -163,4 +181,41 @@ public interface IAuftragsablage
     /// <summary>Inhalt (höchstens <paramref name="maxBytes"/> + 1 Byte), null, solange noch jemand darauf schreibt.</summary>
     /// <exception cref="BetriebsException">Keine gewöhnliche Datei (Verknüpfung, Mehrfachverweis, Ordner).</exception>
     byte[]? Lesen(string datei, int maxBytes);
+}
+
+/// <summary>Ergebnis der Gegenprobe, ob das eingesperrte Leseprogramm unter der Unit des Dienstes arbeitet und eingesperrt ist.</summary>
+/// <param name="Einzelheiten">Ausgabe des Selbsttests, für die Meldung.</param>
+public sealed record Leseschutz(bool Wirksam, string Einzelheiten);
+
+/// <summary>
+/// Was es nur beim Betrieb auf einem Linux-Server gibt: Systembenutzer, Reverse Proxy mit HTTPS, nächtliche Sicherung, Gegenprobe des
+/// Leseschutzes und die zweite Maschine mit der Entwicklungsumgebung. Unter Windows und in den meisten Tests nicht vorhanden.
+/// </summary>
+public interface IServer
+{
+    /// <summary>Systembenutzer ohne Anmeldung und ohne Rechte; true, wenn er neu ist.</summary>
+    Task<bool> KontoAnlegenAsync(string konto, CancellationToken ct = default);
+
+    /// <summary>Name dieses Rechners als Vorgabe für die Adresse.</summary>
+    string Rechnername { get; }
+
+    /// <summary>HTTPS vor dem Host; legt bei Bedarf die eigene Zertifizierungsstelle an.</summary>
+    /// <param name="stammzertifikat">Hierhin kommt das Stammzertifikat (ohne Schlüssel); der Proxy bietet es zum Laden an.</param>
+    /// <returns>True, wenn sich etwas geändert hat.</returns>
+    Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, CancellationToken ct = default);
+
+    /// <summary><c>/health</c> über den Reverse Proxy dieses Rechners, wie ein Browser es sieht: Name, Zertifikat und Weiterleitung.</summary>
+    Task<Gesundheitsantwort?> UeberProxyAsync(string name, string stammzertifikat, CancellationToken ct = default);
+
+    /// <summary>Nächtliche Sicherung und Selbsttest als Units; true, wenn sich etwas geändert hat.</summary>
+    Task<bool> ZeitplanAsync(Umgebungsprofil umgebung, Layout layout, CancellationToken ct = default);
+
+    /// <summary>Selbsttest des Leseprogramms als Dienstbenutzer und mit der Härtung der Unit.</summary>
+    Task<Leseschutz> LeseschutzAsync(Umgebungsprofil umgebung, CancellationToken ct = default);
+
+    /// <summary>
+    /// <c>/health</c> der Entwicklungsumgebung auf einer anderen Maschine. Deren Stammzertifikat wird beim ersten Mal geholt und gemerkt;
+    /// danach gilt nur noch dieses.
+    /// </summary>
+    Task<Gesundheitsantwort?> AndereMaschineAsync(Uri adresse, string stammzertifikat, CancellationToken ct = default);
 }

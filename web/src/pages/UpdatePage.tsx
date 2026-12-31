@@ -136,13 +136,17 @@ export function UpdatePage() {
 /** Was fehlt, bis Updates hier gehen; ohne Beanstandung nichts. */
 function Dienstzustand({ seite }: { seite: Updateseite }) {
   const [kopiert, setKopiert] = useState(false)
+  // Der Befehl verrät das System des Servers; der Browser kann auf einem ganz anderen laufen.
+  const server = seite.einrichtungsbefehl !== null && !seite.einrichtungsbefehl.startsWith('&')
   switch (seite.dienst) {
     case 'bereit': return seite.stoerung
       ? <MessageStrip tone="negative" title="Updates sind gerade nicht möglich.">{seite.stoerung}</MessageStrip>
       : seite.startsperre ? <MessageStrip tone="warning" title="Nur ansehen.">{seite.startsperre}</MessageStrip> : null
     case 'antwortetNicht': return (
       <MessageStrip tone="negative" title="Der Betriebsdienst antwortet nicht.">
-        Auf dem Rechner mit TW-ERP in der Windows-Diensteverwaltung den Dienst „TW-ERP Betriebsdienst (Updates)“ (TwErp-Betrieb) starten.
+        {seite.einrichtungsbefehl
+          ? <>Auf dem Server als root (<code>su -</code> oder <code>sudo -i</code>) neu starten: <code>{seite.einrichtungsbefehl}</code></>
+          : 'Auf dem Rechner mit TW-ERP in der Windows-Diensteverwaltung den Dienst „TW-ERP Betriebsdienst (Updates)“ (TwErp-Betrieb) starten.'}
       </MessageStrip>
     )
     case 'nichtUnterstuetzt': return (
@@ -153,9 +157,9 @@ function Dienstzustand({ seite }: { seite: Updateseite }) {
     )
     case 'fehlt': return (
       <Card title="Einmalige Einrichtung" id="card-einrichtung">
-        <p>TW-ERP selbst darf keine Programme austauschen. Das übernimmt ein eigener kleiner Windows-Dienst, der Betriebsdienst. Er wird einmal eingerichtet und gilt dann für beide Umgebungen:</p>
+        <p>TW-ERP selbst darf keine Programme austauschen. Das übernimmt ein eigener kleiner {server ? 'Dienst' : 'Windows-Dienst'}, der Betriebsdienst. Er wird einmal eingerichtet und gilt dann für beide Umgebungen:</p>
         <ol className="tw-punkte">
-          <li>Auf dem Rechner mit TW-ERP im Startmenü „PowerShell“ suchen, mit der rechten Maustaste „Als Administrator ausführen“.</li>
+          <li>{server ? 'Am Server anmelden, zum Beispiel mit ssh, und zu root wechseln (su - oder sudo -i).' : 'Auf dem Rechner mit TW-ERP im Startmenü „PowerShell“ suchen, mit der rechten Maustaste „Als Administrator ausführen“.'}</li>
           <li>Diesen Befehl einfügen und mit Enter starten:</li>
         </ol>
         <pre className="tw-befehl" tabIndex={0} aria-label="Einrichtungsbefehl">{seite.einrichtungsbefehl}</pre>

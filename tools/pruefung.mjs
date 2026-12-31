@@ -7,7 +7,7 @@
 //   node tools/pruefung.mjs bilder <teil> <teile> <ordner>      Bildvergleich mit dem Browser im Container (tools/bilder.mjs)
 //   node tools/pruefung.mjs bilder-erzeugen <teil> <teile> <ordner>   dasselbe, schreibt die Bilder nach <ordner>/bilder statt zu vergleichen
 //   node tools/pruefung.mjs zaehlen <ordner>                    alle Ergebnisse zusammen: fehlende, doppelte, rote, übersprungene Tests
-//   node tools/pruefung.mjs macos <ordner>                      ein Teil unter macOS (mac.yml): übersprungen haben darf sich nur, was Windows braucht
+//   node tools/pruefung.mjs macos <ordner>                      ein Teil unter macOS (mac.yml): übersprungen haben darf sich nur, was Windows oder Linux braucht
 //   node tools/pruefung.mjs teile                               Endwert 1, wenn ein Auftrag nicht grün ist (TEILE: „needs“ des Workflows)
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
@@ -193,11 +193,11 @@ export function zaehlen(ordner, namen, mitBildern = umgestellt()) {
   return { fehler, zeilen, hinweise, wackler }
 }
 
-/** Tests, die sich unter macOS übersprungen haben, ohne dass ihr Grund Windows ist. Gelaufen und rot meldet der Lauf selbst. */
+/** Tests, die sich unter macOS übersprungen haben, ohne dass ihr Grund Windows oder Linux ist; das prüfen dort die eigenen Läufer der „Prüfung“. Gelaufen und rot meldet der Lauf selbst. */
 export function uebersprungenMacos(ordner) {
   const alle = dateien(ordner)
   const dotnet = alle.filter((d) => d.endsWith('.trx')).flatMap((d) => lies(d).split(/(?=<UnitTestResult\b)/).slice(1))
-    .filter((t) => /^<UnitTestResult\b[^>]*outcome="NotExecuted"/.test(t) && !/nur unter Windows/.test(t)).map((t) => /\btestName="([^"]*)"/.exec(t)[1])
+    .filter((t) => /^<UnitTestResult\b[^>]*outcome="NotExecuted"/.test(t) && !/nur unter (Windows|Linux)/.test(t)).map((t) => /\btestName="([^"]*)"/.exec(t)[1])
   const e2e = alle.filter((d) => /^e2e-\d+\.json$/.test(path.basename(d))).flatMap((d) => ausPlaywright(JSON.parse(lies(d)))).filter((t) => t.ergebnis === 'skipped').map((t) => t.zeile)
   if (!alle.some((d) => /\.trx$|e2e-\d+\.json$/.test(d))) throw new Error('Kein Ergebnis, nichts gelaufen.')
   return [...dotnet, ...e2e]
@@ -287,7 +287,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
       process.exitCode = fehler.length ? 1 : 0
     } else if (art === 'macos') {
       const offen = uebersprungenMacos(path.resolve(rest[0] ?? ''))
-      console.log(offen.length ? `Übersprungen, ohne dass es an Windows liegt:\n${offen.join('\n')}` : 'Übersprungen hat sich nur, was Windows braucht.')
+      console.log(offen.length ? `Übersprungen, ohne dass es an Windows oder Linux liegt:\n${offen.join('\n')}` : 'Übersprungen hat sich nur, was Windows oder Linux braucht.')
       process.exitCode = offen.length ? 1 : 0
     } else if (art === 'teile') {
       const rot = nichtGruen(JSON.parse(process.env.TEILE))

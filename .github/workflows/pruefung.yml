@@ -11,10 +11,11 @@ on:
   push:
     branches:
       - "pruefung/**"
-      # Die haben eigene Workflows: bilder.yml und uhr.yml.
+      # Die haben eigene Workflows: bilder.yml, uhr.yml und server.yml.
       - "!pruefung/bilder-**"
       - "!pruefung/uhr-**"
       - "!pruefung/mac-**"
+      - "!pruefung/server-**"
 
 permissions:
   contents: read

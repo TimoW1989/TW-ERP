@@ -251,7 +251,7 @@ public sealed partial class Updatesteuerung(
         }
         if (zeit.GetUtcNow() - (lauf.BeauftragtAm ?? lauf.FaelligAm) > Antwortfrist)
         {
-            await BeendenAsync(lauf, Updatestatus.Beauftragt, Updatestatus.Verfallen, "Der Betriebsdienst hat den Auftrag nicht angenommen. Läuft der Windows-Dienst TwErp-Betrieb?", ct);
+            await BeendenAsync(lauf, Updatestatus.Beauftragt, Updatestatus.Verfallen, $"Der Betriebsdienst hat den Auftrag nicht angenommen. Läuft der {BetriebsdienstOptionen.Dienstbezeichnung}?", ct);
         }
     }
 
