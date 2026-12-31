@@ -62,6 +62,12 @@ internal static class Kartenaufbau
             Text(zeile, y, 13);
             y += 6;
         }
+        if (Sauber(k.Charge) is { Length: > 0 } charge)
+        {
+            var zeile = $"Charge {charge}";
+            Text(zeile, y, Math.Max(7, Passend(zeile, 13, Rechts - Rand)), true);
+            y += 6.5;
+        }
         y = Math.Max(y, 104);
         foreach (var kennzeichen in k.Kennzeichen.Take(KennzeichenMax).Select(Sauber))
         {

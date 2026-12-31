@@ -1,14 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { RueckfrageDialog } from '../components/RueckfrageDialog'
 import type { Fertigungsauftrag } from '../lib/fertigung'
-import { bestaetige } from '../lib/rueckfrage'
+import { bestaetige, verwirfRueckfrage } from '../lib/rueckfrage'
 import { fertigungsauftrag, gang, GRUENDE } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
 import { FertigungsauftragPage } from './FertigungsauftragPage'
 
+// jsdom kennt showModal und close nicht.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
 vi.mock('../lib/rueckfrage', async (original) => ({ ...(await original<object>()), bestaetige: vi.fn() }))
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); verwirfRueckfrage(); vi.unstubAllGlobals() })
 const SEHEN = 'fertigung.auftrag.sehen'
 const AV = [SEHEN, 'fertigung.vorgabezeit.sehen', 'fertigung.auftrag.aendern', 'fertigung.auftrag.freigeben', 'fertigung.halt.setzen', 'fertigung.rueckmeldung.korrigieren']
 
@@ -21,7 +25,7 @@ function server(a: Fertigungsauftrag) {
   }))
   return rufe
 }
-const zeige = (rechte: string[], nurAnzeigen?: boolean) => render(<>{mitRechten(rechte, <FertigungsauftragPage nummer="4000001" nurAnzeigen={nurAnzeigen} onOpen={vi.fn()} />)}</>)
+const zeige = (rechte: string[], nurAnzeigen?: boolean) => render(<>{mitRechten(rechte, <FertigungsauftragPage nummer="4000001" nurAnzeigen={nurAnzeigen} onOpen={vi.fn()} />)}<RueckfrageDialog /></>)
 
 describe('Fertigungsauftrag (CO02/CO03)', () => {
   it('ein Klick gibt frei und öffnet die Karte', async () => {
@@ -114,5 +118,54 @@ describe('Fertigungsauftrag (CO02/CO03)', () => {
     await screen.findByRole('heading', { name: 'Arbeitsgänge' })
     for (const name of [/^Sichern/, /^Anhalten/, /^Abbrechen/, 'Neu drucken']) expect(screen.queryByRole('button', { name })).toBeNull()
     expect(screen.queryByText(/Rüst(zeit|en)/)).toBeNull()
+  })
+
+  it('umstellen mitten im Los fragt nach Teilen mit altem Index; ohne gemeldete genügt die Rückfrage', async () => {
+    let rufe = server(fertigungsauftrag({ status: 'InArbeit', neuerIndex: 'C', schonGemeldet: 5 }))
+    zeige(AV)
+    fireEvent.click(await screen.findByRole('button', { name: 'Auf C umstellen' }))
+    fireEvent.change(await screen.findByLabelText(/^Stück nach Index B/), { target: { value: '0' } })
+    expect(rufe.some((r) => r.url.endsWith('/index'))).toBe(false)
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter', hidden: true }))
+    await screen.findByText('Umgestellt. Bitte prüfen und die neue Karte drucken.')
+    expect(rufe.find((r) => r.url.endsWith('/index'))?.inhalt).toEqual({ version: 5, umstellen: true, nachAltemIndex: 0 })
+    cleanup()
+    rufe = server(fertigungsauftrag({ neuerIndex: 'C' }))
+    zeige(AV)
+    vi.mocked(bestaetige).mockResolvedValueOnce(true)
+    fireEvent.click(await screen.findByRole('button', { name: 'Auf C umstellen' }))
+    await screen.findByText('Umgestellt. Bitte prüfen und die neue Karte drucken.')
+    expect(rufe.find((r) => r.url.endsWith('/index'))?.inhalt).toEqual({ version: 5, umstellen: true })
+  })
+
+  it('Kundenwunsch mit anderem Index fragt bei gemeldeten Stück dasselbe', async () => {
+    const rufe = server(fertigungsauftrag({ status: 'InArbeit', schonGemeldet: 5, wunsch: { artikel: fertigungsauftrag().artikel, index: 'C' } }))
+    zeige(AV)
+    fireEvent.click(await screen.findByRole('button', { name: 'Übernehmen' }))
+    fireEvent.change(await screen.findByLabelText(/^Stück nach Index B/), { target: { value: '5' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Weiter', hidden: true }))
+    await waitFor(() => expect(rufe.find((r) => r.url.endsWith('/kundenaenderung'))?.inhalt).toEqual({ version: 5, uebernehmen: true, nachAltemIndex: 5 }))
+  })
+
+  it('zeigt, was dem Abgleich im Weg steht und wofür Material fehlt, auch am abgeschlossenen Auftrag', async () => {
+    server(fertigungsauftrag({ status: 'Abgeschlossen', schonGemeldet: 30, abgleichhindernis: 'Die Chargennummer 26-000040 ist schon vergeben.', materialhinweis: 'Rundstahl ist nur für 10 von 30 Stück zugeordnet.' }))
+    zeige([SEHEN], true)
+    expect(await screen.findByText(/26-000040 ist schon vergeben/)).toBeTruthy()
+    expect(screen.getByText(/nur für 10 von 30 Stück/)).toBeTruthy()
+  })
+
+  it('neuer Zeichnungsindex: bleiben mit einem Klick; ist der alte gesperrt, gibt es nur Umstellen', async () => {
+    const rufe = server(fertigungsauftrag({ status: 'InArbeit', neuerIndex: 'C', schonGemeldet: 5 }))
+    zeige(AV)
+    fireEvent.click(await screen.findByRole('button', { name: 'Bei B bleiben' }))
+    await screen.findByText('Der Auftrag läuft mit dem bisherigen Index weiter.')
+    expect(rufe.find((r) => r.url.endsWith('/index'))?.inhalt).toEqual({ version: 5, umstellen: false })
+    cleanup()
+    server(fertigungsauftrag({ status: 'InArbeit', neuerIndex: 'C', indexGesperrt: true, halte: [{ grund: 'Zeichnungsindex B ist gesperrt.', seit: '2027-03-15T08:00:00Z', vonHand: false }] }))
+    zeige(AV)
+    await screen.findByRole('button', { name: 'Auf C umstellen' })
+    expect(screen.queryByRole('button', { name: 'Bei B bleiben' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Halt aufheben' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Sperrkarte drucken' }).getAttribute('href')).toBe('/api/fertigung/auftraege/4000001/sperrkarte.pdf')
   })
 })

@@ -247,10 +247,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO02: {
     titel: 'Fertigungsauftrag ändern',
     wozu: 'Arbeitsplan, Material und Menge eines Fertigungsauftrags prüfen und anpassen.',
-    schritte: ['„Vor der Freigabe“ nennt, was fehlt.', 'Arbeitsgänge ändern, einfügen oder entfallen lassen; „Mehr“ zeigt Programm, Werkzeugliste und Prüfmittel.', '„Freigeben und Karte drucken“. Ab dann braucht jede Änderung einen Grund.', 'Eine falsche Meldung unten „Berichtigen“ oder „Zurücknehmen“; die alte bleibt sichtbar.', 'Ändert der Kunde seinen Auftrag, fragt das Programm oben, ob die Fertigung folgt.'],
+    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', 'Unter „Material“ steht, welche Chargen im Auftrag stecken.', '„Anhalten“ sperrt jedes Gerät. Solange der Auftrag steht, gibt es „Sperrkarte drucken“.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['CO05', 'CO11', 'CO03', 'VA02'],
-    suche: ['Arbeitsplan ändern', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen'],
+    suche: ['Arbeitsplan ändern', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
   },
   CO03: {
     titel: 'Fertigungsauftrag anzeigen',
@@ -271,16 +271,16 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO11: {
     titel: 'Rückmelden',
     wozu: 'Arbeit beginnen und fertig melden, mit Scanner oder von Hand.',
-    schritte: ['Einmal den Arbeitsplatz wählen; das Gerät merkt ihn sich.', 'Karte scannen und „Start“. Am Ende die Karte wieder scannen und „Fertig“. Mit dem Scanner genügt die Eingabetaste.', 'Sind Teile Ausschuss, „Abweichung“, Zahl eintragen und den Grund antippen. Die Gutmenge rechnet sich selbst.', 'Bleibt nach dem Senden die Verbindung weg, „Noch einmal senden“: Gebucht wird nur einmal.', 'Steht „Karte ungültig“ da, die neue Karte nehmen; am Auftrag hat sich etwas geändert.'],
+    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl eintragen und Grund antippen. Die Gutmenge rechnet sich selbst.', 'Kommt keine Antwort, „Noch einmal senden“; gebucht wird nur einmal. Gilt die Karte nicht mehr, die neue nehmen.'],
     verwandt: ['CO05', 'CO03'],
-    suche: ['Zeit erfassen', 'Betriebsdaten', 'BDE', 'fertig melden', 'Ausschuss melden', 'Störung melden', 'Karte scannen', 'stempeln', 'unterbrechen'],
+    suche: ['Zeit erfassen', 'Betriebsdaten', 'BDE', 'fertig melden', 'Ausschuss melden', 'Störung melden', 'Karte scannen', 'stempeln', 'unterbrechen', 'Charge scannen', 'Material zuordnen', 'Rest zurück', 'Reststück'],
   },
   OCO1: {
     titel: 'Fertigung einstellen',
     wozu: 'Festlegen, wie an den Arbeitsplätzen gemeldet wird und welche Gründe zur Wahl stehen.',
-    schritte: ['Je Arbeitsplatzgruppe wählen, ob Start und Ende oder nur „Fertig“ gemeldet wird.', '„Name erfassen“ nur, wo ein Nachweis die Person verlangt. Es gilt für Aufträge, die danach entstehen.', 'Gründe umbenennen, ergänzen oder sperren. Gesperrte stehen in alten Meldungen weiter da.'],
+    schritte: ['Je Arbeitsplatzgruppe wählen, ob Start und Ende oder nur „Fertig“ gemeldet wird.', '„Name erfassen“ nur, wo ein Nachweis die Person verlangt. Es gilt für Aufträge, die danach entstehen.', 'Gründe umbenennen, ergänzen oder sperren. Gesperrte stehen in alten Meldungen weiter da.', 'Klebt noch nicht an jedem Material ein Aufkleber: Tag eintragen, bis zu dem ohne Charge gemeldet werden darf.'],
     verwandt: ['CO11', 'CO05', 'OP4A'],
-    suche: ['Ausschussgründe', 'Störgründe', 'Betriebsart', 'nur Fertig melden'],
+    suche: ['Ausschussgründe', 'Störgründe', 'Betriebsart', 'nur Fertig melden', 'ohne Charge melden', 'Chargenpflicht'],
   },
   VA25: {
     titel: 'Angebote nachfassen',
@@ -491,7 +491,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   MSC1: {
     titel: 'Charge anlegen',
     wozu: 'Eine Lieferung oder ein Fertigungslos festhalten, damit sich Material zurückverfolgen lässt.',
-    schritte: ['Artikel, Menge und Lieferant eintragen.', 'Entstand sie aus anderem Material, „Eltern-Charge hinzufügen“.', 'Sichern.', 'Das Werkszeugnis unter „Zeugnisse“ ablegen.'],
+    schritte: ['Artikel, Menge und Lieferant eintragen.', 'Entstand sie aus anderem Material, „Eltern-Charge hinzufügen“.', 'Sichern.', 'Das Werkszeugnis unter „Zeugnisse“ ablegen.', '„Aufkleber drucken“ und am Material anbringen; die Werkstatt scannt ihn.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['MSC2', 'MSC3', 'MB56'],
     suche: ['Wareneingang Charge', 'Schmelze', 'neue Lieferung', 'Los anlegen'],
@@ -499,10 +499,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   MSC2: {
     titel: 'Chargen ändern',
     wozu: 'Angaben, Zeugnisse und Regeneratanteil einer Charge pflegen oder sie sperren.',
-    schritte: ['Die Charge suchen und öffnen.', 'Angaben ändern und sichern.', '„Zeugnis hinzufügen“ legt das Prüfzeugnis dazu.', '„Folgecharge anlegen“, wenn daraus etwas Neues entsteht.'],
+    schritte: ['Die Charge suchen, öffnen, Angaben ändern und sichern.', '„Zeugnis hinzufügen“ legt das Prüfzeugnis dazu, „Folgecharge anlegen“ hilft, wenn daraus etwas Neues entsteht.', 'Eine gesperrte Charge hält alle Fertigungsaufträge an, in denen sie steckt. „Sperrkarte drucken“ für das Material.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['MSC3', 'MSC1', 'MB56'],
-    suche: ['Zeugnis ablegen', 'Charge sperren', 'Werkszeugnis', 'Regeneratanteil'],
+    suche: ['Zeugnis ablegen', 'Charge sperren', 'Werkszeugnis', 'Regeneratanteil', 'Aufkleber drucken', 'Sperrkarte'],
   },
   MSC3: {
     titel: 'Chargen anzeigen',
@@ -515,9 +515,9 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   MB56: {
     titel: 'Verwendungsnachweis',
     wozu: 'Material zurückverfolgen: Woraus ist eine Charge entstanden und wohin ging sie?',
-    schritte: ['Die Charge eintragen und „Verfolgen“.', '„Rückwärts: woraus?“ zeigt die Herkunft, „Vorwärts: wohin?“ die Verwendung.', 'Eine Charge im Baum anklicken, um sie zu öffnen.'],
+    schritte: ['Die Charge eintragen und „Verfolgen“.', '„Rückwärts: woraus?“ zeigt die Herkunft, „Vorwärts: wohin?“ die Verwendung.', '„In der Fertigung“ nennt jeden Auftrag, in dem das Material steckt, mit Teil und Kunde, auch über Reststücke.', 'Eine Charge im Baum anklicken, um sie zu öffnen.'],
     verwandt: ['MSC3', 'MSC2'],
-    suche: ['Rückverfolgung', 'Reklamation', 'wo ist das Material verbaut', 'woher kommt das Material'],
+    suche: ['Rückverfolgung', 'Reklamation', 'Rückruf', 'welche Kunden haben Material aus der Charge', 'wo ist das Material verbaut', 'woher kommt das Material'],
   },
   CUNI: {
     titel: 'Mengeneinheiten',

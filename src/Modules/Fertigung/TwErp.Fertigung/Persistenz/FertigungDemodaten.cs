@@ -47,6 +47,7 @@ internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise n
         if (!vorhanden.Contains(buchse.Nummer))
         {
             ErstenGangMelden(buchse, jetzt.AddDays(-1));
+            StangeZuordnen(buchse, jetzt.AddDays(-1));
         }
         await db.SaveChangesAsync(ct);
         await nummern.NachziehenAsync(Fertigungsregeln.Nummernkreis, alle[^1].Nummer, ct);
@@ -55,7 +56,7 @@ internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise n
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
-        // Arbeitsgänge, Material, Karten und Rückmeldungen fallen per CASCADE.
+        // Arbeitsgänge, Material, Zuordnungen, Karten und Rückmeldungen fallen per CASCADE.
         await db.Fertigungsauftraege.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Gruende.IgnoreQueryFilters().Where(g => g.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
@@ -140,6 +141,25 @@ internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise n
         g.Zeit(Zeitphase.Ungetrennt, Minuten);
         a.Status = Fertigungsstatus.InArbeit;
     }
+
+    /// <summary>Stange mit 3.1-Zeugnis aus den Demochargen: 52 Zuschnitte zu 0,316 kg.</summary>
+    private static void StangeZuordnen(FertigungsauftragEintrag a, DateTimeOffset am) => a.Einsaetze.Add(new()
+    {
+        Id = Guid.CreateVersion7(),
+        MandantNummer = a.MandantNummer,
+        Schluessel = Guid.CreateVersion7(),
+        FertigungsauftragId = a.Id,
+        MaterialId = a.Material[0].Id,
+        Art = Materialbuchung.Einsatz,
+        Material = "20000001",
+        Charge = "26-000013",
+        Menge = 52m,
+        Einheit = "STK",
+        MasseKg = 16.432m,
+        Zeit = am,
+        Melder = Quelle,
+        Karte = 1,
+    });
 
     private static DateOnly Werktag(DateOnly tag) => tag.DayOfWeek switch
     {

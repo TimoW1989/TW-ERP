@@ -2,7 +2,8 @@ import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Page } from '@playwright/test'
 import { VO } from './auftrag-ansichten'
 import { laeuft, festeFertigung, scanne } from './fertigung-ansichten'
-import { alsAdmin, expect, mitDatenbank, OHNE_DB, test } from './fixtures'
+import { authDatei } from './anmeldung-zustand'
+import { alsAdmin, expect, mitDatenbank, OHNE_DB, test, waehle } from './fixtures'
 
 // Fertigung: vom freigegebenen Auftrag bis zur letzten Rückmeldung, mit gezählten Klicks (Konzept Fertigung, Abschnitt 10). Jeder Test legt eigene Lageraufträge an; sie bleiben stehen.
 test.beforeEach(async ({ request }) => { test.skip(!(await mitDatenbank(request)), OHNE_DB) })
@@ -245,7 +246,7 @@ test.describe('Werkstatt', () => {
     await festeFertigung(page, 'light', laeuft)
     await page.goto('/#/rueckmelden')
     await scanne(page, '4000001')
-    const tasten = page.locator('.tw-rm-knoepfe > *')
+    const tasten = page.locator('.tw-rm-knoepfe > *').filter({ visible: true })
     expect(await tasten.count()).toBeLessThanOrEqual(6)
     // 15 mm sind bei 96 dpi 57 px.
     for (const t of await tasten.all()) { const b = await t.boundingBox(); expect(Math.min(b?.width ?? 0, b?.height ?? 0)).toBeGreaterThanOrEqual(57) }
@@ -300,5 +301,161 @@ test.describe('Vertrieb', () => {
     await expect(page.getByRole('link', { name: /^Auftrag 3000003/ })).toBeVisible()
     await expect(page.locator('main')).not.toContainText(/Rüstzeit|Soll für|€/)
     for (const name of [/^Sichern/, /^Freigeben/, /^Anhalten/, /^Abbrechen/]) await expect(page.getByRole('button', { name })).toHaveCount(0)
+  })
+})
+
+// Fertigung Paket 2: Charge scannen, Rest zurück, verfolgen. 27 Achsen zu je einem Zuschnitt von 2,85 kg.
+const CHARGEN = '/api/material/chargen'
+interface Material { zugeordnetKg: number; einsaetze: { art: string; charge: string; restcharge: string | null }[] }
+const zugang = (nummer: string) => alsAdmin(async (r) => {
+  const z = await r.post(CHARGEN, { data: { nummer, artikel: '20000001', stufe: 'Zukauf', menge: 200, einheit: 'KG', schmelze: `S-${nummer}` } })
+  expect(z.ok(), await z.text()).toBe(true)
+})
+const achsen = (charge: string, menge = 27) => alsAdmin(async (r) => {
+  await zugang(charge)
+  const a = (await (await r.post(`${F}/auftraege`, { data: { art: 'Lager', artikel: '50000002', index: 'A', menge } })).json()) as Auftrag
+  const gang = (bezeichnung: string) => ({ bezeichnung, arbeitsplatz: '2101', ruestzeitMin: 0, stueckzeitMin: 2, teileJeEinheit: 1, bedienanteil: 1 })
+  const material = [{ bezeichnung: 'Rundstahl Ø 40 C45', artikel: '20000001', werkstoff: '1.0503', masse: 'Ø 40 × 123', teileJeZuschnitt: 1, kgJeZuschnitt: 2.85, mengeJeTeil: 0, einheit: 'STK', verschnittProzent: 0 }]
+  const s = await r.put(`${F}/auftraege/${a.nummer}`, { data: { version: a.version, menge, einstellteile: 0, ausschussProzent: 0, arbeitsgaenge: [gang('Drehen'), gang('Entgraten')], material } })
+  expect(s.ok(), await s.text()).toBe(true)
+  const { version } = (await s.json()) as Auftrag
+  const f = (await (await r.post(`${F}/auftraege/freigeben`, { data: { auftraege: [{ nummer: a.nummer, version }] } })).json()) as { freigegeben: string[] }
+  expect(f.freigegeben).toEqual([a.nummer])
+  return a.nummer
+})
+const material = async (r: APIRequestContext, nummer: string) => ((await lies(r, nummer)) as Auftrag & { material: Material[] }).material[0]!
+/** Aufkleber öffnen sich in einem eigenen Fenster; hier zählt nur ihre Adresse. */
+const ohneFenster = (page: Page) => page.evaluate(() => { const w = window as unknown as { fenster: { location: { href: string }; close: () => void }; open: unknown }; w.fenster = { location: { href: '' }, close: () => undefined }; w.open = () => w.fenster })
+const scanner = async (page: Page, code: string) => { await page.keyboard.type(code); await page.keyboard.press('Enter') }
+
+test.describe('Material am Gerät', () => {
+  test.use({ rolle: 'werker', expectedConsoleErrors: [/status of (400|409)/] })
+  test('Material scannen kostet keinen Klick; mit 4 Ausschuss und Rest zurück: 5 Klicks, 2 Zahlen', async ({ page, request }) => {
+    const charge = kennung()
+    const nummer = await achsen(charge)
+    await page.goto('/#/rueckmelden')
+    await expect(page.getByLabel('Karte scannen oder Nummer eintippen')).toBeFocused()
+    await ohneFenster(page)
+    const klicks = await klickzaehler(page)
+    await scanner(page, `FA${nummer}-01`)
+    await expect(page.getByText('Charge fehlt')).toBeVisible()
+    await scanner(page, `CH${charge}`)
+    await expect(page.getByText(`${nummer}: Charge ${charge} zugeordnet: 27 Zuschnitte, 76,95 kg.`)).toBeVisible()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText(`${nummer}: Gestartet.`)).toBeVisible()
+    expect(await klicks()).toBe(1)
+
+    await scanner(page, `FA${nummer}-01`)
+    await expect(page.getByRole('button', { name: 'Fertig', exact: true })).toBeFocused()
+    await page.getByRole('button', { name: 'Abweichung' }).click()
+    await page.keyboard.type('4')
+    await page.locator('.tw-rm-knoepfe button').first().click()
+    await expect(page.getByLabel('Gut')).toHaveValue('23')
+    await page.getByRole('button', { name: 'Rest zurück' }).click()
+    await expect(page.getByLabel('Länge in mm')).toBeFocused()
+    await page.keyboard.type('1200')
+    await page.getByRole('button', { name: 'Zurücklegen und Aufkleber drucken' }).click()
+    await expect(page.getByText(/^\d{7}: Reststück \S+ angelegt/)).toBeVisible()
+    // Was vor dem Rest eingetragen war, steht noch da.
+    await expect(page.getByLabel('Gut')).toHaveValue('23')
+    await expect(page.getByText('Aufkleber fehlt')).toHaveCount(0)
+    await page.getByRole('button', { name: 'Fertig', exact: true }).click()
+    await expect(page.getByText(`${nummer}: Fertig gemeldet: 23 gut, 4 Ausschuss.`)).toBeVisible()
+    expect(await klicks()).toBe(6)
+    const adresse = await page.evaluate(() => (window as unknown as { fenster: { location: { href: string } } }).fenster.location.href)
+    expect((await (await request.get(adresse)).body()).subarray(0, 4).toString()).toBe('%PDF')
+    const m = await material(request, nummer)
+    expect([m.zugeordnetKg, ...m.einsaetze.map((e) => e.art)]).toEqual([76.95, 'Einsatz', 'Rest'])
+  })
+
+  test('der Scan bucht nie in ein Mengenfeld, ohne Karte gar nicht, und nach der Charge lässt sich nur mit Charge melden', async ({ page, request }) => {
+    const charge = kennung()
+    const nummer = await achsen(charge)
+    await page.goto('/#/rueckmelden')
+    await expect(page.getByLabel('Karte scannen oder Nummer eintippen')).toBeFocused()
+    await scanner(page, `CH${charge}`)
+    await expect(page.getByText('Bitte zuerst die Auftragskarte scannen.')).toBeVisible()
+    await scanne(page, `FA${nummer}-01`)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText(`${nummer}: Gestartet.`)).toBeVisible()
+    await page.getByLabel('Gut').fill('12')
+    await page.getByRole('button', { name: 'Teilmenge, läuft weiter' }).click()
+    await expect(page.getByText('Nicht gebucht.')).toBeVisible()
+    await expect(page.getByLabel('Gut')).toHaveValue('12')
+    await page.getByLabel('Gut').focus()
+    await scanner(page, `CH${charge}`)
+    await expect(page.getByText(`${nummer}: Charge ${charge} zugeordnet: 27 Zuschnitte, 76,95 kg.`)).toBeVisible()
+    await expect(page.getByLabel('Gut')).toHaveValue('12')
+    await page.getByRole('button', { name: 'Teilmenge, läuft weiter' }).click()
+    await expect(page.getByText(`${nummer}: Teilmenge gebucht.`)).toBeVisible()
+    expect((await lies(request, nummer)).arbeitsgaenge[0]?.mengen.gut).toBe(12)
+  })
+})
+
+test.describe('Sperre und Verfolgung', () => {
+  test.use({ rolle: 'meister' })
+  test('gesperrte Charge hält den Auftrag an; MB56 nennt ihn', async ({ page, browser, request }) => {
+    const charge = kennung()
+    const nummer = await achsen(charge)
+    await alsAdmin(async (r) => {
+      const z = await r.post(`${F}/auftraege/${nummer}/material`, { data: { schluessel: crypto.randomUUID(), charge } })
+      expect(z.ok(), await z.text()).toBe(true)
+    })
+    // Sperren wie ein Mensch, in MSC2: Eine schon eingesetzte Charge muss sich sperren lassen.
+    const buero = await browser.newPage({ storageState: authDatei('admin') })
+    await buero.goto(`/#/chargen?suche=${charge}`)
+    await buero.getByRole('link', { name: charge }).click()
+    await waehle(buero.locator('#msc-status'), 'Gesperrt')
+    await buero.locator('#msc-sperrgrund').fill('Härte zu hoch')
+    await buero.keyboard.press('Control+s')
+    await expect(buero.getByText(`Charge ${charge} gesichert.`)).toBeVisible()
+    await buero.close()
+    await expect.poll(async () => ((await lies(request, nummer)) as Auftrag & { halte: unknown[] }).halte.length, { timeout: 30_000 }).toBe(1)
+    await page.goto('/#/rueckmelden')
+    await scanne(page, `FA${nummer}-01`)
+    await expect(page.getByText(`Charge ${charge} ist gesperrt: Härte zu hoch`)).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeDisabled()
+    await page.goto(`/#/fertigungsauftraege/${nummer}`)
+    await expect(page.getByRole('link', { name: 'Sperrkarte drucken' })).toBeVisible()
+    await page.goto(`/#/verwendung/${charge}`)
+    await expect(page.getByRole('table', { name: 'In der Fertigung' }).getByRole('link', { name: nummer })).toBeVisible()
+  })
+
+  test('Charge tauschen mitten im Los: Die fertigen Teile behalten ihre, MB56 zeigt beide', async ({ page, request }) => {
+    const [alt, neu] = [kennung(), `${kennung()}B`]
+    const nummer = await achsen(alt)
+    await zugang(neu)
+    await page.goto('/#/rueckmelden')
+    await scanne(page, `FA${nummer}-01`)
+    await scanner(page, `CH${alt}`)
+    await expect(page.getByText(`${nummer}: Charge ${alt} zugeordnet: 27 Zuschnitte, 76,95 kg.`)).toBeVisible()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText(`${nummer}: Gestartet.`)).toBeVisible()
+    await page.getByLabel('Gut').fill('10')
+    await page.getByRole('button', { name: 'Teilmenge, läuft weiter' }).click()
+    await expect(page.getByText(`${nummer}: Teilmenge gebucht.`)).toBeVisible()
+
+    await page.getByText('Material ändern').click()
+    await page.getByRole('button', { name: `${alt} zurücknehmen` }).click()
+    const frage = page.getByRole('alertdialog', { name: `Teile aus Charge ${alt}` })
+    await expect(frage).toContainText('Schon gemeldete Stück: 10.')
+    const befund = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+    expect(befund.violations.filter((v) => v.impact === 'critical' || v.impact === 'serious')).toEqual([])
+    await frage.getByLabel(`Stück aus Charge ${alt}`).fill('11')
+    await page.keyboard.press('Enter')
+    await expect(frage.getByText('Bitte eine ganze Zahl von 0 bis 10.')).toBeVisible()
+    await frage.getByLabel(`Stück aus Charge ${alt}`).fill('10')
+    await page.keyboard.press('Enter')
+    await page.getByLabel(/^Grund/).fill('Stange war krumm')
+    await page.keyboard.press('Enter')
+    await expect(page.getByText(/Zurückgenommen bis auf 28,5 kg für 10 Stück\./)).toBeVisible()
+    await scanne(page, `FA${nummer}-01`)
+    await scanner(page, `CH${neu}`)
+    await expect(page.getByText(`${nummer}: Charge ${neu} zugeordnet: 17 Zuschnitte, 48,45 kg.`)).toBeVisible()
+    expect((await material(request, nummer)).zugeordnetKg).toBe(76.95)
+    for (const [charge, kg] of [[alt, '28,5'], [neu, '48,45']] as const) {
+      await page.goto(`/#/verwendung/${charge}`)
+      await expect(page.getByRole('table', { name: 'In der Fertigung' }).getByRole('row').filter({ hasText: nummer })).toContainText(kg)
+    }
   })
 })

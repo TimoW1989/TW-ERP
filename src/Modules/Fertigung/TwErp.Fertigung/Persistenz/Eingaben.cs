@@ -45,10 +45,15 @@ internal sealed record Grundeingabe(int Version, string? Grund);
 
 internal sealed record Karteneingabe(int Version, int? Behaelter);
 
-internal sealed record Entscheidung(int Version, bool? Uebernehmen);
+/// <param name="NachAltemIndex">Nur bei einem anderen Teil oder Index: wie viele der gemeldeten Stück noch nach dem bisherigen gefertigt sind.</param>
+internal sealed record Entscheidung(int Version, bool? Uebernehmen, int? NachAltemIndex = null);
+
+/// <param name="Umstellen">true = auf den neuen Index umstellen, false = beim bisherigen bleiben.</param>
+/// <param name="NachAltemIndex">Wie viele der gemeldeten Stück nach dem bisherigen Index bleiben; Pflicht beim Umstellen, sobald Stück gemeldet sind.</param>
+internal sealed record Indexentscheidung(int Version, bool? Umstellen, int? NachAltemIndex = null);
 
 internal sealed record Klaerungseingabe(Guid Schluessel, int? Stand, Mengentopf? Topf, int? Menge, string? Grund, string? Bemerkung);
 
-internal sealed record Einstellungseingabe(int Version, string[]? NurFertig, string[]? MitPerson);
+internal sealed record Einstellungseingabe(int Version, string[]? NurFertig, string[]? MitPerson, DateOnly? OhneChargeBis = null);
 
 internal sealed record Grundpflege(int Version, Grundart? Art, string? Bezeichnung, bool Gesperrt);

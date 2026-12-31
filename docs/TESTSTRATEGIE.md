@@ -1010,6 +1010,34 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | 20.000 erledigte Aufträge: Liste, Suche, Vorrat und Scan fassen nur wenige Zeilen an | `FertigungDatenbankTests` „Viele_erledigte…“ |
 | Klicks: sechs Aufträge freigeben 2; Arbeitsgang 2, mit Ausschuss 4; Tasten mindestens 15 mm, höchstens sechs je Schritt | `e2e/fertigung.spec.ts` |
 
+## Material und Rückverfolgung (`fertigung`, Paket 2)
+
+| Kriterium | Test |
+|---|---|
+| 27 Zuschnitte = 76,95 kg, 28 = +2,85 kg = +3,70 %; ganze Zuschnitte; Rest mindert den Einsatz nur so weit wie möglich | `MaterialregelTests`, `ReststueckeTests` |
+| Vorwärts und rückwärts richtig nach Teilmenge, Rest, Storno der mittleren Buchung und Chargenwechsel; mit Kunde nur mit Recht | `FertigungMaterialDatenbankTests` |
+| Bedarf folgt der geänderten Auftragsmenge; nach einem Abbruch wird alles Zugeordnete wieder frei | `FertigungMaterialDatenbankTests` „Bedarf_folgt…“ |
+| Derselbe Scan mehrfach und gleichzeitig bucht einmal; zwei Aufträge teilen eine Charge nicht doppelt | `FertigungMaterialDatenbankTests` |
+| Falsches Material, zu klein, Regenerat, fehlendes Zeugnis, gesperrte Charge oder Herkunft werden abgewiesen | `FertigungMaterialDatenbankTests` |
+| Charge zwischen Scan und Buchung gesperrt: Halt; Freigabe oder Tausch löst ihn | `FertigungMaterialDatenbankTests`, `e2e/fertigung.spec.ts` „gesperrte Charge…“ |
+| Neuer Index: weiter bis zur Entscheidung, Umstellen hält an bis zur neuen Karte, gesperrter Index lässt kein Bleiben zu | `FertigungMaterialDatenbankTests` „Neuer_Index…“, `FertigungsauftragPage.test.tsx` |
+| Fehlt das Los nach einem Abbruch des Servers, holt es der Lauf nach; ein zweiter ändert nichts | `FertigungMaterialDatenbankTests` „Nachholer…“, `LosdienstDatenbankTests` |
+| Zufällige Folgen (zuordnen, Rest, tauschen, Gutes und Ausschuss melden, abbrechen, Rest neu anlegen) mit festen Startwerten gegen eine eigene Nachrechnung: frei, eingesetzt und Reste ergeben nach jedem Schritt das Gewicht der Charge, Verfolgung vorwärts und rückwärts gleich | `FertigungMaterialDatenbankTests` „Zufallsfolge…“ |
+| Umwege: zwei Positionen aus einer Charge, Teile zuerst am zweiten Arbeitsgang, Herkunft nach dem Melden weg, letzter Arbeitsgang entfällt, Umstellen auf gesperrten Index, Regenerat kommt erst später ins Los, Klärung und Korrektur im Halt, Charge steckt im abgebrochenen Auftrag | `FertigungMaterialUmwegeDatenbankTests.cs` |
+| Einführung: ohne Charge melden nur bis zum Tag aus `OCO1`, danach nur begonnene Aufträge | „Uebergang…“, `FertigungslistenPages.test.tsx` |
+| Update einer Firma mit Aufträgen: 90 Tage ohne Charge weitermelden, Eintrag im Protokoll, Aufgabe 30 Tage vorher; ohne Aufträge keine Frist | `FertigungMaterialUebergangDatenbankTests.cs`, `FertigungslistenPages.test.tsx` |
+| Doppelter Scan nach einer Teilmenge oder für eine zweite Position bucht nichts | `FertigungMaterialTauschDatenbankTests.cs` „Doppelter_Scan…“, `RueckmeldenPage.test.tsx` |
+| Mehr Stück als Material zugeordnet: nur mit Grund, nach Resten mit Spielraum | „Mehr_Stueck…“, „Nach_einem_Rest…“, `MaterialregelTests` „Zugeordnetes_Material…“ |
+| Tausch und neuer Index mitten im Los: Fertige Teile behalten Charge und Index, die Verfolgung zeigt beide Chargen | „Tausch…“, „Wechsel…“, „Umstellen_mitten…“, `RueckmeldenPage.test.tsx`, `FertigungsauftragPage.test.tsx` |
+| Rechte je Rolle; zwei Geräte zugleich; Verbindungsabbruch bei Scan, Rest und Rücknahme; ersetzte Karte | `FertigungMaterialGeraeteDatenbankTests.cs` |
+| Verfolgung und Rückmelden brauchen gleich viele Abfragen, egal in wie vielen Aufträgen die Charge steckt | `FertigungMaterialLastDatenbankTests.cs` |
+| Hindernis beim Abgleich steht am Auftrag und als Aufgabe da und wird nachgeholt | „Gescheiterter_Abgleich…“ |
+| Lange Nummern, Namen und Gründe überdecken sich auf Aufkleber und Sperrkarte nicht und bleiben lesbar | `AufkleberTests` „Lange_Texte…“ |
+| Anderer Mandant sieht und bucht nichts; wer gescannt hat, steht nicht im Änderungsprotokoll | `FertigungMaterialDatenbankTests` |
+| Scan bucht nie in ein Mengenfeld, ohne Karte gar nicht; Eingaben überstehen Fehler, Rest und Netzabbruch | `RueckmeldenPage.test.tsx`, `e2e/fertigung.spec.ts` „der Scan bucht nie…“ |
+| Klicks: Material 0, mit Ausschuss und Rest 5 und zwei Zahlen | `e2e/fertigung.spec.ts` „Material scannen…“ |
+| Aufkleber 100 × 50 mm, Sperrkarte 100 × 150 mm, Charge auf der Karte, nichts ragt über den Rand | `AufkleberTests`, `KartenTests` |
+
 ## Prüfmittel (`pruefmittel`, Stufe 1)
 
 | Kriterium | Test |

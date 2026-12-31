@@ -222,6 +222,10 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasColumnType("text[]")
                         .HasColumnName("nur_fertig");
 
+                    b.Property<DateOnly?>("OhneChargeBis")
+                        .HasColumnType("date")
+                        .HasColumnName("ohne_charge_bis");
+
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
                         .HasColumnType("integer")
@@ -247,6 +251,15 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("abbruchgrund");
+
+                    b.Property<bool>("AbgleichOffen")
+                        .HasColumnType("boolean")
+                        .HasColumnName("abgleich_offen");
+
+                    b.Property<string>("Abgleichhindernis")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("abgleichhindernis");
 
                     b.Property<string>("Art")
                         .IsRequired()
@@ -328,6 +341,11 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasColumnType("boolean")
                         .HasColumnName("erstmuster");
 
+                    b.Property<string>("Fertigungslos")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("fertigungslos");
+
                     b.Property<int>("Fertigungsmenge")
                         .HasColumnType("integer")
                         .HasColumnName("fertigungsmenge");
@@ -392,6 +410,11 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                     b.Property<int>("Menge")
                         .HasColumnType("integer")
                         .HasColumnName("menge");
+
+                    b.Property<string>("NeuerIndex")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("neuer_index");
 
                     b.Property<string>("Nummer")
                         .IsRequired()
@@ -471,6 +494,14 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                     b.HasIndex("MandantNummer", "Auftrag")
                         .HasDatabaseName("ix_fertigungsauftrag_kundenauftrag")
                         .HasFilter("auftrag IS NOT NULL");
+
+                    b.HasIndex("MandantNummer", "Fertigungslos")
+                        .HasDatabaseName("ix_fertigungsauftrag_fertigungslos")
+                        .HasFilter("fertigungslos IS NOT NULL");
+
+                    b.HasIndex("MandantNummer", "Id")
+                        .HasDatabaseName("ix_fertigungsauftrag_abgleich")
+                        .HasFilter("abgleich_offen");
 
                     b.HasIndex("MandantNummer", "Nummer")
                         .IsUnique()
@@ -615,6 +646,11 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasColumnType("integer")
                         .HasColumnName("behaelter");
 
+                    b.Property<string>("Chargen")
+                        .HasMaxLength(1000)
+                        .HasColumnType("character varying(1000)")
+                        .HasColumnName("chargen");
+
                     b.Property<DateTimeOffset?>("ErsetztAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("ersetzt_am");
@@ -748,6 +784,149 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasDatabaseName("ix_materialposition_fertigungsauftrag_id_zeile");
 
                     b.ToTable("materialposition", "fertigung");
+                });
+
+            modelBuilder.Entity("TwErp.Fertigung.Persistenz.MaterialeinsatzEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("AbzugKg")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("abzug_kg");
+
+                    b.Property<string>("Art")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("art");
+
+                    b.Property<decimal?>("BreiteMm")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("breite_mm");
+
+                    b.Property<string>("Charge")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("charge");
+
+                    b.Property<decimal?>("DickeMm")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("dicke_mm");
+
+                    b.Property<string>("Einheit")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("einheit");
+
+                    b.Property<Guid>("FertigungsauftragId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("fertigungsauftrag_id");
+
+                    b.Property<DateTimeOffset?>("GedrucktAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("gedruckt_am");
+
+                    b.Property<string>("Grund")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("grund");
+
+                    b.Property<int?>("Karte")
+                        .HasColumnType("integer")
+                        .HasColumnName("karte");
+
+                    b.Property<decimal?>("LaengeMm")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("laenge_mm");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Masse")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("masse");
+
+                    b.Property<decimal>("MasseKg")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("masse_kg");
+
+                    b.Property<string>("Material")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("material");
+
+                    b.Property<Guid?>("MaterialId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("material_id");
+
+                    b.Property<string>("Melder")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("melder");
+
+                    b.Property<decimal>("Menge")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("menge");
+
+                    b.Property<string>("Restcharge")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("restcharge");
+
+                    b.Property<Guid>("Schluessel")
+                        .HasColumnType("uuid")
+                        .HasColumnName("schluessel");
+
+                    b.Property<Guid?>("Storniert")
+                        .HasColumnType("uuid")
+                        .HasColumnName("storniert");
+
+                    b.Property<DateTimeOffset>("Zeit")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zeit");
+
+                    b.HasKey("Id")
+                        .HasName("pk_materialeinsatz");
+
+                    b.HasIndex("FertigungsauftragId")
+                        .HasDatabaseName("ix_materialeinsatz_fertigungsauftrag_id");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_materialeinsatz_mandant_nummer");
+
+                    b.HasIndex("Storniert")
+                        .IsUnique()
+                        .HasDatabaseName("ix_materialeinsatz_storniert")
+                        .HasFilter("storniert IS NOT NULL");
+
+                    b.HasIndex("MandantNummer", "Charge")
+                        .HasDatabaseName("ix_materialeinsatz_charge")
+                        .HasFilter("charge IS NOT NULL");
+
+                    b.HasIndex("MandantNummer", "Restcharge")
+                        .HasDatabaseName("ix_materialeinsatz_restcharge")
+                        .HasFilter("restcharge IS NOT NULL");
+
+                    b.HasIndex("MandantNummer", "Schluessel")
+                        .IsUnique()
+                        .HasDatabaseName("ix_materialeinsatz_mandant_nummer_schluessel");
+
+                    b.ToTable("materialeinsatz", "fertigung");
                 });
 
             modelBuilder.Entity("TwErp.Fertigung.Persistenz.OhneAuftragEintrag", b =>
@@ -932,6 +1111,11 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Materialgrund")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("materialgrund");
 
                     b.Property<string>("Melder")
                         .IsRequired()
@@ -1212,6 +1396,16 @@ namespace TwErp.Fertigung.Persistenz.Migrations
                         .HasConstraintName("fk_materialposition_fertigungsauftrag_fertigungsauftrag_id");
                 });
 
+            modelBuilder.Entity("TwErp.Fertigung.Persistenz.MaterialeinsatzEintrag", b =>
+                {
+                    b.HasOne("TwErp.Fertigung.Persistenz.FertigungsauftragEintrag", null)
+                        .WithMany("Einsaetze")
+                        .HasForeignKey("FertigungsauftragId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_materialeinsatz_fertigungsauftrag_fertigungsauftrag_id");
+                });
+
             modelBuilder.Entity("TwErp.Fertigung.Persistenz.PruefpflichtEintrag", b =>
                 {
                     b.HasOne("TwErp.Fertigung.Persistenz.ArbeitsgangEintrag", null)
@@ -1257,6 +1451,8 @@ namespace TwErp.Fertigung.Persistenz.Migrations
             modelBuilder.Entity("TwErp.Fertigung.Persistenz.FertigungsauftragEintrag", b =>
                 {
                     b.Navigation("Arbeitsgaenge");
+
+                    b.Navigation("Einsaetze");
 
                     b.Navigation("Halte");
 

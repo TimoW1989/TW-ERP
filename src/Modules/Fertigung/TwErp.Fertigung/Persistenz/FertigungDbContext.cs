@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
@@ -25,6 +26,8 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
 
     public DbSet<KarteEintrag> Karten => Set<KarteEintrag>();
 
+    public DbSet<MaterialeinsatzEintrag> Einsaetze => Set<MaterialeinsatzEintrag>();
+
     public DbSet<RueckmeldungEintrag> Rueckmeldungen => Set<RueckmeldungEintrag>();
 
     public DbSet<GrundEintrag> Gruende => Set<GrundEintrag>();
@@ -34,7 +37,7 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
     public DbSet<OhneAuftragEintrag> OhneAuftrag => Set<OhneAuftragEintrag>();
 
     /// <summary>Mit allem, was zum Auftrag gehört, außer den Rückmeldungen.</summary>
-    public IQueryable<FertigungsauftragEintrag> Voll => Fertigungsauftraege.Include(a => a.Arbeitsgaenge).ThenInclude(g => g.Pruefpflichten).Include(a => a.Material).Include(a => a.Halte).Include(a => a.Karten).AsSplitQuery();
+    public IQueryable<FertigungsauftragEintrag> Voll => Fertigungsauftraege.Include(a => a.Arbeitsgaenge).ThenInclude(g => g.Pruefpflichten).Include(a => a.Material).Include(a => a.Halte).Include(a => a.Karten).Include(a => a.Einsaetze).AsSplitQuery();
 
     /// <summary>Sperrt den Auftrag bis zum Ende der Transaktion und lädt ihn danach: Meldungen zweier Terminals laufen nacheinander.</summary>
     public async Task<FertigungsauftragEintrag?> SperrenAsync(Guid id, CancellationToken ct)
@@ -45,6 +48,13 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
         ChangeTracker.Clear();
         return await Voll.FirstOrDefaultAsync(a => a.Id == id, ct);
     }
+
+    /// <summary>Geltende Zuordnungen und Reste aller Aufträge.</summary>
+    public IQueryable<MaterialeinsatzEintrag> GebuchteEinsaetze => Einsaetze.Where(e => e.Art != Materialbuchung.Storno && !Einsaetze.Any(s => s.Storniert == e.Id));
+
+    /// <summary>Zwei Aufträge, die aus derselben Charge nehmen, buchen nacheinander; bis zum Ende der Transaktion.</summary>
+    public Task ChargeSperrenAsync(string charge, CancellationToken ct) =>
+        Database.ExecuteSqlRawAsync("SELECT pg_advisory_xact_lock(hashtextextended({0}, 0))", [$"{Schema}/charge/{MandantFuerFilter}/{charge}"], ct);
 
     /// <summary>Geänderte Aufträge melden, damit ihre Aufgaben gleich folgen; gerechnet wird im Hintergrund.</summary>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
@@ -58,9 +68,14 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             _ => Guid.Empty,
         }).ToHashSet();
         var auftraege = ChangeTracker.Entries<FertigungsauftragEintrag>().Select(e => e.Entity).Where(a => geaendert.Contains(a.Id)).Select(a => (a.MandantNummer, a.Nummer)).ToList();
+        var eingestellt = ChangeTracker.Entries<EinstellungEintrag>().Any(e => e.State is EntityState.Added or EntityState.Modified);
         var zeilen = await base.SaveChangesAsync(acceptAllChangesOnSuccess, cancellationToken);
-        if (auftraege.Count > 0 && Dienst<IAufgabenanstoss>() is { } aufgaben)
+        if ((auftraege.Count > 0 || eingestellt) && Dienst<IAufgabenanstoss>() is { } aufgaben)
         {
+            if (eingestellt)
+            {
+                aufgaben.Anstossen(MandantNummer, Uebergangsaufgabe.Definition.Kennung, [Uebergangsaufgabe.Schluessel]);
+            }
             foreach (var g in auftraege.GroupBy(a => a.MandantNummer.Length > 0 ? a.MandantNummer : MandantNummer))
             {
                 foreach (var d in Fertigungsaufgaben.Definitionen)
@@ -86,7 +101,12 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             a.HasIndex(x => new { x.MandantNummer, x.Status, x.Endtermin }).HasFilter(Offen).HasDatabaseName("ix_fertigungsauftrag_offen");
             a.HasIndex(x => new { x.MandantNummer, x.Artikel, x.ArtikelIndex }).HasFilter("artikel IS NOT NULL").HasDatabaseName("ix_fertigungsauftrag_artikel");
             a.HasIndex(x => new { x.MandantNummer, x.Partner }).HasFilter("partner IS NOT NULL").HasDatabaseName("ix_fertigungsauftrag_partner");
+            a.HasIndex(x => new { x.MandantNummer, x.Fertigungslos }).HasFilter("fertigungslos IS NOT NULL").HasDatabaseName("ix_fertigungsauftrag_fertigungslos");
+            a.HasIndex(x => new { x.MandantNummer, x.Id }).HasFilter("abgleich_offen").HasDatabaseName("ix_fertigungsauftrag_abgleich");
             a.Ignore(x => x.Folge);
+            a.Ignore(x => x.Gebucht);
+            a.Ignore(x => x.Chargen);
+            a.Ignore(x => x.OhneAufkleber);
             a.Ignore(x => x.Letzter);
             a.Ignore(x => x.Begonnen);
             a.Ignore(x => x.Offen);
@@ -96,6 +116,9 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             a.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
             a.Property(x => x.Artikel).HasMaxLength(Fertigungsregeln.SchluesselMaxLaenge);
             a.Property(x => x.ArtikelIndex).HasMaxLength(20);
+            a.Property(x => x.Fertigungslos).HasMaxLength(Fertigungsregeln.SchluesselMaxLaenge);
+            a.Property(x => x.NeuerIndex).HasMaxLength(20);
+            a.Property(x => x.Abgleichhindernis).HasMaxLength(Losabgleich.HindernisMaxLaenge);
             a.Property(x => x.Zeichnungsnummer).HasMaxLength(Fertigungsregeln.ReferenzMaxLaenge);
             a.Property(x => x.Bezeichnung).HasMaxLength(Fertigungsregeln.NameMaxLaenge).IsRequired();
             a.Property(x => x.Werkstoff).HasMaxLength(Fertigungsregeln.ReferenzMaxLaenge);
@@ -121,6 +144,7 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             a.HasMany(x => x.Material).WithOne().HasForeignKey(m => m.FertigungsauftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Halte).WithOne().HasForeignKey(h => h.FertigungsauftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Karten).WithOne().HasForeignKey(k => k.FertigungsauftragId).OnDelete(DeleteBehavior.Cascade);
+            a.HasMany(x => x.Einsaetze).WithOne().HasForeignKey(e => e.FertigungsauftragId).OnDelete(DeleteBehavior.Cascade);
         });
 
         modelBuilder.Entity<ArbeitsgangEintrag>(g =>
@@ -198,6 +222,34 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             k.HasKey(x => x.Id);
             k.Property(x => x.Id).ValueGeneratedNever();
             k.HasIndex(x => new { x.FertigungsauftragId, x.Nummer }).IsUnique();
+            k.Property(x => x.Chargen).HasMaxLength(Fertigungsregeln.BemerkungMaxLaenge);
+        });
+
+        modelBuilder.Entity<MaterialeinsatzEintrag>(e =>
+        {
+            e.ToTable("materialeinsatz");
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasIndex(x => new { x.MandantNummer, x.Schluessel }).IsUnique();
+            e.HasIndex(x => x.Storniert).IsUnique().HasFilter("storniert IS NOT NULL");
+            e.HasIndex(x => x.FertigungsauftragId);
+            // „Wohin ging die Charge?“ in beiden Richtungen, auch nach Jahren.
+            e.HasIndex(x => new { x.MandantNummer, x.Charge }).HasFilter("charge IS NOT NULL").HasDatabaseName("ix_materialeinsatz_charge");
+            e.HasIndex(x => new { x.MandantNummer, x.Restcharge }).HasFilter("restcharge IS NOT NULL").HasDatabaseName("ix_materialeinsatz_restcharge");
+            e.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Material).HasMaxLength(Fertigungsregeln.NameMaxLaenge).IsRequired();
+            e.Property(x => x.Charge).HasMaxLength(Fertigungsregeln.SchluesselMaxLaenge);
+            e.Property(x => x.Restcharge).HasMaxLength(Fertigungsregeln.SchluesselMaxLaenge);
+            e.Property(x => x.Menge).HasPrecision(18, 6);
+            e.Property(x => x.Einheit).HasMaxLength(10).IsRequired();
+            e.Property(x => x.MasseKg).HasPrecision(18, 6);
+            e.Property(x => x.AbzugKg).HasPrecision(18, 6);
+            e.Property(x => x.LaengeMm).HasPrecision(18, 6);
+            e.Property(x => x.BreiteMm).HasPrecision(18, 6);
+            e.Property(x => x.DickeMm).HasPrecision(18, 6);
+            e.Property(x => x.Masse).HasMaxLength(Fertigungsregeln.ReferenzMaxLaenge);
+            e.Property(x => x.Melder).HasMaxLength(Fertigungsregeln.NameMaxLaenge).IsRequired();
+            e.Property(x => x.Grund).HasMaxLength(Fertigungsregeln.GrundMaxLaenge);
         });
 
         modelBuilder.Entity<RueckmeldungEintrag>(r =>
@@ -219,6 +271,7 @@ internal sealed class FertigungDbContext(DbContextOptions<FertigungDbContext> op
             r.Property(x => x.DauerMin).HasPrecision(18, 6);
             r.Property(x => x.Grund).HasMaxLength(Fertigungsregeln.SchluesselMaxLaenge);
             r.Property(x => x.Begruendung).HasMaxLength(Fertigungsregeln.GrundMaxLaenge);
+            r.Property(x => x.Materialgrund).HasMaxLength(Fertigungsregeln.GrundMaxLaenge);
             r.Property(x => x.Bemerkung).HasMaxLength(Fertigungsregeln.BemerkungMaxLaenge);
             r.Property(x => x.Vorstand).HasColumnType("jsonb");
             r.HasMany(x => x.Zeilen).WithOne().HasForeignKey(z => z.RueckmeldungId).OnDelete(DeleteBehavior.Cascade);

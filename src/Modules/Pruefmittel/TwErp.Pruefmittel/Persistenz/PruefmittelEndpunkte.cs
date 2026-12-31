@@ -278,7 +278,7 @@ internal static class PruefmittelEndpunkte
             return Results.Problem(title: "Kein Etikett", detail: $"Bitte 1 bis {EtikettenMax} vorhandene Prüfmittel auswählen.", statusCode: StatusCodes.Status404NotFound);
         }
         var datei = await druck.ErzeugenAsync([.. mittel.Select(Etikett)], ct);
-        return new Etikettantwort(datei.Pdf, datei.Dateiname);
+        return new Pdfantwort(datei.Pdf, datei.Dateiname);
     }
 
     /// <summary>Nur Angaben aus dem System (Leitplanke F1). Gesperrt geht vor, der Termin steht nur an freien.</summary>
@@ -295,24 +295,5 @@ internal static class PruefmittelEndpunkte
             _ => (Etikettart.Termin, p.FaelligAm),
         };
         return new(p.Nummer, Scancode.Lies(code)?.Schluessel == p.Nummer ? code : null, p.Bezeichnung, art, monat, p.Einschraenkung);
-    }
-}
-
-/// <summary>PDF im Browser, ohne Zwischenspeicher und ohne Rechte des eigenen Ursprungs.</summary>
-internal sealed class Etikettantwort(byte[] pdf, string dateiname) : IResult
-{
-    public async Task ExecuteAsync(HttpContext httpContext)
-    {
-        ArgumentNullException.ThrowIfNull(httpContext);
-        var antwort = httpContext.Response;
-        antwort.ContentType = "application/pdf";
-        antwort.ContentLength = pdf.Length;
-        antwort.Headers.ContentDisposition = $"inline; filename=\"{dateiname}\"";
-        antwort.Headers.XContentTypeOptions = "nosniff";
-        antwort.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox; frame-ancestors 'self'";
-        antwort.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
-        antwort.Headers["Referrer-Policy"] = "no-referrer";
-        antwort.Headers.CacheControl = "no-store";
-        await antwort.Body.WriteAsync(pdf, httpContext.RequestAborted);
     }
 }

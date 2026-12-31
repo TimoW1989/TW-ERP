@@ -1,13 +1,18 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { Rueckmeldung, Scan } from '../lib/fertigung'
+import { RueckfrageDialog } from '../components/RueckfrageDialog'
+import type { Einsatz, Fertigungsauftrag, Material, Rueckmeldung, Scan } from '../lib/fertigung'
+import { verwirfRueckfrage } from '../lib/rueckfrage'
 import { fertigungsauftrag, gang, GRUENDE, scan } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
 import { RueckmeldenPage } from './RueckmeldenPage'
 
+// jsdom kennt showModal und close nicht.
+HTMLDialogElement.prototype.showModal ??= function (this: HTMLDialogElement) { this.open = true }
+HTMLDialogElement.prototype.close ??= function (this: HTMLDialogElement) { this.open = false }
 beforeEach(() => { localStorage.clear() })
-afterEach(() => { cleanup(); vi.unstubAllGlobals() })
+afterEach(() => { cleanup(); verwirfRueckfrage(); vi.unstubAllGlobals() })
 
 const LAEUFT = { status: 'Laeuft', phase: 'Fertigen', laeuftSeit: '2027-03-15T08:00:00Z' } as const
 /** `melden` antwortet je Aufruf: Statuscode mit Inhalt oder ein Netzabbruch. */
@@ -18,13 +23,13 @@ function server(karte: () => Scan, melden: (() => { status: number; inhalt: unkn
     if (url.includes('/scan/')) return antworte(karte())
     if (url.includes('/vorrat')) return antworte({ plaetze: [], zeilen: [] })
     if (url.endsWith('/gruende')) return antworte(GRUENDE)
-    meldungen.push(JSON.parse(String(init?.body)) as Rueckmeldung)
+    meldungen.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Rueckmeldung)
     const a = melden[meldungen.length - 1]?.() ?? { status: 200, inhalt: { meldung: 'm1', stand: 4, schongebucht: false } }
     return a === 'weg' ? Promise.reject(new TypeError('Failed to fetch')) : antworte(a.inhalt, a.status)
   }))
   return meldungen
 }
-const zeige = () => render(<>{mitRechten(['fertigung.rueckmeldung.melden'], <RueckmeldenPage />)}</>)
+const zeige = (...dazu: string[]) => render(<>{mitRechten(['fertigung.rueckmeldung.melden', ...dazu], <RueckmeldenPage />)}<RueckfrageDialog /></>)
 const scanfeld = () => screen.getByLabelText<HTMLInputElement>('Karte scannen oder Nummer eintippen')
 async function scanne(code = 'FA4000001-01') {
   fireEvent.change(scanfeld(), { target: { value: code } })
@@ -140,9 +145,9 @@ describe('Rückmelden (CO11)', () => {
     zeige()
     await scanne()
     const tasten = () => [...document.querySelectorAll('.tw-rm-knoepfe > *')].map((k) => k.textContent)
-    expect(tasten()).toEqual(['Fertig', 'Abweichung', 'Rüsten fertig', 'Unterbrechen', 'Störung', 'Zeichnung'])
+    expect(tasten()).toEqual(['Fertig', 'Abweichung', 'Rüsten fertig', 'Unterbrechen', 'Störung'])
     fireEvent.change(screen.getByLabelText('Gut'), { target: { value: '40' } })
-    expect(tasten()).toEqual(['Fertig', 'Abweichung', 'Teilmenge, läuft weiter', 'Unterbrechen', 'Störung', 'Zeichnung'])
+    expect(tasten()).toEqual(['Fertig', 'Abweichung', 'Teilmenge, läuft weiter', 'Unterbrechen', 'Störung'])
   })
 
   it('mehr als offen verlangt einen Grund', async () => {
@@ -153,5 +158,169 @@ describe('Rückmelden (CO11)', () => {
     fireEvent.change(screen.getByLabelText(/Warum mehr\?/), { target: { value: 'Stange aufgebraucht' } })
     fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
     await waitFor(() => expect(meldungen[0]).toMatchObject({ mehrgrund: 'Stange aufgebraucht', zeilen: [{ topf: 'Gut', menge: 103 }] }))
+  })
+
+  describe('Material', () => {
+    const material: Material = {
+      id: 'm1', zeile: 1, bezeichnung: 'Rundstahl Ø 40 C45', artikel: '20000001', index: null, werkstoff: '1.0503', masse: 'Ø 40 × 123', teileJeZuschnitt: 1, kgJeZuschnitt: 2.85, mengeJeTeil: 0, einheit: 'STK', verschnittProzent: 0, beigestellt: false, unterteil: null,
+      bedarf: 27, bedarfKg: 76.95, chargenpflichtig: true, zuschnitte: true, bedarfseinheit: 'STK', zugeordnetKg: 0, offen: 27, mehrKg: null, mehrProzent: null, einsaetze: [],
+    }
+    const einsatz: Einsatz = {
+      id: 'e1', art: 'Einsatz', charge: '26-000013', menge: 27, einheit: 'STK', masseKg: 76.95, restcharge: null, masse: null, zeit: '2027-03-15T08:00:00Z', grund: null, schmelze: 'S-1', lieferantenCharge: null, zeugnisse: [], sperre: null,
+      restart: 'stange', resteinheit: 'M', restBreiteMm: null, restDickeMm: null, aufkleberFehlt: false,
+    }
+    const auftrag = (teil: Partial<Fertigungsauftrag> = {}) => fertigungsauftrag({ status: 'InArbeit', arbeitsgaenge: [gang(LAEUFT)], material: [material], materialhinweis: 'Noch keine Charge zugeordnet: Rundstahl Ø 40 C45.', ...teil })
+    const mitCharge = (teil: Partial<Fertigungsauftrag> = {}) => auftrag({ material: [{ ...material, einsaetze: [einsatz], zugeordnetKg: 76.95, offen: 0 }], materialhinweis: null, ...teil })
+    const klebe = (code: string) => { fireEvent.change(scanfeld(), { target: { value: code } }); fireEvent.submit(scanfeld()) }
+    const gebucht = (text: string) => () => ({ status: 200, inhalt: { buchung: 'b1', text, schongebucht: false } })
+
+    it('Aufkleber scannen genügt; angefangene Eingaben bleiben stehen', async () => {
+      let da = false
+      const meldungen = server(() => scan(da ? mitCharge() : auftrag()), [() => { da = true; return gebucht('Charge 26-000013 zugeordnet: 27 Zuschnitte, 76,95 kg.')() }])
+      zeige()
+      await scanne()
+      expect(screen.getByText('Charge fehlt')).toBeTruthy()
+      fireEvent.change(screen.getByLabelText('Gut'), { target: { value: '90' } })
+      klebe('CH26-000013')
+      await screen.findByText('4000001: Charge 26-000013 zugeordnet: 27 Zuschnitte, 76,95 kg.')
+      expect(meldungen[0]).toMatchObject({ charge: 'CH26-000013', karte: 1 })
+      await waitFor(() => expect(screen.queryByText('Charge fehlt')).toBeNull())
+      expect(screen.getByLabelText<HTMLInputElement>('Gut').value).toBe('90')
+    })
+
+    it('mit „Rest zurück“ bleiben es sechs Tasten; Ändern steht eingeklappt', async () => {
+      server(() => scan(mitCharge()))
+      zeige()
+      await scanne()
+      fireEvent.change(screen.getByLabelText('Gut'), { target: { value: '40' } })
+      expect([...document.querySelectorAll('form .tw-rm-knoepfe > *')].map((k) => k.textContent)).toEqual(['Fertig', 'Abweichung', 'Teilmenge, läuft weiter', 'Unterbrechen', 'Störung', 'Rest zurück'])
+      expect(document.querySelector('details .tw-rm-knoepfe')?.closest('details')?.open).toBe(false)
+    })
+
+    it('beschädigter Code: die getippte Nummer ist Material, kein Auftrag', async () => {
+      const meldungen = server(() => scan(auftrag()), [gebucht('Charge 26-000013 zugeordnet: 27 Zuschnitte, 76,95 kg.')])
+      zeige()
+      await scanne()
+      klebe('26-000013')
+      await screen.findByText('4000001: Charge 26-000013 zugeordnet: 27 Zuschnitte, 76,95 kg.')
+      expect(meldungen[0]).toMatchObject({ charge: '26-000013', karte: 1 })
+    })
+
+    it('ohne Auftragskarte bucht der Aufkleber nichts', async () => {
+      const meldungen = server(() => scan(auftrag()))
+      zeige()
+      klebe('CH26-000013')
+      await screen.findByText('Bitte zuerst die Auftragskarte scannen.')
+      expect(meldungen).toHaveLength(0)
+    })
+
+    it('Karte und Aufkleber schnell nacheinander: gebucht wird auf die neue Karte', async () => {
+      const meldungen = server(() => scan(auftrag()), [gebucht('Zugeordnet.')])
+      zeige()
+      klebe('FA4000001-01')
+      klebe('CH26-000013')
+      await screen.findByText('4000001: Zugeordnet.')
+      expect(meldungen).toHaveLength(1)
+    })
+
+    it('Bedarf gedeckt: fragt nach der Menge und schickt sie mit', async () => {
+      const meldungen = server(() => scan(mitCharge()), [() => ({ status: 400, inhalt: { title: 'x', errors: { menge: ['Der Bedarf ist schon zugeordnet.'] } } }), gebucht('Zugeordnet.')])
+      zeige()
+      await scanne()
+      klebe('CH26-000014')
+      await screen.findByText('Der Bedarf ist schon zugeordnet.')
+      expect(screen.getByLabelText<HTMLInputElement>('Chargennummer').value).toBe('26-000014')
+      fireEvent.change(screen.getByLabelText(/^Menge in Zuschnitte/), { target: { value: '2' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Zuordnen' }))
+      await screen.findByText('4000001: Zugeordnet.')
+      expect(meldungen[1]).toMatchObject({ charge: '26-000014', menge: 2 })
+    })
+
+    it('Rest zurück: Länge eintragen, der Aufkleber druckt und gilt dann als gedruckt', async () => {
+      const fenster = { location: { href: '' }, close: vi.fn() }
+      vi.stubGlobal('open', () => fenster)
+      const meldungen = server(() => scan(mitCharge()), [gebucht('Reststück 26-000020 angelegt.'), () => ({ status: 200, inhalt: null })])
+      zeige()
+      await scanne()
+      fireEvent.click(screen.getByRole('button', { name: 'Rest zurück' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Zurücklegen und Aufkleber drucken' }))
+      expect(screen.getByText('Bitte eine Zahl über 0.')).toBeTruthy()
+      fireEvent.change(screen.getByLabelText(/^Länge in mm/), { target: { value: '1200' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Zurücklegen und Aufkleber drucken' }))
+      await screen.findByText('4000001: Reststück 26-000020 angelegt.')
+      expect(meldungen[0]).toMatchObject({ charge: '26-000013', laengeMm: 1200 })
+      await waitFor(() => expect(fenster.location.href).toBe('/api/fertigung/materialbuchungen/b1/aufkleber.pdf'))
+      await waitFor(() => expect(meldungen).toHaveLength(2))
+    })
+
+    it('Netzabbruch beim Zuordnen: dieselbe Buchung geht noch einmal hinaus', async () => {
+      const meldungen = server(() => scan(auftrag()), [() => 'weg', gebucht('Zugeordnet.')])
+      zeige()
+      await scanne()
+      klebe('CH26-000013')
+      const nochmal = await screen.findByRole('button', { name: 'Noch einmal senden' })
+      await waitFor(() => expect(nochmal.hasAttribute('disabled')).toBe(false))
+      fireEvent.click(nochmal)
+      await screen.findByText('4000001: Zugeordnet.')
+      expect(meldungen[1]).toEqual(meldungen[0])
+    })
+
+    it('derselbe Aufkleber noch einmal: fragt, wie viel dazukommt, und bucht vorher nichts', async () => {
+      const meldungen = server(() => scan(mitCharge()), [() => ({ status: 400, inhalt: { title: 'x', errors: { menge: ['Charge 26-000013 ist schon zugeordnet; der Scan hat nichts gebucht.'] } } }), gebucht('Zugeordnet.')])
+      zeige()
+      await scanne()
+      klebe('CH26-000013')
+      await screen.findByText(/der Scan hat nichts gebucht/)
+      await waitFor(() => expect(screen.getByLabelText<HTMLInputElement>('Chargennummer').value).toBe('26-000013'))
+      // Gefragt ist die Menge: Dort steht der Fokus, und nichts behauptet mehr, ohne Zahl gelte der offene Bedarf.
+      await waitFor(() => expect(document.activeElement).toBe(screen.getByLabelText(/^Menge in Zuschnitte/)))
+      expect(screen.queryByText(/Ohne Menge gilt/)).toBeNull()
+      fireEvent.change(screen.getByLabelText(/^Menge in Zuschnitte/), { target: { value: '17' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Zuordnen' }))
+      await screen.findByText('4000001: Zugeordnet.')
+      expect(meldungen[1]).toMatchObject({ charge: '26-000013', menge: 17 })
+    })
+
+    it('mehr Stück als Material: fragt nach dem Grund und schickt ihn mit; die Menge bleibt stehen', async () => {
+      const text = 'Rundstahl Ø 40 C45 ist nur für 10 von 90 Stück zugeordnet.'
+      const meldungen = server(() => scan(mitCharge()), [() => ({ status: 400, inhalt: { title: 'x', errors: { materialgrund: [text] } } })])
+      zeige()
+      await scanne()
+      expect(screen.queryByLabelText(/Woraus sind die übrigen/)).toBeNull()
+      fireEvent.change(screen.getByLabelText('Gut'), { target: { value: '90' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      await screen.findByText(text)
+      expect(meldungen[0]).not.toHaveProperty('materialgrund')
+      fireEvent.change(screen.getByLabelText(/Woraus sind die übrigen/), { target: { value: 'Zweite Stange ohne Aufkleber' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      await waitFor(() => expect(meldungen[1]).toMatchObject({ materialgrund: 'Zweite Stange ohne Aufkleber', zeilen: [{ topf: 'Gut', menge: 90 }] }))
+    })
+
+    it('Tausch mitten im Los: fragt, wie viele Teile aus der alten Charge sind, dann nach dem Grund', async () => {
+      const meldungen = server(() => scan(mitCharge({ schonGemeldet: 12 })), [gebucht('Zurückgenommen bis auf 34,2 kg für 12 Stück.')])
+      zeige('fertigung.rueckmeldung.korrigieren')
+      await scanne()
+      fireEvent.click(screen.getByRole('button', { name: '26-000013 zurücknehmen', hidden: true }))
+      const feld = await screen.findByLabelText(/^Stück aus Charge 26-000013/)
+      for (const [text, fehler] of [['', /fehlt/], ['13', /von 0 bis 12/], ['1,5', /von 0 bis 12/]] as const) {
+        fireEvent.change(feld, { target: { value: text } })
+        fireEvent.click(screen.getByRole('button', { name: 'Weiter', hidden: true }))
+        expect(screen.getByText(fehler)).toBeTruthy()
+      }
+      fireEvent.change(feld, { target: { value: '12' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Weiter', hidden: true }))
+      fireEvent.change(await screen.findByLabelText(/^Grund/), { target: { value: 'gesperrt' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Zurücknehmen', hidden: true }))
+      await screen.findByText('4000001: Zurückgenommen bis auf 34,2 kg für 12 Stück.')
+      expect(meldungen).toEqual([expect.objectContaining({ grund: 'gesperrt', verbraucht: 12, gemeldet: 12 })])
+    })
+
+    it('sind Teile gemeldet, nimmt der Werker nichts mehr zurück', async () => {
+      server(() => scan(mitCharge({ schonGemeldet: 5 })))
+      zeige()
+      await scanne()
+      expect(screen.queryByRole('button', { name: /zurücknehmen$/ })).toBeNull()
+      expect(screen.getByText(/nur noch der Meister/)).toBeTruthy()
+    })
   })
 })

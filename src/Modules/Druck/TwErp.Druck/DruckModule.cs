@@ -37,6 +37,7 @@ public sealed class DruckModule : IModule
         services.AddScoped<IBelegtexte, Belegtexte>();
         services.AddScoped<IKartendruck, Kartendruck>();
         services.AddScoped<IEtikettdruck, Etikettdruck>();
+        services.AddScoped<IAufkleberdruck, Aufkleberdruck>();
         services.AddScoped<IPartnerbezug, DruckPartnerbezug>();
     }
 

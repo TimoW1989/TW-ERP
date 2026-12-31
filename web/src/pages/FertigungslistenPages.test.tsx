@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { addDays, isoDate } from '../lib/datum'
 import type { Auftragszeile, Fehlzeile } from '../lib/fertigung'
 import { GRUENDE } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
@@ -27,7 +28,7 @@ const zeile = (nummer: string, teil: Partial<Auftragszeile> = {}): Auftragszeile
 
 describe('Fertigungsaufträge (CO05)', () => {
   const zeilen = [zeile('4000001'), zeile('4000002'), zeile('4000003', { freigebbar: false, pruefung: [{ merkmal: 'Arbeitsplan', text: 'Der Arbeitsplan ist leer.', sperrt: true }] })]
-  const liste = { zeilen, treffer: 3, gesamt: 3, seite: 1, groesse: 50, aehnlich: false, zahlen: { Angelegt: 3 } }
+  const liste = { zeilen, treffer: 3, gesamt: 3, seite: 1, groesse: 50, aehnlich: false, zahlen: { Angelegt: 3 }, ohneChargeBis: null as string | null }
 
   it('gibt alle freigebbaren mit zwei Klicks frei; was sich nicht freigeben lässt, bleibt außen vor', async () => {
     const rufe = server((u) => (u.endsWith('/freigeben') ? { freigegeben: ['4000001'], abgelehnt: [{ nummer: '4000002', text: 'Index überholt.' }] } : liste))
@@ -41,6 +42,25 @@ describe('Fertigungsaufträge (CO05)', () => {
     expect(screen.getByText('4000002: Index überholt.')).toBeTruthy()
     expect(rufe.find((r) => r.methode === 'POST')?.inhalt).toEqual({ auftraege: [{ nummer: '4000001', version: 1 }, { nummer: '4000002', version: 1 }] })
     expect(fenster.location.href).toMatch(/karten\.pdf\?nummern=4000001$/)
+  })
+
+  it('nennt die laufende Frist zum Melden ohne Charge, was vorher zu tun ist und wo sie sich ändern lässt', async () => {
+    const tag = (n: number) => addDays(isoDate(new Date()), n)
+    server(() => ({ ...liste, ohneChargeBis: tag(90) }))
+    zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, [SEHEN, 'fertigung.einstellung.aendern'])
+    expect((await screen.findByText(/Melden ohne Charge geht noch bis/)).textContent).toMatch(/noch 90 Tage/)
+    expect(screen.getByText(/jedes chargenpflichtige Material in/)).toBeTruthy()
+    expect(screen.getByRole('link', { name: 'Frist ändern' }).getAttribute('href')).toBe('#/fertigung-einstellen')
+    cleanup()
+    server(() => ({ ...liste, ohneChargeBis: tag(0) }))
+    zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, [SEHEN])
+    expect((await screen.findByText(/letzter Tag/)).closest('.tw-message')?.className).toContain('tw-message-warning')
+    expect(screen.queryByRole('link', { name: 'Frist ändern' })).toBeNull()
+    cleanup()
+    server(() => liste)
+    zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, [SEHEN])
+    await screen.findByText('4000001')
+    expect(screen.queryByText(/Melden ohne Charge/)).toBeNull()
   })
 
   it('ohne das Recht gibt es nichts zu wählen; Erledigtes findet der eigene Schalter', async () => {
@@ -134,7 +154,7 @@ describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
 })
 
 describe('Fertigung einstellen (OCO1)', () => {
-  const einstellung = { version: 2, gruppen: [{ gruppe: '2100', arbeitsplaetze: ['2101'], nurFertig: false, mitPerson: false }] }
+  const einstellung = { version: 2, ohneChargeBis: null, gruppen: [{ gruppe: '2100', arbeitsplaetze: ['2101'], nurFertig: false, mitPerson: false }] }
 
   it('sichert die Betriebsart je Gruppe und legt einen Grund mit eigenem Schlüssel an', async () => {
     const rufe = server((u) => (u.includes('/gruende') ? GRUENDE : einstellung))
@@ -142,13 +162,26 @@ describe('Fertigung einstellen (OCO1)', () => {
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Nur „Fertig“ melden, Gruppe 2100' }))
     fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
     await screen.findByText('Einstellungen gesichert.')
-    expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toEqual({ version: 2, nurFertig: ['2100'], mitPerson: [] })
+    expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toEqual({ version: 2, nurFertig: ['2100'], mitPerson: [], ohneChargeBis: null })
     fireEvent.change(screen.getByLabelText('Neuer Grund'), { target: { value: 'Späne in der Bohrung' } })
     fireEvent.click(screen.getByRole('button', { name: 'Hinzufügen' }))
     await screen.findByText('„Späne in der Bohrung“ steht jetzt zur Wahl.')
     const neu = rufe.filter((r) => r.methode === 'PUT').at(-1)
     expect(neu?.url).toMatch(/\/gruende\/E_SPAENE_IN_DER_BOHRUNG$/)
     expect(neu?.inhalt).toEqual({ version: 0, art: 'Ausschuss', bezeichnung: 'Späne in der Bohrung', gesperrt: false })
+  })
+
+  it('Übergang ohne Charge: Frist setzen und wieder aufheben', async () => {
+    const rufe = server((u) => (u.includes('/gruende') ? GRUENDE : { ...einstellung, ohneChargeBis: '2027-01-31' }))
+    zeige(<FertigungseinstellungPage />, [SEHEN, 'fertigung.einstellung.aendern'])
+    const feld = await screen.findByLabelText<HTMLInputElement>('Erlaubt bis einschließlich')
+    await waitFor(() => expect(feld.value).toBe('2027-01-31'))
+    // Läuft sie noch oder ist sie vorbei: Der Tag steht in jedem Fall da.
+    expect(screen.getByText(/31\.01\.2027/)).toBeTruthy()
+    fireEvent.change(feld, { target: { value: '' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Übergang sichern' }))
+    await screen.findByText('Einstellungen gesichert.')
+    expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ ohneChargeBis: null })
   })
 
   it('nur Lesen: keine Eingabe', async () => {

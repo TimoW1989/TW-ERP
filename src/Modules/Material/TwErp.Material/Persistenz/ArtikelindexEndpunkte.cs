@@ -185,6 +185,10 @@ internal static class ArtikelindexEndpunkte
         {
             Freigegeben(db, a, z, jetzt);
         }
+        else if (vorher == Indexstatus.Freigegeben && z.Status == Indexstatus.Gesperrt)
+        {
+            db.Veroeffentlichen(new ArtikelindexGesperrt(a.Nummer, z.Index));
+        }
         return await SichernAsync(db, a, e.Version, jetzt, ct);
     }
 

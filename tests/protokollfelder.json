@@ -715,6 +715,7 @@
     "Eltern 1.Menge": [],
     "Eltern 1.Ueberbuchungsgrund": [],
     "EntstandenAm": [],
+    "Fuehrung": [],
     "HaltbarBis": [],
     "Herkunftsbeleg": [],
     "LaengeMm": [],
@@ -755,7 +756,8 @@
   },
   "Einstellung": {
     "MitPerson": [],
-    "NurFertig": []
+    "NurFertig": [],
+    "OhneChargeBis": []
   },
   "Energiepreis": {
     "Energieart": [],
@@ -819,6 +821,7 @@
     "Material 1.VerschnittProzent": [],
     "Material 1.Werkstoff": [],
     "Menge": [],
+    "NeuerIndex": [],
     "Oberflaeche": [],
     "Partner": [],
     "Werkstoff": [],

@@ -106,7 +106,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
    E2E inkl. axe hell/dunkel.
    Offen: Rezyklatsperre am Kunden (Kundenmodul: `Abnehmer` aus dem Kundenstamm füllen, Prüfung in Angebot/Auftrag/
    Versand), Ausnahme `material.rezyklat.freigeben` mit dem ersten Beleg, Zeugnisdatei über DMS, Bestand/Lagerplatz je
-   Charge (Lager), Chargenzuordnung aus Fertigungsauftrag und Wareneingang.
+   Charge (Lager), Chargenzuordnung aus dem Wareneingang (aus dem Fertigungsauftrag seit Welle 18).
    Bezug Kalkulation/Auftrag/Bestand je Artikel + Index, Zeichnungsdateien je Index (DMS).
    Stand 21.12.2026 (Paket B2): in `ressourcen` Tabellen `betriebsmittel` und `energiepreis`, Energiebedarf
    als jsonb am Arbeitsplatz (Migration `BetriebsmittelEnergie`, bestehende Plätze `[]`). Betriebsmittel: Art Werkzeug/
@@ -344,7 +344,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
           ~~Anfragemodul Schritte 1 bis 6~~ (gebaut mit Welle 16; offen: Schritte 7 und 8, [Anfragebearbeitung](konzepte/anfragebearbeitung.md) 11.9).
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
        3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md); offen: Stufen 2 bis 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: die übrigen Stufen, [Werkzeuge](konzepte/werkzeuge.md)).
-       4. `fertigung` Paket 2, dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
+       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
        5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
@@ -442,10 +442,20 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 - [ ] **Musterauftrag mit Bezug auf einen Kundenauftrag** (nur über die Schnittstelle möglich) zählt als Deckung der Position.
 - [ ] **Lieferung melden** schlägt die ganze offene Menge vor, auch wenn erst ein Teil gut gemeldet ist. Empfehlung: auf die Gutmenge hinweisen, nicht sperren.
 - [ ] **Zuschnitte** bekommen keinen Arbeitsplatz und stehen so in keinem Arbeitsvorrat, bis ihn die Arbeitsvorbereitung einträgt. Empfehlung: Vorgabe je Mandant in `OCO1`.
-- [ ] **Ungültige Karte am Gerät:** „Bitte neu drucken“ kann der Werker nicht befolgen. Empfehlung: „Die Arbeitsvorbereitung druckt eine neue.“
 - [ ] **Getipptes geht verloren, wenn die Seite gleichzeitig den Fokus setzt:** `setX((x) => ({ ...x, feld: e.target.value }))` liest das Feld zu spät. In Fertigung und Prüfmittel behoben,
   auf 35 älteren Seiten und Bausteinen steht das Muster noch 71-mal. Bekannt ist dort kein Fall. Empfehlung: alle umstellen und mit einer eigenen ESLint-Regel verbieten.
 - [ ] **`CO05`, Knopf „Ohne Fertigungsauftrag“** ohne Zahl. Empfehlung: Zahl wie an den Schaltern, wenn sie ohne zweite Abfrage zu haben ist.
+
+Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
+
+- [ ] **Beigestelltes Material:** Der Eigentümer einer Charge fehlt im Stamm; ob sie dem richtigen Kunden gehört, prüft das Programm nicht. Empfehlung: Eigentümer an der Charge, vor `lager`.
+- [ ] **`MSC1` neben der Fertigung:** Eine Folgecharge von Hand rechnet Zugeordnetes aus Aufträgen ohne Fertigungslos nicht ab. Empfehlung: mit `lager`.
+- [ ] **Fertigungsauftrag teilen:** Sind mitten im Auftrag Teile nach dem alten Index oder aus einer gesperrten Charge, lehnt das Programm das Umstellen ab und nennt die Schritte von Hand (Menge senken oder abbrechen,
+  Rest in `CO01` anlegen). Empfehlung: „Auftrag teilen“ in `CO02`, das die gefertigten Teile mit ihrem Los behält und den Rest mit Arbeitsplan, Material und Kundenauftrag als neuen Auftrag anlegt; mit Paket 3.
+- [ ] **Rest-Aufkleber mit Demohinweis:** Im Demomandanten schneidet die Fußzeile des Aufklebers 100×50 das Druckdatum ab. Echte Mandanten betrifft es nicht.
+- [ ] **Kopfleiste bei 400 px:** Mit einer Zahl an den Aufgaben schiebt sich das Aufgabensymbol über „TW-ERP“ (gesehen am 30.12.2026 in CO02 und OCO1 als
+  Arbeitsvorbereitung). Lesbar und bedienbar, aber unsauber; betrifft jede Seite, nicht nur die Fertigung.
+- [ ] **Gedruckte Zeichnung:** Fußzeile „Ausdruck vom …, gilt nur mit Index …“ fehlt. Empfehlung: mit dem Druck aus `dms`.
 
 - Offen aus den Paketen der Welle 16 (29.12.):
   - **Angebot, Erinnerung vor dem Ablauf:** Gilt ein Angebot bis zu einem freien Tag, kommt die Erinnerung einen Arbeitstag früher als gezählt: gültig bis Samstag, drei Arbeitstage vorher ergibt

@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Objekte;
+using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Fertigung.Persistenz;
@@ -19,9 +20,9 @@ internal static class RueckmeldungEndpunkte
     {
         api.MapGet("/scan/{code}", Scan).Berechtigung(FertigungBerechtigungen.Melden);
         api.MapGet("/vorrat", LiesVorrat).Berechtigung(FertigungBerechtigungen.Melden);
-        api.MapPost("/rueckmeldungen", Melden).Berechtigung(FertigungBerechtigungen.Melden);
-        api.MapPost("/rueckmeldungen/{id:guid}/storno", Storno).Berechtigung(FertigungBerechtigungen.Korrigieren);
-        api.MapPost("/arbeitsgaenge/{id:guid}/klaerung", Klaeren).Berechtigung(FertigungBerechtigungen.Korrigieren);
+        api.MapPost("/rueckmeldungen", Melden).Berechtigung(FertigungBerechtigungen.Melden).ZweiVerbindungen();
+        api.MapPost("/rueckmeldungen/{id:guid}/storno", Storno).Berechtigung(FertigungBerechtigungen.Korrigieren).ZweiVerbindungen();
+        api.MapPost("/arbeitsgaenge/{id:guid}/klaerung", Klaeren).Berechtigung(FertigungBerechtigungen.Korrigieren).ZweiVerbindungen();
     }
 
     /// <summary>Karte oder getippte Nummer; findet den Arbeitsgang, der jetzt dran ist.</summary>
@@ -110,6 +111,6 @@ internal static class RueckmeldungEndpunkte
         string? Klartext(string? s) => s is null ? null : gruende.GetValueOrDefault(s, s);
         var gaenge = a.Arbeitsgaenge.ToDictionary(g => g.Id);
         return Results.Ok(alle.OrderByDescending(r => r.Zeit).ThenByDescending(r => r.Stand).Select(r => new Meldungsausgabe(r.Id, r.ArbeitsgangId, gaenge[r.ArbeitsgangId].Nummer, r.Art, r.Zeit, r.Quelle, r.Melder, r.Person, r.Phase, r.DauerMin,
-            Klartext(r.Grund), r.Begruendung, r.Bemerkung, [.. r.Zeilen.Select(z => new Mengenzeile(z.Topf, z.Menge, z.Grund))], storniert.Contains(r.Id), Fertigungsregeln.Meldbar(a.Status) && letzte.Contains(r.Id))));
+            Klartext(r.Grund), r.Begruendung, r.Materialgrund, r.Bemerkung, [.. r.Zeilen.Select(z => new Mengenzeile(z.Topf, z.Menge, z.Grund))], storniert.Contains(r.Id), Fertigungsregeln.Meldbar(a.Status) && letzte.Contains(r.Id))));
     }
 }

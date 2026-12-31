@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
+import { Uebergangshinweis } from '../components/fertigung/Uebergangshinweis'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
@@ -17,6 +18,7 @@ export function FertigungseinstellungPage() {
   const pflegen = useDarf()('fertigung.einstellung.aendern')
   const [alt, setAlt] = useState<Einstellung | null>(null)
   const [gruppen, setGruppen] = useState<Gruppenzeile[]>([])
+  const [ohneCharge, setOhneCharge] = useState('')
   const [gruende, setGruende] = useState<Grund[]>([])
   const [texte, setTexte] = useState<Readonly<Record<string, string>>>({})
   const [neu, setNeu] = useState<{ art: Grundart; text: string }>({ art: 'Ausschuss', text: '' })
@@ -24,10 +26,10 @@ export function FertigungseinstellungPage() {
   const [laeuft, setLaeuft] = useState(false)
   useEffect(() => {
     const ctrl = new AbortController()
-    Promise.all([getEinstellung(ctrl.signal), getGruende(ctrl.signal)]).then(([e, g]) => { setAlt(e); setGruppen(e.gruppen); setGruende(g) }, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Einstellungen nicht geladen.', text: fehlertext(e) }) })
+    Promise.all([getEinstellung(ctrl.signal), getGruende(ctrl.signal)]).then(([e, g]) => { setAlt(e); setGruppen(e.gruppen); setOhneCharge(e.ohneChargeBis ?? ''); setGruende(g) }, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Einstellungen nicht geladen.', text: fehlertext(e) }) })
     return () => ctrl.abort()
   }, [])
-  const geaendert = alt !== null && JSON.stringify(gruppen) !== JSON.stringify(alt.gruppen)
+  const geaendert = alt !== null && (JSON.stringify(gruppen) !== JSON.stringify(alt.gruppen) || ohneCharge !== (alt.ohneChargeBis ?? ''))
   useUngesichert(geaendert || Object.keys(texte).length > 0 || neu.text.trim() !== '')
   const tue = async (was: () => Promise<void>) => {
     if (laeuft) return
@@ -37,9 +39,10 @@ export function FertigungseinstellungPage() {
   }
   const sichern = () => tue(async () => {
     if (!alt) return
-    const e = await aendereEinstellung({ version: alt.version, nurFertig: gruppen.filter((g) => g.nurFertig).map((g) => g.gruppe), mitPerson: gruppen.filter((g) => g.mitPerson).map((g) => g.gruppe) })
+    const e = await aendereEinstellung({ version: alt.version, nurFertig: gruppen.filter((g) => g.nurFertig).map((g) => g.gruppe), mitPerson: gruppen.filter((g) => g.mitPerson).map((g) => g.gruppe), ohneChargeBis: ohneCharge || null })
     setAlt(e)
     setGruppen(e.gruppen)
+    setOhneCharge(e.ohneChargeBis ?? '')
     setMeldung({ tone: 'positive', title: 'Einstellungen gesichert.' })
   })
   const pflege = (g: Grund, titel: string) => tue(async () => {
@@ -85,6 +88,13 @@ export function FertigungseinstellungPage() {
             </table>
           </div>
           <p className="tw-caption tw-card-note">Ohne Haken wird Start und Ende gemeldet und die Zeit gemessen. Den Namen nur erfassen, wenn ein Nachweis ihn verlangt; er gilt für Fertigungsaufträge, die danach entstehen.</p>
+        </Card>
+        <Card title="Einführung: melden ohne Charge" id="card-oco-uebergang" actions={pflegen ? <button type="button" className="tw-btn tw-btn-emphasized" aria-label="Übergang sichern" disabled={!geaendert || laeuft} onClick={() => void sichern()}>Sichern</button> : undefined}>
+          {alt?.ohneChargeBis ? <div className="tw-oco-hinweis"><Uebergangshinweis bis={alt.ohneChargeBis} /></div> : null}
+          <div className="tw-form-row">
+            <div className="tw-field"><label htmlFor="oco-ohne" className="tw-label">Erlaubt bis einschließlich</label><div className="tw-control"><input id="oco-ohne" className="tw-input" type="date" readOnly={!pflegen} value={ohneCharge} onChange={(e) => setOhneCharge(e.target.value)} /></div></div>
+          </div>
+          <p className="tw-caption tw-card-note">Leer lassen, sobald an jedem chargenpflichtigen Material ein Aufkleber klebt: Dann gibt es keine Stückmeldung ohne Charge. Bis zum genannten Tag weist das Gerät nur darauf hin; woraus diese Teile sind, lässt sich später nicht nachweisen.</p>
         </Card>
         <Card title="Gründe" id="card-oco-gruende">
           <div className="tw-tabelle-region">

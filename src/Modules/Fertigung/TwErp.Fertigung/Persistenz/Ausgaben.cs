@@ -4,6 +4,7 @@ using TwErp.Dms.Contracts;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Listen;
+using TwErp.Material.Contracts;
 
 namespace TwErp.Fertigung.Persistenz;
 
@@ -11,16 +12,18 @@ namespace TwErp.Fertigung.Persistenz;
 
 /// <summary>Zeile der Arbeitsliste CO05.</summary>
 /// <param name="Gut">Gute Stück des letzten Arbeitsgangs.</param>
+/// <param name="NeuerIndex">Inzwischen aktueller Zeichnungsindex, über den noch zu entscheiden ist.</param>
 /// <param name="Arbeitsgang">Wo der Auftrag gerade steht.</param>
 /// <param name="Pruefung">Was vor der Freigabe fehlt; nur bei angelegten.</param>
 internal sealed record Auftragszeile(string Nummer, int Version, Fertigungsart Art, Fertigungsstatus Status, string? Artikel, string? Index, string Bezeichnung, int Menge, int Gut, DateOnly? Endtermin,
-    string? Auftrag, int? Auftragsposition, string? Kunde, string? Arbeitsgang, IReadOnlyList<string> Halt, bool Kundenaenderung, IReadOnlyList<Pruefzeile>? Pruefung = null)
+    string? Auftrag, int? Auftragsposition, string? Kunde, string? Arbeitsgang, IReadOnlyList<string> Halt, bool Kundenaenderung, string? NeuerIndex, IReadOnlyList<Pruefzeile>? Pruefung = null)
 {
     public bool Freigebbar => Status == Fertigungsstatus.Angelegt && Halt.Count == 0 && !Kundenaenderung && Pruefung?.Any(p => p is { Sperrt: true, Text: not null }) == false;
 }
 
 /// <summary>Treffer der Liste; <c>Aehnlich</c>: nichts passte genau, gezeigt sind ähnliche.</summary>
-internal sealed record Fertigungsseite(IReadOnlyList<Auftragszeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich, IReadOnlyDictionary<string, int> Zahlen) : Listenseite<Auftragszeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
+/// <param name="OhneChargeBis">Letzter Tag, an dem sich Stück ohne Charge melden lassen; null = die Chargenpflicht gilt.</param>
+internal sealed record Fertigungsseite(IReadOnlyList<Auftragszeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich, IReadOnlyDictionary<string, int> Zahlen, DateOnly? OhneChargeBis) : Listenseite<Auftragszeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
 /// <summary>Position eines Kundenauftrags, zu der ein Fertigungsauftrag fehlt.</summary>
 /// <param name="Rest">Menge ohne Fertigungsauftrag und ohne Geliefertes.</param>
@@ -50,9 +53,19 @@ internal sealed record Gangausgabe(Guid Id, string Nummer, int Version, string B
 internal sealed record Pflichtausgabe(string Art, bool Pflicht, string Herkunft);
 
 internal sealed record Materialausgabe(Guid Id, int Zeile, string Bezeichnung, string? Artikel, string? Index, string? Werkstoff, string? Masse, int? TeileJeZuschnitt, decimal? KgJeZuschnitt, decimal MengeJeTeil, string Einheit, decimal VerschnittProzent, bool Beigestellt, int? Unterteil,
-    decimal Bedarf, decimal? BedarfKg);
+    decimal Bedarf, decimal? BedarfKg, bool Chargenpflichtig, bool Zuschnitte, string Bedarfseinheit, decimal ZugeordnetKg, decimal Offen, decimal? MehrKg, decimal? MehrProzent, IReadOnlyList<Einsatzausgabe> Einsaetze);
 
-/// <param name="VonHand">Lässt sich in CO02 lösen; andere löst ihr Auslöser.</param>
+/// <summary>Zugeordnetes Material oder zurückgelegter Rest.</summary>
+/// <param name="Schmelze">Aus dem Stand der Charge, ebenso Lieferantencharge und Zeugnisse.</param>
+/// <param name="Sperre">Warum die Charge nicht verwendet werden darf; null = frei.</param>
+/// <param name="Restart">Welche Maße ein Rest braucht: platte, stange oder menge.</param>
+/// <param name="Resteinheit">Einheit, in der ein Rest ohne Maße gemeldet wird.</param>
+/// <param name="RestBreiteMm">Vorbelegung aus der Charge, sonst dem Artikel.</param>
+/// <param name="AufkleberFehlt">Ein Reststück liegt noch ohne Aufkleber da.</param>
+internal sealed record Einsatzausgabe(Guid Id, Materialbuchung Art, string? Charge, decimal Menge, string Einheit, decimal MasseKg, string? Restcharge, string? Masse, DateTimeOffset Zeit, string Melder, string? Grund,
+    string? Schmelze, string? LieferantenCharge, IReadOnlyList<string> Zeugnisse, string? Sperre, string? Restart, string? Resteinheit, decimal? RestBreiteMm, decimal? RestDickeMm, bool AufkleberFehlt);
+
+/// <param name="VonHand">Lässt sich in CO02 und CO11 lösen; andere löst ihr Auslöser.</param>
 internal sealed record Haltausgabe(string Grund, DateTimeOffset Seit, bool VonHand);
 
 internal sealed record Kartenausgabe(int Nummer, int Behaelter, int Von, int Stand, DateTimeOffset GedrucktAm, bool Gueltig);
@@ -65,11 +78,17 @@ internal sealed record Zeichnungsausgabe(Guid Dokument, int Version, string Date
 internal sealed record Bestellstand(decimal Bestellt, decimal Geliefert, int Abweichung);
 
 /// <param name="Bestellung">Nur an geltenden zu einem Kundenauftrag, nicht am Gerät.</param>
+/// <param name="Fertigungslos">Charge der gefertigten Teile.</param>
+/// <param name="IndexGesperrt">Beibehalten geht dann nicht.</param>
+/// <param name="SchonGemeldet">Stück, die schon nach dem bisherigen Index gemeldet sind.</param>
+/// <param name="Materialhinweis">Was am Material noch fehlt, bevor sich Stück melden lassen, oder wofür keines zugeordnet ist.</param>
+/// <param name="Abgleichhindernis">Warum Fertigungslos oder Reststück nicht als Charge dastehen; der Abgleich läuft weiter.</param>
 internal sealed record Auftragsausgabe(string Nummer, int Version, Fertigungsart Art, Fertigungsstatus Status, string? Artikel, string? Index, string? Zeichnungsnummer, string Bezeichnung, string? Werkstoff, string? Masse, string? Oberflaeche,
     int Menge, int Einstellteile, decimal AusschussProzent, int Fertigungsmenge, DateOnly? Endtermin, string? Partner, string? Kunde, string? Bestellnummer, string? Auftrag, int? Auftragsposition, int? Einteilung,
     int? Kalkulation, int? Kalkulationsversion, bool Beistellung, bool Erstmuster, string? Zeugnis, IReadOnlyList<Kundenforderung> Forderungen, Kundenwunsch? Wunsch, string? Bemerkung,
     string? FreigegebenVon, DateTimeOffset? FreigegebenAm, string? Abbruchgrund, string ErstelltVon, DateTimeOffset ErstelltAm, bool Begonnen, IReadOnlyList<Gangausgabe> Arbeitsgaenge, IReadOnlyList<Materialausgabe> Material,
-    IReadOnlyList<Haltausgabe> Halte, IReadOnlyList<Kartenausgabe> Karten, IReadOnlyList<Pruefzeile> Pruefung, Zeichnungsausgabe? Zeichnung, decimal SollGesamtMin, decimal IstGesamtMin, IReadOnlyList<Anrechnung> Angerechnet, Bestellstand? Bestellung);
+    IReadOnlyList<Haltausgabe> Halte, IReadOnlyList<Kartenausgabe> Karten, IReadOnlyList<Pruefzeile> Pruefung, Zeichnungsausgabe? Zeichnung, decimal SollGesamtMin, decimal IstGesamtMin, IReadOnlyList<Anrechnung> Angerechnet, Bestellstand? Bestellung,
+    string? Fertigungslos, string? NeuerIndex, bool IndexGesperrt, int SchonGemeldet, string? Materialhinweis, string? Abgleichhindernis);
 
 /// <summary>Antwort auf einen Scan.</summary>
 /// <param name="Kartenfehler">Karte ist ersetzt oder unbekannt; dann lässt sich mit ihr nichts melden.</param>
@@ -86,7 +105,7 @@ internal sealed record Vorrat(IReadOnlyList<Vorratsplatz> Plaetze, IReadOnlyList
 
 /// <param name="Storniert">Diese Meldung ist zurückgenommen.</param>
 /// <param name="Letzte">Lässt sich zurücknehmen oder berichtigen.</param>
-internal sealed record Meldungsausgabe(Guid Id, Guid Gang, string Gangnummer, Meldungsart Art, DateTimeOffset Zeit, Meldequelle Quelle, string Melder, string? Person, Zeitphase? Phase, decimal DauerMin, string? Grund, string? Begruendung, string? Bemerkung,
+internal sealed record Meldungsausgabe(Guid Id, Guid Gang, string Gangnummer, Meldungsart Art, DateTimeOffset Zeit, Meldequelle Quelle, string Melder, string? Person, Zeitphase? Phase, decimal DauerMin, string? Grund, string? Begruendung, string? Materialgrund, string? Bemerkung,
     IReadOnlyList<Mengenzeile> Zeilen, bool Storniert, bool Letzte);
 
 /// <summary>Baut die Antworten; alles aus Nachbarmodulen ist freiwillig.</summary>
@@ -97,15 +116,17 @@ internal sealed class Ausgabedienst(FertigungDbContext db, Fertigungsdienst dien
         var plaetze = await dienst.ArbeitsplaetzeAsync(a.Arbeitsgaenge.Select(g => g.Arbeitsplatz), ct);
         var einstellung = await dienst.EinstellungAsync(ct);
         var pruefung = a.Status == Fertigungsstatus.Angelegt ? (await dienst.PruefenAsync([a], ct))[a.Id] : [];
+        var artikel = await dienst.ArtikelAsync(a, ct);
         List<Gangausgabe> gaenge = [.. a.Folge.Select(g => Gang(a, g, g.Arbeitsplatz is { } p ? plaetze.GetValueOrDefault(p)?.Bezeichnung : null, einstellung))];
         var zaehlt = gaenge.Where(g => g.Status != Gangstatus.Entfallen).ToList();
         return new(a.Nummer, a.Version, a.Art, a.Status, a.Artikel, a.ArtikelIndex, a.Zeichnungsnummer, a.Bezeichnung, a.Werkstoff, a.Masse, a.Oberflaeche, a.Menge, a.Einstellteile, a.AusschussProzent, a.Fertigungsmenge, a.Endtermin,
             a.Partner, a.Kunde, a.Bestellnummer, a.Auftrag, a.Auftragsposition, a.Einteilung, a.Kalkulation, a.Kalkulationsversion, a.Beistellung, a.Erstmuster, a.Zeugnis, Fertigungsjson.Lies<List<Kundenforderung>>(a.Forderungen) ?? [], a.Offen, a.Bemerkung,
             a.FreigegebenVon, a.FreigegebenAm, a.Abbruchgrund, a.ErstelltVon, a.ErstelltAm, a.Begonnen, gaenge,
-            [.. a.Material.OrderBy(m => m.Zeile).Select(m => Material(m, a.Fertigungsmenge))],
-            [.. a.Halte.OrderBy(h => h.Seit).Select(h => new Haltausgabe(h.Grund, h.Seit, h.Modul == FertigungModule.Kennung))],
+            await MaterialAsync(a, artikel, ct),
+            [.. a.Halte.OrderBy(h => h.Seit).Select(h => new Haltausgabe(h.Grund, h.Seit, h is { Modul: FertigungModule.Kennung, Objektart: FertigungsauftragEintrag.Objektart }))],
             [.. a.Karten.OrderBy(k => k.Nummer).Select(k => new Kartenausgabe(k.Nummer, k.Behaelter, k.Von, k.Stand, k.GedrucktAm, k.ErsetztAm is null))],
-            pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin), a.Stand.Angerechnet ?? [], amGeraet ? null : await BestellungAsync(a, ct));
+            pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin), a.Stand.Angerechnet ?? [], amGeraet ? null : await BestellungAsync(a, ct),
+            a.Fertigungslos, a.NeuerIndex, a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex }), a.Gemeldet, Materialhinweis(a, artikel, await dienst.UebergangAsync(ct)), a.AbgleichOffen ? a.Abgleichhindernis : null);
     }
 
     private async Task<Bestellstand?> BestellungAsync(FertigungsauftragEintrag a, CancellationToken ct)
@@ -119,6 +140,21 @@ internal sealed class Ausgabedienst(FertigungDbContext db, Fertigungsdienst dien
         return new(p.Menge, p.Teilmengen.Sum(t => t.Geliefert), deckung.Abweichung);
     }
 
+    /// <summary>Welchem Material die Charge fehlt. Wer ohne sie melden durfte, sieht es bis zuletzt: Dann ist die Herkunft der Teile nicht nachgewiesen.</summary>
+    private static string? Materialhinweis(FertigungsauftragEintrag a, IReadOnlyDictionary<string, ArtikelInfo> artikel, DateOnly? uebergang)
+    {
+        if (a.Status is Fertigungsstatus.Angelegt or Fertigungsstatus.Abgebrochen)
+        {
+            return null;
+        }
+        var pflichtig = artikel.Values.Where(x => x.Chargenpflichtig).Select(x => x.Nummer).ToHashSet(StringComparer.Ordinal);
+        var ohne = Rueckmeldedienst.OhneCharge(a, pflichtig);
+        var was = string.Join(", ", ohne.Select(m => m.Bezeichnung));
+        return ohne.Count == 0 ? Rueckmeldedienst.Knapp(a, Math.Min(a.Gemeldet, a.Fertigungsmenge), pflichtig) is { } knapp ? $"{knapp}{(Fertigungsregeln.Meldbar(a.Status) ? " Bitte das übrige Material scannen." : " Woraus die übrigen sind, ist nicht nachgewiesen.")}" : null
+            : a.Arbeitsgaenge.Exists(g => g.Mengen.Summe > 0) ? $"Es sind Teile ohne Charge gemeldet: {was}. Woraus sie sind, ist nicht nachgewiesen.{(Fertigungsregeln.Meldbar(a.Status) ? " Klebt am Material ein Aufkleber, bitte scannen." : "")}"
+            : $"Noch keine Charge zugeordnet: {was}. Bitte den Aufkleber am Material scannen.{(uebergang is { } bis ? $" Hat es noch keinen, geht es bis {bis:dd.MM.yyyy} auch ohne." : "")}";
+    }
+
     private static Gangausgabe Gang(FertigungsauftragEintrag a, ArbeitsgangEintrag g, string? platz, EinstellungEintrag einstellung)
     {
         decimal Soll(int menge) => Zeitrechnung.Soll(g.RuestzeitMin, g.StueckzeitMin, menge, g.TeileJeEinheit);
@@ -130,10 +166,42 @@ internal sealed class Ausgabedienst(FertigungDbContext db, Fertigungsdienst dien
             [.. g.Pruefpflichten.OrderBy(p => p.Art, StringComparer.Ordinal).Select(p => new Pflichtausgabe(p.Art, p.Pflicht, p.Herkunft))]);
     }
 
-    private static Materialausgabe Material(MaterialEintrag m, int menge)
+    private async Task<IReadOnlyList<Materialausgabe>> MaterialAsync(FertigungsauftragEintrag a, IReadOnlyDictionary<string, ArtikelInfo> artikel, CancellationToken ct)
     {
-        var bedarf = m.Bedarf(menge);
-        return new(m.Id, m.Zeile, m.Bezeichnung, m.Artikel, m.ArtikelIndex, m.Werkstoff, m.Masse, m.TeileJeZuschnitt, m.KgJeZuschnitt, m.MengeJeTeil, m.Einheit, m.VerschnittProzent, m.Beigestellt, m.Unterteil, bedarf.Menge, bedarf.Kg);
+        Dictionary<string, Chargenlage> lagen = [];
+        if (dienste.GetService<IChargen>() is { } chargen)
+        {
+            foreach (var c in a.Gebucht.Select(e => e.Charge).OfType<string>().Distinct(StringComparer.Ordinal))
+            {
+                if (await chargen.LageAsync(c, ct) is { } lage)
+                {
+                    lagen[c] = lage;
+                }
+            }
+        }
+        var gebucht = a.Gebucht;
+        return [.. a.Material.OrderBy(m => m.Zeile).Select(m =>
+        {
+            var bedarf = m.Bedarf(a.Fertigungsmenge);
+            var soll = Materialdienst.Soll(m, a.Fertigungsmenge);
+            var info = m.Artikel is { } nummer ? artikel.GetValueOrDefault(nummer) : null;
+            var eigene = gebucht.Where(e => e.MaterialId == m.Id).ToList();
+            var kg = Materialdienst.NettoKg(a, m.Id);
+            var menge = eigene.Sum(e => e.Art == Materialbuchung.Einsatz ? e.Menge : e.Charge is null ? -e.Menge : 0m);
+            var offen = soll.KgJe is { } je && je > 0m ? Math.Round(Math.Max(0m, soll.Soll - (kg / je)), 3) : Math.Max(0m, soll.Soll - menge);
+            var mehr = eigene.Count > 0 ? Materialregel.Abweichung(bedarf.Kg, kg) : null;
+            return new Materialausgabe(m.Id, m.Zeile, m.Bezeichnung, m.Artikel, m.ArtikelIndex, m.Werkstoff, m.Masse, m.TeileJeZuschnitt, m.KgJeZuschnitt, m.MengeJeTeil, m.Einheit, m.VerschnittProzent, m.Beigestellt, m.Unterteil, bedarf.Menge, bedarf.Kg,
+                info?.Chargenpflichtig == true, soll.Zuschnitte, soll.Einheit, kg, offen, mehr?.Kg, mehr?.Prozent, [.. eigene.Select(e => Einsatz(e, e.Charge is { } c ? lagen.GetValueOrDefault(c) : null, artikel))]);
+        })];
+    }
+
+    private static Einsatzausgabe Einsatz(MaterialeinsatzEintrag e, Chargenlage? lage, IReadOnlyDictionary<string, ArtikelInfo> artikel)
+    {
+        var info = lage is null ? null : artikel.GetValueOrDefault(lage.Charge.Artikel);
+        return new(e.Id, e.Art, e.Charge, e.Menge, e.Einheit, e.MasseKg, e.Restcharge, e.Masse, e.Zeit, e.Melder, e.Grund, lage?.Charge.Schmelze, lage?.LieferantenCharge,
+            [.. (lage?.Zeugnisse ?? []).Select(z => z.Art).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal)], lage is null ? null : Sperrabgleich.Sperrtext(lage),
+            lage is null ? null : Chargenlage.Restart(lage.Form), lage?.Charge.Menge.Einheit ?? e.Einheit, lage?.BreiteMm ?? info?.Masse?.Breite, lage?.DickeMm ?? info?.NenndickeMm ?? (lage is not null && Chargenlage.Restart(lage.Form) == Restmass.Platte ? info?.Masse?.Mass1 : null),
+            e is { Restcharge: not null, GedrucktAm: null });
     }
 
     private async Task<Zeichnungsausgabe?> ZeichnungAsync(FertigungsauftragEintrag a, CancellationToken ct)

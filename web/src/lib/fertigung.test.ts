@@ -1,11 +1,14 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fertigungsauftrag, gang } from '../testdaten/fertigung'
-import { abweichungstext, dauer, eingabeZu, formularZu, mengentext, neuerSchluessel, wunschtext, zeilentext } from './fertigung'
+import { abweichungstext, dauer, eingabeZu, formularZu, mengentext, neuerSchluessel, resttage, wunschtext, zeilentext } from './fertigung'
 import { parseNumber } from './format'
 
 const glatt = (t: string) => t.replace(/\u00A0/g, ' ')
 
 describe('Anzeige der Fertigung', () => {
+  it('zählt die Tage bis zum letzten Tag einer Frist, auch über die Zeitumstellung', () => {
+    expect([resttage('2027-03-30', '2027-03-20'), resttage('2027-03-30', '2027-03-30'), resttage('2027-03-30', '2027-03-31')]).toEqual([10, 0, -1])
+  })
   it.each([[0, '0 min'], [1.5, '1,5 min'], [45, '45 min'], [59.9, '60 min'], [60, '1 h'], [105.4, '1 h 45 min'], [-90, '-1 h 30 min']])('%s Minuten sind %s', (min, text) => expect(glatt(dauer(min))).toBe(text))
   it('nennt nur Mengen, die es gibt, und Gründe mit ihrem Namen', () => {
     expect(mengentext({ gut: 98, ausschuss: 2, nacharbeit: 0, klaerung: 1 })).toBe('98 gut, 2 Ausschuss, 1 in Klärung')
@@ -39,7 +42,7 @@ describe('Formular CO02', () => {
     expect(JSON.stringify(eingabe)).not.toMatch(/ruestzeitMin|stueckzeitMin/)
   })
   it('beim Zuschnitt zählen die Teile je Zuschnitt, sonst die Menge je Teil', () => {
-    const zeile = { id: 'm1', zeile: 1, bezeichnung: 'Platte', artikel: null, index: null, werkstoff: null, masse: null, teileJeZuschnitt: 4, kgJeZuschnitt: 2.5, mengeJeTeil: 0, einheit: 'STK', verschnittProzent: 5, beigestellt: false, unterteil: null, bedarf: 25, bedarfKg: 65.6 }
+    const zeile = { id: 'm1', zeile: 1, bezeichnung: 'Platte', artikel: null, index: null, werkstoff: null, masse: null, teileJeZuschnitt: 4, kgJeZuschnitt: 2.5, mengeJeTeil: 0, einheit: 'STK', verschnittProzent: 5, beigestellt: false, unterteil: null, bedarf: 25, bedarfKg: 65.6, chargenpflichtig: false, zuschnitte: true, bedarfseinheit: 'STK', zugeordnetKg: 0, offen: 25, mehrKg: null, mehrProzent: null, einsaetze: [] }
     const b = fertigungsauftrag({ material: [zeile, { ...zeile, id: 'm2', teileJeZuschnitt: null, kgJeZuschnitt: null, mengeJeTeil: 2 }] })
     const f = formularZu(b)
     const { eingabe } = eingabeZu({ ...f, material: f.material.map((m) => (m.teileJeZuschnitt === null ? m : { ...m, teileJeZuschnitt: '6' })) }, b, '', true, parseNumber)

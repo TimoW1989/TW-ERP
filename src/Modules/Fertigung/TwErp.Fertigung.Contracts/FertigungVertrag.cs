@@ -158,13 +158,14 @@ public sealed record Mengenzeile(Mengentopf Topf, int Menge, string? Grund = nul
 /// <param name="Zeilen">Mengen bei <see cref="Meldungsart.Teilmenge"/> und <see cref="Meldungsart.Fertig"/>.</param>
 /// <param name="Grund">Schlüssel des Grundes bei Unterbrechung und Störung.</param>
 /// <param name="Mehrgrund">Warum mehr gemeldet wird, als der Arbeitsgang davor geliefert hat.</param>
+/// <param name="Materialgrund">Warum mehr gemeldet wird, als Material zugeordnet ist.</param>
 /// <param name="DauerMin">Zeit als Zahl, wo nur „fertig“ gemeldet wird.</param>
 /// <param name="Sammelgang">Schlüssel des Sammelgangs (Nest, Ofencharge, Pressung), der mehrere Arbeitsgänge zusammen meldet.</param>
 /// <param name="Karte">Nummer der gescannten Karte; eine ungültige wird abgewiesen.</param>
 /// <param name="Person">Nur wenn der Arbeitsgang sie verlangt.</param>
 /// <param name="Angaben">Werte zusätzlicher Felder (<see cref="IRueckmeldemaske"/>), je Feld und Teil.</param>
 public sealed record Rueckmeldeauftrag(Guid Schluessel, Guid Arbeitsgang, Meldungsart Art, int? Stand = null, IReadOnlyList<Mengenzeile>? Zeilen = null, string? Grund = null, string? Mehrgrund = null, decimal? DauerMin = null,
-    string? Bemerkung = null, Guid? Sammelgang = null, int? Karte = null, [property: Feldrecht(FertigungFeldrechte.MelderSehen)] string? Person = null, IReadOnlyList<Maskenwert>? Angaben = null, Meldequelle Quelle = Meldequelle.Mensch);
+    string? Bemerkung = null, Guid? Sammelgang = null, int? Karte = null, [property: Feldrecht(FertigungFeldrechte.MelderSehen)] string? Person = null, IReadOnlyList<Maskenwert>? Angaben = null, Meldequelle Quelle = Meldequelle.Mensch, string? Materialgrund = null);
 
 public enum Meldebefund
 {

@@ -11,11 +11,12 @@ import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
-import { abweichungstext, aendere, dauer, eingabeZu, FERTIGUNGSART, FORDERUNG, FERTIGUNGSSTATUS, formularZu, fuehreAus, getFertigungsaenderungen, getFertigungsauftrag, getGruende, gibFrei, kartenUrl, mitIndex, stueck, beendet, wunschtext, type Auftragsform, type Fertigungsauftrag, type Gang, type Grund, type Schritt } from '../lib/fertigung'
+import { abweichungstext, aendere, dauer, eingabeZu, FERTIGUNGSART, FORDERUNG, FERTIGUNGSSTATUS, formularZu, fuehreAus, getFertigungsaenderungen, getFertigungsauftrag, getGruende, gibFrei, kartenUrl, mitIndex, sperrkarteUrl, stueck, beendet, wunschtext, type Auftragsform, type Fertigungsauftrag, type Gang, type Grund, type Schritt } from '../lib/fertigung'
 import { mitFehlerfokus } from '../lib/fokus'
 import { formatNumber, parseNumber } from '../lib/format'
 import { zeitpunkt } from '../lib/protokoll'
 import { hrefFor, type Route } from '../lib/router'
+import { frageStueck } from '../lib/frageStueck'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
@@ -101,7 +102,24 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
   }
   const entscheide = async (x: Fertigungsauftrag, uebernehmen: boolean) => {
     if (uebernehmen && beendet(x.wunsch) && !(await bestaetige({ titel: `Fertigungsauftrag ${x.nummer} abbrechen?`, text: 'Was schon gemeldet ist, bleibt sichtbar. Weitergefertigt wird nicht.', aktion: 'Fertigung abbrechen' }))) return
+    if (uebernehmen && x.wunsch?.artikel && !beendet(x.wunsch) && x.schonGemeldet > 0) {
+      const nachAltemIndex = await frageNachAltem(x, 'Kundenänderung übernehmen?', x.wunsch.artikel === x.artikel ? `Index ${x.index ?? '–'}` : `${x.artikel ?? 'dem bisherigen Teil'}`, 'Der Auftrag bleibt angehalten, bis die neue Karte gedruckt ist.')
+      if (nachAltemIndex !== null) await schritt('kundenaenderung', { uebernehmen, nachAltemIndex }, 'Kundenänderung übernommen.', 'Kundenänderung nicht übernommen.')
+      return
+    }
     await schritt('kundenaenderung', { uebernehmen }, uebernehmen ? 'Kundenänderung übernommen.' : 'Der Auftrag läuft weiter wie bisher.', 'Kundenänderung nicht entschieden.')
+  }
+  /** Ein Fertigungslos trägt nur einen Index: Bleiben Teile nach dem alten, lehnt der Server ab und nennt den Weg. */
+  const frageNachAltem = (x: Fertigungsauftrag, titel: string, alt: string, danach: string) => frageStueck({ titel, text: `Schon gemeldete Stück: ${formatNumber(x.schonGemeldet, 0)}. Wie viele davon sind nach ${alt} gefertigt und bleiben so? 0, wenn alle dem neuen Stand entsprechen. ${danach}`, aktion: 'Weiter', feld: `Stück nach ${alt}`, ton: 'normal' }, x.schonGemeldet)
+  const entscheideIndex = async (x: Fertigungsauftrag, umstellen: boolean) => {
+    const danach = 'Der Auftrag bleibt angehalten, bis die neue Karte gedruckt ist. Arbeitsplan und Material bitte prüfen, sie bleiben wie sie sind.'
+    if (umstellen && x.schonGemeldet > 0) {
+      const nachAltemIndex = await frageNachAltem(x, `Auf Index ${x.neuerIndex ?? ''} umstellen?`, `Index ${x.index ?? '–'}`, danach)
+      if (nachAltemIndex !== null) await schritt('index', { umstellen, nachAltemIndex }, 'Umgestellt. Bitte prüfen und die neue Karte drucken.', 'Nicht umgestellt.')
+      return
+    }
+    if (umstellen && !(await bestaetige({ titel: `Auf Index ${x.neuerIndex ?? ''} umstellen?`, text: danach, aktion: 'Umstellen' }))) return
+    await schritt('index', { umstellen }, umstellen ? 'Umgestellt. Bitte prüfen und die neue Karte drucken.' : 'Der Auftrag läuft mit dem bisherigen Index weiter.', 'Index nicht entschieden.')
   }
   const schliesseAb = async (x: Fertigungsauftrag) => {
     const letzter = x.arbeitsgaenge.filter((g) => g.status !== 'Entfallen').at(-1)
@@ -148,6 +166,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
             {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || !geaendert} onClick={() => void sichern()}>Sichern <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {a?.status === 'Fertig' && darf('fertigung.auftrag.aendern') ? <button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void schliesseAb(a)}>Abschließen</button> : null}
             {a && haelt && !vonHand ? <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void mitGrund('halt', `Fertigungsauftrag ${a.nummer} anhalten`, 'Bis zum Aufheben lässt sich nichts starten oder fertig melden. Der Grund steht an jedem Gerät.', 'Anhalten', 'Angehalten.', 'Nicht angehalten.')}>Anhalten …</button> : null}
+            {a && a.halte.length > 0 && recht('fertigung.halt.setzen') ? <a className="tw-btn" href={sperrkarteUrl(a.nummer)} target="_blank" rel="noreferrer">Sperrkarte drucken</a> : null}
             {a?.zeichnung ? <a className="tw-btn" href={inhaltUrl(a.zeichnung.dokument, a.zeichnung.version, true)} target="_blank" rel="noreferrer">Zeichnung</a> : null}
             {nurAnzeigen && recht('fertigung.auftrag.aendern') && a && !zu ? <a className="tw-btn" href={hrefFor({ page: 'fertigungsauftrag', nummer })}>Ändern</a> : null}
             {a && !nurLesen ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft || geaendert} onClick={() => void mitGrund('abbrechen', `Fertigungsauftrag ${a.nummer} abbrechen`, 'Er lässt sich danach nicht wieder aufnehmen.', 'Fertigung abbrechen', 'Abgebrochen.', 'Nicht abgebrochen.')}>Abbrechen …</button> : null}
@@ -159,9 +178,12 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
       {a ? (
         <div className="tw-objbody tw-va-body">
           <div className="tw-col-main">
-            {a.halte.map((h, i) => <MessageStrip key={i} tone="warning" title="Der Auftrag ist angehalten." actions={h.vonHand && haelt ? <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void schritt('halt/aufheben', {}, 'Halt aufgehoben.', 'Halt nicht aufgehoben.')}>Halt aufheben</button> : undefined}>{h.grund}{h.vonHand ? '' : ' Er löst sich dort, wo er gesetzt ist.'}</MessageStrip>)}
+            {a.halte.map((h, i) => <MessageStrip key={i} tone="warning" title="Der Auftrag ist angehalten." actions={h.vonHand && haelt ? <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void schritt('halt/aufheben', {}, 'Halt aufgehoben.', 'Halt nicht aufgehoben.')}>Halt aufheben</button> : undefined}>{h.grund}{h.vonHand || h.grund.startsWith('Umgestellt') ? '' : ' Er löst sich, sobald die Sperre dort aufgehoben ist.'}</MessageStrip>)}
             {a.wunsch ? <MessageStrip tone="warning" title={wunschtext(a.wunsch)} actions={darf('fertigung.auftrag.aendern') ? <><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void entscheide(a, true)}>{beendet(a.wunsch) ? 'Fertigung abbrechen' : 'Übernehmen'}</button><button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void entscheide(a, false)}>Weiter wie bisher</button></> : undefined}>{beendet(a.wunsch) ? 'Bis zur Entscheidung läuft die Fertigung weiter.' : darf('fertigung.auftrag.aendern') ? 'Übernehmen macht gedruckte Karten ungültig.' : 'Das entscheidet die Arbeitsvorbereitung. Bis dahin gilt die bisherige Karte.'}</MessageStrip> : null}
             {a.bestellung?.abweichung && !a.wunsch && !zu ? <MessageStrip tone="warning" title={`${abweichungstext(a.bestellung.abweichung)}.`}>{`Bestellt sind ${stueck(a.bestellung.bestellt)}${a.bestellung.geliefert > 0 ? `, geliefert ${stueck(a.bestellung.geliefert)}` : ''}. Gezählt sind alle Fertigungsaufträge der Position.`}</MessageStrip> : null}
+            {a.neuerIndex && !zu ? <MessageStrip tone="warning" title={`Zeichnungsindex ${a.neuerIndex} ist freigegeben, dieser Auftrag läuft mit ${a.index ?? '–'}.`} actions={darf('fertigung.auftrag.aendern') ? <><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void entscheideIndex(a, true)}>{`Auf ${a.neuerIndex} umstellen`}</button>{a.indexGesperrt ? null : <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void entscheideIndex(a, false)}>{`Bei ${a.index ?? '–'} bleiben`}</button>}</> : undefined}>{`${a.schonGemeldet > 0 ? `Schon gemeldet: ${stueck(a.schonGemeldet)}. ` : ''}${a.indexGesperrt ? `Index ${a.index ?? ''} ist gesperrt, der Auftrag steht.` : 'Bis zur Entscheidung läuft die Fertigung weiter.'}`}</MessageStrip> : null}
+            {a.abgleichhindernis ? <MessageStrip tone="warning" title="Die Rückverfolgung ist unvollständig.">{`${a.abgleichhindernis} Das Programm versucht es alle zwei Minuten wieder.`}</MessageStrip> : null}
+            {a.materialhinweis && a.schonGemeldet > 0 ? <MessageStrip tone="warning" title="Material fehlt.">{a.materialhinweis}</MessageStrip> : null}
             {a.angerechnet?.length && !zu ? <MessageStrip tone="information" title="Hier entsteht nur der Rest.">{a.angerechnet.map((x) => <span key={x.nummer}>{stueck(x.menge)} deckt schon <a className="tw-link tw-mono" href={hrefFor({ page: 'fertigungsauftrag', nummer: x.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })}>{x.nummer}</a>, von Hand angelegt. </span>)}</MessageStrip> : null}
             {a.abbruchgrund ? <MessageStrip tone="information" title="Abgebrochen.">{a.abbruchgrund}</MessageStrip> : null}
             {geaendert && a.status !== 'Angelegt' && !nurLesen ? (
@@ -205,8 +227,8 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
             )}
             <Card title="Teil und Vorgaben" id="card-fa-teil">
               <dl className="tw-va-angaben">
-                {([['Zeichnung', a.zeichnungsnummer], ['Index', a.index], ['Werkstoff', a.werkstoff], ['Maße', a.masse], ['Oberfläche', a.oberflaeche], ['Zeugnis', a.zeugnis], ['Bestellung', a.bestellnummer], ['Freigegeben', a.freigegebenAm ? `${formatDate(a.freigegebenAm.slice(0, 10))}, ${a.freigegebenVon ?? ''}` : null], ['Kalkulation', a.kalkulation ? `${a.kalkulation}/${a.kalkulationsversion ?? ''}` : null]] as const)
-                  .map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={label === 'Freigegeben' || undefined}>{wert}</dd></div> : null))}
+                {([['Zeichnung', a.zeichnungsnummer], ['Index', a.index], ['Werkstoff', a.werkstoff], ['Maße', a.masse], ['Oberfläche', a.oberflaeche], ['Zeugnis', a.zeugnis], ['Fertigungslos', a.fertigungslos], ['Bestellung', a.bestellnummer], ['Freigegeben', a.freigegebenAm ? `${formatDate(a.freigegebenAm.slice(0, 10))}, ${a.freigegebenVon ?? ''}` : null], ['Kalkulation', a.kalkulation ? `${a.kalkulation}/${a.kalkulationsversion ?? ''}` : null]] as const)
+                  .map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={label === 'Freigegeben' || undefined}>{label === 'Fertigungslos' && recht('material.charge.sehen') ? <a className="tw-link tw-mono" href={hrefFor({ page: 'verwendung', nummer: wert })}>{wert}</a> : wert}</dd></div> : null))}
               </dl>
               {a.erstmuster || a.beistellung ? <p>{a.erstmuster ? <StatusBadge tone="warning">Erstmuster</StatusBadge> : null} {a.beistellung ? <StatusBadge tone="warning">Material vom Kunden</StatusBadge> : null}</p> : null}
               {a.forderungen.length > 0 ? <><h3 className="tw-label">Forderungen des Kunden</h3><ul className="tw-list-plain">{a.forderungen.map((f) => <li key={f.art}>{`${FORDERUNG[f.art] ?? f.art}: ${f.text}`}</li>)}</ul></> : null}

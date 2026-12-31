@@ -23,20 +23,21 @@ namespace TwErp.Material;
 /// <summary>
 /// Material: Werkstoffe, Halbzeugformen und Artikel als Träger von Einheit, Werkstoff, Form und Rezyklat-Merkmal
 /// (Konzept Kern-Datenmodell, Paket A) sowie Chargen mit Genealogie, Rezyklatanteil und Zeugnissen (Paket B1).
-/// Kennt kein anderes Fachmodul, nur die Plattform (<c>vorgang</c>: Aufgabe für offene Freigaben, <c>dms</c>: Dokumente am Zeichnungsindex).
+/// Kennt kein anderes Fachmodul, nur die Plattform (<c>vorgang</c>: Aufgabe für offene Freigaben, <c>dms</c>: Dokumente am Zeichnungsindex,
+/// <c>druck</c>: Aufkleber und Sperrkarte).
 /// </summary>
 public sealed class MaterialModule : IModule
 {
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
     public const string Kennung = "material";
 
-    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.5.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
+    public ModuleManifest Manifest { get; } = new(Kennung, "Material", "0.6.0", [], MaterialBerechtigungen.Alle, MaterialBerechtigungen.Rollen)
     {
         Schicht = Schicht.Stammdaten,
-        Nutzt = ["dms", "vorgang"],
+        Nutzt = ["dms", "druck", "vorgang"],
         Vorgangstypen = [Freigabeaufgaben.Vorgangstyp],
         Automatiken = [Freigabeaufgaben.Definition, Partnerherkunft.Definition],
-        Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(ArtikelFreigegeben)],
+        Veroeffentlicht = [typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(ArtikelFreigegeben), typeof(ArtikelindexGesperrt), typeof(ChargeGesperrt), typeof(ChargeFreigegeben)],
         Nummernkreise = [.. Artikelarten.Nummernkreise, new(Chargenregeln.Nummernkreis, "Chargen", Chargenregeln.Nummernformat)],
         Transaktionscodes =
         [
@@ -71,11 +72,13 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IZuschnittvorgaben, Zuschnittvorgabendienst>();
         services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
         services.AddScoped<IChargenAuskunft, ChargenAuskunft>();
+        services.AddScoped<IChargen, Losdienst>();
         services.AddScoped<IRezyklatPruefung, RezyklatPruefung>();
         services.AddScoped<INummernkreisBestand, ArtikelNummernbestand>();
         services.AddScoped<INummernkreisBestand, ChargenNummernbestand>();
         services.AddScoped<IObjektbezugAufloeser, Objektaufloeser>();
         services.AddScoped<INummernsuche, Artikelnummernsuche>();
+        services.AddScoped<INummernsuche, Chargennummernsuche>();
         services.AddScoped<IAufgabenquelle, Freigabeaufgaben>();
         services.AddScoped<IDokumentobjekt, ArtikelindexDokumente>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();

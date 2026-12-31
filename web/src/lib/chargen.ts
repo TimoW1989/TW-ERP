@@ -92,6 +92,8 @@ export interface Charge {
   status: Chargenstatus
   sperrgrund: string | null
   herkunftsbeleg: string | null
+  /** Beleg, der Mengen und Herkunft führt (Fertigungsauftrag); hier bleiben Status und Texte. */
+  fuehrung?: string | null
   eltern: Bezug[]
   kinder: Bezug[]
   verwendetKg: number
@@ -148,6 +150,7 @@ export async function findCharge(nummer: string, signal?: AbortSignal): Promise<
   const treffer = (await get<Listenseite<ChargeKurz>>(`${C}?nummer=${encodeURIComponent(nummer.trim())}`, signal)).zeilen[0]
   return treffer ? getCharge(treffer.id, signal) : null
 }
+export const chargendruckUrl = (id: string, was: 'aufkleber' | 'sperrkarte'): string => `/api/material/chargen/${id}/${was}`
 export const getVerwendung = (id: string, richtung: Richtung, signal?: AbortSignal) => get<Verwendung>(`${C}/${id}/verwendung?richtung=${richtung}`, signal)
 export const getChargeAenderungen = (id: string, signal?: AbortSignal) => get<Aenderung[]>(`${C}/${id}/aenderungen`, signal)
 /** Rechnet wie beim Sichern (Masse, Reste der Eltern, Hinweise), ohne zu sichern. */

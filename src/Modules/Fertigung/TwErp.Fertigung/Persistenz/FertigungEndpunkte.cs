@@ -14,6 +14,7 @@ using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
+using TwErp.Partner.Contracts;
 
 namespace TwErp.Fertigung.Persistenz;
 
@@ -33,13 +34,14 @@ internal static class FertigungEndpunkte
         g.MapPost("/freigeben", Freigeben).Berechtigung(FertigungBerechtigungen.Freigeben);
         g.MapGet("/karten.pdf", Karten).Berechtigung(FertigungBerechtigungen.Freigeben);
         g.MapGet("/{nummer}", Lesen).Berechtigung(FertigungBerechtigungen.Sehen);
-        g.MapPut("/{nummer}", Aendern).Berechtigung(FertigungBerechtigungen.Aendern);
-        g.MapPost("/{nummer}/abbrechen", Abbrechen).Berechtigung(FertigungBerechtigungen.Aendern);
+        g.MapPut("/{nummer}", Aendern).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
+        g.MapPost("/{nummer}/abbrechen", Abbrechen).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
         g.MapPost("/{nummer}/abschliessen", Abschliessen).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
         g.MapPost("/{nummer}/kundenaenderung", Entscheiden).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
-        g.MapPost("/{nummer}/karten", NeueKarten).Berechtigung(FertigungBerechtigungen.Freigeben);
-        g.MapPost("/{nummer}/halt", Anhalten).Berechtigung(FertigungBerechtigungen.HaltSetzen);
-        g.MapPost("/{nummer}/halt/aufheben", Weiter).Berechtigung(FertigungBerechtigungen.HaltSetzen);
+        g.MapPost("/{nummer}/index", IndexEntscheiden).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
+        g.MapPost("/{nummer}/karten", NeueKarten).Berechtigung(FertigungBerechtigungen.Freigeben).ZweiVerbindungen();
+        g.MapPost("/{nummer}/halt", Anhalten).Berechtigung(FertigungBerechtigungen.HaltSetzen).ZweiVerbindungen();
+        g.MapPost("/{nummer}/halt/aufheben", Weiter).Berechtigung(FertigungBerechtigungen.HaltSetzen).ZweiVerbindungen();
         g.MapGet("/{nummer}/meldungen", RueckmeldungEndpunkte.Meldungen).Berechtigung(FertigungBerechtigungen.Sehen);
         g.MapGet("/{nummer}/aenderungen", Aenderungen).Berechtigung(FertigungBerechtigungen.Sehen);
         api.MapGet("/kundenauftraege/{nummer}", Kundenauftrag).Berechtigung(FertigungBerechtigungen.Anlegen);
@@ -238,6 +240,13 @@ internal static class FertigungEndpunkte
             }
             await transaktion.CommitAsync(ct);
         }
+        if (a.AbgleichOffen)
+        {
+            // Zuerst abgleichen: Ein Halt, der dabei entsteht, gehört schon in die Antwort. Ab hier ist gesichert, auch wenn die Verbindung abbricht.
+            await dienst.ChargenAbgleichenAsync(a.Id);
+            db.ChangeTracker.Clear();
+            a = await db.Voll.AsNoTracking().FirstAsync(x => x.Id == id, ct);
+        }
         return Results.Ok(await ausgabe.AusgabeAsync(a, ct));
     }
 
@@ -285,6 +294,8 @@ internal static class FertigungEndpunkte
                 (a.Stand, neueMenge) = (stand with { Menge = Deckungsrechnung.SollVonHand(menge, stand.Menge, a.Menge) }, true);
             }
             a.Status = Fertigungsregeln.Status(a.Status, a.Folge.Select(g => g.Status));
+            // Entfällt der letzte Arbeitsgang oder kommt einer dazu, zählt das Los die guten Stück eines anderen.
+            a.AbgleichOffen |= a.Fertigungslos is not null;
             if (a.Fertigungsmenge > bisher)
             {
                 a.Weiterfertigen();
@@ -360,6 +371,10 @@ internal static class FertigungEndpunkte
         {
             return Geht(Fertigungsregeln.Offen(a.Status) ? "Der letzte Arbeitsgang ist noch nicht fertig gemeldet." : $"Der Auftrag ist schon {Fertigungsregeln.Text(a.Status)}.");
         }
+        if (a.Halte.Count > 0)
+        {
+            return Geht($"Der Auftrag ist angehalten: {string.Join(" ", a.Halte.Select(h => h.Grund))}");
+        }
         if (a.Offen is { } w)
         {
             return Geht($"Der Kunde {Kundenaenderungsaufgabe.Text(w)}. Bitte zuerst darüber entscheiden.");
@@ -412,6 +427,10 @@ internal static class FertigungEndpunkte
             {
                 return Geht("Ein Arbeitsgang läuft gerade. Bitte erst unterbrechen.");
             }
+            if (w is { Storno: false, Menge: not 0, Artikel: not null } && NachAltem(a, e.NachAltemIndex, w.Artikel == a.Artikel ? w.Index : null, db) is { } gemischt)
+            {
+                return gemischt;
+            }
             Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Kundenänderung übernommen (der Kunde {text})");
             if (w.Storno)
             {
@@ -431,13 +450,18 @@ internal static class FertigungEndpunkte
                     // Ein anderes Teil hat auch andere Bezeichnung, Zeichnung und Werkstoff; sie stehen auf der Karte.
                     await dienst.AusAuftragAsync(a, auftrag, p, ct);
                 }
+                a.NeuerIndex = a.Artikel == w.Artikel ? a.NeuerIndex : null;
                 (a.Artikel, a.ArtikelIndex) = (w.Artikel, w.Index);
                 var gaenge = a.Arbeitsgaenge.ConvertAll(g => g.Id);
                 // Gilt derselbe Plan weiter, bleiben die Anpassungen der Arbeitsvorbereitung; an gemeldeten Arbeitsgängen hängen Rückmeldungen, auch zurückgenommene.
-                if (plan is not null && (plan.Kalkulation, plan.Version) != (a.Kalkulation, a.Kalkulationsversion) && !await db.Rueckmeldungen.AnyAsync(r => gaenge.Contains(r.ArbeitsgangId), ct))
+                if (plan is not null && (plan.Kalkulation, plan.Version) != (a.Kalkulation, a.Kalkulationsversion) && a.Einsaetze.Count == 0 && !await db.Rueckmeldungen.AnyAsync(r => gaenge.Contains(r.ArbeitsgangId), ct))
                 {
                     await dienst.UebernehmenAsync(a, plan, w.Menge ?? a.Menge, ct);
                 }
+            }
+            if (w.Artikel is not null)
+            {
+                Umgestellt(a, db, dienst);
             }
             if (w.Menge is { } menge)
             {
@@ -448,6 +472,104 @@ internal static class FertigungEndpunkte
             dienst.GeaendertMelden(a);
             return null;
         }, ct), null, ct);
+    }
+
+    /// <summary>
+    /// Ein Fertigungslos trägt genau einen Index. Sind Teile nach dem bisherigen dabei, bleibt der Auftrag bei ihm und endet mit ihnen; der Rest wird ein eigener Auftrag. Sonst stünden sie in der Rückverfolgung unter dem falschen Index.
+    /// </summary>
+    /// <param name="neu">Neuer Index; null = ein anderes Teil.</param>
+    private static IResult? NachAltem(FertigungsauftragEintrag a, int? stueck, string? neu, FertigungDbContext db)
+    {
+        var gemeldet = a.Gemeldet;
+        if (gemeldet == 0)
+        {
+            return null;
+        }
+        var (alt, ziel) = neu is null ? ($"{a.Artikel}{(a.ArtikelIndex is { } i ? $" Index {i}" : "")}", "dem neuen Teil") : ($"Index {a.ArtikelIndex ?? "–"}", $"Index {neu}");
+        if (stueck is not { } n || n < 0 || n > gemeldet)
+        {
+            return Antworten.Ungueltig(Was, "nachAltemIndex", $"Es sind schon {gemeldet} Stück gemeldet. Wie viele davon sind nach {alt} gefertigt und bleiben so? 0, wenn alle {ziel} entsprechen.");
+        }
+        if (n > 0)
+        {
+            return Geht($"{n} Stück sind nach {alt} gefertigt, und ein Fertigungslos trägt nur einen Index. " + (a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex })
+                ? $"{alt} ist gesperrt: Bitte diesen Auftrag abbrechen und für die fehlende Menge in CO01 einen neuen anlegen."
+                : $"Bitte bei {alt} bleiben, diesen Auftrag auf {n} Stück ändern und für die übrigen in CO01 einen neuen anlegen."));
+        }
+        Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Bestätigt: alle {gemeldet} gemeldeten Teile entsprechen {ziel}");
+        return null;
+    }
+
+    /// <summary>Teil oder Index sind anders: Was gegen den alten Index stand, entfällt, und das Los zieht nach.</summary>
+    private static void Umgestellt(FertigungsauftragEintrag a, FertigungDbContext db, Fertigungsdienst dienst)
+    {
+        foreach (var h in a.Halte.Where(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex } && h.Schluessel != $"{a.Artikel}/{a.ArtikelIndex}").ToList())
+        {
+            Haltdienst.Aendern(db, a, new(h.Modul, h.Objektart, h.Schluessel), null, dienst.Jetzt);
+        }
+        a.NeuerIndex = a.NeuerIndex == a.ArtikelIndex ? null : a.NeuerIndex;
+        // Auch der neue Index kann gesperrt sein, und die Forderungen eines anderen Teils können Regenerat ausschließen.
+        a.AbgleichOffen = true;
+        if (Fertigungsregeln.Meldbar(a.Status))
+        {
+            Haltdienst.Aendern(db, a, Haltdienst.NeueKarte(a.Nummer), $"Umgestellt auf Index {a.ArtikelIndex ?? "–"}. Bitte neue Karten drucken und die alten einsammeln.", dienst.Jetzt);
+        }
+    }
+
+    /// <summary>Beim alten Index bleiben oder auf den neuen umstellen. Bis neue Karten gedruckt sind, steht ein umgestellter Auftrag.</summary>
+    private static async Task<IResult> IndexEntscheiden(string nummer, Indexentscheidung e, FertigungDbContext db, Fertigungsdienst dienst, Ausgabedienst ausgabe, CancellationToken ct)
+    {
+        var vorher = await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Nummer == nummer).Select(a => new { a.Artikel, a.ArtikelIndex, a.NeuerIndex }).FirstOrDefaultAsync(ct);
+        var artikel = await dienst.ArtikelAsync(vorher?.Artikel, ct);
+        string? Stand(string? index) => artikel?.Indizes?.FirstOrDefault(i => i.Index == index)?.Status;
+        var plan = e.Umstellen == true && vorher?.NeuerIndex is { } neu ? await dienst.PlanAsync(null, null, vorher.Artikel, neu, ct) : null;
+        return await SchreibenAsync(nummer, e.Version, db, dienst, ausgabe, async a =>
+        {
+            if (a.NeuerIndex is not { } index || a.NeuerIndex != vorher!.NeuerIndex)
+            {
+                return Geht("Über einen neuen Index ist hier nichts zu entscheiden.");
+            }
+            if (e.Umstellen is not { } ja)
+            {
+                return Antworten.Ungueltig(Was, "umstellen", "Bitte wählen.");
+            }
+            if (!ja)
+            {
+                if (Stand(a.ArtikelIndex) == "Gesperrt")
+                {
+                    return Geht($"Index {a.ArtikelIndex} ist gesperrt. Beibehalten geht erst, wenn er in MM02 wieder frei ist.");
+                }
+                a.NeuerIndex = null;
+                Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Bleibt bei Index {a.ArtikelIndex} (neu ist {index})");
+                return null;
+            }
+            if (Stand(index) != "Freigegeben")
+            {
+                return Geht($"Index {index} ist nicht freigegeben.");
+            }
+            if (a.Arbeitsgaenge.Exists(g => g.Status == Gangstatus.Laeuft))
+            {
+                return Geht("Ein Arbeitsgang läuft gerade. Bitte erst unterbrechen.");
+            }
+            if (NachAltem(a, e.NachAltemIndex, index, db) is { } gemischt)
+            {
+                return gemischt;
+            }
+            Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Umgestellt von Index {a.ArtikelIndex} auf {index}");
+            // Was der Kunde bestellt hat, bleibt vermerkt: Sonst sähe der nächste Abgleich darin eine Änderung des Kunden.
+            a.Stand = a.Stand;
+            (a.ArtikelIndex, a.NeuerIndex) = (index, null);
+            a.Zeichnungsnummer = artikel!.Zeichnungsnummer ?? a.Zeichnungsnummer;
+            var gaenge = a.Arbeitsgaenge.ConvertAll(g => g.Id);
+            if (plan is not null && a.Einsaetze.Count == 0 && (plan.Kalkulation, plan.Version) != (a.Kalkulation, a.Kalkulationsversion) && !await db.Rueckmeldungen.AnyAsync(r => gaenge.Contains(r.ArbeitsgangId), ct))
+            {
+                await dienst.UebernehmenAsync(a, plan, a.Menge, ct);
+            }
+            Umgestellt(a, db, dienst);
+            a.KartenUngueltig(dienst.Jetzt);
+            dienst.GeaendertMelden(a);
+            return null;
+        }, ct);
     }
 
     private static Task<IResult> Anhalten(string nummer, Grundeingabe e, FertigungDbContext db, Fertigungsdienst dienst, Ausgabedienst ausgabe, CancellationToken ct) => SchreibenAsync(nummer, e.Version, db, dienst, ausgabe, a =>
@@ -471,7 +593,7 @@ internal static class FertigungEndpunkte
     {
         if (!Haltdienst.Aendern(db, a, Haltdienst.VonHand(a.Nummer), null, dienst.Jetzt))
         {
-            return Task.FromResult<IResult?>(Geht("Es ist kein Halt von Hand gesetzt. Ein Halt aus dem Kundenauftrag löst sich dort."));
+            return Task.FromResult<IResult?>(Geht("Es ist kein Halt von Hand gesetzt. Andere Halte lösen sich dort, wo sie entstanden sind."));
         }
         dienst.GeaendertMelden(a);
         return Task.FromResult<IResult?>(null);
@@ -499,13 +621,13 @@ internal static class FertigungEndpunkte
         }
         var auftraege = nummern is { Length: > 0 and <= Fertigungsregeln.FreigabeMax } ? await db.Voll.AsNoTracking().Where(a => nummern.Contains(a.Nummer)).OrderBy(a => a.Nummer).ToListAsync(ct) : [];
         List<Materialkarte> karten = [.. auftraege.SelectMany(a => a.Karten.Where(k => k.ErsetztAm is null).OrderBy(k => k.Nummer).Select(k => new Materialkarte(a.Nummer, k.Behaelter, k.Von, new Scancode(Scancode.Fertigungsauftrag, a.Nummer, k.Nummer).Text,
-            a.Artikel, a.ArtikelIndex, a.Bezeichnung, a.Werkstoff, a.Masse, a.Menge, Kennzeichen(a), DateOnly.FromDateTime(k.GedrucktAm.LocalDateTime), k.Stand)))];
+            a.Artikel, a.ArtikelIndex, a.Bezeichnung, a.Werkstoff, a.Masse, a.Menge, Kennzeichen(a), DateOnly.FromDateTime(k.GedrucktAm.LocalDateTime), k.Stand, k.Chargen)))];
         if (karten.Count == 0)
         {
             return Results.Problem(title: "Keine gültige Karte", detail: "Zu diesen Aufträgen gibt es keine gültige Karte. Bitte in CO02 neu drucken.", statusCode: StatusCodes.Status404NotFound);
         }
         var datei = await druck.ErzeugenAsync(karten, ct);
-        return new Kartenantwort(datei.Pdf, datei.Dateiname);
+        return new Pdfantwort(datei.Pdf, datei.Dateiname);
     }
 
     /// <summary>Kundennamen nennt die Karte nur bei Beistellung: Das Material gehört ihm.</summary>
@@ -520,6 +642,10 @@ internal static class FertigungEndpunkte
         {
             k.Add($"ZEUGNIS {zeugnis}");
         }
+        if ((Fertigungsjson.Lies<List<Kundenforderung>>(a.Forderungen) ?? []).Exists(f => f is { Art: nameof(Vorgabeart.Rezyklat), Wert: "Gesperrt" }))
+        {
+            k.Add("NUR NEUWARE");
+        }
         if (a.Beistellung)
         {
             k.Add($"EIGENTUM KUNDE: {a.Kunde}");
@@ -529,22 +655,3 @@ internal static class FertigungEndpunkte
 }
 
 internal sealed record Versionseingabe(int Version);
-
-/// <summary>PDF im Browser, ohne Zwischenspeicher und ohne Rechte des eigenen Ursprungs.</summary>
-internal sealed class Kartenantwort(byte[] pdf, string dateiname) : IResult
-{
-    public async Task ExecuteAsync(HttpContext httpContext)
-    {
-        ArgumentNullException.ThrowIfNull(httpContext);
-        var antwort = httpContext.Response;
-        antwort.ContentType = "application/pdf";
-        antwort.ContentLength = pdf.Length;
-        antwort.Headers.ContentDisposition = $"inline; filename=\"{dateiname}\"";
-        antwort.Headers.XContentTypeOptions = "nosniff";
-        antwort.Headers.ContentSecurityPolicy = "default-src 'none'; sandbox; frame-ancestors 'self'";
-        antwort.Headers["Cross-Origin-Resource-Policy"] = "same-origin";
-        antwort.Headers["Referrer-Policy"] = "no-referrer";
-        antwort.Headers.CacheControl = "no-store";
-        await antwort.Body.WriteAsync(pdf, httpContext.RequestAborted);
-    }
-}

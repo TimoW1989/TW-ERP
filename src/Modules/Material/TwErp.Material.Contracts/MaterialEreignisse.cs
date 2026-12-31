@@ -31,3 +31,17 @@ public sealed record ArtikelFreigegeben(string Artikel, string Index) : IEreigni
 [Ereignis("material.artikelindex.nachgereicht", 1)]
 /// <param name="Zeichnungsnummer">Nur, wenn das Teil bisher keine Zeichnung hatte: ihre Nummer. Der Index kann dann auch „offen“ sein.</param>
 public sealed record ArtikelindexNachgereicht(string Artikel, string Index, string? Zeichnungsnummer = null) : IEreignis;
+
+/// <summary>Ein Zeichnungsindex wurde gesperrt: Offene Vorgänge mit ihm halten an. Wieder frei meldet <see cref="ArtikelindexFreigegeben"/>.</summary>
+/// <param name="Artikel">Artikelnummer (fachlicher Schlüssel).</param>
+[Ereignis("material.artikelindex.gesperrt", 1)]
+public sealed record ArtikelindexGesperrt(string Artikel, string Index) : IEreignis;
+
+/// <summary>Eine Charge wurde gesperrt. Was aus ihr besteht, trägt weiter seinen eigenen Status; wer sie oder eine Folgecharge eingesetzt hat, hält an.</summary>
+/// <param name="Charge">Chargennummer (fachlicher Schlüssel). Der Grund steht an der Charge.</param>
+[Ereignis("material.charge.gesperrt", 1)]
+public sealed record ChargeGesperrt(string Charge, string Artikel) : IEreignis;
+
+/// <summary>Die Sperre einer Charge ist aufgehoben.</summary>
+[Ereignis("material.charge.freigegeben", 1)]
+public sealed record ChargeFreigegeben(string Charge, string Artikel) : IEreignis;

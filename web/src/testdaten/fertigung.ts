@@ -10,7 +10,7 @@ export const fertigungsauftrag = (teil: Partial<Fertigungsauftrag> = {}): Fertig
   nummer: '4000001', version: 5, art: 'Lager', status: 'Freigegeben', artikel: '50000001', index: 'B', zeichnungsnummer: 'Z-1', bezeichnung: 'Lagerbuchse', werkstoff: 'POM-C', masse: 'Ø 40 × 30', oberflaeche: null,
   menge: 100, einstellteile: 0, ausschussProzent: 0, fertigungsmenge: 100, endtermin: '2027-03-15', kalkulation: null, kalkulationsversion: null, beistellung: false, erstmuster: false, zeugnis: null, forderungen: [], wunsch: null,
   bemerkung: null, freigegebenVon: 'Demo AV', freigegebenAm: '2027-03-01T08:00:00Z', abbruchgrund: null, begonnen: false, arbeitsgaenge: [gang()], material: [], halte: [],
-  karten: [{ nummer: 1, behaelter: 1, von: 1, stand: 1, gedrucktAm: '2027-03-01T08:00:00Z', gueltig: true }], pruefung: [], zeichnung: null, sollGesamtMin: 195, istGesamtMin: 0, ...teil,
+  karten: [{ nummer: 1, behaelter: 1, von: 1, stand: 1, gedrucktAm: '2027-03-01T08:00:00Z', gueltig: true }], pruefung: [], zeichnung: null, sollGesamtMin: 195, istGesamtMin: 0, fertigungslos: null, neuerIndex: null, indexGesperrt: false, schonGemeldet: 0, materialhinweis: null, abgleichhindernis: null, ...teil,
 })
 export const scan = (a: Fertigungsauftrag, teil: Partial<Scan> = {}): Scan => ({ fertigungsauftrag: a, karte: 1, kartenfehler: null, naechster: a.arbeitsgaenge[0]?.id ?? null, hinweis: null, ...teil })
 export const GRUENDE: Grund[] = [

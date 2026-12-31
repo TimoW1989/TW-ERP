@@ -96,7 +96,9 @@ internal sealed class Fertigungsaufloeser(FertigungDbContext db, IBerechtigungen
     public string Modul => FertigungModule.Kennung;
 
     public async Task<IReadOnlyDictionary<string, Objektanzeige>> AufloesenAsync(string objektart, IReadOnlyCollection<string> schluessel, CancellationToken ct = default) =>
-        objektart != FertigungsauftragEintrag.Objektart || !await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct) ? new Dictionary<string, Objektanzeige>()
+        objektart == Uebergangsaufgabe.Objektart ? schluessel.Contains(Uebergangsaufgabe.Schluessel) && await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct)
+            ? new Dictionary<string, Objektanzeige> { [Uebergangsaufgabe.Schluessel] = new("Melden ohne Charge", Uebergangsaufgabe.Schluessel) } : new Dictionary<string, Objektanzeige>()
+        : objektart != FertigungsauftragEintrag.Objektart || !await rechte.HatAsync(FertigungBerechtigungen.Sehen, ct) ? new Dictionary<string, Objektanzeige>()
             : await db.Fertigungsauftraege.AsNoTracking().Where(a => schluessel.Contains(a.Nummer)).ToDictionaryAsync(a => a.Nummer, a => new Objektanzeige($"{a.Nummer} {a.Bezeichnung}", $"CO02 {a.Nummer}"), ct);
 }
 
@@ -131,8 +133,8 @@ internal sealed class Artikelverwendung(FertigungDbContext db) : IArtikelverwend
         Task.FromResult<IReadOnlyDictionary<string, IReadOnlyList<string>>>(new Dictionary<string, IReadOnlyList<string>>());
 
     public async Task<IReadOnlyList<Indexverwendung>> OffeneAsync(string artikel, CancellationToken ct = default) =>
-        [.. (await Laufende.Where(a => a.Artikel == artikel && a.ArtikelIndex != null).OrderBy(a => a.Nummer).Select(a => new { a.Nummer, a.Status, Index = a.ArtikelIndex! }).ToListAsync(ct))
-            .Select(a => new Indexverwendung($"Fertigungsauftrag {a.Nummer}", a.Index, Fertigungsregeln.Text(a.Status), $"CO03 {a.Nummer}"))];
+        [.. (await Laufende.Where(a => a.Artikel == artikel && a.ArtikelIndex != null).OrderBy(a => a.Nummer).Select(a => new { a.Nummer, a.Status, Index = a.ArtikelIndex!, a.NeuerIndex }).ToListAsync(ct))
+            .Select(a => new Indexverwendung($"Fertigungsauftrag {a.Nummer}", a.Index, $"{Fertigungsregeln.Text(a.Status)}{(a.NeuerIndex is { } neu ? $", über Index {neu} noch zu entscheiden" : "")}", $"CO02 {a.Nummer}"))];
 
     public async Task<IReadOnlyList<string>> BelegeAsync(string artikel, string index, CancellationToken ct = default) =>
         [.. (await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Artikel == artikel && a.ArtikelIndex == index).Select(a => a.Nummer).OrderBy(n => n).ToListAsync(ct)).Select(n => $"Fertigungsauftrag {n}")];
