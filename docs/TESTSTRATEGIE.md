@@ -17,7 +17,7 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Visual | `npm run test:visual` (`test:visual:update` erneuert Baselines) | `toHaveScreenshot` (maxDiffPixels 200, threshold 0.2) für Launchpad, Kalkulation (Beispiel), Kalkulationsliste, Kalkulation bearbeiten (Demo Konsole und Distanzbuchse), Arbeitsplatzliste und Arbeitsplatz 3101 (Demo vorher zurückgesetzt, Uhr fest auf 24.03.2027, Änderungsdatum maskiert) in Hell und Dunkel; Baselines `e2e/visual/__screenshots__/*-win32.png`, unter Windows erzeugt und eingecheckt | Änderung am Aussehen; nach gewollter Änderung `:update` und Bilder prüfen |
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx -c Release`, E2E und Visual; Abbruch bei Rot (`-- --alles` macht weiter), Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 | Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), nachts auf `main`, von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf sechzehn Läufern nebeneinander (mit Bildvergleich achtzehn; zwanzig sind zugleich erlaubt); siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
-| Uhrentests | Workflow „Uhrentests“ (`.github/workflows/uhr.yml`), nachts, von Hand oder bei Push auf `pruefung/uhr-**` | .NET-Tests, Datenbanktests und E2E an fünf heiklen Tagen; siehe [unten](#prüfung-in-teilen) | nach Änderungen an Fristen und Terminen; sonst nachts |
+| Uhrentests | Workflow „Uhrentests“ (`.github/workflows/uhr.yml`), nachts, von Hand oder bei Push auf `pruefung/uhr-**` | .NET-Tests, Datenbanktests und E2E an sechs heiklen Tagen; siehe [unten](#prüfung-in-teilen) | nach Änderungen an Fristen und Terminen; sonst nachts |
 | macOS | Workflow „Entwicklung unter macOS“ (`.github/workflows/mac.yml`), wöchentlich, von Hand oder bei Push auf `pruefung/mac-**` | Build, Web, alle .NET-Tests, Datenbanktests, E2E und der Selbsttest des Leseprozesses auf einem Mac; überspringen darf sich nur, was Windows oder Linux braucht (`tools/pruefung.mjs macos`). Zählt nicht zu „Prüfung vollständig“; was ein Mac nicht prüfen kann, steht in [ENTWICKLUNG.md](ENTWICKLUNG.md#entwicklung-unter-macos) | nach Änderungen am Leseprozess, an Skripten und Werkzeugen |
 | Server | Workflow „Server“ (`.github/workflows/server.yml`), nachts, von Hand oder bei Push auf `pruefung/server-**` | Einrichtung, Neustart, HTTPS, Sicherung, Umzug von Windows und Update auf echten Linux-Maschinen: Debian 13 als Container und als VM, Ubuntu 24.04 (`tools/servertest.mjs`) | nach Änderungen an `twerp-betrieb`, Units, Rechten, Leseschutz; sonst nachts |
 
@@ -48,8 +48,9 @@ dauert, und vergleicht das Verhältnis; bei Rot bis zu dreimal (`tests/Laufzeitv
 
 **Datum:** Kein Test darf an einem bestimmten Tag ausfallen. Wer ein festes Datum braucht, stellt auch die Uhr fest (`TimeProvider`, `page.clock`) und gibt jedes Datum an, das der Server sonst von heute nähme, etwa den Eingang
 zu einer festen Frist. Sonst rechnet er von heute aus. Der Workflow „Uhrentests“ (`uhr.yml`, nachts und von Hand) lässt dafür
-alle Tests außer axe und Bildern an fünf Tagen laufen: 31.12., 02.01., 29.02., ein Samstag, Umstellung auf Sommerzeit während des Laufs. Host, Tests, Browser und Datenbank gehen gleich weit vor (`tools/uhr.mjs`), und
+alle Tests außer axe und Bildern an sechs Tagen laufen: 31.12., 02.01., 29.02., ein Samstag, Umstellung auf Sommerzeit während des Laufs und um 0:05 Uhr, wenn in UTC noch gestern ist. Host, Tests, Browser und Datenbank gehen gleich weit vor (`tools/uhr.mjs`), und
 vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus dem falschen Grund rot.
+Dass „heute“ überall nach deutscher Uhr bestimmt wird, sichern `KalendertagTests` (Quelltext), `ZeitgrenzenTests` (Regel) und `KalendertagDatenbankTests` (Rechner in UTC, Stichtag einer Kalkulation).
 
 ## Akzeptanzkriterien der ersten Oberfläche und ihre Tests
 

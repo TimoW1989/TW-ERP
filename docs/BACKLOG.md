@@ -1101,12 +1101,12 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 - „Kein Rezyklat“ (23.12.): Der Hinweis erscheint nur bei Kunststoff. Am Beleg entfällt er, sobald der Artikel einen anderen Werkstoff aus dem Stamm hat, sonst bleibt er zur Vorsicht stehen; im Angebot steht er nur, wenn eine
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
-- **„Heute“ einheitlich nach der Uhr des Betriebs:** `Zeitgrenzen` rechnet fest mit Europe/Berlin, Angebote, Aufträge, Kalkulation und Nummernkreise mit der Zeitzone des Rechners. Steht der Rechner auf UTC, sind sich beide
-  nachts bis zu zwei Stunden uneinig (gesehen in der Prüfung vom 1.1.2027, die jetzt in Europe/Berlin läuft). Einige Stellen nehmen fest UTC (Stichtag einer Kalkulation, „gültig ab“ beim Freigeben eines Index,
-  Entstehungstag einer Charge): Wer zwischen 0 und 2 Uhr arbeitet, bekommt dort das Datum von gestern, auch auf deutscher Uhr. Empfehlung: überall `Zeitgrenzen` verwenden und in den Uhrentests einen Lauf um 0:05 Uhr ergänzen.
-
 ## Erledigt
 
+- Welle 19, Datum nach deutscher Uhr (nächster Release). Für Anwender:
+  - **Arbeiten nach Mitternacht:** Was Sie zwischen 0 und 2 Uhr anlegen oder freigeben, trägt jetzt überall das Datum des neuen Tages. Bisher stand an einigen Stellen der Vortag,
+    etwa bei Chargen, beim „gültig ab“ eines Zeichnungsindex und bei „läuft seit“.
+  - **Kalkulationen:** Gesicherte Preise und Sätze ändern sich dadurch nicht.
 - Welle 19, Prüfmittel im Haus kalibrieren (nächster Release, die Version nach v2027.1.1). Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Messpunkte (Prüfmittelbeauftragter):** Prüfen Sie in `OPM1` je Typ die Messpunkte und wogegen gemessen wird; die mitgelieferten sind Richtwerte. Ihre vorhandenen Prüfmittel stehen in `PM05`

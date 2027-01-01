@@ -60,7 +60,7 @@ Umbrüche (`automatiken-*`, `kalkulation-*`, `rahmen-auswahlliste-1707-*`, `bele
 `uhr.yml` stellt nachts Host, Tests, Browser und Datenbank gemeinsam vor (`tools/uhr.mjs`). Bildvergleich und axe laufen dort nicht mit, sie hängen nicht am Datum. Der Leseprozess
 bekommt eine geleerte Umgebung und behält deshalb die echte Uhr; er rechnet mit keinem Datum.
 
-Bei Push und von Hand läuft zuerst Silvester mit .NET, Datenbank 1 und 2 und E2E 1, die übrigen 21 nur, wenn alle vier grün sind. Nachts laufen alle: Dann zählt, an welchen Tagen etwas rot ist.
+Bei Push und von Hand läuft zuerst Silvester mit .NET, Datenbank 1 und 2 und E2E 1, die übrigen 26 nur, wenn alle vier grün sind. Nachts laufen alle: Dann zählt, an welchen Tagen etwas rot ist.
 
 libfaketime legt für den ersten Benutzer einen gemeinsamen Speicher an; der Start von PostgreSQL wechselt den Benutzer und brach daran ab. Der Speicher ist abgeschaltet, und die Datenbank läuft von Anfang an als `postgres`.
 

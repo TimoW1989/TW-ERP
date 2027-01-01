@@ -798,6 +798,10 @@ verwenden: `NaechsteAsync` (atomar per `UPDATE … RETURNING`, eigene kurze Anwe
 lückenarm), `VorschauAsync` (ohne zu verbrauchen), `NachziehenAsync` (manuell vergebene Nummer im Format zieht den
 Kreis nach). „Höchste Nummer + 1“ verbietet ein Architekturtest.
 
+**Heute und Jahr:** nur über `Betriebsuhr` im Kern: `Heute(zeit)` mit dem `TimeProvider` des Moduls, `Tag(zeitpunkt)` für einen gespeicherten Zeitpunkt; das Jahr ist `.Year` davon.
+Nie `DateTime.Now`, `GetLocalNow`, das Datum aus UTC oder `current_date`: Nachts wäre das je nach Rechner gestern. In der Oberfläche `formatTag` und `isoDate` statt abgeschnittenem ISO-Text.
+`KalendertagTests` lehnt neue Stellen ab; Ausnahmen stehen dort mit Grund. Der Betriebsdienst schreibt Protokolle und Sicherungsnamen in der Ortszeit des Rechners.
+
 Optional hat ein Kreis einen **Bereich** (`Von`, `Bis` in der Definition, je Mandant in SNRO änderbar) und eine Warnschwelle
 (Vorgabe 90 %). `StandAsync` liefert Bereich, letzten Wert, freie Nummern und Warnung. Ist der Bereich voll, wirft `NaechsteAsync`
 `NummernkreisErschoepftException` → 409 mit Klartext; in einen fremden Bereich weicht der Dienst nie aus. Kreise, die dieselbe
