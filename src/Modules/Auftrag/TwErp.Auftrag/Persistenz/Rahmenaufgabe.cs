@@ -12,7 +12,7 @@ internal sealed class Rahmenaufgabe(AuftragDbContext db, Rahmendienst rahmen) : 
 {
     public static AutomatikDefinition Definition { get; } = new("auftrag.rahmen.melden", "Auslaufende Rahmen melden",
         $"Legt dem Betreuer eine Aufgabe an, wenn ein Rahmen in {Rahmenregel.ErinnernTage} Tagen oder früher endet oder gerade geendet hat und noch Menge übrig ist. Verlängert oder beendet wird immer von einem Menschen.",
-        Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; VA05 zeigt Laufzeit und Restmenge jedes Rahmens weiter.");
+        Automatikstufe.Selbsttaetig, "Ausschalten zieht die offenen Aufgaben zurück; VA42 zeigt Laufzeit und Restmenge jedes Rahmens weiter.");
 
     public static Vorgangstyp Vorgangstyp { get; } = new("auftrag.rahmen.laeuftaus", "Rahmen läuft aus", AuftragEintrag.Objektart, AuftragBerechtigungen.Aendern, Systemrollen.Vertrieb)
     {

@@ -32,6 +32,8 @@ Grundlage: `docs/konzepte/auftrag.md` (Wege D und E, Abschnitte 7, 13 und 14 mit
 | Punkt | Entscheidung und Grund |
 |---|---|
 | Rest | Menge minus alle nicht stornierten Abrufe, auch erst erfasste. Er wird nie gespeichert, sondern jedes Mal gerechnet; so kann er nicht falsch stehen bleiben. Storno, Kürzung und Löschen geben die Menge von selbst zurück |
+| Mehr als vereinbart und Freigabe | Was ein Abruf über den Rahmen hinaus holt, hat niemand vereinbart. Dieser Teil zählt in der Freigabe wie ein eigener Preis gegen den gefundenen; sonst ginge eine große Menge zum Nachlass eines kleinen Rahmens hinaus. Freigeben darf nicht, wer den Preis im Rahmen oder die Menge eingetragen hat |
+| Rahmen ändert sich, während ein Abruf erfasst ist | Neuer Preis und neuer Index gelten nach dem nächsten Sichern des Abrufs; bis dahin lässt er sich nicht bestätigen |
 | Gleichzeitige Abrufe | Eine Sperre je Rahmen: Der zweite rechnet erst, wenn der erste gesichert ist. Keiner bekommt den Rest doppelt |
 | Mehr als der Rest | geht mit Grund, der Rest wird sichtbar negativ. Ein Verbot würde den Kunden auf einen Auftrag ohne vereinbarten Preis schieben |
 | Grund für den Abruf | auch bei Eingang außerhalb der Laufzeit und unter der Mindestabrufmenge. Der ganze Rest darf immer abgerufen werden, auch wenn er kleiner ist. Den Grund sieht nur, wer Preise sieht: Er kann eine Absprache über Geld enthalten |
@@ -50,9 +52,11 @@ Grundlage: `docs/konzepte/auftrag.md` (Wege D und E, Abschnitte 7, 13 und 14 mit
 
 1. **Einmalkosten am Rahmen** (z. B. ein Werkzeug) stehen im Rahmen und in seiner Bestätigung, aber in keinem Abruf. Wann sie berechnet werden, entscheidet sich mit `faktura`. Empfehlung: mit dem ersten Abruf.
 2. **Mindestabrufmenge und Mindermengenzuschlag** lassen sich nach der Bestätigung nicht mehr ändern. Empfehlung: erst bauen, wenn es jemand braucht; bis dahin einen neuen Rahmen anlegen.
-3. **Text aus dem Rahmen löschen:** Wer im neuen Abruf einen Text ganz leert, bekommt den des Rahmens. Nach dem Anlegen lässt er sich leeren.
-4. **Ändern ohne Preisrecht:** Wer Aufträge ändern, aber keine Preise sehen darf, wird beim Sichern eines Abrufs mit Grund noch einmal danach gefragt. Ab Werk gibt es diese Verbindung von Rechten nicht.
-5. **Lieferplan des Kunden** (viele Abrufe in einer Datei) wird nicht eingelesen. Empfehlung: mit den Anbindungen.
+3. **Lieferplan des Kunden** (viele Abrufe in einer Datei) wird nicht eingelesen. Empfehlung: mit den Anbindungen.
+4. **Zu große Gesamtmenge:** Wer einen Rahmen über mehr anlegt, als der Kunde braucht, bekommt den Staffelpreis der großen Menge, und die Abrufe behalten ihn, auch wenn der Kunde wenig abruft. Empfehlung: eine Auswertung „abgerufen gegen vereinbart“ zum Ende der Laufzeit, keine Sperre.
+5. **Zu wenig geliefert und erledigt:** Was ein Abruf weniger liefert und trotzdem erledigt ist, geht nicht an den Rahmen zurück. Soll es zurück, den Rest des Abrufs vorher stornieren.
+
+Kein Fall ist „Ändern ohne Preisrecht“: Das Recht, Aufträge zu ändern, setzt das Recht voraus, Preise zu sehen.
 
 ## Für die Release-Notizen
 

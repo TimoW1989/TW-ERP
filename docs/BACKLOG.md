@@ -525,6 +525,10 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - Einmalkosten am Rahmen: Wann sie berechnet werden, klärt `faktura`. Empfehlung: mit dem ersten Abruf.
   - Mindestabrufmenge und Mindermengenzuschlag sind nach der Bestätigung fest. Empfehlung: erst auf Wunsch änderbar machen.
   - Lieferplan des Kunden mit vielen Abrufen einlesen. Empfehlung: mit den Anbindungen.
+  - Zu groß vereinbarte Menge bringt den Staffelpreis der großen Menge, auch wenn der Kunde wenig abruft. Empfehlung: Auswertung „abgerufen gegen vereinbart“ zum Ende der Laufzeit, keine Sperre.
+  - Ein Abruf, der weniger liefert und erledigt ist, gibt die Fehlmenge nicht zurück. Empfehlung: in den Hilfetext aufnehmen, sobald jemand fragt.
+  - `VA05` und `VA42` nennen bei Rahmen mit mehreren Waren die ganze Bezeichnung; sehr lange machen die Zeile hoch. Empfehlung: so lassen, sonst sind zwei ähnliche Waren nicht zu unterscheiden.
+- Änderungsprotokoll auf dem Telefon (400 px): Die Tabelle schiebt Auftrag und Rahmen in die Breite, schon vor Welle 20. Empfehlung: in einen eigenen Bereich zum Blättern setzen, für alle Seiten zugleich.
   - **Vor dem ersten echten Rahmen:** Text der Bestätigung (Laufzeit, Abnahme der Gesamtmenge, Preisbindung) fachkundig prüfen lassen.
 - Offen aus den Paketen der Welle 15 (28.12.):
   - **Vor der ersten echten Änderung oder Stornierung:** Belegtexte und Stornokosten fachkundig prüfen lassen.

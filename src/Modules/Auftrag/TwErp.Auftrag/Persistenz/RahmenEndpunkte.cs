@@ -3,10 +3,12 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.HttpResults;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Auftrag.Domain;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Partner.Contracts;
 
 namespace TwErp.Auftrag.Persistenz;
 
@@ -112,6 +114,11 @@ internal static class RahmenEndpunkte
         if (Rahmenregel.Laufzeitfehler(a.LaufzeitVon, bis) is { } falsch)
         {
             return Antworten.Ungueltig(Was, "bis", falsch);
+        }
+        // Vorher gefragt, damit kein halber Antrag liegen bleibt.
+        if (dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.PruefeAsync(a.Partner, Vorhaben.Auftrag, ct) is { Zulaessigkeit: Zulaessigkeit.Gesperrt } befund)
+        {
+            return Antworten.InVerwendung(Was, befund.Meldung ?? "Der Kunde ist gesperrt.", "lässt sich nicht verlängern");
         }
         var gesichert = await AenderungEndpunkte.Sichern(nummer, new(e.Version, Grund: e.Grund, LaufzeitBis: bis), db, dienst, pruefung, aenderungen, benutzer, dienste, ct);
         if (gesichert is not Ok<AuftragAusgabe> { Value: { } stand })

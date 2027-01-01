@@ -23,7 +23,8 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
         List<OffenerPunkt> offen = [];
         List<string> hinweise = [.. werte.Hinweise];
         var geaendert = werte.Positionen.Select(w => (Wert: w, Position: neu.Positionen.First(p => p.Id == w.Position.Id))).OrderBy(x => x.Position.Nummer).ToList();
-        if (geaendert.Exists(x => x.Position.Status != Positionsstatus.Storniert) && dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.PruefeAsync(neu.Partner, Vorhaben.Auftrag, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei } befund)
+        // Auch eine längere Laufzeit ist eine neue Zusage.
+        if ((neu.LaufzeitBis > alt.LaufzeitBis || geaendert.Exists(x => x.Position.Status != Positionsstatus.Storniert)) && dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.PruefeAsync(neu.Partner, Vorhaben.Auftrag, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei } befund)
         {
             var text = befund.Meldung ?? "Der Kunde ist gesperrt.";
             if (befund.Zulaessigkeit == Zulaessigkeit.Gesperrt)

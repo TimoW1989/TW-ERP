@@ -120,7 +120,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
     {
         if (!a.Positionen.Any(p => p.Art != Auftragspositionsart.Text))
         {
-            offen.Add(new(Wartestelle.Vertrieb, "Der Auftrag hat keine Position.", Feld: "positionen"));
+            offen.Add(new(Wartestelle.Vertrieb, $"Der {(a.Art == Auftragsart.Rahmen ? "Rahmen" : "Auftrag")} hat keine Position.", Feld: "positionen"));
         }
         offen.AddRange(await klaerung.ArtikelpunkteAsync(a, hinweise, ct));
         foreach (var p in a.Geordnet.Where(p => p.Artikelgrund is not null))

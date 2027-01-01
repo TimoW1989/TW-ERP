@@ -314,6 +314,12 @@ public sealed partial class AuftragDatenbankTests
         await Post(admin, $"{P}/{T(kunde, "id")}/sperren", new { art = "Auftragssperre", sperrgrund = "Sonstiges", sperrtext = "vertraulicher Grund" });
         await Abruf(vertrieb, r, 10, "2", erwartet: HttpStatusCode.Conflict);
         await Bestaetigen(vertrieb, a, HttpStatusCode.Conflict);
+        // Verlängern wäre eine neue Zusage. Es bleibt keine halbe Änderung liegen.
+        await Post(vertrieb, Pfad(r) + "/verlaengern", new { version = I(r, "version"), bis = Tag(Heute.AddYears(2)) }, HttpStatusCode.Conflict);
+        r = await Get(vertrieb, Pfad(r));
+        Assert.Equal((null, 1), (r["aenderung"], Liste(r, "bestaetigungen").Count));
+        r = await Put(vertrieb, Pfad(r) + "/aenderung", new { version = I(r, "version"), laufzeitBis = Tag(Heute.AddYears(2)) });
+        await Aenderungsschritt(vertrieb, r, "bestaetigen", HttpStatusCode.BadRequest);
 
         // 50 × 35,22 ÷ 10 = 176,10.
         var angebot = await Angenommen("RB-SA", 50, "RB-SA", lieferzeit: 10);

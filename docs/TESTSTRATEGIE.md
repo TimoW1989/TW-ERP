@@ -843,6 +843,11 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Doppelte Bestellnummer: verschiedene Abrufe nie, dieselbe Abrufnummer immer | `RahmenTests`, `AuftragRahmenDatenbankTests`, `e2e/rahmenauftrag.spec.ts` |
 | Aufgabe „Rahmen läuft aus“, Verlängern mit neuer Fassung; anderer Mandant sieht nichts | `AuftragRahmenDatenbankTests` |
 | Adressen und Kürzel, Schreibmarke in der Menge, Grundfeld, Hinweis beim neuen Auftrag, Rechte | `Rahmenauftrag.test.tsx` |
+| Mehr als vereinbart zählt in der Freigabe wie ein eigener Preis, mit zweiter Person; neuer Preis oder Index im Rahmen hält die Bestätigung an, auch wenn er erst währenddessen kommt | `AuftragRahmenAbnahmeDatenbankTests`, `RahmenTests` (Überzug, FsCheck), `Rahmenauftrag.test.tsx` |
+| Rest nach Teillieferung, Teilstorno und Kürzung (1.000 − 200 − 250 = 550), ausgeschöpft und wieder offen; Kürzen des Rahmens neben einem Abruf | `AuftragRahmenAbnahmeDatenbankTests` |
+| Am Kunden, in den Versandterminen und im Rückstand zählt nur der Abruf und nur einmal; Rahmenpreis kommt nicht über „noch einmal bestellen“ in einen Auftrag | `AuftragRahmenAbnahmeDatenbankTests` |
+| Ohne Preisrecht nennt keine Antwort Preis, Wert oder Grund; Sperren von Kunde und Artikel gelten auch für Abrufe | `AuftragRahmenAbnahmeDatenbankTests` |
+| Lange Bezeichnung verdeckt Rest und „Abruf“ bei 1280 px nicht; Enter sichert nichts, ein Doppelklick wirkt einmal | `e2e/rahmenauftrag.spec.ts` |
 | Klicks: Abruf 2, Verlängern 1; Arbeitsvorbereitung ohne Preise; axe und Bilder | `e2e/rahmenauftrag.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/rahmenauftrag.visual.ts` (Ansichten in `e2e/rahmenauftrag-ansichten.ts`) |
 
 ## Funde der Testrunde (Welle 14)
