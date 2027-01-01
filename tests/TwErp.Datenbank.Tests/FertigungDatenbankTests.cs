@@ -280,6 +280,23 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         await Melden(werker, a, "0010", "Start");
     }
 
+    /// <summary>Die Maschine steht jetzt: Ein ferner Endtermin darf die Störung nicht ans Ende der Aufgabenliste schieben.</summary>
+    [DatenbankFact]
+    public async Task Stoerung_ordnet_sich_nach_ihrer_Frist_statt_nach_dem_Endtermin()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        using var werker = Werker();
+        var a = await Freigegeben(av);
+        var endtermin = DateOnly.FromDateTime(DateTime.UtcNow).AddDays(200);
+        a = await Put(av, $"{A}/{T(a, "nummer")}", new { version = I(a, "version"), menge = 10, einstellteile = 0, ausschussProzent = 0m, endtermin, grund = "Kunde braucht es später" });
+        a = await Melden(werker, a, "0010", "Start");
+        await Post(werker, $"{F}/rueckmeldungen", Meldung(Gang(a), "Stoerung", grund: "S_ZEICHNUNG"));
+        await db.Factory.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
+        var aufgabe = Assert.Single(Liste(await Get(meister, $"/api/vorgang/aufgaben?sicht=Gruppe&nummern={T(a, "nummer")}"), "zeilen"), z => T(z, "typ") == "fertigung.stoerung.offen");
+        Assert.Null(T(aufgabe, "bedarf"));
+    }
+
     // ---- Ändern ----
 
     /// <summary>Ein eingefügter Arbeitsgang bekommt eine Nummer dazwischen; begonnene behalten Zeiten, freigegebene verschwinden nicht.</summary>

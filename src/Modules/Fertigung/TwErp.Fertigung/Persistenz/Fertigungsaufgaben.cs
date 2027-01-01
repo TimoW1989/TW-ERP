@@ -122,9 +122,10 @@ internal sealed class Stoerungsaufgabe(FertigungDbContext db, Fertigungsdienst d
 
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
+        // Ohne Bedarf: Die Maschine steht jetzt, also ordnet sich die Aufgabe nach ihrer Frist und nicht nach dem Endtermin.
         // Unterbrochenes gibt es wenig; die jüngste geltende Meldung sagt, ob es eine Störung ist.
         var gaenge = await db.Fertigungsauftraege.AsNoTracking().Zu(schluessel).Where(a => a.Status == Fertigungsstatus.InArbeit)
-            .SelectMany(a => a.Arbeitsgaenge.Where(g => g.Status == Gangstatus.Unterbrochen), (a, g) => new { a.Nummer, a.Endtermin, g.Id, Gang = g.Nummer, g.Bezeichnung, g.Arbeitsplatz }).ToListAsync(ct);
+            .SelectMany(a => a.Arbeitsgaenge.Where(g => g.Status == Gangstatus.Unterbrochen), (a, g) => new { a.Nummer, g.Id, Gang = g.Nummer, g.Bezeichnung, g.Arbeitsplatz }).ToListAsync(ct);
         if (gaenge.Count == 0)
         {
             return [];
@@ -136,7 +137,7 @@ internal sealed class Stoerungsaufgabe(FertigungDbContext db, Fertigungsdienst d
         return [.. gaenge.Where(g => letzte.TryGetValue(g.Id, out var r) && r.Art == Meldungsart.Stoerung).Select(g =>
         {
             var r = letzte[g.Id];
-            return new Aufgabensoll(g.Nummer, $"stoerung:{r.Id:N}", Fertigungsaufgaben.Kurz($"{gruende.GetValueOrDefault(r.Grund ?? "", "Störung")}: Arbeitsgang {g.Gang} {g.Bezeichnung}{(g.Arbeitsplatz is { } p ? $" an {p}" : "")}. {r.Bemerkung}"), Bedarf: g.Endtermin);
+            return new Aufgabensoll(g.Nummer, $"stoerung:{r.Id:N}", Fertigungsaufgaben.Kurz($"{gruende.GetValueOrDefault(r.Grund ?? "", "Störung")}: Arbeitsgang {g.Gang} {g.Bezeichnung}{(g.Arbeitsplatz is { } p ? $" an {p}" : "")}. {r.Bemerkung}"));
         })];
     }
 }
