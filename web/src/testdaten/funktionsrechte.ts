@@ -8,7 +8,7 @@ export const FUNKTIONSRECHTE: Readonly<Record<string, string>> = {
   CO05: 'fertigung.auftrag.sehen', CO11: 'fertigung.rueckmeldung.melden', CM01: 'ressourcen.arbeitsplatz.sehen', CR01: 'ressourcen.arbeitsplatz.sehen', SCAL: 'ressourcen.kalender.sehen',
   OP4A: 'ressourcen.stammdaten.sehen', OP4E: 'ressourcen.stammdaten.sehen', OP4P: 'ressourcen.arbeitsplatz.sehen', OCO1: 'fertigung.auftrag.sehen',
   WZ05: 'werkzeuge.stamm.sehen', WZ12: 'werkzeuge.stamm.sehen', WZ22: 'werkzeuge.stamm.sehen', WZ51: 'werkzeuge.bestellung.vorschlagen', OWZ1: 'werkzeuge.stamm.sehen',
-  PM05: 'pruefmittel.pruefmittel.sehen', PM11: 'pruefmittel.kalibrierung.erfassen', PM13: 'pruefmittel.pruefmittel.sehen', OPM1: 'pruefmittel.pruefmittel.sehen', CF03: 'ressourcen.betriebsmittel.sehen',
+  PM05: 'pruefmittel.pruefmittel.sehen', PM11: 'pruefmittel.kalibrierung.erfassen', PM13: 'pruefmittel.pruefmittel.sehen', PM21: 'pruefmittel.ausgabe.buchen', PM31: 'pruefmittel.sendung.bearbeiten', OPM1: 'pruefmittel.pruefmittel.sehen', CF03: 'ressourcen.betriebsmittel.sehen',
   MM03: 'material.artikel.sehen', MM05: 'material.vorartikel.anlegen', MM07: 'material.dublette.pruefen', MSC3: 'material.charge.sehen', MB56: 'material.charge.sehen',
   MW02: 'material.werkstoff.sehen', CUNI: 'system.mengeneinheit.sehen', OMB1: 'material.artikel.sehen', OMB2: 'material.zuschnittvorgabe.aendern',
   BP03: 'partner.stamm.sehen', OBB8: 'partner.konditionen.sehen', BP08: 'partner.import.ausfuehren', BP09: 'partner.zuordnung.ausfuehren',

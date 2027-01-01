@@ -130,6 +130,8 @@ export const FUNKTIONEN: readonly Funktion[] = [
     zaehler: async (s, ich) => (darf(ich, 'pruefmittel.kalibrierung.erfassen') ? zaehle([(await getPruefmittelliste({ zustand: 'Ueberfaellig', groesse: 1 }, s)).treffer, 'überfällig']) : null) },
   { gruppe: 'werkzeuge', tcode: 'PM11', titel: 'Kalibrieren', text: 'Prüfmittel im Haus messen und beurteilen', route: { page: 'messprotokoll' } },
   { gruppe: 'werkzeuge', tcode: 'PM13', titel: 'Kalibrierungen', text: 'Nachweis einer Kalibrierung öffnen', route: { page: 'kalibrierung' } },
+  { gruppe: 'werkzeuge', tcode: 'PM21', titel: 'Prüfmittel ausgeben', text: 'Wer hat was: ausgeben und zurücknehmen per Scan', route: { page: 'pruefmittelausgabe' } },
+  { gruppe: 'werkzeuge', tcode: 'PM31', titel: 'Prüfmittel ans Labor', text: 'Sendung mit Begleitschein, Rücklauf und Kosten', route: { page: 'sendungen' } },
   { gruppe: 'werkzeuge', tcode: 'CF03', titel: 'Betriebsmittel', text: 'Formen, Vorrichtungen, Kundenwerkzeuge und Fristen', route: { page: 'betriebsmittelliste', nurAnzeigen: true },
     anlegen: { tcode: 'CF01', titel: 'Betriebsmittel anlegen', route: { page: 'betriebsmittel-anlegen' } } },
   { gruppe: 'werkzeuge', tcode: 'OWZ1', titel: 'Werkzeuge einstellen', text: 'Schränke und Fächer, Klassen, Meldebestand', route: { page: 'werkzeuge-einstellen' }, einrichten: true },

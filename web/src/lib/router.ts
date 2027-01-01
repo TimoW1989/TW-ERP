@@ -26,7 +26,7 @@
 //   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
-//   #/pruefmittel[/<nr>] → Prüfmittel (PM05, PM02), #/pruefmittel-anzeigen[/<nr>] (PM03), #/pruefmittel-anlegen[/<vorlage>] (PM01), #/messprotokoll[/<Prüfmittel>] (PM11), #/kalibrierung[/<nr>] (PM13), #/pruefmittel-einstellen (OPM1),
+//   #/pruefmittel[/<nr>] → Prüfmittel (PM05, PM02), #/pruefmittel-anzeigen[/<nr>] (PM03), #/pruefmittel-anlegen[/<vorlage>] (PM01), #/messprotokoll[/<Prüfmittel>] (PM11), #/kalibrierung[/<nr>] (PM13), #/pruefmittel-ausgabe (PM21), #/sendungen[/<nr>] und #/pruefmittel-kosten (PM31), #/pruefmittel-einstellen (OPM1),
 //   #/werkzeugbestand[/<nr>] → Werkzeugkomponenten (WZ05, WZ02), #/werkzeugbestand-anzeigen[/<nr>] (WZ03), #/werkzeugkomponente-anlegen[/<vorlage>] (WZ01), #/werkzeugkomponenten-einlesen, #/komplettwerkzeuge[/<nr>] (WZ12), -anzeigen (WZ13), #/komplettwerkzeug-anlegen (WZ11),
 //   #/werkzeuglisten[/<nr>[/<version>]] (WZ22), -anzeigen (WZ23), #/werkzeugliste-anlegen (WZ21), #/werkzeuge-bestellen (WZ51), #/werkzeuge-einstellen (OWZ1),
 //   #/fertigungsauftraege[/<nr>] → Fertigungsaufträge (CO05, CO02), #/fertigungsauftraege-anzeigen[/<nr>] (CO03), #/fertigungsauftrag-anlegen (CO01), #/rueckmelden[/<code>] (CO11), #/fertigung-einstellen (OCO1),
@@ -138,6 +138,10 @@ export type Route =
   | { page: 'pruefmittel-anlegen'; vorlage?: string }
   | { page: 'messprotokoll'; /** Prüfmittel. */ nummer?: string }
   | { page: 'kalibrierung'; nummer?: string }
+  | { page: 'pruefmittelausgabe' }
+  | { page: 'sendungen' }
+  | { page: 'sendung'; nummer: string }
+  | { page: 'pruefmittelkosten' }
   | { page: 'pruefmittel-einstellen' }
   | { page: 'werkzeugbestand'; nurAnzeigen?: boolean }
   | { page: 'werkzeugkomponente'; nummer: string; nurAnzeigen?: boolean }
@@ -239,6 +243,9 @@ const FEST: Record<string, Route> = {
   '/pruefmittel-anlegen': { page: 'pruefmittel-anlegen' },
   '/messprotokoll': { page: 'messprotokoll' },
   '/kalibrierung': { page: 'kalibrierung' },
+  '/pruefmittel-ausgabe': { page: 'pruefmittelausgabe' },
+  '/sendungen': { page: 'sendungen' },
+  '/pruefmittel-kosten': { page: 'pruefmittelkosten' },
   '/pruefmittel-einstellen': { page: 'pruefmittel-einstellen' },
   '/werkzeugbestand': { page: 'werkzeugbestand' },
   '/werkzeugbestand-anzeigen': { page: 'werkzeugbestand', nurAnzeigen: true },
@@ -342,6 +349,8 @@ export const TCODES: Readonly<Record<string, Route>> = {
   PM05: { page: 'pruefmittelliste' },
   PM11: { page: 'messprotokoll' },
   PM13: { page: 'kalibrierung' },
+  PM21: { page: 'pruefmittelausgabe' },
+  PM31: { page: 'sendungen' },
   OPM1: { page: 'pruefmittel-einstellen' },
   WZ01: { page: 'werkzeugkomponente-anlegen' },
   WZ02: { page: 'werkzeugbestand' },
@@ -451,7 +460,7 @@ export function parseHash(hash: string): Route {
   if (vd?.[1]) return { page: 'preisliste-druck', nummer: decodeURIComponent(vd[1]), version: Number(vd[2]) }
   const va = /^\/(angebote|angebote-anzeigen)\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: decodeURIComponent(va[2]), ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toLowerCase() === 'angebote-anzeigen' ? { nurAnzeigen: true } : {}) }
-  const pm = /^\/(pruefmittel|pruefmittel-anzeigen|pruefmittel-anlegen|messprotokoll|kalibrierung)\/([^/]+)$/i.exec(path)
+  const pm = /^\/(pruefmittel|pruefmittel-anzeigen|pruefmittel-anlegen|messprotokoll|kalibrierung|sendungen)\/([^/]+)$/i.exec(path)
   if (pm?.[1] && pm[2]) {
     const wert = decodeURIComponent(pm[2])
     switch (pm[1].toLowerCase()) {
@@ -459,6 +468,7 @@ export function parseHash(hash: string): Route {
       case 'pruefmittel-anzeigen': return { page: 'pruefmittel', nummer: wert, nurAnzeigen: true }
       case 'messprotokoll': return { page: 'messprotokoll', nummer: wert }
       case 'kalibrierung': return { page: 'kalibrierung', nummer: wert }
+      case 'sendungen': return { page: 'sendung', nummer: wert }
       default: return { page: 'pruefmittel-anlegen', vorlage: wert }
     }
   }
@@ -574,6 +584,10 @@ export function hrefFor(route: Route): string {
     case 'pruefmittel-anlegen': return route.vorlage ? `#/pruefmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/pruefmittel-anlegen'
     case 'messprotokoll': return route.nummer ? `#/messprotokoll/${encodeURIComponent(route.nummer)}` : '#/messprotokoll'
     case 'kalibrierung': return route.nummer ? `#/kalibrierung/${encodeURIComponent(route.nummer)}` : '#/kalibrierung'
+    case 'pruefmittelausgabe': return '#/pruefmittel-ausgabe'
+    case 'sendungen': return '#/sendungen'
+    case 'sendung': return `#/sendungen/${encodeURIComponent(route.nummer)}`
+    case 'pruefmittelkosten': return '#/pruefmittel-kosten'
     case 'pruefmittel-einstellen': return '#/pruefmittel-einstellen'
     case 'werkzeugbestand':
     case 'komplettwerkzeuge':
@@ -659,13 +673,14 @@ export function routeForTcode(input: string): Route | null {
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: va[2], ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toUpperCase() === 'VA23' ? { nurAnzeigen: true } : {}) }
   const vo = /^(VA02|VA03|VA05)\s+([^\s/]+)$/i.exec(ohnePraefix)
   if (vo?.[1] && vo[2]) return { page: 'auftrag', nummer: vo[2], ...(vo[1].toUpperCase() === 'VA03' ? { nurAnzeigen: true } : {}) }
-  const pm = /^(PM01|PM02|PM03|PM05|PM11|PM13)\s+([^\s/]+)$/i.exec(ohnePraefix)
+  const pm = /^(PM01|PM02|PM03|PM05|PM11|PM13|PM31)\s+([^\s/]+)$/i.exec(ohnePraefix)
   if (pm?.[1] && pm[2]) {
     switch (pm[1].toUpperCase()) {
       case 'PM01': return { page: 'pruefmittel-anlegen', vorlage: pm[2] }
       case 'PM03': return { page: 'pruefmittel', nummer: pm[2], nurAnzeigen: true }
       case 'PM11': return { page: 'messprotokoll', nummer: pm[2] }
       case 'PM13': return { page: 'kalibrierung', nummer: pm[2] }
+      case 'PM31': return { page: 'sendung', nummer: pm[2] }
       default: return { page: 'pruefmittel', nummer: pm[2] }
     }
   }
@@ -795,6 +810,10 @@ export function berechtigungFuer(route: Route): string | null {
     case 'pruefmittel-einstellen': return 'pruefmittel.pruefmittel.sehen'
     case 'pruefmittel-anlegen': return 'pruefmittel.pruefmittel.anlegen'
     case 'messprotokoll': return 'pruefmittel.kalibrierung.erfassen'
+    case 'pruefmittelausgabe': return 'pruefmittel.ausgabe.buchen'
+    case 'sendungen':
+    case 'sendung': return 'pruefmittel.sendung.bearbeiten'
+    case 'pruefmittelkosten': return 'pruefmittel.kosten.sehen'
     case 'werkzeugbestand':
     case 'werkzeugkomponente':
     case 'komplettwerkzeuge':
@@ -841,6 +860,8 @@ const TCODE_JE_SEITE: Partial<Record<Route['page'], string>> = {
   'charge-anlegen': 'MSC1',
   verwendung: 'MB56',
   'werkzeugkomponenten-einlesen': 'WZ01',
+  sendung: 'PM31',
+  pruefmittelkosten: 'PM31',
 }
 
 /** Transaktionscode der Seite für Meldungen („Keine Berechtigung für KA01“); null, wenn es keinen gibt. */

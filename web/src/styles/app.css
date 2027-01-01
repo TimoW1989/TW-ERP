@@ -276,6 +276,7 @@ button.tw-tile:hover { border-color: var(--accent); }
   .tw-start-kopf { margin-bottom: var(--space-1); }
   .tw-verz { padding-top: var(--space-2); }
   .tw-verz-gruppe { padding-bottom: var(--space-2); }
+  .tw-verz-gruppe:last-child { padding-bottom: 0; }
 }
 @media (max-width: 900px) {
   .tw-heute { flex-direction: column; }
@@ -1932,6 +1933,25 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-pm-urteil > .tw-msg { flex-basis: 100%; margin: 0; }
 .tw-pm-typ { max-height: 70vh; overflow: auto; }
 .tw-pm-typ > .tw-frage-aktionen { position: sticky; bottom: 0; background: var(--surface); padding-block: var(--space-2); }
+/* Ausgabe (PM21): Zeile führt zum Prüfmittel, der Knopf daneben nimmt zurück. */
+.tw-pm-ausgabe { display: flex; align-items: center; border-bottom: 1px solid var(--line); }
+.tw-pm-ausgabe > .tw-rm-zeile { flex: 1 1 0; min-width: 0; border-bottom: 0; text-decoration: none; }
+.tw-pm-ausgabe > .tw-btn { flex: none; margin: var(--space-2) var(--space-4) var(--space-2) 0; }
+.tw-pm-hindernis { flex: 1 1 100%; font-size: var(--text-body-size); line-height: var(--text-body-line); overflow-wrap: anywhere; }
+/* Sendung ans Labor (PM31) */
+.tw-pm-versand .tw-objhead { align-items: flex-end; }
+.tw-pm-versand .tw-rm-scan { max-width: 420px; }
+.tw-pm-versand textarea.tw-input { height: auto; padding: var(--space-1) var(--space-2); resize: vertical; }
+.tw-pm-versand .tw-control:has(textarea) { height: auto; }
+.tw-pm-vorschlag { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-2) var(--space-4); padding-block: var(--space-1); }
+.tw-pm-vorschlagtext { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.tw-pm-leistung { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-pm-leistung > .tw-control { width: 160px; }
+.tw-pm-schritte { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); padding-block: var(--space-1); }
+.tw-pm-eintragen { margin: 0; font-size: var(--text-title-m-size); line-height: var(--text-title-m-line); font-weight: var(--text-title-m-weight); }
+.tw-pm-zeugnis { display: flex; flex-direction: column; gap: var(--space-2); padding-block: var(--space-3); border-bottom: 1px solid var(--line); }
+.tw-pm-datei { font-weight: 600; overflow-wrap: anywhere; }
+.tw-pm-anschrift { margin: 0; white-space: pre-line; }
 /* Kalibrierplan am Prüfmittel und am Typ */
 .tw-mp-plan { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); margin-top: var(--space-4); }
 .tw-mp-plan > h3, .tw-mp-plan > p { margin: 0; }

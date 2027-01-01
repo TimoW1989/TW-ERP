@@ -401,6 +401,7 @@ describe('Prüfmittel', () => {
   it.each([
     ['PM01', { page: 'pruefmittel-anlegen' }, 'pruefmittel.pruefmittel.anlegen'], ['PM02', { page: 'pruefmittelliste' }, 'pruefmittel.pruefmittel.sehen'], ['PM05', { page: 'pruefmittelliste' }, 'pruefmittel.pruefmittel.sehen'],
     ['PM03', { page: 'pruefmittelliste', nurAnzeigen: true }, 'pruefmittel.pruefmittel.sehen'], ['PM13', { page: 'kalibrierung' }, 'pruefmittel.pruefmittel.sehen'], ['OPM1', { page: 'pruefmittel-einstellen' }, 'pruefmittel.pruefmittel.sehen'],
+    ['PM21', { page: 'pruefmittelausgabe' }, 'pruefmittel.ausgabe.buchen'], ['PM31', { page: 'sendungen' }, 'pruefmittel.sendung.bearbeiten'], ['pm31 PS-2027-00001', { page: 'sendung', nummer: 'PS-2027-00001' }, 'pruefmittel.sendung.bearbeiten'],
     ['PM11', { page: 'messprotokoll' }, 'pruefmittel.kalibrierung.erfassen'], ['pm11 PM-00002', { page: 'messprotokoll', nummer: 'PM-00002' }, 'pruefmittel.kalibrierung.erfassen'],
     ['PM01 PM-00001', { page: 'pruefmittel-anlegen', vorlage: 'PM-00001' }, 'pruefmittel.pruefmittel.anlegen'], ['/nPM02 PM-00001', { page: 'pruefmittel', nummer: 'PM-00001' }, 'pruefmittel.pruefmittel.sehen'],
     ['pm03 BM-00007', { page: 'pruefmittel', nummer: 'BM-00007', nurAnzeigen: true }, 'pruefmittel.pruefmittel.sehen'], ['PM13 KV-2027-00001', { page: 'kalibrierung', nummer: 'KV-2027-00001' }, 'pruefmittel.pruefmittel.sehen'],

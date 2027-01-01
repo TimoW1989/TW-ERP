@@ -10,7 +10,7 @@ import { MessageStrip } from '../MessageStrip'
 const GRUENDE = auswahl(SPERRGRUND)
 
 /** Was ist passiert? Ein Tippen auf den Grund sperrt; nur „Sonstiges“ verlangt einen Satz. */
-export function Sperrdialog({ p, onFertig, onAbbruch }: { p: Pick<Pruefmittel, 'nummer' | 'bezeichnung' | 'klasse'>; onFertig: (x: Pruefmittel) => void; onAbbruch: () => void }) {
+export function Sperrdialog({ p, ausgabe, onFertig, onAbbruch }: { p: Pick<Pruefmittel, 'nummer' | 'bezeichnung' | 'klasse'>; /** Bei der Rückgabe aufgefallen (PM21). */ ausgabe?: string; onFertig: (x: Pruefmittel) => void; onAbbruch: () => void }) {
   const [sonstiges, setSonstiges] = useState(false)
   const [text, setText] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
@@ -19,7 +19,7 @@ export function Sperrdialog({ p, onFertig, onAbbruch }: { p: Pick<Pruefmittel, '
     if (laeuft) return
     if (grund === 'Sonstiges' && !text.trim()) { setFehler('Bitte kurz beschreiben, was passiert ist.'); document.getElementById('pm-sperrtext')?.focus(); return }
     setLaeuft(true)
-    try { onFertig(await sperre(p.nummer, grund, grund === 'Sonstiges' ? text.trim() : undefined)) } catch (e) { setFehler(fehlertext(e)); setLaeuft(false) }
+    try { onFertig(await sperre(p.nummer, grund, grund === 'Sonstiges' ? text.trim() : undefined, ausgabe)) } catch (e) { setFehler(fehlertext(e)); setLaeuft(false) }
   }
   return (
     <Dialog id="pm-sperren" titel={`${p.nummer} ${p.bezeichnung} sperren`} text={`Was ist passiert? Danach darf niemand mehr damit ${p.klasse === 'Hilfsmittel' ? 'arbeiten, bis es wieder freigegeben ist' : 'prüfen, bis es kalibriert ist'}.`} onAbbruch={onAbbruch} formular>

@@ -5,10 +5,12 @@ import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Tref
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Faelligkeit, Pruefmittelstatus } from '../components/pruefmittel/Pruefmittelstand'
+import { fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatNumber } from '../lib/format'
 import { useListe, useListenzustand } from '../lib/listen'
 import { etikettenUrl, getTypen, pruefmittelUrl, type Pruefmittelseite, type Pruefmittelzeile, type Typ, type Zustand } from '../lib/pruefmittel'
+import { legeSendungAn } from '../lib/pruefmittelversand'
 import { hrefFor, type Route } from '../lib/router'
 
 const SCHALTER: readonly { wert: Zustand; text: string }[] = [
@@ -27,10 +29,14 @@ export function PruefmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: bo
     getTypen(ctrl.signal).then(setTypen, () => undefined)
     return () => ctrl.abort()
   }, [])
+  const [abgelehnt, setAbgelehnt] = useState<string | null>(null)
   const zeilen = liste?.zeilen ?? []
   const markiert = zeilen.filter((z) => gewaehlt.has(z.nummer)).map((z) => z.nummer)
   const ziel = (z: Pruefmittelzeile): Route => ({ page: 'pruefmittel', nummer: z.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })
   const waehle = (nummern: readonly string[], an: boolean) => setGewaehlt((alt) => { const neu = new Set(alt); for (const n of nummern) { if (an) neu.add(n); else neu.delete(n) } return neu })
+  const versende = async () => {
+    try { onOpen({ page: 'sendung', nummer: (await legeSendungAn({ nummern: markiert })).nummer }) } catch (e) { setAbgelehnt(fehlertext(e)) }
+  }
   return (
     <div className="tw-listpage">
       <header className="tw-objhead">
@@ -40,12 +46,14 @@ export function PruefmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: bo
         </div>
         <div className="tw-objhead-actions">
           {markiert.length > 0 ? <a className="tw-btn" href={etikettenUrl(markiert)} target="_blank" rel="noreferrer">{markiert.length === 1 ? 'Etikett drucken' : `${markiert.length} Etiketten drucken`}</a> : null}
+          {markiert.length > 0 && !nurAnzeigen && darf('pruefmittel.sendung.bearbeiten') ? <button type="button" className="tw-btn" onClick={() => void versende()}>Sendung anlegen</button> : null}
           {darf('pruefmittel.einstellung.aendern') && !nurAnzeigen ? <a className="tw-btn" href={hrefFor({ page: 'pruefmittel-einstellen' })}>Einstellen</a> : null}
           {darf('pruefmittel.pruefmittel.anlegen') && !nurAnzeigen ? <a className="tw-btn tw-btn-emphasized" href={hrefFor({ page: 'pruefmittel-anlegen' })}>Prüfmittel anlegen</a> : null}
         </div>
       </header>
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Prüfmittel nicht geladen.">{fehler}</MessageStrip> : null}
+        {abgelehnt ? <MessageStrip tone="negative" title="Sendung nicht angelegt." onClose={() => setAbgelehnt(null)}>{abgelehnt}</MessageStrip> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Stand">
           {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={filter.zustand === wert} onClick={() => setze({ zustand: filter.zustand === wert ? '' : wert })}>{text}{wert === 'Ausgemustert' ? null : <> <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></>}</button>)}
         </div>

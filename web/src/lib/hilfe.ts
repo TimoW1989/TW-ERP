@@ -724,9 +724,9 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   PM05: {
     titel: 'Prüfmittel und Fälligkeit',
     wozu: 'Sehen, was überfällig, gesperrt oder bald zur Kalibrierung fällig ist.',
-    schritte: ['Die Schalter oben zeigen, was zu tun ist, zum Beispiel „Überfällig“ oder „Zu bewerten“.', 'Mit „Fällig bis“ zusammenstellen, was gemeinsam zum Labor geht.', '„Angaben fehlen“ nennt, was am Prüfmittel noch nachzutragen ist.', 'Prüfmittel ankreuzen und die Etiketten drucken.'],
+    schritte: ['Die Schalter oben zeigen, was zu tun ist, zum Beispiel „Überfällig“ oder „Zu bewerten“.', 'Was zum Labor muss, ankreuzen und „Sendung anlegen“. Der Begleitschein kommt beim Versenden.', '„Angaben fehlen“ nennt, was am Prüfmittel noch nachzutragen ist.', 'Prüfmittel ankreuzen und die Etiketten drucken.'],
     tasten: [BLAETTERN],
-    verwandt: ['PM02', 'PM01', 'OPM1'],
+    verwandt: ['PM02', 'PM01', 'PM21', 'PM31', 'OPM1'],
     suche: ['Kalibrierung fällig', 'Prüfmittelliste', 'Messmittel', 'Kalibrierplan', 'Prüfmittelüberwachung', 'Etiketten'],
   },
   PM11: {
@@ -744,6 +744,22 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     tasten: [SICHERN, ['F3', 'Zum Prüfmittel']],
     verwandt: ['PM02', 'PM05'],
     suche: ['Kalibrierzeugnis', 'Kalibrierschein', 'Kalibrierung stornieren', 'Nachweis für den Auditor'],
+  },
+  PM21: {
+    titel: 'Prüfmittel ausgeben',
+    wozu: 'Festhalten, wer ein Prüfmittel hat, seit wann und an welchem Platz. Wer das nicht führen will, lässt die Seite einfach liegen.',
+    schritte: ['Name und Arbeitsplatz oben prüfen, dann das Etikett scannen: Das Prüfmittel ist ausgegeben.', 'Zurück geht es genauso: Etikett scannen, fertig. Ohne Etikett „Zurück“ in der Zeile antippen.', 'Ist etwas nicht in Ordnung, gleich nach der Rückgabe „Auffällig“ antippen und den Grund wählen. Es ist dann gesperrt.', 'Gesperrtes, Überfälliges und was außer Haus ist, wird mit dem Grund abgewiesen.', '„Auch zurückgegebene“ zeigt, wer es früher hatte.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['PM05', 'PM03', 'PM31'],
+    suche: ['wer hat den Messschieber', 'Prüfmittel ausleihen', 'Messmittel ausgeben', 'Rückgabe', 'Werkzeugausgabe Messmittel', 'Messschieber zurückgeben'],
+  },
+  PM31: {
+    titel: 'Prüfmittel ans Labor',
+    wozu: 'Prüfmittel zur Kalibrierung verschicken, Rückläufer scannen, Zeugnisse eintragen und die Kosten sehen.',
+    schritte: ['Unter „Muss ans Labor“ steht, was fällig ist. „Sendung zusammenstellen“ legt es je Labor bereit.', 'Weitere Etiketten scannen, dann „Versenden und Begleitschein drucken“. Ab jetzt gilt alles als außer Haus.', 'Kommt etwas zurück, das Etikett scannen. Es bleibt gesperrt, bis die Kalibrierung bestanden ist.', 'Alle Zeugnisse auf die Seite ziehen, die Zuordnung prüfen und „Prüfen und eintragen“.', 'Fehlt etwas oder war es falsch dabei? In der Zeile „Kommt nicht zurück“ oder „War nicht dabei“ wählen.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['PM05', 'PM13', 'PM02'],
+    suche: ['Begleitschein', 'Kalibrierlabor', 'Prüfmittel verschicken', 'Rücklauf Labor', 'Kosten Kalibrierung', 'Lieferschein Labor', 'Zeugnis vom Labor'],
   },
   OPM1: {
     titel: 'Prüfmittel einstellen',
