@@ -1041,7 +1041,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Klicks: Material 0, mit Ausschuss und Rest 5 und zwei Zahlen | `e2e/fertigung.spec.ts` „Material scannen…“ |
 | Aufkleber 100 × 50 mm, Sperrkarte 100 × 150 mm, Charge auf der Karte, nichts ragt über den Rand | `AufkleberTests`, `KartenTests` |
 
-## Prüfmittel (`pruefmittel`, Stufen 1 und 2)
+## Prüfmittel (`pruefmittel`, Stufen 1 bis 3)
 
 | Kriterium | Test |
 |---|---|
@@ -1062,6 +1062,16 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Kein Messwert geht verloren: Verbindung weg, neu geladen, zwei Tablets, falsche Eingabe daneben; ein Punkt wird nie gedeutet | `messprotokoll.test.ts`, `e2e/messprotokoll.spec.ts` |
 | PM11: 2 Klicks und je Messpunkt eine Zahl, Ziele auch in Rückfragen mindestens 56 px, „±“ wechselt das Vorzeichen, Werkstatt ohne Zugang | `e2e/messprotokoll.spec.ts` |
 | Update aus Stufe 1 behält alle Vorgänge und Fristen | `MessprotokollDatenbankTests` „Update_behaelt…“ |
+| Gesperrtes, Überfälliges, Ungeprüftes, Normale und was außer Haus ist, wird nicht ausgegeben; der Grund steht da | `VersandTests` „Ausgegeben_wird_nur…“, `VersandDatenbankTests` „Gesperrt_ueberfaellig…“, `e2e/pruefmittelversand.spec.ts` |
+| Zwei Geräte scannen dasselbe Prüfmittel: eine Ausgabe, eine Sendung, der andere bekommt Klartext | `VersandDatenbankTests` „Zwei_Geraete…“, „Wettlauf_um…“, `e2e/pruefmittelversand.spec.ts` |
+| Doppelt gelesener Code dreht keine Buchung um; ohne Antwort vom Server bucht der nächste Scan nicht blind; schnelle Scans gehen nicht verloren | `VersandPages.test.tsx`, `e2e/pruefmittelversand.spec.ts` |
+| Rücklauf allein macht nichts frei; nicht bestanden bleibt gesperrt; eine Sperre von vorher überlebt die Reise | `VersandTests`, `VersandDatenbankTests` „Nicht_bestanden…“, `e2e/pruefmittelversand.spec.ts` |
+| Teilrücklauf, verloren und wieder da, beim Labor verschrottet, Storno ganz und einzeln | `VersandDatenbankTests`, `e2e/pruefmittelversand.spec.ts` |
+| Rechnung geht auf den Cent auf (100 € auf drei: 33,34 + 33,33 + 33,33), Kosten zählen einmal und nur mit Recht | `VersandTests`, `VersandDatenbankTests` „Kosten_je_Sendung…“, `PruefmittelHostTests` |
+| Zeugnis: Vorschlag nur, wenn der Dateiname eindeutig ist; eingetragen wird erst nach dem Klick | `pruefmittelversand.test.ts`, `VersandPages.test.tsx` |
+| Begleitschein nennt alles für das Labor und keine Kosten | `VersandTests`, `VersandDatenbankTests` „Begleitschein_als_PDF“ |
+| Klicks: ausgeben und zurück 0, auffällig 2, Sendung mit Begleitschein 2, Rücklauf 0, je Zeugnis 3 | `e2e/pruefmittelversand.spec.ts` |
+| Update aus Stufe 2 behält Vorgänge, Fristen und „außer Haus“ ohne Sendung | `VersandDatenbankTests` „Update_behaelt…“ |
 
 ## Werkzeuge (`werkzeuge`, Stufe 1)
 

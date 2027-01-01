@@ -32,7 +32,7 @@ const platzhalter = (page: Page, id: string) => page.locator(id).evaluate((e: HT
   c.font = `${s.fontWeight} ${s.fontSize} ${s.fontFamily}`
   return e.clientWidth - parseFloat(s.paddingLeft) - parseFloat(s.paddingRight) - c.measureText(e.placeholder).width
 })
-for (const [wo, weg, id] of [['Artikelliste', 'artikel', '#mm-suche'], ['Prüfmittelliste', 'pruefmittel', '#pm-suche'], ['Betriebsmittel', 'betriebsmittel', '#cf-suche'], ['Partner', 'partner', '#bp-suche'], ['Fertigungsaufträge', 'fertigungsauftraege', '#fa-suche'], ['Ohne Fertigungsauftrag', 'fertigungsauftraege?ansicht=ohne', '#fo-suche']] as const) {
+for (const [wo, weg, id] of [['Artikelliste', 'artikel', '#mm-suche'], ['Prüfmittelliste', 'pruefmittel', '#pm-suche'], ['Prüfmittelausgabe', 'pruefmittel-ausgabe', '#pa-suche'], ['Sendungen', 'sendungen', '#ps-suche'], ['Kosten der Kalibrierungen', 'pruefmittel-kosten', '#pk-suche'], ['Betriebsmittel', 'betriebsmittel', '#cf-suche'], ['Partner', 'partner', '#bp-suche'], ['Fertigungsaufträge', 'fertigungsauftraege', '#fa-suche'], ['Ohne Fertigungsauftrag', 'fertigungsauftraege?ansicht=ohne', '#fo-suche']] as const) {
   test(`${wo}: Platzhalter der Suche ist ganz zu lesen`, async ({ page }) => {
     await page.goto(`/#/${weg}`)
     await expect(page.locator(id)).toBeVisible()

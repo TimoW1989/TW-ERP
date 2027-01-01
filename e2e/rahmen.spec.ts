@@ -36,6 +36,8 @@ const SEITEN: [hash: string, pfad: RegExp][] = [
   ['betriebsmittel-anlegen', /^StartseiteRessourcenBetriebsmittel anlegen CF01$/],
   ['pruefmittel', /^StartseitePrüfmittelPrüfmittel und Fälligkeit PM05$/],
   ['messprotokoll/PM-00002', /^StartseitePrüfmittelPrüfmittel kalibrieren PM11PM-00002$/],
+  ['pruefmittel-ausgabe', /^StartseitePrüfmittelPrüfmittel ausgeben PM21$/],
+  ['sendungen', /^StartseitePrüfmittelPrüfmittel ans Labor PM31$/],
   ['pruefmittel/PM-00001', /^StartseitePrüfmittelPrüfmittel ändern PM02PM-00001$/],
   ['werkzeugbestand', /^StartseiteWerkzeugeWerkzeugbestand und Suche WZ05$/],
   ['werkzeugbestand/WK-000001', /^StartseiteWerkzeugeWerkzeugkomponente ändern WZ02WK-000001$/],
