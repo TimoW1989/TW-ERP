@@ -79,6 +79,13 @@ Dazu die Rückfrage „Nimmt der Kunde das ab?“ vom Befund an den Vertrieb. Ro
 | E15 | Der 8D-Bericht ist ein Beleg mit Version im `dms`, nennt nie Kosten und entsteht nur auf Deutsch | Nachweis; Sprachen folgen nach Bedarf |
 | E16 | „Abschließen“ sagt, was fehlt, statt zu raten: offene Maßnahmen und gesperrte Teile müssen vorher weg | sonst bleibt Ware gesperrt liegen |
 | E17 | Startseite: „Geschäftspartner“ steht jetzt mit in „Material und Partner“; `QM05`, `QM01` und `OQM1` stehen in „Fertigung und Kapazität“ | B13: sonst passt das Verzeichnis bei 1366 × 768 und 1707 × 960 nicht ohne Scrollen |
+| E18 | Mehrere Befunde sperren eine Charge gemeinsam: Frei ist sie erst, wenn der letzte sie freigibt. An der Charge steht der älteste | sonst gäbe einer frei, was ein anderer noch hält |
+| E19 | Was ein Befund gesperrt hat, lässt sich in `MSC2` weder freigeben noch mit anderem Grund überschreiben; die Meldung nennt den Befund. Ist `qualitaet` nicht installiert, gilt die Sperre wie eine von Hand | sonst wäre die Sperre mit dem Recht am Chargenstamm zu umgehen |
+| E20 | Ein Storno nimmt auch offene Anträge mit zurück und lässt den Auftrag weiterlaufen. Die Charge bleibt gesperrt, bis jemand sie am Befund freigibt, auch an einem zurückgenommenen | aus der Charge kann mehr entstanden sein |
+| E21 | Kommt ein Storno oder eine Klärung vor der Meldung an, zu der sie gehört, wartet das Ereignis etwa eine halbe Minute auf sie. Danach gilt: Die Meldung ist älter als das Modul und hat keinen Befund | die Zustellung überholt sich nach einem Ausfall |
+| E22 | Scheitert die Buchung einer Freigabe, steht der Antrag wieder da. Scheitert ein Entscheid ohne Antrag, ist er weg | niemand muss zweimal beantragen |
+| E23 | „Wieder öffnen“ einer Reklamation öffnet auch ihre Befunde, die nur mit ihr erledigt waren, und verwirft „berechtigt“ | sonst wäre über die Teile nie entschieden worden |
+| E24 | Zurückgenommene Befunde stehen nicht im 8D-Bericht | die Meldung war ein Versehen |
 
 ## Nach dem Update
 
@@ -97,3 +104,4 @@ Dazu die Rückfrage „Nimmt der Kunde das ab?“ vom Befund an den Vertrieb. Ro
 6. **Text zur Störung** steht nur am Fertigungsauftrag, nicht im Befund. Empfehlung: nach einigen Wochen Nutzung entscheiden.
 7. **Kein Verweis auf Befunde im Fertigungsauftrag:** `QM05` findet sie über die Auftragsnummer. Empfehlung: Karte in `CO02` mit dem nächsten Paket der Fertigung.
 8. **8D-Bericht auf Englisch:** erst, wenn ein Kunde ihn verlangt.
+9. **Storno einer Störung vor der Störung selbst:** Überholt es sie nach einem Ausfall, bleibt ein offener Befund ohne Stück. Empfehlung: von Hand mit „In Ordnung“ schließen; es betrifft nur Minuten nach einem Ausfall.

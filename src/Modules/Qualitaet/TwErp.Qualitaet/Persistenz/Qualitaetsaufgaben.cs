@@ -64,7 +64,7 @@ internal sealed class Freigabeaufgabe(QualitaetDbContext db) : IAufgabenquelle
 {
     public static AutomatikDefinition Definition { get; } = new("qualitaet.sonderfreigabe.melden", "Anträge auf Sonderfreigabe melden",
         "Legt der Qualität eine Aufgabe an, wenn jemand Teile trotz Abweichung weiterverwenden will.", Automatikstufe.Selbsttaetig,
-        "Ausschalten zieht die offenen Aufgaben zurück; die Teile bleiben in Klärung, und QM05 zeigt die Anträge unter „Freigabe“.");
+        "Ausschalten zieht die offenen Aufgaben zurück; die Teile bleiben in Klärung, und QM05 zeigt die Anträge unter „Freigabe beantragt“.");
 
     public static Vorgangstyp Vorgangstyp { get; } = new("qualitaet.sonderfreigabe.pruefen", "Sonderfreigabe prüfen", BefundEintrag.Objektart, QualitaetBerechtigungen.Sehen, Systemrollen.Qualitaet)
     {

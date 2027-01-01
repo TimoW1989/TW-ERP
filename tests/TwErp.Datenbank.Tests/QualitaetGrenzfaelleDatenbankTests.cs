@@ -354,6 +354,38 @@ public sealed partial class QualitaetDatenbankTests
         Assert.Equal("Offen", T(await Neu(meister, zweiter), "status"));
     }
 
+    // ---- Fehlerkatalog ----
+
+    /// <summary>Beim Update stehen in der Fertigung schon Gründe aus OCO1, auch gesperrte und umbenannte: Sie gelten weiter und lassen sich im Katalog ändern.</summary>
+    [DatenbankFact]
+    public async Task Gruende_aus_der_Zeit_vor_dem_Katalog_gelten_weiter()
+    {
+        foreach (var (schluessel, art, bezeichnung, gesperrt) in new[] { ("EIGEN_RISS", "Ausschuss", "Riss am Rand", false), ("EIGEN_ALT", "Ausschuss", "Früherer Grund", true), ("K_PRUEFEN", "Klaerung", "Messraum fragen", false) })
+        {
+            await db.AusfuehrenAsync($"insert into \"{{p}}fertigung\".grund (id, mandant_nummer, schluessel, art, bezeichnung, gesperrt, version) values (gen_random_uuid(), '900', '{schluessel}', '{art}', '{bezeichnung}', {(gesperrt ? "true" : "false")}, 1)");
+        }
+        try
+        {
+            using var qualitaet = db.Factory.Als(Systemrollen.Qualitaet);
+            using var werker = db.Factory.Als(Systemrollen.Werker);
+            var wahl = (await Get(werker, $"{F}/gruende")).AsArray().ToDictionary(g => T(g, "schluessel")!, g => g!);
+            Assert.Equal("Riss am Rand", T(wahl["EIGEN_RISS"], "bezeichnung"));
+            Assert.Equal("Messraum fragen", T(wahl["K_PRUEFEN"], "bezeichnung"));
+            Assert.True(Ja(wahl["EIGEN_ALT"], "gesperrt"));
+            Assert.DoesNotContain((await Get(werker, $"{Q}/fehlerwahl")).AsArray(), g => T(g, "schluessel") == "EIGEN_ALT");
+            var a = await Melden(await Laufend(), "Teilmenge", Zeile("Gut", 1), Zeile("Ausschuss", 1, "EIGEN_RISS"));
+            Assert.Equal("Riss am Rand", T(Assert.Single(await Befunde(a)), "fehler"));
+
+            // Umbenennen legt eine eigene Zeile an; die alte geht nicht mehr vor.
+            await Put(qualitaet, $"{Q}/fehlerarten/EIGEN_RISS", new { version = 0, art = "Ausschuss", bezeichnung = "Riss", gesperrt = false, mitBefund = true });
+            Assert.Equal("Riss", T(Assert.Single(await Befunde(a)), "fehler"));
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("delete from \"{p}fertigung\".grund where schluessel in ('EIGEN_RISS', 'EIGEN_ALT', 'K_PRUEFEN'); delete from \"{p}qualitaet\".fehlerart where schluessel = 'EIGEN_RISS'");
+        }
+    }
+
     // ---- Rechte ----
 
     /// <summary>Wer den Partner nicht sieht, erfährt ihn auch nicht aus der Reihenfolge.</summary>

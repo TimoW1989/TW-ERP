@@ -126,6 +126,6 @@ internal static partial class EinstellungEndpunkte
         return await Fehlerarten(db, katalog, ct);
     }
 
-    [GeneratedRegex("^[A-Z0-9_]{1,40}$")]
+    [GeneratedRegex(@"\A[A-Z0-9_]{1,40}\z")]
     private static partial Regex Schluesselmuster();
 }
