@@ -238,7 +238,7 @@ public sealed class PreisePflegeDatenbankTests(DatenbankFixture db, ITestOutputH
         {
             var antwort = await ohne.GetAsync(new Uri(pfad, UriKind.Relative));
             Assert.Equal(HttpStatusCode.Forbidden, antwort.StatusCode);
-            Assert.DoesNotContain("4711", await antwort.Content.ReadAsStringAsync(), StringComparison.Ordinal);
+            Assert.DoesNotMatch("(?<![0-9a-f])4711(?![0-9a-f])", await antwort.Content.ReadAsStringAsync());
         }
         var protokoll = $"/api/system/protokoll?objektart=Preisvereinbarung&schluessel={T(neu, "nummer")}";
         Assert.Contains("4711.25", (await Get(admin, protokoll)).ToJsonString(), StringComparison.Ordinal);

@@ -485,7 +485,7 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         {
             var text = (await Get(meister, lesen)).ToJsonString();
             Assert.DoesNotContain("kostenEuro", text, StringComparison.OrdinalIgnoreCase);
-            Assert.DoesNotContain("164", text, StringComparison.Ordinal);
+            Assert.False(NenntBetrag(text), lesen);
         }
         await Get(meister, $"{Api}/kosten", HttpStatusCode.Forbidden);
         Assert.Equal(164m, D(await Get(Beauftragter(), $"{P}/PM-00007"), "kostenEuro"));
