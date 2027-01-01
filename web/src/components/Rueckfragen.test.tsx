@@ -150,6 +150,21 @@ describe('Frage aus der Werkstatt (CO11)', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy()
   })
 
+  it('bleibt die Antwort des Servers aus, zählt noch einmal antippen nur einmal; der Text steht noch da', async () => {
+    let gesendet = 0
+    const rufe = await co11(frageblatt({ typen: [WERKSTATTFRAGE] }), () => (++gesendet === 1 ? 'weg' : ok(objektfrage({ meine: true, schluessel: '4000001' }))))
+    fireEvent.click(await screen.findByRole('button', { name: 'Frage' }))
+    fireEvent.change(screen.getByLabelText(/Genauer/), { target: { value: 'Nut links' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Maß fehlt' }))
+    await screen.findByText(/die Frage zählt nur einmal/)
+    expect(screen.getByLabelText<HTMLInputElement>(/Genauer/).value).toBe('Nut links')
+    fireEvent.click(screen.getByRole('button', { name: 'Maß fehlt' }))
+    await screen.findByText('Frage gesendet.')
+    const [eins, zwei] = posts(rufe, '/rueckfragen')
+    expect(eins?.inhalt.eingabe).toBeTruthy()
+    expect(zwei?.inhalt).toEqual(eins?.inhalt)
+  })
+
   it('die Antwort steht beim nächsten Scan groß da und gilt als gelesen', async () => {
     const r = objektfrage({ meine: true, schluessel: '4000001', text: 'Maß fehlt', status: 'Beantwortet', antwort: 'Ø 40 h7', beantwortetVon: 'Demo AV', neu: true })
     const rufe = await co11(frageblatt({ typen: [WERKSTATTFRAGE], rueckfragen: [r] }), () => ok({ ...r, neu: false }))
