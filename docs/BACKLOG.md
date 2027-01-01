@@ -736,6 +736,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Annahmen
 
+- Start des Hosts unter Windows (01.01.2027): Darf er nicht in die Ereignisanzeige schreiben („Access is denied“), bricht der Start ab. Zweimal im Rauchtest auf dem GitHub-Läufer, beim Wiederholen grün. Zu prüfen: ohne Ereignisanzeige weiterstarten.
 - Eigene Domain (01.01.2027): Fehlt die Zertifikatsdatei ganz, warnt nur `twerp-betrieb status`, nicht die Oberfläche. Update über `SPAM` mit Prod und Dev auf einer Maschine ist nur am Code geprüft, von Hand auch im Serverlauf.
 - Welle 22, Qualität Stufe 1 (01.01.2027, Gründe in [Welle 22](welle22-qualitaet1.md)):
   - Ausschuss und Nacharbeit aus der Rückmeldung sind schon entschieden; eine Aufgabe entsteht nur, wo etwas zu entscheiden ist.
