@@ -162,6 +162,30 @@ test.describe('Arbeitsvorbereitung', () => {
     await expect(page.getByRole('heading', { name: 'Fertigungsaufträge', exact: true })).toBeVisible()
   })
 
+  test('Auftrag ohne Arbeitsplan: aus dem letzten Auftrag des Teils übernehmen in 2 Klicks, nichts tippen', async ({ page, request }) => {
+    // Die Demoachse hat eine Kalkulation; ohne sie entstünde der Auftrag so leer wie hier.
+    const neu = (gaenge: object[]) => alsAdmin(async (r) => {
+      const a = (await (await r.post(`${F}/auftraege`, { data: { art: 'Lager', artikel: '50000002', index: 'A', menge: 7 } })).json()) as Auftrag
+      const s = await r.put(`${F}/auftraege/${a.nummer}`, { data: { version: a.version, menge: 7, einstellteile: 0, ausschussProzent: 0, arbeitsgaenge: gaenge } })
+      expect(s.ok(), await s.text()).toBe(true)
+      return (await s.json()) as Auftrag
+    })
+    const name = `Drehen ${kennung()}`
+    const vorlage = await neu([{ bezeichnung: name, arbeitsplatz: '2101', ruestzeitMin: 25, stueckzeitMin: 1.75, teileJeEinheit: 1, bedienanteil: 1, programm: 'O4711' }])
+    await alsAdmin(async (r) => { const f = await r.post(`${F}/auftraege/freigeben`, { data: { auftraege: [{ nummer: vorlage.nummer, version: vorlage.version }] } }); expect(((await f.json()) as { abgelehnt: unknown[] }).abgelehnt).toEqual([]) })
+    const { nummer } = await neu([])
+    await page.goto(`/#/fertigungsauftraege/${nummer}`)
+    await expect(page.getByText('Es gibt noch keinen Arbeitsgang. Ohne ihn lässt sich der Auftrag nicht freigeben.')).toBeVisible()
+    const klicks = await klickzaehler(page)
+    await page.getByRole('button', { name: 'Arbeitsplan übernehmen aus …' }).click()
+    await expect(page.getByRole('dialog')).toContainText(`${vorlage.nummer}, Index A, 1 Arbeitsgang`)
+    await page.getByRole('button', { name: 'Übernehmen', exact: true }).click()
+    await expect(page.getByText(`Arbeitsplan aus ${vorlage.nummer} übernommen.`)).toBeVisible()
+    await expect(page.getByLabel('Bezeichnung, Arbeitsgang 0010')).toHaveValue(name)
+    expect(await klicks()).toBe(2)
+    expect((await lies(request, nummer)).status).toBe('Angelegt')
+  })
+
   test('ändern nach der Freigabe macht die Karte ungültig, der Grund steht im Protokoll', async ({ page }) => {
     const nummer = await freigegeben(`Prüfteil ${kennung()}`)
     await page.goto(`/#/fertigungsauftraege/${nummer}`)
@@ -200,6 +224,7 @@ test.describe('Werkstatt', () => {
     await page.keyboard.type('2')
     await page.locator('.tw-rm-knoepfe button').first().click()
     await expect(page.getByLabel('Gut')).toHaveValue('8')
+    await expect(page.getByText('2 fehlen', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Fertig', exact: true }).click()
     await expect(page.getByText(`${nummer}: Fertig gemeldet: 8 gut, 2 Ausschuss.`)).toBeVisible()
     expect(await klicks()).toBe(6)
@@ -248,6 +273,32 @@ test.describe('Werkstatt', () => {
     await page.keyboard.type(`${nummer}/0020`)
     await page.keyboard.press('Enter')
     await expect(page.getByRole('heading', { name: '0020 Entgraten' })).toBeVisible()
+  })
+
+  test('nächste Karte vor dem Melden: der Scan geht durch, ein Klick führt zurück, die Zahlen stehen wieder im Feld', async ({ page, request }) => {
+    const [alt, neu] = [`Prüfteil ${kennung()}`, `Prüfteil ${kennung()}`]
+    const [nummer, naechste] = [await freigegeben(alt), await freigegeben(neu)]
+    await page.setViewportSize({ width: 800, height: 1280 })
+    await page.goto('/#/rueckmelden')
+    await expect(page.getByLabel('Karte scannen oder Nummer eintippen')).toBeFocused()
+    const scan = async (n: string, teil: string) => { await page.keyboard.type(`FA${n}-01`); await page.keyboard.press('Enter'); await expect(page.getByRole('heading', { name: teil })).toBeVisible() }
+    await scan(nummer, alt)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText(`${nummer}: Gestartet.`)).toBeVisible()
+    await page.getByLabel('Gut').fill('4')
+    const klicks = await klickzaehler(page)
+    await scan(naechste, neu)
+    await expect(page.getByText(`${nummer}: nicht gemeldet, 4 gut.`)).toBeVisible()
+    // Die neue Karte ist sofort dran: Die Eingabetaste startet sie.
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused()
+    await ohneVerstoss(page)
+    await page.getByRole('button', { name: 'Zurück zum Auftrag' }).click()
+    await expect(page.getByRole('heading', { name: alt })).toBeVisible()
+    await expect(page.getByLabel('Gut')).toHaveValue('4')
+    await page.getByRole('button', { name: 'Teilmenge, läuft weiter' }).click()
+    await expect(page.getByText(`${nummer}: Teilmenge gebucht.`)).toBeVisible()
+    expect(await klicks()).toBe(2)
+    expect((await lies(request, nummer)).arbeitsgaenge[0]?.mengen.gut).toBe(4)
   })
 
   test('Netzabbruch: die Meldung kam an, noch einmal gesendet zählt sie einmal', async ({ page, request }) => {

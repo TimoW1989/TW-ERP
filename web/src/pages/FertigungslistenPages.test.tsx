@@ -23,7 +23,7 @@ function server(antwort: (url: string, methode: string) => unknown) {
 }
 const zeige = (kind: ReactNode, rechte: string[]) => render(<>{mitRechten(rechte, kind)}</>)
 const zeile = (nummer: string, teil: Partial<Auftragszeile> = {}): Auftragszeile => ({
-  nummer, version: 1, art: 'Lager', status: 'Angelegt', artikel: '50000001', index: 'A', bezeichnung: 'Lagerbuchse', menge: 100, gut: 0, endtermin: '2027-03-15', arbeitsgang: null, halt: [], kundenaenderung: false, pruefung: [], freigebbar: true, ...teil,
+  nummer, version: 1, art: 'Lager', status: 'Angelegt', artikel: '50000001', index: 'A', bezeichnung: 'Lagerbuchse', menge: 100, gut: 0, endtermin: '2027-03-15', ueberfaellig: false, arbeitsgang: null, halt: [], kundenaenderung: false, pruefung: [], freigebbar: true, ...teil,
 })
 
 describe('Fertigungsaufträge (CO05)', () => {
@@ -61,6 +61,33 @@ describe('Fertigungsaufträge (CO05)', () => {
     zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, [SEHEN])
     await screen.findByText('4000001')
     expect(screen.queryByText(/Melden ohne Charge/)).toBeNull()
+  })
+
+  it('was der Server überfällig nennt, steht mit dem Wort da; der Schalter zeigt nur das', async () => {
+    const rufe = server(() => ({ ...liste, zeilen: [zeile('4000001', { ueberfaellig: true }), zeile('4000002')], zahlen: { Angelegt: 3, Ueberfaellig: 1 } }))
+    zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, [SEHEN])
+    const wort = await screen.findByText('überfällig')
+    expect(wort.className).toContain('tw-dringend')
+    expect(wort.closest('tr')?.textContent).toContain('4000001')
+    fireEvent.click(screen.getByRole('button', { name: 'Überfällig 1' }))
+    await waitFor(() => expect(rufe.at(-1)?.url).toContain('wartetAuf=Ueberfaellig'))
+    expect(rufe.at(-1)?.url).not.toContain('status=')
+    fireEvent.click(screen.getByRole('button', { name: 'Überfällig 1' }))
+    await waitFor(() => expect(rufe.at(-1)?.url).not.toContain('wartetAuf'))
+  })
+
+  it('zeigt während des Ladens keine Nullen: Eine 0 hieße, es gebe nichts zu tun', async () => {
+    let fertig = (_: Response) => undefined as void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { fertig = r })))
+    zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, [SEHEN])
+    const zahlen = () => Array.from(document.querySelectorAll('.tw-fa-zahl'), (x) => x.textContent?.trim())
+    expect(zahlen().length).toBeGreaterThan(3)
+    expect(zahlen().every((z) => z === '')).toBe(true)
+    expect(document.body.textContent).not.toMatch(/\b0\b/)
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    fertig(new Response(JSON.stringify(liste), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    // Geladen ist eine 0 wieder eine Aussage.
+    await waitFor(() => expect([...new Set(zahlen())].sort()).toEqual(['0', '3']))
   })
 
   it('ohne das Recht gibt es nichts zu wählen; Erledigtes findet der eigene Schalter', async () => {

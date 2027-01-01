@@ -278,7 +278,7 @@ internal static partial class Stammpruefung
     {
         if (wert < von || wert > bis)
         {
-            f[feld] = $"Eine ganze Zahl von {von} bis {bis:#,0}.";
+            f[feld] = $"Eine ganze Zahl von {von} bis {Werkzeugregeln.Zahl(bis)}.";
         }
     }
 

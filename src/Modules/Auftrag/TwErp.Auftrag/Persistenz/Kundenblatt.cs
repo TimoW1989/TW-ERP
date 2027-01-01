@@ -33,13 +33,14 @@ internal sealed record Kundenumsatz(string Waehrung, int Jahr, decimal Offen, de
 /// <param name="Lieferungen">Die nächsten offenen Teillieferungen, das Überfällige zuerst.</param>
 /// <param name="Offen">Alle offenen Teillieferungen.</param>
 /// <param name="Unbestaetigt">Erfasst und noch nicht bestätigt, der älteste zuerst.</param>
-internal sealed record Kundenauftraege(int Auftraege, int Offen, int Ueberfaellig, IReadOnlyList<TerminZeile> Lieferungen, int UnbestaetigtGesamt, IReadOnlyList<Unbestaetigt> Unbestaetigt, IReadOnlyList<Kundenumsatz> Umsatz);
+/// <param name="Rahmen">Laufende Rahmen mit Restmenge, der mit dem nächsten Ende zuerst.</param>
+internal sealed record Kundenauftraege(int Auftraege, int Offen, int Ueberfaellig, IReadOnlyList<TerminZeile> Lieferungen, int UnbestaetigtGesamt, IReadOnlyList<Unbestaetigt> Unbestaetigt, IReadOnlyList<Kundenumsatz> Umsatz, IReadOnlyList<Rahmenzeile> Rahmen);
 
 /// <summary>Ein Teil, das der Kunde schon bestellt hat, mit seiner letzten Bestellung.</summary>
 internal sealed record Bestelltesteil(string Auftrag, int Position, string? Artikel, string? Index, string? Zeichnungsnummer, string Bezeichnung, string? Masse, decimal Menge, string EinheitText, DateOnly Eingang);
 
 /// <summary>Aufträge an der Seite des Kunden (BP03). Nur eigene Daten; die Partnerseite fragt hier an, das Modul <c>partner</c> kennt keine Aufträge. Frühere Nummern des Kunden zählen mit.</summary>
-internal sealed class Kundenblatt(AuftragDbContext db, Termindienst termine, Terminuebersicht uebersicht, Auftragspreise preise)
+internal sealed class Kundenblatt(AuftragDbContext db, Termindienst termine, Terminuebersicht uebersicht, Auftragspreise preise, Rahmendienst rahmen)
 {
     private const int LieferungenMax = 5;
     private const int UnbestaetigtMax = 3;
@@ -54,7 +55,7 @@ internal sealed class Kundenblatt(AuftragDbContext db, Termindienst termine, Ter
         var nummern = await preise.NummernAsync(partner, ct);
         var stichtag = await termine.StichtagAsync(heute, ct);
         var eigene = db.Auftraege.AsNoTracking().Where(a => nummern.Contains(a.Partner));
-        var auftraege = await eigene.CountAsync(a => a.Status != Auftragsstatus.Storniert, ct);
+        var auftraege = await eigene.CountAsync(a => a.Art != Auftragsart.Rahmen && a.Status != Auftragsstatus.Storniert, ct);
         var offen = uebersicht.Offene().Where(x => nummern.Contains(x.Auftrag.Partner));
         var summen = await offen.GroupBy(x => x.Auftrag.Waehrung).Select(g => new
         {
@@ -71,13 +72,13 @@ internal sealed class Kundenblatt(AuftragDbContext db, Termindienst termine, Ter
                                where l.RuecknahmeAm == null && l.Datum >= vorjahr
                                group new { l.Menge, p.Preis, p.Preiseinheit } by new { a.Waehrung, Dieses = l.Datum >= jahr } into g
                                select new { g.Key.Waehrung, g.Key.Dieses, Wert = g.Sum(x => Math.Round(x.Menge * (x.Preis ?? 0m) / x.Preiseinheit, 2)) }).ToListAsync(ct);
-        var erfasst = eigene.Where(a => a.Status == Auftragsstatus.Erfasst);
+        var erfasst = eigene.Where(a => a.Art != Auftragsart.Rahmen && a.Status == Auftragsstatus.Erfasst);
         var unbestaetigt = await erfasst.OrderBy(a => a.Eingang).ThenBy(a => a.Nummer).Take(UnbestaetigtMax)
             .Select(a => new Unbestaetigt(a.Nummer, a.Bestellnummer, a.Eingang, a.Einteilungen.Min(t => t.Wunschtermin))).ToListAsync(ct);
         return new(auftraege, summen.Sum(s => s.Offen), summen.Sum(s => s.Ueberfaellig), summen.Count == 0 ? [] : await uebersicht.NaechsteAsync(nummern, LieferungenMax, ct),
             unbestaetigt.Count < UnbestaetigtMax ? unbestaetigt.Count : await erfasst.CountAsync(ct), unbestaetigt,
             [.. summen.Select(s => s.Waehrung).Union(geliefert.Select(g => g.Waehrung)).Order(StringComparer.Ordinal).Select(w => new Kundenumsatz(w, heute.Year, summen.Find(s => s.Waehrung == w)?.Wert ?? 0m,
-                geliefert.Find(g => g.Waehrung == w && g.Dieses)?.Wert ?? 0m, geliefert.Find(g => g.Waehrung == w && !g.Dieses)?.Wert ?? 0m))]);
+                geliefert.Find(g => g.Waehrung == w && g.Dieses)?.Wert ?? 0m, geliefert.Find(g => g.Waehrung == w && !g.Dieses)?.Wert ?? 0m))], await rahmen.LaufendeAsync(nummern, abgelaufene: false, ct));
     }
 
     /// <summary>Was der Kunde zuletzt bestellt hat, jedes Teil einmal; Zuschnitte unterscheiden sich nach Werkstoff und Maß.</summary>
@@ -86,7 +87,7 @@ internal sealed class Kundenblatt(AuftragDbContext db, Termindienst termine, Ter
         var nummern = await preise.NummernAsync(partner, ct);
         var zeilen = await (from a in db.Auftraege.AsNoTracking()
                             join p in db.Positionen.AsNoTracking() on a.Id equals p.AuftragId
-                            where nummern.Contains(a.Partner) && p.Status != Positionsstatus.Storniert && p.Art != Auftragspositionsart.Text && p.Art != Auftragspositionsart.Einmalkosten
+                            where nummern.Contains(a.Partner) && a.Art != Auftragsart.Rahmen && p.Status != Positionsstatus.Storniert && p.Art != Auftragspositionsart.Text && p.Art != Auftragspositionsart.Einmalkosten
                             orderby a.Eingang descending, a.Nummer descending, p.Nummer
                             select new { a.Nummer, a.Eingang, Position = p }).Take(Durchsehen).ToListAsync(ct);
         return [.. zeilen.Select(z => new { z.Nummer, z.Eingang, z.Position, Masse = Masse(z.Position) })

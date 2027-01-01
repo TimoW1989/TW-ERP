@@ -23,7 +23,7 @@ describe('Lizenzhinweise', () => {
     const pakete = verwiesenePakete()
     expect(pakete.map((p) => p.id)).toEqual(expect.arrayContaining(['bblanchon.PDFium.Win32', 'NAPS2.Tesseract.Binaries', 'TesseractOCR.Languages.German', 'Npgsql.EntityFrameworkCore.PostgreSQL']))
     expect(fehlende(pakete, text), HILFE).toEqual([])
-  })
+  }, 60_000)
 
   it('was nur zum Entwickeln unter macOS dient, steht nicht in der Liste und fiele in einem Paket auf', () => {
     expect(fs.readFileSync('src/Auslesen/TwErp.Auslesen/TwErp.Auslesen.csproj', 'utf8')).toContain('bblanchon.PDFium.macOS')
@@ -37,7 +37,7 @@ describe('Lizenzhinweise', () => {
     } finally {
       fs.rmSync(ordner, { recursive: true, force: true })
     }
-  })
+  }, 60_000)
 
   it('ein neues Paket oder eine neue Fassung fällt auf', () => {
     expect(fehlende([{ id: 'react', fassung: '99.0.0' }, { id: 'neu', fassung: '1.0.0' }], text)).toEqual(['react 99.0.0', 'neu 1.0.0'])

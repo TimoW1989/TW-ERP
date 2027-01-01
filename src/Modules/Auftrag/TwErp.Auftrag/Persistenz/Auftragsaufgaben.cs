@@ -200,7 +200,8 @@ internal sealed class Freigabeuebernahme(AuftragDbContext db, IServiceProvider d
         {
             return [];
         }
-        return [.. (await db.Auftraege.AsNoTracking().Where(a => a.Status == Auftragsstatus.Erfasst)
+        // Ein Rahmen wartet nicht auf den Artikel; erst sein Abruf tut es.
+        return [.. (await db.Auftraege.AsNoTracking().Where(a => a.Status == Auftragsstatus.Erfasst && a.Art != Auftragsart.Rahmen)
             .SelectMany(a => a.Positionen.Where(p => p.Artikel != null && p.Art == Auftragspositionsart.Fertigteil && !a.Klaerungspunkte.Any(k => k.PositionId == p.Id && k.Art == Klaerungsart.Rueckfrage && !k.Erledigt)), (a, p) => new { p.Artikel, p.ArtikelIndex })
             .Distinct().ToListAsync(ct)).Select(p => new Uebernommenefreigabe(p.Artikel!, p.ArtikelIndex))];
     }

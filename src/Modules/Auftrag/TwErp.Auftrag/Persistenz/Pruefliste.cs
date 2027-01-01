@@ -70,7 +70,7 @@ internal sealed class Pruefliste(AuftragDbContext db, Auftragsdienst dienst)
 
     /// <summary>Bestätigte Positionen, von denen noch etwas zu liefern ist.</summary>
     private static IQueryable<PositionEintrag> Offene(AuftragDbContext db) => db.Positionen.AsNoTracking().Where(p => (p.Status == Positionsstatus.Bestaetigt || p.Status == Positionsstatus.Teilgeliefert)
-        && p.Art != Auftragspositionsart.Text && p.Art != Auftragspositionsart.Einmalkosten);
+        && p.Art != Auftragspositionsart.Text && p.Art != Auftragspositionsart.Einmalkosten && !db.Auftraege.Any(a => a.Id == p.AuftragId && a.Art == Auftragsart.Rahmen));
 
     private static string Text(Pruefanlass anlass, string merkmal) => anlass == Pruefanlass.Kundensperre ? $"Für den Kunden gilt jetzt: {merkmal}." : $"Vorgabe des Kunden geändert: {merkmal switch
     {

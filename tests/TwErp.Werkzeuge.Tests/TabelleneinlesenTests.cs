@@ -70,9 +70,49 @@ public sealed class TabelleneinlesenTests
     [InlineData("Bohrer", "BOHRER")]
     [InlineData("schaftfräser", "SCHAFTFRAESER")]
     [InlineData("Spannzange", "ZWISCHENSTUECK")]
-    [InlineData("Fräser VHM", null)]
-    [InlineData("", null)]
-    public void Klasse_aus_Text(string text, string? erwartet) => Assert.Equal(erwartet, Tabelleneinlesen.Klasse(text, Klassenkatalog.AbWerk)?.Schluessel);
+    [InlineData("Wendeplatte", "WENDESCHNEIDPLATTE")]
+    [InlineData("Wendeplatten", "WENDESCHNEIDPLATTE")]
+    [InlineData("WSP", "WENDESCHNEIDPLATTE")]
+    [InlineData("VHM-Bohrer", "BOHRER")]
+    [InlineData("Spiralbohrer HSS", "BOHRER")]
+    [InlineData("Gewindebohrer", "GEWINDEWERKZEUG")]
+    [InlineData("Reibahlen", "REIBAHLE")]
+    [InlineData("Schaftfraeser", "SCHAFTFRAESER")]
+    [InlineData("Messerkopf", "PLANFRAESER")]
+    [InlineData("SPANNFUTTER", "HALTER")]
+    [InlineData("Drehmeissel", "DREHHALTER")]
+    [InlineData("Kreissägeblatt", "SAEGEBLATT")]
+    public void Klasse_eindeutig(string text, string erwartet) => Assert.Equal((erwartet, 0), (Finden(text).Klasse?.Schluessel, Finden(text).Vorschlaege.Count));
+
+    /// <summary>Was mehreres heißen kann oder das Wort nur enthält, entscheidet der Benutzer.</summary>
+    [Theory]
+    [InlineData("Fräser", "SCHAFTFRAESER PLANFRAESER")]
+    [InlineData("Fräser VHM", "SCHAFTFRAESER PLANFRAESER")]
+    [InlineData("Wendeplattenbohrer", "BOHRER TRAEGER")]
+    [InlineData("Ersatzteil für Bohrer", "BOHRER")]
+    [InlineData("Halter für Bohrer", "HALTER BOHRER")]
+    [InlineData("Kühlmittel", "")]
+    [InlineData("VHM", "")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void Klasse_fraglich(string? text, string vorschlaege)
+    {
+        var t = Finden(text);
+        Assert.Null(t.Klasse);
+        Assert.Equal(vorschlaege, string.Join(' ', t.Vorschlaege.Select(k => k.Schluessel)));
+    }
+
+    /// <summary>Eigene Klassen gehen vor, gesperrte kommen nicht vor.</summary>
+    [Fact]
+    public void Klasse_nach_den_Klassen_des_Betriebs()
+    {
+        Werkzeugklasse Eigene(string schluessel, string name) => Klassenkatalog.AbWerk[0] with { Schluessel = schluessel, Bezeichnung = name };
+        Assert.Equal("EIGEN1", Klassenworte.Finden("fräser", [.. Klassenkatalog.AbWerk, Eigene("EIGEN1", "Fräser")]).Klasse?.Schluessel);
+        Assert.Equal(["EIGEN1", "EIGEN2"], Klassenworte.Finden("Stempel", [Eigene("EIGEN1", "Stempel, groß"), Eigene("EIGEN2", "Stempel, klein")]).Vorschlaege.Select(k => k.Schluessel));
+        Assert.Equal("SCHAFTFRAESER", Klassenworte.Finden("Fräser", [.. Klassenkatalog.AbWerk.Select(k => k with { Gesperrt = k.Schluessel == "PLANFRAESER" })]).Klasse?.Schluessel);
+    }
+
+    private static Klassentreffer Finden(string? text) => Klassenworte.Finden(text, Klassenkatalog.AbWerk);
 
     [Theory]
     [InlineData(null)]

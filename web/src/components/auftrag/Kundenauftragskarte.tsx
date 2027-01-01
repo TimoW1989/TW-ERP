@@ -8,6 +8,7 @@ import { geldText } from '../../lib/preise'
 import { hrefFor } from '../../lib/router'
 import { Card } from '../Card'
 import { StatusBadge } from '../StatusBadge'
+import { Rahmenliste } from './Rahmenkarten'
 
 /** Aufträge am Kunden: was als Nächstes hinausgeht, was noch zu bestätigen ist und der Umsatz. Nur mit dem Recht auf Aufträge einsetzen; der Server prüft es noch einmal und lässt Preise weg, wo das Recht fehlt. */
 export function Kundenauftragskarte({ nummer }: { nummer: string }) {
@@ -38,6 +39,7 @@ export function Kundenauftragskarte({ nummer }: { nummer: string }) {
           </ul>
         ) : null}
         {k && k.offen > 0 ? <p><a className="tw-link" href={listenUrl(hrefFor({ page: 'termine' }), { kunde: nummer, zeitraum: 'Alle' })}>{k.offen === 1 ? 'Offene Lieferung in VA06' : `Alle ${k.offen} offenen Lieferungen`}</a>{k.ueberfaellig > 0 ? `, ${k.ueberfaellig} überfällig` : ''}</p> : null}
+        {k && k.rahmen.length > 0 ? <><h3 className="tw-label">Laufende Rahmen</h3><Rahmenliste zeilen={k.rahmen} abrufen={darf('auftrag.auftrag.anlegen')} /></> : null}
         {k && k.unbestaetigt.length > 0 ? (
           <ul aria-label="Noch nicht bestätigt">
             {k.unbestaetigt.map((u) => (

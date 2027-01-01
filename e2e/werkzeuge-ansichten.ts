@@ -25,8 +25,8 @@ export const WERKZEUGANSICHTEN: { name: string; titel: string; open: Oeffnen }[]
   { name: 'bestellen', titel: 'Bestellvorschläge (WZ51)', open: async (p, t) => { await auf(p, t, 'werkzeuge-bestellen'); await expect(p.getByLabel('Menge WK-000001')).toBeVisible() } },
   { name: 'einlesen', titel: 'Tabelle einfügen', open: async (p, t) => {
     await auf(p, t, 'werkzeugkomponenten-einlesen')
-    await p.locator('#we-text').fill('Klasse\tBezeichnung\tBestellnummer\tDC\tPreis\nBohrer\tSpiralbohrer\tSB-85\t8,5\t12,40\nUnbekanntes\tEtwas\tX-1\t3\t1')
-    await expect(p.getByRole('region', { name: 'Vorschau' })).toBeVisible()
+    await p.locator('#we-text').fill('Klasse\tBezeichnung\tBestellnummer\tDC\tPreis\tBestand\nVHM-Bohrer\tSpiralbohrer\tSB-85\t8,5\t12,40\t\nFräser\tSchlichten\tSF-12\t12\t38\t\nWendeplatte\tCNMG 120408\tCN-08\t\t7,90\t-1')
+    await expect(p.getByLabel('Klasse „Fräser“ ist')).toBeVisible()
   } },
   { name: 'einstellen', titel: 'Einstellen (OWZ1)', open: async (p, t) => { await auf(p, t, 'werkzeuge-einstellen'); await expect(p.getByRole('rowheader', { name: /^Schrank 1/ })).toBeVisible() } },
   { name: 'klasse', titel: 'Klasse ändern (OWZ1)', open: async (p, t) => { await auf(p, t, 'werkzeuge-einstellen'); await p.getByRole('button', { name: 'Schaftfräser ändern', exact: true }).click(); await expect(p.getByRole('dialog')).toBeVisible() } },

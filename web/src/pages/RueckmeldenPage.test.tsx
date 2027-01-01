@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RueckfrageDialog } from '../components/RueckfrageDialog'
-import type { Einsatz, Fertigungsauftrag, Material, Rueckmeldung, Scan } from '../lib/fertigung'
+import type { Einsatz, Fertigungsauftrag, Gang, Material, Rueckmeldung, Scan } from '../lib/fertigung'
 import { verwirfRueckfrage } from '../lib/rueckfrage'
 import { fertigungsauftrag, gang, GRUENDE, scan } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
@@ -49,6 +49,16 @@ describe('Rückmelden (CO11)', () => {
     expect(meldungen).toHaveLength(1)
     expect(meldungen[0]).toMatchObject({ arbeitsgang: 'g1', stand: 3, art: 'Start', karte: 1 })
     await waitFor(() => expect(document.activeElement).toBe(scanfeld()))
+  })
+
+  it('Arbeitsvorrat: Überfälliges steht mit dem Wort beim Termin, anderes nicht', async () => {
+    localStorage.setItem('tw-erp.rueckmelden.arbeitsplatz', '2101')
+    const zeile = (nummer: string, ueberfaellig: boolean) => ({ nummer, gang: nummer, gangnummer: '0010', gangbezeichnung: 'Drehen', arbeitsplatz: '2101', artikel: null, index: null, bezeichnung: 'Lagerbuchse', offen: 5, endtermin: '2027-03-15', ueberfaellig, status: 'Offen', laeuftSeit: null, halt: false })
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.includes('/vorrat') ? { plaetze: [], zeilen: [zeile('4000001', true), zeile('4000002', false)] } : []), { headers: { 'Content-Type': 'application/json' } }))))
+    zeige()
+    expect((await screen.findByRole('button', { name: /4000001/ })).textContent).toContain('bis 15.03.2027, überfällig')
+    expect(screen.getByRole('button', { name: /4000002/ }).textContent).not.toContain('überfällig')
+    expect(screen.getByText('überfällig').className).toContain('tw-dringend')
   })
 
   it('kurz nach Mitternacht begonnen: der neue Tag, nicht der Vortag', async () => {
@@ -100,6 +110,121 @@ describe('Rückmelden (CO11)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Als Teilmenge melden' }))
     await waitFor(() => expect(meldungen).toHaveLength(1))
     expect(meldungen[0]).toMatchObject({ art: 'Teilmenge', zeilen: [{ topf: 'Ausschuss', menge: 2, grund: 'AUS_MASS' }] })
+  })
+
+  describe('Nächste Karte vor dem Melden', () => {
+    const laufend = (nummer: string) => scan(fertigungsauftrag({ nummer, status: 'InArbeit', arbeitsgaenge: [gang({ ...LAEUFT, id: `g-${nummer}` })] }))
+    /** Jede Karte zeigt ihren Auftrag; 4000009 gibt es nicht. */
+    function karten(melden: () => Promise<Response> = () => Promise.resolve(json({ meldung: 'm1', stand: 4, schongebucht: false })), zeige = laufend) {
+      const meldungen: Rueckmeldung[] = []
+      vi.stubGlobal('fetch', vi.fn((url: string, init?: RequestInit) => {
+        const nummer = /\/scan\/(?:FA)?(\d{7})/.exec(url)?.[1]
+        if (nummer) return Promise.resolve(nummer === '4000009' ? json({ title: 'Nicht gefunden' }, 404) : json(zeige(nummer)))
+        if (url.includes('/vorrat')) return Promise.resolve(json({ plaetze: [], zeilen: [] }))
+        if (url.endsWith('/gruende')) return Promise.resolve(json(GRUENDE))
+        meldungen.push(JSON.parse(typeof init?.body === 'string' ? init.body : '{}') as Rueckmeldung)
+        return melden()
+      }))
+      return meldungen
+    }
+    const json = (inhalt: unknown, status = 200) => new Response(JSON.stringify(inhalt), { status, headers: { 'Content-Type': 'application/json' } })
+    const karte = async (nummer: string) => { fireEvent.change(scanfeld(), { target: { value: `FA${nummer}-01` } }); fireEvent.submit(scanfeld()); await screen.findByText(nummer) }
+    const feld = () => screen.getByLabelText<HTMLInputElement>('Gut')
+
+    it('die neue Karte öffnet ohne Rückfrage und nennt, was liegen blieb; ein Druck führt zurück, die Zahlen stehen wieder da', async () => {
+      const meldungen = karten()
+      zeige()
+      await karte('4000001')
+      fireEvent.click(screen.getByRole('button', { name: 'Abweichung' }))
+      fireEvent.change(screen.getByLabelText('Stück'), { target: { value: '2' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Maß nicht erreicht' }))
+      fireEvent.change(feld(), { target: { value: '40' } })
+      await karte('4000002')
+      expect(screen.getByText('4000001: nicht gemeldet, 40 gut, 2 Ausschuss.')).toBeTruthy()
+      // Die neue Karte fängt frisch an und lässt sich gleich melden.
+      expect(feld().value).toBe('100')
+      expect(screen.getByRole('button', { name: 'Fertig' }).hasAttribute('disabled')).toBe(false)
+      fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Auftrag' }))
+      await screen.findByText('4000001')
+      expect(feld().value).toBe('40')
+      expect(screen.queryByText(/nicht gemeldet/)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      await waitFor(() => expect(meldungen).toHaveLength(1))
+      expect(meldungen[0]).toMatchObject({ arbeitsgang: 'g-4000001', karte: 1, zeilen: [{ topf: 'Gut', menge: 40 }, { topf: 'Ausschuss', menge: 2, grund: 'AUS_MASS' }] })
+    })
+
+    it('nichts getippt oder dieselbe Karte noch einmal: kein Hinweis, die Zahl bleibt stehen', async () => {
+      karten()
+      zeige()
+      await karte('4000001')
+      await karte('4000002')
+      expect(screen.queryByText(/nicht gemeldet/)).toBeNull()
+      fireEvent.change(feld(), { target: { value: '7' } })
+      fireEvent.change(scanfeld(), { target: { value: 'FA4000002-01' } })
+      fireEvent.submit(scanfeld())
+      await waitFor(() => expect(vi.mocked(fetch).mock.calls.filter(([u]) => String(u).includes('FA4000002'))).toHaveLength(2))
+      await new Promise((f) => { setTimeout(f, 0) })
+      expect(feld().value).toBe('7')
+      expect(screen.queryByText(/nicht gemeldet/)).toBeNull()
+    })
+
+    it('einmal: die übernächste Karte nennt es nicht mehr; eine unbekannte dazwischen zählt nicht', async () => {
+      karten()
+      zeige()
+      await karte('4000001')
+      fireEvent.change(feld(), { target: { value: '40' } })
+      fireEvent.change(scanfeld(), { target: { value: '4000009' } })
+      fireEvent.submit(scanfeld())
+      await screen.findByText('„4000009“ gibt es nicht.')
+      expect(screen.getByText('4000001: nicht gemeldet, 40 gut.')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Auftrag' }))
+      await screen.findByText('4000001')
+      expect(feld().value).toBe('40')
+      await karte('4000002')
+      expect(screen.getByText('4000001: nicht gemeldet, 40 gut.')).toBeTruthy()
+      await karte('4000003')
+      expect(screen.queryByText(/nicht gemeldet/)).toBeNull()
+    })
+
+    it('eine Abweichung ohne Grund geht auch nicht verloren', async () => {
+      karten()
+      zeige()
+      await karte('4000001')
+      fireEvent.click(screen.getByRole('button', { name: 'Abweichung' }))
+      fireEvent.change(screen.getByLabelText('Stück'), { target: { value: '3' } })
+      await karte('4000002')
+      expect(screen.getByText('4000001: nicht gemeldet, 3 Ausschuss ohne Grund.')).toBeTruthy()
+      fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Auftrag' }))
+      expect((await screen.findByLabelText<HTMLInputElement>('Stück')).value).toBe('3')
+    })
+
+    it('gemeldet und weitergescannt, bevor die Antwort da ist: nichts blieb liegen', async () => {
+      let antworte: (r: Response) => void = () => undefined
+      const meldungen = karten(() => new Promise((f) => { antworte = f }))
+      zeige()
+      await karte('4000001')
+      fireEvent.change(feld(), { target: { value: '40' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      await karte('4000002')
+      expect(screen.queryByText(/nicht gemeldet/)).toBeNull()
+      antworte(json({ meldung: 'm1', stand: 4, schongebucht: false }))
+      await waitFor(() => expect(screen.getByRole('button', { name: 'Fertig' }).hasAttribute('disabled')).toBe(false))
+      expect(screen.queryByText(/nicht gemeldet/)).toBeNull()
+      expect(meldungen).toHaveLength(1)
+    })
+
+    it('inzwischen hat ein anderer fertig gemeldet: Die Seite sagt es und nennt die getippte Zahl', async () => {
+      let fertig = false
+      karten(undefined, (n) => (n === '4000001' && fertig ? scan(fertigungsauftrag({ nummer: n, status: 'Fertig', arbeitsgaenge: [gang({ id: `g-${n}`, status: 'Fertig' })] }), { naechster: null }) : laufend(n)))
+      zeige()
+      await karte('4000001')
+      fireEvent.change(feld(), { target: { value: '40' } })
+      await karte('4000002')
+      fertig = true
+      fireEvent.click(screen.getByRole('button', { name: 'Zurück zum Auftrag' }))
+      expect(await screen.findByText('4000001: 0010 Drehen läuft nicht mehr.')).toBeTruthy()
+      expect(screen.getByText('Nicht gemeldet: 40 gut.')).toBeTruthy()
+    })
   })
 
   it('Arbeitsplatz gewählt, dann die Karte gescannt: Der Code landet im Scanfeld, nicht in der Liste', async () => {
@@ -171,6 +296,88 @@ describe('Rückmelden (CO11)', () => {
     expect(scanfeld().value).toBe('FA400')
   })
 
+  describe('der nächste Scan beginnt, während die Karte erscheint', () => {
+    /** Ein Anschlag des Scanners: Die Taste geht dorthin, wo der Fokus steht, das Zeichen danach auch. `dazwischen` passiert, bevor das Zeichen da ist. */
+    const taste = (key: string, dazwischen?: () => void) => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key })
+      dazwischen?.()
+      const feld = document.activeElement
+      if (feld instanceof HTMLInputElement) fireEvent.change(feld, { target: { value: feld.value + key } })
+      fireEvent.keyUp(feld ?? document.body, { key })
+    }
+    /** Karte gescannt; `antworte` lässt die Antwort des Servers los. */
+    const karteUnterwegs = (status = 200) => {
+      let antworte = () => undefined as void
+      const gescannt: string[] = []
+      const meldungen = server(() => scan(fertigungsauftrag()))
+      const sonst = fetch
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (!url.includes('/scan/')) return sonst(url, init)
+        gescannt.push(url)
+        if (gescannt.length === 1) await new Promise<void>((f) => { antworte = f })
+        return status === 200 ? sonst(url, init) : new Response(JSON.stringify({ title: 'Nicht gefunden', status }), { status, headers: { 'Content-Type': 'application/problem+json' } })
+      }))
+      zeige()
+      scanfeld().focus()
+      for (const z of 'FA4000001-01') taste(z)
+      fireEvent.submit(scanfeld())
+      return { meldungen, gescannt, antworte: () => antworte() }
+    }
+    const rest = async (code: string, meldungen: Rueckmeldung[], gescannt: string[]) => {
+      for (const z of code) taste(z)
+      expect(scanfeld().value).toBe('CHFT-1')
+      fireEvent.submit(scanfeld())
+      await waitFor(() => expect(meldungen).toEqual([expect.objectContaining({ charge: 'CHFT-1', karte: 1 })]))
+      expect(gescannt.filter((u) => !u.includes('FA4000001-01'))).toEqual([])
+    }
+
+    it('die Taste ist unten, das Zeichen kommt erst nach der Karte an', async () => {
+      const { meldungen, gescannt, antworte } = karteUnterwegs()
+      await waitFor(() => expect(gescannt).toHaveLength(1))
+      fireEvent.keyDown(scanfeld(), { key: 'C' })
+      antworte()
+      await screen.findByRole('button', { name: 'Start' })
+      await new Promise((f) => { setTimeout(f, 0) })
+      expect(document.activeElement).toBe(scanfeld())
+      fireEvent.change(scanfeld(), { target: { value: `${scanfeld().value}C` } })
+      fireEvent.keyUp(scanfeld(), { key: 'C' })
+      await rest('HFT-1', meldungen, gescannt)
+    })
+
+    it('das Zeichen kommt in dem Augenblick an, in dem die Karte gezeichnet ist', async () => {
+      const { meldungen, gescannt, antworte } = karteUnterwegs()
+      await waitFor(() => expect(gescannt).toHaveLength(1))
+      const getippt = new Promise<void>((f) => {
+        const wache = new MutationObserver(() => {
+          if (!screen.queryByRole('button', { name: 'Start' })) return
+          wache.disconnect()
+          taste('C')
+          f()
+        })
+        wache.observe(document.body, { childList: true, subtree: true })
+      })
+      antworte()
+      await getippt
+      await new Promise((f) => { setTimeout(f, 0) })
+      await rest('HFT-1', meldungen, gescannt)
+    })
+
+    it('eine falsche Nummer steht markiert da; wer schon weiterscannt, schreibt nicht hinter sie', async () => {
+      const ruhig = karteUnterwegs(404)
+      await waitFor(() => expect(ruhig.gescannt).toHaveLength(1))
+      ruhig.antworte()
+      await screen.findByText('„FA4000001-01“ gibt es nicht.')
+      await waitFor(() => expect([scanfeld().value, scanfeld().selectionStart, scanfeld().selectionEnd]).toEqual(['FA4000001-01', 0, 12]))
+      cleanup()
+      const eilig = karteUnterwegs(404)
+      await waitFor(() => expect(eilig.gescannt).toHaveLength(1))
+      fireEvent.keyDown(scanfeld(), { key: 'F' })
+      eilig.antworte()
+      await screen.findByText('„FA4000001-01“ gibt es nicht.')
+      expect(scanfeld().value).toBe('')
+    })
+  })
+
   it('ungültige Karte und Halt: Es gibt nichts zu buchen, der Grund steht da', async () => {
     let antwort = scan(fertigungsauftrag(), { kartenfehler: 'Es gibt eine neuere Karte.' })
     server(() => antwort)
@@ -209,6 +416,46 @@ describe('Rückmelden (CO11)', () => {
     expect(tasten()).toEqual(['Fertig', 'Abweichung', 'Rüsten fertig', 'Unterbrechen', 'Störung'])
     fireEvent.change(screen.getByLabelText('Gut'), { target: { value: '40' } })
     expect(tasten()).toEqual(['Fertig', 'Abweichung', 'Teilmenge, läuft weiter', 'Unterbrechen', 'Störung'])
+  })
+
+  describe('Fehlmenge vor dem Melden', () => {
+    const hinweis = () => document.querySelector('#rm-fehlen')?.textContent ?? null
+    const laeuft = async (menge: number, teil: Partial<Gang>) => {
+      const meldungen = server(() => scan(fertigungsauftrag({ status: 'InArbeit', menge, arbeitsgaenge: [gang({ ...LAEUFT, ...teil })] })))
+      zeige()
+      await scanne()
+      return meldungen
+    }
+    const gut = (wert: string) => fireEvent.change(screen.getByLabelText('Gut'), { target: { value: wert } })
+
+    it('18 von 21: „3 fehlen“ steht am Feld, „Fertig“ meldet ohne weiteren Klick', async () => {
+      const meldungen = await laeuft(21, { eingang: 21, offen: 21 })
+      expect(hinweis()).toBeNull()
+      gut('18')
+      expect(hinweis()).toBe('3 fehlen zu 21 guten.')
+      expect(screen.getByLabelText('Gut').getAttribute('aria-describedby')).toBe('rm-fehlen')
+      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      await waitFor(() => expect(meldungen).toMatchObject([{ art: 'Fertig', zeilen: [{ topf: 'Gut', menge: 18 }] }]))
+    })
+
+    // 100 bestellt, 2 Einstellteile und 3 % Zuschlag: 105 zu fertigen. 105 − 4 Ausschuss = 101 gut, das reicht; 105 − 7 = 98, 2 fehlen.
+    it('Zuschlag für Einstellteile und Ausschuss fehlt niemandem', async () => {
+      await laeuft(100, { eingang: 105, offen: 105 })
+      gut('101')
+      expect(hinweis()).toBeNull()
+      gut('98')
+      expect(hinweis()).toBe('2 fehlen zu 100 guten.')
+    })
+
+    // 100 bestellt, aus dem vorigen Arbeitsgang kamen 97, 40 sind hier schon gut gemeldet: 57 offen. 57 gut → 97, mehr geht hier nicht. 55 gut → 95, 2 fehlen.
+    it('zählt Teilmengen mit und nicht, was schon davor fehlte', async () => {
+      await laeuft(100, { eingang: 97, offen: 57, mengen: { gut: 40, ausschuss: 0, nacharbeit: 0, klaerung: 0 } })
+      expect(hinweis()).toBeNull()
+      gut('55')
+      expect(hinweis()).toBe('2 fehlen zu 97 guten.')
+      gut('abc')
+      expect(hinweis()).toBeNull()
+    })
   })
 
   it('mehr als offen verlangt einen Grund', async () => {

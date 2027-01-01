@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Card } from '../components/Card'
 import { Uebergangshinweis } from '../components/fertigung/Uebergangshinweis'
-import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
+import { AehnlicheTreffer, KeineTreffer, Schalterzahl, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Fragezeichen } from '../components/Fragezeichen'
@@ -17,7 +17,7 @@ import { OhneFertigungsauftragPage } from './OhneFertigungsauftragPage'
 
 type Schalter = Fertigungsstatus | Exclude<Wartet, 'Freigabe'>
 const SCHALTER: readonly { wert: Schalter; text: string }[] = [
-  { wert: 'Angelegt', text: 'Angelegt' }, { wert: 'Freigegeben', text: 'Freigegeben' }, { wert: 'InArbeit', text: 'In Arbeit' }, { wert: 'Fertig', text: 'Fertig' }, { wert: 'Halt', text: 'Halt' }, { wert: 'Kundenaenderung', text: 'Kunde will ändern' }, { wert: 'Index', text: 'Neuer Index' }, { wert: 'Abgeschlossen', text: 'Abgeschlossen' },
+  { wert: 'Angelegt', text: 'Angelegt' }, { wert: 'Freigegeben', text: 'Freigegeben' }, { wert: 'InArbeit', text: 'In Arbeit' }, { wert: 'Fertig', text: 'Fertig' }, { wert: 'Ueberfaellig', text: 'Überfällig' }, { wert: 'Halt', text: 'Halt' }, { wert: 'Kundenaenderung', text: 'Kunde will ändern' }, { wert: 'Index', text: 'Neuer Index' }, { wert: 'Abgeschlossen', text: 'Abgeschlossen' },
 ]
 interface Meldung { tone: Tone; title: string; zeilen?: string[]; pdf?: string }
 
@@ -54,7 +54,7 @@ function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen:
   const ziel = (z: Auftragszeile): Route => ({ page: 'fertigungsauftrag', nummer: z.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) })
   const aktiv = filter.wartetAuf || filter.status
   const schalte = (wert: Schalter) => {
-    const halt = wert === 'Halt' || wert === 'Kundenaenderung' || wert === 'Index'
+    const halt = wert === 'Halt' || wert === 'Kundenaenderung' || wert === 'Index' || wert === 'Ueberfaellig'
     setze({ status: !halt && aktiv !== wert ? wert : '', wartetAuf: halt && aktiv !== wert ? wert : '' })
   }
   const waehle = (nummern: readonly string[], an: boolean) => setGewaehlt((alt) => { const neu = new Set(alt); for (const n of nummern) { if (an) neu.add(n); else neu.delete(n) } return neu })
@@ -106,7 +106,7 @@ function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen:
         {fehler ? <MessageStrip tone="negative" title="Fertigungsaufträge nicht geladen.">{fehler}</MessageStrip> : null}
         {liste?.ohneChargeBis ? <Uebergangshinweis bis={liste.ohneChargeBis} zurEinstellung /> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Stand">
-          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={aktiv === wert} onClick={() => schalte(wert)}>{text}{wert === 'Abgeschlossen' ? null : <> <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></>}</button>)}
+          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={aktiv === wert} onClick={() => schalte(wert)}>{text}{wert === 'Abgeschlossen' ? null : <> <Schalterzahl zahl={liste ? liste.zahlen[wert] ?? 0 : undefined} /></>}</button>)}
         </div>
         <div className="tw-filterbar" role="search">
           <Suchfeld id="fa-suche" placeholder={kunde ? 'Nummer, Teil, Kunde, Auftrag …' : 'Nummer oder Teil'} value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z))} />
@@ -138,7 +138,7 @@ function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen:
                     <td className="tw-mono"><a className="tw-link" href={hrefFor(ziel(z))} onClick={(e) => e.stopPropagation()}>{z.nummer}</a><span className="tw-caption tw-vo-unten">{z.auftrag ? `${z.auftrag}/${z.auftragsposition ?? ''}` : FERTIGUNGSART[z.art]}</span></td>
                     <td className="tw-cell-wrap">{z.bezeichnung}<span className="tw-caption tw-vo-unten">{[mitIndex(z.artikel, z.index), z.kunde].filter(Boolean).join(' · ')}</span></td>
                     <td className="tw-end tw-nowrap">{z.status === 'Angelegt' ? formatNumber(z.menge, 0) : `${formatNumber(z.gut, 0)} / ${formatNumber(z.menge, 0)}`}</td>
-                    <td data-tag>{z.endtermin ? formatDate(z.endtermin) : '–'}</td>
+                    <td data-tag>{z.endtermin ? formatDate(z.endtermin) : '–'}{z.ueberfaellig ? <span className="tw-caption tw-vo-unten"><span className="tw-dringend">überfällig</span></span> : null}</td>
                     <td className="tw-cell-wrap"><StatusBadge tone={FERTIGUNGSSTATUS[z.status].tone}>{FERTIGUNGSSTATUS[z.status].text}</StatusBadge>{z.halt.length > 0 ? <> <StatusBadge tone="negative">Halt</StatusBadge></> : null}<Fragezeichen z={fragen.get(z.nummer)} />{z.kundenaenderung ? <> <StatusBadge tone="warning">Kunde will ändern</StatusBadge></> : null}{z.neuerIndex ? <> <StatusBadge tone="warning">{`Neuer Index ${z.neuerIndex}`}</StatusBadge></> : null}
                       {z.halt[0] ?? z.arbeitsgang ? <span className="tw-caption tw-vo-unten">{z.halt[0] ?? z.arbeitsgang}</span> : null}</td>
                     <td className="tw-cell-wrap"><Pruefung z={z} /></td>

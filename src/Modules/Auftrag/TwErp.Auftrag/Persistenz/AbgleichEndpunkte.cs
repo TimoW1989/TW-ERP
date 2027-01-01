@@ -76,7 +76,7 @@ internal static class AbgleichEndpunkte
     {
         a.GeaendertAm = DateTimeOffset.UtcNow;
         Antworten.NaechsteVersion(db, a, gelesen);
-        if (await Antworten.SichernAsync(db, Was, ct) is { } konflikt)
+        if (await RahmenEndpunkte.SichernAsync(db, a, () => Antworten.SichernAsync(db, Was, ct), ct) is { } konflikt)
         {
             return konflikt;
         }

@@ -1,3 +1,4 @@
+using System.Globalization;
 using TwErp.Werkzeuge.Contracts;
 using TwErp.Werkzeuge.Domain;
 
@@ -6,6 +7,22 @@ namespace TwErp.Werkzeuge.Tests;
 /// <summary>Was jede Buchung am Bestand ändert, was sie verbraucht und was sie ablehnt.</summary>
 public sealed class BuchungsregelnTests
 {
+    /// <summary>Der Dienst läuft auch auf Rechnern mit anderer Sprache; die Meldung bleibt deutsch.</summary>
+    [Fact]
+    public void Grenze_steht_mit_deutschem_Tausenderpunkt_da()
+    {
+        var vorher = CultureInfo.CurrentCulture;
+        CultureInfo.CurrentCulture = CultureInfo.GetCultureInfo("en-US");
+        try
+        {
+            Assert.Equal("Eine ganze Zahl von 1 bis 100.000.", Buchungsregeln.Bewegung(Buchungsart.Zugang, 0, null, null).Fehler);
+        }
+        finally
+        {
+            CultureInfo.CurrentCulture = vorher;
+        }
+    }
+
     private static readonly Guid A = new("00000000-0000-0000-0000-00000000000a");
     private static readonly Guid B = new("00000000-0000-0000-0000-00000000000b");
 

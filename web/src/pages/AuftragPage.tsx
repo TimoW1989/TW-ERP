@@ -9,6 +9,7 @@ import { Auftragspositionen, type Feldsprung } from '../components/auftrag/Auftr
 import { Fertigungsstand } from '../components/auftrag/Fertigungsstand'
 import { Lieferkarte } from '../components/auftrag/Lieferkarte'
 import { Pruefzeilen } from '../components/auftrag/Pruefliste'
+import { Abrufkarte, abrufbareWaren, Rahmenkarte, Rahmenliste } from '../components/auftrag/Rahmenkarten'
 import { Zuletztkarte } from '../components/auftrag/Zuletztkarte'
 import { Terminverlauf } from '../components/auftrag/Terminverlauf'
 import { Auswahlliste } from '../components/Auswahlliste'
@@ -23,8 +24,8 @@ import { StatusBadge } from '../components/StatusBadge'
 import { fehlerImFormular, type Feldfehler } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import {
-  auftragsbezug, AUFTRAGSSTATUS, BESTELLART, bestaetigeAuftrag, bestellungText, createAuftrag, deleteAuftrag, entferneAbweichung, fehlertextGesamt, formularAus, freigabezeilen, formularZuEingabe, getAuftrag, getAuftragAenderungen, getAuftragsstamm, getBestellnummer, gibFrei, gibZurueck, haltAbweichungFest, klaere, legeErneutVor, LEERES_FORMULAR, naechsterWartender,
-  neuePosition, ordneArtikelZu, rechne, rechneNeu, sageTermineZu, updateAuftrag, verfehlteTermine, vorschauUrl, WARTESTELLE, zusagenAus, type Abweichung, type AbweichungEingabe, type Auftrag, type AuftragFormular, type Bestellart, type Bestellnummertreffer, type Einheit, type KlaerungEingabe, type OffenerPunkt, type Zusagen, type Terminvorschlag,
+  abrufformular, abrufziel, auftragsbezug, AUFTRAGSSTATUS, BESTELLART, bestaetigeAuftrag, bestellungText, createAuftrag, deleteAuftrag, doppelhinweis, entferneAbweichung, fehlertextGesamt, formularAus, freigabezeilen, formularZuEingabe, getAuftrag, getAuftragAenderungen, getAuftragsstamm, getBestellnummer, getLaufendeRahmen, gibFrei, gibZurueck, haltAbweichungFest, klaere, legeErneutVor, LEERES_FORMULAR, naechsterWartender,
+  neuePosition, ordneArtikelZu, passendeRahmen, RAHMENSTATUS, rechne, rechneAbruf, rechneNeu, restText, sageTermineZu, updateAuftrag, verfehlteTermine, vorschauUrl, WARTESTELLE, zusagenAus, type Abweichung, type AbweichungEingabe, type Auftrag, type AuftragFormular, type Bestellart, type Bestellnummertreffer, type Einheit, type KlaerungEingabe, type OffenerPunkt, type Rahmenzeile, type Zusagen, type Terminvorschlag,
   verwirfVorschlag, zusagenZuVorschlag,
 } from '../lib/auftrag'
 import { aenderbar, auftragAenderbar, lieferbar, setzeHalt } from '../lib/auftragAenderung'
@@ -33,6 +34,7 @@ import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { getDokumentstamm, inhaltUrl, legeAlle, type Dokumentstamm } from '../lib/dokumente'
 import { fokussiereFeld, mitFehlerfokus } from '../lib/fokus'
+import { parseNumber } from '../lib/format'
 import type { Objektfrage } from '../lib/objektfragen'
 import { AUFTRAGSPROTOKOLL } from '../lib/protokoll'
 import { hrefFor, type Route } from '../lib/router'
@@ -41,7 +43,7 @@ import { meldeNachWechsel, schliesseSeitenmeldung } from '../lib/seitenmeldung'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; pdf?: string; naechster?: string; fehlend?: readonly FehlendeAngabe[] }
-type Kopffeld = 'bestellnummer' | 'bestelldatum' | 'eingang' | 'besteller' | 'doppelgrund' | 'ansprechpartner' | 'ansprechpartnerEMail' | 'zahlungsbedingung' | 'lieferbedingung' | 'eingangsgrund'
+type Kopffeld = 'abrufnummer' | 'abrufgrund' | 'laufzeitVon' | 'laufzeitBis' | 'bestellnummer' | 'bestelldatum' | 'eingang' | 'besteller' | 'doppelgrund' | 'ansprechpartner' | 'ansprechpartnerEMail' | 'zahlungsbedingung' | 'lieferbedingung' | 'eingangsgrund'
 const KEINE: readonly number[] = []
 const BESTELLARTEN = (Object.keys(BESTELLART) as Bestellart[]).map((wert) => ({ wert, text: BESTELLART[wert] }))
 const RECHENPAUSE_MS = 250
@@ -50,13 +52,13 @@ const VORSCHLAG_MS = [500, 1000, 2000, 4000]
 const pdfUrl = (a: Auftrag) => { const b = a.bestaetigungen[0]?.beleg; return b ? inhaltUrl(b.dokument, b.version, true) : undefined }
 
 /**
- * Auftrag anlegen (VA01, mit `partner` oder `vorlage` statt `nummer`), ändern (VA02) und anzeigen (VA03). Bis zur Bestätigung ändert man ihn direkt, danach über einen Änderungsantrag. Die Arbeitsvorbereitung sagt hier
+ * Auftrag anlegen (VA01, mit `partner`, `vorlage` oder `abruf` statt `nummer`; mit `rahmen` einen Rahmen, VA41), ändern (VA02) und anzeigen (VA03). Bis zur Bestätigung ändert man ihn direkt, danach über einen Änderungsantrag. Die Arbeitsvorbereitung sagt hier
  * die Versandtermine zu und sieht keine Preise.
  */
 /** Was am Feld falsch ist; ohne Feldangabe die Meldung selbst. */
 const eingabefehler = (e: ApiError) => Object.values(e.fields).join(' ') || fehlertext(e)
 
-export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, onOpen }: { nummer?: string; partner?: string; vorlage?: string; nurAnzeigen?: boolean; liefern?: boolean; onOpen: (r: Route) => void }) {
+export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, rahmen: alsRahmen = false, nurAnzeigen, liefern, onOpen }: { nummer?: string; partner?: string; vorlage?: string; /** Rahmen, aus dem abgerufen wird. */ abruf?: string; abrufposition?: number; rahmen?: boolean; nurAnzeigen?: boolean; liefern?: boolean; onOpen: (r: Route) => void }) {
   const darf = useDarf()
   const neu = nummer === undefined
   const [a, setA] = useState<Auftrag | null>(null)
@@ -89,9 +91,9 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
   const [abweichend, setAbweichend] = useState<{ position: number; folge: number } | null>(null)
 
   const uebernimm = useCallback((x: Auftrag, mitLeererZeile = false) => {
-    const f = formularAus(x)
+    const f = x.art === 'Abruf' && !x.nummer ? abrufformular(x) : formularAus(x)
     setA(x)
-    laden(mitLeererZeile ? { ...f, positionen: [neuePosition('Artikel')] } : f)
+    laden(mitLeererZeile && x.art !== 'Abruf' ? { ...f, positionen: [neuePosition('Artikel')] } : f)
     setVorschau(null)
     setFehler({})
     setZusagen({})
@@ -105,15 +107,17 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     setUebernommen((alt) => [...alt, v])
     setAusAuftrag((alt) => alt ?? v.auftrag)
   }, [setForm])
+  const zuDenWaren = useEffectEvent((rahmen: string) => { meldeNachWechsel('Bitte die Ware wählen.', `Rahmen ${rahmen} hat mehrere; „Abruf“ steht daneben.`); onOpen({ page: 'auftrag', nummer: rahmen, rahmen: true }) })
   useEffect(() => {
     const ctrl = new AbortController()
-    const holen = vorlage !== undefined ? getVorlage(vorlage, undefined, ctrl.signal).then((v) => { uebernimm(v.neu, true); setUebernommen([]); nimmAuf(v) })
-      : nummer === undefined ? rechneNeu({ partner: partner ?? null }, ctrl.signal).then((x) => uebernimm(x, true))
+    const holen = abruf !== undefined ? rechneAbruf(abruf, abrufposition, ctrl.signal).then((x) => { uebernimm(x); setSprung({ position: x.positionen[0]?.nummer ?? 0, feld: 'menge', folge: 1 }) })
+      : vorlage !== undefined ? getVorlage(vorlage, undefined, ctrl.signal).then((v) => { uebernimm(v.neu, true); setUebernommen([]); nimmAuf(v) })
+      : nummer === undefined ? rechneNeu({ partner: partner ?? null, ...(alsRahmen ? { art: 'Rahmen' } : {}) }, ctrl.signal).then((x) => uebernimm(x, true))
         : getAuftrag(nummer, ctrl.signal).then((x) => { uebernimm(x); if (liefern && auftragAenderbar(x) && !x.halt && x.positionen.some(lieferbar)) setLiefert(true) })
     holen.catch(
-      (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: nummer === undefined ? 'Für diesen Kunden geht kein Auftrag.' : e instanceof ApiError && e.status === 404 ? `Den Auftrag ${nummer} gibt es nicht.` : 'Auftrag nicht geladen.', text: fehlertext(e) }) })
+      (e: unknown) => { if (ctrl.signal.aborted) return; if (abruf !== undefined && e instanceof ApiError && e.fields.rahmenposition && abrufposition === undefined) { zuDenWaren(abruf); return } setMeldung({ tone: 'negative', title: abruf !== undefined ? `Kein Abruf aus Rahmen ${abruf}.` : nummer === undefined ? 'Für diesen Kunden geht kein Auftrag.' : e instanceof ApiError && e.status === 404 ? `Den Auftrag ${nummer} gibt es nicht.` : 'Auftrag nicht geladen.', text: fehlertext(e) }) })
     return () => ctrl.abort()
-  }, [nummer, partner, vorlage, liefern, stand, uebernimm, nimmAuf])
+  }, [nummer, partner, vorlage, abruf, abrufposition, alsRahmen, liefern, stand, uebernimm, nimmAuf])
   useEffect(() => {
     const ctrl = new AbortController()
     if (!nurLesen || aendert) getAuftragsstamm(ctrl.signal).then((s) => setEinheiten(s.einheiten), () => undefined)
@@ -145,13 +149,28 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
   // Doppelte Bestellnummer schon beim Eintippen sagen, nicht erst beim Sichern.
   const kunde = a?.partner ?? null
   const bestellnummer = form.bestellnummer.trim()
+  const ware = form.art === 'Abruf' ? form.positionen.find((p) => p.ausRahmen) : undefined
+  const [abrufmenge, abruftag] = [ware?.menge ?? '', ware?.wunschtermin ?? '']
+  const { rahmen: ausRahmen, rahmenposition, abrufnummer } = form
   useEffect(() => {
-    if (nurLesen || !kunde || !bestellnummer) return
+    if (nurLesen || !kunde || !(bestellnummer || ausRahmen)) return
     const ctrl = new AbortController()
-    const uhr = setTimeout(() => { getBestellnummer(kunde, bestellnummer, nummer ?? null, ctrl.signal).then(setDoppelt, () => undefined) }, RECHENPAUSE_MS)
+    const uhr = setTimeout(() => { getBestellnummer(kunde, bestellnummer, nummer ?? null, ctrl.signal, ausRahmen ? { rahmen: ausRahmen, rahmenposition, abrufnummer, menge: parseNumber(abrufmenge) || null, tag: abruftag } : undefined).then(setDoppelt, () => undefined) }, RECHENPAUSE_MS)
     return () => { clearTimeout(uhr); ctrl.abort() }
-  }, [kunde, bestellnummer, nummer, nurLesen])
-  const treffer = bestellnummer ? doppelt[0] : undefined
+  }, [kunde, bestellnummer, nummer, nurLesen, ausRahmen, rahmenposition, abrufnummer, abrufmenge, abruftag])
+  const treffer = bestellnummer || ausRahmen ? doppelt[0] : undefined
+
+  // Ein laufender Rahmen des Kunden hat den vereinbarten Preis: beim neuen Auftrag gleich zeigen.
+  const istRahmen = (a?.art ?? (alsRahmen ? 'Rahmen' : 'Auftrag')) === 'Rahmen'
+  const wort = istRahmen ? 'Rahmen' : 'Auftrag'
+  const [laufende, setLaufende] = useState<Rahmenzeile[]>([])
+  const rahmenkunde = neu && a?.art === 'Auftrag' ? kunde : null
+  useEffect(() => {
+    if (!rahmenkunde) return
+    const ctrl = new AbortController()
+    getLaufendeRahmen(rahmenkunde, ctrl.signal).then(setLaufende, () => undefined)
+    return () => ctrl.abort()
+  }, [rahmenkunde])
 
   const melde = (e: unknown, titel: string) => setMeldung({ tone: 'negative', title: titel, text: fehlertext(e), neuLaden: !neu && e instanceof ApiError && e.status === 409, fehlend: e instanceof ApiError ? e.fehlend : [] })
   /** Eine Aktion zur Zeit; ein zweiter Klick zählt nicht. */
@@ -160,10 +179,12 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     setLaeuft(true)
     try { await tu() } finally { setLaeuft(false) }
   }
+  /** Preis oder Index im Rahmen sind neu: Erst ausdrückliches Sichern übernimmt sie in den Abruf. */
+  const neuerRahmen = Boolean(erfasst && !nurLesen && a?.offen.some((o) => o.feld === 'rahmenstand'))
   /** Sichert oder legt an; null, wenn etwas nicht stimmt (Fehler und Meldung stehen dann da). */
-  const sichere = async (): Promise<Auftrag | null> => {
+  const sichere = async (auchUnveraendert = false): Promise<Auftrag | null> => {
     if (!a) return null
-    if (!neu && (!geaendert || nurLesen)) return a
+    if (!neu && ((!geaendert && !auchUnveraendert) || nurLesen)) return a
     const { eingabe: e, fehler: hier, plaetze } = eingabe(form)
     const falsch = (f: Feldfehler) => {
       mitFehlerfokus(() => setFehler(f))
@@ -185,15 +206,15 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     const bilanz = dateien.length > 0 ? await legeAlle(auftragsbezug(x.nummer), dateien, { stamm: dokumentstamm, art: 'Bestellung' }) : null
     freigeben()
     meldeNachWechsel(titel, [bilanz?.fehler.length ? `Bestellung nicht abgelegt: ${bilanz.fehler.join(' ')} Bitte bei den Dokumenten noch einmal ablegen.` : '', text].filter(Boolean).join(' '))
-    onOpen({ page: 'auftrag', nummer: x.nummer })
+    onOpen({ page: 'auftrag', nummer: x.nummer, ...(x.art === 'Rahmen' ? { rahmen: true } : {}) })
   }
   const sichern = () => einmal(async () => {
     if (nurLesen) return
-    const x = await sichere()
+    const x = await sichere(neuerRahmen)
     if (!x) return
-    if (neu) { await wechsle(x, `Auftrag ${x.nummer} angelegt.`, x.offen.length > 0 ? 'Was vor der Bestätigung noch fehlt, steht rechts.' : ''); return }
+    if (neu) { await wechsle(x, `${wort} ${x.nummer} angelegt.`, x.offen.length > 0 ? 'Was vor der Bestätigung noch fehlt, steht rechts.' : ''); return }
     schliesseSeitenmeldung()
-    setMeldung({ tone: 'positive', title: `Auftrag ${x.nummer} gesichert.`, text: '' })
+    setMeldung({ tone: 'positive', title: `${wort} ${x.nummer} gesichert.`, text: '' })
   })
   const zusage = zeige && !geaendert ? zusagenAus(zeige.positionen, zusagen) : { zusagen: [], ohne: [] }
   const sageZu = () => einmal(async () => {
@@ -235,7 +256,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
         setMeldung(frisch.offen.length > 0 ? { tone: 'negative', title: 'Noch nicht bestätigt.', text: '', fehlend: frisch.offen } : { tone: 'information', title: 'Es ist nichts mehr offen.', text: 'Termin oder Freigabe sind inzwischen da. Bitte prüfen und noch einmal bestätigen.' })
         return
       }
-      if (neu) await wechsle(x, `Auftrag ${x.nummer} angelegt, noch nicht bestätigt.`, 'Was noch fehlt, steht rechts.')
+      if (neu) await wechsle(x, `${wort} ${x.nummer} angelegt, noch nicht bestätigt.`, 'Was noch fehlt, steht rechts.')
       else setMeldung({ tone: 'negative', title: 'Noch nicht bestätigt.', text: '', fehlend: x.offen })
       return
     }
@@ -243,22 +264,22 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     const pruefen = neu && dateien.length > 0 ? x.hinweise.filter((h) => !h.startsWith('Die Bestellung des Kunden liegt')) : x.hinweise
     const spaeter = verfehlteTermine(x)
     if (pruefen.length + spaeter.length > 0 && !(await bestaetige({
-      titel: `Auftrag ${x.nummer} bestätigen?`, text: 'Danach stehen Preise und Termine fest.', aktion: 'Bestätigen', ton: 'normal',
+      titel: `${wort} ${x.nummer} bestätigen?`, text: istRahmen ? 'Danach stehen Mengen, Preise und Laufzeit fest.' : 'Danach stehen Preise und Termine fest.', aktion: 'Bestätigen', ton: 'normal',
       ...(spaeter.length > 0 ? { warnung: { titel: 'Später als vom Kunden gewünscht', zeilen: spaeter } } : {}), ...(pruefen.length > 0 ? { liste: { titel: 'Vorher prüfen', zeilen: pruefen } } : {}),
     }))) {
-      if (neu) await wechsle(x, `Auftrag ${x.nummer} angelegt, noch nicht bestätigt.`, '')
+      if (neu) await wechsle(x, `${wort} ${x.nummer} angelegt, noch nicht bestätigt.`, '')
       return
     }
     try {
       const y = await bestaetigeAuftrag(x)
       const beleg = y.bestaetigungen[0]?.beleg
       const text = beleg ? `Das PDF ${beleg.demobeleg ? 'ist ein Demobeleg, gilt nicht und ' : ''}liegt bei den Dokumenten.` : 'Ohne PDF, weil Belegdruck oder Dokumente nicht installiert sind.'
-      if (neu) { await wechsle(y, `Auftrag ${y.nummer} angelegt und bestätigt.`, text); return }
+      if (neu) { await wechsle(y, `${wort} ${y.nummer} angelegt und bestätigt.`, text); return }
       uebernimm(y)
       schliesseSeitenmeldung()
-      setMeldung({ tone: 'positive', title: `Auftrag ${y.nummer} bestätigt.`, text, pdf: pdfUrl(y) })
+      setMeldung({ tone: 'positive', title: `${wort} ${y.nummer} bestätigt.`, text, pdf: pdfUrl(y) })
     } catch (e) {
-      if (neu) await wechsle(x, `Auftrag ${x.nummer} angelegt, noch nicht bestätigt.`, fehlertext(e))
+      if (neu) await wechsle(x, `${wort} ${x.nummer} angelegt, noch nicht bestätigt.`, fehlertext(e))
       else melde(e, 'Nicht bestätigt.')
     }
   })
@@ -326,12 +347,12 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     }
   }, null)
   const loesche = () => einmal(async () => {
-    if (!a || !(await bestaetige({ titel: `Auftrag ${a.nummer} löschen?`, text: 'Das geht nur, solange er nicht bestätigt ist und keine Dokumente daran liegen. Die Nummer wird nicht noch einmal vergeben.', aktion: 'Löschen' }))) return
+    if (!a || !(await bestaetige({ titel: `${wort} ${a.nummer} löschen?`, text: 'Das geht nur, solange er nicht bestätigt ist und keine Dokumente daran liegen. Die Nummer wird nicht noch einmal vergeben.', aktion: 'Löschen' }))) return
     try {
       await deleteAuftrag(a)
       freigeben()
-      meldeNachWechsel(`Auftrag ${a.nummer} gelöscht.`)
-      onOpen({ page: 'auftraege' })
+      meldeNachWechsel(`${wort} ${a.nummer} gelöscht.`)
+      onOpen({ page: 'auftraege', ...(istRahmen ? { rahmen: true } : {}) })
     } catch (e) { melde(e, 'Nicht gelöscht.') }
   })
   const setzeZurueck = async () => {
@@ -344,8 +365,8 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
   /** Halt für den ganzen Auftrag (`null`) oder eine Position; aufgehoben wird ohne Rückfrage. */
   const halte = (halt: boolean, position: number | null) => einmal(async () => {
     if (!a) return
-    const wo = position === null ? `Auftrag ${a.nummer}` : `Position ${position}`
-    const grund = halt ? await frageText({ titel: `${wo} anhalten`, text: 'Bis zum Aufheben lässt sich nichts liefern. Die Auftragsbestätigung bleibt, wie sie ist.', aktion: 'Anhalten', feld: 'Grund', hinweis: 'z. B. Zeichnung in Klärung', maxLength: 200 }) : null
+    const wo = position === null ? `${wort} ${a.nummer}` : `Position ${position}`
+    const grund = halt ? await frageText({ titel: `${wo} anhalten`, text: `Bis zum Aufheben lässt sich nichts ${istRahmen ? 'abrufen' : 'liefern'}. Die Auftragsbestätigung bleibt, wie sie ist.`, aktion: 'Anhalten', feld: 'Grund', hinweis: 'z. B. Zeichnung in Klärung', maxLength: 200 }) : null
     if (halt && grund === null) return
     try { uebernimm(await setzeHalt(a, halt, position, grund)); setMeldung({ tone: 'positive', title: halt ? `${wo} steht auf Halt.` : 'Halt aufgehoben.', text: '' }) } catch (e) { melde(e, halt ? 'Nicht angehalten.' : 'Halt nicht aufgehoben.') }
   })
@@ -390,13 +411,14 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     }
   }
   const springe = (o: OffenerPunkt) => {
+    if (o.feld === 'rahmenstand') { void sichern(); return }
     if (o.position !== null && o.feld) { const { position, feld } = o; setSprung((s) => ({ position, feld, folge: (s?.folge ?? 0) + 1 })); return }
     if (o.feld === 'positionen') { document.getElementById('card-vo-positionen')?.scrollIntoView({ block: 'nearest' }); return }
     if (o.feld) fokussiereFeld(`vo-${o.feld}`)
   }
 
-  const liste: Route = { page: 'auftraege', ...(nurAnzeigen ? { nurAnzeigen } : {}) }
-  const zusagt = darf('auftrag.termin.zusagen') && erfasst && !neu
+  const liste: Route = { page: 'auftraege', ...(nurAnzeigen ? { nurAnzeigen } : {}), ...(istRahmen ? { rahmen: true } : {}) }
+  const zusagt = darf('auftrag.termin.zusagen') && erfasst && !neu && !istRahmen
   const klaert = { av: darf('auftrag.klaerung.bearbeiten'), vertrieb: darf('auftrag.auftrag.aendern') }
   const klaerbar = erfasst && !neu && (klaert.av || klaert.vertrieb)
   const bestaetigbar = bestaetigen && erfasst
@@ -405,7 +427,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
   const aendertGern = laufend && darf('auftrag.auftrag.aendern')
   const haelt = aendertGern && !aendert
   const meldetLieferung = laufend && darf('auftrag.lieferung.melden')
-  const kannLiefern = Boolean(meldetLieferung && !aendert && !liefert && !a?.halt && a?.positionen.some(lieferbar))
+  const kannLiefern = Boolean(meldetLieferung && !istRahmen && !aendert && !liefert && !a?.halt && a?.positionen.some(lieferbar))
   const onTaste = useEffectEvent((e: KeyboardEvent) => {
     if (e.defaultPrevented || (aendert && e.key !== 'F3')) return
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void sichern() }
@@ -424,9 +446,9 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     setForm((f) => ({ ...f, ...teil }))
     setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !(k in teil))))
   }
-  const feld = (name: Kopffeld, label: string, mehr: { type?: string; max?: number; hint?: string; required?: boolean } = {}) => (
+  const feld = (name: Kopffeld, label: string, mehr: { type?: string; kuenftig?: boolean; max?: number; hint?: string; required?: boolean } = {}) => (
     <Field id={`vo-${name}`} label={label} error={fehler[name]} hint={mehr.hint} required={mehr.required}>
-      <input id={`vo-${name}`} className="tw-input" type={mehr.type} max={mehr.type === 'date' ? isoDate(new Date()) : undefined} maxLength={mehr.max} autoComplete="off" aria-required={mehr.required || undefined} value={form[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`vo-${name}`, fehler[name], mehr.hint)} />
+      <input id={`vo-${name}`} className="tw-input" type={mehr.type} max={mehr.type === 'date' && !mehr.kuenftig ? isoDate(new Date()) : undefined} maxLength={mehr.max} autoComplete="off" aria-required={mehr.required || undefined} value={form[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`vo-${name}`, fehler[name], mehr.hint)} />
     </Field>
   )
   const anschrift = (name: 'rechnungsanschrift' | 'lieferanschrift', label: string, hint: string) => (
@@ -452,7 +474,11 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
   const freigabeBetont = entscheidet && a.wartetAuf === 'Freigabe'
   const zusageBetont = zusagt && zusage.zusagen.length > 0 && !freigabeBetont
   const lieferkarte = a && (liefert || a.lieferungen.length > 0) ? <Lieferkarte key={`${a.version}-${liefert}`} a={a} melden={meldetLieferung} offen={liefert} onSchliessen={() => setLiefert(false)} onFertig={fertig} onMelde={melde} /> : null
-  const titel = neu ? `Neuer Auftrag${a ? ` · ${a.kunde}` : ''}` : a ? `Auftrag ${a.nummer} · ${a.kunde}` : `Auftrag ${nummer}`
+  const titel = neu ? `${abruf === undefined ? `Neuer ${wort}` : `Neuer Abruf aus Rahmen ${abruf}`}${a ? ` · ${a.kunde}` : ''}` : a ? `${wort} ${a.nummer} · ${a.kunde}` : `${wort} ${nummer}`
+  const legtAn = darf('auftrag.auftrag.anlegen') && !nurAnzeigen
+  const waren = a?.rahmen ? abrufbareWaren(a.rahmen) : []
+  const einzige = waren.length === 1 ? waren[0] : undefined
+  const passende = passendeRahmen(laufende, form.positionen)
 
   return (
     <div className="tw-objpage">
@@ -460,7 +486,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
         <div className="tw-objhead-main">
           <div className="tw-objhead-titlerow">
             <h1 className="tw-objhead-title">{titel}</h1>
-            {a && !neu ? <StatusBadge tone={AUFTRAGSSTATUS[a.status].tone}>{AUFTRAGSSTATUS[a.status].text}</StatusBadge> : null}
+            {a && !neu ? (a.rahmen ? <StatusBadge tone={RAHMENSTATUS[a.rahmen.status].tone}>{RAHMENSTATUS[a.rahmen.status].text}</StatusBadge> : <StatusBadge tone={AUFTRAGSSTATUS[a.status].tone}>{AUFTRAGSSTATUS[a.status].text}</StatusBadge>) : null}
             {a?.wartetAuf && !neu && erfasst ? <StatusBadge tone="neutral">{`bei: ${WARTESTELLE[a.wartetAuf]}`}</StatusBadge> : null}
             {a?.halt ? <StatusBadge tone="negative">Halt</StatusBadge> : null}
             {aenderungOffen ? <StatusBadge tone="warning">Änderung offen</StatusBadge> : null}
@@ -470,6 +496,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
             <p className="tw-objhead-sub">
               <a className="tw-link" href={hrefFor({ page: 'partner', nummer: a.partner, nurAnzeigen: true })}>Kunde {a.partner}</a>
               {a.angebot ? <> · {darf('angebot.angebot.sehen') ? <a className="tw-link" href={hrefFor({ page: 'angebot', nummer: a.angebot, version: a.angebotsversion ?? undefined })}>Angebot {a.angebot}/{a.angebotsversion}</a> : `Angebot ${a.angebot}`}</> : null}
+              {a.abruf && !neu ? <> · Abruf{a.abruf.abrufnummer ? ` ${a.abruf.abrufnummer}` : ''} aus <a className="tw-link" href={hrefFor({ page: 'auftrag', nummer: a.abruf.rahmen, rahmen: true })}>Rahmen {a.abruf.rahmen}</a></> : null}
               {neu ? null : <> · Bestellung {bestellungText(a)}</>}
               {a.betreuer ? ` · Bearbeitung: ${a.betreuer}` : ''}
             </p>
@@ -480,14 +507,15 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
             {erfasst && !nurLesen && a.rueckgabeVon && a.freigabepflichtig && !geaendert ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVor()}>Erneut vorlegen</button> : null}
             {zusagt && (zusage.zusagen.length > 0 || getippt) ? <button type="button" className={`tw-btn${zusageBetont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => void sageZu()}>{getippt ? 'Termine zusagen' : 'Termine wie vorgeschlagen zusagen'}{bestaetigbar ? null : <> <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></>}</button> : null}
             {bestaetigbar ? <button type="button" className={`tw-btn${freigabeBetont || zusageBetont ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void bestaetigeNun()}>{neu ? 'Anlegen und bestätigen' : 'Bestätigen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
-            {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || (!geaendert && !neu)} onClick={() => void sichern()}>{neu ? 'Anlegen' : 'Sichern'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || (!geaendert && !neu && !neuerRahmen)} onClick={() => void sichern()}>{neu ? 'Anlegen' : 'Sichern'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {erfasst && !neu && a.belegfaehig && preise ? (geaendert && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={zeigeVorschau}>Sichern und Vorschau</button> : <a className="tw-btn" href={vorschauUrl(a)} target="_blank" rel="noreferrer">Vorschau</a>) : null}
+            {a && einzige && legtAn && !aendert ? <a className={`tw-btn${a.bestaetigungen[0]?.versendetAm && !aenderungOffen ? ' tw-btn-emphasized' : ''}`} href={hrefFor(abrufziel({ rahmen: a.nummer, position: einzige.position }))}>Abruf</a> : null}
             {aendertGern && !aendert && !aenderungOffen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => { setMeldung(null); setAendert(true) }}>Ändern</button> : null}
             {kannLiefern ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => { setMeldung(null); setLiefert(true) }}>Lieferung melden</button> : null}
             {haelt && !a?.halt ? (a && a.positionen.filter(aenderbar).length > 1 ? <Menueknopf text="Anhalten" eintraege={[{ wert: '', text: 'Ganzer Auftrag' }, ...a.positionen.filter((p) => aenderbar(p) && !p.halt).map((p) => ({ wert: String(p.nummer), text: `Position ${p.nummer} ${p.bezeichnung}` }))]} onWahl={(w) => void halte(true, w ? Number(w) : null)} /> : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(true, null)}>Anhalten …</button>) : null}
-            {a && !neu && a.status !== 'Erfasst' && !aendert && darf('auftrag.auftrag.anlegen') ? <a className="tw-btn" href={hrefFor({ page: 'auftrag-anlegen', vorlage: a.nummer })}>Noch einmal bestellen</a> : null}
+            {a && !neu && a.status !== 'Erfasst' && !aendert && !istRahmen && darf('auftrag.auftrag.anlegen') ? <a className="tw-btn" href={hrefFor(a.abruf ? abrufziel(a.abruf) : { page: 'auftrag-anlegen', vorlage: a.nummer })}>{a.abruf ? 'Nächster Abruf' : 'Noch einmal bestellen'}</a> : null}
             {pdf ? <a className="tw-btn" href={pdf} target="_blank" rel="noreferrer">PDF öffnen</a> : null}
-            {a && nurAnzeigen && a.status === 'Erfasst' && (darf('auftrag.auftrag.aendern') || darf('auftrag.termin.zusagen')) ? <a className="tw-btn" href={hrefFor({ page: 'auftrag', nummer: a.nummer })}>Ändern</a> : null}
+            {a && nurAnzeigen && a.status === 'Erfasst' && (darf('auftrag.auftrag.aendern') || darf('auftrag.termin.zusagen')) ? <a className="tw-btn" href={hrefFor({ page: 'auftrag', nummer: a.nummer, ...(istRahmen ? { rahmen: true } : {}) })}>Ändern</a> : null}
             {a && !nurLesen && !neu ? <button type="button" className="tw-btn tw-btn-negative" disabled={laeuft} onClick={() => void loesche()}>Löschen …</button> : null}
             <button type="button" className="tw-btn tw-btn-transparent" onClick={() => onOpen(liste)}>Zur Liste <span className="tw-btn-key" aria-hidden="true">F3</span></button>
           </div>
@@ -510,7 +538,8 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
                 </MessageStrip>
               )
             })}
-            {a.halt ? <MessageStrip tone="warning" title="Der Auftrag steht auf Halt." actions={haelt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(false, null)}>Halt aufheben</button> : undefined}>{a.haltgrund ?? ''}</MessageStrip> : null}
+            {passende.map((x) => <MessageStrip key={`${x.rahmen}/${x.position}`} tone="information" title={`Für ${x.artikel ?? ''} läuft der Rahmen ${x.rahmen}.`} actions={<a className="tw-btn" href={hrefFor(abrufziel(x))}>Abruf</a>}>{`Noch ${restText(x)}. Der vereinbarte Preis gilt nur für einen Abruf.`}</MessageStrip>)}
+            {a.halt ? <MessageStrip tone="warning" title={`Der ${wort} steht auf Halt.`} actions={haelt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(false, null)}>Halt aufheben</button> : undefined}>{a.haltgrund ?? ''}</MessageStrip> : null}
             {a.positionen.filter((p) => p.halt).map((p) => <MessageStrip key={p.id} tone="warning" title={`Position ${p.nummer} steht auf Halt.`} actions={haelt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(false, p.nummer)}>{`Halt für Position ${p.nummer} aufheben`}</button> : undefined}>{p.haltgrund ?? ''}</MessageStrip>)}
             {aendert ? null : (a.terminvorschlaege ?? []).map((v) => (
               <MessageStrip key={v.rueckfrage} tone="information" title={`Zugesagt zum ${formatDate(v.termin)}, noch nicht übernommen.`} actions={zusagt || aendertGern ? (
@@ -524,6 +553,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
             {a.aenderung && !aendert ? <Antragskarte key={`${a.version}`} a={a} preise={preise} aendern={aendertGern} verwerfen={darf('auftrag.auftrag.aendern') && !nurAnzeigen} zusagen={darf('auftrag.termin.zusagen') && !nurAnzeigen} onBearbeiten={() => { setMeldung(null); setAendert(true) }} betont={!liefert} onFertig={(x, titel) => fertig(x, titel, '', titel === 'Änderung bestätigt.' ? pdfUrl(x) : undefined)}
               onGemeldet={async (x) => { const naechster = await naechsterWartender(x.nummer); fertig(x, 'Stand und Termine gemeldet.', '', undefined, naechster) }} onMelde={melde} /> : null}
             {liefert ? lieferkarte : null}
+            {a.rahmen && !neu && !aendert ? <Rahmenkarte key={`rahmen-${a.version}`} a={a} r={a.rahmen} abrufen={legtAn} verlaengern={aendertGern && bestaetigen && !aenderungOffen} onVerlaengert={(x) => fertig(x, `Rahmen verlängert bis ${formatDate(x.rahmen?.bis ?? '')}.`, `Auftragsbestätigung Version ${x.bestaetigungen[0]?.nummer ?? ''} ersetzt die vorige.`, pdfUrl(x))} /> : null}
             {aendert ? <Aenderungskarte key={a.version} a={a} vorschlag={vorschlag} einheiten={einheiten} preise={preise} preisAendern={darf('auftrag.preis.aendern')} onFertig={aenderungFertig} onMelde={melde} onAbbrechen={() => { setAendert(false); setVorschlag(null) }} /> : null}
             <form className="tw-form" aria-label="Auftrag" noValidate onSubmit={(e) => e.preventDefault()}>
               {nurLesen ? null : (
@@ -533,10 +563,14 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
                       <Auswahlliste id="vo-bestellart" value={form.bestellart} eintraege={BESTELLARTEN} onChange={(e) => setze({ bestellart: e.target.value as Bestellart })} />
                     </Field>
                     {feld('bestellnummer', 'Bestellnummer', { max: 100, required: form.bestellart === 'Schriftlich' })}
+                    {form.art === 'Abruf' ? feld('abrufnummer', 'Abrufnummer', { max: 100 }) : null}
                     {person || form.bestellart === 'Telefonisch' ? feld('besteller', 'Besteller', { max: 100, required: form.bestellart === 'Telefonisch' }) : null}
                     {feld('bestelldatum', 'Bestelldatum', { type: 'date' })}
-                    {feld('eingang', 'Eingang bei uns', { type: 'date', hint: a.angebot ? 'Preise aus dem Angebot bleiben' : 'Stichtag der Preise' })}
-                    {treffer || form.doppelgrund || fehler.doppelgrund ? feld('doppelgrund', 'Grund für die zweite Bestellung', { max: 200, required: true, hint: treffer ? `${bestellnummer} steht schon im Auftrag ${treffer.auftrag} vom ${formatDate(treffer.bestelldatum)}` : undefined }) : null}
+                    {feld('eingang', 'Eingang bei uns', { type: 'date', hint: a.angebot ? 'Preise aus dem Angebot bleiben' : form.art === 'Abruf' ? undefined : 'Stichtag der Preise' })}
+                    {istRahmen ? feld('laufzeitVon', 'Laufzeit von', { type: 'date', kuenftig: true, required: true }) : null}
+                    {istRahmen ? feld('laufzeitBis', 'Laufzeit bis', { type: 'date', kuenftig: true, required: true }) : null}
+                    {(zeige.abruf?.fragen.length ?? 0) > 0 || form.abrufgrund || fehler.abrufgrund ? feld('abrufgrund', 'Grund für diesen Abruf', { max: 200, required: (zeige.abruf?.fragen.length ?? 0) > 0, hint: zeige.abruf?.fragen.join(' ') || undefined }) : null}
+                    {treffer || form.doppelgrund || fehler.doppelgrund ? feld('doppelgrund', 'Grund für die zweite Bestellung', { max: 200, required: true, hint: treffer ? doppelhinweis(treffer, bestellnummer, form.abrufnummer.trim()) : undefined }) : null}
                     {zeige.altangebot || form.eingangsgrund || fehler.eingangsgrund ? feld('eingangsgrund', 'Grund für den früheren Eingang', { max: 200, required: true, hint: zeige.altangebot ?? undefined }) : null}
                   </div>
                 </Card>
@@ -567,6 +601,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
                     {anschrift('rechnungsanschrift', 'Rechnung an', 'Höchstens 8 Zeilen')}
                     {anschrift('lieferanschrift', 'Lieferung an', 'Leer heißt: wie Rechnung')}
                     {preise ? feld('zahlungsbedingung', 'Zahlung', { max: 500, hint: zeige.zahlungsvorgabe && form.zahlungsbedingung.trim() !== zeige.zahlungsvorgabe ? `Vereinbart ist: ${zeige.zahlungsvorgabe}` : undefined }) : null}
+                    {istRahmen && preise ? <label className="tw-check"><input type="checkbox" checked={form.mindermengeJeAbruf} onChange={(e) => setze({ mindermengeJeAbruf: e.target.checked })} />Mindermengenzuschlag je Abruf berechnen</label> : null}
                     {feld('lieferbedingung', 'Lieferbedingung', { max: 500, hint: zeige.lieferungsvorgabe && form.lieferbedingung.trim() !== zeige.lieferungsvorgabe ? `Vereinbart ist: ${zeige.lieferungsvorgabe}` : undefined })}
                     {person ? feld('ansprechpartner', 'Zu Händen', { max: 100 }) : null}
                     {person ? feld('ansprechpartnerEMail', 'E-Mail des Ansprechpartners', { max: 200, hint: 'Vorschlag beim Versand, steht nicht im Beleg' }) : null}
@@ -587,11 +622,13 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
           </div>
           <div className="tw-col-side">
             {neu ? null : <Bestaetigungskarte key={a.bestaetigungen.length} a={a} melden={bestaetigen} betont={!a.aenderung && !aendert && !liefert} onFertig={(x) => { uebernimm(x); schliesseSeitenmeldung(); setMeldung({ tone: 'positive', title: `Auftragsbestätigung ${x.nummer} als versendet gemeldet.`, text: '' }) }} />}
+            <Abrufkarte a={zeige} />
             {preise ? <Summenkarte a={zeige} rechnet={rechnet} fehler={gerechnet?.fehler ?? null} /> : null}
             <Offenkarte a={zeige} onSpringe={springe} />
             {neu ? null : <Rueckfragenkarte objekt={auftragsbezug(a.nummer)} stand={`${a.status}-${a.version}-${fragen}`} onGeaendert={(r) => void holeVorschlag(r)} />}
-            {neu || erfasst ? null : <Fertigungsstand auftrag={a.nummer} stand={a.version} />}
-            {neu && a.partner ? <Zuletztkarte partner={a.partner} sperre={laeuft} onUebernehmen={(t) => void uebernimmTeil(t)} /> : null}
+            {neu || erfasst || istRahmen ? null : <Fertigungsstand auftrag={a.nummer} stand={a.version} />}
+            {laufende.length > 0 ? <Card title="Laufende Rahmen" id="card-vo-laufende"><Rahmenliste zeilen={laufende} abrufen /></Card> : null}
+            {neu && a.partner && a.art !== 'Abruf' ? <Zuletztkarte partner={a.partner} sperre={laeuft} onUebernehmen={(t) => void uebernimmTeil(t)} /> : null}
             {a.bestellung && preise ? <Card title="Bestellung des Kunden" id="card-vo-bestellung"><p><a className="tw-link" href={inhaltUrl(a.bestellung.dokument, a.bestellung.version, true)} target="_blank" rel="noreferrer">Bestellung öffnen</a> <span className="tw-caption">abgelegt am Angebot</span></p></Card> : null}
             {zusagt ? <Terminlastkarte stand={a.version} /> : null}
           </div>

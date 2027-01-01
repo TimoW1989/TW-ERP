@@ -9,9 +9,11 @@ interface Auftrag extends Json { nummer: string; arbeitsgaenge: Json[]; karten: 
 const F = '/api/fertigung'
 const TAG = '2027-01-12'
 const TERMIN = '2027-01-26'
+/** 4000003 ist vier Tage über den Termin. */
+const endtermin = (nummer: string) => (nummer === '4000003' ? { endtermin: '2027-01-08', ueberfaellig: true } : { endtermin: TERMIN, ueberfaellig: false })
 const UM = `${TAG}T07:30:00Z`
 
-const fest = (a: Auftrag): Auftrag => ({ ...a, endtermin: TERMIN, freigegebenAm: a.freigegebenAm && UM, karten: a.karten.map((k) => ({ ...k, gedrucktAm: UM })), arbeitsgaenge: a.arbeitsgaenge.map((g) => ({ ...g, laeuftSeit: g.laeuftSeit && UM })), material: a.material.map((m) => ({ ...m, einsaetze: m.einsaetze.map((e) => ({ ...e, zeit: UM })) })) })
+const fest = (a: Auftrag): Auftrag => ({ ...a, planquellen: [], endtermin: TERMIN, freigegebenAm: a.freigegebenAm && UM, karten: a.karten.map((k) => ({ ...k, gedrucktAm: UM })), arbeitsgaenge: a.arbeitsgaenge.map((g) => ({ ...g, laeuftSeit: g.laeuftSeit && UM })), material: a.material.map((m) => ({ ...m, einsaetze: m.einsaetze.map((e) => ({ ...e, zeit: UM })) })) })
 /** Der erste Arbeitsgang wird gerade gerüstet. */
 export const laeuft = (a: Auftrag): Json => ({ status: 'InArbeit', zeichnung: { dokument: '00000000-0000-0000-0000-000000000000', version: 1, dateiname: 'zeichnung.pdf' }, arbeitsgaenge: a.arbeitsgaenge.map((g, i) => (i === 0 ? { ...g, status: 'Laeuft', phase: 'Ruesten', laeuftSeit: UM } : g)) })
 
@@ -38,12 +40,12 @@ export async function festeFertigung(p: Page, t: Thema, aendere: (a: Auftrag) =>
     if (/^\/auftraege\/\d+$/.test(weg)) return r.fulfill({ response: antwort, json: anders(json as Auftrag) })
     if (weg.startsWith('/scan/')) return r.fulfill({ response: antwort, json: { ...(json as Json), fertigungsauftrag: anders((json as { fertigungsauftrag: Auftrag }).fertigungsauftrag) } })
     if (weg === '/auftraege') {
-      const demo = (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, endtermin: TERMIN }))
-      return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: demo, treffer: demo.length, gesamt: 3, zahlen: { Angelegt: 1, Freigegeben: 1, InArbeit: 1, Fertig: 0, Halt: 0, Kundenaenderung: 0, Index: 0 } } })
+      const demo = (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, ...endtermin(z.nummer) }))
+      return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: demo, treffer: demo.length, gesamt: 3, zahlen: { Angelegt: 1, Freigegeben: 1, InArbeit: 1, Fertig: 0, Ueberfaellig: 1, Halt: 0, Kundenaenderung: 0, Index: 0 } } })
     }
     // Die Demo hat keine Lücke; andere Tests lassen welche stehen. Hier immer dieselben drei.
     if (weg === '/ohne-auftrag') return r.fulfill({ response: antwort, json: { zeilen: FEHLEN, treffer: 3, gesamt: 3, seite: 1, groesse: 100, offen: 3, frei: 1, ausgeblendet: 2, abweichend: 1 } })
-    if (weg === '/vorrat') return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, endtermin: TERMIN, laeuftSeit: z.laeuftSeit && UM })) } })
+    if (weg === '/vorrat') return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, ...endtermin(z.nummer), laeuftSeit: z.laeuftSeit && UM })) } })
     if (weg.endsWith('/meldungen')) return r.fulfill({ response: antwort, json: (json as Json[]).map((m) => ({ ...m, zeit: UM })) })
     return r.fulfill({ response: antwort, json })
   })
@@ -71,13 +73,35 @@ export const FERTIGUNGSANSICHTEN: { name: string; titel: string; open: (p: Page,
     await p.getByRole('cell', { name: /^\d\d\.\d\d\.\d{4}$/ }).evaluateAll((alle) => { for (const x of alle) x.textContent = 'TT.MM.JJJJ' })
   } },
   { name: 'angelegt', titel: 'Fertigungsauftrag vor der Freigabe (CO02)', open: async (p, t) => { await auf(p, t, 'fertigungsauftraege/4000002'); await expect(p.getByRole('heading', { name: 'Vor der Freigabe' })).toBeVisible() } },
+  { name: 'plan', titel: 'Arbeitsplan eines früheren Auftrags übernehmen (CO02)', open: async (p, t) => {
+    await auf(p, t, 'fertigungsauftraege/4000002', () => ({ planquellen: [{ nummer: '4000009', index: 'Z', freigegebenAm: UM, arbeitsgaenge: 4 }] }))
+    await p.getByRole('button', { name: 'Arbeitsplan übernehmen aus …' }).click()
+    await expect(p.getByText(/^Anderer Zeichnungsindex/)).toBeVisible()
+  } },
   { name: 'arbeit', titel: 'Fertigungsauftrag mit Halt und Kundenänderung (CO02)', open: async (p, t) => {
     await auf(p, t, 'fertigungsauftraege/4000001', () => ({ halte: [{ grund: 'Kunde prüft die Zeichnung', seit: UM, vonHand: true }], wunsch: { menge: 40 } }))
     await expect(p.getByRole('table', { name: 'Rückmeldungen' })).toBeVisible()
   } },
   { name: 'vorrat', titel: 'Arbeitsvorrat am Gerät (CO11)', open: async (p, t) => { await auf(p, t, 'rueckmelden'); await expect(p.getByRole('heading', { name: 'Als Nächstes an 2101' })).toBeVisible(); await expect(p.getByRole('button', { name: /4000003/ })).toBeVisible() } },
   { name: 'melden', titel: 'Laufender Arbeitsgang (CO11)', open: async (p, t) => { await auf(p, t, 'rueckmelden', laeuft); await scanne(p, '4000003'); await expect(p.getByRole('button', { name: 'Fertig', exact: true })).toBeFocused() } },
+  { name: 'liegen', titel: 'Nächste Karte, Mengen nicht gemeldet (CO11)', open: async (p, t) => {
+    await auf(p, t, 'rueckmelden', laeuft)
+    await scanne(p, '4000003')
+    await p.getByLabel('Gut').fill('40')
+    await scanne(p, '4000001')
+    await expect(p.getByRole('button', { name: 'Zurück zum Auftrag' })).toBeVisible()
+  } },
   { name: 'abweichung', titel: 'Abweichung (CO11)', open: async (p, t) => { await auf(p, t, 'rueckmelden', laeuft); await scanne(p, '4000003'); await p.getByRole('button', { name: 'Abweichung' }).click(); await expect(p.getByText('Grund antippen:')).toBeVisible() } },
+  { name: 'fehlen', titel: 'Fertig mit Fehlmenge (CO11)', open: async (p, t) => {
+    await auf(p, t, 'rueckmelden', laeuft)
+    await scanne(p, '4000003')
+    await p.getByLabel('Gut').fill('90')
+    await expect(p.getByText(/^\d+ fehlen$/)).toBeVisible()
+  } },
+  { name: 'fehlmenge', titel: 'Fehlmenge entscheiden (CO02)', open: async (p, t) => {
+    await auf(p, t, 'fertigungsauftraege/4000001', (a) => ({ status: 'Fertig', fehlmenge: 3, arbeitsgaenge: a.arbeitsgaenge.map((g) => ({ ...g, status: 'Fertig', phase: null, laeuftSeit: null })) }))
+    await expect(p.getByText(/^3 von .* fehlen\.$/)).toBeVisible()
+  } },
   { name: 'material', titel: 'Material mit Rest ohne Aufkleber (CO11)', open: async (p, t) => { await auf(p, t, 'rueckmelden', mitRest); await scanne(p, '4000003'); await expect(p.getByRole('link', { name: 'Aufkleber drucken' })).toBeVisible(); await p.getByText('Material ändern').click() } },
   { name: 'rest', titel: 'Rest zurück (CO11)', open: async (p, t) => { await auf(p, t, 'rueckmelden', mitRest); await scanne(p, '4000003'); await p.getByRole('button', { name: 'Rest zurück' }).click(); await expect(p.getByLabel('Länge in mm')).toBeFocused() } },
   { name: 'charge', titel: 'Charge eintippen (CO11)', open: async (p, t) => {

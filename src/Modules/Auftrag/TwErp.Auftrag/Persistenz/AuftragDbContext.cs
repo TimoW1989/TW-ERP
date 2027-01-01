@@ -65,6 +65,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             foreach (var mandant in auftraege.GroupBy(a => a.MandantNummer.Length > 0 ? a.MandantNummer : MandantNummer))
             {
                 Aufgabenmelden(mandant.Key, [.. mandant.Select(a => a.Nummer)], artikel);
+                // Ein Abruf ändert, was am Rahmen übrig ist.
+                Dienst<IAufgabenanstoss>()?.Anstossen(mandant.Key, Rahmenaufgabe.Definition.Kennung, [.. mandant.Select(a => a.Rahmen ?? a.Nummer).Distinct()]);
             }
         }
         return zeilen;
@@ -124,6 +126,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
             a.Property(x => x.Status).HasConversion<string>().HasMaxLength(20);
             a.Property(x => x.Rahmen).HasMaxLength(Auftragsregeln.NummerMaxLaenge);
+            a.Property(x => x.Abrufnummer).HasMaxLength(Auftragsregeln.ReferenzMaxLaenge);
+            a.Property(x => x.Abrufgrund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             a.Property(x => x.Partner).HasMaxLength(Auftragsregeln.NummerMaxLaenge).IsRequired();
             a.Property(x => x.Kunde).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
             a.Property(x => x.Angebot).HasMaxLength(Auftragsregeln.NummerMaxLaenge);
@@ -166,6 +170,7 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             a.Property(x => x.Version).IsConcurrencyToken();
             a.HatSuchspalte(x => x.Suche, "nummer", "kunde", "partner", "bestellnummer", "angebot", Suchspalte.OhneTrennzeichen("bestellnummer"));
             a.HatSuchspalte(x => x.Bestellersuche, "besteller");
+            a.HatSuchspalte(x => x.Abrufsuche, "rahmen", "abrufnummer", Suchspalte.OhneTrennzeichen("abrufnummer"));
             a.HasMany(x => x.Positionen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Einteilungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
             a.HasMany(x => x.Bestaetigungen).WithOne().HasForeignKey(p => p.AuftragId).OnDelete(DeleteBehavior.Cascade);
@@ -197,6 +202,7 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             p.Property(x => x.BezeichnungEn).HasMaxLength(Auftragsregeln.BezeichnungMaxLaenge);
             p.Property(x => x.Text).HasMaxLength(Auftragsregeln.PositionstextMaxLaenge);
             p.Property(x => x.Menge).HasPrecision(18, 6);
+            p.Property(x => x.Mindestabruf).HasPrecision(18, 6);
             p.Property(x => x.Einheit).HasMaxLength(8).IsRequired();
             p.Property(x => x.Preis).HasPrecision(18, 2);
             p.Property(x => x.Wert).HasPrecision(18, 2);

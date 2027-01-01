@@ -346,7 +346,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
        3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufen 2 und 3~~ (gebaut, [Welle 19](welle19-pruefmittel2.md), [Welle 20](welle20-pruefmittel3.md); offen: Stufen 4 und 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: Stufen 3 bis 5, [Werkzeuge](konzepte/werkzeuge.md)).
        4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann ~~`werkzeuge` Stufe 2~~ (gebaut, [Welle 19](welle19-werkzeuge2.md)), dann ~~`pruefmittel` Stufe 3~~ (gebaut, [Welle 20](welle20-pruefmittel3.md)).
-       5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
+       5. ~~`auftrag` Paket 5 (Rahmen und Abruf)~~ (gebaut, [Welle 20](welle20-rahmen.md)), weitere Detailkalkulationen.
        6. ~~Ausbau `vorgang`~~ (gebaut, [Welle 21](welle21-vorgang.md)), dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
           die übrigen Stufen nach Bedarf. **A4** Anbindungen der Anfrage jeweils mit dem Modul.
@@ -435,24 +435,6 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
   gewinnt dadurch an Gewicht.
 
 ## Aus der Nutzung
-
-Testrunde aller Rollen für die Version nach v2027.1.1 (01.01.2027), noch offen, nach Nutzen geordnet:
-
-- [ ] **Überfällige Fertigungsaufträge fallen nicht auf:** Ein Endtermin in der Vergangenheit sieht in `CO05`, im Arbeitsvorrat von `CO11` und auf der Startseite des Meisters aus wie jeder andere.
-  Empfehlung: rot mit „überfällig“, in `CO05` ein Schalter dafür, auf der Kachel die Zahl.
-- [ ] **„Fertig“ mit Fehlmenge:** Meldet der Werker 18 von 21 als fertig, sagt weder das Gerät noch `CO05`, dass die bestellte Menge nicht mehr erreicht wird. Empfehlung: am Gerät „3 fehlen“ vor dem
-  Melden, danach eine Aufgabe für die Arbeitsvorbereitung (nachfertigen oder Kunden fragen).
-- [ ] **`CO11`, nächste Karte mit ungemeldeten Mengen:** Wer Mengen tippt und ohne zu melden die nächste Karte scannt, verliert sie ohne Hinweis. Empfehlung: an der neuen Karte einmal melden, was liegen
-  blieb, mit „Zurück zum Auftrag“; nicht fragen, denn der Scan soll nie hängen.
-- [ ] **Auftrag ohne Kalkulation:** Der Arbeitsplan eines früheren Fertigungsauftrags zum selben Teil lässt sich nicht übernehmen, alles ist neu zu tippen. Empfehlung: in `CO02` „Arbeitsplan übernehmen aus …“
-  mit dem letzten Auftrag des Teils als Vorschlag.
-- [ ] **„Rüsten fertig“ gibt es zweimal:** In `WZ25` schließt es die Rüstliste, in `CO11` endet die Rüstzeit. Wer nur das erste drückt, rüstet für die Zeiterfassung weiter. Empfehlung: in `WZ25` anders nennen
-  („Liste abschließen“) und danach anbieten, auch die Rüstzeit zu beenden.
-- [ ] **Halteretikett nach dem Zusammenbauen:** Mit Rüstliste folgt gleich das Einsetzen, dort fehlt „Etikett drucken“; die neue Nummer klebt dann nicht am Halter. Empfehlung: den Knopf auch in diesem Schritt zeigen.
-- [ ] **Werkzeugtabelle einfügen:** „Wendeplatte“ und „Fräser“ erkennt das Programm nicht als Klasse. Ein negativer Bestand erscheint als „-1“, und die Meldung nennt das Feld nicht. Empfehlung: übliche Wörter
-  je Klasse, den getippten Wert zeigen, das Feld nennen.
-- [ ] **Messpunkte im Typ (`OPM1`) und am Prüfmittel:** „25.001“ gilt dort als fünfundzwanzigtausendeins, im Messprotokoll wird der Punkt abgewiesen. Empfehlung: überall wie im Protokoll.
-- [ ] **`CO05` beim Laden:** An den Schaltern stehen kurz Nullen. Empfehlung: erst Zahlen zeigen, wenn sie da sind.
 
 Abnahme der Entwicklung unter macOS vom 31.12.2026, noch offen:
 
@@ -554,6 +536,16 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
     - Die Aufgabenliste ordnet nach Wunschtermin: „heute, 15:00“ steht unter „18.01.“.
     - Im Angebot steht „Vielen Dank für Ihre Anfrage Telefon Fr. Beispiel“; ein Text für Anfragen am Telefon fehlt.
 
+- Offen aus Rahmen und Abruf (Welle 20, 01.01.2027, [Lücken](welle20-rahmen.md)):
+  - Einmalkosten am Rahmen: Wann sie berechnet werden, klärt `faktura`. Empfehlung: mit dem ersten Abruf.
+  - Mindestabrufmenge und Mindermengenzuschlag sind nach der Bestätigung fest. Empfehlung: erst auf Wunsch änderbar machen.
+  - Lieferplan des Kunden mit vielen Abrufen einlesen. Empfehlung: mit den Anbindungen.
+  - Zu groß vereinbarte Menge bringt den Staffelpreis der großen Menge, auch wenn der Kunde wenig abruft. Empfehlung: Auswertung „abgerufen gegen vereinbart“ zum Ende der Laufzeit, keine Sperre.
+  - Ein Abruf, der weniger liefert und erledigt ist, gibt die Fehlmenge nicht zurück. Empfehlung: in den Hilfetext aufnehmen, sobald jemand fragt.
+  - `VA05` und `VA42` nennen bei Rahmen mit mehreren Waren die ganze Bezeichnung; sehr lange machen die Zeile hoch. Empfehlung: so lassen, sonst sind zwei ähnliche Waren nicht zu unterscheiden.
+- Änderungsprotokoll auf dem Telefon (400 px): Die Tabelle schiebt Auftrag und Rahmen in die Breite, schon vor Welle 20. Empfehlung: in einen eigenen Bereich zum Blättern setzen, für alle Seiten zugleich.
+- Rückmelden (`CO11`): Im E2E „Charge tauschen mitten im Los“ ging einmal das erste Zeichen des Aufklebers verloren, der gleich nach der Karte gescannt wurde („HFT…“ statt „CHFT…“); die Wiederholung war grün, kein Fehler von Welle 20. Empfehlung: nachstellen und klären, ob es auch am Gerät vorkommt, wenn die Karte noch lädt; nicht nur im Test warten.
+  - **Vor dem ersten echten Rahmen:** Text der Bestätigung (Laufzeit, Abnahme der Gesamtmenge, Preisbindung) fachkundig prüfen lassen.
 - Offen aus den Paketen der Welle 15 (28.12.):
   - **Vor der ersten echten Änderung oder Stornierung:** Belegtexte und Stornokosten fachkundig prüfen lassen.
   - **Bekannte Umgehungen der Freigabe:** Die 500 € gelten je Auftrag, ein Geschäft lässt sich auf mehrere verteilen. Wird statt der Übernahme aus dem Angebot ein freier Auftrag erfasst, fehlt der Bezug auf dessen Einmalkosten.
@@ -567,7 +559,6 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 - Offen aus den Paketen der Welle 13 (28.12.):
   - **Vor der ersten echten Auftragsbestätigung:** Alle Belegtexte fachkundig prüfen lassen; ab Werk sind es gekennzeichnete Beispiele.
   - Einmalkosten lassen sich im Auftrag nur aus einem Angebot übernehmen, sonst als freie Position.
-  - Später: Rahmen (5).
 - Offen aus den Paketen der Welle 12 (28.12.):
   - „Kopieren …“ steht in der Liste VA25, nicht in der Liste VA22; dort über das geöffnete Angebot.
   - Der Kalkulator darf keine Angebote anlegen und sieht „Angebot erstellen“ deshalb nicht.
@@ -734,6 +725,12 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - Ein Rest ist mindestens 10 mm lang und breit, außer die Charge ist selbst schmaler. Kürzere Zahlen sind getippte Meter.
   - Mehr Reststand, als eine neue Schneide hat, ist eine Rückfrage und kein Verbot: Ein Werkzeug kann länger halten als der Richtwert.
   - Vor dem Unterbrechen und bei einer Störung zeigt `CO11` ungemeldete Mengen, sendet sie aber nicht von selbst mit: Ob die Teile schon gut sind, weiß nur der Werker.
+  - Überfällig ist ein Fertigungsauftrag ab dem Tag nach dem Endtermin, solange er weder fertig noch beendet ist. Die Zahl auf der Kachel von `CO05` sehen nur, wer freigeben darf: Die anderen können nichts daran tun.
+  - Die Aufgabe „Fehlmenge entscheiden“ entsteht schon, wenn ein einzelner Arbeitsgang mit zu wenig fertig gemeldet ist: Spätere Arbeitsgänge ersetzen nichts. Erlaubt der Kunde eine Unterlieferung, zählt erst, was
+    darunter liegt. Am Gerät steht immer die Tatsache („3 fehlen“), gerechnet gegen das, was der Arbeitsgang bekommen hat.
+  - Einen Arbeitsplan übernimmt `CO02` nur von Fertigungsaufträgen desselben Artikels, die schon freigegeben waren und nicht abgebrochen sind. Das Material bleibt, wie es ist.
+  - Die Rüstzeit endet nie von selbst mit der Rüstliste: Nach dem Abschließen wird oft noch eingefahren.
+  - „Fräser“, „Bohrstange“ und andere Worte, die mehrere Klassen meinen können, rät das Einfügen nie. Eine Antwort gilt für alle Zeilen dieser Tabelle, gemerkt wird sie nicht.
 - Welle 16 (29.12.):
   - `VA06` hat kein eigenes Recht: Die Arbeitsvorbereitung braucht sie täglich, Beträge schützt der Feldfilter.
   - Eine Aufgabe „Termin droht“ gibt es nur mit bekanntem Hindernis; sonst wäre sie bei jedem Auftrag dieselbe.
@@ -1162,6 +1159,18 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Rest zurück:** „0,4“ statt „400“ nimmt das Programm nicht mehr an, sondern nennt die Länge in Millimetern.
   - **Kalibrieren (`PM11`):** Messwerte ab 1.000 lassen sich eintragen, etwa bei Maßstäben, Druck oder Drehmoment.
   - **Werkzeuge (`WZ25`, `WZ31`):** Länge und Radius mit Punkt statt Komma weist das Programm ab und zeigt die richtige Schreibweise. Ist mehr Rest eingetragen, als eine neue Schneide hat, fragt es nach.
+  - **Überfällige Fertigungsaufträge:** Ist der Endtermin vorbei und der Auftrag nicht fertig, steht in `CO05` und im Arbeitsvorrat von `CO11` rot „überfällig“. In `CO05` zeigt ein Schalter nur diese, die Kachel
+    auf der Startseite nennt Meister und Arbeitsvorbereitung die Zahl.
+  - **Rückmelden, nächste Karte:** Scannen Sie die nächste Karte, bevor getippte Mengen gemeldet sind, steht dort, was liegen blieb. „Zurück zum Auftrag“ holt die Zahlen wieder ins Feld.
+  - **Schnell hintereinander scannen:** Beim Rückmelden und in `PM11` ging manchmal das erste Zeichen des zweiten Codes verloren. Das ist behoben.
+  - **Rückmelden, zu wenig gut:** Vor dem „Fertig“ steht neben der Gutmenge, wie viele fehlen. Danach bekommt die Arbeitsvorbereitung die Aufgabe „Fehlmenge entscheiden“: nachfertigen oder den Kunden fragen.
+    Sie ist von selbst erledigt, wenn die Menge stimmt oder der Auftrag abgeschlossen ist.
+  - **Arbeitsplan übernehmen (`CO02`):** Hat ein Fertigungsauftrag noch keinen Arbeitsplan, holen Sie ihn mit zwei Klicks aus dem letzten Auftrag desselben Teils. Mengen, Termine und Material bleiben unberührt.
+  - **Rüsten (`WZ25`):** Der Knopf heißt jetzt „Liste abschließen“. Läuft die Rüstzeit noch, bietet das Programm gleich danach „Rüstzeit beenden“ an. Das Etikett für einen neu zusammengebauten Halter drucken
+    Sie direkt beim Einsetzen.
+  - **Werkzeugtabelle einfügen:** Übliche Worte wie „Wendeplatte“, „VHM-Bohrer“ oder „Spannfutter“ erkennt das Programm als Klasse. Bei „Fräser“ fragt es einmal nach. Meldungen nennen das Feld und den Wert.
+  - **Prüfmittel (`PM01`, `PM02`, `OPM1`):** Maße und Messpunkte bitte mit Komma und ohne Tausenderpunkt eintippen. „25.001“ weist das Programm ab wie im Messprotokoll.
+  - **Listen:** Während des Ladens stehen an den Schaltern keine Nullen mehr.
 
 - Welle 19, Datum nach deutscher Uhr (nächster Release). Für Anwender:
   - **Arbeiten nach Mitternacht:** Was Sie zwischen 0 und 2 Uhr anlegen oder freigeben, trägt jetzt überall das Datum des neuen Tages. Bisher stand an einigen Stellen der Vortag,
@@ -1180,6 +1189,12 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
     abgeschlossen haben; der Rücklauf allein genügt nicht.
   - **Paket überfällig oder etwas fehlt?** Ist der Rücktermin vorbei, bekommt die Arbeitsvorbereitung eine Aufgabe. „Kommt nicht zurück“ meldet ein Prüfmittel als verloren.
   - **Kosten:** Rechnungsbetrag eintragen, das Programm verteilt ihn auf die Prüfmittel. Unter „Kosten“ steht, was jedes Prüfmittel in zwölf Monaten und insgesamt gekostet hat.
+
+- 2027-01-01 Welle 20, Rahmen und Abruf, noch in keinem Release. Für Anwender:
+  - **Rahmen (`VA41`, `VA42`, `VA43`):** Gesamtmenge, Preis und Laufzeit vereinbaren und danach abrufen. Vereinbart, abgerufen und übrig stehen immer dabei.
+  - **Abruf:** „Abruf“ am Rahmen, Menge eintragen, bestätigen. Der Preis kommt aus dem Rahmen. Ist der Abruf größer als der Rest, zu klein oder zu spät, fragt das Programm nach dem Grund.
+  - **Rahmen läuft aus:** 30 Tage vorher kommt eine Aufgabe; ein Klick verlängert und erzeugt die nächste Auftragsbestätigung.
+  - **Neuer Auftrag:** Läuft für das Teil schon ein Rahmen, sagt es das Programm.
 - Welle 19, Prüfmittel im Haus kalibrieren (nächster Release, die Version nach v2027.1.1). Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Messpunkte (Prüfmittelbeauftragter):** Prüfen Sie in `OPM1` je Typ die Messpunkte und wogegen gemessen wird; die mitgelieferten sind Richtwerte. Ihre vorhandenen Prüfmittel stehen in `PM05`

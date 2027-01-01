@@ -51,6 +51,13 @@ export function formatTag(zeitpunkt: string): string {
   return Number.isNaN(d.getTime()) ? zeitpunkt : formatDate(isoDate(d))
 }
 
+/** Beginn eines laufenden Vorgangs am Ort des Benutzers: heute nur die Uhrzeit, sonst mit Tag davor. */
+export function seit(zeitpunkt: string): string {
+  const d = new Date(zeitpunkt)
+  const uhrzeit = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+  return d.toDateString() === new Date().toDateString() ? uhrzeit : `${formatTag(zeitpunkt)}, ${uhrzeit}`
+}
+
 /** Zeitraum „22.03.–28.03.2027“; über den Jahreswechsel „28.12.2026–03.01.2027“. */
 export function formatRange(von: string, bis: string): string {
   if (von === bis) return formatDate(von)

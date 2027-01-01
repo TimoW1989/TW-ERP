@@ -6,11 +6,11 @@ import { frageText } from './rueckfrage'
 import { meldeNachWechsel } from './seitenmeldung'
 
 /** Legt an und gibt die Zielseite zurück; null, wenn der Benutzer bei doppelter Bestellnummer abbricht. Fehler des Servers gehen an den Aufrufer. */
-export async function legeAuftragAn(angebot: string, bestellung?: number): Promise<Route | null> {
+export async function legeAuftragAn(angebot: string, bestellung?: number, rahmen = false): Promise<Route | null> {
   const lege = async (grund: string | null): Promise<Route> => {
-    const a = await createAusAngebot(angebot, grund, bestellung)
-    meldeNachWechsel(`Auftrag ${a.nummer} angelegt.`, `Aus Angebot ${angebot}, mit Bestellung, Mengen und Preisen.`)
-    return { page: 'auftrag', nummer: a.nummer }
+    const a = await createAusAngebot(angebot, grund, bestellung, rahmen)
+    meldeNachWechsel(`${rahmen ? 'Rahmen' : 'Auftrag'} ${a.nummer} angelegt.`, `Aus Angebot ${angebot}, mit Bestellung, Mengen und Preisen.`)
+    return { page: 'auftrag', nummer: a.nummer, ...(rahmen ? { rahmen } : {}) }
   }
   try {
     return await lege(null)

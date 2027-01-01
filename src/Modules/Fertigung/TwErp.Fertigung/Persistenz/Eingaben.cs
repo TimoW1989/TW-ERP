@@ -52,6 +52,10 @@ internal sealed record Entscheidung(int Version, bool? Uebernehmen, int? NachAlt
 /// <param name="NachAltemIndex">Wie viele der gemeldeten Stück nach dem bisherigen Index bleiben; Pflicht beim Umstellen, sobald Stück gemeldet sind.</param>
 internal sealed record Indexentscheidung(int Version, bool? Umstellen, int? NachAltemIndex = null);
 
+/// <param name="Von">Fertigungsauftrag, dessen Arbeitsgänge übernommen werden.</param>
+/// <param name="Ersetzen">Vorhandene Arbeitsgänge fallen weg; ohne das lehnt der Server ab, sobald es welche gibt.</param>
+internal sealed record Planuebernahme(int Version, string? Von, bool Ersetzen = false);
+
 internal sealed record Klaerungseingabe(Guid Schluessel, int? Stand, Mengentopf? Topf, int? Menge, string? Grund, string? Bemerkung);
 
 internal sealed record Einstellungseingabe(int Version, string[]? NurFertig, string[]? MitPerson, DateOnly? OhneChargeBis = null);

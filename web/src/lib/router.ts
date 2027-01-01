@@ -30,7 +30,7 @@
 //   #/werkzeugbestand[/<nr>] → Werkzeugkomponenten (WZ05, WZ02), #/werkzeugbestand-anzeigen[/<nr>] (WZ03), #/werkzeugkomponente-anlegen[/<vorlage>] (WZ01), #/werkzeugkomponenten-einlesen, #/komplettwerkzeuge[/<nr>] (WZ12), -anzeigen (WZ13), #/komplettwerkzeug-anlegen (WZ11),
 //   #/werkzeuglisten[/<nr>[/<version>]] (WZ22), -anzeigen (WZ23), #/werkzeugliste-anlegen (WZ21), #/ruesten[/<code>] (WZ25), #/werkzeugmagazin[/<arbeitsplatz>] (WZ27), #/werkzeugausgabe[/<code>] (WZ31), #/werkzeuge-bestellen (WZ51), #/werkzeuge-einstellen (OWZ1),
 //   #/fertigungsauftraege[/<nr>] → Fertigungsaufträge (CO05, CO02), #/fertigungsauftraege-anzeigen[/<nr>] (CO03), #/fertigungsauftrag-anlegen (CO01), #/rueckmelden[/<code>] (CO11), #/fertigung-einstellen (OCO1),
-//   #/auftraege[/<nr>] → Aufträge (VA05, VA02), #/auftraege-anzeigen[/<nr>] (VA03), #/lieferung-melden/<nr> (VA02), #/versandtermine (VA06), #/auftrag-anlegen[/<kunde>], #/auftrag-wiederholen/<nr> (VA01), #/auftraege-einstellen (OVA1),
+//   #/auftraege[/<nr>] → Aufträge (VA05, VA02), #/auftraege-anzeigen[/<nr>] (VA03), #/lieferung-melden/<nr> (VA02), #/versandtermine (VA06), #/auftrag-anlegen[/<kunde>], #/auftrag-wiederholen/<nr>, #/abruf-anlegen/<rahmen>[/<position>] (VA01), #/rahmen[/<nr>] (VA42), #/rahmen-anzeigen[/<nr>] (VA43), #/rahmen-anlegen[/<kunde>] (VA41), #/auftraege-einstellen (OVA1),
 //   #/angebote-nachfassen → offene Angebote (VA25), #/angebote-einstellen → Freigabegrenzen und Fristen (OVA2),
 //   #/partner[/<nr>] → Geschäftspartner (BP02), #/partner-anzeigen[/<nr>] (BP03), #/partner-anlegen (BP01), #/partner-einlesen (BP08), #/kunden-zuordnen (BP09), #/bedingungen → Zahlungs- und Lieferbedingungen (OBB8),
 //   #/aufgaben → eigener Arbeitsvorrat (SBWP), #/automatiken → Automatiken, Fristen und Eskalation (SM36), #/belegvorlagen → Briefkopf und Textbausteine (OVT1),
@@ -120,12 +120,13 @@ export type Route =
   | { page: 'angebot-anlegen' }
   | { page: 'angebote-nachfassen' }
   | { page: 'angebote-einstellen' }
-  | { page: 'auftraege'; nurAnzeigen?: boolean }
+  /** `rahmen`: nur Rahmen (VA42, VA43). */
+  | { page: 'auftraege'; nurAnzeigen?: boolean; rahmen?: boolean }
   /** `liefern` öffnet gleich „Lieferung melden“ (aus VA06). */
-  | { page: 'auftrag'; nummer: string; nurAnzeigen?: boolean; liefern?: boolean }
+  | { page: 'auftrag'; nummer: string; nurAnzeigen?: boolean; liefern?: boolean; rahmen?: boolean }
   | { page: 'termine' }
-  /** Mit Kunde beginnt gleich das Formular, mit `vorlage` stehen die Positionen dieses Auftrags darin. */
-  | { page: 'auftrag-anlegen'; partner?: string; vorlage?: string }
+  /** Mit Kunde beginnt gleich das Formular, mit `vorlage` stehen die Positionen dieses Auftrags darin. `rahmen`: ein Rahmen statt eines Auftrags (VA41); `abruf`: aus diesem Rahmen abrufen, bei mehreren Waren mit `position`. */
+  | { page: 'auftrag-anlegen'; partner?: string; vorlage?: string; rahmen?: boolean; abruf?: string; position?: number }
   | { page: 'auftraege-einstellen' }
   | { page: 'fertigungsauftraege'; nurAnzeigen?: boolean }
   | { page: 'fertigungsauftrag'; nummer: string; nurAnzeigen?: boolean }
@@ -234,6 +235,9 @@ const FEST: Record<string, Route> = {
   '/auftraege': { page: 'auftraege' },
   '/auftraege-anzeigen': { page: 'auftraege', nurAnzeigen: true },
   '/auftrag-anlegen': { page: 'auftrag-anlegen' },
+  '/rahmen': { page: 'auftraege', rahmen: true },
+  '/rahmen-anzeigen': { page: 'auftraege', nurAnzeigen: true, rahmen: true },
+  '/rahmen-anlegen': { page: 'auftrag-anlegen', rahmen: true },
   '/versandtermine': { page: 'termine' },
   '/auftraege-einstellen': { page: 'auftraege-einstellen' },
   '/fertigungsauftraege': { page: 'fertigungsauftraege' },
@@ -342,6 +346,9 @@ export const TCODES: Readonly<Record<string, Route>> = {
   VA03: { page: 'auftraege', nurAnzeigen: true },
   VA05: { page: 'auftraege' },
   VA06: { page: 'termine' },
+  VA41: { page: 'auftrag-anlegen', rahmen: true },
+  VA42: { page: 'auftraege', rahmen: true },
+  VA43: { page: 'auftraege', nurAnzeigen: true, rahmen: true },
   OVA1: { page: 'auftraege-einstellen' },
   CO01: { page: 'fertigungsauftrag-anlegen' },
   CO02: { page: 'fertigungsauftraege' },
@@ -503,6 +510,10 @@ export function parseHash(hash: string): Route {
   }
   const vo = /^\/(auftraege|auftraege-anzeigen|auftrag-anlegen)\/([^/]+)$/i.exec(path)
   if (vo?.[1] && vo[2]) return vo[1].toLowerCase() === 'auftrag-anlegen' ? { page: 'auftrag-anlegen', partner: decodeURIComponent(vo[2]) } : { page: 'auftrag', nummer: decodeURIComponent(vo[2]), ...(vo[1].toLowerCase() === 'auftraege-anzeigen' ? { nurAnzeigen: true } : {}) }
+  const ra = /^\/(rahmen|rahmen-anzeigen|rahmen-anlegen)\/([^/]+)$/i.exec(path)
+  if (ra?.[1] && ra[2]) return ra[1].toLowerCase() === 'rahmen-anlegen' ? { page: 'auftrag-anlegen', partner: decodeURIComponent(ra[2]), rahmen: true } : { page: 'auftrag', nummer: decodeURIComponent(ra[2]), ...(ra[1].toLowerCase() === 'rahmen-anzeigen' ? { nurAnzeigen: true } : {}), rahmen: true }
+  const ab = /^\/abruf-anlegen\/([^/]+)(?:\/(\d{1,6}))?$/i.exec(path)
+  if (ab?.[1]) return { page: 'auftrag-anlegen', abruf: decodeURIComponent(ab[1]), ...(ab[2] ? { position: Number(ab[2]) } : {}) }
   const vw = /^\/(auftrag-wiederholen|lieferung-melden)\/([^/]+)$/i.exec(path)
   if (vw?.[1] && vw[2]) return vw[1].toLowerCase() === 'auftrag-wiederholen' ? { page: 'auftrag-anlegen', vorlage: decodeURIComponent(vw[2]) } : { page: 'auftrag', nummer: decodeURIComponent(vw[2]), liefern: true }
   const bp = /^\/(partner|partner-anzeigen)\/([^/]+)$/i.exec(path)
@@ -584,10 +595,10 @@ export function hrefFor(route: Route): string {
     case 'angebot-anlegen': return '#/angebot-anlegen'
     case 'angebote-nachfassen': return '#/angebote-nachfassen'
     case 'angebote-einstellen': return '#/angebote-einstellen'
-    case 'auftraege': return route.nurAnzeigen ? '#/auftraege-anzeigen' : '#/auftraege'
+    case 'auftraege': return `#/${route.rahmen ? 'rahmen' : 'auftraege'}${route.nurAnzeigen ? '-anzeigen' : ''}`
     case 'termine': return '#/versandtermine'
-    case 'auftrag': return route.liefern ? `#/lieferung-melden/${encodeURIComponent(route.nummer)}` : `#/${route.nurAnzeigen ? 'auftraege-anzeigen' : 'auftraege'}/${encodeURIComponent(route.nummer)}`
-    case 'auftrag-anlegen': return route.vorlage ? `#/auftrag-wiederholen/${encodeURIComponent(route.vorlage)}` : `#/auftrag-anlegen${route.partner ? `/${encodeURIComponent(route.partner)}` : ''}`
+    case 'auftrag': return route.liefern ? `#/lieferung-melden/${encodeURIComponent(route.nummer)}` : `#/${route.rahmen ? 'rahmen' : 'auftraege'}${route.nurAnzeigen ? '-anzeigen' : ''}/${encodeURIComponent(route.nummer)}`
+    case 'auftrag-anlegen': return route.vorlage ? `#/auftrag-wiederholen/${encodeURIComponent(route.vorlage)}` : route.abruf ? `#/abruf-anlegen/${encodeURIComponent(route.abruf)}${route.position ? `/${route.position}` : ''}` : `#/${route.rahmen ? 'rahmen' : 'auftrag'}-anlegen${route.partner ? `/${encodeURIComponent(route.partner)}` : ''}`
     case 'auftraege-einstellen': return '#/auftraege-einstellen'
     case 'fertigungsauftraege': return route.nurAnzeigen ? '#/fertigungsauftraege-anzeigen' : '#/fertigungsauftraege'
     case 'fertigungsauftrag': return `#/${route.nurAnzeigen ? 'fertigungsauftraege-anzeigen' : 'fertigungsauftraege'}/${encodeURIComponent(route.nummer)}`
@@ -689,8 +700,11 @@ export function routeForTcode(input: string): Route | null {
   if (vp?.[1]) return { page: 'vereinbarung', nummer: vp[1].toUpperCase() }
   const va = /^(VA22|VA23)\s+([^\s/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(ohnePraefix)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: va[2], ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toUpperCase() === 'VA23' ? { nurAnzeigen: true } : {}) }
-  const vo = /^(VA02|VA03|VA05)\s+([^\s/]+)$/i.exec(ohnePraefix)
-  if (vo?.[1] && vo[2]) return { page: 'auftrag', nummer: vo[2], ...(vo[1].toUpperCase() === 'VA03' ? { nurAnzeigen: true } : {}) }
+  const vo = /^(VA02|VA03|VA05|VA42|VA43)\s+([^\s/]+)$/i.exec(ohnePraefix)
+  if (vo?.[1] && vo[2]) return { page: 'auftrag', nummer: vo[2], ...(vo[1].endsWith('3') ? { nurAnzeigen: true } : {}), ...(vo[1].charAt(2) === '4' ? { rahmen: true } : {}) }
+  // „VA01 3000004“: Abruf aus diesem Rahmen, „VA01 3000004/20“ seiner Position 20.
+  const ab = /^VA01\s+(\d{7})(?:\/(\d{1,6}))?$/i.exec(ohnePraefix)
+  if (ab?.[1]) return { page: 'auftrag-anlegen', abruf: ab[1], ...(ab[2] ? { position: Number(ab[2]) } : {}) }
   const pm = /^(PM01|PM02|PM03|PM05|PM11|PM13|PM31)\s+([^\s/]+)$/i.exec(ohnePraefix)
   if (pm?.[1] && pm[2]) {
     switch (pm[1].toUpperCase()) {
@@ -897,6 +911,8 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'preisliste-einlesen') return route.nummer ? 'VK12' : 'VK11'
   if (route.page === 'vereinbarung') return 'VK19'
   if (route.page === 'angebot' || route.page === 'angebote') return route.nurAnzeigen ? 'VA23' : 'VA22'
+  if ((route.page === 'auftraege' || route.page === 'auftrag') && route.rahmen) return route.nurAnzeigen ? 'VA43' : 'VA42'
+  if (route.page === 'auftrag-anlegen') return route.rahmen ? 'VA41' : 'VA01'
   if (route.page === 'auftraege') return route.nurAnzeigen ? 'VA03' : 'VA05'
   if (route.page === 'termine') return 'VA06'
   if (route.page === 'auftrag') return route.nurAnzeigen ? 'VA03' : 'VA02'

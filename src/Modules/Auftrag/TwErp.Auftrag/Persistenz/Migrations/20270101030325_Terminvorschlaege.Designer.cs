@@ -266,6 +266,23 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("character varying(64)")
                         .HasColumnName("abgleichstand");
 
+                    b.Property<string>("Abrufgrund")
+                        .HasMaxLength(200)
+                        .HasColumnType("character varying(200)")
+                        .HasColumnName("abrufgrund");
+
+                    b.Property<string>("Abrufnummer")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("abrufnummer");
+
+                    b.Property<string>("Abrufsuche")
+                        .IsRequired()
+                        .ValueGeneratedOnAddOrUpdate()
+                        .HasColumnType("text")
+                        .HasColumnName("abrufsuche")
+                        .HasComputedColumnSql("lower(translate(coalesce(rahmen, '') || E'\\n' || coalesce(abrufnummer, '') || E'\\n' || coalesce(translate(abrufnummer, '-./_:+()#,', ''), ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
                     b.Property<string>("Angebot")
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
@@ -477,6 +494,10 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
 
+                    b.Property<bool>("MindermengeJeAbruf")
+                        .HasColumnType("boolean")
+                        .HasColumnName("mindermenge_je_abruf");
+
                     b.Property<decimal?>("Netto")
                         .HasPrecision(18, 2)
                         .HasColumnType("numeric(18,2)")
@@ -603,6 +624,12 @@ namespace TwErp.Auftrag.Persistenz.Migrations
 
                     b.HasKey("Id")
                         .HasName("pk_auftrag");
+
+                    b.HasIndex("Abrufsuche")
+                        .HasDatabaseName("ix_auftrag_abrufsuche");
+
+                    NpgsqlIndexBuilderExtensions.HasMethod(b.HasIndex("Abrufsuche"), "gin");
+                    NpgsqlIndexBuilderExtensions.HasOperators(b.HasIndex("Abrufsuche"), new[] { "gin_trgm_ops" });
 
                     b.HasIndex("Bestellersuche")
                         .HasDatabaseName("ix_auftrag_bestellersuche");
@@ -1222,6 +1249,11 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("menge");
+
+                    b.Property<decimal?>("Mindestabruf")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("mindestabruf");
 
                     b.Property<int>("Nummer")
                         .HasColumnType("integer")

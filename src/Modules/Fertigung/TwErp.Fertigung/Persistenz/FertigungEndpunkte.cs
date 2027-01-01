@@ -40,6 +40,7 @@ internal static class FertigungEndpunkte
         g.MapPost("/{nummer}/abschliessen", Abschliessen).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
         g.MapPost("/{nummer}/kundenaenderung", Entscheiden).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
         g.MapPost("/{nummer}/index", IndexEntscheiden).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
+        g.MapPost("/{nummer}/arbeitsplan", PlanUebernehmen).Berechtigung(FertigungBerechtigungen.Aendern).ZweiVerbindungen();
         g.MapPost("/{nummer}/karten", NeueKarten).Berechtigung(FertigungBerechtigungen.Freigeben).ZweiVerbindungen();
         g.MapPost("/{nummer}/halt", Anhalten).Berechtigung(FertigungBerechtigungen.HaltSetzen).ZweiVerbindungen();
         g.MapPost("/{nummer}/halt/aufheben", Weiter).Berechtigung(FertigungBerechtigungen.HaltSetzen).ZweiVerbindungen();
@@ -572,6 +573,26 @@ internal static class FertigungEndpunkte
             return null;
         }, ct);
     }
+
+    /// <summary>Arbeitsgänge eines früheren Auftrags desselben Teils; nur vor der Freigabe, danach hängen Karten und Meldungen daran.</summary>
+    private static Task<IResult> PlanUebernehmen(string nummer, Planuebernahme e, FertigungDbContext db, Fertigungsdienst dienst, Ausgabedienst ausgabe, CancellationToken ct) => SchreibenAsync(nummer, e.Version, db, dienst, ausgabe, async a =>
+    {
+        if (a.Status != Fertigungsstatus.Angelegt)
+        {
+            return Geht($"Der Auftrag ist {Fertigungsregeln.Text(a.Status)}. Einen anderen Arbeitsplan übernehmen geht nur vor der Freigabe.");
+        }
+        if (a.Arbeitsgaenge.Count > 0 && !e.Ersetzen)
+        {
+            return Geht("Es gibt schon Arbeitsgänge. Sie fallen nur weg, wenn das so gewählt ist.");
+        }
+        if (await dienst.ArbeitsgaengeUebernehmenAsync(a, Fertigungsregeln.Leer(e.Von), ct) is not { } vorlage)
+        {
+            return Antworten.Ungueltig(Was, "von", "Diesen Auftrag gibt es nicht, oder er ist für ein anderes Teil, noch nicht freigegeben oder abgebrochen.");
+        }
+        Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Arbeitsplan übernommen aus {vorlage.Nummer}{(vorlage.ArtikelIndex == a.ArtikelIndex ? "" : $", dort Index {vorlage.ArtikelIndex ?? "–"}")}");
+        dienst.GeaendertMelden(a);
+        return null;
+    }, ct);
 
     private static Task<IResult> Anhalten(string nummer, Grundeingabe e, FertigungDbContext db, Fertigungsdienst dienst, Ausgabedienst ausgabe, CancellationToken ct) => SchreibenAsync(nummer, e.Version, db, dienst, ausgabe, a =>
     {

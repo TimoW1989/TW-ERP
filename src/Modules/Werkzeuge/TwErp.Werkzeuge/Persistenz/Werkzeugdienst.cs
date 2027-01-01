@@ -137,7 +137,7 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
         }
         if (nach is { } ziel && (Am(bestand, ziel)?.Menge ?? 0) + (long)bewegung.Menge > Werkzeugregeln.MengeMax)
         {
-            return Antworten.Ungueltig("Buchung", "menge", $"Mehr als {Werkzeugregeln.MengeMax:#,0} an einem Platz geht nicht.");
+            return Antworten.Ungueltig("Buchung", "menge", $"Mehr als {Werkzeugregeln.Zahl(Werkzeugregeln.MengeMax)} an einem Platz geht nicht.");
         }
         var vonBestellung = art == Buchungsart.Zugang ? Math.Min(k.Bestellt, bewegung.Menge) : 0;
         Eintragen(k, bestand, art, bewegung, schluessel, Buchungsregeln.Verbrauch(art, bewegung), vonBestellung, Werkzeugregeln.Leer(e.Bemerkung), e.Bezug, null);

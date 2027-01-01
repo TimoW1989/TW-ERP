@@ -1,6 +1,6 @@
 import { useState, type ReactNode } from 'react'
 import { Card } from '../components/Card'
-import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
+import { KeineTreffer, Schalterzahl, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { fehlertext } from '../lib/api'
@@ -98,7 +98,7 @@ export function OhneFertigungsauftragPage({ onOpen }: { onOpen: (r: Route) => vo
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Liste nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Auswahl">
-          {([['Fehlt', !frei && !ausgeblendet && !abweichend, liste?.offen, {}], ['Freie Teile', frei, liste?.frei, { frei: 'true' }], ['Menge weicht ab', abweichend, liste?.abweichend, { abweichend: 'true' }], ['Ausgeblendet', ausgeblendet, liste?.ausgeblendet, { ausgeblendet: 'true' }]] as const).map(([text, an, zahl, ziel]) => <button key={text} type="button" className="tw-btn" aria-pressed={an} onClick={() => setze({ frei: '', ausgeblendet: '', abweichend: '', ...ziel })}>{text} <span className="tw-fa-zahl">{formatNumber(zahl ?? 0, 0)}</span></button>)}
+          {([['Fehlt', !frei && !ausgeblendet && !abweichend, liste?.offen, {}], ['Freie Teile', frei, liste?.frei, { frei: 'true' }], ['Menge weicht ab', abweichend, liste?.abweichend, { abweichend: 'true' }], ['Ausgeblendet', ausgeblendet, liste?.ausgeblendet, { ausgeblendet: 'true' }]] as const).map(([text, an, zahl, ziel]) => <button key={text} type="button" className="tw-btn" aria-pressed={an} onClick={() => setze({ frei: '', ausgeblendet: '', abweichend: '', ...ziel })}>{text} <Schalterzahl zahl={zahl} /></button>)}
         </div>
         {frei && zeilen.length > 0 ? <MessageStrip tone="information" title="Gefertigt oder zugekauft?">{`Diese Teile stehen ohne Artikel im Auftrag, das Programm weiß es nicht.${anlegen ? ' Zugekauftes ankreuzen und „Kein Fertigungsauftrag nötig“.' : ''}`}</MessageStrip> : null}
         <div className="tw-filterbar" role="search">

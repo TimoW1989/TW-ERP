@@ -832,6 +832,26 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Arbeitsvorbereitung sieht nirgends einen Betrag | `AuftragTermineDatenbankTests`, `AuftragHostTests`, `e2e/auftrag-termine.spec.ts` |
 | Klicks: Wiederholteil 2, Lieferung aus VA06 2 | `e2e/auftrag-termine.spec.ts` |
 
+## Rahmen und Abruf (Auftrag Paket 5)
+
+| Kriterium | Test |
+|---|---|
+| Handrechnung 13: 1.200 − 850 = 350 übrig, Abruf 400 sind 50 zu viel und brauchen einen Grund; Mindestabruf, Laufzeit, Status, Vorschlag für das neue Ende | `RahmenTests`, `AuftragRahmenDatenbankTests` |
+| Der Rest wird nie unbemerkt negativ, gleich in welcher Folge abgerufen, gekürzt und storniert wird | `RahmenTests` (FsCheck) |
+| Fünf Abrufe zugleich, zwei Änderungen zugleich, Storno neben neuem Abruf: Der Rest wird nie doppelt vergeben | `AuftragRahmenDatenbankTests` |
+| Storno, Kürzung und Löschen geben die Menge zurück; ein überholter Antrag fragt neu | `AuftragRahmenDatenbankTests` |
+| Nur der Abruf erreicht die Fertigung | `AuftragRahmenDatenbankTests` |
+| Doppelte Bestellnummer: verschiedene Abrufe nie, dieselbe Abrufnummer immer | `RahmenTests`, `AuftragRahmenDatenbankTests`, `e2e/rahmenauftrag.spec.ts` |
+| Aufgabe „Rahmen läuft aus“, Verlängern mit neuer Fassung; anderer Mandant sieht nichts | `AuftragRahmenDatenbankTests` |
+| Adressen und Kürzel, Schreibmarke in der Menge, Grundfeld, Hinweis beim neuen Auftrag, Rechte | `Rahmenauftrag.test.tsx` |
+| Mehr als vereinbart zählt in der Freigabe wie ein eigener Preis, mit zweiter Person; neuer Preis oder Index im Rahmen hält die Bestätigung an, auch wenn er erst währenddessen kommt | `AuftragRahmenAbnahmeDatenbankTests`, `RahmenTests` (Überzug, FsCheck), `Rahmenauftrag.test.tsx` |
+| Rest nach Teillieferung, Teilstorno und Kürzung (1.000 − 200 − 250 = 550), ausgeschöpft und wieder offen; Kürzen des Rahmens neben einem Abruf | `AuftragRahmenAbnahmeDatenbankTests` |
+| Am Kunden, in den Versandterminen und im Rückstand zählt nur der Abruf und nur einmal; Rahmenpreis kommt nicht über „noch einmal bestellen“ in einen Auftrag | `AuftragRahmenAbnahmeDatenbankTests` |
+| Ohne Preisrecht nennt keine Antwort Preis, Wert oder Grund; Sperren von Kunde und Artikel gelten auch für Abrufe | `AuftragRahmenAbnahmeDatenbankTests` |
+| Zuschlag je Kilogramm für 5 aus 10 Platten: 23,25 € statt 46,50 €; gleiche Auftragsnummer in zwei Mandanten; Rahmen weder in der Prüfliste noch in „zuletzt bestellt“; stornierte Ware ist wieder frei, auch wenn Einmalkosten am Abruf bleiben | `AuftragDatenbankTests` „Zuschlag_je_Kilogramm_…“, „Gleiche_Nummer_in_zwei_Mandanten_…“, „Neuer_Index_…“, „Nur_der_Abruf_zaehlt_…“, „Stornierte_Ware_…“ |
+| Lange Bezeichnung verdeckt Rest und „Abruf“ bei 1280 px nicht; Enter sichert nichts, ein Doppelklick wirkt einmal | `e2e/rahmenauftrag.spec.ts` |
+| Klicks: Abruf 2, Verlängern 1; Arbeitsvorbereitung ohne Preise; axe und Bilder | `e2e/rahmenauftrag.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/rahmenauftrag.visual.ts` (Ansichten in `e2e/rahmenauftrag-ansichten.ts`) |
+
 ## Funde der Testrunde (Welle 14)
 
 | Kriterium | Test |
@@ -1007,6 +1027,12 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | `CO01` stand offen, der Kunde hat geändert: nichts entsteht, neue Menge am Feld | `AuftragDeckungDatenbankTests` „Inzwischen_…“, `FertigungsauftragAnlegenPage.test.tsx` |
 | Freie Teile zählen nicht als fehlend und stehen für sich | `AuftragOhneFertigungDatenbankTests` „Ohne_Arbeitsplan…“, `FertigungslistenPages.test.tsx` |
 | Abschließen mit Fehlmenge oder Nacharbeit fragt zuerst; ohne Recht steht da, wer über die Kundenänderung entscheidet | `FertigungsauftragPage.test.tsx` |
+| Überfällig ist, was gestern fertig sein sollte und noch zu fertigen ist: heute, fertig, abgebrochen und abgeschlossen zählen nicht; Liste, Vorrat und Kachel zeigen dasselbe | `FertigungDatenbankTests` „Ueberfaellig_…“, `FertigungslistenPages.test.tsx`, `LaunchpadPage.test.tsx`, `RueckmeldenPage.test.tsx` |
+| Nächste Karte mit ungemeldeten Mengen: nichts geht verloren, zurück und melden 2 Klicks | `RueckmeldenPage.test.tsx`, `e2e/fertigung.spec.ts` |
+| Der nächste Scan beginnt, während die Karte erscheint oder die Seite wechselt: kein Zeichen geht verloren; der Test legt den Zeitpunkt fest, nicht der Rechner | `RueckmeldenPage.test.tsx` „der nächste Scan beginnt…“, `useScan.test.tsx` „Der erste Scan öffnet…“ |
+| Fertig mit Fehlmenge: am Gerät ohne zusätzlichen Klick, danach eine Aufgabe, die mit Nachfertigung, Klärung oder Abschluss endet; Ausschuss, Unterlieferung und mehrere Arbeitsgänge von Hand gerechnet | `RechenbeispielTests` „Fehlmenge_ist…“, `FertigungDatenbankTests` „Fehlmenge_…“, `RueckmeldenPage.test.tsx`, `e2e/fertigung.spec.ts` |
+| Arbeitsplan eines früheren Auftrags: 2 Klicks, nie Mengen oder Termine, nie still ersetzt, nicht nach der Freigabe; gesperrte Plätze werden genannt | `FertigungDatenbankTests` „Arbeitsplan_aus…“, `FertigungsauftragPage.test.tsx`, `e2e/fertigung.spec.ts` |
+| Schalter zeigen während des Ladens keine 0 | `FertigungslistenPages.test.tsx` |
 | Stand der Fertigung ohne Eingabe nennt, was die Werkstatt gemeldet hat | `AuftragFertigungDatenbankTests` „Stand_ohne_Eingabe…“ |
 | 20.000 Kundenaufträge, 2.000 offen: vier Abfragen, gleich wie viele Zeilen; Klicks: anlegen 3 | `AuftragOhneFertigungDatenbankTests` „…liest_bei_20000…“, `FertigungslistenPages.test.tsx`, `e2e/fertigung.spec.ts` |
 | Arbeitsgänge am Tablet hochkant lesbar | `e2e/fertigung.spec.ts` |
@@ -1069,6 +1095,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Kein Messwert geht verloren: Verbindung weg, neu geladen, zwei Tablets, falsche Eingabe daneben; ein Punkt wird nie gedeutet | `messprotokoll.test.ts`, `e2e/messprotokoll.spec.ts` |
 | Messwerte ab 1000 bekommen keinen Tausenderpunkt und gehen hinaus | `Messkarte.test.tsx`, `zahlenfeld.test.tsx`, `e2e/messprotokoll.spec.ts` „Messwerte ab 1000…“ |
 | PM11: 2 Klicks und je Messpunkt eine Zahl, Ziele auch in Rückfragen mindestens 56 px, „±“ wechselt das Vorzeichen, Werkstatt ohne Zugang | `e2e/messprotokoll.spec.ts` |
+| Auch am Prüfmittel und am Typ wird ein Punkt nie gedeutet; Gesichertes über 1000 geht unverändert wieder zu | `pruefmittel.test.ts`, `PruefmittelPages.test.tsx` |
 | Update aus Stufe 1 behält alle Vorgänge und Fristen | `MessprotokollDatenbankTests` „Update_behaelt…“ |
 | Gesperrtes, Überfälliges, Ungeprüftes, Normale und was außer Haus ist, wird nicht ausgegeben; der Grund steht da | `VersandTests` „Ausgegeben_wird_nur…“, `VersandDatenbankTests` „Gesperrt_ueberfaellig…“, `e2e/pruefmittelversand.spec.ts` |
 | Zwei Geräte scannen dasselbe Prüfmittel: eine Ausgabe, eine Sendung, der andere bekommt Klartext | `VersandDatenbankTests` „Zwei_Geraete…“, „Wettlauf_um…“, „Zugleich_angelegt…“, `e2e/pruefmittelversand.spec.ts` |
@@ -1097,6 +1124,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Rücknahme nach einer Zählung, auf einen gesperrten Platz und lange nach der Buchung; Sperre am Schrank gilt für die Fächer | `WerkzeugeDatenbankTests` „Nach_dem_Zaehlen…“, „Zuruecknehmen_legt…“, „Eine_spaete_Ruecknahme…“, „Sperre_am_Schrank…“ |
 | Freigegebene Werkzeugliste bleibt; im laufenden Auftrag lässt sie sich nicht sperren | `WerkzeugeDatenbankTests` „Werkzeugliste_…“ |
 | Tabelle zweimal eingefügt legt nichts doppelt an | `WerkzeugeDatenbankTests` „Tabelle_einlesen…“, `e2e/werkzeuge.spec.ts` |
+| Klasse aus üblichen Worten; was mehreres heißen kann oder das Wort nur enthält, wird gefragt; Meldungen mit Feld und getipptem Wert | `TabelleneinlesenTests` „Klasse_…“, `WerkzeugeDatenbankTests` „Tabelle_einlesen_uebliche…“, `WerkzeugPages.test.tsx`, `e2e/werkzeuge.spec.ts` |
 | Werker sieht weder Preise noch Lieferanten, auch nicht über die Suche; andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeDatenbankTests` „Werker_sieht…“, „Lieferant_und_Preis…“, `WerkzeugeHostTests` |
 | Scan in ein Textfeld bucht nichts und verändert es nicht | `useScan.test.tsx`, `e2e/werkzeuge.spec.ts` |
 | 20.000 Komponenten: Liste, Suche und Vorschläge fassen nur wenige Zeilen an | `WerkzeugeDatenbankTests` „Zwanzigtausend…“ |
@@ -1121,6 +1149,7 @@ Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem
 | Arbeitsgang beendet: Jede Buchung darauf fragt erst nach, auch am Fach; schon Gebuchtes noch einmal gesendet und Zurücknehmen fragen nicht | `WerkzeugeRuestenDatenbankTests`, `RuestenPages.test.tsx` |
 | Rüstliste nennt den Auftrag, der an der Maschine noch läuft; Haltegrund nur mit Einsicht in Aufträge, sonst „auf Halt“ | `WerkzeugeRuestenDatenbankTests` |
 | WZ31, Karte ohne Maschine: Auswahl statt Sackgasse | `RuestenPages.test.tsx` |
+| „Liste abschließen“ bietet „Rüstzeit beenden“ nur an, wenn sie an diesem Arbeitsgang läuft und der Benutzer melden darf; zweimal gesendet zählt einmal; nicht mehr Klicks als vorher | `RuestenPages.test.tsx` „nach „Liste abschließen““, `e2e/ruesten.spec.ts` |
 | Preise und Lieferanten nur für die bisherigen Rollen, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeRuestenDatenbankTests`, `WerkzeugeHostTests` |
 | Migration behält Daten der Stufe 1 | `WerkzeugeRuestenDatenbankTests` |
 | Ein Scan löst nie den Knopf aus, der gerade den Fokus hat, auch kein fremder Code | `useScan.test.tsx`, `e2e/ruesten.spec.ts` |

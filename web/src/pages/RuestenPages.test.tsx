@@ -3,7 +3,9 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import type { ReactNode } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import { RueckfrageDialog } from '../components/RueckfrageDialog'
+import type { Fertigungsauftrag, Gang } from '../lib/fertigung'
 import type { Halter, Halterzeile, Ruestliste } from '../lib/ruesten'
+import { fertigungsauftrag, gang, scan } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
 import { AusgabePage } from './AusgabePage'
 import { MagazinPage } from './MagazinPage'
@@ -52,11 +54,66 @@ describe('Rüsten (WZ25)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'H-00004 einsetzen, liegt in Wagen 1' }))
     expect(await screen.findByText('120,500')).toBeTruthy()
     expect((document.getElementById('rz-platz') as HTMLInputElement).value).toBe('2')
+    // Gerade zusammengebaut oder unbeklebt: das Etikett ohne Umweg über die Werkzeugausgabe.
+    expect(screen.getByRole('link', { name: 'Etikett drucken' }).getAttribute('href')).toBe('/api/werkzeuge/exemplare/etiketten.pdf?nummern=H-00004')
     fireEvent.click(screen.getByRole('button', { name: 'Eingesetzt und in Steuerung eingetragen' }))
     expect(await screen.findByText('Alles da.')).toBeTruthy()
     expect(gebucht(rufe, 'laden')).toEqual([expect.objectContaining({ version: 3, arbeitsplatz: '2101', platz: 2, eingetragen: true, statt: null, stattFuer: null, bezug: LISTE.auftrag?.bezug })])
-    fireEvent.click(screen.getByRole('button', { name: 'Rüsten fertig' }))
-    expect(onOpen).toHaveBeenCalledWith({ page: 'rueckmelden', code: 'FA4000003-01' })
+    fireEvent.click(screen.getByRole('button', { name: 'Liste abschließen' }))
+    // Wer nicht melden darf, kommt nicht auf eine gesperrte Seite.
+    expect(await screen.findByText('Liste abgeschlossen.')).toBeTruthy()
+    expect(onOpen).not.toHaveBeenCalled()
+  })
+
+  describe('nach „Liste abschließen“', () => {
+    const MELDEN = [...RUESTEN, 'fertigung.rueckmeldung.melden']
+    const gaenge = (teil: Partial<Gang>) => [gang({ id: 'g0', nummer: '0005', status: 'Laeuft', phase: 'Ruesten', laeuftSeit: '2026-12-21T07:30:00Z' }), gang({ id: 'g1', nummer: '0010', version: 7, ...teil })]
+    const ruestet = { status: 'Laeuft', phase: 'Ruesten', laeuftSeit: '2026-12-21T07:30:00Z' } as const
+    const abschliessen = async (a: Partial<Fertigungsauftrag>, melden?: () => unknown) => {
+      const rufe = server((url) => (url.includes('/scan/') ? scan(fertigungsauftrag({ nummer: '4000003', status: 'InArbeit', ...a })) : url.endsWith('/rueckmeldungen') ? (melden?.() ?? { meldung: 'm1', stand: 8, schongebucht: false }) : url.includes('/ruestliste?') ? { ...LISTE, fehlen: 0 } : undefined))
+      const onOpen = vi.fn()
+      zeige(<RuestenPage code="4000003/0010" onOpen={onOpen} />, MELDEN)
+      fireEvent.click(await screen.findByRole('button', { name: 'Liste abschließen' }))
+      return { rufe, onOpen }
+    }
+
+    it('läuft die Rüstzeit, endet sie mit einem Klick; danach geht es zum Rückmelden', async () => {
+      const { rufe, onOpen } = await abschliessen({ arbeitsgaenge: gaenge(ruestet) })
+      expect(await screen.findByText('4000003, Arbeitsgang 0010 Drehen: Rüsten seit 21.12.2026, 08:30.')).toBeTruthy()
+      expect(onOpen).not.toHaveBeenCalled()
+      fireEvent.click(screen.getByRole('button', { name: 'Rüstzeit beenden' }))
+      await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ page: 'rueckmelden', code: 'FA4000003-01' }))
+      expect(gebucht(rufe, 'rueckmeldungen')).toEqual([{ schluessel: expect.any(String) as string, arbeitsgang: 'g1', stand: 7, art: 'RuestenFertig' }])
+    })
+
+    it('läuft sie weiter oder scheitert die Meldung, steht das da; ein zweiter Versuch zählt nicht doppelt', async () => {
+      let mal = 0
+      const { rufe, onOpen } = await abschliessen({ arbeitsgaenge: gaenge(ruestet) }, () => (++mal === 1 ? problem(409, { detail: 'Inzwischen hat ein anderes Gerät gemeldet.' }) : undefined))
+      const knopf = await screen.findByRole('button', { name: 'Rüstzeit beenden' })
+      fireEvent.click(knopf)
+      expect(await screen.findByText('Rüstzeit nicht beendet.')).toBeTruthy()
+      expect(onOpen).not.toHaveBeenCalled()
+      fireEvent.click(knopf)
+      await waitFor(() => expect(onOpen).toHaveBeenCalledTimes(1))
+      const [a, b] = gebucht(rufe, 'rueckmeldungen')
+      expect(a?.schluessel).toBe(b?.schluessel)
+      cleanup()
+      const weiter = await abschliessen({ arbeitsgaenge: gaenge(ruestet) })
+      fireEvent.click(await screen.findByRole('button', { name: 'Weiterlaufen lassen' }))
+      expect(await screen.findByText('Liste abgeschlossen.')).toBeTruthy()
+      expect([gebucht(weiter.rufe, 'rueckmeldungen'), weiter.onOpen.mock.calls]).toEqual([[], []])
+    })
+
+    it.each([
+      ['noch nicht begonnen', { arbeitsgaenge: gaenge({}) }],
+      ['fertigt schon', { arbeitsgaenge: gaenge({ status: 'Laeuft', phase: 'Fertigen', laeuftSeit: '2026-12-21T07:30:00Z' }) }],
+      ['angehalten', { arbeitsgaenge: gaenge(ruestet), halte: [{ grund: 'Zeichnung', seit: '2026-12-21T07:30:00Z', vonHand: true }] }],
+    ])('%s: gleich zum Rückmelden, wie bisher', async (_, a) => {
+      const { rufe, onOpen } = await abschliessen(a)
+      await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ page: 'rueckmelden', code: 'FA4000003-01' }))
+      expect(screen.queryByRole('button', { name: 'Rüstzeit beenden' })).toBeNull()
+      expect(gebucht(rufe, 'rueckmeldungen')).toEqual([])
+    })
   })
 
   it('Halter: Messung und Reststand kurz nach Mitternacht zählen zum neuen Tag', async () => {

@@ -103,7 +103,7 @@ internal static class AenderungEndpunkte
     }
 
     /// <summary>Sichert den Antrag; je Auftrag ist höchstens einer offen. Der Auftrag gilt weiter wie bestätigt.</summary>
-    private static async Task<IResult> Sichern(string nummer, AenderungEingabe e, AuftragDbContext db, Auftragsdienst dienst, Terminvorschlaege vorschlaege, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
+    public static async Task<IResult> Sichern(string nummer, AenderungEingabe e, AuftragDbContext db, Auftragsdienst dienst, Terminvorschlaege vorschlaege, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, false, ct);
         if (NichtAenderbar(a, nummer, e.Version) is { } nicht)
@@ -116,14 +116,16 @@ internal static class AenderungEndpunkte
         {
             return problem;
         }
-        if (stand!.Werte.Positionen.Count == 0)
+        if (stand!.Werte is { Positionen.Count: 0, LaufzeitBis: null })
         {
             return Antworten.Ungueltig(Aenderung, "positionen", "Es ist nichts geändert.");
         }
         var antrag = stand.Antrag;
         antrag.Bearbeiter = [.. antrag.Bearbeiter.Append(benutzer.Name).Append(dienst.Benutzername)
             // Wer sich den Preis selbst vereinbart hat, gibt ihn nicht auch noch frei.
-            .Concat(stand.Neu.Preisfaelle.Any(p => p.Eigene is not null) ? [a.ErstelltVon] : []).Distinct()];
+            .Concat(stand.Neu.Preisfaelle.Any(p => p.Eigene is not null) ? [a.ErstelltVon] : [])
+            // Ebenso, wer den Preis im Rahmen genannt hat, über den dieser Abruf hinausgeht.
+            .Concat(stand.Neu.Preisfaelle.Any(p => p.UeberRahmen) ? stand.Neu.Preisbearbeiter : []).Distinct()];
         if (bisher is null)
         {
             antrag.Nummer = a.Antraege.Select(x => x.Nummer).DefaultIfEmpty(0).Max() + 1;
@@ -327,7 +329,7 @@ internal static class AenderungEndpunkte
     /// Änderung bestätigen: prüfen, PDF der nächsten Version erzeugen, die neuen Werte in den Auftrag schreiben, ablegen und die Folgemodule benachrichtigen. Alles in einer Transaktion; vorher gilt der alte Stand,
     /// danach der neue, dazwischen gibt es nichts. Frühere Versionen bleiben, wie sie ausgegeben sind.
     /// </summary>
-    private static async Task<IResult> Bestaetigen(string nummer, Versionseingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
+    public static async Task<IResult> Bestaetigen(string nummer, Versionseingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {
         var gelesen = await dienst.LadeAsync(nummer, true, ct);
         if (OhneAntrag(gelesen, nummer, e.Version) is { } nicht)
@@ -393,6 +395,10 @@ internal static class AenderungEndpunkte
                 (p.Halt, p.Haltgrund) = (false, null);
             }
         }
+        if (await ImRahmenAsync(db, stand, a, antrag, ct) is { } rahmenproblem)
+        {
+            return rahmenproblem;
+        }
         a.Lieferstand();
         var ab = new BestaetigungEintrag
         {
@@ -428,9 +434,51 @@ internal static class AenderungEndpunkte
         return Results.Ok(await pruefung.AusgabeAsync(a, ct));
     }
 
+    /// <summary>Prüft unter der Sperre des Rahmens noch einmal, ob die Änderung zu dem passt, was inzwischen abgerufen ist.</summary>
+    /// <param name="a">Der Auftrag mit den neuen Werten, noch nicht gesichert.</param>
+    private static async Task<IResult?> ImRahmenAsync(AuftragDbContext db, Aenderungsstand stand, AuftragEintrag a, AenderungsantragEintrag antrag, CancellationToken ct)
+    {
+        if (a.Art == Auftragsart.Auftrag)
+        {
+            return null;
+        }
+        const string Titel = "Inzwischen abgerufen";
+        static IResult Veraltet(string text) => Results.Problem(title: Titel, detail: text, statusCode: StatusCodes.Status409Conflict);
+        var rahmen = new Rahmendienst(db);
+        await rahmen.SperreAsync(a.Rahmen ?? a.Nummer, ct);
+        if (a.Art == Auftragsart.Rahmen)
+        {
+            foreach (var p in a.Geordnet)
+            {
+                if (stand.Alt.Positionen.FirstOrDefault(x => x.Id == p.Id) is { } vorher && await rahmen.GrenzeAsync(a, vorher, p, ct) is var (_, text))
+                {
+                    return Veraltet($"{text} Bitte die Änderung anpassen.");
+                }
+            }
+            return null;
+        }
+        if (await rahmen.LageAsync(a, ct) is not { } lage || lage.Anlaesse.Count == 0)
+        {
+            return null;
+        }
+        var fragen = string.Join(" ", lage.Fragen);
+        if (antrag.Grund is null || Rahmenregel.Ueber(lage.Menge, lage.Abruf) > stand.Werte.Ueberzogen)
+        {
+            return Veraltet($"{fragen} Bitte die Änderung prüfen und mit Grund neu sichern.");
+        }
+        a.Abrufgrund = antrag.Grund;
+        Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Abruf aus Rahmen {a.Rahmen} mit Grund: {fragen}");
+        return null;
+    }
+
     /// <summary>Stornierte Positionen meldet ein eigenes Ereignis, alles andere „geaendert“. Preise nennt keines; ein nur geänderter Preis geht die Fertigung nichts an.</summary>
     private static void Melden(AuftragDbContext db, AuftragEintrag alt, AuftragEintrag neu, int bestaetigung)
     {
+        // Die Folgemodule kennen einen Rahmen nicht.
+        if (neu.Art == Auftragsart.Rahmen)
+        {
+            return;
+        }
         List<Auftragsaenderung> geaendert = [];
         List<Auftragsteil> storniert = [];
         foreach (var p in neu.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art)))

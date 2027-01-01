@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
-import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
+import { AehnlicheTreffer, KeineTreffer, Schalterzahl, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useScan } from '../components/werkzeuge/useScan'
@@ -57,7 +57,7 @@ export function WerkzeugbestandPage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boo
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Werkzeuge nicht geladen.">{fehler}</MessageStrip> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Stand">
-          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={filter.zustand === wert} onClick={() => setze({ zustand: filter.zustand === wert ? '' : wert })}>{text}{wert === 'Gesperrt' ? null : <> <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></>}</button>)}
+          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={filter.zustand === wert} onClick={() => setze({ zustand: filter.zustand === wert ? '' : wert })}>{text}{wert === 'Gesperrt' ? null : <> <Schalterzahl zahl={liste ? liste.zahlen[wert] ?? 0 : undefined} /></>}</button>)}
         </div>
         <div className="tw-filterbar" role="search">
           <Suchfeld id="wz-suche" placeholder="Bezeichnung, Maß, Bestellnummer" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z.nummer))} />

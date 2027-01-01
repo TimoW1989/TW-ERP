@@ -168,7 +168,7 @@ internal static partial class EinstellungEndpunkte
         }
         if (await db.Lagerorte.CountAsync(ct) + anzahl > OrteMax)
         {
-            fehler["anzahl"] = $"Höchstens {OrteMax:#,0} Lagerorte.";
+            fehler["anzahl"] = $"Höchstens {Werkzeugregeln.Zahl(OrteMax)} Lagerorte.";
         }
         if (fehler.Count > 0)
         {

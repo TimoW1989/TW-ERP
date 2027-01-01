@@ -14,23 +14,26 @@ namespace TwErp.Werkzeuge.Persistenz;
 /// </summary>
 internal static class Einlesen
 {
+    /// <summary>So viele unbeantwortete Fragen stehen höchstens da; mit jeder Antwort rückt die nächste nach.</summary>
+    private const int FragenMax = 12;
+
     private sealed record Zeile(Vorschauzeile Anzeige, Komponenteneingabe Eingabe, Partnerangabe Lieferant);
 
     public static async Task<IResult> Vorschau(Einleseeingabe e, WerkzeugeDbContext db, Werkzeugdienst dienst, CancellationToken ct)
     {
         var klassen = await dienst.KlassenAsync(ct);
         var tabelle = Tabelleneinlesen.Lesen(e.Text, klassen, e.Spalten, e.MitKopf);
-        var zeilen = await PruefenAsync(tabelle, e.Klasse, klassen, db, ct);
+        var zeilen = await PruefenAsync(tabelle, e, klassen, db, ct);
         List<Einlesefeld> felder = [new(Einlesefelder.Ignorieren, "nicht übernehmen"), .. Einlesefelder.Alle.Select(f => new Einlesefeld(f.Feld, f.Text)),
             .. klassen.SelectMany(k => k.Merkmale).DistinctBy(m => m.Kuerzel).OrderBy(m => m.Kuerzel, StringComparer.Ordinal).Select(m => new Einlesefeld(Einlesefelder.Merkmal + m.Kuerzel, $"{m.Kuerzel} {m.Bezeichnung}"))];
-        return Results.Ok(new Einlesevorschau(tabelle.Trennung, tabelle.MitKopf, tabelle.Spalten, felder, tabelle.Hinweise, [.. zeilen.Select(z => z.Anzeige)]));
+        return Results.Ok(new Einlesevorschau(tabelle.Trennung, tabelle.MitKopf, tabelle.Spalten, felder, tabelle.Hinweise, Fragen(tabelle, e, klassen), [.. zeilen.Select(z => z.Anzeige)]));
     }
 
     public static async Task<IResult> Uebernehmen(Einleseeingabe e, WerkzeugeDbContext db, Werkzeugdienst dienst, INummernkreise nummern, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {
         var klassen = await dienst.KlassenAsync(ct);
         var tabelle = Tabelleneinlesen.Lesen(e.Text, klassen, e.Spalten, e.MitKopf);
-        var zeilen = await PruefenAsync(tabelle, e.Klasse, klassen, db, ct);
+        var zeilen = await PruefenAsync(tabelle, e, klassen, db, ct);
         var fehlerhaft = zeilen.Count(z => z.Anzeige is { Vorhanden: null, Fehler.Count: > 0 });
         if (fehlerhaft > 0 && !e.FehlerAuslassen)
         {
@@ -85,15 +88,37 @@ internal static class Einlesen
         return Results.Ok(new Einleseergebnis(angelegt, zeilen.Count(z => z.Anzeige.Vorhanden is not null) + neu.Count - angelegt.Count, fehlerhaft));
     }
 
-    private static async Task<List<Zeile>> PruefenAsync(Einlesetabelle tabelle, string? klasse, IReadOnlyList<Werkzeugklasse> klassen, WerkzeugeDbContext db, CancellationToken ct)
+    private static List<Klassenfrage> Fragen(Einlesetabelle tabelle, Einleseeingabe e, IReadOnlyList<Werkzeugklasse> klassen)
+    {
+        List<Klassenfrage> fragen = [];
+        var ohneAntwort = 0;
+        foreach (var text in tabelle.Zeilen.Select(z => z.Werte.GetValueOrDefault(Einlesefelder.Klasse)).OfType<string>().Distinct(StringComparer.OrdinalIgnoreCase))
+        {
+            if (Klassenworte.Finden(text, klassen) is { Klasse: null } t && (Antwort(text, e, klassen) is not null || ohneAntwort++ < FragenMax))
+            {
+                fragen.Add(new(text, [.. t.Vorschlaege.Select(k => k.Schluessel)]));
+            }
+        }
+        return fragen;
+    }
+
+    private static Werkzeugklasse? Antwort(string text, Einleseeingabe e, IReadOnlyList<Werkzeugklasse> klassen) =>
+        e.Klassen?.FirstOrDefault(a => string.Equals(a.Key, text, StringComparison.OrdinalIgnoreCase)).Value is { } schluessel ? klassen.FirstOrDefault(k => k.Schluessel == schluessel && !k.Gesperrt) : null;
+
+    private static async Task<List<Zeile>> PruefenAsync(Einlesetabelle tabelle, Einleseeingabe e, IReadOnlyList<Werkzeugklasse> klassen, WerkzeugeDbContext db, CancellationToken ct)
     {
         var orte = (await db.Lagerorte.AsNoTracking().Where(l => !l.Gesperrt).Select(l => new { l.Id, l.Pfad }).ToListAsync(ct)).Select(l => (l.Id, l.Pfad)).ToList();
         var lieferanten = new Dictionary<string, Partnerangabe>(StringComparer.OrdinalIgnoreCase);
         List<Zeile> zeilen = [];
         foreach (var z in tabelle.Zeilen)
         {
-            var (eingabe, fehler, ort) = Lesen(z, klasse, klassen, orte);
-            fehler.AddRange(Stammpruefung.Pruefen(eingabe, null, klassen).Where(f => f.Key is not ("klasse" or "lagerort")).Select(f => f.Value));
+            var (eingabe, fehler, ort) = Lesen(z, e, klassen, orte);
+            var (klasse, falsch) = (klassen.FirstOrDefault(k => k.Schluessel == eingabe.Klasse), Stammpruefung.Pruefen(eingabe, null, klassen));
+            fehler.AddRange(falsch.Where(f => f.Key is not ("klasse" or "lagerort")).Select(f =>
+            {
+                var feld = f.Key.Replace("merkmale.", Einlesefelder.Merkmal, StringComparison.Ordinal);
+                return $"{Einlesefelder.Name(feld, klasse)}: {(z.Werte.GetValueOrDefault(feld) is { } getippt ? $"„{Tabelleneinlesen.Kurz(getippt)}“ geht nicht. " : "")}{f.Value}";
+            }));
             var lieferant = new Partnerangabe(null, null);
             if (Werkzeugregeln.Leer(eingabe.Lieferant) is { } name && !lieferanten.TryGetValue(name, out lieferant!))
             {
@@ -101,9 +126,9 @@ internal static class Einlesen
                 lieferant = db.Partnerverzeichnis is { } v && await v.MitNamenAsync(name, Partnerbezugsart.Lieferant, ct) is { } p ? new(p.Name, p.Nummer) : new(name, null);
                 lieferanten[name] = lieferant;
             }
-            zeilen.Add(new(new(z.Nummer, eingabe.Bezeichnung, klassen.FirstOrDefault(k => k.Schluessel == eingabe.Klasse)?.Bezeichnung,
-                Werkzeugregeln.Leer(Werkzeugregeln.Kurztext((eingabe.Merkmale ?? []).Select(m => (m.Kuerzel, m.Zahl, m.Text)), klassen.FirstOrDefault(k => k.Schluessel == eingabe.Klasse)?.Merkmale ?? [])),
-                eingabe.Hersteller, eingabe.Bestellnummer, lieferant.Text, eingabe.PreisEuro, eingabe.Bestand, ort, null, fehler), eingabe, lieferant));
+            zeilen.Add(new(new(z.Nummer, eingabe.Bezeichnung, klasse?.Bezeichnung,
+                Werkzeugregeln.Leer(Werkzeugregeln.Kurztext((eingabe.Merkmale ?? []).Select(m => (m.Kuerzel, m.Zahl, m.Text)), klasse?.Merkmale ?? [])),
+                eingabe.Hersteller, eingabe.Bestellnummer, lieferant.Text, eingabe.PreisEuro, falsch.ContainsKey(Einlesefelder.Bestand) ? null : eingabe.Bestand, ort, null, fehler), eingabe, lieferant));
         }
         var vorhanden = await VorhandeneAsync(db, zeilen.Select(z => z.Eingabe), ct);
         var gesehen = new Dictionary<string, int>(StringComparer.Ordinal);
@@ -122,11 +147,11 @@ internal static class Einlesen
         return zeilen;
     }
 
-    private static (Komponenteneingabe Eingabe, List<string> Fehler, string? Ort) Lesen(Einlesezeile z, string? vorgabe, IReadOnlyList<Werkzeugklasse> klassen, List<(Guid Id, string Pfad)> orte)
+    private static (Komponenteneingabe Eingabe, List<string> Fehler, string? Ort) Lesen(Einlesezeile z, Einleseeingabe e, IReadOnlyList<Werkzeugklasse> klassen, List<(Guid Id, string Pfad)> orte)
     {
         List<string> fehler = [];
         string? Text(string feld) => z.Werte.GetValueOrDefault(feld);
-        decimal? Zahl(string feld, string name, bool ganz)
+        decimal? Zahl(string feld, bool ganz, Werkzeugklasse? klasse = null)
         {
             if (Text(feld) is not { } t)
             {
@@ -135,16 +160,27 @@ internal static class Einlesen
             var zahl = Tabelleneinlesen.Zahl(t, ganz, out var unklar);
             if (zahl is null)
             {
+                var name = Einlesefelder.Name(feld, klasse);
                 fehler.Add(unklar ? $"{name}: „{t}“ ist nicht eindeutig. Bitte mit Komma schreiben." : $"{name}: „{t}“ ist keine {(ganz ? "ganze " : "")}Zahl.");
             }
             return zahl;
         }
-        int? Ganz(string feld, string name) => Zahl(feld, name, true) is { } d ? d is >= 0 and <= int.MaxValue ? (int)d : -1 : null;
+        // Außerhalb des Bereichs meldet die Prüfung des Feldes.
+        int? Ganz(string feld) => Zahl(feld, true) is { } d ? (int)Math.Clamp(d, -1, int.MaxValue) : null;
 
-        var klasse = Tabelleneinlesen.Klasse(Text(Einlesefelder.Klasse), klassen) ?? (Text(Einlesefelder.Klasse) is null ? klassen.FirstOrDefault(k => k.Schluessel == vorgabe) : null);
-        if (klasse is null)
+        Werkzeugklasse? klasse;
+        if (Text(Einlesefelder.Klasse) is { } k)
         {
-            fehler.Add(Text(Einlesefelder.Klasse) is { } k ? $"Die Klasse „{k}“ gibt es nicht." : "Bitte eine Klasse wählen.");
+            var treffer = Klassenworte.Finden(k, klassen);
+            klasse = treffer.Klasse ?? Antwort(k, e, klassen);
+            if (klasse is null)
+            {
+                fehler.Add($"Klasse: „{Tabelleneinlesen.Kurz(k)}“ {(treffer.Vorschlaege.Count == 0 ? "ist nicht bekannt" : $"kann {string.Join(" oder ", treffer.Vorschlaege.Select(v => v.Bezeichnung))} sein")}. Bitte oben wählen.");
+            }
+        }
+        else if ((klasse = klassen.FirstOrDefault(x => x.Schluessel == e.Klasse)) is null)
+        {
+            fehler.Add("Bitte eine Klasse wählen.");
         }
         List<Merkmalwert> merkmale = [];
         foreach (var (feld, wert) in z.Werte.Where(w => w.Key.StartsWith(Einlesefelder.Merkmal, StringComparison.Ordinal)))
@@ -152,10 +188,10 @@ internal static class Einlesen
             // Eine Tabelle mit mehreren Klassen hat Spalten, die nur für einen Teil der Zeilen gelten.
             if (klasse?.Merkmale.FirstOrDefault(m => Einlesefelder.Merkmal + m.Kuerzel == feld) is { } merkmal)
             {
-                merkmale.Add(merkmal.IstText ? new(merkmal.Kuerzel, null, wert) : new(merkmal.Kuerzel, Zahl(feld, merkmal.Bezeichnung, false), null));
+                merkmale.Add(merkmal.IstText ? new(merkmal.Kuerzel, null, wert) : new(merkmal.Kuerzel, Zahl(feld, false, klasse), null));
             }
         }
-        var (ortText, bestand) = (Text(Einlesefelder.Lagerort), Ganz(Einlesefelder.Bestand, "Bestand"));
+        var (ortText, bestand) = (Text(Einlesefelder.Lagerort), Ganz(Einlesefelder.Bestand));
         var (ort, ortFehler) = Ort(ortText, orte);
         if (ortFehler is not null)
         {
@@ -166,10 +202,10 @@ internal static class Einlesen
             fehler.Add("Zum Bestand fehlt der Lagerort.");
         }
         // Preise vom Händler haben manchmal vier Stellen; gerundet stimmt der Bestellwert auf den Cent genug.
-        var preis = Zahl(Einlesefelder.Preis, "Preis", false) is { } p ? decimal.Round(p, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
-        return (new(0, Text(Einlesefelder.Bezeichnung), klasse?.Schluessel ?? "", [.. merkmale.Where(m => m.Zahl is not null || m.Text is not null)], Text(Einlesefelder.Schneidstoff), Ganz(Einlesefelder.Schneiden, "Schneiden"), Text(Einlesefelder.Hersteller),
-            Text(Einlesefelder.Bestellnummer), Text(Einlesefelder.Lieferant), null, preis, Ganz(Einlesefelder.Packung, "Packung"), null, null, null, Ganz(Einlesefelder.Meldebestand, "Meldebestand"), Ganz(Einlesefelder.Hoechstbestand, "Höchstbestand"),
-            Ganz(Einlesefelder.Bestellmenge, "Bestellmenge"), null, Text(Einlesefelder.Bemerkung), false, bestand, ort?.Id), fehler, ort?.Pfad ?? ortText);
+        var preis = Zahl(Einlesefelder.Preis, false) is { } p ? decimal.Round(p, 2, MidpointRounding.AwayFromZero) : (decimal?)null;
+        return (new(0, Text(Einlesefelder.Bezeichnung), klasse?.Schluessel ?? "", [.. merkmale.Where(m => m.Zahl is not null || m.Text is not null)], Text(Einlesefelder.Schneidstoff), Ganz(Einlesefelder.Schneiden), Text(Einlesefelder.Hersteller),
+            Text(Einlesefelder.Bestellnummer), Text(Einlesefelder.Lieferant), null, preis, Ganz(Einlesefelder.Packung), null, null, null, Ganz(Einlesefelder.Meldebestand), Ganz(Einlesefelder.Hoechstbestand),
+            Ganz(Einlesefelder.Bestellmenge), null, Text(Einlesefelder.Bemerkung), false, bestand, ort?.Id), fehler, ort?.Pfad ?? ortText);
     }
 
     /// <summary>Ganzer Weg oder sein eindeutiges Ende: „Fach 5“ genügt, wenn es nur eines gibt.</summary>

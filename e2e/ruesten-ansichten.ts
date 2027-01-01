@@ -22,6 +22,18 @@ export const RUESTANSICHTEN: { name: string; titel: string; open: Oeffnen }[] = 
     await p.getByRole('button', { name: 'Zeigen' }).click()
     await expect(p.getByRole('region', { name: 'Steckt, Rest unbekannt' }).getByRole('button', { name: 'Platz 3, Rest unbekannt, H-00006' })).toBeVisible()
   } },
+  { name: 'ruestzeit', titel: 'Liste abgeschlossen, Rüstzeit läuft (WZ25)', open: async (p, t) => {
+    // Ein Tag in der Vergangenheit: Am selben Tag stünde nur die Uhrzeit da.
+    await p.route((u) => u.pathname.startsWith('/api/fertigung/scan/'), async (r) => {
+      const antwort = await r.fetch()
+      const s = (await antwort.json()) as { fertigungsauftrag: { arbeitsgaenge: { nummer: string }[] } }
+      await r.fulfill({ response: antwort, json: { ...s, fertigungsauftrag: { ...s.fertigungsauftrag, arbeitsgaenge: s.fertigungsauftrag.arbeitsgaenge.map((g) => (g.nummer === '0010' ? { ...g, status: 'Laeuft', phase: 'Ruesten', laeuftSeit: '2026-12-21T07:30:00Z' } : g)) } } })
+    })
+    await liste(p, t)
+    await p.getByRole('button', { name: 'Liste abschließen' }).click()
+    await p.getByRole('alertdialog').getByRole('button', { name: 'Trotzdem abschließen' }).click()
+    await expect(p.getByRole('button', { name: 'Rüstzeit beenden' })).toBeVisible()
+  } },
   { name: 'einsetzen', titel: 'Einsetzen (WZ25)', open: async (p, t) => { await liste(p, t); await p.getByRole('button', { name: /^H-00004 einsetzen/ }).click(); await expect(p.getByRole('form', { name: 'Einsetzen' }).getByText(/^Frei: /)).toBeVisible() } },
   { name: 'zusammenbauen', titel: 'Zusammenbauen (WZ25)', open: async (p, t) => { await liste(p, t); await p.getByRole('button', { name: 'T-30001 zusammenbauen' }).click(); await expect(p.locator('#rz-laenge')).toBeFocused() } },
   { name: 'maschinen', titel: 'Maschinen (WZ27)', open: async (p, t) => { await auf(p, t, 'werkzeugmagazin', 'Werkzeugmagazin'); await expect(p.getByRole('button', { name: /^2201 / })).toBeVisible() } },

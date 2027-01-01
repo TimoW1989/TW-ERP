@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Kamerascan, kameraMoeglich } from '../components/fertigung/Kamerascan'
 import { LEERE_ZUORDNUNG, LEERER_REST, Materialstand, quellen, Restformular, Zuordnungsformular, type Quelle, type Restform, type Zuordnungsform } from '../components/fertigung/Werkstattmaterial'
@@ -9,7 +9,7 @@ import { useUmlenken } from '../components/werkzeuge/useScan'
 import { Werkzeuglistenverweis } from '../components/werkzeuge/Werkzeuglistenverweis'
 import { ApiError, fehlertext, ungewiss } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
-import { formatDate, formatTag } from '../lib/datum'
+import { formatDate, seit } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
 import { FERTIGUNGSSTATUS, GANGSTATUS, getGruende, getVorrat, legeRestZurueck, melde, meldeGedruckt, mengentext, mitIndex, neuerSchluessel, nimmMaterialZurueck, ordneZu, PHASE, restaufkleberUrl, scanne, stueck, TOPF, type Einsatz, type Fertigungsauftrag, type Gang, type Grund, type Grundart, type Meldungsart, type Material, type Mengenzeile, type Restmeldung, type Rueckmeldung, type Scan, type Topf, type Vorrat, type Zuordnung } from '../lib/fertigung'
 import { feldwert, formatNumber, parseNumber } from '../lib/format'
@@ -20,8 +20,6 @@ import { hrefFor } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { useUngesichert } from '../lib/ungesichert'
 
-const uhrzeit = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
-const seit = (iso: string) => { const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? uhrzeit(iso) : `${formatTag(iso)}, ${uhrzeit(iso)}` }
 
 /** Der Code einer Karte oder eines Aufklebers am Ende eines Textes: gescannt, während der Fokus in einem Textfeld stand. */
 const scanIn = (text: string) => /(FA\d{4,}-\d{2,}|CH\d{2}-\d{6})$/i.exec(text.trim())?.[0]
@@ -35,6 +33,8 @@ type Wartend = { m: Rueckmeldung } | { b: Materialbuchung }
 interface Meldung { tone: Tone; title: string; text?: string; aufkleber?: string }
 interface Eingabe { gut: string | null; weitere: Mengenzeile[]; mehrgrund: string; materialgrund: string; dauer: string }
 const LEER: Eingabe = { gut: null, weitere: [], mehrgrund: '', materialgrund: '', dauer: '' }
+/** Getippt, aber nicht gemeldet, als schon die nächste Karte kam. `anzahl`: Abweichung, zu der noch der Grund fehlt. */
+interface Liegen { code: string; nummer: string; gang: string; wo: string; text: string; eingabe: Eingabe; topf: Exclude<Topf, 'Gut'>; anzahl: string | null }
 const GEMELDET: Partial<Record<Meldungsart, string>> = { Start: 'Gestartet.', RuestenFertig: 'Rüsten fertig, jetzt läuft die Fertigung.', Teilmenge: 'Teilmenge gebucht.', Unterbrechung: 'Unterbrochen.', Stoerung: 'Störung gemeldet. Der Meister sieht sie als Aufgabe.' }
 
 function Gruende({ gruende, art, onWahl, laeuft }: { gruende: readonly Grund[]; art: Grundart; onWahl: (schluessel: string) => void; laeuft: boolean }) {
@@ -54,6 +54,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const [eingabe, setEingabe] = useState<Eingabe>(LEER)
   const [topf, setTopf] = useState<Exclude<Topf, 'Gut'>>('Ausschuss')
   const [anzahl, setAnzahl] = useState('1')
+  const [liegen, setLiegen] = useState<Liegen | null>(null)
   const [person, setPerson] = useState('')
   const [fehler, setFehler] = useState<Readonly<Record<string, string>>>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
@@ -65,7 +66,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const [kamera, setKamera] = useState(false)
   /** Nachfrage, die gerade beantwortet wird; ohne sie ist es eine neue Frage. */
   const [frageZu, setFrageZu] = useState<Objektfrage | null>(null)
-  const [fokus, setFokus] = useState<{ ziel: 'scan' | 'haupt' | 'menge' | 'material'; n: number }>({ ziel: 'scan', n: 0 })
+  const [fokus, setFokus] = useState<{ ziel: 'scan' | 'haupt' | 'menge' | 'material'; n: number; falsch: string }>({ ziel: 'scan', n: 0, falsch: '' })
   const [stand, setStand] = useState(0)
   const scanfeld = useRef<HTMLInputElement>(null)
   const hauptknopf = useRef<HTMLButtonElement>(null)
@@ -77,26 +78,35 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   /** Materialscans laufen nacheinander; keiner geht verloren, weil der vorige noch bucht. */
   const reihe = useRef<Promise<void>>(Promise.resolve())
   const unklar = useRef(false)
+  /** Arbeitsgang der letzten gebuchten Menge: Kam die Antwort erst nach dem nächsten Scan, ist nichts liegen geblieben. */
+  const zuletztGebucht = useRef<string | null>(null)
   const warte = (w: Wartend | null) => { unklar.current = w !== null; setWartend(w) }
   useUngesichert(wartend !== null)
-  const richte = (ziel: 'scan' | 'haupt' | 'menge' | 'material') => setFokus((f) => ({ ziel, n: f.n + 1 }))
-  useEffect(() => {
-    if (fokus.n > 0) {
+  // Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter: Ohne das Umlenken löste die nächste Karte den Knopf der vorigen aus.
+  const zeichenUnterwegs = useUmlenken(() => { setCode(''); return scanfeld.current })
+  /** Niemand tippt oder scannt gerade die nächste Nummer. */
+  const scanfeldFrei = () => !scanfeld.current?.value && !zeichenUnterwegs()
+  const richte = (ziel: 'scan' | 'haupt' | 'menge' | 'material', falsch = '') => setFokus((f) => ({ ziel, n: f.n + 1, falsch }))
+  // Gleich beim Zeichnen, nicht danach: Dazwischen käme sonst das erste Zeichen des nächsten Scans an und ginge mit dem Fokuswechsel verloren.
+  useLayoutEffect(() => {
+    const feld = scanfeld.current
+    const scannt = document.activeElement === feld && (fokus.falsch === '' ? feld?.value !== '' || zeichenUnterwegs() : feld?.value !== fokus.falsch)
+    if (fokus.n > 0 && !scannt) {
       const ziel = fokus.ziel === 'haupt' ? hauptknopf.current ?? scanfeld.current : fokus.ziel === 'menge' ? mengenfeld.current : fokus.ziel === 'material' ? document.querySelector<HTMLInputElement>('.tw-rm-form input[aria-invalid="true"]') ?? document.querySelector<HTMLInputElement>('[data-materialstart]') : scanfeld.current
       ziel?.focus()
       // Eine falsche Nummer steht markiert da und verschwindet mit dem nächsten Zeichen.
       if (ziel === scanfeld.current) scanfeld.current?.select()
     }
-  }, [fokus])
+  }, [fokus, zeichenUnterwegs])
 
   const zeige = (s: Scan | null) => { if (!s) offen.current = Promise.resolve(null); setScan(s); setWahl(null); setSchritt('haupt'); setEingabe(LEER); setZuordnung(LEERE_ZUORDNUNG); setRest(LEERER_REST); setFehler({}) }
-  const oeffne = async (was: string, danach: 'haupt' | 'scan' = 'haupt', am = platz, behalte = false): Promise<boolean> => {
+  const oeffne = async (was: string, danach: 'haupt' | 'scan' = 'haupt', am = platz, behalte = false): Promise<Scan | 'fehlt' | 'ueberholt'> => {
     const n = ++folge.current
     try {
       const anfrage = scanne(was, am)
       offen.current = anfrage.catch(() => null)
       const s = await anfrage
-      if (n !== folge.current) return false
+      if (n !== folge.current) return 'ueberholt'
       if (behalte) setScan(s)
       else {
         zeige(s)
@@ -104,14 +114,14 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
         if (was.includes('/')) setWahl(s.naechster)
       }
       // Wer schon die nächste Karte scannt, behält Feld und Fokus.
-      if (!scanfeld.current?.value) richte(danach)
-      return true
+      if (scanfeldFrei()) richte(danach)
+      return s
     } catch (e) {
-      if (n !== folge.current) return false
+      if (n !== folge.current) return 'ueberholt'
       zeige(null)
       setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 404 ? `„${was}“ gibt es nicht.` : 'Nicht gefunden.', text: fehlertext(e) })
-      if (!scanfeld.current?.value) { setCode(was); richte('scan') }
-      return false
+      if (scanfeldFrei()) { setCode(was); richte('scan', was) }
+      return 'fehlt'
     }
   }
   /** Dieselbe Karte noch einmal lesen. */
@@ -181,6 +191,47 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     }
     ordne(code, schritt === 'material' ? zuordnung : LEERE_ZUORDNUNG)
   }
+  const a = scan?.fertigungsauftrag
+  const fragen = useWerkstattfragen(a?.nummer ?? null, scan)
+  const g: Gang | undefined = a?.arbeitsgaenge.find((x) => x.id === (wahl ?? scan?.naechster))
+  const weitere = eingabe.weitere.reduce((s, z) => s + z.menge, 0)
+  const gutText = eingabe.gut ?? formatNumber(Math.max(0, (g?.offen ?? 0) - weitere), 0)
+  const gut = gutText.trim() ? parseNumber(gutText) : 0
+  const summe = gut + weitere
+  /** Selbst eingetragen und noch nicht gemeldet; die vorgeschlagene Gutmenge zählt nicht dazu. */
+  const getippt = eingabe.gut === null ? 0 : gut
+  const ungemeldet = Number.isNaN(getippt) || getippt + weitere > 0
+  const eingetragen = Number.isNaN(getippt) ? `„${gutText.trim()}“ bei Gut` : [...(getippt > 0 ? [`${formatNumber(getippt, 0)} gut`] : []), ...eingabe.weitere.map((z) => `${formatNumber(z.menge, 0)} ${TOPF[z.topf]}`)].join(', ')
+  const misst = g?.status === 'Laeuft'
+  const mengen = g !== undefined && (misst || g.nurFertig)
+  const zuViel = g !== undefined && summe > g.offen
+  /** Gute Stück, die nach „Fertig“ zur Menge des Auftrags fehlen; was schon davor fehlte, kann dieser Arbeitsgang nicht ändern. */
+  const ziel = Math.min(a?.menge ?? 0, g?.eingang ?? 0)
+  const fehlen = mengen && !zuViel ? ziel - g.mengen.gut - gut : 0
+  const halbeAbweichung = schritt === 'abweichung' && !['', '1'].includes(anzahl.trim()) ? anzahl.trim() : null
+  const liegenGeblieben = (): Liegen | null => {
+    // Was schon hinausging, steht unter „Keine Antwort vom Server“.
+    if (!scan || !a || !g || !mengen || wartend || !(ungemeldet || halbeAbweichung)) return null
+    const text = [...(ungemeldet ? [eingetragen] : []), ...(halbeAbweichung ? [`${halbeAbweichung} ${TOPF[topf]} ohne Grund`] : [])].join(', ')
+    return { code: kartencode(scan), nummer: a.nummer, gang: g.id, wo: `${g.nummer} ${g.bezeichnung}`, text, eingabe, topf, anzahl: halbeAbweichung }
+  }
+  /** Eine andere Karte öffnen. Der Scan wartet auf keine Rückfrage: Nicht Gemeldetes bleibt liegen und steht an der neuen Karte einmal da; dieselbe Karte behält ihre Zahlen. */
+  const wechsle = async (was: string, am = platz, zurueck: Liegen | null = null) => {
+    const neu = liegenGeblieben()
+    zuletztGebucht.current = null
+    const s = await oeffne(was, 'haupt', am)
+    if (s === 'ueberholt') return
+    const blieb = neu && zuletztGebucht.current !== neu.gang ? neu : null
+    if (s === 'fehlt') { setLiegen((alt) => blieb ?? alt); return }
+    const eigen = zurueck ?? [blieb, liegen].find((x) => x?.nummer === s.fertigungsauftrag.nummer && x.gang === s.naechster)
+    setLiegen(blieb === eigen ? null : blieb)
+    if (!eigen) return
+    const gang = s.fertigungsauftrag.arbeitsgaenge.find((x) => x.id === eigen.gang)
+    if (gang?.status !== 'Laeuft' && !(gang?.nurFertig && gang.status !== 'Fertig' && gang.status !== 'Entfallen')) { setMeldung({ tone: 'warning', title: `${eigen.nummer}: ${eigen.wo} läuft nicht mehr.`, text: `Nicht gemeldet: ${eigen.text}.` }); return }
+    setWahl(eigen.gang)
+    setEingabe(eigen.eingabe)
+    if (eigen.anzahl) { setTopf(eigen.topf); setAnzahl(eigen.anzahl); setSchritt('abweichung'); richte('menge') }
+  }
   const scanne1 = (was: string) => {
     const code = was.trim()
     if (!code) return
@@ -188,7 +239,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     setCode('')
     if (MATERIAL.test(code)) { scanneMaterial(code); return }
     setPerson('')
-    void oeffne(code)
+    void wechsle(code)
   }
   const vonRoute = useEffectEvent((was: string) => scanne1(was))
   useEffect(() => {
@@ -206,20 +257,6 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     getVorrat(platz, ctrl.signal).then(setVorrat, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Arbeitsvorrat nicht geladen.', text: fehlertext(e) }) })
     return () => ctrl.abort()
   }, [platz, stand])
-  // Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter: Ohne das Umlenken löste die nächste Karte den Knopf der vorigen aus.
-  useUmlenken(() => { setCode(''); return scanfeld.current })
-
-  const a = scan?.fertigungsauftrag
-  const fragen = useWerkstattfragen(a?.nummer ?? null, scan)
-  const g: Gang | undefined = a?.arbeitsgaenge.find((x) => x.id === (wahl ?? scan?.naechster))
-  const weitere = eingabe.weitere.reduce((s, z) => s + z.menge, 0)
-  const gutText = eingabe.gut ?? formatNumber(Math.max(0, (g?.offen ?? 0) - weitere), 0)
-  const gut = gutText.trim() ? parseNumber(gutText) : 0
-  const summe = gut + weitere
-  /** Selbst eingetragen und noch nicht gemeldet; die vorgeschlagene Gutmenge zählt nicht dazu. */
-  const getippt = eingabe.gut === null ? 0 : gut
-  const ungemeldet = Number.isNaN(getippt) || getippt + weitere > 0
-  const eingetragen = Number.isNaN(getippt) ? `„${gutText.trim()}“ bei Gut` : [...(getippt > 0 ? [`${formatNumber(getippt, 0)} gut`] : []), ...eingabe.weitere.map((z) => `${formatNumber(z.menge, 0)} ${TOPF[z.topf]}`)].join(', ')
 
   const gebucht = async (m: Rueckmeldung, schon: boolean, nummer: string | null) => {
     setStand((s) => s + 1)
@@ -240,6 +277,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     try {
       const r = await melde(m)
       warte(null)
+      if (m.zeilen) { zuletztGebucht.current = m.arbeitsgang; setLiegen((x) => (x?.gang === m.arbeitsgang ? null : x)) }
       if (n === folge.current) await gebucht(m, r.schongebucht, nummer)
       else setStand((s) => s + 1)
     } catch (e) {
@@ -321,7 +359,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const waehlePlatz = (nummer: string) => {
     setPlatz(nummer)
     merkePlatz(nummer)
-    if (a) void oeffne(a.nummer, 'haupt', nummer)
+    if (a) void wechsle(a.nummer, nummer)
   }
   const plaetze = vorrat?.plaetze ?? []
   const eintraege = [...plaetze.map((p) => ({ wert: p.nummer, text: `${p.nummer} ${p.bezeichnung}` })), ...(platz && vorrat && !plaetze.some((p) => p.nummer === platz) ? [{ wert: platz, text: platz }] : [])]
@@ -329,9 +367,6 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const meldbar = a?.status === 'Freigegeben' || a?.status === 'InArbeit' || a?.status === 'Fertig'
   const gesperrt = !a || !meldbar || Boolean(scan?.kartenfehler)
   const halt = (a?.halte.length ?? 0) > 0
-  const misst = g?.status === 'Laeuft'
-  const mengen = g !== undefined && (misst || g.nurFertig)
-  const zuViel = g !== undefined && summe > g.offen
   const andere = a?.arbeitsgaenge.filter((x) => x.id !== g?.id && x.status !== 'Fertig' && x.status !== 'Entfallen') ?? []
   const personfeld = g?.personErfassen ? (
     <label className="tw-rm-feld">Ihr Name<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={200} aria-invalid={fehler.person ? true : undefined} value={person} onChange={(e) => setPerson(e.target.value)} />{fehler.person ? <span className="tw-msg-error" role="alert">{fehler.person}</span> : null}</label>
@@ -357,6 +392,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
       </header>
       <div className="tw-listbody">
         {wartend ? <MessageStrip tone="warning" title="Keine Antwort vom Server." actions={<button type="button" className="tw-btn tw-btn-emphasized tw-rm-knopf" disabled={laeuft} onClick={nochmal}>Noch einmal senden</button>}>Die Meldung ist vielleicht angekommen. Noch einmal gesendet zählt sie trotzdem nur einmal.</MessageStrip> : null}
+        {liegen && !laeuft && !wartend ? <MessageStrip tone="warning" title={`${liegen.nummer}: nicht gemeldet, ${liegen.text}.`} onClose={() => setLiegen(null)} actions={<button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setMeldung(null); void wechsle(liegen.code, platz, liegen) }}>Zurück zum Auftrag</button>}>{`${liegen.wo}. Die Zahlen stehen dort wieder im Feld.`}</MessageStrip> : null}
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)} actions={meldung.aufkleber ? aufkleberlink(meldung.aufkleber) : undefined}>{meldung.text}</MessageStrip> : null}
         {a && scan ? (
           <section className="tw-card tw-rm-karte" aria-labelledby="rm-titel">
@@ -399,9 +435,10 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                   <form className="tw-rm-form" noValidate onSubmit={(e) => { e.preventDefault(); const naechste = scanIn(person) ?? scanIn(eingabe.mehrgrund) ?? scanIn(eingabe.materialgrund); if (naechste) scanne1(naechste); else if (mengen && !halt) sendeMenge('Fertig') }}>
                     {mengen ? (
                       <div className="tw-rm-mengen">
-                        <label className="tw-rm-feld">Gut<input ref={mengenfeld} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={9} aria-invalid={fehler.gut ? true : undefined} value={gutText} onChange={(e) => tippe('gut', e.target.value)} />{fehler.gut ? <span className="tw-msg-error" role="alert">{fehler.gut}</span> : null}</label>
+                        <label className="tw-rm-feld">Gut<input ref={mengenfeld} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={9} aria-invalid={fehler.gut ? true : undefined} aria-describedby={fehlen > 0 ? 'rm-fehlen' : undefined} value={gutText} onChange={(e) => tippe('gut', e.target.value)} />{fehler.gut ? <span className="tw-msg-error" role="alert">{fehler.gut}</span> : null}</label>
                         {g.nurFertig ? <label className="tw-rm-feld">Minuten (freiwillig)<input className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={8} aria-invalid={fehler.dauerMin ? true : undefined} value={eingabe.dauer} onChange={(e) => tippe('dauer', e.target.value)} />{fehler.dauerMin ? <span className="tw-msg-error" role="alert">{fehler.dauerMin}</span> : null}</label> : null}
                         {eingabe.weitere.length > 0 ? <ul className="tw-list-plain tw-rm-weitere" aria-label="Abweichungen">{eingabe.weitere.map((z) => <li key={`${z.topf}${z.grund ?? ''}`}>{`${formatNumber(z.menge, 0)} ${TOPF[z.topf]}: ${name(z.grund)}`} <button type="button" className="tw-link" aria-label={`${TOPF[z.topf]} ${name(z.grund)} entfernen`} onClick={() => { setEingabe((x) => ({ ...x, weitere: x.weitere.filter((y) => y !== z) })); richte('haupt') }}>Entfernen</button></li>)}</ul> : null}
+                        {fehlen > 0 ? <p id="rm-fehlen" className="tw-rm-weitere"><span className="tw-dringend">{`${formatNumber(fehlen, 0)} fehlen`}</span>{` zu ${formatNumber(ziel, 0)} guten.`}</p> : null}
                         {zuViel || fehler.mehrgrund ? <label className="tw-rm-feld tw-rm-breit">{`Offen sind nur ${stueck(g.offen)}. Warum mehr?`}<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={500} aria-invalid={fehler.mehrgrund ? true : undefined} value={eingabe.mehrgrund} onChange={(e) => tippe('mehrgrund', e.target.value)} />{fehler.mehrgrund ? <span className="tw-msg-error" role="alert">Bitte den Grund angeben.</span> : null}</label> : null}
                         {fehler.materialgrund || eingabe.materialgrund ? <label className="tw-rm-feld tw-rm-breit">Woraus sind die übrigen?<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={500} aria-invalid={fehler.materialgrund ? true : undefined} value={eingabe.materialgrund} onChange={(e) => tippe('materialgrund', e.target.value)} />{fehler.materialgrund ? <span className="tw-msg-error" role="alert">{fehler.materialgrund}</span> : null}</label> : null}
                       </div>
@@ -436,7 +473,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                 )}
                 {andere.length > 0 && schritt === 'haupt' ? (
                   <details className="tw-rm-andere"><summary>Anderer Arbeitsgang</summary>
-                    <ul className="tw-list-plain">{andere.map((x) => <li key={x.id}><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setWahl(x.id); setEingabe(LEER); setFehler({}); richte('haupt') }}>{`${x.nummer} ${x.bezeichnung}`}</button></li>)}</ul>
+                    <ul className="tw-list-plain">{andere.map((x) => <li key={x.id}><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setLiegen((alt) => liegenGeblieben() ?? alt); setWahl(x.id); setEingabe(LEER); setFehler({}); richte('haupt') }}>{`${x.nummer} ${x.bezeichnung}`}</button></li>)}</ul>
                   </details>
                 ) : null}
               </>
@@ -454,7 +491,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                   <li key={z.gang}>
                     <button type="button" className="tw-rm-zeile" onClick={() => scanne1(z.nummer)}>
                       <span className="tw-rm-zeilentitel"><strong>{z.bezeichnung}</strong><span>{[z.nummer, mitIndex(z.artikel, z.index), `${z.gangnummer} ${z.gangbezeichnung}`].filter(Boolean).join(' · ')}</span></span>
-                      <span className="tw-rm-zeilenende">{stueck(z.offen)}<span>{z.endtermin ? `bis ${formatDate(z.endtermin)}` : 'ohne Termin'}</span></span>
+                      <span className="tw-rm-zeilenende">{stueck(z.offen)}<span>{z.endtermin ? `bis ${formatDate(z.endtermin)}` : 'ohne Termin'}{z.ueberfaellig ? <>, <span className="tw-dringend">überfällig</span></> : null}</span></span>
                       {z.halt ? <StatusBadge tone="negative">Halt</StatusBadge> : z.status === 'Offen' ? null : <StatusBadge tone={GANGSTATUS[z.status].tone}>{z.laeuftSeit ? `Läuft seit ${seit(z.laeuftSeit)}` : GANGSTATUS[z.status].text}</StatusBadge>}
                     </button>
                   </li>

@@ -15,7 +15,7 @@ namespace TwErp.Auftrag.Persistenz;
 internal sealed record Pruefstand(IReadOnlyDictionary<Guid, Positionsstand> Angaben, IReadOnlyDictionary<Guid, DateOnly> Selbst, IReadOnlyList<Abweichungszeile> Abweichungen, IReadOnlySet<int> Regenerat, Beleg Beleg, IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise);
 
 /// <summary>Prüft auf dem Server, was der Auftragsbestätigung im Weg steht (Konzept Auftrag, 5), und stellt die Antwort für die Oberfläche zusammen.</summary>
-internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragsdienst dienst, Auftragsangaben angaben, Termindienst termine, Klaerungsdienst klaerung, Aenderungspruefung aenderungen, Pruefliste pruefliste)
+internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragsdienst dienst, Auftragsangaben angaben, Termindienst termine, Klaerungsdienst klaerung, Aenderungspruefung aenderungen, Pruefliste pruefliste, Rahmendienst rahmen)
 {
     /// <summary>Beim Rechnen vor dem Anlegen gibt es noch keine Nummer; das ist keine Lücke, die jemand schließen könnte.</summary>
     private const string NochOhneNummer = "neu";
@@ -35,16 +35,18 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             await KundeAsync(a, offen, hinweise, ct);
             await ArtikelAsync(a, offen, hinweise, regenerat, ct);
             Preise(a, offen, hinweise);
+            await RahmenAsync(a, offen, hinweise, ct);
             Abgleich(a, offen);
             offen.AddRange(Klaerungsdienst.Menschenpunkte(a));
             if (await dienst.GleicheTelefonbestellungAsync(a, ct) is { } gleich)
             {
                 hinweise.Add($"Auftrag {gleich} vom selben Tag hat dieselben Positionen, auch am Telefon bestellt. Bitte prüfen, ob die Bestellung doppelt ist.");
             }
-            if (mitDruck && a is { Bestellart: Bestellart.Schriftlich, Bestelldokument: null, Nummer.Length: > 0 } && dienste.GetService<IDokumente>() is { } dokumente
+            // Der schriftliche Vertrag zu einem Abruf liegt am Rahmen; jeder Abruf fragte sonst noch einmal.
+            if (mitDruck && a.Art != Auftragsart.Abruf && a is { Bestellart: Bestellart.Schriftlich, Bestelldokument: null, Nummer.Length: > 0 } && dienste.GetService<IDokumente>() is { } dokumente
                 && !(await dokumente.ZuAsync(new(AuftragModule.Kennung, AuftragEintrag.Objektart, a.Nummer), ct)).Any(d => d.Art == Dokumentart.Bestellung))
             {
-                hinweise.Add("Die Bestellung des Kunden liegt noch nicht am Auftrag.");
+                hinweise.Add($"Die Bestellung des Kunden liegt noch nicht am {(a.Art == Auftragsart.Rahmen ? "Rahmen" : "Auftrag")}.");
             }
         }
         var tage = await klaerung.TermineAsync(a, heute, ct);
@@ -118,7 +120,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
     {
         if (!a.Positionen.Any(p => p.Art != Auftragspositionsart.Text))
         {
-            offen.Add(new(Wartestelle.Vertrieb, "Der Auftrag hat keine Position.", Feld: "positionen"));
+            offen.Add(new(Wartestelle.Vertrieb, $"Der {(a.Art == Auftragsart.Rahmen ? "Rahmen" : "Auftrag")} hat keine Position.", Feld: "positionen"));
         }
         offen.AddRange(await klaerung.ArtikelpunkteAsync(a, hinweise, ct));
         foreach (var p in a.Geordnet.Where(p => p.Artikelgrund is not null))
@@ -193,6 +195,43 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         }
     }
 
+    private async Task RahmenAsync(AuftragEintrag a, List<OffenerPunkt> offen, List<string> hinweise, CancellationToken ct)
+    {
+        if (a.Art == Auftragsart.Rahmen && a.Zuschlagsliste.Count > 0)
+        {
+            hinweise.Add("Die Zuschläge gelten für die ganze Menge auf einmal; je Abruf werden sie neu gerechnet.");
+        }
+        if (a.Art != Auftragsart.Abruf || a.Ware() is not { } p)
+        {
+            return;
+        }
+        if (await rahmen.LesenAsync(a, ct) is not var (r, q))
+        {
+            offen.Add(new(Wartestelle.Vertrieb, $"Den Rahmen {a.Rahmen} gibt es nicht mehr."));
+            return;
+        }
+        if (Rahmendienst.NichtAbrufbar(r, q) is { } nicht)
+        {
+            offen.Add(new(Wartestelle.Vertrieb, nicht, Sprungziel: $"#/t/VA43/{r.Nummer}"));
+        }
+        offen.AddRange(Rahmendienst.Neuerungen(r, q, p).Select(t => new OffenerPunkt(Wartestelle.Vertrieb, t, p.Nummer, "rahmenstand")));
+    }
+
+    private async Task<RahmenAusgabe?> RahmenausgabeAsync(AuftragEintrag a, CancellationToken ct)
+    {
+        if (a.Art != Auftragsart.Rahmen)
+        {
+            return null;
+        }
+        var (stand, heute) = ((await rahmen.StaendeAsync([a], ct))[a.Nummer], Auftragsdienst.Heute());
+        return new(stand.Status, stand.Von, stand.Bis, Rahmenregel.Verlaengert(stand.Von, stand.Bis, heute), Rahmenregel.LaeuftAus(stand.Status, stand.Bis, heute), a.MindermengeJeAbruf, Rahmendienst.NichtAbrufbar(a), stand.Positionen,
+            a.Nummer.Length == 0 ? [] : await rahmen.ZeilenAsync(a.Nummer, ct));
+    }
+
+    private async Task<AbrufAusgabe?> AbrufausgabeAsync(AuftragEintrag a, CancellationToken ct) =>
+        a.Art == Auftragsart.Abruf && await rahmen.LageAsync(a, ct) is { } l
+            ? new(l.Rahmen.Nummer, l.Position.Nummer, a.Abrufnummer, a.Abrufgrund, l.Menge.Menge, l.Menge.Andere, l.Menge.Rest, Kernel.Mengen.Einheiten.Anzeige(l.Position.Einheit), l.Position.Mindestabruf, l.Rahmen.LaufzeitVon!.Value, l.Rahmen.LaufzeitBis!.Value, l.Fragen) : null;
+
     /// <summary>Die Punkte nennen weder Merkmal noch Wert: Auch die Arbeitsvorbereitung liest sie.</summary>
     private static void Abgleich(AuftragEintrag a, List<OffenerPunkt> offen)
     {
@@ -232,6 +271,9 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
                 b.Dokument is { } d ? new(d, b.Dokumentversion ?? 1, b.Demobeleg) : null,
                 Aenderungspruefung.Sichtbar(Auftragsjson.Lies<IReadOnlyList<Aenderungszeile>>(b.Aenderungen) ?? [], schluessel)))], Belegfaehig, a.ErstelltVon, a.GeaendertAm, a.Version)
         {
+            Art = a.Art,
+            Rahmen = await RahmenausgabeAsync(a, ct),
+            Abruf = await AbrufausgabeAsync(a, ct),
             Lieferungsvorgabe = a.Lieferungsvorgabe,
             Eingangsgrund = a.Eingangsgrund,
             Altangebot = a.Status == Auftragsstatus.Erfasst ? Auftragsdienst.Altangebot(a) : null,
@@ -281,7 +323,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
                 z?.LaengeMm, z?.BreiteMm, z?.StaerkeMm, z?.AusgangsdickeMm, z?.DickentoleranzMm, z?.DickentoleranzMinusMm, z?.MasstoleranzMm, z?.Kante, p.LieferzeitAt, einstellung.Lieferzeit(p.Art), p.Beistellung, p.Materialeingang, p.Zeugnis,
                 a.Positionen.FirstOrDefault(y => y.Id == p.BezugId)?.Nummer, p.EigentumKunde, angabenJe.TryGetValue(p.Id, out var dazu) ? dazu.Angaben.Zeilen : [], teile.FirstOrDefault(), teile, a.Status == Auftragsstatus.Erfasst && Auftragspreise.TeilOhneArtikel(p),
                 p.Artikelgrund, p.Artikel is { } nr && stamm.GetValueOrDefault(nr) is { } info && Auftragspreise.TeilOhneArtikel(p) ? dienst.Unterschiede(a, p, info) : [],
-                a.Status == Auftragsstatus.Erfasst && p.Artikel is { } alt ? stamm.GetValueOrDefault(alt)?.ErsetztDurch : null, [.. Klaerung(a, p, regenerat.Contains(p.Nummer))], p.Halt, p.Haltgrund, p.Stornogrund));
+                a.Status == Auftragsstatus.Erfasst && p.Artikel is { } alt ? stamm.GetValueOrDefault(alt)?.ErsetztDurch : null, [.. Klaerung(a, p, regenerat.Contains(p.Nummer))], p.Halt, p.Haltgrund, p.Stornogrund, p.Mindestabruf));
         }
         return positionen;
     }

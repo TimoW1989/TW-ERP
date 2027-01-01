@@ -292,14 +292,16 @@ public sealed partial class AuftragDatenbankTests
         var auftrag = await Post(c, A, new { angebot = T(a, "nummer") }, HttpStatusCode.Created);
         string S(string sql) => sql.Replace("{q}", q, StringComparison.Ordinal);
         Task<long> Zahl(string sql) => db.ZaehleAsync(S(sql));
-        const string Stand = "select ('x' || left(md5((select string_agg(to_jsonb(x)::text, '|' order by x.id) from \"{q}{0}\" x)), 15))::bit(60)::bigint";
+        const string Stand = "select ('x' || left(md5((select string_agg(to_jsonb(x)::text, '|' order by x.id) from \"{q}{0}\" x{1})), 15))::bit(60)::bigint";
         string[] tabellen = ["angebot\".\"angebot", "angebot\".\"position", "angebot\".\"mengenzeile", "auftrag\".\"auftrag", "auftrag\".\"position", "auftrag\".\"einteilung"];
         async Task<string> Staende()
         {
             List<long> l = [];
             foreach (var t in tabellen)
             {
-                l.Add(await Zahl(Stand.Replace("{0}", t, StringComparison.Ordinal)));
+                // Aus dem Auftrag nur der eigene: Der bestätigte Rahmen der Demodaten füllt Spalten, die es im alten Stand noch nicht gab.
+                var nur = t.StartsWith("auftrag", StringComparison.Ordinal) ? $" where x.{(t.EndsWith("\"auftrag", StringComparison.Ordinal) ? "id" : "auftrag_id")} = (select id from \"{{q}}auftrag\".auftrag where nummer = '{T(auftrag, "nummer")}')" : "";
+                l.Add(await Zahl(Stand.Replace("{0}", t, StringComparison.Ordinal).Replace("{1}", nur, StringComparison.Ordinal)));
             }
             return string.Join('|', l);
         }

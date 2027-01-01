@@ -1,9 +1,13 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Testhilfen;
+using TwErp.Vorgang;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using UglyToad.PdfPig;
 
 namespace TwErp.Datenbank.Tests;
@@ -34,6 +38,10 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
     private static async Task<JsonNode> Put(HttpClient c, string pfad, object inhalt, HttpStatusCode erwartet = HttpStatusCode.OK) => await Lies(await c.PutAsJsonAsync(U(pfad), inhalt), erwartet);
 
     private static string? T(JsonNode? n, string feld) => n?[feld]?.ToString();
+
+    private static decimal D(JsonNode n, string feld) => n[feld]!.GetValue<decimal>();
+
+    private static readonly System.Text.Json.JsonSerializerOptions Klartext = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
 
     private static int I(JsonNode n, string feld) => n[feld]!.GetValue<int>();
 
@@ -477,6 +485,208 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         // Der Anfang der Nummer genügt dem Befehlsfeld nicht, die ganze oder die Karte schon.
         using var c = db.Client();
         await Post(c, $"{F}/rueckmeldungen", Meldung(Gang(a, "0020"), "Start", karte: 9), HttpStatusCode.Conflict);
+    }
+
+    private sealed class FesteUhr(string jetzt) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.Parse(jetzt, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// 10.03.2031 um 23:30 UTC ist im Betrieb schon der 11.03.: Was am 10. fertig sein sollte, ist überfällig, was heute fertig wird, nicht. Fertige, abgeschlossene und abgebrochene zählen nie, gleich wie alt ihr Termin ist.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Ueberfaellig_ist_was_gestern_fertig_sein_sollte_und_noch_zu_fertigen_ist()
+    {
+        await using var host = db.NeuerHost().WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(new FesteUhr("2031-03-10T23:30:00Z"))));
+        using var av = host.Als(Systemrollen.Arbeitsvorbereitung);
+        using var meister = host.Als(Systemrollen.Meister);
+        const string Wort = "Terminbolzen";
+        async Task<JsonNode> Neu(string? endtermin)
+        {
+            var a = await Post(av, A, new { art = "Lager", bezeichnung = Wort, menge = 10 }, HttpStatusCode.Created);
+            return await Put(av, $"{A}/{T(a, "nummer")}", new { version = I(a, "version"), menge = 10, einstellteile = 0, ausschussProzent = 0m, endtermin, arbeitsgaenge = new[] { Drehen() } });
+        }
+        async Task<JsonNode> Frei(string? endtermin)
+        {
+            var a = await Neu(endtermin);
+            Assert.Empty(Liste(await Post(av, $"{A}/freigeben", new { auftraege = new[] { new { nummer = T(a, "nummer"), version = I(a, "version") } } }), "abgelehnt"));
+            return await Get(av, $"{A}/{T(a, "nummer")}");
+        }
+        // Andere Tests teilen die Datenbank; gezählt wird der Zuwachs.
+        var vorher = I((await Get(av, $"{A}?groesse=1"))["zahlen"]!, "Ueberfaellig");
+        const string Gestern = "2031-03-10";
+        var angelegt = await Neu(Gestern);
+        var freigegeben = await Frei(Gestern);
+        var laeuft = await Melden(meister, await Frei(Gestern), "0010", "Start");
+        var heute = await Frei("2031-03-11");
+        await Neu(null);
+        var fertig = await Melden(meister, await Melden(meister, await Frei(Gestern), "0010", "Start"), "0010", "Fertig", Gut(10));
+        var zu = await Melden(meister, await Melden(meister, await Frei(Gestern), "0010", "Start"), "0010", "Fertig", Gut(10));
+        await Post(av, $"{A}/{T(zu, "nummer")}/abschliessen", new { version = I(zu, "version") });
+        var weg = await Frei(Gestern);
+        await Post(av, $"{A}/{T(weg, "nummer")}/abbrechen", new { version = I(weg, "version"), grund = "Test" });
+        Assert.Equal(("InArbeit", "Fertig"), (T(laeuft, "status"), T(fertig, "status")));
+
+        string?[] erwartet = [T(angelegt, "nummer"), T(freigegeben, "nummer"), T(laeuft, "nummer")];
+        var liste = await Get(av, $"{A}?wartetAuf=Ueberfaellig&suche={Wort}&groesse=200");
+        Assert.Equal(erwartet.Order(), Liste(liste, "zeilen").Select(z => T(z, "nummer")).Order());
+        Assert.Equal(vorher + 3, I(liste["zahlen"]!, "Ueberfaellig"));
+        // Ohne den Filter trägt jede Zeile dieselbe Auskunft, auch die erledigten.
+        foreach (var (abfrage, dabei) in new[] { ("", erwartet), ("&status=Fertig", []), ("&status=Abgeschlossen", []), ("&status=Abgebrochen", []) })
+        {
+            var zeilen = Liste(await Get(av, $"{A}?suche={Wort}&groesse=200{abfrage}"), "zeilen");
+            Assert.NotEmpty(zeilen);
+            Assert.Equal(dabei.Order(), zeilen.Where(z => z["ueberfaellig"]!.GetValue<bool>()).Select(z => T(z, "nummer")).Order());
+        }
+        var vorrat = Liste(await Get(meister, $"{F}/vorrat?arbeitsplatz=2101"), "zeilen").Where(z => T(z, "bezeichnung") == Wort).ToList();
+        Assert.Equal(new[] { (T(freigegeben, "nummer"), true), (T(laeuft, "nummer"), true), (T(heute, "nummer"), false) }.Order(), vorrat.Select(z => (T(z, "nummer"), z["ueberfaellig"]!.GetValue<bool>())).Order());
+    }
+
+    /// <summary>
+    /// 100 bestellt. Drehen: 97 gut, 2 Ausschuss, 1 Nacharbeit → 3 fehlen, auch wenn danach noch ein Arbeitsgang kommt. Entgraten bekommt 97, gut 95 → 5 fehlen.
+    /// Mit 5 Einstellteilen werden es 105: Drehen hat 100 gemeldet, 5 offen → 97 + 5 = 102 gut; Entgraten hat 97 gemeldet, 102 − 97 = 5 offen → 95 + 5 = 100 gut, nichts fehlt.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Fehlmenge_wird_Aufgabe_der_Arbeitsvorbereitung_bis_nachgefertigt_ist()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        static object Topf(string topf, int menge, string grund) => new { topf, menge, grund };
+        async Task<List<string?>> Aufgaben(JsonNode a)
+        {
+            await db.Factory.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
+            return [.. Liste(await Get(av, $"/api/vorgang/aufgaben?sicht=Gruppe&nummern={T(a, "nummer")}"), "zeilen").Where(z => T(z, "typ") == "fertigung.fehlmenge.offen").Select(z => T(z, "text"))];
+        }
+        async Task<JsonNode> Fertig(JsonNode a, string gang, params object[] zeilen) => await Melden(meister, await Melden(meister, a, gang, "Start"), gang, "Fertig", zeilen);
+
+        var a = await Fertig(await Freigegeben(av, 100), "0010", Gut(97), Topf("Ausschuss", 2, "MASS"), Topf("Nacharbeit", 1, "N_ENTGRATEN"));
+        Assert.Equal(("InArbeit", 3), (T(a, "status"), I(a, "fehlmenge")));
+        Assert.StartsWith("3 von 100 Stück fehlen, noch in Nacharbeit oder Klärung: 1. Nachfertigen oder den Kunden fragen.", Assert.Single(await Aufgaben(a)), StringComparison.Ordinal);
+        a = await Fertig(a, "0020", Gut(95), Topf("Ausschuss", 2, "MASS"));
+        Assert.Equal(("Fertig", 5), (T(a, "status"), I(a, "fehlmenge")));
+        Assert.StartsWith("5 von 100 Stück fehlen", Assert.Single(await Aufgaben(a)), StringComparison.Ordinal);
+
+        a = await Put(av, $"{A}/{T(a, "nummer")}", new { version = I(a, "version"), menge = 100, einstellteile = 5, ausschussProzent = 0m, grund = "Fehlmenge nachfertigen" });
+        Assert.Equal(("InArbeit", 0, 5), (T(a, "status"), I(a, "fehlmenge"), I(Gang(a), "offen")));
+        Assert.Empty(await Aufgaben(a));
+        a = await Fertig(a, "0010", Gut(5));
+        Assert.Equal(5, I(Gang(a, "0020"), "offen"));
+        a = await Fertig(a, "0020", Gut(5));
+        Assert.Equal(("Fertig", 0, (100, 2, 0, 0)), (T(a, "status"), I(a, "fehlmenge"), Mengen(Gang(a, "0020"))));
+        Assert.Empty(await Aufgaben(a));
+    }
+
+    /// <summary>10 bestellt, 8 gut, 2 in Klärung. Gibt der Meister beide frei, fehlt nichts mehr. Nimmt der Kunde 20 % weniger, reichen 10 × 0,8 = 8. Abgeschlossen ist entschieden.</summary>
+    [DatenbankFact]
+    public async Task Fehlmenge_ist_erledigt_mit_der_Klaerung_dem_Abschluss_und_in_der_Unterlieferung()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        async Task<int> Aufgaben(JsonNode a)
+        {
+            await db.Factory.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
+            return Liste(await Get(av, $"/api/vorgang/aufgaben?sicht=Gruppe&nummern={T(a, "nummer")}"), "zeilen").Count(z => T(z, "typ") == "fertigung.fehlmenge.offen");
+        }
+        async Task<JsonNode> Gedreht(params object[] zeilen) => await Melden(meister, await Melden(meister, await Freigegeben(av), "0010", "Start"), "0010", "Fertig", zeilen);
+
+        var klaerung = await Gedreht(Gut(8), new { topf = "Klaerung", menge = 2, grund = "K_PRUEFEN" });
+        Assert.Equal(1, await Aufgaben(klaerung));
+        await Post(meister, $"{F}/arbeitsgaenge/{T(Gang(klaerung), "id")}/klaerung", new { schluessel = Guid.NewGuid(), topf = "Gut", menge = 2, stand = I(Gang(klaerung), "version") });
+        Assert.Equal(0, await Aufgaben(klaerung));
+
+        var genug = await Gedreht(Gut(8));
+        Assert.Equal(1, await Aufgaben(genug));
+        await db.AusfuehrenAsync($$"""update "{p}fertigung".fertigungsauftrag set forderungen = '[{"art":"Unterlieferung","wert":"20","text":"20 %"}]' where nummer = '{{T(genug, "nummer")}}'""");
+        Assert.Equal((0, 0), (await Aufgaben(genug), I(await Get(av, $"{A}/{T(genug, "nummer")}"), "fehlmenge")));
+
+        var zu = await Gedreht(Gut(8));
+        zu = await Melden(meister, await Melden(meister, zu, "0020", "Start"), "0020", "Fertig", Gut(8));
+        Assert.Equal(1, await Aufgaben(zu));
+        await Post(av, $"{A}/{T(zu, "nummer")}/abschliessen", new { version = I(zu, "version") });
+        Assert.Equal(0, await Aufgaben(zu));
+    }
+
+    /// <summary>
+    /// Arbeitsplan eines früheren Auftrags desselben Teils: gleicher Index steht vorn, auch wenn der andere jünger ist. Übernommen werden nur die Arbeitsgänge; 7 Stück, Einstellteile und Material bleiben.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Arbeitsplan_aus_einem_frueheren_Auftrag_desselben_Teils()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        var teil = $"AP{Guid.NewGuid():N}"[..12];
+        async Task<JsonNode> Mit(JsonNode a, string index, string artikel)
+        {
+            await db.AusfuehrenAsync($$"""update "{p}fertigung".fertigungsauftrag set artikel = '{{artikel}}', artikel_index = '{{index}}' where nummer = '{{T(a, "nummer")}}'""");
+            return await Get(av, $"{A}/{T(a, "nummer")}");
+        }
+        Task<JsonNode> Uebernehmen(JsonNode a, string? von, bool ersetzen, HttpStatusCode erwartet = HttpStatusCode.OK) => Post(av, $"{A}/{T(a, "nummer")}/arbeitsplan", new { version = I(a, "version"), von, ersetzen }, erwartet);
+        async Task<JsonNode> Leer(int menge) => await Mit(await Post(av, A, new { art = "Lager", bezeichnung = "Prüfbolzen", menge }, HttpStatusCode.Created), "B", teil);
+
+        // Vorlage: zwei Arbeitsgänge, der erste ist gemeldet; der dritte entfällt.
+        var vorlage = await Anlegen(av, 20);
+        vorlage = await Put(av, $"{A}/{T(vorlage, "nummer")}", new
+        {
+            version = I(vorlage, "version"),
+            menge = 20,
+            einstellteile = 3,
+            ausschussProzent = 5m,
+            bemerkung = "alt",
+            endtermin = "2031-03-10",
+            arbeitsgaenge = new object[]
+            {
+                new { bezeichnung = "Drehen Seite 1", arbeitsplatz = "2101", ruestzeitMin = 25m, stueckzeitMin = 1.75m, teileJeEinheit = 2, bedienanteil = 0m, programm = "O4711", pruefmitteltyp = "PM1" },
+                new { bezeichnung = "Härten", fremd = true, lieferzeitAt = 8 },
+                new { bezeichnung = "Waschen", arbeitsplatz = "3301", stueckzeitMin = 0.5m, entfaellt = true },
+                new { bezeichnung = "Entgraten", arbeitsplatz = "3301", stueckzeitMin = 0.5m, personErfassen = true },
+            },
+        });
+        Assert.Empty(Liste(await Post(av, $"{A}/freigeben", new { auftraege = new[] { new { nummer = T(vorlage, "nummer"), version = I(vorlage, "version") } } }), "abgelehnt"));
+        vorlage = await Melden(meister, await Get(av, $"{A}/{T(vorlage, "nummer")}"), "0010", "Start");
+        vorlage = await Mit(vorlage, "B", teil);
+        // Jünger, aber anderer Index; ein anderes Teil, ein abgebrochener und ein nicht freigegebener zählen nicht.
+        var andererIndex = await Mit(await Freigegeben(av), "A", teil);
+        await Mit(await Freigegeben(av), "B", teil + "X");
+        var weg = await Mit(await Freigegeben(av), "B", teil);
+        await Post(av, $"{A}/{T(weg, "nummer")}/abbrechen", new { version = I(weg, "version"), grund = "Test" });
+        var offen = await Mit(await Anlegen(av), "B", teil);
+
+        var a = await Leer(7);
+        Assert.Equal([(T(vorlage, "nummer"), "B", 3), (T(andererIndex, "nummer"), "A", 2)], Liste(a, "planquellen").Select(q => (T(q, "nummer"), T(q, "index"), I(q, "arbeitsgaenge"))));
+        foreach (var falsch in new[] { null, "9999999", T(weg, "nummer"), T(offen, "nummer"), T(a, "nummer") })
+        {
+            Assert.Contains("gibt es nicht, oder er ist für ein anderes Teil", (await Uebernehmen(a, falsch, false, HttpStatusCode.BadRequest)).ToJsonString(Klartext), StringComparison.Ordinal);
+        }
+        a = await Uebernehmen(a, T(vorlage, "nummer"), false);
+        Assert.Equal(("Angelegt", 7, 0, 7, null, null), (T(a, "status"), I(a, "menge"), I(a, "einstellteile"), I(a, "fertigungsmenge"), T(a, "endtermin"), T(a, "bemerkung")));
+        Assert.Empty(Liste(a, "material"));
+        Assert.Equal([("0010", "Drehen Seite 1", "2101", 25m, 1.75m, 2, 0m, "O4711", "PM1"), ("0020", "Härten", null, 0m, 0m, 1, 1m, null, null), ("0030", "Entgraten", "3301", 0m, 0.5m, 1, 1m, null, null)],
+            Liste(a, "arbeitsgaenge").Select(g => (T(g, "nummer")!, T(g, "bezeichnung")!, T(g, "arbeitsplatz"), D(g, "ruestzeitMin"), D(g, "stueckzeitMin"), I(g, "teileJeEinheit"), D(g, "bedienanteil"), T(g, "programm"), T(g, "pruefmitteltyp"))));
+        Assert.All(Liste(a, "arbeitsgaenge"), g => Assert.Equal(("Offen", (0, 0, 0, 0)), (T(g, "status"), Mengen(g))));
+        Assert.Equal((true, true, 8), (Gang(a, "0030")["personErfassen"]!.GetValue<bool>(), Gang(a, "0020")["fremd"]!.GetValue<bool>(), I(Gang(a, "0020"), "lieferzeitAt")));
+        Assert.Contains($"Arbeitsplan übernommen aus {T(vorlage, "nummer")}", (await Get(av, $"{A}/{T(a, "nummer")}/aenderungen")).ToJsonString(Klartext), StringComparison.Ordinal);
+
+        // Was da ist, fällt nur mit Ansage weg; der gesperrte und der gelöschte Arbeitsplatz stehen beide in der Prüfung.
+        await Uebernehmen(a, T(andererIndex, "nummer"), false, HttpStatusCode.Conflict);
+        await db.AusfuehrenAsync($$"""update "{p}fertigung".arbeitsgang g set arbeitsplatz = '9999' from "{p}fertigung".fertigungsauftrag a where a.id = g.fertigungsauftrag_id and g.nummer = '0020' and a.nummer = '{{T(andererIndex, "nummer")}}'""");
+        await db.AusfuehrenAsync("""update "{p}ressourcen".arbeitsplatz set gesperrt = true where nummer = '2101'""");
+        try
+        {
+            a = await Uebernehmen(a, T(andererIndex, "nummer"), true);
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("""update "{p}ressourcen".arbeitsplatz set gesperrt = false where nummer = '2101'""");
+        }
+        Assert.Equal(["Drehen", "Entgraten"], Liste(a, "arbeitsgaenge").Select(g => T(g, "bezeichnung")));
+        Assert.Equal("Arbeitsplatz 2101 ist gesperrt. Arbeitsplatz 9999 gibt es nicht.", T(Liste(a, "pruefung").Single(p => T(p, "merkmal") == "Arbeitsplatz"), "text"));
+        Assert.Contains($"{T(andererIndex, "nummer")}, dort Index A", (await Get(av, $"{A}/{T(a, "nummer")}/aenderungen")).ToJsonString(Klartext), StringComparison.Ordinal);
+
+        // Nach der Freigabe nie.
+        Assert.Empty(Liste(vorlage, "planquellen"));
+        Assert.Contains("nur vor der Freigabe", T(await Uebernehmen(vorlage, T(andererIndex, "nummer"), true, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        await Post(meister, $"{A}/{T(a, "nummer")}/arbeitsplan", new { version = I(a, "version"), von = T(vorlage, "nummer"), ersetzen = true }, HttpStatusCode.Forbidden);
     }
 
     /// <summary>Keine Rolle bekommt je einen Preis oder Kosten aus diesem Modul; den Kunden sieht der Werker nicht, auch nicht über Suche und Protokoll.</summary>
