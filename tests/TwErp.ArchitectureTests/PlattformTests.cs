@@ -366,8 +366,8 @@ public partial class PlattformTests
                 Assert.Contains(m.Manifest.Vorgangstypen, t => t.Kennung == q.Typ);
                 gefunden++;
             }
-            // Wer Aufgaben zu seinen Objekten führt, muss sie auch auflösen können; sonst stünde nur „nicht sichtbar“ da.
-            Assert.True(m.Manifest.Vorgangstypen.Count == 0 || services.Any(d => d.ServiceType == typeof(IObjektbezugAufloeser)), $"{m.Id}: IObjektbezugAufloeser fehlt.");
+            // Wer Aufgaben zu seinen Objekten führt, muss sie auch auflösen können; sonst stünde nur „nicht sichtbar“ da. Eine Aufgabe von Hand hat kein eigenes Objekt.
+            Assert.True(m.Manifest.Vorgangstypen.All(t => t.Kennung == "vorgang.aufgabe.hand") || services.Any(d => d.ServiceType == typeof(IObjektbezugAufloeser)), $"{m.Id}: IObjektbezugAufloeser fehlt.");
         }
         Assert.True(gefunden >= 2);
     }

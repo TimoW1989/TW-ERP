@@ -1530,6 +1530,23 @@
     "Mitgeliefert": [],
     "Name": []
   },
+  "Rückfrage": {
+    "Absender": [],
+    "Datum": [],
+    "Entscheidung": [],
+    "Entscheidungsdatum": [],
+    "Nummer": [],
+    "Objektschluessel": [],
+    "Status": [
+      "Offen",
+      "Nachgefragt",
+      "Beantwortet",
+      "Zurueckgezogen",
+      "Hinfaellig"
+    ],
+    "Text": [],
+    "Typ": []
+  },
   "Sammeländerung": {
     "Art": [
       "Prozent",
@@ -1612,6 +1629,12 @@
   "Updateeinstellung": {
     "TaeglichPruefen": [],
     "VorlaufMinuten": []
+  },
+  "Vertretung": {
+    "Bis": [],
+    "Person": [],
+    "Vertreter": [],
+    "Von": []
   },
   "Vorgabe": {
     "Artikel": [],

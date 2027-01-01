@@ -103,7 +103,7 @@ internal static class AenderungEndpunkte
     }
 
     /// <summary>Sichert den Antrag; je Auftrag ist höchstens einer offen. Der Auftrag gilt weiter wie bestätigt.</summary>
-    private static async Task<IResult> Sichern(string nummer, AenderungEingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Sichern(string nummer, AenderungEingabe e, AuftragDbContext db, Auftragsdienst dienst, Terminvorschlaege vorschlaege, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, false, ct);
         if (NichtAenderbar(a, nummer, e.Version) is { } nicht)
@@ -133,7 +133,23 @@ internal static class AenderungEndpunkte
         {
             antrag.Version++;
         }
-        return await AuftragEndpunkte.FertigAsync(db, a, e.Version, pruefung, ct);
+        var vorschlag = await vorschlaege.OffenAsync(a.Id, e.Rueckfrage, ct);
+        if (vorschlag is not null)
+        {
+            antrag.Grund = Terminvorschlaege.Grund(antrag.Grund, vorschlag.Rueckfrage);
+            vorschlaege.Erledigt(vorschlag, Vorschlagsstand.Uebernommen);
+        }
+        a.GeaendertAm = DateTimeOffset.UtcNow;
+        Antworten.NaechsteVersion(db, a, e.Version);
+        if (await Antworten.SichernOderKonfliktAsync(db, Was, ct) is { } konflikt)
+        {
+            return konflikt;
+        }
+        if (vorschlag is not null)
+        {
+            await vorschlaege.MeldenAsync(vorschlag, nummer, ct);
+        }
+        return Results.Ok(await pruefung.AusgabeAsync(a, ct));
     }
 
     // ---- Stand der Fertigung ----

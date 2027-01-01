@@ -36,8 +36,8 @@ public sealed class AuftragModule : IModule
         Schicht = Schicht.Abwicklung,
         Nutzt = ["angebot", "dms", "druck", "material", "partner", "preise", "vorgang"],
         Veroeffentlicht = [typeof(AuftragAngelegt), typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert), typeof(AuftragAbgeschlossen)],
-        Abonniert = [typeof(ArtikelFreigegeben), typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(KundeGesperrt), typeof(KundeEntsperrt), typeof(VorgabeGeaendert)],
-        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp, Lieferaufgabe.Vorgangstyp, Terminaufgabe.Vorgangstyp],
+        Abonniert = [typeof(ArtikelFreigegeben), typeof(ArtikelindexFreigegeben), typeof(ArtikelindexNachgereicht), typeof(KundeGesperrt), typeof(KundeEntsperrt), typeof(VorgabeGeaendert), typeof(RueckfrageEntschieden)],
+        Vorgangstypen = [Klaerungsaufgabe.Vorgangstyp, Bestaetigungsaufgabe.Vorgangstyp, Preisfreigabeaufgabe.Vorgangstyp, Lieferaufgabe.Vorgangstyp, Terminaufgabe.Vorgangstyp, Auftragsfragen.Termin, Auftragsfragen.Kundenwunsch],
         Automatiken = [Klaerungsaufgabe.Definition, Bestaetigungsaufgabe.Definition, Preisfreigabeaufgabe.Definition, Lieferaufgabe.Definition, Terminaufgabe.Definition],
         Nummernkreise = [new(Auftragsregeln.Nummernkreis, "Aufträge", Auftragsregeln.Nummernformat, Auftragsregeln.NummerVon, Auftragsregeln.NummerBis)],
         Transaktionscodes =
@@ -78,6 +78,9 @@ public sealed class AuftragModule : IModule
         services.AddScoped<IEreignisbehandler<KundeGesperrt>, KundeGesperrtBehandler>();
         services.AddScoped<IEreignisbehandler<KundeEntsperrt>, KundeEntsperrtBehandler>();
         services.AddScoped<IEreignisbehandler<VorgabeGeaendert>, VorgabeGeaendertBehandler>();
+        services.AddScoped<IEreignisbehandler<RueckfrageEntschieden>, RueckfrageEntschiedenBehandler>();
+        services.AddScoped<Terminvorschlaege>();
+        services.AddScoped<IRueckfragenobjekt, AuftragRueckfragen>();
         services.AddScoped<IAngebotsbindung, Angebotsbindung>();
         services.AddScoped<IAuftragAuskunft, AuftragAuskunft>();
         services.AddScoped<IObjektbezugAufloeser, Auftragsaufloeser>();

@@ -241,6 +241,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             Aenderung = a.Antrag is { } antrag ? await aenderungen.GespeichertAsync(a, antrag, schluessel, this, ct) : null,
             Lieferungen = Lieferungen(a),
             Terminhistorie = Terminwechsel(a),
+            Terminvorschlaege = await dienste.GetRequiredService<Terminvorschlaege>().OffeneAsync(a.Id, ct),
             Pruefung = a.Aenderbar ? await pruefliste.LesenAsync(a.Id, ct) : [],
             KeineTeillieferung = a.Status is Auftragsstatus.Bestaetigt or Auftragsstatus.Teilgeliefert && schluessel.Contains(AuftragBerechtigungen.LieferungMelden) && (await dienst.LiefervorgabeAsync(a, null, ct)).KeineTeillieferung,
         };

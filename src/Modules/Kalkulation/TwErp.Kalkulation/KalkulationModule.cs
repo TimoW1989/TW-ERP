@@ -43,7 +43,7 @@ public sealed class KalkulationModule : IModule
         Nutzt = ["dms", "material", "partner", "preise", "ressourcen", "vorgang"],
         Veroeffentlicht = [typeof(KalkulationFreigegeben)],
         Abonniert = [typeof(ArtikelindexNachgereicht)],
-        Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp, .. Anfrageaufgabe.Typen],
+        Vorgangstypen = [Kalkulationsaufgaben.Vorgangstyp, .. Anfrageaufgabe.Typen, Kalkulationsfragen.Position, Kalkulationsfragen.Kalkulation],
         Automatiken = [Kalkulationsaufgaben.Definition, .. Anfrageaufgabe.Definitionen, FremdleistungEndpunkte.Automatik, TextEndpunkte.Automatik],
         Nummernkreise = [new(KalkulationNummernbestand.Kreis, "Kalkulationen", "{N}"), AnfrageNummernbestand.Definition],
         Transaktionscodes =
@@ -85,6 +85,7 @@ public sealed class KalkulationModule : IModule
         services.AddScoped<IAnfrageabschluss, Anfrageabschluss>();
         services.AddScoped<IAufgabenquelle, Kalkulationsaufgaben>();
         services.AddScoped<IObjektbezugAufloeser, Kalkulationsaufloeser>();
+        services.AddScoped<IRueckfragenobjekt, KalkulationRueckfragen>();
         services.AddScoped<IEinsatzpreisVorlaeufer, Richtpreisvorlaeufer>();
         services.AddScoped<INummernsuche, Kalkulationsnummernsuche>();
         services.AddScoped<IFristenuebersicht, Anfragefristen>();

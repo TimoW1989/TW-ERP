@@ -1465,6 +1465,78 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                     b.ToTable("terminhistorie", "auftrag");
                 });
 
+            modelBuilder.Entity("TwErp.Auftrag.Persistenz.TerminvorschlagEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<DateTimeOffset>("Am")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("am");
+
+                    b.Property<Guid>("AuftragId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("auftrag_id");
+
+                    b.Property<DateTimeOffset?>("ErledigtAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erledigt_am");
+
+                    b.Property<string>("ErledigtVon")
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("erledigt_von");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Rueckfrage")
+                        .IsRequired()
+                        .HasMaxLength(30)
+                        .HasColumnType("character varying(30)")
+                        .HasColumnName("rueckfrage");
+
+                    b.Property<string>("Stand")
+                        .IsRequired()
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("stand");
+
+                    b.Property<DateOnly>("Termin")
+                        .HasColumnType("date")
+                        .HasColumnName("termin");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.Property<string>("Von")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("character varying(100)")
+                        .HasColumnName("von");
+
+                    b.HasKey("Id")
+                        .HasName("pk_terminvorschlag");
+
+                    b.HasIndex("AuftragId")
+                        .HasDatabaseName("ix_terminvorschlag_auftrag_id");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_terminvorschlag_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Rueckfrage")
+                        .IsUnique()
+                        .HasDatabaseName("ix_terminvorschlag_mandant_nummer_rueckfrage");
+
+                    b.ToTable("terminvorschlag", "auftrag");
+                });
+
             modelBuilder.Entity("TwErp.Kernel.Data.Aenderung", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1757,6 +1829,16 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_terminhistorie_einteilung_einteilung_id");
+                });
+
+            modelBuilder.Entity("TwErp.Auftrag.Persistenz.TerminvorschlagEintrag", b =>
+                {
+                    b.HasOne("TwErp.Auftrag.Persistenz.AuftragEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("AuftragId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_terminvorschlag_auftrag_auftrag_id");
                 });
 
             modelBuilder.Entity("TwErp.Auftrag.Persistenz.AuftragEintrag", b =>

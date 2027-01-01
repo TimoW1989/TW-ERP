@@ -204,13 +204,6 @@ internal sealed class Ausgabedienst(FertigungDbContext db, Fertigungsdienst dien
             e is { Restcharge: not null, GedrucktAm: null });
     }
 
-    private async Task<Zeichnungsausgabe?> ZeichnungAsync(FertigungsauftragEintrag a, CancellationToken ct)
-    {
-        if (a.Artikel is null || a.ArtikelIndex is null || dienste.GetService<IDokumente>() is not { } dokumente)
-        {
-            return null;
-        }
-        var zeichnung = (await dokumente.ZuAsync(new("material", "Artikelindex", $"{a.Artikel}/{a.ArtikelIndex}"), ct)).FirstOrDefault(d => d.Art == Dokumentart.Zeichnung && d.Versionen.Count > 0);
-        return zeichnung?.Versionen.MaxBy(v => v.Nummer) is { } v ? new(zeichnung.Id, v.Nummer, v.Dateiname) : null;
-    }
+    private async Task<Zeichnungsausgabe?> ZeichnungAsync(FertigungsauftragEintrag a, CancellationToken ct) =>
+        dienste.GetService<IDokumente>() is { } dokumente && await dokumente.ZeichnungAsync(a.Artikel, a.ArtikelIndex, ct) is var (id, v) ? new(id, v.Nummer, v.Dateiname) : null;
 }

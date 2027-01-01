@@ -39,6 +39,17 @@ public sealed record DokumentInfo(Guid Id, Dokumentart Art, IReadOnlyList<Dokume
 public interface IDokumente
 {
     Task<IReadOnlyList<DokumentInfo>> ZuAsync(Objektbezug objekt, CancellationToken ct = default);
+
+    /// <summary>Jüngste Version der Zeichnung zu einem Artikelindex; null, wenn der Index fehlt oder keine Zeichnung trägt.</summary>
+    async Task<(Guid Dokument, DokumentversionInfo Version)?> ZeichnungAsync(string? artikel, string? index, CancellationToken ct = default)
+    {
+        if (artikel is null || index is null)
+        {
+            return null;
+        }
+        var zeichnung = (await ZuAsync(new("material", "Artikelindex", $"{artikel}/{index}"), ct)).FirstOrDefault(d => d.Art == Dokumentart.Zeichnung && d.Versionen.Count > 0);
+        return zeichnung?.Versionen.MaxBy(v => v.Nummer) is { } v ? (zeichnung.Id, v) : null;
+    }
 }
 
 /// <summary>Eine Datei an ein Objekt legen.</summary>

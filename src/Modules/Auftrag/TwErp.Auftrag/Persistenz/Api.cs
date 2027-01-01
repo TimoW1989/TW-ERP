@@ -67,7 +67,8 @@ internal sealed record VersandEingabe(int Version, Versandweg? Weg = null, strin
 /// <param name="Materialeingang">Beigestelltes Material ist da; null lässt den gespeicherten Tag stehen.</param>
 internal sealed record Terminzusage(int Position, int Version, DateOnly? Termin = null, DateOnly? Materialeingang = null, string? Grund = null, int Einteilung = 0);
 
-internal sealed record TerminEingabe(IReadOnlyList<Terminzusage>? Zusagen = null);
+/// <param name="Rueckfrage">Der Termin kommt aus der Zusage in dieser Rückfrage (<see cref="TerminvorschlagEintrag"/>).</param>
+internal sealed record TerminEingabe(IReadOnlyList<Terminzusage>? Zusagen = null, string? Rueckfrage = null);
 
 /// <param name="Aehnlich">Das Gesuchte gibt es so nicht; die Zeilen sind ähnlich geschrieben.</param>
 internal sealed record Auftragsseite(IReadOnlyList<AuftragZeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich) : Listenseite<AuftragZeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
@@ -152,6 +153,9 @@ internal sealed record AuftragAusgabe(string Nummer, Auftragsstatus Status, Wart
     /// <summary>Jeder Wechsel eines zugesagten oder gewünschten Tages nach der ersten Zusage, der jüngste zuerst.</summary>
     public IReadOnlyList<TerminwechselAusgabe> Terminhistorie { get; init; } = [];
 
+    /// <summary>In Rückfragen zugesagte Termine, über die am Auftrag noch niemand entschieden hat.</summary>
+    public IReadOnlyList<TerminvorschlagAusgabe> Terminvorschlaege { get; init; } = [];
+
     /// <summary>Positionen, die eine Sperre oder geänderte Vorgabe trifft und über die noch niemand entschieden hat.</summary>
     public IReadOnlyList<PruefzeileAusgabe> Pruefung { get; init; } = [];
 
@@ -217,7 +221,8 @@ internal sealed record AenderungPositionEingabe(Guid? Id = null, decimal? Menge 
 
 /// <param name="Version">Stand des Auftrags.</param>
 /// <param name="Positionen">Nur die geänderten.</param>
-internal sealed record AenderungEingabe(int Version = 0, Aenderungsausloeser Ausloeser = Aenderungsausloeser.Kunde, string? Grund = null, IReadOnlyList<AenderungPositionEingabe>? Positionen = null);
+/// <param name="Rueckfrage">Der neue Termin kommt aus der Zusage in dieser Rückfrage.</param>
+internal sealed record AenderungEingabe(int Version = 0, Aenderungsausloeser Ausloeser = Aenderungsausloeser.Kunde, string? Grund = null, IReadOnlyList<AenderungPositionEingabe>? Positionen = null, string? Rueckfrage = null);
 
 /// <param name="Position">Position mit den neuen Werten.</param>
 /// <param name="VonHand">Der Preis ist mit dieser Änderung eingetragen.</param>

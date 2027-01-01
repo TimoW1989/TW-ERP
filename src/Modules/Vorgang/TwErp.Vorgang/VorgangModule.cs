@@ -8,6 +8,7 @@ using TwErp.Kernel.Automatik;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
+using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Vorgang.Contracts;
@@ -45,6 +46,7 @@ public sealed class VorgangModule : IModule
         services.AddScoped<IAufgaben>(d => d.GetRequiredService<Aufgabendienst>());
         services.AddScoped<AufgabenEndpunkte.Zugriff>();
         services.AddScoped<Rueckfragendienst>();
+        services.AddScoped<INummernkreisBestand, Rueckfragennummern>();
         services.AddScoped<IRueckfragen>(d => d.GetRequiredService<Rueckfragendienst>());
         services.AddScoped<RueckfragenEndpunkte.Zugang>();
         services.AddScoped<IFristenuebersicht, Aufgabenfristen>();

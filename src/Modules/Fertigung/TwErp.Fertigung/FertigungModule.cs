@@ -37,7 +37,7 @@ public sealed class FertigungModule : IModule
         Nutzt = ["auftrag", "dms", "druck", "kalkulation", "partner", "vorgang", "werkzeuge"],
         Veroeffentlicht = [typeof(FertigungsauftragFreigegeben), typeof(FertigungsauftragGeaendert), typeof(FertigungsauftragAbgebrochen), typeof(FertigungsauftragFertig), typeof(ArbeitsgangGemeldet), typeof(AusschussGemeldet), typeof(MaterialZugeordnet)],
         Abonniert = [typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert), typeof(ChargeGesperrt), typeof(ChargeFreigegeben), typeof(ArtikelindexGesperrt), typeof(ArtikelindexFreigegeben)],
-        Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Kundenaenderungsaufgabe.Vorgangstyp, Stoerungsaufgabe.Vorgangstyp, Sperraufgabe.Vorgangstyp, Indexaufgabe.Vorgangstyp, Abgleichaufgabe.Vorgangstyp, Uebergangsaufgabe.Vorgangstyp],
+        Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Kundenaenderungsaufgabe.Vorgangstyp, Stoerungsaufgabe.Vorgangstyp, Sperraufgabe.Vorgangstyp, Indexaufgabe.Vorgangstyp, Abgleichaufgabe.Vorgangstyp, Uebergangsaufgabe.Vorgangstyp, .. Fertigungsfragen.Typen],
         Automatiken = [Auftragsabgleich.Definition, .. Fertigungsaufgaben.Definitionen, .. Fertigungsaufgaben.Einstellungen],
         Nummernkreise = [new(Fertigungsregeln.Nummernkreis, "Fertigungsaufträge", Fertigungsregeln.Nummernformat, Fertigungsregeln.NummerVon, Fertigungsregeln.NummerBis)],
         Transaktionscodes =
@@ -82,6 +82,7 @@ public sealed class FertigungModule : IModule
         services.AddScoped<IEreignisbehandler<ArtikelindexGesperrt>, ArtikelindexGesperrtBehandler>();
         services.AddScoped<IEreignisbehandler<ArtikelindexFreigegeben>, ArtikelindexFreigegebenBehandler>();
         services.AddScoped<IObjektbezugAufloeser, Fertigungsaufloeser>();
+        services.AddScoped<IRueckfragenobjekt, FertigungRueckfragen>();
         services.AddScoped<INummernkreisBestand, Fertigungsnummernbestand>();
         services.AddScoped<INummernsuche, Fertigungsnummernsuche>();
         services.AddScoped<IPartnerbezug, Partnerbezug>();

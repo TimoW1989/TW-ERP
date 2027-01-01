@@ -42,6 +42,7 @@ internal static class AuftragEndpunkte
         g.MapDelete("/{nummer}", Loeschen).Berechtigung(AuftragBerechtigungen.Aendern);
         g.MapPost("/{nummer}/termine", Zusagen).Berechtigung(AuftragBerechtigungen.TerminZusagen);
         g.MapPost("/{nummer}/freigeben", Freigeben).Berechtigung(AuftragBerechtigungen.Freigeben);
+        Terminvorschlaege.Map(api);
         g.MapGet("/{nummer}/vorschau", Vorschau).Berechtigung(AuftragBerechtigungen.PreisSehen);
         g.MapPost("/{nummer}/bestaetigen", Bestaetigen).Berechtigung(AuftragBerechtigungen.Bestaetigen).ZweiVerbindungen();
         g.MapPost("/{nummer}/versendet", Versendet).Berechtigung(AuftragBerechtigungen.Bestaetigen);
@@ -257,7 +258,7 @@ internal static class AuftragEndpunkte
     // ---- Termine ----
 
     /// <summary>Zusage der Arbeitsvorbereitung je Position. Jede Einteilung hat ihren eigenen Stand, damit der Vertrieb am Kopf weiterarbeiten kann.</summary>
-    private static async Task<IResult> Zusagen(string nummer, TerminEingabe e, AuftragDbContext db, Auftragsdienst dienst, Termindienst termine, Auftragspruefung pruefung, CancellationToken ct)
+    private static async Task<IResult> Zusagen(string nummer, TerminEingabe e, AuftragDbContext db, Auftragsdienst dienst, Termindienst termine, Terminvorschlaege vorschlaege, Auftragspruefung pruefung, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, false, ct);
         if (Unveraenderlich(a, nummer, null) is { } problem)
@@ -271,6 +272,7 @@ internal static class AuftragEndpunkte
         {
             return Antworten.Ungueltig("Zusage", "zusagen", "Bitte je Position und Teillieferung genau einen Termin angeben.");
         }
+        var vorschlag = await vorschlaege.OffenAsync(a!.Id, e.Rueckfrage, ct);
         for (var i = 0; i < zusagen.Count; i++)
         {
             var (z, feld) = (zusagen[i], $"zusagen[{i}]");
@@ -307,7 +309,7 @@ internal static class AuftragEndpunkte
                 }
                 if (t.BestaetigterTermin != termin)
                 {
-                    Termindienst.Setzen(a, t, termin, grund, dienst.Benutzername);
+                    Termindienst.Setzen(a, t, termin, vorschlag is null ? grund : Terminvorschlaege.Grund(grund, vorschlag.Rueckfrage), dienst.Benutzername);
                 }
                 t.Hinweis = grund;
             }
@@ -320,6 +322,10 @@ internal static class AuftragEndpunkte
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig("Zusage", fehler);
+        }
+        if (vorschlag is not null)
+        {
+            vorschlaege.Erledigt(vorschlag, Vorschlagsstand.Uebernommen);
         }
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         // Wer gerade bestätigt, hat den Beleg mit den bisherigen Terminen schon erzeugt.
@@ -334,6 +340,10 @@ internal static class AuftragEndpunkte
             return konflikt;
         }
         await transaktion.CommitAsync(ct);
+        if (vorschlag is not null)
+        {
+            await vorschlaege.MeldenAsync(vorschlag, nummer, ct);
+        }
         return Results.Ok(await pruefung.AusgabeAsync(a, ct));
     }
 

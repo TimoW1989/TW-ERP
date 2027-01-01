@@ -31,6 +31,8 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
 
     public DbSet<LiefermeldungEintrag> Lieferungen => Set<LiefermeldungEintrag>();
 
+    public DbSet<TerminvorschlagEintrag> Terminvorschlaege => Set<TerminvorschlagEintrag>();
+
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
     /// <summary>
@@ -246,6 +248,22 @@ internal sealed class AuftragDbContext(DbContextOptions<AuftragDbContext> option
             t.Property(x => x.Grund).HasMaxLength(Auftragsregeln.GrundMaxLaenge);
             t.Property(x => x.Quelle).HasMaxLength(20).IsRequired();
             t.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+        });
+
+        modelBuilder.Entity<TerminvorschlagEintrag>(v =>
+        {
+            v.ToTable("terminvorschlag");
+            v.HasKey(x => x.Id);
+            v.Property(x => x.Id).ValueGeneratedNever();
+            v.HasIndex(x => new { x.MandantNummer, x.Rueckfrage }).IsUnique();
+            v.HasIndex(x => x.AuftragId);
+            v.HasOne<AuftragEintrag>().WithMany().HasForeignKey(x => x.AuftragId).OnDelete(DeleteBehavior.Cascade);
+            v.Property(x => x.MandantNummer).HasMaxLength(10).IsRequired();
+            v.Property(x => x.Rueckfrage).HasMaxLength(30).IsRequired();
+            v.Property(x => x.Von).HasMaxLength(Auftragsregeln.NameMaxLaenge).IsRequired();
+            v.Property(x => x.ErledigtVon).HasMaxLength(Auftragsregeln.NameMaxLaenge);
+            v.Property(x => x.Stand).HasConversion<string>().HasMaxLength(16);
+            v.Property(x => x.Version).IsConcurrencyToken();
         });
 
         modelBuilder.Entity<BestaetigungEintrag>(b =>
