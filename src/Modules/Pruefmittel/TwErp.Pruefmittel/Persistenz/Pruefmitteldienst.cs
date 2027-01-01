@@ -160,7 +160,7 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
         p.FaelligAm = e.FaelligAm;
         // Durchgefallen beim Labor: Dann fehlt nicht mehr die Bewertung, sondern ein brauchbares Prüfmittel.
         if (a.Positionen.Find(x => x.Stand == Positionsstand.Zurueck && Versandregeln.Ruecklaufsperre(x.Sendung!.Nummer) == e.Sperrtext) is { } zuletzt
-            && a.Vorgaenge.Where(v => v.Status == Vorgangsstatus.Abgeschlossen && v.Datum >= zuletzt.Sendung!.Versandtag).MaxBy(v => v.AbgeschlossenAm) is { Hinterlassen: Kalibrierurteil.NichtBestanden } durchgefallen)
+            && a.Vorgaenge.Where(v => v.Status == Vorgangsstatus.Abgeschlossen && v.Datum >= zuletzt.Sendung!.Versandtag && v.ErfasstAm > zuletzt.Sendung.VersendetAm).MaxBy(v => v.AbgeschlossenAm) is { Hinterlassen: Kalibrierurteil.NichtBestanden } durchgefallen)
         {
             e = e with { Sperrtext = Lebenslauf.NichtBestanden(durchgefallen.Nummer) };
         }

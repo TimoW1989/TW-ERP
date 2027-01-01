@@ -143,7 +143,7 @@ internal static class SendungEndpunkte
             .Where(p => (p.Weg == Kalibrierweg.Extern || p.Weg == Kalibrierweg.ExternAkkreditiert) && p.Klasse != Pruefmittelklasse.Hilfsmittel)
             .Where(p => p.Status == Pruefmittelstatus.Gesperrt || p.Status == Pruefmittelstatus.Ungeprueft || (p.Status == Pruefmittelstatus.Frei && p.FaelligAm <= bis))
             .Where(p => !db.Positionen.Any(x => x.PruefmittelId == p.Id && (x.Stand == Positionsstand.Vorgesehen || (x.Stand == Positionsstand.Zurueck
-                && !db.Vorgaenge.Any(v => v.PruefmittelId == p.Id && v.Status == Vorgangsstatus.Abgeschlossen && v.Datum >= x.Sendung!.Versandtag)))))
+                && !db.Vorgaenge.Any(v => v.PruefmittelId == p.Id && v.Status == Vorgangsstatus.Abgeschlossen && v.Datum >= x.Sendung!.Versandtag && v.ErfasstAm > x.Sendung.VersendetAm)))))
             .Where(p => !db.Vorgaenge.Any(v => v.PruefmittelId == p.Id && v.Status == Vorgangsstatus.Erfasst))
             .OrderBy(p => p.Nummer).Select(p => new { p.Nummer, p.Labor }).ToListAsync(ct);
         return [.. zeilen.Select(p => (p.Nummer, p.Labor))];

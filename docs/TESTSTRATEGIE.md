@@ -1069,7 +1069,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Zwei Geräte scannen dasselbe Prüfmittel: eine Ausgabe, eine Sendung, der andere bekommt Klartext | `VersandDatenbankTests` „Zwei_Geraete…“, „Wettlauf_um…“, „Zugleich_angelegt…“, `e2e/pruefmittelversand.spec.ts` |
 | Doppelt gelesener Code dreht keine Buchung um; ohne Antwort vom Server bucht der nächste Scan nicht blind, und keine Seite behauptet „nicht gebucht“; schnelle Scans gehen nicht verloren | `VersandPages.test.tsx`, `e2e/pruefmittelversand.spec.ts` |
 | Rücklauf allein macht nichts frei; nicht bestanden bleibt gesperrt; eine Sperre von vorher überlebt die Reise | `VersandTests`, `VersandDatenbankTests` „Nicht_bestanden…“, `e2e/pruefmittelversand.spec.ts` |
-| Ein Zeugnis bringt unterwegs Verlorenes nicht zurück; eine Kalibrierung von vor der Versandbuchung hebt die Rücklaufsperre nicht auf | `VersandTests`, `VersandDatenbankTests` „Ein_Zeugnis_bringt…“ |
+| Ein Zeugnis bringt unterwegs Verlorenes nicht zurück; eine Kalibrierung von vor der Versandbuchung hebt die Rücklaufsperre nicht auf und gilt nicht als Ergebnis des Labors | `VersandTests`, `VersandDatenbankTests` „Ein_Zeugnis_bringt…“, „Am_Versandtag…“ |
 | Storno nach der Rechnung: Der Anteil geht an die übrigen Prüfmittel | `VersandDatenbankTests` „Storno_nach_der_Rechnung…“ |
 | Ausgabe, Sendung, Storno und Kosten je Rolle in der Antwort des Servers | `VersandDatenbankTests` „Rechte_je_Rolle“ |
 | Teilrücklauf, verloren und wieder da, beim Labor verschrottet, Storno ganz und einzeln | `VersandDatenbankTests`, `e2e/pruefmittelversand.spec.ts` |

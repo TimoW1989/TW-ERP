@@ -236,6 +236,8 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.True((await Post(av, $"{S}/ruecklauf", new { pruefmittel = eins }))["schonZurueck"]!.GetValue<bool>());
         Assert.Contains("keiner Sendung", T(await Post(av, $"{S}/ruecklauf", new { pruefmittel = "PM-00002" }, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
         await Post(werker, A, new { pruefmittel = eins }, HttpStatusCode.Conflict);
+        // Es wartet auf die Bewertung, nicht auf die nächste Reise: Der Vorschlag nennt es nicht.
+        Assert.DoesNotContain(eins, (await Get(av, $"{S}/vorschlag")).ToJsonString(), StringComparison.Ordinal);
 
         // Zeugnis eintragen: nur zur richtigen Sendung und nicht von vor dem Versand; die Kosten landen an der Sendung.
         p = r["pruefmittel"]!;
@@ -426,11 +428,14 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal("2028-03-23", T(s, "ruecktermin"));
         uhr.Stelle(2028, 3, 23);
         Assert.Empty(await Aufgaben("pruefmittel.sendung.erinnern", Nr(s)));
+        Assert.False((await Get(pb, pfad))["ueberfaellig"]!.GetValue<bool>());
+        Assert.False(Liste(await Get(pb, $"{S}?suche={Nr(s)}"), "zeilen")[0]["ueberfaellig"]!.GetValue<bool>());
         uhr.Stelle(2028, 3, 24);
         await Post(pb, $"{S}/ruecklauf", new { pruefmittel = eins });
         var text = Assert.Single(await Aufgaben("pruefmittel.sendung.erinnern", Nr(s)));
         Assert.Contains($"Seit 23.03.2028 bei Testlabor überfällig: {zwei}.", text, StringComparison.Ordinal);
         Assert.True((await Get(pb, pfad))["ueberfaellig"]!.GetValue<bool>());
+        Assert.True(Liste(await Get(pb, $"{S}?suche={Nr(s)}"), "zeilen")[0]["ueberfaellig"]!.GetValue<bool>());
         // Nach dem Versand ändert sich nur noch der Rücktermin; das Labor bleibt, wie es auf dem Begleitschein steht.
         s = await Put(pb, pfad, new { version = V(s), labor = "Anderes", ruecktermin = "2028-04-05" });
         Assert.Equal(("Testlabor", "2028-04-05"), (T(s, "labor"), T(s, "ruecktermin")));
@@ -503,6 +508,27 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         s = await Post(pb, $"{pfad}/storno", new { version = V(s), grund = "nie abgeschickt" });
         Assert.Equal(("Storniert", null), (T(s, "status"), D(s, "kostenEuro")));
         Assert.Equal(0m, D(await Get(pb, $"{Api}/kosten"), "kostenEuro"));
+    }
+
+    /// <summary>Morgens im Haus durchgefallen, mittags ans Labor: Diese Kalibrierung ist nicht die aus dem Labor, auch wenn sie das Datum des Versands trägt.</summary>
+    [DatenbankFact]
+    public async Task Am_Versandtag_vorher_durchgefallen_ist_nicht_das_Ergebnis_des_Labors()
+    {
+        using var pb = Beauftragter();
+        var nummer = Nr(await Frei(pb, Heute.AddDays(-30)));
+        async Task Durchgefallen(string? sendung) => await Post(pb, $"{P}/{nummer}/kalibrierungen", Zeugnis(V(await Get(pb, $"{P}/{nummer}")), vorgefunden: "NichtBestanden", hinterlassen: "NichtBestanden", sendung: sendung), HttpStatusCode.Created);
+        async Task<bool> Vorgeschlagen() => (await Get(pb, $"{S}/vorschlag")).ToJsonString().Contains(nummer, StringComparison.Ordinal);
+        await Durchgefallen(null);
+        Assert.True(await Vorgeschlagen());
+
+        var s = Nr(await Versendet(pb, nummer));
+        var r = await Post(pb, $"{S}/ruecklauf", new { pruefmittel = nummer });
+        Assert.Equal($"Zurück aus {s}, Kalibrierung noch nicht bewertet", T(r, "pruefmittel", "sperrtext"));
+        Assert.False(await Vorgeschlagen());
+
+        await Durchgefallen(s);
+        Assert.Contains("nicht bestanden", T(await Get(pb, $"{P}/{nummer}"), "sperrtext"), StringComparison.Ordinal);
+        Assert.True(await Vorgeschlagen());
     }
 
     /// <summary>Mehrere Runden: In zufälliger Reihenfolge eingetragen, blockierten sich zwei Sendungen gegenseitig, und statt des Konflikts kam ein Serverfehler.</summary>
