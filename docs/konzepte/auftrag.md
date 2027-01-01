@@ -1,6 +1,6 @@
 # Konzept Kundenauftrag und Auftragsbestätigung (`auftrag`)
 
-Stand 28.12.2026. Die Pakete 1 bis 3 sind gebaut; die Fragen in Abschnitt 16 sind entschieden, alle nach Empfehlung. Wo der gebaute Stand vom Konzept abweicht, steht es in Abschnitt 17. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `auftrag`, Schicht 4), Leitplanken B1, B7, B9,
+Stand 01.01.2027. Die Pakete 1 bis 5 sind gebaut (Paket 5: [Welle 20](../welle20-rahmen.md)); die Fragen in Abschnitt 16 sind entschieden, alle nach Empfehlung. Wo der gebaute Stand vom Konzept abweicht, steht es in Abschnitt 17. Grundlage: Zielmodell in [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeile `auftrag`, Schicht 4), Leitplanken B1, B7, B9,
 B12, B14, F1–F5, F13–F16, T2–T5, T11–T13, Q5, Konzepte [Angebot](angebot.md) (Abschnitte 7, 9), [Preise](preise.md) (Abschnitte 4, 7, Frage 3), [Partner](partner.md) (Abschnitte 3, 4),
 [Belegangaben](belegangaben.md), [Anfragebearbeitung](anfragebearbeitung.md) (3.3, 3.4), [Vorgangskommunikation](vorgangskommunikation.md), [Automatisierung](automatisierung.md)
 (Zeilen 3, 8, 11, 12, 20). Geprüft gegen den Code: `Vorhaben.Auftrag` und `Sperrregel` in `partner`, `Belegart.Auftragsbestaetigung` in `druck`, `Dokumentart` in `dms`,

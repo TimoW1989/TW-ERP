@@ -37,7 +37,7 @@ Drei Ebenen, die nie verwechselt werden dürfen:
 
 | Ebene | Wofür | Datenbank | ASP.NET-Umgebung |
 |---|---|---|---|
-| **Entwicklung** | Claude/Entwickler: `dotnet run`, Tests, E2E | PostgreSQL-Dienst 5432, Datenbank `twerp` (wie heute) | `Development` |
+| **Entwicklung** | Entwickler und KI-Werkzeuge: `dotnet run`, Tests, E2E | PostgreSQL-Dienst 5432, Datenbank `twerp` (wie heute) | `Development` |
 | **Dev** | Nutzer prüft ein Release vor der Freigabe, Schulung, Demodaten | eigener Cluster | `Production` |
 | **Prod** | echter Betrieb | eigener Cluster | `Production` |
 

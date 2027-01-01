@@ -25,7 +25,7 @@ Anmeldeseite – dort melden Sie sich mit den Benutzern **dieser** Umgebung an. 
 Sitzung, kein Anmeldename, kein Passwort. Die Adresse der anderen Umgebung steht in `twerp.json` unter
 `Umgebung:Partner` (trägt `twerp-betrieb` ein; eine von Hand geänderte Adresse bleibt erhalten).
 
-Die Entwicklung (Claude, `dotnet run` auf Port 5080, Datenbank `twerp` auf 5432) bleibt davon unberührt.
+Die Entwicklung (`dotnet run` auf Port 5080, Datenbank `twerp` auf 5432) bleibt davon unberührt.
 
 Updates laufen immer **erst in Dev, dann in Prod**: Prod nimmt nur Versionen, die auf diesem Laptop vorher in Dev
 erfolgreich liefen.

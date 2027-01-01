@@ -5,7 +5,7 @@ und ihre Prüfungen beschreibt [TESTSTRATEGIE.md](TESTSTRATEGIE.md).
 
 ## Vorgehen je Modul
 
-Verbindliche Regeln: [LEITPLANKEN.md](LEITPLANKEN.md) (Entwurf). Modulkarte und Verträge:
+Verbindliche Regeln: [LEITPLANKEN.md](LEITPLANKEN.md) (vom Nutzer freigegeben). Modulkarte und Verträge:
 [ARCHITEKTUR.md](ARCHITEKTUR.md). Reihenfolge der Punkte: [BACKLOG.md](BACKLOG.md).
 
 **Entlang der Prozesskette:** Anfrage → Kalkulation → Angebot → Auftrag → Arbeitsvorbereitung/Plantafel →
@@ -25,7 +25,7 @@ Grundsatz (Vorschlag, Entwurf): die Kette zuerst in der Kernstufe schließen, da
    LEITPLANKEN.md (öffentlich) bzw. den internen Leitplanken sammeln; Widersprüche notieren.
 2. **Recherche:** Fachablauf, Normen, übliche Lösungen am Markt; Ergebnis als Quellenliste im Konzept
    (ohne Seiten von Software-Anbietern, Leitplanke S10; solche Quellen ins interne Repo).
-3. **Konzept (Fable)** unter `docs/konzepte/<modul>.md`, mit Abhängigkeiten:
+3. **Konzept** unter `docs/konzepte/<modul>.md`, mit Abhängigkeiten:
    - Verträge: welche fremden `*.Contracts` werden genutzt, welche eigenen angeboten (Eintrag in ARCHITEKTUR.md);
    - Berechtigungen, Rollen und Feldrechte im Manifest (sensible Felder benennen);
    - Änderungsprotokoll (`[Protokolliert]`-Entitäten) und Mandantenbezug (`IMandantEigen`);
@@ -37,8 +37,8 @@ Grundsatz (Vorschlag, Entwurf): die Kette zuerst in der Kernstufe schließen, da
    eigener begründeter Empfehlung. Ohne Antwort gilt die Empfehlung als Annahme (BACKLOG „Annahmen“).
 5. **Bau paketweise:** je Paket alle Prüfstufen grün (unten und TESTSTRATEGIE.md), Doku im selben Commit;
    danach TW-ERP im Demomandanten **in der Fachrolle** mit einer realistischen Aufgabe bedienen und Befunde ins
-   Backlog („Aus der Nutzung“) schreiben.
-6. **Fable-Gutachten an Meilensteinen** (Modul in einer Stufe fertig, vor Phasenwechsel); Befunde ins Backlog.
+   Backlog („Offene Punkte“) schreiben.
+6. **Unabhängiges Gutachten an Meilensteinen** (Modul in einer Stufe fertig, vor Phasenwechsel); Befunde ins Backlog.
 7. **Release erst Dev, dann Prod:** Release veröffentlichen, in Dev einspielen und prüfen, erst dann in Prod
    aktiv schalten (`twerp-betrieb`, siehe [BETRIEB.md](BETRIEB.md)).
 
@@ -1561,7 +1561,7 @@ Erfahrungen aus Welle 1:
 - **Gemeinsamer Kerntyp:** Brauchen zwei Pakete denselben neuen Typ, vorab festlegen, wer ihn anlegt; das andere übernimmt die Datei wortgleich.
 - **Stand je Paket** in `docs/welle<n>-<paket>.md` (gebaut, Annahmen, Funde, offen). Beim Zusammenführen ins Backlog bzw. Konzept übernehmen und löschen; nicht aus Code darauf verweisen.
 - **Zusammenspiel** prüft kein Zweig allein: `e2e/zusammenspiel.spec.ts` ergänzen, sobald zwei Pakete am selben Objekt hängen.
-- **Playwright-Filter** ist ein Muster über den ganzen Pfad und trifft auch den Ordner der Arbeitskopie: in `TW-ERP-wt/fraesen` läuft mit `fraesen` alles. `e2e/fraesen.spec` angeben.
+- **Playwright-Filter** ist ein Muster über den ganzen Pfad und trifft auch den Ordner der Arbeitskopie: in `TW-ERP-wt/fraesen` läuft mit `fraesen` alles. `e2e/fraesen.spec.ts` angeben.
 - **Visual immer mit einem Worker** (Vorgabe der Konfiguration): mehrere setzen sich gegenseitig den Demomandanten zurück.
 - **Bildvorlagen** erneuert `npm run test:visual:update` vollständig. Kleine Änderungen (unter 200 Pixel, z. B. ein Symbol in der Kopfleiste) lässt der Vergleich durch; ohne
   vollständiges Erneuern sammeln sie sich an. Danach die Änderungen gegen das letzte Release ansehen.

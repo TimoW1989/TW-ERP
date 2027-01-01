@@ -23,5 +23,5 @@ powershell -ExecutionPolicy Bypass -File tools-dotnet/freigabe.ps1
   Heimnetzdaten (Hosts, IPs, Domain, E-Mail-Adressen) ins Repo; das gehört ins private Repo `TW-ERP-intern`.
 - Keine Secrets: Passwörter, Verbindungsdaten und Tokens nur in User Secrets oder lokaler Konfiguration, nie im Log.
 - Nie `--no-verify`; Hooks und Prüfstufen werden nicht übersprungen.
-- Subagents committen nicht; committen und pushen macht die Hauptsitzung (Dauerauftrag des Nutzers zur selbstständigen Entwicklung).
+- Arbeiten mehrere Agenten gleichzeitig, committet und pusht nur der leitende. Ob ohne Rückfrage gepusht werden darf, legt der Nutzer fest (interne Übergabe); `main` nimmt nur geprüfte Commits an.
 - Zeilenenden und Zeichensatz nach `.gitattributes` und `.editorconfig` (Regel LF, `*.ps1` CRLF).

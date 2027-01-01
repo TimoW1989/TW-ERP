@@ -177,7 +177,7 @@ und Reststück**: Artikel ohne festes Format (nur Dicke); das Stückgewicht komm
   ein Artikel `Neuware` nimmt keine Charge mit Anteil > 0 an (Prüfung beim Anlegen der Charge, 400).
 - **Herkunft** ist immer der eigene Betrieb: Die Eltern-Chargen (Platten, Lose, Anfahrware) zeigen, woraus das
   Mahlgut stammt. Es gibt kein Herkunftsfeld und keinen Kunden-Wareneingang.
-- **Regel** (rein, in `Domain/Rezyklatregel.cs`):
+- **Regel** (rein, `Rezyklatregel` in `Domain/Chargen.cs`):
 
 ```csharp
 public enum Rezyklatvorgabe { Keine, KeinRezyklat }

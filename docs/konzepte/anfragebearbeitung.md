@@ -194,7 +194,7 @@ anzeigen; `MM05` Vorartikel freigeben (Arbeitsliste).
 
 **BACKLOG.md, „Als Nächstes“, neuer Punkt nach 5:**
 
-> 5a. **Anfragebearbeitung** nach [Konzept](konzepte/anfragebearbeitung.md): Vorartikel (Status am Artikel, Kommando,
+> 5a. **Anfragebearbeitung** nach [Konzept](anfragebearbeitung.md): Vorartikel (Status am Artikel, Kommando,
 > Dublettenprüfung, Freigabe) mit N2/N3; Anfragemappe mit Sammelerfassung, Bearbeiter je Position und
 > Schnellkalkulation nach Kalkulation Paket 3; Anbindung an `partner`, `dms`, `vorgang`, `angebot`, `auftrag` jeweils
 > mit dem Modul. Ändert Frage 5 der Kalkulation: Artikel ab der Anfrage als Vorartikel. Rolle AV erhält Anlegen und

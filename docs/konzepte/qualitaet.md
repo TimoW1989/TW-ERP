@@ -217,7 +217,7 @@ Aufwand in Wellen wie bisher (eine Welle = ein Paket mit Tests und Testrunde); S
 | **6 Auswertung** | Regelkarte, Cp/Cpk, Kennzahlen, Produktionslenkungsplan als Ausgabe | ½ bis 1 Welle | Daten aus Stufe 2 |
 | **7 Zertifizierung** | Audit, gelenkte Dokumente, Qualifikationen, Bericht für die Leitung | 1 Welle | Entscheidung für ein Zertifikat |
 
-**Einordnung in die Reihenfolge** (entschieden am 28.12.2026; maßgeblich: [BACKLOG](../BACKLOG.md), „Nächster Schritt“): `auftrag` Paket 4 und Anfragemodul → **`fertigung` Paket 1 mit den Vorkehrungen aus 7.1** → `pruefmittel` Stufe 1 → `werkzeuge` Stufe 1 → `fertigung` Paket 2 → `werkzeuge` Stufe 2 → `pruefmittel` Stufen 2 und 3 → `auftrag` Paket 5 → `vorgang` Ausbau → **Qualität Stufe 1** → `lager` → `einkauf` → **Qualität Stufe 3** → übrige `fertigung` → **Qualität Stufe 2** → `plantafel` → `versand` → `faktura`; Stufen 4 bis 7 nach Bedarf. Stufe 1 so früh, weil sie fast nichts voraussetzt und die erste Reklamation nicht auf das Modul wartet.
+**Einordnung in die Reihenfolge** (entschieden am 28.12.2026; maßgeblich: [BACKLOG](../BACKLOG.md), „Jetzt, Danach, Später“): `auftrag` Paket 4 und Anfragemodul → **`fertigung` Paket 1 mit den Vorkehrungen aus 7.1** → `pruefmittel` Stufe 1 → `werkzeuge` Stufe 1 → `fertigung` Paket 2 → `werkzeuge` Stufe 2 → `pruefmittel` Stufen 2 und 3 → `auftrag` Paket 5 → `vorgang` Ausbau → **Qualität Stufe 1** → `lager` → `einkauf` → **Qualität Stufe 3** → übrige `fertigung` → **Qualität Stufe 2** → `plantafel` → `versand` → `faktura`; Stufen 4 bis 7 nach Bedarf. Stufe 1 so früh, weil sie fast nichts voraussetzt und die erste Reklamation nicht auf das Modul wartet.
 
 ### 7.1 Was der Fertigungsauftrag von Anfang an mitbringen muss
 

@@ -176,7 +176,7 @@ Je Kreis 9 999 999 Nummern. Die Zuordnung Art → Kreis steht an einer Stelle (`
 ## 3 Geführte Anlage (MM01)
 
 MM01 wird zur geführten Anlage; MM02/MM03 bleiben das Formular, zeigen aber nur die Felder der Art und die Nummer
-schreibgeschützt. Klickbarer Entwurf liegt außerhalb des Repos (Hauptsitzung).
+schreibgeschützt. Klickbarer Entwurf liegt außerhalb des Repos (interne Unterlagen).
 
 ### 3.1 Schritte
 
