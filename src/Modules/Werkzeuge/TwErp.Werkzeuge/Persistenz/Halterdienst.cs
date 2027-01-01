@@ -394,7 +394,8 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
         {
             return (unvollstaendig, kennzeichen);
         }
-        if (art != Exemplarbewegungsart.Zurueckgenommen && await dienst.EndeAsync(bezug, einmal, ct) is { } beendet)
+        // Entladen wird meist erst nach dem Ende, und Verbrauch kommt dabei nicht dazu: Da wäre die Rückfrage nur im Weg.
+        if (art is not (Exemplarbewegungsart.Zurueckgenommen or Exemplarbewegungsart.Entladen or Exemplarbewegungsart.Zerlegt) && await dienst.EndeAsync(bezug, einmal, ct) is { } beendet)
         {
             return (beendet, kennzeichen);
         }

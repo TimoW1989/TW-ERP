@@ -700,7 +700,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   WZ31: {
     titel: 'Werkzeugausgabe',
     wozu: 'Werkzeuge entnehmen, zurückgeben, zusammenbauen und Verschleiß oder Bruch melden.',
-    schritte: ['Das Etikett am Halter oder am Fach scannen. Ohne Scanner Kennzeichen oder T-Nummer eintippen oder in der Liste antippen.', 'Eine Auftragskarte davor gescannt: Alles danach zählt für diesen Auftrag. Ist er schon beendet, fragt TW-ERP jedes Mal nach.', '„Entladen“ fragt, ob das Werkzeug zusammenbleibt, und bringt die Teile zurück, wo sie herkamen.', 'Vertan? „Zurücknehmen“ stellt die letzte Buchung zurück, auch den Bestand.', 'Neue Halter bekommen beim Zusammenbauen ihr Kennzeichen, das Etikett druckt „Etikett drucken“.'],
+    schritte: ['Das Etikett am Halter oder am Fach scannen. Ohne Scanner Kennzeichen oder T-Nummer eintippen oder in der Liste antippen.', 'Eine Auftragskarte davor gescannt: Alles danach zählt für diesen Auftrag. Ist er beendet, fragt TW-ERP nach, außer beim Entladen.', '„Entladen“ fragt, ob das Werkzeug zusammenbleibt, und bringt die Teile zurück, wo sie herkamen.', 'Vertan? „Zurücknehmen“ stellt die letzte Buchung zurück, auch den Bestand.', 'Neue Halter bekommen beim Zusammenbauen ihr Kennzeichen, das Etikett druckt „Etikett drucken“.'],
     tasten: [],
     verwandt: ['WZ25', 'WZ27', 'WZ05', 'CO11'],
     suche: ['Werkzeug entnehmen', 'Werkzeug zurückgeben', 'Bruch melden', 'Verschleiß melden', 'Fräser gebrochen', 'Halter', 'Voreinstellgerät', 'Werkzeug vermessen'],

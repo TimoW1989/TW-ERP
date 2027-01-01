@@ -41,7 +41,7 @@ Die Migration legt nur an und ändert keine Daten der Stufe 1.
 | Abweichung | „Rüsten fertig“ fragt einmal: „nur dieses Mal“ oder „der Arbeitsvorbereitung vorschlagen“ (Aufgabe an der Werkzeugliste). Die Liste selbst ändert sich nie von allein |
 | Bruch, Verschleiß | Das gebrochene Teil ist verbraucht und mindert den Bestand nicht noch einmal. Verschlissenes bleibt bis zum Entladen im Halter und lässt sich nicht als „bereit“ weglegen |
 | Auftrag | Die gescannte Karte gilt für alles danach. Ohne Karte zählt eine Meldung für den Arbeitsgang, der an der Maschine läuft, wenn es genau einer ist; ein unterbrochener zählt nicht. Hat der Auftrag mehrere offene Arbeitsgänge, gilt der an der Maschine des Geräts. Nennt weder das Gerät noch der Arbeitsgang eine Maschine, fragt WZ31 danach; die Wahl gilt nur für diese Karte |
-| Arbeitsgang beendet | Ist er inzwischen fertig gemeldet, entfallen oder der Auftrag beendet, fragt TW-ERP bei jeder Buchung nach, statt still darauf zu buchen. Bestätigt gilt sie, denn zurückgegeben wird oft erst nach dem Ende |
+| Arbeitsgang beendet | Ist er inzwischen fertig gemeldet, entfallen oder der Auftrag beendet, fragt TW-ERP vor jeder Buchung nach, statt still darauf zu buchen; bestätigt gilt sie. Ohne Rückfrage gehen Zurücknehmen, Entladen und Zerlegen: Das geschieht meist erst nach dem Ende und verbraucht nichts mehr |
 | Bruch am Fach ohne Karte | bleibt ohne Auftrag: Das Gerät am Schrank gehört zu keiner Maschine. Wer den Auftrag braucht, scannt vorher die Karte |
 | Anderer Auftrag läuft noch | Die Rüstliste nennt ihn mit Nummer und sagt, dass sein Verbrauch vom Rest nicht abgezogen ist |
 | Entladen | vier Ziele, vorbelegt nach Reststand; jedes Teil dorthin, wo es herkam, sonst dorthin, wo die meisten liegen |

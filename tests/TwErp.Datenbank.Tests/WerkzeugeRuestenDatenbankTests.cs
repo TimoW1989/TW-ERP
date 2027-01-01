@@ -685,7 +685,6 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         await Post(werker, $"{K}/WK-000005/buchungen", Bruch(schluessel, Auf()));
         Gefragt(await Post(werker, $"{K}/WK-000005/buchungen", Bruch(Guid.NewGuid(), Auf()), HttpStatusCode.BadRequest));
         Gefragt(await Tun(werker, h3, "melden", new { grund = "SchneideGedreht", bezug = Auf() }, HttpStatusCode.BadRequest));
-        Gefragt(await Tun(werker, h3, "entladen", new { ziel = "Bereit", lagerortId = S(fach, "lagerortId"), bezug = Auf() }, HttpStatusCode.BadRequest));
         Assert.Equal((bestand, I(h3, "version")), (await BestandAsync(c, "WK-000005"), I(await Get(werker, $"{H}/H-00003"), "version")));
 
         // Bestätigt gilt sie, und sie steht am Auftrag. Zurücknehmen fragt nicht noch einmal.
@@ -698,6 +697,10 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
         // Abgebrochen zählt der ganze Auftrag, auch wenn der Arbeitsgang noch offen war.
         await GangAsync("159", "4000003", "Offen", "Abgebrochen");
         Gefragt(await Tun(werker, await Get(werker, $"{H}/H-00003"), "melden", new { grund = "SchneideGedreht", bezug = Auf() }, HttpStatusCode.BadRequest));
+
+        // Entladen und Zerlegen verbrauchen nichts und gehören ans Ende eines Auftrags: ohne Rückfrage.
+        var draussen = await Tun(werker, await Get(werker, $"{H}/H-00003"), "entladen", new { ziel = "Bereit", lagerortId = S(fach, "lagerortId"), bezug = Auf() });
+        await Tun(werker, draussen, "entladen", new { ziel = "Zerlegen", lagerortId = S(fach, "lagerortId"), bezug = Auf() });
     }
 
     [DatenbankFact]
