@@ -59,6 +59,7 @@ public class RueckfragenregelnTests
         Assert.Equal(["option"], Rueckfragenregeln.Antwortfehler(new(), "zugesagt", null, "x", Heute).Keys);
         Assert.Equal(["text"], Rueckfragenregeln.Antwortfehler(new(), null, null, new string('x', 2001), Heute).Keys);
         Assert.Empty(Rueckfragenregeln.Antwortfehler(new(), null, null, new string('x', 2000), Heute));
+        Assert.Equal(["text"], Rueckfragenregeln.Antwortfehler(new(), null, null, "12\0mm", Heute).Keys);
     }
 
     [Fact]

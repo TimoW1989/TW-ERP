@@ -58,7 +58,7 @@ internal static class AenderungEndpunkte
         {
             return (null, Antworten.NichtGefunden(Was, nummer));
         }
-        var (werte, fehler, ohneRecht) = await dienst.AenderungAsync(alt, neu, e, await vorschlaege.ZusageAsync(alt.Id, e.Rueckfrage, ct), nurRechnen, ct);
+        var (werte, fehler, ohneRecht) = await dienst.AenderungAsync(alt, neu, e, await vorschlaege.ZusageAsync(alt.Id, e.Rueckfrage, bisher?.Id, ct), nurRechnen, ct);
         if (AuftragEndpunkte.Eingabefehler((fehler, ohneRecht), dienste) is { } problem)
         {
             return (null, problem);
@@ -135,15 +135,14 @@ internal static class AenderungEndpunkte
         {
             antrag.Version++;
         }
-        var vorschlag = await vorschlaege.OffenAsync(a.Id, e.Rueckfrage, ct);
-        if (await vorschlaege.ZusageAsync(a.Id, e.Rueckfrage, ct) is { } zusage)
+        // Übernommen ist die Zusage nur, wenn ihr Tag wirklich im Antrag steht.
+        var zusage = await vorschlaege.ZusageAsync(a.Id, e.Rueckfrage, antrag.Id, ct) is { } z
+            && stand.Werte.Positionen.Any(w => w.Storno is null && w.Einteilungen.Any(t => !t.Erledigt && (t.BestaetigterTermin == z.Termin || t.Wunschtermin == z.Termin))) ? z : null;
+        if (zusage is not null)
         {
             antrag.Grund = Terminvorschlaege.Grund(antrag.Grund, zusage.Rueckfrage);
         }
-        if (vorschlag is not null)
-        {
-            vorschlaege.Erledigt(vorschlag, Vorschlagsstand.Uebernommen);
-        }
+        var vorschlag = await vorschlaege.ImAntragAsync(antrag.Id, zusage, ct);
         a.GeaendertAm = DateTimeOffset.UtcNow;
         Antworten.NaechsteVersion(db, a, e.Version);
         if (await Antworten.SichernOderKonfliktAsync(db, Was, ct) is { } konflikt)
@@ -274,7 +273,7 @@ internal static class AenderungEndpunkte
     }
 
     /// <summary>Verwerfen ändert am Auftrag nichts; der Antrag bleibt mit seinem Grund stehen. Das geht auch, wenn inzwischen alles geliefert ist: Sonst bliebe der Antrag für immer offen.</summary>
-    private static async Task<IResult> Verwerfen(string nummer, HaltEingabe e, AuftragDbContext db, Auftragsdienst dienst, Auftragspruefung pruefung, CancellationToken ct)
+    private static async Task<IResult> Verwerfen(string nummer, HaltEingabe e, AuftragDbContext db, Auftragsdienst dienst, Terminvorschlaege vorschlaege, Auftragspruefung pruefung, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, false, ct);
         if ((a?.Antrag is null ? OhneAntrag(a, nummer, e.Version) : a.Version != e.Version ? Antworten.Konflikt(Was, a.Version) : null) is { } nicht)
@@ -284,6 +283,8 @@ internal static class AenderungEndpunkte
         var antrag = a!.Antrag!;
         (antrag.Status, antrag.Verwerfgrund, antrag.ErledigtVon, antrag.ErledigtAm) = (AenderungsantragEintrag.Verworfen, Auftragsregeln.Kurz(Auftragsregeln.Leer(e.Grund), Auftragsregeln.GrundMaxLaenge), dienst.Benutzername, DateTimeOffset.UtcNow);
         antrag.Version++;
+        // Die Zusage der Arbeitsvorbereitung gilt noch; sie steht wieder am Auftrag.
+        await vorschlaege.ImAntragAsync(antrag.Id, null, ct);
         return await AuftragEndpunkte.FertigAsync(db, a, e.Version, pruefung, ct);
     }
 

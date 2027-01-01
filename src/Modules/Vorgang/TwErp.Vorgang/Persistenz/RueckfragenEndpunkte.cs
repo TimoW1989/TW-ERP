@@ -60,7 +60,7 @@ internal static class RueckfragenEndpunkte
         g.MapGet("/{id:guid}", Lesen).Berechtigung(VorgangBerechtigungen.RueckfrageSehen);
         g.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(VorgangBerechtigungen.RueckfrageSehen);
         g.MapPost("/{id:guid}/uebernehmen", (Guid id, Antworteingabe e, Zugang z, Rueckfragendienst d, CancellationToken ct) =>
-            AktionAsync(id, e, z, Rueckfrageaktion.Uebernehmen, async (r, a) => { await d.UebernehmenAsync(r, a!, ct); return null; }, ct)).Berechtigung(VorgangBerechtigungen.AufgabeBearbeiten);
+            AktionAsync(id, e, z, Rueckfrageaktion.Uebernehmen, async (r, a) => { await d.UebernehmenAsync(r, a!, e.Eingabe, ct); return null; }, ct)).Berechtigung(VorgangBerechtigungen.AufgabeBearbeiten);
         g.MapPost("/{id:guid}/nachfragen", Nachfragen).Berechtigung(VorgangBerechtigungen.RueckfrageSehen);
         g.MapPost("/{id:guid}/antworten", Beantworten).Berechtigung(VorgangBerechtigungen.RueckfrageSehen);
         g.MapPost("/{id:guid}/zurueckziehen", (Guid id, Antworteingabe e, Zugang z, Rueckfragendienst d, CancellationToken ct) =>
@@ -70,7 +70,7 @@ internal static class RueckfragenEndpunkte
                 {
                     return Antworten.Ungueltig(Was, "text", fehler);
                 }
-                await d.ZurueckziehenAsync(r, Leer(e.Text), ct);
+                await d.ZurueckziehenAsync(r, e.Eingabe, Leer(e.Text), ct);
                 return null;
             }, ct)).Berechtigung(VorgangBerechtigungen.RueckfrageSehen);
         g.MapPost("/{id:guid}/gelesen", Gelesen).Berechtigung(VorgangBerechtigungen.RueckfrageSehen);
@@ -81,6 +81,8 @@ internal static class RueckfragenEndpunkte
     /// </summary>
     internal sealed class Zugang(AufgabenEndpunkte.Zugriff z, Rueckfragendienst dienst, IEnumerable<IRueckfragenobjekt> objekte)
     {
+        private Func<AufgabeEintrag, bool>? _gruppe;
+
         public VorgangDbContext Db => z.Db;
 
         public AufgabenEndpunkte.Zugriff Z => z;
@@ -95,9 +97,11 @@ internal static class RueckfragenEndpunkte
                 return abfrage;
             }
             var (ich, rollen, vertretene) = (z.Ich, await z.RollenAsync(ct), await z.VertreteneAsync(ct));
+            // Am Gerät fragt eine Schicht, und die nächste braucht die Antwort: Dort sieht sie die ganze Rolle.
+            var amGeraet = typen.Where(t => z.Typ(t).Rueckfrage is { AmTerminal: true }).ToList();
             var aufgaben = z.Db.Aufgaben.Where(a => a.ZustaendigId == ich || (a.ZustaendigId != null && vertretene.Contains(a.ZustaendigId.Value))
                 || (!a.Persoenlich && rollen.Contains(a.Rolle)) || (a.EskalationsRolle != null && rollen.Contains(a.EskalationsRolle)));
-            return abfrage.Where(r => r.AbsenderId == ich || vertretene.Contains(r.AbsenderId) || r.Beteiligte.Contains(ich) || aufgaben.Any(a => a.RueckfrageId == r.Id));
+            return abfrage.Where(r => r.AbsenderId == ich || vertretene.Contains(r.AbsenderId) || r.Beteiligte.Contains(ich) || (amGeraet.Contains(r.Typ) && rollen.Contains(r.AbsenderRolle)) || aufgaben.Any(a => a.RueckfrageId == r.Id));
         }
 
         /// <summary>Rückfrage samt Objekt; null, wenn es sie nicht gibt, der Benutzer nicht dazugehört oder das Objekt nicht sehen darf.</summary>
@@ -108,10 +112,17 @@ internal static class RueckfragenEndpunkte
 
         public IRueckfragenobjekt? Modul(string modul) => objekte.FirstOrDefault(o => o.Modul == modul);
 
-        /// <summary>Auf welcher Seite der Benutzer steht; <paramref name="empfaenger"/> ist die Aufgabe beim Empfänger.</summary>
+        /// <summary>Warum an diesem Objekt nichts mehr zu klären ist; null, wenn es offen ist oder niemand es weiß.</summary>
+        public async Task<string?> GeschlossenAsync(string typ, string schluessel, CancellationToken ct) =>
+            Modul(typ.Split('.')[0]) is { } m ? (await m.AbgeschlosseneAsync(z.Typ(typ).Objektart, [schluessel], ct)).GetValueOrDefault(schluessel) : null;
+
+        /// <summary>
+        /// Auf welcher Seite der Benutzer steht; <paramref name="empfaenger"/> ist die Aufgabe beim Empfänger. Bewirkt die Antwort etwas am Objekt, braucht es das Recht dafür: Weder ein frei gewählter Empfänger noch ein Vertreter bekommt es dazu.
+        /// </summary>
         public async Task<Rueckfrageseite> SeiteAsync(RueckfrageEintrag r, AufgabeEintrag? empfaenger, CancellationToken ct) => new(
             (r.AbsenderId == z.Ich || (await z.VertreteneAsync(ct)).Contains(r.AbsenderId)) && await z.HatAsync(VorgangBerechtigungen.RueckfrageStellen, ct),
-            empfaenger is not null && await z.HatAsync(VorgangBerechtigungen.AufgabeBearbeiten, ct) && (await z.HatAsync(VorgangBerechtigungen.AlleSehen, ct) || (await z.GruppeAsync(ct)).Compile()(empfaenger)));
+            empfaenger is not null && await z.HatAsync(VorgangBerechtigungen.AufgabeBearbeiten, ct) && (z.Typ(r.Typ).Rueckfrage?.Antwortrecht is not { } recht || await z.HatAsync(recht, ct))
+                && (await z.HatAsync(VorgangBerechtigungen.AlleSehen, ct) || (_gruppe ??= (await z.GruppeAsync(ct)).Compile())(empfaenger)));
 
         public async Task<List<Rueckfrageausgabe>> AusgabenAsync(IReadOnlyList<RueckfrageEintrag> fragen, Func<RueckfrageEintrag, Objektanzeige> objekt, CancellationToken ct)
         {
@@ -123,8 +134,14 @@ internal static class RueckfragenEndpunkte
             var verlauf = (await z.Db.Rueckfragebeitraege.AsNoTracking().Where(b => ids.Contains(b.RueckfrageId)).OrderBy(b => b.Zeit).ThenBy(b => b.Id).ToListAsync(ct)).ToLookup(b => b.RueckfrageId);
             var belege = (await z.Db.Rueckfragebelege.AsNoTracking().Where(b => ids.Contains(b.RueckfrageId)).OrderBy(b => b.Bezeichnung).ThenBy(b => b.Id).ToListAsync(ct)).ToLookup(b => b.RueckfrageId);
             var ausgaben = new List<Rueckfrageausgabe>();
+            var geschlossen = new Dictionary<(string Modul, string Schluessel), bool>();
             foreach (var r in fragen)
             {
+                var ort = (r.Typ.Split('.')[0], r.Objektschluessel);
+                if (!geschlossen.TryGetValue(ort, out var zu))
+                {
+                    geschlossen[ort] = zu = await GeschlossenAsync(r.Typ, r.Objektschluessel, ct) is not null;
+                }
                 var typ = z.Typ(r.Typ);
                 var optionen = typ.Rueckfrage?.Optionen ?? [];
                 string? Text(string? kennung) => kennung is null ? null : optionen.FirstOrDefault(o => o.Kennung == kennung)?.Bezeichnung ?? kennung;
@@ -132,7 +149,7 @@ internal static class RueckfragenEndpunkte
                 var seite = await SeiteAsync(r, a, ct);
                 var o = objekt(r);
                 var offen = Rueckfragenregeln.IstOffen(r.Status);
-                bool Geht(Rueckfrageaktion aktion) => Rueckfragenregeln.Geht(aktion, r.Status, seite, r.Entscheidung is not null);
+                bool Geht(Rueckfrageaktion aktion) => (!zu || aktion == Rueckfrageaktion.Zurueckziehen) && Rueckfragenregeln.Geht(aktion, r.Status, seite, r.Entscheidung is not null);
                 ausgaben.Add(new(r.Id, r.Nummer, r.Typ, typ.Bezeichnung, r.Objektschluessel, o.Bezeichnung, o.Transaktion, r.Text, typ.Rueckfrage?.Datumsfeld, r.Datum, r.Absender, r.AbsenderId == z.Ich, r.ErstelltAm, r.Status,
                     a?.Rolle ?? "", a?.Zustaendig, a is { Status: Aufgabenstatus.InArbeit or Aufgabenstatus.Zurueckgestellt, ZustaendigId: not null }, offen ? a?.Frist : null, r.Status == Rueckfragestatus.Offen && a?.Frist < z.Jetzt,
                     Text(r.Entscheidung), r.Entscheidungsdatum, r.Antwort, r.BeantwortetVon, r.BeantwortetAm, r.Status == Rueckfragestatus.Beantwortet && r.GelesenAm is null && r.AbsenderId == z.Ich, r.AbsenderId != z.Ich && kenntnis.Contains(r.Id),
@@ -166,10 +183,11 @@ internal static class RueckfragenEndpunkte
         {
             var fach = z.Modul(modul);
             grund = fach is null ? null : (await fach.AbgeschlosseneAsync(objektart, [schluessel], ct)).GetValueOrDefault(schluessel);
+            var unpassend = grund is null && fach is not null ? await fach.UnpassendeAsync(objektart, schluessel, ct) : [];
             var rollen = await z.Z.RollenAsync(ct);
             var arbeitszeit = await vorgaben.ArbeitszeitAsync(ct);
             // Reihenfolge wie im Manifest: das Häufigste zuerst.
-            foreach (var t in grund is null ? katalog.Vorgangstypen.Values.Where(t => fragbar.ContainsKey(t.Kennung)) : [])
+            foreach (var t in grund is null ? katalog.Vorgangstypen.Values.Where(t => fragbar.ContainsKey(t.Kennung) && !unpassend.Contains(t.Kennung)) : [])
             {
                 var wirksam = await vorgaben.TypAsync(t.Kennung, ct);
                 // Wer nur die Rolle hat, an die es geht, fragte sich selbst.
@@ -208,7 +226,7 @@ internal static class RueckfragenEndpunkte
 
     private static async Task<IResult> Empfaenger(string? typ, Zugang z, IBenutzerverzeichnis verzeichnis, CancellationToken ct) =>
         typ is not null && (await z.Z.TypenAsync(ct)).Contains(typ) && z.Z.Typ(typ).Rueckfrage is not null
-            ? Results.Ok(await AufgabenEndpunkte.EmpfaengerAsync(z.Z.Typ(typ), null, verzeichnis, ct)) : Antworten.ObjektNichtGefunden();
+            ? Results.Ok(await AufgabenEndpunkte.EmpfaengerAsync(z.Z.Typ(typ), z.Z.Typ(typ).Rueckfrage?.Antwortrecht, verzeichnis, ct)) : Antworten.ObjektNichtGefunden();
 
     // ---------- Stellen ----------
 
@@ -225,9 +243,13 @@ internal static class RueckfragenEndpunkte
         }
         var modul = typ.Kennung.Split('.')[0];
         var fach = z.Modul(modul);
-        if (fach is not null && (await fach.AbgeschlosseneAsync(typ.Objektart, [e.Schluessel], ct)).GetValueOrDefault(e.Schluessel) is { } geschlossen)
+        if (await z.GeschlossenAsync(typ.Kennung, e.Schluessel, ct) is { } geschlossen)
         {
             return Antworten.Ungueltig(Was, "objekt", $"{geschlossen} Hier lässt sich nichts mehr fragen.");
+        }
+        if (fach is not null && (await fach.UnpassendeAsync(typ.Objektart, e.Schluessel, ct)).Contains(typ.Kennung))
+        {
+            return Antworten.Ungueltig(Was, "objekt", $"„{typ.Bezeichnung}“ gibt es hier nicht.");
         }
         var fehler = new Dictionary<string, string>();
         var heute = Betriebsuhr.Tag(z.Z.Jetzt);
@@ -248,7 +270,7 @@ internal static class RueckfragenEndpunkte
             fehler["frist"] = "Einen Tag ab heute und höchstens ein Jahr voraus wählen.";
         }
         var belege = new List<Rueckfragebeleg>();
-        if (e.Belege is { Count: > 0 } verlangt)
+        if (e.Belege is { Count: > 0 } verlangt && !verlangt.Contains(null!))
         {
             var vorhanden = fach is null ? [] : await fach.BelegeAsync(typ.Objektart, e.Schluessel, ct);
             belege.AddRange(vorhanden.Where(b => verlangt.Any(v => v.Dokument == b.Dokument && v.Version == b.Version)));
@@ -257,11 +279,15 @@ internal static class RueckfragenEndpunkte
                 fehler["belege"] = "Ein Dokument liegt nicht mehr in dieser Version am Objekt. Bitte neu laden und noch einmal wählen.";
             }
         }
+        else if (e.Belege is { Count: > 0 })
+        {
+            fehler["belege"] = "Die Angabe der Dokumente ist unvollständig.";
+        }
         var vorgabe = (await vorgaben.TypAsync(typ.Kennung, ct)).Rolle;
         var (rolle, person) = (e.Rolle ?? vorgabe, (Empfaengerperson?)null);
         if (e.Rolle is not null || e.Person is not null)
         {
-            var erlaubt = await AufgabenEndpunkte.EmpfaengerAsync(typ, null, verzeichnis, ct);
+            var erlaubt = await AufgabenEndpunkte.EmpfaengerAsync(typ, art.Antwortrecht, verzeichnis, ct);
             person = erlaubt.Personen.FirstOrDefault(p => p.Id == e.Person);
             if (person is not null)
             {
@@ -269,7 +295,7 @@ internal static class RueckfragenEndpunkte
             }
             if ((e.Rolle is not null && e.Person is not null) || (e.Person is not null && person is null) || !erlaubt.Rollen.Contains(rolle))
             {
-                fehler["empfaenger"] = "Der Empfänger darf Aufgaben oder das Objekt dazu nicht sehen.";
+                fehler["empfaenger"] = art.Antwortrecht is null ? "Der Empfänger darf Aufgaben oder das Objekt dazu nicht sehen." : "Der Empfänger darf das nicht entscheiden. Bitte jemand anderen wählen.";
             }
             else if (person?.Id == z.Z.Ich)
             {
@@ -322,6 +348,10 @@ internal static class RueckfragenEndpunkte
         {
             return Antworten.Konflikt("Die Rückfrage", r.Version);
         }
+        if (aktion != Rueckfrageaktion.Zurueckziehen && await z.GeschlossenAsync(r.Typ, r.Objektschluessel, ct) is { } zu)
+        {
+            return Antworten.Ueberholt(zu, r.Version);
+        }
         if (await ausfuehren(r, empfaenger) is { } problem)
         {
             return problem;
@@ -332,7 +362,10 @@ internal static class RueckfragenEndpunkte
         }
         catch (DbUpdateException ex) when (ex is DbUpdateConcurrencyException || ex.InnerException is PostgresException { SqlState: PostgresErrorCodes.UniqueViolation })
         {
-            return Antworten.Konflikt("Die Rückfrage", null);
+            z.Db.ChangeTracker.Clear();
+            // Dieselbe Eingabe zweimal zugleich gesendet: Die andere Anfrage war schneller, getan ist es trotzdem.
+            return e.Eingabe != Guid.Empty && await z.Db.Rueckfragebeitraege.AnyAsync(b => b.RueckfrageId == id && b.Eingabe == e.Eingabe, ct) && await z.FindeAsync(id, ct) is var (stand, _)
+                ? Results.Ok((await z.AusgabenAsync([stand], _ => objekt, ct))[0]) : Antworten.Konflikt("Die Rückfrage", null);
         }
         return Results.Ok((await z.AusgabenAsync([r], _ => objekt, ct))[0]);
     }

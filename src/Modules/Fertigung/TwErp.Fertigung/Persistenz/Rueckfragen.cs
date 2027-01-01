@@ -64,6 +64,10 @@ internal sealed class FertigungRueckfragen(FertigungDbContext db, IServiceProvid
             ? status == Fertigungsstatus.Abgebrochen ? "Der Fertigungsauftrag ist abgebrochen." : "Der Fertigungsauftrag ist abgeschlossen." : "Den Fertigungsauftrag gibt es nicht mehr.");
     }
 
+    /// <summary>Fürs Lager ohne Kundenauftrag gibt es keinen Kunden, dem jemand eine Verzögerung sagen müsste.</summary>
+    public async Task<IReadOnlyList<string>> UnpassendeAsync(string objektart, string schluessel, CancellationToken ct = default) =>
+        objektart == FertigungsauftragEintrag.Objektart && await db.Fertigungsauftraege.AnyAsync(a => a.Nummer == schluessel && a.Art == Fertigungsart.Lager && a.Auftrag == null && a.Partner == null, ct) ? [Fertigungsfragen.Verzoegerung.Kennung] : [];
+
     public async Task<IReadOnlyList<Rueckfragebeleg>> BelegeAsync(string objektart, string schluessel, CancellationToken ct = default) =>
         objektart == FertigungsauftragEintrag.Objektart && dienste.GetService<IDokumente>() is { } dokumente
         && await db.Fertigungsauftraege.AsNoTracking().Where(a => a.Nummer == schluessel).Select(a => new { a.Artikel, a.ArtikelIndex }).FirstOrDefaultAsync(ct) is { } a

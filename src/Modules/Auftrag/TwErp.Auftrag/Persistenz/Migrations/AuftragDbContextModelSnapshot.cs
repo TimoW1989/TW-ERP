@@ -1507,6 +1507,10 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("am");
 
+                    b.Property<Guid?>("AntragId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("antrag_id");
+
                     b.Property<Guid>("AuftragId")
                         .HasColumnType("uuid")
                         .HasColumnName("auftrag_id");
@@ -1519,6 +1523,10 @@ namespace TwErp.Auftrag.Persistenz.Migrations
                         .HasMaxLength(100)
                         .HasColumnType("character varying(100)")
                         .HasColumnName("erledigt_von");
+
+                    b.Property<bool>("Gegenvorschlag")
+                        .HasColumnType("boolean")
+                        .HasColumnName("gegenvorschlag");
 
                     b.Property<string>("MandantNummer")
                         .IsRequired()

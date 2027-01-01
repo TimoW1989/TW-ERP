@@ -150,6 +150,21 @@ describe('Frage aus der Werkstatt (CO11)', () => {
     expect(screen.getByRole('button', { name: 'Start' })).toBeTruthy()
   })
 
+  it('bleibt die Antwort des Servers aus, zählt noch einmal antippen nur einmal; der Text steht noch da', async () => {
+    let gesendet = 0
+    const rufe = await co11(frageblatt({ typen: [WERKSTATTFRAGE] }), () => (++gesendet === 1 ? 'weg' : ok(objektfrage({ meine: true, schluessel: '4000001' }))))
+    fireEvent.click(await screen.findByRole('button', { name: 'Frage' }))
+    fireEvent.change(screen.getByLabelText(/Genauer/), { target: { value: 'Nut links' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Maß fehlt' }))
+    await screen.findByText(/die Frage zählt nur einmal/)
+    expect(screen.getByLabelText<HTMLInputElement>(/Genauer/).value).toBe('Nut links')
+    fireEvent.click(screen.getByRole('button', { name: 'Maß fehlt' }))
+    await screen.findByText('Frage gesendet.')
+    const [eins, zwei] = posts(rufe, '/rueckfragen')
+    expect(eins?.inhalt.eingabe).toBeTruthy()
+    expect(zwei?.inhalt).toEqual(eins?.inhalt)
+  })
+
   it('die Antwort steht beim nächsten Scan groß da und gilt als gelesen', async () => {
     const r = objektfrage({ meine: true, schluessel: '4000001', text: 'Maß fehlt', status: 'Beantwortet', antwort: 'Ø 40 h7', beantwortetVon: 'Demo AV', neu: true })
     const rufe = await co11(frageblatt({ typen: [WERKSTATTFRAGE], rueckfragen: [r] }), () => ok({ ...r, neu: false }))
@@ -170,7 +185,7 @@ describe('Frage aus der Werkstatt (CO11)', () => {
 })
 
 describe('Zugesagter Termin am Auftrag', () => {
-  const vorschlag = { rueckfrage: 'RF-2027-0001', termin: '2099-03-10', von: 'Demo AV', am: '2027-01-05T08:00:00Z' }
+  const vorschlag = { rueckfrage: 'RF-2027-0001', termin: '2099-03-10', von: 'Demo AV', am: '2027-01-05T08:00:00Z', gegenvorschlag: false }
   const zeige = (a: Auftrag, rechte: string[]) => {
     const rufe = server((r) => r.url.endsWith('/stamm') ? ok({ einheiten: [] }) : r.url.endsWith('/rechnen') ? { status: 400, inhalt: { title: 'Nicht gerechnet' } } : r.methode === 'GET' && /3000001$/.test(r.url) ? ok(a) : r.methode === 'GET' ? undefined : ok({ ...a, terminvorschlaege: [] }))
     render(<>{mitRechten(rechte, <AuftragPage nummer="3000001" onOpen={() => undefined} />)}</>)
@@ -195,6 +210,23 @@ describe('Zugesagter Termin am Auftrag', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Übernehmen' }))
     await waitFor(() => expect(posts(rufe, '/aenderung/rechnen')).toHaveLength(1))
     expect(posts(rufe, '/aenderung/rechnen')[0]?.inhalt).toMatchObject({ rueckfrage: 'RF-2027-0001', positionen: [{ id: 'p10', wunschtermin: '2099-03-10' }] })
+  })
+
+  it('ein Gegenvorschlag ist keine Zusage; liegt schon alles früher, öffnet „Übernehmen“ keinen leeren Antrag', async () => {
+    const p = auftragsposition({ status: 'Bestaetigt', einteilung: einteilung({ wunschtermin: '2099-03-01', bestaetigterTermin: '2099-03-10' }) })
+    const rufe = zeige(auftrag({ status: 'Bestaetigt', wartetAuf: null, offen: [], version: 5, positionen: [p], terminvorschlaege: [{ ...vorschlag, gegenvorschlag: true }] }), ['auftrag.auftrag.sehen', 'auftrag.auftrag.aendern'])
+    await screen.findByText('Gegenvorschlag: 10.03.2099, noch nicht übernommen.')
+    expect(screen.queryByText(/^Zugesagt zum/)).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Übernehmen' }))
+    await screen.findByText('Keine Lieferung liegt später.')
+    expect(posts(rufe, '/aenderung/rechnen')).toHaveLength(0)
+  })
+
+  it('vor der Bestätigung: Der Vertrieb kann ihn verwerfen; eintragen kann ihn nur, wer Termine zusagt', async () => {
+    zeige(auftrag({ terminvorschlaege: [vorschlag] }), ['auftrag.auftrag.sehen', 'auftrag.auftrag.aendern'])
+    await screen.findByText('Rückfrage RF-2027-0001, Demo AV. Eintragen kann ihn die Arbeitsvorbereitung.')
+    expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Verwerfen' })).toBeTruthy()
   })
 
   it('wer weder zusagen noch ändern darf, sieht den Vorschlag ohne Knöpfe', async () => {

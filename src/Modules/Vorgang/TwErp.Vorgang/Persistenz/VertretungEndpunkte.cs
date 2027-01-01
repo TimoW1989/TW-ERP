@@ -86,7 +86,15 @@ internal static class VertretungEndpunkte
         if (await z.Db.Vertretungen.FirstOrDefaultAsync(v => v.Id == id && (alle || v.PersonId == ich), ct) is { } eintrag)
         {
             z.Db.Vertretungen.Remove(eintrag);
-            await z.Db.SaveChangesAsync(ct);
+            try
+            {
+                await z.Db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateConcurrencyException)
+            {
+                // Zweimal zugleich geklickt: Der andere Klick hat ihn schon entfernt.
+                z.Db.ChangeTracker.Clear();
+            }
         }
         return await Lesen(z, verzeichnis, ct);
     }

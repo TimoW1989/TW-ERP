@@ -261,7 +261,10 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
     /// <summary>Neue zuständige Rolle für einen Typ: offene Aufgaben der bisherigen ziehen mit, sonst blieben sie liegen. Gesichert vom Aufrufer.</summary>
     public async Task RolleUmziehenAsync(string typ, string von, string nach, CancellationToken ct)
     {
-        foreach (var a in await Offene().Where(a => a.Typ == typ && a.Rolle == von && !a.Persoenlich).ToListAsync(ct))
+        // Wartet die Rückfrage gerade auf den Fragenden, ist die Aufgabe beim Empfänger zu und geht danach wieder auf.
+        var wartende = db.Rueckfragen.Where(r => r.Status == Rueckfragestatus.Nachgefragt).Select(r => (Guid?)r.Id);
+        foreach (var a in await db.Aufgaben.Where(a => a.Typ == typ && a.Rolle == von && !a.Persoenlich
+            && (a.Status == Aufgabenstatus.Offen || a.Status == Aufgabenstatus.InArbeit || a.Status == Aufgabenstatus.Zurueckgestellt || wartende.Contains(a.RueckfrageId))).ToListAsync(ct))
         {
             a.Rolle = nach;
             Geaendert(a);

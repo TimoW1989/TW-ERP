@@ -302,7 +302,8 @@ export interface Terminwechsel { position: number; einteilung: number; art: 'Wun
 export type Pruefanlass = 'Artikelsperre' | 'Kundensperre' | 'Vorgabe'
 export interface Pruefzeile { auftrag: string; kunde: string; partner: string; position: number; bezeichnung: string; artikel: string | null; index: string | null; termin: string | null; anlass: Pruefanlass; merkmal: string; text: string; seit: string | null }
 /** In einer Rückfrage zugesagter Termin; gültig wird er erst, wenn ihn jemand mit Recht übernimmt. */
-export interface Terminvorschlag { rueckfrage: string; termin: string; von: string; am: string }
+export interface Terminvorschlag { rueckfrage: string; termin: string; von: string; am: string; /** Ein anderer Tag als gewünscht, keine Zusage. */ gegenvorschlag: boolean }
+export const vorschlagstitel = (v: Terminvorschlag): string => `${v.gegenvorschlag ? 'Gegenvorschlag:' : 'Zugesagt zum'} ${formatDate(v.termin)}, noch nicht übernommen.`
 
 export interface Auftrag {
   nummer: string
@@ -784,6 +785,10 @@ export function zusagenZuVorschlag(positionen: readonly Auftragsposition[], v: T
   return Object.fromEntries(positionen.flatMap((p) => teileVon(p).filter((t) => !t.erledigt && !t.selbst && (t.bestaetigterTermin === null || t.bestaetigterTermin > v.termin))
     .map((t): [string, Zusage] => [zusageort(p.nummer, t.nummer), { termin: v.termin, grund: `Rückfrage ${v.rueckfrage}` }])))
 }
+
+/** Liegt eine Lieferung noch später als der Vorschlag? Sonst gibt es nichts zu übernehmen. */
+export const vorschlagNuetzt = (positionen: readonly Auftragsposition[], v: Terminvorschlag): boolean =>
+  positionen.some((p) => teileVon(p).some((t) => !t.erledigt && (t.bestaetigterTermin === null || t.bestaetigterTermin > v.termin)))
 
 /** Der dringendste andere Auftrag, der auf die Arbeitsvorbereitung wartet; ohne ihn oder bei einem Fehler nichts. */
 export const naechsterWartender = async (nummer: string): Promise<string | undefined> => {

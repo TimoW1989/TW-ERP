@@ -842,9 +842,9 @@ Anlass sie wieder; hat ein Mensch sie erledigt, bleibt sie es. Der Text ist für
 `FristStunden` zählt in Arbeitszeit nach Betriebskalender, `FristTag` ist ein Kalendertag (Termin gegenüber dem Kunden).
 
 **Rückfrage an einem Objekt** (jemand fragt, ein anderer antwortet): Vorgangstyp mit `Rueckfrage = new() { … }` im Manifest anmelden: Optionen, `Datumsfeld`, `ZurKenntnis`, `AmTerminal` und `Stichworte` für das
-Gerät. Dazu `IRueckfragenobjekt` anbieten (wann ist das Objekt abgeschlossen, welche Zeichnungen hängen daran) und die Karte einsetzen:
-`<Rueckfragenkarte bezug={…} />`, in Listen `useFragezeichen(art, nummern)` mit `<Fragezeichen … />`. Fragen, Antworten, Fristen, Rechte und Verlauf führt `vorgang`.
-Soll eine Entscheidung am Objekt etwas bewirken, der Option eine `Folge` geben, `RueckfrageEntschieden` abonnieren, daraus einen Vorschlag machen und nach der Übernahme `IRueckfragen.FolgeErledigtAsync` rufen.
+Gerät. Dazu `IRueckfragenobjekt` anbieten (wann ist das Objekt abgeschlossen, welche Typen passen nicht dazu, welche Zeichnungen hängen daran) und die Karte einsetzen:
+`<Rueckfragenkarte objekt={…} />`, in Listen `useFragezeichen(objekt, nummern)` mit `<Fragezeichen … />`. Fragen, Antworten, Fristen, Rechte und Verlauf führt `vorgang`.
+Soll eine Entscheidung am Objekt etwas bewirken, der Option eine `Folge` und dem Typ das nötige `Antwortrecht` geben, sonst entscheidet jeder frei gewählte Empfänger; `RueckfrageEntschieden` abonnieren, daraus einen Vorschlag machen und nach der Übernahme `IRueckfragen.FolgeErledigtAsync` rufen.
 Demofragen legt das Modul des Objekts nach seinen Demodaten über `IDemofragen` an. Vorbild: `Auftragsfragen` und `Terminvorschlaege` (Auftrag).
 
 **Aufgabe aus einem Zustand** (Frist naht, Freigabe fehlt): `IAufgabenquelle` implementieren und als Automatik anmelden. Sie nennt nur, welche Aufgaben jetzt offen

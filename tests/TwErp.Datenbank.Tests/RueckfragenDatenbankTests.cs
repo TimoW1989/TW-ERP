@@ -16,7 +16,7 @@ namespace TwErp.Datenbank.Tests;
 /// <summary>
 /// Rückfragen gegen PostgreSQL: zwei ganze Abläufe (Termin vorziehen, Frage aus der Werkstatt), wer was sieht, gleichzeitige und doppelte Eingaben, abgeschlossene Objekte, Aufgaben von Hand und Vertretung.
 /// </summary>
-public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+public sealed partial class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
 {
     private const string V = "/api/vorgang";
     private const string R = V + "/rueckfragen";
@@ -85,17 +85,39 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
     private static Task<JsonNode> Fragen(HttpClient c, string typ, string schluessel, string? text, DateOnly? datum = null, HttpStatusCode erwartet = HttpStatusCode.OK) =>
         Post(c, R, new { eingabe = Guid.NewGuid(), typ, schluessel, text, datum = datum is { } d ? Tag(d) : null }, erwartet);
 
-    private async Task<string> Auftrag(DateOnly? wunsch = null)
+    private async Task<string> Auftrag(DateOnly? wunsch = null, string art = "Auftrag")
     {
         using var admin = db.Client();
         var partner = await Post(admin, "/api/partner", new { name = $"Muster Rückfrage {Guid.NewGuid():N} GmbH", strasse = "Weg 3", ort = "00003 Musterdorf", trotzdem = true }, HttpStatusCode.Created);
         var a = await Post(admin, A, new
         {
+            art,
             partner = T(partner, "nummer"),
             bestellnummer = "RF-1",
             positionen = new[] { new { art = "Frei", bezeichnung = "Distanzring", menge = 500, einheit = "STK", vonHand = true, preis = 13.80m, preisgrund = "Telefonisch vereinbart", lieferzeitAt = 10, wunschtermin = wunsch is { } w ? Tag(w) : null } },
         }, HttpStatusCode.Created);
         return T(a, "nummer")!;
+    }
+
+    /// <summary>Bestätigter Auftrag: gewünscht war <paramref name="wunsch"/>, zugesagt ist <paramref name="bisher"/>.</summary>
+    private async Task<string> BestaetigterAuftrag(DateOnly wunsch, DateOnly bisher)
+    {
+        using var av = await Als("demo.av");
+        using var admin = db.Client();
+        var nummer = await Auftrag(wunsch);
+        var pfad = $"{A}/{nummer}";
+        var version = I(Liste(Liste(await Get(av, pfad), "positionen")[0], "einteilungen")[0], "version");
+        var a = await Post(av, $"{pfad}/termine", new { zusagen = new[] { new { position = 10, einteilung = 1, version, termin = Tag(bisher), grund = "Maschine belegt" } } });
+        if (T(a, "wartetAuf") == "Freigabe")
+        {
+            using var leitung = await Als("demo.vertriebsleitung");
+            a = await Post(leitung, $"{pfad}/freigeben", new { version = I(a, "version") });
+        }
+        await db.AusfuehrenAsync($$"""update "{p}partner".rolle set status = 'Aktiv' where partner_id = (select id from "{p}partner".partner where nummer = '{{T(a, "partner")}}')""");
+        a = await Get(admin, pfad);
+        a = await Post(admin, $"{pfad}/bestaetigen", new { version = I(a, "version"), entspricht = true });
+        Assert.Equal("Bestaetigt", T(a, "status"));
+        return nummer;
     }
 
     private async Task<string> Fertigungsauftrag()
@@ -188,26 +210,14 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
     {
         using var vertrieb = await Als("demo.vertrieb");
         using var av = await Als("demo.av");
-        using var admin = db.Client();
         var (wunsch, bisher) = (await Arbeitstag(35), await Arbeitstag(45));
-        var nummer = await Auftrag(wunsch);
+        var nummer = await BestaetigterAuftrag(wunsch, bisher);
         var pfad = $"{A}/{nummer}";
-        object Zusage(JsonNode a) => new { position = 10, einteilung = 1, version = I(Liste(Liste(a, "positionen")[0], "einteilungen")[0], "version"), termin = Tag(bisher), grund = "Maschine belegt" };
-        var a = await Post(av, $"{pfad}/termine", new { zusagen = new[] { Zusage(await Get(av, pfad)) } });
-        if (T(a, "wartetAuf") == "Freigabe")
-        {
-            using var leitung = await Als("demo.vertriebsleitung");
-            a = await Post(leitung, $"{pfad}/freigeben", new { version = I(a, "version") });
-        }
-        await db.AusfuehrenAsync($$"""update "{p}partner".rolle set status = 'Aktiv' where partner_id = (select id from "{p}partner".partner where nummer = '{{T(a, "partner")}}')""");
-        a = await Get(admin, pfad);
-        a = await Post(admin, $"{pfad}/bestaetigen", new { version = I(a, "version"), entspricht = true });
-        Assert.Equal("Bestaetigt", T(a, "status"));
 
         var r = await Fragen(vertrieb, "auftrag.termin.vorziehen", nummer, "Geht doch der Wunschtermin?", wunsch);
         r = await Aktion(av, r, "antworten", Antwort(r, option: "zugesagt", datum: wunsch));
         await ZustellenAsync();
-        a = await Get(vertrieb, pfad);
+        var a = await Get(vertrieb, pfad);
         var von = T(Assert.Single(Liste(a, "terminvorschlaege")), "von");
         object Eingabe(string? rueckfrage) => new { version = I(a, "version"), ausloeser = "Kunde", positionen = new[] { new { id = T(Liste(a, "positionen")[0], "id"), wunschtermin = Tag(wunsch) } }, rueckfrage };
         // Ohne die Rückfrage ist derselbe Wunschtermin keine Änderung.

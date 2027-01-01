@@ -73,7 +73,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Kern (Nummernkreise) | `INummernkreisBestand` (Erweiterungspunkt) | Material, Kalkulation | Startwert eines Kreises aus vorhandenen Nummern |
 | Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
-| Vorgang (Rückfragen) | `IRueckfragenobjekt` (Erweiterungspunkt) | Kalkulation, Angebot, Auftrag, Fertigung | welche Objekte abgeschlossen sind, welche Zeichnungen sich anhängen lassen; Typen stehen im Manifest (`Vorgangstyp.Rueckfrage`) |
+| Vorgang (Rückfragen) | `IRueckfragenobjekt` (Erweiterungspunkt) | Kalkulation, Angebot, Auftrag, Fertigung | welche Objekte abgeschlossen sind, welche Typen nicht passen, welche Zeichnungen sich anhängen lassen; Typen stehen im Manifest (`Vorgangstyp.Rueckfrage`) |
 | Qualität | `IFertigungshalt`, `IFertigungsauftragAuskunft`, Ereignisse der Rückmeldung | Fertigung | Befund aus Ausschuss, Nacharbeit, „Unklar“ und Störung; Entscheid bucht die Menge in Klärung, Auftrag anhalten und weiterlaufen lassen |
 | Fertigung | `IGrundkatalog` (Erweiterungspunkt, höchstens eine Implementierung) | Qualität | Gründe der Rückmeldung; ohne das Modul gelten die eigenen aus `OCO1`. Umgekehrt liest der Katalog diese über `IGrundliste` als Grundlage |
 | Qualität | `IChargensperre` | Material | Charge mit Verweis auf den Befund sperren und freigeben; eine Sperre von Hand bleibt |

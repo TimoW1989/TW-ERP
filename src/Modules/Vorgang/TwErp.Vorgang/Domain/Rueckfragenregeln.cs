@@ -66,7 +66,9 @@ public static class Rueckfragenregeln
     };
 
     public static string? Textfehler(string? text, bool pflicht, string fehlt) =>
-        string.IsNullOrWhiteSpace(text) ? pflicht ? fehlt : null : text.Trim().Length > TextMaxLaenge ? $"Höchstens {TextMaxLaenge} Zeichen." : null;
+        string.IsNullOrWhiteSpace(text) ? pflicht ? fehlt : null : text.Trim().Length > TextMaxLaenge ? $"Höchstens {TextMaxLaenge} Zeichen."
+            // Die Datenbank nimmt es nicht an; am Bildschirm lässt es sich nicht tippen, in kopiertem Text kommt es vor.
+            : text.Contains('\0', StringComparison.Ordinal) ? "Der Text enthält ein unsichtbares Zeichen, das sich nicht sichern lässt. Bitte neu schreiben." : null;
 
     /// <summary>Prüft eine Antwort gegen die Optionen des Typs; leer = in Ordnung.</summary>
     public static IReadOnlyDictionary<string, string> Antwortfehler(Rueckfrageart art, string? option, DateOnly? datum, string? text, DateOnly heute)
