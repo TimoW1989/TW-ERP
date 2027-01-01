@@ -1,7 +1,10 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Auftrag.Domain;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Auftrag.Persistenz;
 
@@ -9,7 +12,7 @@ namespace TwErp.Auftrag.Persistenz;
 /// Drei erfundene Aufträge des Demokunden 100001: Teile nach Zeichnung, die auf den Termin der Arbeitsvorbereitung warten, zwei Zuschnitte vom Telefon, die sofort bestätigt werden können, und ein
 /// bestätigter Auftrag. Der Kunde steht als Abbild drin; die Nachbarmodule müssen nicht installiert sein. Preise von Hand, weil sich Demopreise nicht nach dem Tag richten sollen.
 /// </summary>
-internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise nummern) : IDemodaten
+internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise nummern, IServiceProvider dienste) : IDemodaten
 {
     private const string Quelle = "Demodaten";
     private const string Preisgrund = "Demodaten, frei erfunden";
@@ -22,6 +25,21 @@ internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise numme
 
     /// <summary>Idempotent: fehlende Aufträge werden angelegt, Vorhandenes bleibt.</summary>
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
+    {
+        await AuftraegeAsync(mandant, ct);
+        await FragenAsync(ct);
+    }
+
+    /// <summary>Der Vertrieb braucht den bestätigten Auftrag früher. Erst wenn die Aufträge gesichert sind: Der Fristenwächter schließt Rückfragen zu Aufträgen, die es nicht gibt.</summary>
+    private async Task FragenAsync(CancellationToken ct)
+    {
+        if (dienste.GetService<IDemofragen>() is { } fragen)
+        {
+            await fragen.AnlegenAsync(new(1, Auftragsfragen.Termin.Kennung, "3000003", "Der Kunde baut eine Woche früher auf. Schaffen wir das?", Systemrollen.Vertrieb, Werktag(Auftragsdienst.Heute().AddDays(10))), ct);
+        }
+    }
+
+    private async Task AuftraegeAsync(string mandant, CancellationToken ct)
     {
         var heute = Auftragsdienst.Heute();
         var vorhanden = await db.Auftraege.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).Select(a => a.Nummer).ToListAsync(ct);
@@ -54,8 +72,9 @@ internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise numme
         await db.Auftraege.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
-        await AnlegenAsync(mandant, ct);
+        await AuftraegeAsync(mandant, ct);
         await transaktion.CommitAsync(ct);
+        await FragenAsync(ct);
     }
 
     private static AuftragEintrag Neu(string mandant, string nummer, string? bestellung, string? besteller, DateOnly eingang, params Ware[] waren)

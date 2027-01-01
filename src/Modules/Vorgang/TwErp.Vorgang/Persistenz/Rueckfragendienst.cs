@@ -55,12 +55,47 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
         db.Rueckfragen.Add(r);
         db.Rueckfragebelege.AddRange(auftrag.Belege.Select(b => new RueckfragebelegEintrag { Id = Guid.CreateVersion7(), RueckfrageId = r.Id, Dokument = b.Dokument, Dokumentversion = b.Version, Bezeichnung = Rueckfragenregeln.Kurz(b.Bezeichnung, 300) }));
         await BeitragAsync(r, Beitragsart.Gestellt, r.Text, auftrag.Eingabe, ct, datum: r.Datum);
+        await AnEmpfaengerAsync(r, auftrag, ct);
+        return r;
+    }
+
+    /// <summary>Rückfrage für den Demomandanten im Namen von <paramref name="person"/>; eine Anmeldung gibt es beim Anlegen nicht.</summary>
+    public async Task DemoAsync(Demofrage frage, string nummer, Personeninfo person, DateOnly frist, CancellationToken ct)
+    {
+        var typ = vorgaben.Typ(frage.Typ);
+        var jetzt = zeit.GetUtcNow();
+        _name = person.Name;
+        var r = new RueckfrageEintrag
+        {
+            Id = Guid.CreateVersion7(),
+            Nummer = nummer,
+            Eingabe = Guid.CreateVersion7(),
+            Typ = typ.Kennung,
+            Objektschluessel = frage.Schluessel,
+            Text = frage.Text,
+            Datum = frage.Datum,
+            AbsenderId = person.Id,
+            Absender = person.Name,
+            AbsenderRolle = frage.Absenderrolle,
+            ZurKenntnis = typ.Rueckfrage?.ZurKenntnis,
+            Beteiligte = [person.Id],
+            ErstelltAm = jetzt,
+            GeaendertAm = jetzt,
+            Version = 1,
+        };
+        db.Rueckfragen.Add(r);
+        await BeitragAsync(r, Beitragsart.Gestellt, r.Text, r.Eingabe, ct, datum: r.Datum);
+        await AnEmpfaengerAsync(r, new(r.Eingabe, typ, r.Objektschluessel, r.Text, r.Datum, (await vorgaben.TypAsync(typ.Kennung, ct)).Rolle, null, frist, []), ct);
+        _name = null;
+    }
+
+    private async Task AnEmpfaengerAsync(RueckfrageEintrag r, Rueckfrageauftrag auftrag, CancellationToken ct)
+    {
         (await aufgaben.StellenAsync(r.Typ, r.Objektschluessel, r.Nummer, auftrag.Typ.Bezeichnung, Fragetext(r, auftrag.Typ), auftrag.Rolle, auftrag.Person, auftrag.Frist, true, ct)).RueckfrageId = r.Id;
         if (r.ZurKenntnis is { } rolle && rolle != auftrag.Rolle)
         {
             (await aufgaben.StellenAsync(r.Typ, r.Objektschluessel, r.Nummer + ZurKenntnis, "Zur Kenntnis", Fragetext(r, auftrag.Typ), rolle, null, auftrag.Frist, false, ct)).RueckfrageId = r.Id;
         }
-        return r;
     }
 
     public async Task UebernehmenAsync(RueckfrageEintrag r, AufgabeEintrag aufgabe, CancellationToken ct)

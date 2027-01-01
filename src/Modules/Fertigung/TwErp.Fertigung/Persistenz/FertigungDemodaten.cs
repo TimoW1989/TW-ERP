@@ -1,9 +1,12 @@
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
+using TwErp.Kernel.Sicherheit;
+using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Fertigung.Persistenz;
 
@@ -11,7 +14,7 @@ namespace TwErp.Fertigung.Persistenz;
 /// Drei erfundene Fertigungsaufträge: einer zum bestätigten Kundenauftrag 3000003 in Arbeit, einer für Lager, der auf die Freigabe wartet, und ein freigegebener, den noch niemand begonnen hat.
 /// Teil, Kunde und Arbeitsplatz stehen als Abbild drin; die Nachbarmodule müssen nicht installiert sein.
 /// </summary>
-internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise nummern) : IDemodaten
+internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise nummern, IServiceProvider dienste) : IDemodaten
 {
     private const string Quelle = "Demodaten";
 
@@ -19,6 +22,21 @@ internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise n
 
     /// <summary>Idempotent: fehlende Aufträge werden angelegt, Vorhandenes bleibt.</summary>
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
+    {
+        await AuftraegeAsync(mandant, ct);
+        await FragenAsync(ct);
+    }
+
+    /// <summary>Eine Frage vom Gerät. Erst wenn die Aufträge gesichert sind: Der Fristenwächter schließt Rückfragen zu Aufträgen, die es nicht gibt.</summary>
+    private async Task FragenAsync(CancellationToken ct)
+    {
+        if (dienste.GetService<IDemofragen>() is { } fragen)
+        {
+            await fragen.AnlegenAsync(new(2, Fertigungsfragen.Werkstatt.Kennung, "4000001", "Arbeitsgang 0020 Entgraten. Zeichnung unklar: Fase innen auch brechen?", Systemrollen.Werker), ct);
+        }
+    }
+
+    private async Task AuftraegeAsync(string mandant, CancellationToken ct)
     {
         var jetzt = DateTimeOffset.UtcNow;
         var heute = Betriebsuhr.Tag(jetzt);
@@ -62,8 +80,9 @@ internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise n
         await db.Gruende.IgnoreQueryFilters().Where(g => g.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();
-        await AnlegenAsync(mandant, ct);
+        await AuftraegeAsync(mandant, ct);
         await transaktion.CommitAsync(ct);
+        await FragenAsync(ct);
     }
 
     private static FertigungsauftragEintrag Neu(string mandant, string nummer, Fertigungsart art, string bezeichnung, int menge, int einstellteile, DateOnly endtermin, DateTimeOffset jetzt, params Gang[] gaenge)

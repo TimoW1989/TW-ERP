@@ -48,6 +48,7 @@ public sealed class VorgangModule : IModule
         services.AddScoped<Rueckfragendienst>();
         services.AddScoped<INummernkreisBestand, Rueckfragennummern>();
         services.AddScoped<IRueckfragen>(d => d.GetRequiredService<Rueckfragendienst>());
+        services.AddScoped<IDemofragen, Demofragen>();
         services.AddScoped<RueckfragenEndpunkte.Zugang>();
         services.AddScoped<IFristenuebersicht, Aufgabenfristen>();
         services.AddSingleton<Aufgabenanstoss>();

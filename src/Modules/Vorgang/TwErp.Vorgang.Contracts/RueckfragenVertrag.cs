@@ -43,3 +43,16 @@ public interface IRueckfragen
     /// </summary>
     Task FolgeErledigtAsync(string nummer, string wie, CancellationToken ct = default);
 }
+
+/// <summary>
+/// Erfundene Rückfragen für den Demomandanten. Das Modul des Objekts legt sie an, nachdem seine Demodaten stehen: Vorher hielte der Fristenwächter das Objekt für gelöscht.
+/// </summary>
+public interface IDemofragen
+{
+    /// <summary>Idempotent: Gibt es am Objekt schon eine Rückfrage dieses Typs oder ist ihre Nummer vergeben, geschieht nichts.</summary>
+    Task AnlegenAsync(Demofrage frage, CancellationToken ct = default);
+}
+
+/// <param name="Laufend">Laufende Nummer im Jahr; fest, damit sie nach jedem Zurücksetzen gleich heißt.</param>
+/// <param name="Absenderrolle">Gefragt hat die erste Person mit dieser Rolle.</param>
+public sealed record Demofrage(int Laufend, string Typ, string Schluessel, string Text, string Absenderrolle, DateOnly? Datum = null);

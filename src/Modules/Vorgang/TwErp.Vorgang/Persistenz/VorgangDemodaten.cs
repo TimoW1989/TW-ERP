@@ -4,7 +4,7 @@ using TwErp.Kernel.Persistenz;
 namespace TwErp.Vorgang.Persistenz;
 
 /// <summary>
-/// Eigene Demodaten braucht das Modul nicht: Der Wächter leitet die Aufgaben aus den Demodaten der Fachmodule ab. Zurücksetzen leert den
+/// Eigene Demodaten braucht das Modul nicht: Der Wächter leitet die Aufgaben aus den Demodaten der Fachmodule ab, und Rückfragen legen sie selbst an (<see cref="Demofragen"/>). Zurücksetzen leert den
 /// Mandanten; danach stoßen die Fachmodule mit ihren neuen Demodaten den Abgleich an.
 /// </summary>
 internal sealed class VorgangDemodaten(VorgangDbContext db) : IDemodaten

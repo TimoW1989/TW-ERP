@@ -2,6 +2,7 @@ using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Data.Ereignisse;
 using TwErp.Kernel.Kalender;
@@ -101,6 +102,24 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
     {
         using var av = db.Factory.Als(Systemrollen.Arbeitsvorbereitung);
         return T(await Post(av, F, new { art = "Lager", bezeichnung = "Prüfbolzen", menge = 10 }, HttpStatusCode.Created), "nummer")!;
+    }
+
+    /// <summary>Nach dem Zurücksetzen gibt es beide Demofragen wieder mit denselben Nummern; der Wächter lässt sie offen, ein zweites Anlegen verdoppelt nichts.</summary>
+    [DatenbankFact]
+    public async Task Demofragen_stehen_nach_dem_Zuruecksetzen_genau_einmal_da()
+    {
+        using var admin = db.Client();
+        using var av = await Als("demo.av");
+        await Post(admin, "/api/system/demo/zuruecksetzen", new { });
+        await WaechterAsync();
+        await using (var bereich = db.Factory.Services.CreateAsyncScope())
+        {
+            await bereich.ServiceProvider.GetRequiredService<DemoMandant>().AnlegenAsync();
+        }
+        var termin = Assert.Single(Liste(await AmAuftrag(av, "3000003"), "rueckfragen"));
+        var werkstatt = Assert.Single(Liste(await AmFa(av, "4000001"), "rueckfragen"));
+        Assert.Equal(($"RF-{Heute.Year}-0001", "Offen", "Demo Vertrieb"), (T(termin, "nummer"), T(termin, "status"), T(termin, "absender")));
+        Assert.Equal(($"RF-{Heute.Year}-0002", "Offen", "Demo Werker"), (T(werkstatt, "nummer"), T(werkstatt, "status"), T(werkstatt, "absender")));
     }
 
     // ---- Ablauf 1: Termin vorziehen ----
