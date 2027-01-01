@@ -260,7 +260,7 @@ An der Maschine anmelden (z. B. `ssh benutzer@erp.example`) und zu root wechseln
 mit der Version, die eingerichtet werden soll:
 
 ```bash
-V=2027.1.1
+V=2027.1.2
 apt-get update && apt-get install -y curl
 curl -fLO "https://github.com/TimoW1989/TW-ERP/releases/download/v$V/TW-ERP-$V-server-einrichten.sh"
 bash "TW-ERP-$V-server-einrichten.sh" --umgebung prod --adresse erp.example

@@ -11,7 +11,7 @@ public class RueckfragenregelnTests
     private static readonly Rueckfrageart Termin = new()
     {
         Datumsfeld = "Wunschtermin",
-        Optionen = [new("zugesagt", "Zugesagt") { MitDatum = true }, new("abgelehnt", "Abgelehnt") { BrauchtText = true }],
+        Optionen = [new("zugesagt", "Zugesagt") { MitDatum = true }, new("gegenvorschlag", "Gegenvorschlag") { MitDatum = true, AndererTag = true }, new("abgelehnt", "Abgelehnt") { BrauchtText = true }],
     };
 
     private static readonly Rueckfrageseite Absender = new(true, false);
@@ -50,6 +50,16 @@ public class RueckfragenregelnTests
     [InlineData("abgelehnt", null, "Presse ist belegt", "")]
     public void Entscheidung_braucht_Option_Tag_oder_Grund(string? option, string? datum, string? text, string felder) =>
         Assert.Equal(felder, string.Join(' ', Rueckfragenregeln.Antwortfehler(Termin, option, datum is null ? null : DateOnly.Parse(datum, System.Globalization.CultureInfo.InvariantCulture), text, Heute).Keys));
+
+    [Theory]
+    [InlineData("gegenvorschlag", "2027-03-15", "datum")]
+    [InlineData("gegenvorschlag", "2027-03-16", "")]
+    [InlineData("zugesagt", "2027-03-15", "")]
+    public void Gegenvorschlag_nennt_einen_anderen_Tag_als_die_Frage(string option, string datum, string felder)
+    {
+        var gefragt = new DateOnly(2027, 3, 15);
+        Assert.Equal(felder, string.Join(' ', Rueckfragenregeln.Antwortfehler(Termin, option, DateOnly.Parse(datum, System.Globalization.CultureInfo.InvariantCulture), null, Heute, gefragt).Keys));
+    }
 
     [Fact]
     public void Ohne_Optionen_braucht_es_nur_einen_Text()

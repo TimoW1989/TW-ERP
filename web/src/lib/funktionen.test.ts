@@ -87,6 +87,7 @@ describe('Häufig', () => {
     expect(haeufig([...lesen, 'kalkulation.kalkulation.freigeben']).slice(0, 3)).toEqual(['KA22', 'KA03', 'VK33'])
     expect(haeufig([...lesen, 'qualitaet.befund.melden', 'qualitaet.sonderfreigabe.erteilen']).slice(0, 3)).toEqual(['QM05', 'QM01', 'PM05'])
     expect(haeufig([...lesen.filter((r) => !r.startsWith('qualitaet.')), 'pruefmittel.kalibrierung.abschliessen']).slice(0, 2)).toEqual(['PM05', 'PM13'])
+    expect(haeufig([...lesen, 'pruefmittel.ausgabe.buchen', 'pruefmittel.sendung.bearbeiten', 'pruefmittel.kalibrierung.abschliessen']).slice(0, 3)).toEqual(['PM05', 'PM21', 'PM31'])
   })
 
   it('Werkstatt: kurz, mit „Rückmelden“ zuerst', () => {

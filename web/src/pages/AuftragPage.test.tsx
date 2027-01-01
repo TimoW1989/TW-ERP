@@ -64,6 +64,17 @@ describe('Auftrag (VA02)', () => {
     expect(rufe.some((r) => r.url.endsWith('/bestaetigen'))).toBe(false)
   })
 
+  it('„Bestätigen“ auf einer alten Seite nennt, was jetzt offen ist, auch wenn es gleich viele Punkte sind', async () => {
+    const punkt = (text: string) => auftrag({ version: 3, offen: [{ bei: 'Vertrieb', text, position: 10, feld: null, sprungziel: null }] })
+    let geladen = 0
+    server((r) => r.methode === 'GET' && /auftraege\/3000001$/.test(r.url) ? punkt(++geladen === 1 ? 'Der Artikel fehlt.' : 'Der Werkstoff fehlt.') : stammOder(punkt(''))(r))
+    zeige(<AuftragPage nummer="3000001" onOpen={nichts} />, VERTRIEB)
+    fireEvent.click(await screen.findByRole('button', { name: /^Bestätigen/ }))
+    await screen.findByText('Noch nicht bestätigt.')
+    expect(screen.getAllByText(/Der Werkstoff fehlt\./).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Der Artikel fehlt\./)).toBeNull()
+  })
+
   it('ohne Hinweis bestätigt ein Klick; danach ist nichts mehr zu ändern', async () => {
     const fertig = auftrag({ offen: [], wartetAuf: 'Vertrieb' })
     server((r) => r.url.endsWith('/bestaetigen') ? { ...fertig, status: 'Bestaetigt', version: 4 } : stammOder(fertig)(r))

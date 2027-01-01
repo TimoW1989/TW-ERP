@@ -34,7 +34,7 @@ export const aufgabe = (p: Page) => p.locator('section[aria-labelledby="card-auf
 /** In „Meine Aufgaben“ die Aufgabe zu dieser Rückfrage aufklappen. */
 export async function oeffneAufgabe(p: Page, nummer: string) {
   await p.goto('/#/aufgaben')
-  await p.getByRole('row').filter({ hasText: nummer }).getByRole('button', { name: /^Mehr zu Aufgabe/ }).click()
+  await p.getByRole('row').filter({ hasText: nummer }).getByRole('button', { name: /^Ansehen: Aufgabe/ }).click()
   await expect(aufgabe(p).getByText(nummer).first()).toBeVisible()
 }
 
@@ -66,7 +66,7 @@ async function festeAufgaben(p: Page, t: Thema) {
     await r.fulfill({ response: antwort, json: { ...d, aufgabe: fest(d.aufgabe), verlauf: d.verlauf.map((v) => ({ ...v, zeit: UM })) } })
   })
   await p.goto('/#/aufgaben')
-  await expect(p.getByRole('button', { name: 'Mehr zu Aufgabe 3000003' })).toBeVisible()
+  await expect(p.getByRole('button', { name: 'Ansehen: Aufgabe 3000003' })).toBeVisible()
 }
 const geraet = async (p: Page, t: Thema, aendere?: (r: Frage) => Json) => {
   await festeFertigung(p, t)
@@ -99,7 +99,7 @@ export const RUECKFRAGENANSICHTEN: { name: string; titel: string; rolle: Rollenn
   } },
   { name: 'entscheiden', titel: 'Rückfrage entscheiden (SBWP)', rolle: 'av', open: async (p, t) => {
     await festeAufgaben(p, t)
-    await p.getByRole('button', { name: 'Mehr zu Aufgabe 3000003' }).click()
+    await p.getByRole('button', { name: 'Ansehen: Aufgabe 3000003' }).click()
     await expect(aufgabe(p).getByRole('button', { name: 'Gegenvorschlag' })).toBeVisible()
   } },
   { name: 'aufgabe', titel: 'Aufgabe von Hand anlegen (SBWP)', rolle: 'av', open: async (p, t) => {

@@ -206,7 +206,7 @@ export function VorartikelPage({ onOpen }: { onOpen: (r: Route) => void }) {
           </MessageStrip>
         ) : null}
         {meldung?.antwort ? <Anfrageabgleich key={`${meldung.antwort.id}-${meldung.antwort.version}-${meldung.antwort.befund}`} antwort={meldung.antwort} onGeaendert={() => setStand((s) => s + 1)} /> : null}
-        {formular === 'neu' && bezug && bestellt ? <MessageStrip tone="information" title={`Für Auftrag ${bezug.auftrag}, Position ${bezug.position}:`}>{`${bestellt.text}. Nach dem Anlegen ist der Artikel zugeordnet.`}</MessageStrip> : null}
+        {formular === 'neu' && bezug && bestellt ? <MessageStrip tone="information" title={`Für Auftrag ${bezug.auftrag}, Position ${bezug.position}:`}>{`${bestellt.text.replace(/\.$/, '')}. Nach dem Anlegen ist der Artikel zugeordnet.`}</MessageStrip> : null}
         {formular ? <Erfassen key={formular === 'neu' ? 'neu' : formular.id} vorgabe={formular === 'neu' ? bestellt?.form : undefined} vorartikel={formular === 'neu' ? null : formular} kunden={kunden} onSchliessen={() => setFormular(null)}
           onMeldung={(m) => void uebernimm(m)} /> : null}
 

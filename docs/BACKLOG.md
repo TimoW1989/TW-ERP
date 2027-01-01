@@ -436,6 +436,18 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+Arbeitstag aller Rollen vom 01.01.2027, noch offen:
+
+- [ ] **Kalibrierfristen gehen an die Arbeitsvorbereitung,** auch wenn es einen Prüfmittelbeauftragten gibt. Empfehlung: an ihn, sobald die Rolle besetzt ist.
+- [ ] **„Fertig“ mit großer Fehlmenge (`CO11`):** 40 von 120 gehen ohne Nachfrage durch, zurücknehmen können es nur Meister und Arbeitsvorbereitung. Bewusst so; Empfehlung: ab der Hälfte nachfragen.
+- [ ] **Prüfmittel (`PM05`):** Ein ausgegebenes steht als „Frei“ da, wer es hat, nennt nur `PM21`. Empfehlung: Namen in die Zeile.
+- [ ] **Angenommenes Angebot:** Es bietet nur „Auftrag anlegen“. Empfehlung: „Rahmen anlegen“ daneben.
+- [ ] **Offene Seiten:** Eine neue Antwort auf eine Rückfrage erscheint erst nach dem Neuladen. Empfehlung: beim Zurückkehren in das Fenster nachladen.
+- [ ] **Nach „Übernehmen“ aus „Zuletzt“ (`VA01`, `VA41`)** steht der Cursor nirgends. Empfehlung: in die Menge der neuen Position.
+- [ ] **Anmeldename statt Name** in „Freigegeben von …“ an Auftrag, Angebot und Preis. Empfehlung: Anzeigenamen wie bei den Rückfragen.
+- [ ] **Rollen (`PFCG`):** Eine mitgelieferte Rolle zeigt alle Rechte statt nur der vergebenen. Empfehlung: Schalter „nur vergebene“.
+- [ ] **Arbeitsvorrat (`CO11`)** sagt „Läuft seit“, die Karte „Rüsten seit“. Empfehlung: im Vorrat auch „Rüsten“.
+
 Abnahme der Entwicklung unter macOS vom 31.12.2026, noch offen:
 
 - [ ] **`MM05`, abgelehnte Dateien zu spät gemeldet:** Legt man Dateien ab, bevor die erlaubten Endungen geladen sind, meldet die Seite eine abgelehnte Endung erst beim Anlegen. Empfehlung: nach dem Laden
@@ -724,6 +736,8 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Annahmen
 
+- Wackler `PruefmittelPages.test` „±“ wechselt das Vorzeichen (01.01.2027, einmal unter Volllast, einzeln dreimal grün): Das Minus stand direkt nach dem Öffnen nicht im Feld. Zu prüfen, ob ein
+  Klick vor dem ersten Abo der Messsitzung verspätet angezeigt wird; die Eingabe selbst liegt im Zwischenspeicher.
 - Welle 22, Qualität Stufe 1 (01.01.2027, Gründe in [Welle 22](welle22-qualitaet1.md)):
   - Ausschuss und Nacharbeit aus der Rückmeldung sind schon entschieden; eine Aufgabe entsteht nur, wo etwas zu entscheiden ist.
   - Eine Sonderfreigabe erteilt eine zweite Person. `OQM1` kann es einer allein erlauben, das steht dann am Entscheid.
@@ -1152,7 +1166,30 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Erledigt
 
-- Welle 22, Qualität: Befunde und Reklamationen (nächster Release). Für Anwender:
+- 2027-01-01 Release v2027.1.2. Die folgenden Abschnitte mit „Release v2027.1.2“ gehören dazu. Für Anwender, zuerst zu tun:
+  - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Qualität“ und „Werkzeugverwalter“. Eigenen Rollen geben Sie in `PFCG` die neuen Rechte; mitgelieferte haben sie schon.
+  - **Material mit Chargenpflicht (Arbeitsvorbereitung):** in `MSC1` anlegen und bekleben, siehe „Material am Gerät“. Bei schon laufender Fertigung haben Sie dafür 90 Tage Zeit.
+  - **Regeln ansehen:** `OQM1` (Qualität), `OWZ1` (Werkzeuge), `OPM1` (Prüfmittel) und `SM36` (Empfänger und Fristen). Alles ist vorbelegt.
+  - Der Rest hat Zeit: Magazinplätze je Maschine in `WZ27`, laufende Rahmenverträge in `VA41`.
+- Material am Gerät und Herkunft (Release v2027.1.2). Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Material bekleben (Arbeitsvorbereitung):** Material mit Chargenpflicht braucht vor der ersten Stückmeldung eine Charge. Legen Sie vorhandenes in `MSC1` an und kleben Sie den Aufkleber an.
+    - **Frist:** Gibt es schon Fertigungsaufträge, läuft 90 Tage ab dem Update alles weiter wie bisher. Bis wann, steht in `CO05` und `OCO1`. Dort lässt sich die Frist auch ändern.
+    - **Etiketten:** 100 × 50 mm für die Aufkleber, für Sperrkarten am besten rote mit 100 × 150 mm.
+  - **Material scannen (`CO11`):** Nach der Karte den Aufkleber am Material scannen. Falsches, gesperrtes oder zu kleines Material weist das Gerät mit Grund ab.
+  - **Rest zurück:** Maß eintragen, Aufkleber drucken. Der Rest behält Schmelze und Zeugnis.
+  - **Charge wechseln mitten im Auftrag:** Das Gerät fragt, wie viele Teile schon aus der alten sind. So stimmt die Herkunft für alle Teile.
+  - **Rückverfolgung (`MB56`):** Zu jeder Charge steht da, in welchen Aufträgen sie steckt, und zu jedem Fertigungslos, woraus es besteht.
+  - **Neue Zeichnung mitten im Auftrag:** Das Programm fragt, ob umgestellt wird. Danach gilt nur noch die neue Karte.
+  - **Gesperrte Charge:** Sie hält jeden Auftrag an, in dem sie steckt. Dazu gibt es die Sperrkarte.
+- Werkzeuge verwalten und rüsten (Release v2027.1.2). Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Werkzeuge übernehmen (Werkzeugverwalter):** Legen Sie in `OWZ1` Schränke und Fächer an und fügen Sie dann in `WZ05` Ihre Tabelle mit „Tabelle einfügen“ ein. Ohne die Rolle sieht nur die Verwaltung, was nachzubestellen ist.
+    - **Magazinplätze:** Tragen Sie in `WZ27` je Maschine ein, wie viele Plätze das Magazin hat.
+  - **Bestand (`WZ05`, `WZ31`):** Entnehmen, zurückgeben, Bruch und Verschleiß melden, auch per Scan. Der Verbrauch steht am Auftrag. `WZ51` zeigt je Lieferant, was nachzubestellen ist.
+  - **Komplettwerkzeuge und Werkzeuglisten (`WZ12`, `WZ22`):** Halter mit Schneide und Sollmaßen, und welche Werkzeuge ein Teil braucht.
+  - **Rüsten (`WZ25`):** Karte scannen, und das Programm zeigt, welche Werkzeuge im Magazin fehlen oder für den Auftrag nicht mehr reichen.
+- Welle 22, Qualität: Befunde und Reklamationen (Release v2027.1.2). Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Rolle „Qualität“ vergeben (`SU01`, Administrator):** Wer sie hat, erteilt Sonderfreigaben und führt Reklamationen. Bis dahin landen diese Aufgaben erst nach Ablauf der Frist beim Administrator.
     - **Regeln ansehen (`OQM1`):** Antwortfrist, Prüfung der Wirkung und ob eine Person allein freigeben darf. In einem kleinen Betrieb schalten Sie das ein.
@@ -1165,8 +1202,16 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Reklamationen:** vom Kunden, an den Lieferanten oder im Haus, mit Maßnahmen, Fristen und 8D-Bericht als PDF. Das Programm erinnert an die Antwort und daran, ob eine Maßnahme gewirkt hat.
   - **Alles auf einen Blick (`QM05`):** Befunde, Reklamationen und Maßnahmen mit Suche und Filtern. Kunden und Kosten sieht nur, wer darf.
   - **Startseite:** „Geschäftspartner“ steht jetzt zusammen mit dem Material unter „Material und Partner“.
+- Arbeitstag aller Rollen (Release v2027.1.2). Für Anwender:
+  - **Fertigungsauftrag ändern (`CO02`), Material:** Zu jedem Material lässt sich jetzt der Artikel wählen. Werkstoff und Maße füllen sich selbst. Bisher hatte von Hand ergänztes Material keinen
+    Artikel, und am Gerät wurde die richtige Charge abgewiesen. Fehlt der Artikel an einem laufenden Auftrag, tragen Sie ihn nach; danach genügt der Scan.
+  - **Gegenvorschlag:** Er braucht einen anderen Tag als den gefragten. Ein schneller Klick schickt den Wunschtermin nicht mehr als Gegenvorschlag zurück.
+  - **Auftrag (`VA02`):** Steht noch ein Terminvorschlag offen, nennt der Knopf den Tag, den er zusagt. Bei einem Gegenvorschlag steht für den Vertrieb da, was mit dem Kunden zu klären ist.
+    „Noch nicht bestätigt“ nennt auch auf einer länger offenen Seite den heutigen Stand.
+  - **Meine Aufgaben (`SBWP`):** Störungen stehen vorn, auch wenn der Auftrag erst später fertig sein muss. Ein Klick irgendwo in die Zeile klappt sie auf; an Rückfragen heißt der Knopf „Ansehen“.
+  - **Startseite:** Prüfmittelbeauftragte finden „Prüfmittel ausgeben“ und „ans Labor“ unter „Häufig“.
 
-- Welle 21, Rückfragen zwischen Abteilungen (nächster Release). Für Anwender:
+- Welle 21, Rückfragen zwischen Abteilungen (Release v2027.1.2). Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Nichts einzurichten.** Empfänger und Fristen sind vorbelegt und lassen sich in `SM36` ändern.
     - **Eigene Rollen (Administrator):** Geben Sie ihnen in `PFCG` die Rechte „Rückfragen sehen“ und „Rückfragen stellen“. Mitgelieferte Rollen haben sie schon.
@@ -1179,7 +1224,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Aufgabe anlegen:** In `SBWP` oder am Objekt, für sich selbst, eine Person oder eine Rolle.
   - **Abwesenheit:** In `SBWP` Zeitraum und Vertreter eintragen. Ihre Aufgaben stehen dann auch dort; mehr Rechte bekommt der Vertreter dadurch nicht.
 
-- Testrunde aller Rollen (nächster Release). Für Anwender:
+- Testrunde aller Rollen (Release v2027.1.2). Für Anwender:
   - **Rückmelden (`CO11`), Unterbrechen und Störung:** Haben Sie schon Stück eingetippt, steht jetzt da, was noch nicht gemeldet ist. Ein Druck auf „Als Teilmenge melden“ genügt. Bisher gingen diese Zahlen verloren.
   - **Rückmelden, Scannen:** Der Scan zählt auch direkt nach der Wahl des Arbeitsplatzes. Die Nummer mit Arbeitsgang, z. B. „4000001/0020“, lässt sich eintippen und öffnet genau diesen Arbeitsgang.
   - **Rest zurück:** „0,4“ statt „400“ nimmt das Programm nicht mehr an, sondern nennt die Länge in Millimetern.
@@ -1198,12 +1243,12 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Prüfmittel (`PM01`, `PM02`, `OPM1`):** Maße und Messpunkte bitte mit Komma und ohne Tausenderpunkt eintippen. „25.001“ weist das Programm ab wie im Messprotokoll.
   - **Listen:** Während des Ladens stehen an den Schaltern keine Nullen mehr.
 
-- Welle 19, Datum nach deutscher Uhr (nächster Release). Für Anwender:
+- Welle 19, Datum nach deutscher Uhr (Release v2027.1.2). Für Anwender:
   - **Arbeiten nach Mitternacht:** Was Sie zwischen 0 und 2 Uhr anlegen oder freigeben, trägt jetzt überall das Datum des neuen Tages. Bisher stand an einigen Stellen der Vortag,
     etwa bei Chargen, beim „gültig ab“ eines Zeichnungsindex und bei „läuft seit“.
   - **Kalkulationen:** Gesicherte Preise und Sätze ändern sich dadurch nicht.
 
-- Welle 20, Prüfmittel ausgeben und ans Labor senden (nächster Release). Für Anwender:
+- Welle 20, Prüfmittel ausgeben und ans Labor senden (Release v2027.1.2). Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Nichts, wenn Sie beides nicht brauchen.** Prüfmittel lassen sich weiter ohne Ausgabe und ohne Sendung benutzen und kalibrieren.
     - **Labor eintragen:** Steht am Prüfmittel (`PM02`) das Labor, schlägt `PM31` die Sendung selbst vor. Die Anschrift tragen Sie einmal in der ersten Sendung ein.
@@ -1216,12 +1261,12 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Paket überfällig oder etwas fehlt?** Ist der Rücktermin vorbei, bekommt die Arbeitsvorbereitung eine Aufgabe. „Kommt nicht zurück“ meldet ein Prüfmittel als verloren.
   - **Kosten:** Rechnungsbetrag eintragen, das Programm verteilt ihn auf die Prüfmittel. Unter „Kosten“ steht, was jedes Prüfmittel in zwölf Monaten und insgesamt gekostet hat.
 
-- 2027-01-01 Welle 20, Rahmen und Abruf, noch in keinem Release. Für Anwender:
+- Welle 20, Rahmen und Abruf (Release v2027.1.2). Für Anwender:
   - **Rahmen (`VA41`, `VA42`, `VA43`):** Gesamtmenge, Preis und Laufzeit vereinbaren und danach abrufen. Vereinbart, abgerufen und übrig stehen immer dabei.
   - **Abruf:** „Abruf“ am Rahmen, Menge eintragen, bestätigen. Der Preis kommt aus dem Rahmen. Ist der Abruf größer als der Rest, zu klein oder zu spät, fragt das Programm nach dem Grund.
   - **Rahmen läuft aus:** 30 Tage vorher kommt eine Aufgabe; ein Klick verlängert und erzeugt die nächste Auftragsbestätigung.
   - **Neuer Auftrag:** Läuft für das Teil schon ein Rahmen, sagt es das Programm.
-- Welle 19, Prüfmittel im Haus kalibrieren (nächster Release, die Version nach v2027.1.1). Für Anwender:
+- Welle 19, Prüfmittel im Haus kalibrieren (Release v2027.1.2). Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Messpunkte (Prüfmittelbeauftragter):** Prüfen Sie in `OPM1` je Typ die Messpunkte und wogegen gemessen wird; die mitgelieferten sind Richtwerte. Ihre vorhandenen Prüfmittel stehen in `PM05`
       unter „Angaben fehlen“, bis Sie am Prüfmittel „Messpunkte aus dem Typ übernehmen“ antippen.
@@ -1234,7 +1279,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Verwerfen:** Ist ein Messpunkt nicht bestanden, fragt das Programm, ob das Prüfmittel gesperrt wird. Ohne Sperre geht es nur mit Grund, z. B. „falsch abgelesen“.
   - **„±“ neben dem Messwert** wechselt das Vorzeichen, wenn die Tastatur des Tablets kein Minus hat.
   - **Nachweis (`PM13`):** zeigt alle Messwerte, das Normal mit Zeugnis und die Temperatur. Abgeschlossenes ändert sich nicht mehr, auch wenn Sie später Grenzen oder Messpunkte ändern.
-- Welle 18, Startseite (nächster Release). Für Anwender:
+- Welle 18, Startseite (Release v2027.1.2). Für Anwender:
   - **Neue Startseite:** Oben steht unter „Heute“, was drängt und woran Sie zuletzt gearbeitet haben. Darunter unter „Häufig“ die Kacheln für Ihre tägliche Arbeit; „+“ legt gleich etwas Neues an. „Alle Funktionen“
     zeigt alles, was Sie öffnen dürfen, nach dem Ablauf im Betrieb geordnet.
   - **Einrichten:** Stammdaten und Einstellungen wie Schnittwerte, Nummernkreise oder Firmendaten stehen jetzt je Gruppe unter „Einrichten“. Einmal aufgeklappt, bleibt es offen.

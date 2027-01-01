@@ -148,7 +148,7 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     </td>
                     <td data-tag>{a.bedarf ? formatDate(a.bedarf) : '–'}</td>
                     <td className="tw-aufgabe">{a.typBezeichnung}{a.vertretung ? <> <StatusBadge tone="neutral">Vertretung</StatusBadge></> : null}{a.text ? <span className="tw-aufgabe-text">{a.text}</span> : null}</td>
-                    <td className="tw-cell-wrap" onClick={(e) => e.stopPropagation()}><Objektlink aufgabe={a} onOpen={onOpen} /></td>
+                    <td className="tw-cell-wrap"><Objektlink aufgabe={a} onOpen={onOpen} /></td>
                     <td>{abgeschlossen && a.erledigtVon ? abschliesser(a) : zustaendigText(a)}</td>
                     <td>
                       <StatusBadge tone={STATUSTON[a.status]}>{STATUS_TEXT[a.status]}</StatusBadge>
@@ -157,7 +157,7 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     </td>
                     <td className="tw-end" onClick={(e) => e.stopPropagation()}>
                       <Bearbeiten aufgabe={a} abgeschlossen={abgeschlossen} onOpen={onOpen} />
-                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Mehr zu Aufgabe ${a.schluessel || (a.text ?? '')}`} onClick={() => waehle(a.id)}>Mehr</button>
+                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`${a.rueckfrage ? 'Ansehen:' : 'Mehr zu'} Aufgabe ${a.schluessel || (a.text ?? '')}`} onClick={() => waehle(a.id)}>{a.rueckfrage ? 'Ansehen' : 'Mehr'}</button>
                     </td>
                   </tr>
                 ))}
@@ -200,7 +200,7 @@ function Objektlink({ aufgabe, onOpen }: { aufgabe: Aufgabe; onOpen: (r: Route) 
   const ziel = aufgabenziel(aufgabe)
   if (aufgabe.objekt === '') return <>–</>
   if (aufgabe.objekt === null) return <span className="tw-muted">{`${aufgabe.schluessel} nicht mehr vorhanden`}</span>
-  return ziel ? <a className="tw-link" href={hrefFor(ziel)} onClick={(e) => { e.preventDefault(); onOpen(ziel) }}>{aufgabe.objekt}</a> : <>{aufgabe.objekt}</>
+  return ziel ? <a className="tw-link" href={hrefFor(ziel)} onClick={(e) => { e.preventDefault(); e.stopPropagation(); onOpen(ziel) }}>{aufgabe.objekt}</a> : <>{aufgabe.objekt}</>
 }
 
 /** Führt gleich dorthin, wo die Arbeit geschieht; angenommen, weitergegeben und zurückgestellt wird unter „Mehr“. */
@@ -281,7 +281,7 @@ function Detail({ id, onSchliessen, onGetan }: { id: string; onSchliessen: () =>
               {a.text && !a.rueckfrage ? <p>{a.text}</p> : null}
               <p className="tw-caption tw-muted">
                 {offen ? `Fällig ${zeitpunkt(a.frist)} · Zuständig: ${zustaendigText(a)}` : `${STATUS_TEXT[a.status]}${a.erledigtAm ? ` am ${zeitpunkt(a.erledigtAm)}` : ''}${a.erledigtVon ? ` von ${abschliesser(a) ?? ''}` : ''}`}
-                {offen && detail.erledigtSichSobald ? ` · Erledigt sich selbst, sobald ${detail.erledigtSichSobald}.` : ''}
+                {offen && detail.erledigtSichSobald ? ` · Erledigt sich selbst, sobald ${folge ? 'getan ist, was unten steht' : detail.erledigtSichSobald}.` : ''}
               </p>
             </div>
             {a.rueckfrage ? <Rueckfrageteil key={a.rueckfrage} id={a.rueckfrage} onFolge={setFolge} onGeaendert={() => { setStand((n) => n + 1); onGetan('rueckfrage', '') }} /> : null}

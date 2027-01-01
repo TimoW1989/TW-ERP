@@ -51,8 +51,8 @@ public static class Systemrollen
     {
         Administrator => "Alle Berechtigungen im Mandanten, auch künftiger Module (ohne gezielt zu vergebende wie den Nummernimport)",
         Kalkulator => "Kalkulationen anlegen und ändern, Material und Einheiten pflegen, Vorartikel anlegen, Arbeitsplätze und Sätze lesen",
-        Arbeitsvorbereitung => "Arbeitsplätze, Schichtmodelle, Betriebskalender, Material und Einheiten pflegen, Vorartikel freigeben, Kalkulationen anlegen und ändern ohne Zuschläge und Gewinn",
-        Vertrieb => "Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn; Partner anlegen und pflegen; Material lesen, Vorartikel aus Anfragen anlegen",
+        Arbeitsvorbereitung => "Termine zusagen, Fertigungsaufträge planen und freigeben; Arbeitsplätze, Kalender und Material pflegen, Vorartikel freigeben; Kalkulationen anlegen und ändern ohne Zuschläge und Gewinn",
+        Vertrieb => "Anfragen, Angebote, Aufträge, Rahmen und Partner bearbeiten; Vorartikel aus Anfragen anlegen; Kalkulationen lesen ohne Sätze, Zuschläge und Gewinn",
         Vertriebsleitung => "Alles, was der Vertrieb darf, dazu Angebote, Aufträge und vereinbarte Preise anderer freigeben; keine Sätze, Zuschläge und Gewinn",
         Meister => "Fertigungsaufträge freigeben und anhalten, Rückmeldungen korrigieren, Arbeitsplätze, Material und Zeichnungen sehen; keine Sätze und Preise",
         Werker => "Fertigungsaufträge rückmelden; Arbeitsplätze, Kalender und Material am Terminal sehen",

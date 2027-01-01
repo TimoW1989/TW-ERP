@@ -250,7 +250,7 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
     if (x.offen.length > 0) {
       // Zusage oder Freigabe können gekommen sein, während die Seite offen stand.
       const frisch = neu ? null : await getAuftrag(x.nummer).catch(() => null)
-      if (frisch && frisch.offen.length < x.offen.length) {
+      if (frisch && JSON.stringify(frisch.offen) !== JSON.stringify(x.offen)) {
         uebernimm(frisch)
         schliesseSeitenmeldung()
         setMeldung(frisch.offen.length > 0 ? { tone: 'negative', title: 'Noch nicht bestätigt.', text: '', fehlend: frisch.offen } : { tone: 'information', title: 'Es ist nichts mehr offen.', text: 'Termin oder Freigabe sind inzwischen da. Bitte prüfen und noch einmal bestätigen.' })
@@ -284,11 +284,11 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
     }
   })
   const gebeFrei = () => einmal(async () => {
-    if (!a || !(await bestaetige({ titel: `Auftrag ${a.nummer} freigeben?`, text: 'Danach lässt er sich bestätigen. Ändert sich ein Teil, ein Preis oder eine Bedingung, gilt die Freigabe nicht mehr.', aktion: 'Freigeben', ton: 'normal', liste: { titel: 'Grund für die Freigabe', zeilen: freigabezeilen(a) } }))) return
+    if (!a || !(await bestaetige({ titel: `${a.art === 'Rahmen' ? 'Rahmen' : 'Auftrag'} ${a.nummer} freigeben?`, text: 'Danach lässt er sich bestätigen. Ändert sich ein Teil, ein Preis oder eine Bedingung, gilt die Freigabe nicht mehr.', aktion: 'Freigeben', ton: 'normal', liste: { titel: 'Grund für die Freigabe', zeilen: freigabezeilen(a) } }))) return
     try {
       const x = await gibFrei(a)
       uebernimm(x)
-      setMeldung({ tone: 'positive', title: `Auftrag ${x.nummer} freigegeben.`, text: '' })
+      setMeldung({ tone: 'positive', title: `${x.art === 'Rahmen' ? 'Rahmen' : 'Auftrag'} ${x.nummer} freigegeben.`, text: '' })
     } catch (e) { melde(e, 'Nicht freigegeben.') }
   })
   const gebeZurueck = () => einmal(async () => {
@@ -470,6 +470,9 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
   const entscheidet = erfasst && a.darfFreigeben && !geaendert
   const pdf = a && preise ? pdfUrl(a) : undefined
   const getippt = Object.keys(zusagen).length > 0
+  // Steht noch ein Tag aus einer Rückfrage da, wäre „wie vorgeschlagen“ doppeldeutig: Zugesagt wird, was in den Zeilen steht.
+  const zusagetage = [...new Set(zusage.zusagen.map((z) => z.termin))]
+  const zusagetext = getippt ? 'Termine zusagen' : (a?.terminvorschlaege ?? []).length === 0 ? 'Termine wie vorgeschlagen zusagen' : zusagetage.length === 1 && zusagetage[0] ? `${formatDate(zusagetage[0])} zusagen` : 'Termine aus den Positionen zusagen'
   // Freigeben geht schon vorher, betont ist aber nur, was „bei:“ als Nächstes nennt.
   const freigabeBetont = entscheidet && a.wartetAuf === 'Freigabe'
   const zusageBetont = zusagt && zusage.zusagen.length > 0 && !freigabeBetont
@@ -505,7 +508,7 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
             {entscheidet ? <button type="button" className={`tw-btn${freigabeBetont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => void gebeFrei()}>Freigeben</button> : null}
             {entscheidet ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void gebeZurueck()}>Zurückgeben …</button> : null}
             {erfasst && !nurLesen && a.rueckgabeVon && a.freigabepflichtig && !geaendert ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVor()}>Erneut vorlegen</button> : null}
-            {zusagt && (zusage.zusagen.length > 0 || getippt) ? <button type="button" className={`tw-btn${zusageBetont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => void sageZu()}>{getippt ? 'Termine zusagen' : 'Termine wie vorgeschlagen zusagen'}{bestaetigbar ? null : <> <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></>}</button> : null}
+            {zusagt && (zusage.zusagen.length > 0 || getippt) ? <button type="button" className={`tw-btn${zusageBetont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => void sageZu()}>{zusagetext}{bestaetigbar ? null : <> <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></>}</button> : null}
             {bestaetigbar ? <button type="button" className={`tw-btn${freigabeBetont || zusageBetont ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void bestaetigeNun()}>{neu ? 'Anlegen und bestätigen' : 'Bestätigen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
             {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || (!geaendert && !neu && !neuerRahmen)} onClick={() => void sichern()}>{neu ? 'Anlegen' : 'Sichern'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {erfasst && !neu && a.belegfaehig && preise ? (geaendert && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={zeigeVorschau}>Sichern und Vorschau</button> : <a className="tw-btn" href={vorschauUrl(a)} target="_blank" rel="noreferrer">Vorschau</a>) : null}
@@ -547,7 +550,7 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
                   {zusagt || aendertGern ? <button type="button" className="tw-btn" disabled={laeuft || vorschlag?.rueckfrage === v.rueckfrage} onClick={() => uebernimmVorschlag(v)}>Übernehmen</button> : null}
                   <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void verwirf(v)}>Verwerfen</button>
                 </span>
-              ) : undefined}>{`Rückfrage ${v.rueckfrage}, ${v.von}.${erfasst && !zusagt ? ' Eintragen kann ihn die Arbeitsvorbereitung.' : ''}`}</MessageStrip>
+              ) : undefined}>{`Rückfrage ${v.rueckfrage}, ${v.von}.${erfasst && !zusagt ? ` ${v.gegenvorschlag ? 'Ist der Kunde einverstanden, den Tag als Wunschtermin eintragen. Zusagen kann ihn die Arbeitsvorbereitung.' : 'Die Arbeitsvorbereitung trägt ihn noch ein.'}` : ''}`}</MessageStrip>
             ))}
             {a.pruefung.length > 0 ? <Card title="Seit der Bestätigung geändert" id="card-vo-pruefung"><Pruefzeilen zeilen={a.pruefung} onEntschieden={() => setStand((s) => s + 1)} /></Card> : null}
             {a.aenderung && !aendert ? <Antragskarte key={`${a.version}`} a={a} preise={preise} aendern={aendertGern} verwerfen={darf('auftrag.auftrag.aendern') && !nurAnzeigen} zusagen={darf('auftrag.termin.zusagen') && !nurAnzeigen} onBearbeiten={() => { setMeldung(null); setAendert(true) }} betont={!liefert} onFertig={(x, titel) => fertig(x, titel, '', titel === 'Änderung bestätigt.' ? pdfUrl(x) : undefined)}

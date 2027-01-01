@@ -407,6 +407,35 @@ const material = async (r: APIRequestContext, nummer: string) => ((await lies(r,
 const ohneFenster = (page: Page) => page.evaluate(() => { const w = window as unknown as { fenster: { location: { href: string }; close: () => void }; open: unknown }; w.fenster = { location: { href: '' }, close: () => undefined }; w.open = () => w.fenster })
 const scanner = async (page: Page, code: string) => { await page.keyboard.type(code); await page.keyboard.press('Enter') }
 
+test.describe('Material von Hand ergänzt', () => {
+  test.use({ rolle: 'av' })
+  test('der in CO02 gewählte Artikel lässt am Gerät die Charge zu', async ({ page, browser }) => {
+    const charge = kennung()
+    await zugang(charge)
+    const { nummer } = await angelegt('Bolzen mit Material von Hand')
+    await page.goto(`/#/fertigungsauftraege/${nummer}`)
+    await page.getByRole('button', { name: 'Material anfügen' }).click()
+    await expect(page.getByRole('combobox', { name: 'Artikel, Zeile 1' })).toBeFocused()
+    await page.keyboard.type('20000001')
+    await page.keyboard.press('Tab')
+    await expect(page.getByLabel('Material, Zeile 1')).toHaveValue('Rundstahl Ø 40 C45')
+    await page.getByLabel('Menge je Teil, Zeile 1').fill('2,5')
+    await page.getByRole('button', { name: /^Sichern/ }).click()
+    await expect(page.getByText('Gesichert.')).toBeVisible()
+    await alsAdmin(async (r) => { expect((await r.post(`${F}/auftraege/freigeben`, { data: { auftraege: [{ nummer, version: (await lies(r, nummer)).version }] } })).ok()).toBe(true) })
+    const geraet = await browser.newContext({ storageState: authDatei('werker') })
+    const w = await geraet.newPage()
+    await w.goto('/#/rueckmelden')
+    await expect(w.getByLabel('Karte scannen oder Nummer eintippen')).toBeFocused()
+    await scanner(w, `FA${nummer}-01`)
+    await expect(w.getByText('Charge fehlt')).toBeVisible()
+    await scanner(w, `CH${charge}`)
+    // 10 Stück zu 2,5 kg
+    await expect(w.getByText(`${nummer}: Charge ${charge} zugeordnet: 25 kg.`)).toBeVisible()
+    await geraet.close()
+  })
+})
+
 test.describe('Material am Gerät', () => {
   test.use({ rolle: 'werker', expectedConsoleErrors: [/status of (400|409)/] })
   test('Material scannen kostet keinen Klick; mit 4 Ausschuss und Rest zurück: 5 Klicks, 2 Zahlen', async ({ page, request }) => {

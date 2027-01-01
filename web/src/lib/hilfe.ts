@@ -272,7 +272,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO02: {
     titel: 'Fertigungsauftrag ändern',
     wozu: 'Arbeitsplan, Material und Menge eines Fertigungsauftrags prüfen und anpassen.',
-    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Gab es das Teil schon: „Arbeitsplan übernehmen aus …“ holt Arbeitsgänge, Plätze, Zeiten und Programme des letzten Auftrags.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', '„Material“ zeigt die Chargen, rechts stehen die „Rückfragen“. „Anhalten“ sperrt jedes Gerät; dann geht „Sperrkarte drucken“.'],
+    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan prüfen, jedem Material einen Artikel geben, „Freigeben und Karte drucken“.', 'Gab es das Teil schon: „Arbeitsplan übernehmen aus …“ holt Arbeitsgänge, Plätze, Zeiten und Programme des letzten Auftrags.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', '„Material“ zeigt die Chargen, rechts stehen die „Rückfragen“. „Anhalten“ sperrt jedes Gerät; dann geht „Sperrkarte drucken“.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['CO05', 'CO11', 'CO03', 'VA02'],
     suche: ['Arbeitsplan ändern', 'Arbeitsplan kopieren', 'alten Auftrag als Vorlage', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'Fehlmenge', 'nachfertigen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
@@ -862,7 +862,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   SBWP: {
     titel: 'Meine Aufgaben',
     wozu: 'Was Sie und Ihre Rollen zu tun haben, das Dringendste zuerst. Die meisten Aufgaben erledigen sich, sobald die Arbeit getan ist.',
-    schritte: ['Mit „Fällig“ eingrenzen. Unter „Zuständig“ sehen Sie auch, was Ihre Kollegen übernommen haben.', 'Das Objekt in der Zeile anklicken und dort die Arbeit tun.', 'Eine Rückfrage anklicken und gleich hier beantworten. Gelesene Antworten verschwinden von selbst.', '„Bearbeiten“, um die Aufgabe anzunehmen, weiterzugeben oder zurückzustellen.', '„Aufgabe anlegen“ für sich oder andere. Vor dem Urlaub unter „Abwesenheit“ einen Vertreter eintragen.'],
+    schritte: ['Mit „Fällig“ eingrenzen. Unter „Zuständig“ sehen Sie auch, was Ihre Kollegen übernommen haben.', 'Das Objekt in der Zeile anklicken und dort die Arbeit tun.', 'Eine Rückfrage anklicken und gleich hier beantworten. Gelesene Antworten verschwinden von selbst.', '„Mehr“, um die Aufgabe anzunehmen, weiterzugeben oder zurückzustellen.', '„Aufgabe anlegen“ für sich oder andere. Vor dem Urlaub unter „Abwesenheit“ einen Vertreter eintragen.'],
     tasten: [BLAETTERN],
     verwandt: ['KA22', 'MM05', 'SM36'],
     suche: ['was ist zu tun', 'To-do', 'überfällig', 'Erinnerung', 'Aufgabe weitergeben', 'Vertretung', 'Urlaub', 'Abwesenheit', 'Rückfrage beantworten', 'Notiz für mich'],

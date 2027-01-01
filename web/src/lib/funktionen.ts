@@ -216,7 +216,7 @@ const TAEGLICH: readonly { passt: (ich: Ich) => boolean; codes: readonly string[
   { passt: (ich) => darf(ich, 'werkzeuge.bestellung.vorschlagen'), codes: ['WZ31', 'WZ51', 'WZ05', 'WZ25', 'WZ12', 'WZ22', 'CF03'] },
   // Im kleinen Betrieb oft dieselbe Person wie der Prüfmittelbeauftragte: Was sie nicht öffnen darf, fällt weg.
   { passt: (ich) => darf(ich, 'qualitaet.sonderfreigabe.erteilen'), codes: ['QM05', 'QM01', 'PM05', 'PM11', 'PM13', 'CO05', 'MSC3', 'MM03', 'BP03'] },
-  { passt: (ich) => darf(ich, 'pruefmittel.kalibrierung.abschliessen'), codes: ['PM05', 'PM11', 'PM13', 'CF03'] },
+  { passt: (ich) => darf(ich, 'pruefmittel.kalibrierung.abschliessen'), codes: ['PM05', 'PM21', 'PM31', 'PM11', 'PM13', 'CF03'] },
 ]
 const WERKSTATT = ['CO11', 'WZ25', 'WZ31', 'CO05', 'QM05', 'QM01', 'WZ05', 'PM05', 'CF03']
 /** Womit aufgefüllt wird, auch bei selbst gebauten Rollen. */
