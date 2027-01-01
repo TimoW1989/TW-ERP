@@ -19,6 +19,7 @@ export function WerkzeugeEinlesenPage({ onOpen }: { onOpen: (r: Route) => void }
   const [spalten, setSpalten] = useState<string[] | null>(null)
   const [mitKopf, setMitKopf] = useState<boolean | null>(null)
   const [klasse, setKlasse] = useState('')
+  const [antworten, setAntworten] = useState<Readonly<Record<string, string>>>({})
   const [auslassen, setAuslassen] = useState(false)
   const [klassen, setKlassen] = useState<readonly Klasse[]>([])
   const [vorschau, setVorschau] = useState<{ zu: string; v: Einlesevorschau } | null>(null)
@@ -31,19 +32,19 @@ export function WerkzeugeEinlesenPage({ onOpen }: { onOpen: (r: Route) => void }
     getKlassen(ctrl.signal).then(setKlassen, () => undefined)
     return () => ctrl.abort()
   }, [])
-  const eingabe: Einleseeingabe = { text, spalten, mitKopf, klasse: klasse || null, fehlerAuslassen: auslassen }
-  const lesart = JSON.stringify([text, spalten, mitKopf, klasse])
+  const eingabe: Einleseeingabe = { text, spalten, mitKopf, klasse: klasse || null, klassen: antworten, fehlerAuslassen: auslassen }
+  const lesart = JSON.stringify([text, spalten, mitKopf, klasse, antworten])
   useEffect(() => {
     if (!text.trim()) return
     const ctrl = new AbortController()
     const uhr = window.setTimeout(() => {
-      const [t, s, m, k] = JSON.parse(lesart) as [string, string[] | null, boolean | null, string]
-      getEinlesevorschau({ text: t, spalten: s, mitKopf: m, klasse: k || null, fehlerAuslassen: false }, ctrl.signal).then((v) => { if (!ctrl.signal.aborted) setVorschau({ zu: lesart, v }) }, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Nicht gelesen.', text: fehlertext(e) }) })
+      const [t, s, m, k, a] = JSON.parse(lesart) as [string, string[] | null, boolean | null, string, Record<string, string>]
+      getEinlesevorschau({ text: t, spalten: s, mitKopf: m, klasse: k || null, klassen: a, fehlerAuslassen: false }, ctrl.signal).then((v) => { if (!ctrl.signal.aborted) setVorschau({ zu: lesart, v }) }, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Nicht gelesen.', text: fehlertext(e) }) })
     }, 200)
     return () => { window.clearTimeout(uhr); ctrl.abort() }
   }, [text, lesart])
 
-  const nimm = (neu: string) => { setText(neu); setSpalten(null); setMitKopf(null); setAuslassen(false); setMeldung(null) }
+  const nimm = (neu: string) => { setText(neu); setSpalten(null); setMitKopf(null); setAntworten({}); setAuslassen(false); setMeldung(null) }
   const nimmDatei = async (f: File | undefined) => {
     if (!f) return
     if (f.size > 1_000_000) { setMeldung({ tone: 'negative', title: 'Datei zu groß.', text: 'Höchstens 1 MB und 500 Zeilen auf einmal.' }); return }
@@ -70,6 +71,7 @@ export function WerkzeugeEinlesenPage({ onOpen }: { onOpen: (r: Route) => void }
       setMeldung({ tone: 'negative', title: 'Nichts angelegt.', text: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) })
     }
   }
+  const waehlbar = klassen.filter((k) => !k.gesperrt).map((k) => ({ wert: k.schluessel, text: k.bezeichnung }))
   // Zuerst, was Arbeit macht.
   const zeilen = v ? [...v.zeilen].sort((a, b) => Number(b.vorhanden === null && b.fehler.length > 0) - Number(a.vorhanden === null && a.fehler.length > 0) || a.zeile - b.zeile) : []
   return (
@@ -111,9 +113,19 @@ export function WerkzeugeEinlesenPage({ onOpen }: { onOpen: (r: Route) => void }
               {v.spalten.some((s) => s.feld === 'klasse') ? null : (
                 <div className="tw-field">
                   <label htmlFor="we-klasse" className="tw-label">Klasse für alle Zeilen</label>
-                  <div className="tw-control tw-control-select"><Auswahlliste id="we-klasse" filter wirktSofort leer="Bitte wählen" keineTreffer="Keine Klasse gefunden." value={klasse} onChange={(e) => setKlasse(e.target.value)} eintraege={klassen.filter((k) => !k.gesperrt).map((k) => ({ wert: k.schluessel, text: k.bezeichnung }))} /></div>
+                  <div className="tw-control tw-control-select"><Auswahlliste id="we-klasse" filter wirktSofort leer="Bitte wählen" keineTreffer="Keine Klasse gefunden." value={klasse} onChange={(e) => setKlasse(e.target.value)} eintraege={waehlbar} /></div>
                 </div>
               )}
+              {v.klassenfragen.map((f, i) => {
+                const meint = f.vorschlaege.flatMap((s) => waehlbar.filter((k) => k.wert === s))
+                return (
+                  <div key={f.text} className="tw-field">
+                    <label htmlFor={`we-kl-${i}`} className="tw-label">{`Klasse „${f.text}“ ist`}</label>
+                    <div className="tw-control tw-control-select"><Auswahlliste id={`we-kl-${i}`} filter wirktSofort leer="Bitte wählen" keineTreffer="Keine Klasse gefunden." value={antworten[f.text] ?? ''} onChange={(e) => { const wert = e.target.value; setAntworten((a) => ({ ...a, [f.text]: wert })) }} eintraege={[...meint, ...waehlbar.filter((k) => !meint.includes(k))]} /></div>
+                    <span className="tw-caption">{meint.length > 0 ? `${meint.map((k) => k.text).join(' oder ')}?` : 'nicht bekannt'}</span>
+                  </div>
+                )
+              })}
             </div>
             <label className="tw-check"><input type="checkbox" checked={v.mitKopf} onChange={(e) => { setMitKopf(e.target.checked); setSpalten(null) }} />Die erste Zeile ist eine Überschrift</label>
             {v.hinweise.map((h) => <p key={h} className="tw-caption tw-caption-start">{h}</p>)}
@@ -126,7 +138,7 @@ export function WerkzeugeEinlesenPage({ onOpen }: { onOpen: (r: Route) => void }
               {mitFehler > 0 ? <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={auslassen} onChange={(e) => setAuslassen(e.target.checked)} />{mitFehler === 1 ? 'Zeile mit Fehler auslassen' : `${n(mitFehler)} Zeilen mit Fehlern auslassen`}</label> : null}
             </div>
             <div className="tw-tabelle-region tw-im-region">
-              <table className="tw-table" aria-labelledby="card-we-vorschau" aria-busy={!aktuell}>
+              <table className="tw-table tw-table-umbruch" aria-labelledby="card-we-vorschau" aria-busy={!aktuell}>
                 <thead><tr><th scope="col" className="tw-end">Zeile</th><th scope="col">Werkzeug</th><th scope="col">Bestellnummer</th><th scope="col">Bestand</th><th scope="col">Meldung</th></tr></thead>
                 <tbody>
                   {zeilen.map((z) => (

@@ -137,8 +137,8 @@ export const fachetikettenUrl = (nummern: readonly string[]): string => listenUr
 
 export interface Einlesespalte { titel: string | null; feld: string; beispiele: string[] }
 export interface Vorschauzeile { zeile: number; bezeichnung: string | null; klasse: string | null; kurztext: string | null; hersteller: string | null; bestellnummer: string | null; lieferant: string | null; preisEuro?: number | null; bestand: number | null; lagerort: string | null; vorhanden: string | null; fehler: string[] }
-export interface Einlesevorschau { trennung: string; mitKopf: boolean; spalten: Einlesespalte[]; felder: { feld: string; text: string }[]; hinweise: string[]; zeilen: Vorschauzeile[] }
-export interface Einleseeingabe { text: string; spalten: readonly string[] | null; mitKopf: boolean | null; klasse: string | null; fehlerAuslassen: boolean }
+export interface Einlesevorschau { trennung: string; mitKopf: boolean; spalten: Einlesespalte[]; felder: { feld: string; text: string }[]; hinweise: string[]; /** Texte der Spalte „Klasse“, die nicht eindeutig oder unbekannt sind; Vorschläge als Schlüssel. */ klassenfragen: { text: string; vorschlaege: string[] }[]; zeilen: Vorschauzeile[] }
+export interface Einleseeingabe { text: string; spalten: readonly string[] | null; mitKopf: boolean | null; klasse: string | null; klassen: Readonly<Record<string, string>>; fehlerAuslassen: boolean }
 export const getEinlesevorschau = (e: Einleseeingabe, signal?: AbortSignal) => anfrage<Einlesevorschau>('POST', `${K}/einlesen`, e, signal)
 export const uebernimmTabelle = (e: Einleseeingabe) => anfrage<{ nummern: string[]; uebersprungen: number; ausgelassen: number }>('POST', `${K}/uebernehmen`, e)
 

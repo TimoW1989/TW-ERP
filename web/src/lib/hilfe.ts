@@ -604,7 +604,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   WZ01: {
     titel: 'Werkzeugkomponente anlegen',
     wozu: 'Einen Fräser, Bohrer, eine Platte oder einen Halter aufnehmen, damit jeder ihn findet und er rechtzeitig nachbestellt wird.',
-    schritte: ['Die Klasse wählen. Danach fragt die Maske nur, was zu dieser Klasse gehört.', 'Maße, Hersteller und Bestellnummer eintragen. Die Maße stehen in Listen von selbst dabei.', 'Unter „Nachbestellen“ den Meldebestand setzen, unter „Liegt schon da“ Menge und Platz.', 'Sichern, „Etikett drucken“ und ans Fach kleben.', 'Viele auf einmal? Im Werkzeugbestand „Tabelle einfügen“.'],
+    schritte: ['Die Klasse wählen. Danach fragt die Maske nur, was zu dieser Klasse gehört.', 'Maße, Hersteller und Bestellnummer eintragen. Die Maße stehen in Listen von selbst dabei.', 'Unter „Nachbestellen“ den Meldebestand setzen, unter „Liegt schon da“ Menge und Platz.', 'Sichern, „Etikett drucken“ und ans Fach kleben.', 'Viele auf einmal? Im Werkzeugbestand „Tabelle einfügen“. Ist eine Klasse nicht eindeutig, fragt TW-ERP einmal nach.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['WZ05', 'WZ02', 'WZ11', 'OWZ1'],
     suche: ['Fräser anlegen', 'Bohrer anlegen', 'Wendeschneidplatte', 'Werkzeuge importieren', 'Werkzeugtabelle einfügen', 'neues Werkzeug'],

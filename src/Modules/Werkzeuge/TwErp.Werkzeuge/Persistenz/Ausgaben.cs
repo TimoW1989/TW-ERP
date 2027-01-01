@@ -54,14 +54,19 @@ internal sealed record Buchungszeile(Guid Id, Buchungsart Art, string ArtText, i
 
 /// <param name="Spalten">Feld je Spalte, wenn der Benutzer umgeordnet hat.</param>
 /// <param name="Klasse">Gilt für Zeilen ohne eigene Klasse.</param>
-internal sealed record Einleseeingabe(string? Text, IReadOnlyList<string>? Spalten, bool? MitKopf, string? Klasse, bool FehlerAuslassen);
+/// <param name="Klassen">Antworten auf die <see cref="Klassenfrage"/>n: Schlüssel der Klasse je Text.</param>
+internal sealed record Einleseeingabe(string? Text, IReadOnlyList<string>? Spalten, bool? MitKopf, string? Klasse, bool FehlerAuslassen, IReadOnlyDictionary<string, string>? Klassen = null);
+
+/// <summary>Ein Text der Spalte „Klasse“, der nicht eindeutig ist oder unbekannt.</summary>
+/// <param name="Vorschlaege">Schlüssel der Klassen, die gemeint sein können.</param>
+internal sealed record Klassenfrage(string Text, IReadOnlyList<string> Vorschlaege);
 
 /// <param name="Vorhanden">Diese Komponente gibt es schon; die Zeile wird übersprungen.</param>
 internal sealed record Vorschauzeile(int Zeile, string? Bezeichnung, string? Klasse, string? Kurztext, string? Hersteller, string? Bestellnummer, string? Lieferant, decimal? PreisEuro, int? Bestand, string? Lagerort, string? Vorhanden, IReadOnlyList<string> Fehler);
 
 internal sealed record Einlesefeld(string Feld, string Text);
 
-internal sealed record Einlesevorschau(string Trennung, bool MitKopf, IReadOnlyList<Einlesespalte> Spalten, IReadOnlyList<Einlesefeld> Felder, IReadOnlyList<string> Hinweise, IReadOnlyList<Vorschauzeile> Zeilen);
+internal sealed record Einlesevorschau(string Trennung, bool MitKopf, IReadOnlyList<Einlesespalte> Spalten, IReadOnlyList<Einlesefeld> Felder, IReadOnlyList<string> Hinweise, IReadOnlyList<Klassenfrage> Klassenfragen, IReadOnlyList<Vorschauzeile> Zeilen);
 
 internal sealed record Einleseergebnis(IReadOnlyList<string> Nummern, int Uebersprungen, int Ausgelassen);
 

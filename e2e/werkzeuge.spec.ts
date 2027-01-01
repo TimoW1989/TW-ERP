@@ -162,6 +162,19 @@ test.describe('Werkzeugverwalter', () => {
     await expect(page.getByRole('button', { name: /anlegen$/ })).toBeDisabled()
   })
 
+  test('eingefügte Tabelle: „Fräser“ einmal beantworten, gilt für alle Zeilen', async ({ page }) => {
+    const nr = kennung()
+    await page.goto('/#/werkzeugkomponenten-einlesen')
+    await page.locator('#we-text').fill(`Klasse\tBezeichnung\tBestellnummer\nFräser\tFräser A ${nr}\t${nr}-1\nFräser\tFräser B ${nr}\t${nr}-2\nWendeplatte\tPlatte ${nr}\t${nr}-3`)
+    await expect(page.getByText('Klasse: „Fräser“ kann Schaftfräser oder Planfräser sein. Bitte oben wählen.')).toHaveCount(2)
+    await page.getByLabel('Klasse „Fräser“ ist').click()
+    // Was gemeint sein kann, steht zuerst.
+    await expect(page.getByRole('option').filter({ hasText: /\S/ })).toContainText(['Schaftfräser', 'Planfräser'])
+    await page.getByRole('option', { name: 'Planfräser' }).click()
+    await page.getByRole('button', { name: '3 Komponenten anlegen' }).click()
+    await expect(page.getByText('3 Komponenten angelegt.')).toBeVisible()
+  })
+
   test('Werkzeugliste: anlegen, freigeben, neue Version verwerfen; der Bedarf stimmt', async ({ page }) => {
     const nr = kennung()
     await page.goto('/#/werkzeugliste-anlegen')
