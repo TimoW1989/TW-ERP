@@ -736,6 +736,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Annahmen
 
+- Eigene Domain (01.01.2027): Fehlt die Zertifikatsdatei ganz, warnt nur `twerp-betrieb status`, nicht die Oberfläche. Update über `SPAM` mit Prod und Dev auf einer Maschine ist nur am Code geprüft, von Hand auch im Serverlauf.
 - Welle 22, Qualität Stufe 1 (01.01.2027, Gründe in [Welle 22](welle22-qualitaet1.md)):
   - Ausschuss und Nacharbeit aus der Rückmeldung sind schon entschieden; eine Aufgabe entsteht nur, wo etwas zu entscheiden ist.
   - Eine Sonderfreigabe erteilt eine zweite Person. `OQM1` kann es einer allein erlauben, das steht dann am Entscheid.
@@ -1170,6 +1171,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Umstellen:** mit `twerp-betrieb zertifikat`, auch auf einem laufenden Server; Schritt für Schritt in [BETRIEB.md](BETRIEB.md#auf-einem-linux-server), Abschnitt 3b. Ohne Domain bleibt alles, wie es ist.
   - **Neuer Name:** Danach melden sich alle neu an, und Tablets mit Gerätekopplung koppeln Sie neu.
   - **Verlängert wird von selbst.** Klappt das nicht, warnt TW-ERP Systemverwalter in `SPAM` und mit einem Streifen, rund drei Wochen vor dem Ablauf.
+  - **Volle Platte oder geschlossenes Fenster:** `twerp-betrieb` stellt jetzt auch dann den vorigen Stand her, bei Updates genauso wie beim Zertifikat.
 - 2027-01-01 Release v2027.1.2. Die folgenden Abschnitte mit „Release v2027.1.2“ gehören dazu. Für Anwender, zuerst zu tun:
   - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Qualität“ und „Werkzeugverwalter“. Eigenen Rollen geben Sie in `PFCG` die neuen Rechte; mitgelieferte haben sie schon.
   - **Material mit Chargenpflicht (Arbeitsvorbereitung):** in `MSC1` anlegen und bekleben, siehe „Material am Gerät“. Bei schon laufender Fertigung haben Sie dafür 90 Tage Zeit.

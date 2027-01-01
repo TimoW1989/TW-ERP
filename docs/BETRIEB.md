@@ -348,7 +348,7 @@ Der erste Befehl fragt verdeckt nach dem Schlüssel; **nie gehört er in die Bef
 führe nicht zu dieser Maschine, zuerst Punkt 1 in Ordnung bringen: Nach dem Umstellen gilt nur noch der neue Name. Der zweite holt das
 echte, prüft es, stellt um und ruft TW-ERP darüber auf. Der dritte benutzt denselben Schlüssel ohne neue Eingabe. Der Neustart am Ende gibt der Umgebungswahl
 von Dev den neuen Namen von Prod. TW-ERP ist je Umstellung einige Sekunden weg. Geht etwas schief, läuft alles wie vorher weiter und die Meldung nennt den Grund.
-Wiederholen schadet nicht: Ein gültiges Zertifikat holt der Befehl nicht noch einmal. Fiel mittendrin der Strom aus, denselben Befehl noch einmal ausführen.
+Wiederholen schadet nicht: Ein gültiges Zertifikat holt der Befehl nicht noch einmal. Fiel mittendrin der Strom aus oder wurde der Befehl hart beendet, denselben Befehl noch einmal ausführen. Antwortet der Browser danach nicht: `systemctl restart caddy`.
 
 Auf **zwei Maschinen** je Maschine dasselbe mit ihrer Umgebung und dem Schlüssel; danach auf der anderen den neuen Namen nennen, z. B. auf Prod
 `twerp-betrieb einrichten --umgebung prod --partner erp-dev.firma.example`.
