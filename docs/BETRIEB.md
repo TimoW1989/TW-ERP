@@ -260,7 +260,7 @@ An der Maschine anmelden (z. B. `ssh benutzer@erp.example`) und zu root wechseln
 mit der Version, die eingerichtet werden soll:
 
 ```bash
-V=2027.1.2
+V=2027.1.3
 apt-get update && apt-get install -y curl
 curl -fLO "https://github.com/TimoW1989/TW-ERP/releases/download/v$V/TW-ERP-$V-server-einrichten.sh"
 bash "TW-ERP-$V-server-einrichten.sh" --umgebung prod --adresse erp.example
@@ -440,7 +440,7 @@ twerp-betrieb ruecksichern --umgebung prod --datei <datei> --bestaetigt  # erset
 Wie unter Windows: in Dev über die Oberfläche (Transaktion SPAM) einspielen und prüfen, dann in Prod. Von Hand:
 
 ```bash
-twerp-betrieb aktualisieren --umgebung dev --version 2027.1.2
+twerp-betrieb aktualisieren --umgebung dev --version 2027.1.3
 twerp-betrieb zurueck --umgebung dev --bestaetigt
 ```
 

@@ -1164,7 +1164,8 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Erledigt
 
-- Linux-Server: öffentliches Zertifikat für die eigene Domain (1.1.2027). Für Anwender:
+- 2027-01-01 Release v2027.1.3. Zu tun ist nach dem Update nichts. Neu ist nur der folgende Abschnitt für Server mit eigener Domain.
+- Linux-Server: öffentliches Zertifikat für die eigene Domain (Release v2027.1.3). Für Anwender:
   - **Wer eine Internet-Domain hat**, muss auf den Geräten kein Zertifikat mehr installieren. TW-ERP bleibt dabei nur im eigenen Netz erreichbar.
   - **Umstellen:** mit `twerp-betrieb zertifikat`, auch auf einem laufenden Server; Schritt für Schritt in [BETRIEB.md](BETRIEB.md#auf-einem-linux-server), Abschnitt 3b. Ohne Domain bleibt alles, wie es ist.
   - **Neuer Name:** Danach melden sich alle neu an, und Tablets mit Gerätekopplung koppeln Sie neu.
