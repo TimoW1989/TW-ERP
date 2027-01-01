@@ -49,6 +49,7 @@ describe('Zahlen am Tablet', () => {
     expect(messtext(25, 3)).toBe('25,000')
     expect(messtext(25.0015, 3)).toBe('25,0015')
     expect(messtext(1234.5)).toBe('1234,5')
+    expect(messtext(0.0000005)).toBe('0,0000005')
     expect(messzahl(messtext(1234.5))).toBe(1234.5)
     expect([abweichungstext(0.005, 3), abweichungstext(-0.001, 3), abweichungstext(0, 3)]).toEqual(['+0,005', '-0,001', '0,000'])
   })

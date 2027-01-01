@@ -49,10 +49,18 @@ export function messmeldung(text: string): string {
   const t = text.trim()
   return /^[+-]?\d+\.\d+$/.test(t) ? `Bitte Komma verwenden: ${t.replace('.', ',')}.` : `„${t}“ ist keine Zahl.`
 }
+/** Gemessener Wert oder Vorgabe dafür aus einem Feld; null = leer oder falsch, dann steht die Meldung in `fehler`. Vorbelegt wird so ein Feld mit `messtext`. */
+export function liesMass(text: string, feld: string, fehler: Partial<Record<string, string>>): number | null {
+  const n = messzahl(text)
+  if (!Number.isNaN(n)) return n
+  fehler[feld] = messmeldung(text)
+  return null
+}
 /** Ohne Tausenderpunkt und mit mindestens so vielen Stellen, wie das Gerät anzeigt: „25,000“. */
 export function messtext(n: number | null | undefined, stellen = 0): string {
   if (n === null || n === undefined) return ''
-  const [ganz = '', nach = ''] = String(n).split('.')
+  // Nicht `String(n)`: Aus 0,0000005 würde „5e-7“.
+  const [ganz = '', nach = ''] = n.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 12 }).split('.')
   const voll = nach.padEnd(stellen, '0')
   return voll ? `${ganz},${voll}` : ganz
 }

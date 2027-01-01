@@ -10,7 +10,8 @@ import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { feldwert, parseNumber } from '../lib/format'
 import { mitFehlerfokus } from '../lib/fokus'
-import { KLASSE, LEERER_PLAN, WEG, aenderePruefmitteleinstellung, auswahl, getPruefmitteleinstellung, getTypen, grenztext, messbereich, pflegeTyp, planAus, planZuEingabe, type Einstellung, type Typ } from '../lib/pruefmittel'
+import { liesMass } from '../lib/messprotokoll'
+import { KLASSE, LEERER_PLAN, MASSE, WEG, aenderePruefmitteleinstellung, auswahl, getPruefmitteleinstellung, getTypen, grenztext, massfelder, messbereich, pflegeTyp, planAus, planZuEingabe, type Einstellung, type Typ } from '../lib/pruefmittel'
 import { useUngesichert } from '../lib/ungesichert'
 
 const KLASSEN = auswahl(KLASSE)
@@ -96,16 +97,16 @@ export function PruefmitteleinstellungPage() {
   )
 }
 
-const ZAHLEN = ['intervallMonate', 'messbereichVon', 'messbereichBis', 'aufloesung', 'fehlergrenzeFest', 'fehlergrenzeJeLaenge'] as const
 function Typdialog({ t, vergeben, einheiten, onFertig, onAbbruch }: { t: Typ; vergeben: readonly Typ[]; einheiten: readonly string[]; onFertig: (typen: Typ[], name: string) => void; onAbbruch: () => void }) {
-  const [form, setForm] = useState(() => ({ bezeichnung: t.bezeichnung, messgroesse: t.messgroesse, klasse: t.klasse as string, weg: t.weg === 'Keiner' ? 'Intern' : t.weg as string, einheit: t.einheit ?? '', vorEinsatz: t.vorEinsatz ?? '', richtlinie: t.richtlinie ?? '', gesperrt: t.gesperrt, plan: planAus(t.plan), ...(Object.fromEntries(ZAHLEN.map((k) => [k, feldwert(t[k])])) as Record<(typeof ZAHLEN)[number], string>) }))
+  const [form, setForm] = useState(() => ({ bezeichnung: t.bezeichnung, messgroesse: t.messgroesse, klasse: t.klasse as string, weg: t.weg === 'Keiner' ? 'Intern' : t.weg as string, einheit: t.einheit ?? '', vorEinsatz: t.vorEinsatz ?? '', richtlinie: t.richtlinie ?? '', gesperrt: t.gesperrt, plan: planAus(t.plan), intervallMonate: feldwert(t.intervallMonate), ...massfelder(t) }))
   const [fehler, setFehler] = useState<Readonly<Record<string, string>>>({})
   const [laeuft, setLaeuft] = useState(false)
   type Textfeld = Exclude<keyof typeof form, 'gesperrt' | 'plan'>
   const setze = (feld: Textfeld) => (e: { target: { value: string } }) => { const w = e.target.value; setForm((f) => ({ ...f, [feld]: w })); setFehler({}) }
   const sichern = async () => {
     if (laeuft) return
-    const falsch: Record<string, string> = Object.fromEntries(ZAHLEN.filter((k) => form[k].trim() && Number.isNaN(parseNumber(form[k]))).map((k) => [k, 'Bitte eine Zahl.']))
+    const falsch: Record<string, string> = {}
+    const masse = Object.fromEntries(MASSE.map((k) => [k, liesMass(form[k], k, falsch)]))
     if (form.intervallMonate.trim() && ganz(form.intervallMonate) === null) falsch.intervallMonate = 'Bitte eine ganze Zahl.'
     const plan = planZuEingabe(form.plan, falsch)
     if (Object.keys(falsch).length > 0) { mitFehlerfokus(() => setFehler(falsch)); return }
@@ -113,7 +114,7 @@ function Typdialog({ t, vergeben, einheiten, onFertig, onAbbruch }: { t: Typ; ve
     if (!schluessel) for (let n = 1; !schluessel || vergeben.some((x) => x.schluessel === schluessel); n++) schluessel = schluesselAus(form.bezeichnung) + (n > 1 ? `_${n}` : '')
     setLaeuft(true)
     try {
-      onFertig(await pflegeTyp(schluessel, { ...form, ...Object.fromEntries(ZAHLEN.map((k) => [k, form[k].trim() ? parseNumber(form[k]) : null])), einheit: form.einheit || null, plan, version: t.version }), form.bezeichnung.trim())
+      onFertig(await pflegeTyp(schluessel, { ...form, ...masse, intervallMonate: ganz(form.intervallMonate), einheit: form.einheit || null, plan, version: t.version }), form.bezeichnung.trim())
     } catch (e) { mitFehlerfokus(() => setFehler(e instanceof ApiError && Object.keys(e.fields).length > 0 ? e.fields : { alles: fehlertext(e) })); setLaeuft(false) }
   }
   const feld = (name: Textfeld, label: string, x: { unit?: string; required?: boolean; max?: number; wide?: boolean } = {}) => (

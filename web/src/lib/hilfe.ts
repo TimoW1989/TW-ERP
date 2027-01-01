@@ -772,7 +772,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   OPM1: {
     titel: 'Prüfmittel einstellen',
     wozu: 'Festlegen, wann erinnert wird und welche Vorgaben je Typ gelten.',
-    schritte: ['Unter „Fristen“ festlegen, wann erinnert wird und wie lange ein überfälliges höchstens weiter benutzt wird.', 'Je Typ Intervall, Messbereich, erlaubte Abweichung und Messpunkte prüfen. Mitgelieferte Werte sind Richtwerte.', '„Typ hinzufügen“ für Geräte, die fehlen. Vorhandene Prüfmittel behalten ihre Werte.'],
+    schritte: ['Unter „Fristen“ festlegen, wann erinnert wird und wie lange ein überfälliges höchstens weiter benutzt wird.', 'Je Typ Intervall, Messbereich, erlaubte Abweichung und Messpunkte prüfen. Maße mit Komma, ohne Punkt.', '„Typ hinzufügen“ für Geräte, die fehlen. Vorhandene Prüfmittel behalten ihre Werte.'],
     verwandt: ['PM05', 'PM01', 'SM36'],
     suche: ['Kalibrierintervall', 'Prüfmitteltypen', 'Vorlauf', 'Fehlergrenze'],
   },

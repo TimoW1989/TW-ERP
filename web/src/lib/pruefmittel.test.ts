@@ -36,6 +36,24 @@ describe('Eingaben', () => {
     expect(Object.keys(fehler).sort()).toEqual(['aufloesung', 'intervallMonate', 'messbereichBis'])
     expect(fehler.messbereichBis).toContain('1,5')
   })
+  // „25.001“ hieß hier fünfundzwanzigtausendeins, im Messprotokoll ist es ein Fehler.
+  it('deutet einen Punkt in Maßen nie', () => {
+    const { fehler } = stammZuEingabe({ ...leererStamm(), messbereichVon: '1.000', messbereichBis: '25.001', aufloesung: '0.01', fehlergrenzeFest: '1.250', anschaffungswertEuro: '1.250' }, 0)
+    expect(fehler).toEqual({ messbereichVon: 'Bitte Komma verwenden: 1,000.', messbereichBis: 'Bitte Komma verwenden: 25,001.', aufloesung: 'Bitte Komma verwenden: 0,01.', fehlergrenzeFest: 'Bitte Komma verwenden: 1,250.' })
+    const plan: Record<string, string> = {}
+    planZuEingabe({ ...planAus(PLAN), messunsicherheit: '1.000', temperaturBis: '20.500', punkte: [neuerPunkt('25.001'), neuerPunkt('25', '0.001')] }, plan)
+    expect(plan).toEqual({ messunsicherheit: 'Bitte Komma verwenden: 1,000.', temperaturBis: 'Bitte Komma verwenden: 20,500.', punkt1: 'Bitte Komma verwenden: 25,001.', punkt2: 'Bitte Komma verwenden: 0,001.' })
+    const k = { ...neueKalibrierung({ artVorschlag: 'Regel', weg: 'Intern', pruefer: 'A', labor: null }, '2027-01-15'), groessteAbweichung: '1.250' }
+    expect(kalibrierungZuEingabe(k, 1, false).fehler).toEqual({ groessteAbweichung: 'Bitte Komma verwenden: 1,250.' })
+  })
+  it('Gesichertes geht unverändert wieder zu: über tausend ohne Punkt, sehr Kleines ohne Exponent', () => {
+    const gross = typ({ messbereichBis: 1250, fehlergrenzeJeLaenge: 0.0000005, plan: { ...PLAN, punkte: [{ soll: 1250, grenze: 0.02, text: null }] } })
+    const form = mitTyp(leererStamm(), gross, undefined)
+    expect([form.messbereichBis, form.fehlergrenzeJeLaenge, form.plan.punkte[0]?.soll]).toEqual(['1250', '0,0000005', '1250'])
+    const { eingabe, fehler } = stammZuEingabe(form, 0)
+    expect(fehler).toEqual({})
+    expect(eingabe).toMatchObject({ messbereichBis: 1250, fehlergrenzeJeLaenge: 0.0000005, plan: { punkte: [{ soll: 1250, grenze: 0.02 }] } })
+  })
   it('schickt den Partner nur bei Kundeneigentum mit', () => {
     const f = { ...leererStamm(), kunde: 'K', partner: '100001' }
     expect(stammZuEingabe(f, 0).eingabe).toMatchObject({ partner: null })

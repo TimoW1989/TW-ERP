@@ -3,12 +3,12 @@ import { ApiError, fehlertext } from '../../lib/api'
 import { useDarf } from '../../lib/berechtigungen'
 import { formatTag } from '../../lib/datum'
 import { feldwert } from '../../lib/format'
-import { messtext } from '../../lib/messprotokoll'
+import { liesMass, messtext } from '../../lib/messprotokoll'
 import { leseAblage, merkeAblage } from '../../lib/geraet'
 import { zeitpunkt } from '../../lib/protokoll'
 import { bestaetige } from '../../lib/rueckfrage'
 import {
-  HALTERZUSTAND, MELDEGRUND, MESSQUELLE, ablagevorschlag, bereiche, entlade, freiePlaetze, getHalter, getMagazin, getMagazine, groesse, halteretikettUrl, liesMass, messe, messwert, meldeWerkzeug, nimmHalterZurueck, orttext, quellvorschlag, resttext, setzeEin, setzeFest, teilangabe, trageEin,
+  HALTERZUSTAND, MELDEGRUND, MESSQUELLE, ablagevorschlag, bereiche, entlade, freiePlaetze, getHalter, getMagazin, getMagazine, groesse, halteretikettUrl, messe, messwert, meldeWerkzeug, nimmHalterZurueck, orttext, quellvorschlag, resttext, setzeEin, setzeFest, teilangabe, trageEin,
   type Entladeziel, type Halter, type Magazin, type Magazinzeile, type Meldegrund, type Messquelle,
 } from '../../lib/ruesten'
 import { STANDGROESSE, lies, type Bezug } from '../../lib/werkzeuge'
