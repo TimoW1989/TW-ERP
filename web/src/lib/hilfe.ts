@@ -271,7 +271,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO11: {
     titel: 'Rückmelden',
     wozu: 'Arbeit beginnen und fertig melden, mit Scanner oder von Hand.',
-    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl eintragen und Grund antippen. Die Gutmenge rechnet sich selbst.', 'Kommt keine Antwort, „Noch einmal senden“; gebucht wird nur einmal. Gilt die Karte nicht mehr, die neue nehmen.'],
+    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl eintragen und Grund antippen. Die Gutmenge rechnet sich selbst.', 'Keine Antwort: „Noch einmal senden“, gebucht wird nur einmal. Zahlen nicht gemeldet: „Zurück zum Auftrag“, sie stehen dort wieder.'],
     verwandt: ['CO05', 'CO03'],
     suche: ['Zeit erfassen', 'Betriebsdaten', 'BDE', 'fertig melden', 'Ausschuss melden', 'Störung melden', 'Karte scannen', 'stempeln', 'unterbrechen', 'Charge scannen', 'Material zuordnen', 'Rest zurück', 'Reststück'],
   },

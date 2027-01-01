@@ -33,6 +33,8 @@ type Wartend = { m: Rueckmeldung } | { b: Materialbuchung }
 interface Meldung { tone: Tone; title: string; text?: string; aufkleber?: string }
 interface Eingabe { gut: string | null; weitere: Mengenzeile[]; mehrgrund: string; materialgrund: string; dauer: string }
 const LEER: Eingabe = { gut: null, weitere: [], mehrgrund: '', materialgrund: '', dauer: '' }
+/** Getippt, aber nicht gemeldet, als schon die nächste Karte kam. `anzahl`: Abweichung, zu der noch der Grund fehlt. */
+interface Liegen { code: string; nummer: string; gang: string; wo: string; text: string; eingabe: Eingabe; topf: Exclude<Topf, 'Gut'>; anzahl: string | null }
 const GEMELDET: Partial<Record<Meldungsart, string>> = { Start: 'Gestartet.', RuestenFertig: 'Rüsten fertig, jetzt läuft die Fertigung.', Teilmenge: 'Teilmenge gebucht.', Unterbrechung: 'Unterbrochen.', Stoerung: 'Störung gemeldet. Der Meister sieht sie als Aufgabe.' }
 
 function Gruende({ gruende, art, onWahl, laeuft }: { gruende: readonly Grund[]; art: Grundart; onWahl: (schluessel: string) => void; laeuft: boolean }) {
@@ -52,6 +54,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const [eingabe, setEingabe] = useState<Eingabe>(LEER)
   const [topf, setTopf] = useState<Exclude<Topf, 'Gut'>>('Ausschuss')
   const [anzahl, setAnzahl] = useState('1')
+  const [liegen, setLiegen] = useState<Liegen | null>(null)
   const [person, setPerson] = useState('')
   const [fehler, setFehler] = useState<Readonly<Record<string, string>>>({})
   const [meldung, setMeldung] = useState<Meldung | null>(null)
@@ -73,6 +76,8 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   /** Materialscans laufen nacheinander; keiner geht verloren, weil der vorige noch bucht. */
   const reihe = useRef<Promise<void>>(Promise.resolve())
   const unklar = useRef(false)
+  /** Arbeitsgang der letzten gebuchten Menge: Kam die Antwort erst nach dem nächsten Scan, ist nichts liegen geblieben. */
+  const zuletztGebucht = useRef<string | null>(null)
   const warte = (w: Wartend | null) => { unklar.current = w !== null; setWartend(w) }
   useUngesichert(wartend !== null)
   const richte = (ziel: 'scan' | 'haupt' | 'menge' | 'material') => setFokus((f) => ({ ziel, n: f.n + 1 }))
@@ -86,13 +91,13 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   }, [fokus])
 
   const zeige = (s: Scan | null) => { if (!s) offen.current = Promise.resolve(null); setScan(s); setWahl(null); setSchritt('haupt'); setEingabe(LEER); setZuordnung(LEERE_ZUORDNUNG); setRest(LEERER_REST); setFehler({}) }
-  const oeffne = async (was: string, danach: 'haupt' | 'scan' = 'haupt', am = platz, behalte = false): Promise<boolean> => {
+  const oeffne = async (was: string, danach: 'haupt' | 'scan' = 'haupt', am = platz, behalte = false): Promise<Scan | 'fehlt' | 'ueberholt'> => {
     const n = ++folge.current
     try {
       const anfrage = scanne(was, am)
       offen.current = anfrage.catch(() => null)
       const s = await anfrage
-      if (n !== folge.current) return false
+      if (n !== folge.current) return 'ueberholt'
       if (behalte) setScan(s)
       else {
         zeige(s)
@@ -101,13 +106,13 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
       }
       // Wer schon die nächste Karte scannt, behält Feld und Fokus.
       if (!scanfeld.current?.value) richte(danach)
-      return true
+      return s
     } catch (e) {
-      if (n !== folge.current) return false
+      if (n !== folge.current) return 'ueberholt'
       zeige(null)
       setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 404 ? `„${was}“ gibt es nicht.` : 'Nicht gefunden.', text: fehlertext(e) })
       if (!scanfeld.current?.value) { setCode(was); richte('scan') }
-      return false
+      return 'fehlt'
     }
   }
   /** Dieselbe Karte noch einmal lesen. */
@@ -177,6 +182,42 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     }
     ordne(code, schritt === 'material' ? zuordnung : LEERE_ZUORDNUNG)
   }
+  const a = scan?.fertigungsauftrag
+  const g: Gang | undefined = a?.arbeitsgaenge.find((x) => x.id === (wahl ?? scan?.naechster))
+  const weitere = eingabe.weitere.reduce((s, z) => s + z.menge, 0)
+  const gutText = eingabe.gut ?? formatNumber(Math.max(0, (g?.offen ?? 0) - weitere), 0)
+  const gut = gutText.trim() ? parseNumber(gutText) : 0
+  const summe = gut + weitere
+  /** Selbst eingetragen und noch nicht gemeldet; die vorgeschlagene Gutmenge zählt nicht dazu. */
+  const getippt = eingabe.gut === null ? 0 : gut
+  const ungemeldet = Number.isNaN(getippt) || getippt + weitere > 0
+  const eingetragen = Number.isNaN(getippt) ? `„${gutText.trim()}“ bei Gut` : [...(getippt > 0 ? [`${formatNumber(getippt, 0)} gut`] : []), ...eingabe.weitere.map((z) => `${formatNumber(z.menge, 0)} ${TOPF[z.topf]}`)].join(', ')
+  const misst = g?.status === 'Laeuft'
+  const mengen = g !== undefined && (misst || g.nurFertig)
+  const halbeAbweichung = schritt === 'abweichung' && !['', '1'].includes(anzahl.trim()) ? anzahl.trim() : null
+  const liegenGeblieben = (): Liegen | null => {
+    // Was schon hinausging, steht unter „Keine Antwort vom Server“.
+    if (!scan || !a || !g || !mengen || wartend || !(ungemeldet || halbeAbweichung)) return null
+    const text = [...(ungemeldet ? [eingetragen] : []), ...(halbeAbweichung ? [`${halbeAbweichung} ${TOPF[topf]} ohne Grund`] : [])].join(', ')
+    return { code: kartencode(scan), nummer: a.nummer, gang: g.id, wo: `${g.nummer} ${g.bezeichnung}`, text, eingabe, topf, anzahl: halbeAbweichung }
+  }
+  /** Eine andere Karte öffnen. Der Scan wartet auf keine Rückfrage: Nicht Gemeldetes bleibt liegen und steht an der neuen Karte einmal da; dieselbe Karte behält ihre Zahlen. */
+  const wechsle = async (was: string, am = platz, zurueck: Liegen | null = null) => {
+    const neu = liegenGeblieben()
+    zuletztGebucht.current = null
+    const s = await oeffne(was, 'haupt', am)
+    if (s === 'ueberholt') return
+    const blieb = neu && zuletztGebucht.current !== neu.gang ? neu : null
+    if (s === 'fehlt') { setLiegen((alt) => blieb ?? alt); return }
+    const eigen = zurueck ?? [blieb, liegen].find((x) => x?.nummer === s.fertigungsauftrag.nummer && x.gang === s.naechster)
+    setLiegen(blieb === eigen ? null : blieb)
+    if (!eigen) return
+    const gang = s.fertigungsauftrag.arbeitsgaenge.find((x) => x.id === eigen.gang)
+    if (gang?.status !== 'Laeuft' && !(gang?.nurFertig && gang.status !== 'Fertig' && gang.status !== 'Entfallen')) { setMeldung({ tone: 'warning', title: `${eigen.nummer}: ${eigen.wo} läuft nicht mehr.`, text: `Nicht gemeldet: ${eigen.text}.` }); return }
+    setWahl(eigen.gang)
+    setEingabe(eigen.eingabe)
+    if (eigen.anzahl) { setTopf(eigen.topf); setAnzahl(eigen.anzahl); setSchritt('abweichung'); richte('menge') }
+  }
   const scanne1 = (was: string) => {
     const code = was.trim()
     if (!code) return
@@ -184,7 +225,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     setCode('')
     if (MATERIAL.test(code)) { scanneMaterial(code); return }
     setPerson('')
-    void oeffne(code)
+    void wechsle(code)
   }
   const vonRoute = useEffectEvent((was: string) => scanne1(was))
   useEffect(() => {
@@ -205,17 +246,6 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   // Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter: Ohne das Umlenken löste die nächste Karte den Knopf der vorigen aus.
   useUmlenken(() => { setCode(''); return scanfeld.current })
 
-  const a = scan?.fertigungsauftrag
-  const g: Gang | undefined = a?.arbeitsgaenge.find((x) => x.id === (wahl ?? scan?.naechster))
-  const weitere = eingabe.weitere.reduce((s, z) => s + z.menge, 0)
-  const gutText = eingabe.gut ?? formatNumber(Math.max(0, (g?.offen ?? 0) - weitere), 0)
-  const gut = gutText.trim() ? parseNumber(gutText) : 0
-  const summe = gut + weitere
-  /** Selbst eingetragen und noch nicht gemeldet; die vorgeschlagene Gutmenge zählt nicht dazu. */
-  const getippt = eingabe.gut === null ? 0 : gut
-  const ungemeldet = Number.isNaN(getippt) || getippt + weitere > 0
-  const eingetragen = Number.isNaN(getippt) ? `„${gutText.trim()}“ bei Gut` : [...(getippt > 0 ? [`${formatNumber(getippt, 0)} gut`] : []), ...eingabe.weitere.map((z) => `${formatNumber(z.menge, 0)} ${TOPF[z.topf]}`)].join(', ')
-
   const gebucht = async (m: Rueckmeldung, schon: boolean, nummer: string | null) => {
     setStand((s) => s + 1)
     const bleibt = m.art === 'Start' || m.art === 'RuestenFertig' || m.art === 'Teilmenge'
@@ -235,6 +265,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     try {
       const r = await melde(m)
       warte(null)
+      if (m.zeilen) { zuletztGebucht.current = m.arbeitsgang; setLiegen((x) => (x?.gang === m.arbeitsgang ? null : x)) }
       if (n === folge.current) await gebucht(m, r.schongebucht, nummer)
       else setStand((s) => s + 1)
     } catch (e) {
@@ -316,7 +347,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const waehlePlatz = (nummer: string) => {
     setPlatz(nummer)
     merkePlatz(nummer)
-    if (a) void oeffne(a.nummer, 'haupt', nummer)
+    if (a) void wechsle(a.nummer, nummer)
   }
   const plaetze = vorrat?.plaetze ?? []
   const eintraege = [...plaetze.map((p) => ({ wert: p.nummer, text: `${p.nummer} ${p.bezeichnung}` })), ...(platz && vorrat && !plaetze.some((p) => p.nummer === platz) ? [{ wert: platz, text: platz }] : [])]
@@ -324,8 +355,6 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const meldbar = a?.status === 'Freigegeben' || a?.status === 'InArbeit' || a?.status === 'Fertig'
   const gesperrt = !a || !meldbar || Boolean(scan?.kartenfehler)
   const halt = (a?.halte.length ?? 0) > 0
-  const misst = g?.status === 'Laeuft'
-  const mengen = g !== undefined && (misst || g.nurFertig)
   const zuViel = g !== undefined && summe > g.offen
   const andere = a?.arbeitsgaenge.filter((x) => x.id !== g?.id && x.status !== 'Fertig' && x.status !== 'Entfallen') ?? []
   const personfeld = g?.personErfassen ? (
@@ -352,6 +381,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
       </header>
       <div className="tw-listbody">
         {wartend ? <MessageStrip tone="warning" title="Keine Antwort vom Server." actions={<button type="button" className="tw-btn tw-btn-emphasized tw-rm-knopf" disabled={laeuft} onClick={nochmal}>Noch einmal senden</button>}>Die Meldung ist vielleicht angekommen. Noch einmal gesendet zählt sie trotzdem nur einmal.</MessageStrip> : null}
+        {liegen && !laeuft && !wartend ? <MessageStrip tone="warning" title={`${liegen.nummer}: nicht gemeldet, ${liegen.text}.`} onClose={() => setLiegen(null)} actions={<button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setMeldung(null); void wechsle(liegen.code, platz, liegen) }}>Zurück zum Auftrag</button>}>{`${liegen.wo}. Die Zahlen stehen dort wieder im Feld.`}</MessageStrip> : null}
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)} actions={meldung.aufkleber ? aufkleberlink(meldung.aufkleber) : undefined}>{meldung.text}</MessageStrip> : null}
         {a && scan ? (
           <section className="tw-card tw-rm-karte" aria-labelledby="rm-titel">
@@ -425,7 +455,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                 )}
                 {andere.length > 0 && schritt === 'haupt' ? (
                   <details className="tw-rm-andere"><summary>Anderer Arbeitsgang</summary>
-                    <ul className="tw-list-plain">{andere.map((x) => <li key={x.id}><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setWahl(x.id); setEingabe(LEER); setFehler({}); richte('haupt') }}>{`${x.nummer} ${x.bezeichnung}`}</button></li>)}</ul>
+                    <ul className="tw-list-plain">{andere.map((x) => <li key={x.id}><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setLiegen((alt) => liegenGeblieben() ?? alt); setWahl(x.id); setEingabe(LEER); setFehler({}); richte('haupt') }}>{`${x.nummer} ${x.bezeichnung}`}</button></li>)}</ul>
                   </details>
                 ) : null}
               </>

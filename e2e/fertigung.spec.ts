@@ -250,6 +250,32 @@ test.describe('Werkstatt', () => {
     await expect(page.getByRole('heading', { name: '0020 Entgraten' })).toBeVisible()
   })
 
+  test('nächste Karte vor dem Melden: der Scan geht durch, ein Klick führt zurück, die Zahlen stehen wieder im Feld', async ({ page, request }) => {
+    const [alt, neu] = [`Prüfteil ${kennung()}`, `Prüfteil ${kennung()}`]
+    const [nummer, naechste] = [await freigegeben(alt), await freigegeben(neu)]
+    await page.setViewportSize({ width: 800, height: 1280 })
+    await page.goto('/#/rueckmelden')
+    await expect(page.getByLabel('Karte scannen oder Nummer eintippen')).toBeFocused()
+    const scan = async (n: string, teil: string) => { await page.keyboard.type(`FA${n}-01`); await page.keyboard.press('Enter'); await expect(page.getByRole('heading', { name: teil })).toBeVisible() }
+    await scan(nummer, alt)
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText(`${nummer}: Gestartet.`)).toBeVisible()
+    await page.getByLabel('Gut').fill('4')
+    const klicks = await klickzaehler(page)
+    await scan(naechste, neu)
+    await expect(page.getByText(`${nummer}: nicht gemeldet, 4 gut.`)).toBeVisible()
+    // Die neue Karte ist sofort dran: Die Eingabetaste startet sie.
+    await expect(page.getByRole('button', { name: 'Start', exact: true })).toBeFocused()
+    await ohneVerstoss(page)
+    await page.getByRole('button', { name: 'Zurück zum Auftrag' }).click()
+    await expect(page.getByRole('heading', { name: alt })).toBeVisible()
+    await expect(page.getByLabel('Gut')).toHaveValue('4')
+    await page.getByRole('button', { name: 'Teilmenge, läuft weiter' }).click()
+    await expect(page.getByText(`${nummer}: Teilmenge gebucht.`)).toBeVisible()
+    expect(await klicks()).toBe(2)
+    expect((await lies(request, nummer)).arbeitsgaenge[0]?.mengen.gut).toBe(4)
+  })
+
   test('Netzabbruch: die Meldung kam an, noch einmal gesendet zählt sie einmal', async ({ page, request }) => {
     const nummer = await freigegeben(`Prüfteil ${kennung()}`)
     await page.goto('/#/rueckmelden')
