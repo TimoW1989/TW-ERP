@@ -51,6 +51,16 @@ describe('Rückmelden (CO11)', () => {
     await waitFor(() => expect(document.activeElement).toBe(scanfeld()))
   })
 
+  it('Arbeitsvorrat: Überfälliges steht mit dem Wort beim Termin, anderes nicht', async () => {
+    localStorage.setItem('tw-erp.rueckmelden.arbeitsplatz', '2101')
+    const zeile = (nummer: string, ueberfaellig: boolean) => ({ nummer, gang: nummer, gangnummer: '0010', gangbezeichnung: 'Drehen', arbeitsplatz: '2101', artikel: null, index: null, bezeichnung: 'Lagerbuchse', offen: 5, endtermin: '2027-03-15', ueberfaellig, status: 'Offen', laeuftSeit: null, halt: false })
+    vi.stubGlobal('fetch', vi.fn((url: string) => Promise.resolve(new Response(JSON.stringify(url.includes('/vorrat') ? { plaetze: [], zeilen: [zeile('4000001', true), zeile('4000002', false)] } : []), { headers: { 'Content-Type': 'application/json' } }))))
+    zeige()
+    expect((await screen.findByRole('button', { name: /4000001/ })).textContent).toContain('bis 15.03.2027, überfällig')
+    expect(screen.getByRole('button', { name: /4000002/ }).textContent).not.toContain('überfällig')
+    expect(screen.getByText('überfällig').className).toContain('tw-dringend')
+  })
+
   it('kurz nach Mitternacht begonnen: der neue Tag, nicht der Vortag', async () => {
     server(() => scan(fertigungsauftrag({ status: 'InArbeit', arbeitsgaenge: [gang({ ...LAEUFT, laeuftSeit: '2026-12-21T23:30:00Z' })] })))
     zeige()

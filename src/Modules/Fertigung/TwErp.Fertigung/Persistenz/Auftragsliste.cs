@@ -18,6 +18,7 @@ internal enum Wartet
     Halt,
     Kundenaenderung,
     Index,
+    Ueberfaellig,
 }
 
 /// <summary>Arbeitsliste CO05, seitenweise vom Server.</summary>
@@ -33,12 +34,17 @@ internal static class Auftragsliste
 
     private static readonly Expression<Func<FertigungsauftragEintrag, bool>> Offen = a => a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen;
 
+    /// <summary>Der Endtermin liegt vor heute, und es ist noch zu fertigen. Die einzige Regel dafür, in der Datenbank und für geladene Zeilen.</summary>
+    public static Expression<Func<FertigungsauftragEintrag, bool>> Ueberfaellig(DateOnly heute) =>
+        a => a.Endtermin < heute && (a.Status == Fertigungsstatus.Angelegt || a.Status == Fertigungsstatus.Freigegeben || a.Status == Fertigungsstatus.InArbeit);
+
     /// <param name="status">Ohne Angabe alle, an denen noch etwas zu tun ist.</param>
     /// <param name="bis">Endtermin bis zu diesem Tag einschließlich.</param>
     /// <param name="gruppe">Hat bei dieser Arbeitsplatzgruppe noch etwas offen.</param>
     public static async Task<IResult> Suchen([AsParameters] Listenanfrage anfrage, Fertigungsstatus? status, Wartet? wartetAuf, DateOnly? bis, string? gruppe, FertigungDbContext db, Fertigungsdienst dienst, IBerechtigungen rechte, CancellationToken ct)
     {
         var alle = db.Fertigungsauftraege.AsNoTracking();
+        var ueberfaellig = Ueberfaellig(dienst.Heute);
         var nummern = anfrage.NurNummern;
         var abfrage = nummern.Count > 0 ? alle.Where(a => nummern.Contains(a.Nummer)) : status is { } s ? alle.Where(a => a.Status == s) : alle.Where(Offen);
         // „3 von 12“ meint die offenen, nicht alles, was je gefertigt worden ist.
@@ -49,6 +55,7 @@ internal static class Auftragsliste
             Wartet.Halt => abfrage.Where(a => a.Halte.Any()),
             Wartet.Kundenaenderung => abfrage.Where(a => a.Wunsch != null),
             Wartet.Index => abfrage.Where(a => a.NeuerIndex != null),
+            Wartet.Ueberfaellig => abfrage.Where(ueberfaellig),
             _ => abfrage,
         };
         abfrage = bis is { } tag ? abfrage.Where(a => a.Endtermin <= tag) : abfrage;
@@ -69,15 +76,17 @@ internal static class Auftragsliste
         zahlen[nameof(Wartet.Halt)] = await alle.Where(Offen).CountAsync(a => a.Halte.Any(), ct);
         zahlen[nameof(Wartet.Kundenaenderung)] = await alle.Where(Offen).CountAsync(a => a.Wunsch != null, ct);
         zahlen[nameof(Wartet.Index)] = await alle.Where(Offen).CountAsync(a => a.NeuerIndex != null, ct);
-        return Results.Ok(new Fertigungsseite([.. ids.Where(geladen.ContainsKey).Select(id => Zeile(geladen[id], pruefung.GetValueOrDefault(id)))], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, aehnlich && seite.Treffer > 0, zahlen, await dienst.UebergangAsync(ct)));
+        zahlen[nameof(Wartet.Ueberfaellig)] = await alle.CountAsync(ueberfaellig, ct);
+        var istUeberfaellig = ueberfaellig.Compile();
+        return Results.Ok(new Fertigungsseite([.. ids.Where(geladen.ContainsKey).Select(id => Zeile(geladen[id], istUeberfaellig(geladen[id]), pruefung.GetValueOrDefault(id)))], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, aehnlich && seite.Treffer > 0, zahlen, await dienst.UebergangAsync(ct)));
     }
 
-    private static Auftragszeile Zeile(FertigungsauftragEintrag a, IReadOnlyList<Pruefzeile>? pruefung)
+    private static Auftragszeile Zeile(FertigungsauftragEintrag a, bool ueberfaellig, IReadOnlyList<Pruefzeile>? pruefung)
     {
         var jetzt = a.Folge.FirstOrDefault(g => g.Status is Gangstatus.Laeuft or Gangstatus.Unterbrochen) ?? a.Folge.FirstOrDefault(g => g.Status == Gangstatus.Offen);
         var zusatz = jetzt?.Status switch { Gangstatus.Laeuft => ", läuft", Gangstatus.Unterbrochen => ", unterbrochen", _ => "" };
         var gang = a.Status is Fertigungsstatus.Freigegeben or Fertigungsstatus.InArbeit && jetzt is not null ? $"{jetzt.Nummer} {jetzt.Bezeichnung}{zusatz}" : null;
-        return new(a.Nummer, a.Version, a.Art, a.Status, a.Artikel, a.ArtikelIndex, a.Bezeichnung, a.Menge, a.Letzter?.Gut ?? 0, a.Endtermin, a.Auftrag, a.Auftragsposition, a.Kunde, gang, [.. a.Halte.Select(h => h.Grund)], a.Wunsch is not null, a.NeuerIndex, pruefung);
+        return new(a.Nummer, a.Version, a.Art, a.Status, a.Artikel, a.ArtikelIndex, a.Bezeichnung, a.Menge, a.Letzter?.Gut ?? 0, a.Endtermin, ueberfaellig, a.Auftrag, a.Auftragsposition, a.Kunde, gang, [.. a.Halte.Select(h => h.Grund)], a.Wunsch is not null, a.NeuerIndex, pruefung);
     }
 
     /// <summary>Jedes Wort steht im Auftrag oder, für den, der es sehen darf, beim Kunden.</summary>

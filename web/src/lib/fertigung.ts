@@ -48,6 +48,8 @@ export interface Auftragszeile {
   menge: number
   gut: number
   endtermin: string | null
+  /** Entscheidet der Server nach dem Betriebstag. */
+  ueberfaellig: boolean
   /** Auftrag und Kunde fehlen ohne das Recht. */
   auftrag?: string | null
   auftragsposition?: number | null
@@ -60,7 +62,7 @@ export interface Auftragszeile {
   pruefung: Pruefzeile[] | null
   freigebbar: boolean
 }
-export type Wartet = 'Freigabe' | 'Halt' | 'Kundenaenderung' | 'Index'
+export type Wartet = 'Freigabe' | 'Halt' | 'Kundenaenderung' | 'Index' | 'Ueberfaellig'
 /** `ohneChargeBis`: letzter Tag, an dem sich Stück ohne Charge melden lassen; `null` = Chargenpflicht gilt. */
 export interface Fertigungsseite extends Listenseite<Auftragszeile> { aehnlich: boolean; zahlen: Partial<Record<Fertigungsstatus | Wartet, number>>; ohneChargeBis: string | null }
 export interface Fertigungsfilter { suche?: string; status?: string; wartetAuf?: string; bis?: string; gruppe?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
@@ -240,7 +242,7 @@ export interface Meldung {
   letzte: boolean
 }
 export interface Scan { fertigungsauftrag: Fertigungsauftrag; karte: number | null; kartenfehler: string | null; naechster: string | null; hinweis: string | null }
-export interface Vorratszeile { nummer: string; gang: string; gangnummer: string; gangbezeichnung: string; arbeitsplatz: string | null; artikel: string | null; index: string | null; bezeichnung: string; offen: number; endtermin: string | null; status: Gangstatus; laeuftSeit: string | null; halt: boolean }
+export interface Vorratszeile { nummer: string; gang: string; gangnummer: string; gangbezeichnung: string; arbeitsplatz: string | null; artikel: string | null; index: string | null; bezeichnung: string; offen: number; endtermin: string | null; ueberfaellig: boolean; status: Gangstatus; laeuftSeit: string | null; halt: boolean }
 export interface Vorrat { plaetze: { nummer: string; bezeichnung: string; offen: number }[]; zeilen: Vorratszeile[] }
 export interface Grund { schluessel: string; art: Grundart; bezeichnung: string; gesperrt: boolean; version: number }
 export interface Gruppenzeile { gruppe: string; arbeitsplaetze: string[]; nurFertig: boolean; mitPerson: boolean }

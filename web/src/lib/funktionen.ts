@@ -102,7 +102,7 @@ export const FUNKTIONEN: readonly Funktion[] = [
     zaehler: async (s, ich) => {
       if (!darf(ich, 'fertigung.auftrag.freigeben')) return null
       const [frei, ohne] = await Promise.all([getFertigungsauftraege({ wartetAuf: 'Freigabe', groesse: 1 }, s), darf(ich, 'fertigung.auftrag.anlegen') ? getOhneAuftrag({ groesse: 1 }, s) : null])
-      return zaehle([frei.treffer, 'freizugeben'], [ohne?.offen ?? 0, 'fehlen'])
+      return zaehle([frei.zahlen.Ueberfaellig ?? 0, 'überfällig'], [frei.treffer, 'freizugeben'], [ohne?.offen ?? 0, 'fehlen'])
     } },
   { gruppe: 'fertigung', tcode: 'CO11', titel: 'Rückmelden', text: 'Karte scannen, starten, fertig melden', route: { page: 'rueckmelden' } },
   { gruppe: 'fertigung', tcode: 'CM01', titel: 'Kapazitätsübersicht', text: 'Stunden je Gruppe und Kalenderwoche', route: { page: 'kapazitaet' } },

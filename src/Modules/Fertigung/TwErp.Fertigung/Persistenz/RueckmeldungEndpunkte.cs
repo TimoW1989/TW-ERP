@@ -89,8 +89,9 @@ internal static class RueckmeldungEndpunkte
         }
         var ids = await (from g in offen where g.Arbeitsplatz == platz join a in meldbar on g.FertigungsauftragId equals a.Id orderby g.Status == Gangstatus.Offen, a.Endtermin == null, a.Endtermin, a.Nummer, g.Folge select g.Id).Take(VorratMax).ToListAsync(ct);
         var auftraege = await db.Fertigungsauftraege.AsNoTracking().Include(a => a.Arbeitsgaenge).Include(a => a.Halte).AsSplitQuery().Where(a => a.Arbeitsgaenge.Any(g => ids.Contains(g.Id))).ToListAsync(ct);
+        var ueberfaellig = Auftragsliste.Ueberfaellig(dienst.Heute).Compile();
         var zeilen = auftraege.SelectMany(a => a.Arbeitsgaenge.Where(g => ids.Contains(g.Id)).Select(g => new Vorratszeile(a.Nummer, g.Id, g.Nummer, g.Bezeichnung, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, a.Bezeichnung,
-            Math.Max(0, a.Eingang(g) - g.Mengen.Summe), a.Endtermin, g.Status, g.LaeuftSeit, a.Halte.Count > 0))).ToDictionary(z => z.Gang);
+            Math.Max(0, a.Eingang(g) - g.Mengen.Summe), a.Endtermin, ueberfaellig(a), g.Status, g.LaeuftSeit, a.Halte.Count > 0))).ToDictionary(z => z.Gang);
         return Results.Ok(new Vorrat(plaetze, [.. ids.Where(zeilen.ContainsKey).Select(id => zeilen[id])]));
     }
 

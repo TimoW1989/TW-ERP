@@ -15,7 +15,7 @@ namespace TwErp.Fertigung.Persistenz;
 /// <param name="NeuerIndex">Inzwischen aktueller Zeichnungsindex, über den noch zu entscheiden ist.</param>
 /// <param name="Arbeitsgang">Wo der Auftrag gerade steht.</param>
 /// <param name="Pruefung">Was vor der Freigabe fehlt; nur bei angelegten.</param>
-internal sealed record Auftragszeile(string Nummer, int Version, Fertigungsart Art, Fertigungsstatus Status, string? Artikel, string? Index, string Bezeichnung, int Menge, int Gut, DateOnly? Endtermin,
+internal sealed record Auftragszeile(string Nummer, int Version, Fertigungsart Art, Fertigungsstatus Status, string? Artikel, string? Index, string Bezeichnung, int Menge, int Gut, DateOnly? Endtermin, bool Ueberfaellig,
     string? Auftrag, int? Auftragsposition, string? Kunde, string? Arbeitsgang, IReadOnlyList<string> Halt, bool Kundenaenderung, string? NeuerIndex, IReadOnlyList<Pruefzeile>? Pruefung = null)
 {
     public bool Freigebbar => Status == Fertigungsstatus.Angelegt && Halt.Count == 0 && !Kundenaenderung && Pruefung?.Any(p => p is { Sperrt: true, Text: not null }) == false;
@@ -97,7 +97,7 @@ internal sealed record Auftragsausgabe(string Nummer, int Version, Fertigungsart
 /// <param name="Felder">Zusätzliche Felder anderer Module für die Fertigmeldung.</param>
 internal sealed record Scanausgabe(Auftragsausgabe Fertigungsauftrag, int? Karte, string? Kartenfehler, Guid? Naechster, string? Hinweis, IReadOnlyList<Maskenfeld> Felder);
 
-internal sealed record Vorratszeile(string Nummer, Guid Gang, string Gangnummer, string Gangbezeichnung, string? Arbeitsplatz, string? Artikel, string? Index, string Bezeichnung, int Offen, DateOnly? Endtermin, Gangstatus Status, DateTimeOffset? LaeuftSeit, bool Halt);
+internal sealed record Vorratszeile(string Nummer, Guid Gang, string Gangnummer, string Gangbezeichnung, string? Arbeitsplatz, string? Artikel, string? Index, string Bezeichnung, int Offen, DateOnly? Endtermin, bool Ueberfaellig, Gangstatus Status, DateTimeOffset? LaeuftSeit, bool Halt);
 
 internal sealed record Vorratsplatz(string Nummer, string Bezeichnung, int Offen);
 

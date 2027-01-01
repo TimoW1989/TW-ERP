@@ -8,6 +8,8 @@ interface Auftrag extends Json { nummer: string; arbeitsgaenge: Json[]; karten: 
 const F = '/api/fertigung'
 const TAG = '2027-01-12'
 const TERMIN = '2027-01-26'
+/** 4000003 ist vier Tage über den Termin. */
+const endtermin = (nummer: string) => (nummer === '4000003' ? { endtermin: '2027-01-08', ueberfaellig: true } : { endtermin: TERMIN, ueberfaellig: false })
 const UM = `${TAG}T07:30:00Z`
 
 const fest = (a: Auftrag): Auftrag => ({ ...a, endtermin: TERMIN, freigegebenAm: a.freigegebenAm && UM, karten: a.karten.map((k) => ({ ...k, gedrucktAm: UM })), arbeitsgaenge: a.arbeitsgaenge.map((g) => ({ ...g, laeuftSeit: g.laeuftSeit && UM })), material: a.material.map((m) => ({ ...m, einsaetze: m.einsaetze.map((e) => ({ ...e, zeit: UM })) })) })
@@ -36,12 +38,12 @@ export async function festeFertigung(p: Page, t: Thema, aendere: (a: Auftrag) =>
     if (/^\/auftraege\/\d+$/.test(weg)) return r.fulfill({ response: antwort, json: anders(json as Auftrag) })
     if (weg.startsWith('/scan/')) return r.fulfill({ response: antwort, json: { ...(json as Json), fertigungsauftrag: anders((json as { fertigungsauftrag: Auftrag }).fertigungsauftrag) } })
     if (weg === '/auftraege') {
-      const demo = (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, endtermin: TERMIN }))
-      return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: demo, treffer: demo.length, gesamt: 3, zahlen: { Angelegt: 1, Freigegeben: 1, InArbeit: 1, Fertig: 0, Halt: 0, Kundenaenderung: 0, Index: 0 } } })
+      const demo = (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, ...endtermin(z.nummer) }))
+      return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: demo, treffer: demo.length, gesamt: 3, zahlen: { Angelegt: 1, Freigegeben: 1, InArbeit: 1, Fertig: 0, Ueberfaellig: 1, Halt: 0, Kundenaenderung: 0, Index: 0 } } })
     }
     // Die Demo hat keine Lücke; andere Tests lassen welche stehen. Hier immer dieselben drei.
     if (weg === '/ohne-auftrag') return r.fulfill({ response: antwort, json: { zeilen: FEHLEN, treffer: 3, gesamt: 3, seite: 1, groesse: 100, offen: 3, frei: 1, ausgeblendet: 2, abweichend: 1 } })
-    if (weg === '/vorrat') return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, endtermin: TERMIN, laeuftSeit: z.laeuftSeit && UM })) } })
+    if (weg === '/vorrat') return r.fulfill({ response: antwort, json: { ...(json as Json), zeilen: (json as { zeilen: (Json & { nummer: string })[] }).zeilen.filter((z) => /^400000[123]$/.test(z.nummer)).map((z) => ({ ...z, ...endtermin(z.nummer), laeuftSeit: z.laeuftSeit && UM })) } })
     if (weg.endsWith('/meldungen')) return r.fulfill({ response: antwort, json: (json as Json[]).map((m) => ({ ...m, zeit: UM })) })
     return r.fulfill({ response: antwort, json })
   })

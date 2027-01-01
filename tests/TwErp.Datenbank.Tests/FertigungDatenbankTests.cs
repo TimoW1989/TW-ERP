@@ -1,9 +1,12 @@
+using System.Globalization;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Testhilfen;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using UglyToad.PdfPig;
 
 namespace TwErp.Datenbank.Tests;
@@ -477,6 +480,62 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         // Der Anfang der Nummer genügt dem Befehlsfeld nicht, die ganze oder die Karte schon.
         using var c = db.Client();
         await Post(c, $"{F}/rueckmeldungen", Meldung(Gang(a, "0020"), "Start", karte: 9), HttpStatusCode.Conflict);
+    }
+
+    private sealed class FesteUhr(string jetzt) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => DateTimeOffset.Parse(jetzt, CultureInfo.InvariantCulture);
+    }
+
+    /// <summary>
+    /// 10.03.2031 um 23:30 UTC ist im Betrieb schon der 11.03.: Was am 10. fertig sein sollte, ist überfällig, was heute fertig wird, nicht. Fertige, abgeschlossene und abgebrochene zählen nie, gleich wie alt ihr Termin ist.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Ueberfaellig_ist_was_gestern_fertig_sein_sollte_und_noch_zu_fertigen_ist()
+    {
+        await using var host = db.NeuerHost().WithWebHostBuilder(b => b.ConfigureTestServices(s => s.AddSingleton<TimeProvider>(new FesteUhr("2031-03-10T23:30:00Z"))));
+        using var av = host.Als(Systemrollen.Arbeitsvorbereitung);
+        using var meister = host.Als(Systemrollen.Meister);
+        const string Wort = "Terminbolzen";
+        async Task<JsonNode> Neu(string? endtermin)
+        {
+            var a = await Post(av, A, new { art = "Lager", bezeichnung = Wort, menge = 10 }, HttpStatusCode.Created);
+            return await Put(av, $"{A}/{T(a, "nummer")}", new { version = I(a, "version"), menge = 10, einstellteile = 0, ausschussProzent = 0m, endtermin, arbeitsgaenge = new[] { Drehen() } });
+        }
+        async Task<JsonNode> Frei(string? endtermin)
+        {
+            var a = await Neu(endtermin);
+            Assert.Empty(Liste(await Post(av, $"{A}/freigeben", new { auftraege = new[] { new { nummer = T(a, "nummer"), version = I(a, "version") } } }), "abgelehnt"));
+            return await Get(av, $"{A}/{T(a, "nummer")}");
+        }
+        // Andere Tests teilen die Datenbank; gezählt wird der Zuwachs.
+        var vorher = I((await Get(av, $"{A}?groesse=1"))["zahlen"]!, "Ueberfaellig");
+        const string Gestern = "2031-03-10";
+        var angelegt = await Neu(Gestern);
+        var freigegeben = await Frei(Gestern);
+        var laeuft = await Melden(meister, await Frei(Gestern), "0010", "Start");
+        var heute = await Frei("2031-03-11");
+        await Neu(null);
+        var fertig = await Melden(meister, await Melden(meister, await Frei(Gestern), "0010", "Start"), "0010", "Fertig", Gut(10));
+        var zu = await Melden(meister, await Melden(meister, await Frei(Gestern), "0010", "Start"), "0010", "Fertig", Gut(10));
+        await Post(av, $"{A}/{T(zu, "nummer")}/abschliessen", new { version = I(zu, "version") });
+        var weg = await Frei(Gestern);
+        await Post(av, $"{A}/{T(weg, "nummer")}/abbrechen", new { version = I(weg, "version"), grund = "Test" });
+        Assert.Equal(("InArbeit", "Fertig"), (T(laeuft, "status"), T(fertig, "status")));
+
+        string?[] erwartet = [T(angelegt, "nummer"), T(freigegeben, "nummer"), T(laeuft, "nummer")];
+        var liste = await Get(av, $"{A}?wartetAuf=Ueberfaellig&suche={Wort}&groesse=200");
+        Assert.Equal(erwartet.Order(), Liste(liste, "zeilen").Select(z => T(z, "nummer")).Order());
+        Assert.Equal(vorher + 3, I(liste["zahlen"]!, "Ueberfaellig"));
+        // Ohne den Filter trägt jede Zeile dieselbe Auskunft, auch die erledigten.
+        foreach (var (abfrage, dabei) in new[] { ("", erwartet), ("&status=Fertig", []), ("&status=Abgeschlossen", []), ("&status=Abgebrochen", []) })
+        {
+            var zeilen = Liste(await Get(av, $"{A}?suche={Wort}&groesse=200{abfrage}"), "zeilen");
+            Assert.NotEmpty(zeilen);
+            Assert.Equal(dabei.Order(), zeilen.Where(z => z["ueberfaellig"]!.GetValue<bool>()).Select(z => T(z, "nummer")).Order());
+        }
+        var vorrat = Liste(await Get(meister, $"{F}/vorrat?arbeitsplatz=2101"), "zeilen").Where(z => T(z, "bezeichnung") == Wort).ToList();
+        Assert.Equal(new[] { (T(freigegeben, "nummer"), true), (T(laeuft, "nummer"), true), (T(heute, "nummer"), false) }.Order(), vorrat.Select(z => (T(z, "nummer"), z["ueberfaellig"]!.GetValue<bool>())).Order());
     }
 
     /// <summary>Keine Rolle bekommt je einen Preis oder Kosten aus diesem Modul; den Kunden sieht der Werker nicht, auch nicht über Suche und Protokoll.</summary>

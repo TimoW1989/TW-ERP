@@ -443,7 +443,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                   <li key={z.gang}>
                     <button type="button" className="tw-rm-zeile" onClick={() => scanne1(z.nummer)}>
                       <span className="tw-rm-zeilentitel"><strong>{z.bezeichnung}</strong><span>{[z.nummer, mitIndex(z.artikel, z.index), `${z.gangnummer} ${z.gangbezeichnung}`].filter(Boolean).join(' · ')}</span></span>
-                      <span className="tw-rm-zeilenende">{stueck(z.offen)}<span>{z.endtermin ? `bis ${formatDate(z.endtermin)}` : 'ohne Termin'}</span></span>
+                      <span className="tw-rm-zeilenende">{stueck(z.offen)}<span>{z.endtermin ? `bis ${formatDate(z.endtermin)}` : 'ohne Termin'}{z.ueberfaellig ? <>, <span className="tw-dringend">überfällig</span></> : null}</span></span>
                       {z.halt ? <StatusBadge tone="negative">Halt</StatusBadge> : z.status === 'Offen' ? null : <StatusBadge tone={GANGSTATUS[z.status].tone}>{z.laeuftSeit ? `Läuft seit ${seit(z.laeuftSeit)}` : GANGSTATUS[z.status].text}</StatusBadge>}
                     </button>
                   </li>
