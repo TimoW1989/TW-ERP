@@ -34,13 +34,25 @@ internal static class RueckmeldungEndpunkte
         {
             return Results.Problem(title: "Keine Auftragskarte", detail: $"Das ist ein Code für „{Scancode.Arten[gelesen.Art]}“. Bitte die Karte des Auftrags scannen.", statusCode: StatusCodes.Status400BadRequest);
         }
-        var nummer = gelesen?.Schluessel ?? code.Trim();
+        // „4000001/0020“, wie es die Werkzeugausgabe schreibt; in der Adresse bleibt der Schrägstrich maskiert.
+        var teile = (gelesen?.Schluessel ?? code.Trim().Replace("%2F", "/", StringComparison.OrdinalIgnoreCase)).Split('/', 2, StringSplitOptions.TrimEntries);
+        var nummer = teile[0];
         if (await db.Voll.AsNoTracking().FirstOrDefaultAsync(x => x.Nummer == nummer, ct) is not { } a)
         {
             return Antworten.NichtGefunden(FertigungsauftragEintrag.Objektart, nummer);
         }
         var platz = Fertigungsregeln.Leer(arbeitsplatz);
         var (naechster, hinweis) = Naechster(a, platz);
+        if (teile.Length == 2)
+        {
+            if (a.Folge.FirstOrDefault(g => g.Nummer == teile[1]) is not { } gang)
+            {
+                return Results.Problem(title: "Nicht gefunden", detail: $"Der Auftrag {nummer} hat keinen Arbeitsgang {teile[1]}.", statusCode: StatusCodes.Status404NotFound);
+            }
+            (naechster, hinweis) = gang.Status is Gangstatus.Fertig or Gangstatus.Entfallen
+                ? (naechster, $"Arbeitsgang {gang.Nummer} {gang.Bezeichnung} ist {(gang.Status == Gangstatus.Fertig ? "schon fertig gemeldet" : "entfallen")}.")
+                : (gang, Vorgaenger(a, gang));
+        }
         return Results.Ok(new Scanausgabe(await ausgabe.AusgabeAsync(a, ct, amGeraet: true), gelesen?.Karte, gelesen?.Karte is { } karte ? Rueckmeldedienst.Kartenbefund(a, karte) : null, naechster?.Id, hinweis,
             naechster is null ? [] : await meldungen.MaskenfelderAsync(a, naechster, Meldungsart.Fertig, ct)));
     }
@@ -56,9 +68,12 @@ internal static class RueckmeldungEndpunkte
         var sonst = hier ?? Dran(a.Folge);
         var hinweis = sonst is null ? "An diesem Auftrag ist nichts mehr offen."
             : hier is null && platz is not null ? $"An {platz} ist für diesen Auftrag nichts offen. Dran ist Arbeitsgang {sonst.Nummer} {sonst.Bezeichnung}{(sonst.Arbeitsplatz is { } p ? $" an {p}" : "")}."
-            : a.Vorher(sonst) is { Status: not Gangstatus.Fertig } vorher ? $"Arbeitsgang {vorher.Nummer} {vorher.Bezeichnung} ist noch nicht fertig gemeldet." : null;
+            : Vorgaenger(a, sonst);
         return (sonst, hinweis);
     }
+
+    private static string? Vorgaenger(FertigungsauftragEintrag a, ArbeitsgangEintrag g) =>
+        a.Vorher(g) is { Status: not Gangstatus.Fertig } vorher ? $"Arbeitsgang {vorher.Nummer} {vorher.Bezeichnung} ist noch nicht fertig gemeldet." : null;
 
     /// <summary>Was an einem Arbeitsplatz zu tun ist, nach Endtermin; ohne Arbeitsplatz nur die Auswahl.</summary>
     private static async Task<IResult> LiesVorrat(string? arbeitsplatz, FertigungDbContext db, Fertigungsdienst dienst, CancellationToken ct)

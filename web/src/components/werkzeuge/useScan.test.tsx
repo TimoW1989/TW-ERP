@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { scancode, scannertext, scannummer, useScan } from './useScan'
+import { Auswahlliste } from '../Auswahlliste'
+import { scancode, scannertext, scannummer, useScan, useUmlenken } from './useScan'
 
 afterEach(cleanup)
 const gebucht = vi.fn()
@@ -47,5 +48,31 @@ describe('Fachetikett scannen', () => {
     expect(onNummer).toHaveBeenCalledWith('WK-000002')
     expect(scanne(screen.getByLabelText('Bemerkung'), 'WK-000001')).toBe(true)
     expect(onNummer).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Scan neben einer Auswahlliste', () => {
+  function Werkstatt() {
+    const [platz, setPlatz] = useState('2101')
+    const feld = useRef<HTMLInputElement>(null)
+    useUmlenken(() => feld.current)
+    return <><input ref={feld} aria-label="Scanfeld" /><Auswahlliste id="platz" wirktSofort aria-label="Arbeitsplatz" value={platz} onChange={(e) => setPlatz(e.target.value)} eintraege={[{ wert: '2101', text: '2101 Drehen' }, { wert: '3101', text: '3101 Fräsen' }]} /></>
+  }
+  const liste = () => screen.getByRole('combobox')
+  it('steht der Fokus auf der geschlossenen Liste, landet der Code im Scanfeld und die Liste bleibt zu', () => {
+    render(<Werkstatt />)
+    liste().focus()
+    fireEvent.keyDown(liste(), { key: 'F' })
+    expect(document.activeElement).toBe(screen.getByLabelText('Scanfeld'))
+    expect(liste().getAttribute('aria-expanded')).toBe('false')
+  })
+  it('in der offenen Liste springt Tippen weiter zum Eintrag', () => {
+    render(<Werkstatt />)
+    liste().focus()
+    fireEvent.keyDown(liste(), { key: 'ArrowDown' })
+    fireEvent.keyDown(liste(), { key: '3' })
+    expect(document.activeElement).toBe(liste())
+    fireEvent.keyDown(liste(), { key: 'Enter' })
+    expect(liste().textContent).toContain('3101')
   })
 })

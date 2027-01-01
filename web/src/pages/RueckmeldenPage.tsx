@@ -94,7 +94,11 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
       const s = await anfrage
       if (n !== folge.current) return false
       if (behalte) setScan(s)
-      else zeige(s)
+      else {
+        zeige(s)
+        // „4000001/0020“ meint diesen Arbeitsgang, auch wenn der Auftrag nach einer Buchung neu gelesen wird.
+        if (was.includes('/')) setWahl(s.naechster)
+      }
       // Wer schon die nächste Karte scannt, behält Feld und Fokus.
       if (!scanfeld.current?.value) richte(danach)
       return true
@@ -207,6 +211,10 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const gutText = eingabe.gut ?? formatNumber(Math.max(0, (g?.offen ?? 0) - weitere), 0)
   const gut = gutText.trim() ? parseNumber(gutText) : 0
   const summe = gut + weitere
+  /** Selbst eingetragen und noch nicht gemeldet; die vorgeschlagene Gutmenge zählt nicht dazu. */
+  const getippt = eingabe.gut === null ? 0 : gut
+  const ungemeldet = Number.isNaN(getippt) || getippt + weitere > 0
+  const eingetragen = Number.isNaN(getippt) ? `„${gutText.trim()}“ bei Gut` : [...(getippt > 0 ? [`${formatNumber(getippt, 0)} gut`] : []), ...eingabe.weitere.map((z) => `${formatNumber(z.menge, 0)} ${TOPF[z.topf]}`)].join(', ')
 
   const gebucht = async (m: Rueckmeldung, schon: boolean, nummer: string | null) => {
     setStand((s) => s + 1)
@@ -247,11 +255,11 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     if (!g || wartend) return
     void schicke({ schluessel: neuerSchluessel(), arbeitsgang: g.id, stand: g.version, art, ...(scan?.karte == null ? {} : { karte: scan.karte }), ...(g.personErfassen && person.trim() ? { person: person.trim() } : {}), ...teil })
   }
-  const sendeMenge = (art: 'Fertig' | 'Teilmenge') => {
-    if (!Number.isInteger(gut) || gut < 0) { setFehler({ gut: 'Bitte eine ganze Zahl ab 0.' }); richte('menge'); return }
+  const sendeMenge = (art: 'Fertig' | 'Teilmenge', gutmenge = gut) => {
+    if (!Number.isInteger(gutmenge) || gutmenge < 0) { setFehler({ gut: 'Bitte eine ganze Zahl ab 0.' }); richte('menge'); return }
     const dauer = eingabe.dauer.trim() ? parseNumber(eingabe.dauer) : undefined
     if (dauer !== undefined && Number.isNaN(dauer)) { setFehler({ dauerMin: 'Bitte die Minuten als Zahl.' }); return }
-    sende(art, { zeilen: [...(gut > 0 ? [{ topf: 'Gut' as const, menge: gut }] : []), ...eingabe.weitere], ...(eingabe.mehrgrund.trim() ? { mehrgrund: eingabe.mehrgrund.trim() } : {}), ...(eingabe.materialgrund.trim() ? { materialgrund: eingabe.materialgrund.trim() } : {}), ...(dauer === undefined ? {} : { dauerMin: dauer }) })
+    sende(art, { zeilen: [...(gutmenge > 0 ? [{ topf: 'Gut' as const, menge: gutmenge }] : []), ...eingabe.weitere], ...(eingabe.mehrgrund.trim() ? { mehrgrund: eingabe.mehrgrund.trim() } : {}), ...(eingabe.materialgrund.trim() ? { materialgrund: eingabe.materialgrund.trim() } : {}), ...(dauer === undefined ? {} : { dauerMin: dauer }) })
   }
   /** Den Text sofort lesen: Setzt die Seite währenddessen den Fokus, stellt React das Feld auf den alten Wert zurück, bevor es die Änderung ausrechnet. */
   const tippe = (feld: 'gut' | 'dauer' | 'mehrgrund' | 'materialgrund', wert: string) => setEingabe((x) => ({ ...x, [feld]: wert }))
@@ -360,7 +368,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
             {scan.kartenfehler ? <MessageStrip tone="negative" title="Diese Karte gilt nicht.">{scan.kartenfehler}</MessageStrip> : null}
             {meldbar ? null : <MessageStrip tone="warning" title={a.status === 'Angelegt' ? 'Der Auftrag ist noch nicht freigegeben.' : `Der Auftrag ist ${FERTIGUNGSSTATUS[a.status].text.toLowerCase()}.`}>Hier lässt sich nichts melden.</MessageStrip>}
             {a.halte.map((h, i) => <MessageStrip key={i} tone="warning" title="Angehalten.">{h.grund}</MessageStrip>)}
-            {scan.hinweis && wahl === null && !gesperrt ? <MessageStrip tone="information">{scan.hinweis}</MessageStrip> : null}
+            {scan.hinweis && (wahl ?? scan.naechster) === scan.naechster && !gesperrt ? <MessageStrip tone="information">{scan.hinweis}</MessageStrip> : null}
             {a.bemerkung ? <p className="tw-rm-bemerkung">{a.bemerkung}</p> : null}
             {a.neuerIndex && !gesperrt ? <MessageStrip tone="information" title={`Es gibt einen neuen Index ${a.neuerIndex}.`}>{`Die Arbeitsvorbereitung entscheidet. Bis dahin gilt ${a.index ?? 'der bisherige'}.`}</MessageStrip> : null}
             {a.materialhinweis && !gesperrt && schritt === 'haupt' ? <MessageStrip tone="warning" title={a.material.some((m) => m.chargenpflichtig && m.einsaetze.length === 0) ? 'Welche Charge ist im Einsatz?' : 'Material fehlt.'}>{a.materialhinweis}</MessageStrip> : null}
@@ -410,6 +418,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                   </div>
                 ) : (
                   <div className="tw-rm-form" role="group" aria-label={schritt === 'stoerung' ? 'Störung' : 'Unterbrechen'}>
+                    {mengen && !halt && ungemeldet ? <MessageStrip tone="warning" title="Noch nicht gemeldet." actions={<button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft || wartend !== null} onClick={() => { setSchritt('haupt'); sendeMenge('Teilmenge', getippt) }}>Als Teilmenge melden</button>}>{`${eingetragen}. ${schritt === 'stoerung' ? 'Eine Störung' : 'Das Unterbrechen'} meldet keine Stückzahl.`}</MessageStrip> : null}
                     <p className="tw-rm-frage">{schritt === 'stoerung' ? 'Was ist gestört?' : 'Warum unterbrechen?'}</p>
                     <div className="tw-rm-knoepfe"><Gruende gruende={gruende} art={schritt === 'stoerung' ? 'Stoerung' : 'Unterbrechung'} laeuft={laeuft || wartend !== null} onWahl={(grund) => sende(schritt === 'stoerung' ? 'Stoerung' : 'Unterbrechung', { grund })} /><button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={() => { setSchritt('haupt'); richte('haupt') }}>Zurück</button></div>
                   </div>

@@ -57,6 +57,12 @@ export function useUmlenken(leere: () => HTMLInputElement | null) {
   const lenke = useEffectEvent((e: KeyboardEvent) => {
     if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || e.key === ' ' || document.querySelector('dialog[open]')) return
     const t = e.target
+    if (t instanceof HTMLButtonElement && t.getAttribute('role') === 'combobox' && t.getAttribute('aria-expanded') !== 'true') {
+      // Die geschlossene Auswahl spränge sonst zum Anfangsbuchstaben und verschluckte den Code; in der offenen wird gesucht.
+      e.stopPropagation()
+      leere()?.focus()
+      return
+    }
     if (t instanceof HTMLElement && t.closest('.tw-auswahl')) return
     if (t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type !== 'radio' && t.type !== 'checkbox' && (t.inputMode !== 'decimal' || !/[a-z]/i.test(e.key)))) return
     leere()?.focus()

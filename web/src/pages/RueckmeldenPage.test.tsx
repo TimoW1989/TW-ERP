@@ -72,6 +72,60 @@ describe('Rückmelden (CO11)', () => {
     expect(meldungen[0]?.zeilen).toEqual([{ topf: 'Gut', menge: 98 }, { topf: 'Ausschuss', menge: 2, grund: 'AUS_MASS' }])
   })
 
+  it('Unterbrechen mit getippten Mengen: Es steht da, was noch nicht gemeldet ist, und ein Druck meldet nur das', async () => {
+    const meldungen = server(() => scan(fertigungsauftrag({ status: 'InArbeit', arbeitsgaenge: [gang(LAEUFT)] })))
+    zeige()
+    await scanne()
+    fireEvent.click(screen.getByRole('button', { name: 'Unterbrechen' }))
+    // Nichts getippt: Die vorgeschlagenen 100 sind keine Eingabe.
+    expect(screen.queryByText('Noch nicht gemeldet.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Zurück' }))
+    fireEvent.change(screen.getByLabelText('Gut'), { target: { value: '40' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Störung' }))
+    expect(screen.getByText(/^40 gut\. /)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Als Teilmenge melden' }))
+    await screen.findByText('4000001: Teilmenge gebucht.')
+    expect(meldungen).toEqual([expect.objectContaining({ art: 'Teilmenge', zeilen: [{ topf: 'Gut', menge: 40 }] })])
+  })
+
+  it('Unterbrechen nach eingetragenem Ausschuss: Gemeldet wird nur der Ausschuss, nicht der Rest als gut', async () => {
+    const meldungen = server(() => scan(fertigungsauftrag({ status: 'InArbeit', arbeitsgaenge: [gang(LAEUFT)] })))
+    zeige()
+    await scanne()
+    fireEvent.click(screen.getByRole('button', { name: 'Abweichung' }))
+    fireEvent.change(screen.getByLabelText('Stück'), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Maß nicht erreicht' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Unterbrechen' }))
+    expect(screen.getByText(/^2 Ausschuss\. /)).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Als Teilmenge melden' }))
+    await waitFor(() => expect(meldungen).toHaveLength(1))
+    expect(meldungen[0]).toMatchObject({ art: 'Teilmenge', zeilen: [{ topf: 'Ausschuss', menge: 2, grund: 'AUS_MASS' }] })
+  })
+
+  it('Arbeitsplatz gewählt, dann die Karte gescannt: Der Code landet im Scanfeld, nicht in der Liste', async () => {
+    server(() => scan(fertigungsauftrag()))
+    zeige()
+    const liste = screen.getByRole('combobox', { name: 'Arbeitsplatz' })
+    liste.focus()
+    fireEvent.keyDown(liste, { key: 'F' })
+    expect(document.activeElement).toBe(scanfeld())
+  })
+
+  it('Nummer mit Arbeitsgang eingetippt: genau dieser Arbeitsgang, auch nach dem Zuordnen von Material', async () => {
+    const lage = (naechster: string, hinweis: string | null) => scan(fertigungsauftrag({ arbeitsgaenge: [gang(), gang({ id: 'g2', nummer: '0020', bezeichnung: 'Fräsen' })] }), { karte: null, naechster, hinweis })
+    const lagen = [lage('g2', 'Arbeitsgang 0010 Drehen ist noch nicht fertig gemeldet.'), lage('g1', null)]
+    server(() => lagen.shift() ?? lage('g1', null), [() => ({ status: 200, inhalt: { buchung: 'b1', text: 'Charge zugeordnet.', schongebucht: false } })])
+    zeige()
+    await scanne('4000001/0020')
+    expect(screen.getByRole('heading', { name: '0020 Fräsen' })).toBeTruthy()
+    expect(screen.getByText('Arbeitsgang 0010 Drehen ist noch nicht fertig gemeldet.')).toBeTruthy()
+    fireEvent.change(scanfeld(), { target: { value: 'CH26-000013' } })
+    fireEvent.submit(scanfeld())
+    await screen.findByText('4000001: Charge zugeordnet.')
+    await waitFor(() => expect(lagen).toHaveLength(0))
+    expect(await screen.findByRole('heading', { name: '0020 Fräsen' })).toBeTruthy()
+  })
+
   it('Netzabbruch: dieselbe Meldung geht mit demselben Schlüssel noch einmal hinaus, eine neue ist so lange gesperrt', async () => {
     const meldungen = server(() => scan(fertigungsauftrag({ status: 'InArbeit', arbeitsgaenge: [gang(LAEUFT)] })), [() => 'weg', () => ({ status: 200, inhalt: { meldung: 'm1', stand: 4, schongebucht: true } })])
     zeige()

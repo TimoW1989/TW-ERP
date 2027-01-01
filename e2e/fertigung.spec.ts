@@ -222,6 +222,34 @@ test.describe('Werkstatt', () => {
     expect((await lies(request, nummer)).arbeitsgaenge.map((g) => g.status)).toEqual(['Laeuft', 'Offen'])
   })
 
+  test('Schichtende: gleich nach der Platzwahl scannen, getippte Mengen vor dem Unterbrechen mit einem Klick melden', async ({ page, request }) => {
+    const teil = `Prüfteil ${kennung()}`
+    const nummer = await freigegeben(teil)
+    await page.setViewportSize({ width: 800, height: 1280 })
+    await page.goto('/#/rueckmelden')
+    await waehle(page.locator('#rm-platz'), '2101')
+    // Der Fokus steht noch auf der Auswahl.
+    await page.keyboard.type(`FA${nummer}-01`)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { name: teil })).toBeVisible()
+    await page.getByRole('button', { name: 'Start', exact: true }).click()
+    await expect(page.getByText(`${nummer}: Gestartet.`)).toBeVisible()
+    await page.getByLabel('Gut').fill('4')
+    await page.getByRole('button', { name: 'Unterbrechen' }).click()
+    await expect(page.getByText('4 gut. Das Unterbrechen meldet keine Stückzahl.')).toBeVisible()
+    await page.getByRole('button', { name: 'Als Teilmenge melden' }).click()
+    await expect(page.getByText(`${nummer}: Teilmenge gebucht.`)).toBeVisible()
+    await page.getByRole('button', { name: 'Unterbrechen' }).click()
+    await expect(page.getByText('Noch nicht gemeldet.')).toHaveCount(0)
+    await page.locator('.tw-rm-knoepfe button').first().click()
+    await expect(page.getByText(`${nummer}: Unterbrochen.`)).toBeVisible()
+    expect((await lies(request, nummer)).arbeitsgaenge.map((g) => `${g.status} ${g.mengen.gut}`)).toEqual(['Unterbrochen 4', 'Offen 0'])
+    // Wie in der Werkzeugausgabe geschrieben: genau dieser Arbeitsgang.
+    await page.keyboard.type(`${nummer}/0020`)
+    await page.keyboard.press('Enter')
+    await expect(page.getByRole('heading', { name: '0020 Entgraten' })).toBeVisible()
+  })
+
   test('Netzabbruch: die Meldung kam an, noch einmal gesendet zählt sie einmal', async ({ page, request }) => {
     const nummer = await freigegeben(`Prüfteil ${kennung()}`)
     await page.goto('/#/rueckmelden')

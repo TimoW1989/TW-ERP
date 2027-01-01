@@ -133,6 +133,26 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         await Get(werker, $"{F}/scan/CH12345", HttpStatusCode.BadRequest);
     }
 
+    /// <summary>Die Werkzeugausgabe zeigt „4000001/0020“; eingetippt gilt das auch beim Rückmelden.</summary>
+    [DatenbankFact]
+    public async Task Nummer_mit_Arbeitsgang_fuehrt_zu_diesem_Arbeitsgang()
+    {
+        using var av = Av();
+        using var werker = Werker();
+        var a = await Freigegeben(av);
+        var nummer = T(a, "nummer")!;
+        var zweiter = Liste(a, "arbeitsgaenge")[1];
+        var gang = T(zweiter, "nummer")!;
+        var s = await Get(werker, $"{F}/scan/{Uri.EscapeDataString($"{nummer}/{gang}")}");
+        Assert.Equal((nummer, T(zweiter, "id")), (T(s["fertigungsauftrag"]!, "nummer"), T(s, "naechster")));
+        Assert.Contains("noch nicht fertig", T(s, "hinweis"), StringComparison.Ordinal);
+
+        var fehlt = await Get(werker, $"{F}/scan/{Uri.EscapeDataString($"{nummer}/9990")}", HttpStatusCode.NotFound);
+        Assert.Contains("9990", T(fehlt, "detail"), StringComparison.Ordinal);
+        var unbekannt = await Get(werker, $"{F}/scan/{Uri.EscapeDataString("4999999/0010")}", HttpStatusCode.NotFound);
+        Assert.DoesNotContain("%2F", unbekannt.ToJsonString(), StringComparison.OrdinalIgnoreCase);
+    }
+
     // ---- Rückmelden ----
 
     /// <summary>10 Stück: 8 gut, 1 Ausschuss, 1 in Klärung; der zweite Arbeitsgang bekommt 8, nach der Klärung 9.</summary>
