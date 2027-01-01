@@ -1,8 +1,10 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Testhilfen;
+using TwErp.Vorgang;
 
 namespace TwErp.Datenbank.Tests;
 
@@ -352,6 +354,49 @@ public sealed partial class QualitaetDatenbankTests
         await Post(meister, $"{B}/{T(erster, "nummer")}/entscheide", Entscheid(erster, "InOrdnung", 2, schluessel: schluessel));
         await Post(meister, $"{B}/{T(zweiter, "nummer")}/entscheide", Entscheid(zweiter, "InOrdnung", 2, schluessel: schluessel), HttpStatusCode.BadRequest);
         Assert.Equal("Offen", T(await Neu(meister, zweiter), "status"));
+    }
+
+    private async Task<List<string>> Fehlmengenaufgaben(JsonNode a)
+    {
+        await db.Factory.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
+        using var admin = db.Client();
+        return [.. Liste(await Get(admin, $"/api/vorgang/aufgaben?sicht=Alle&nummern={T(a, "nummer")}"), "zeilen").Where(z => T(z, "typ") == "fertigung.fehlmenge.offen").Select(z => T(z, "text")!)];
+    }
+
+    /// <summary>10 bestellt, 7 gut, 3 in Klärung. Die Fehlmenge folgt dem Entscheid am Befund: 1 in Ordnung → 2 fehlen; 2 Ausschuss → es bleiben 2; zurückgenommen und doch in Ordnung → nichts fehlt.</summary>
+    [DatenbankFact]
+    public async Task Fehlmenge_folgt_den_Entscheiden_am_Befund()
+    {
+        using var meister = Meister();
+        var a = await Melden(await Laufend(), "Fertig", Zeile("Gut", 7), Zeile("Klaerung", 3, "K_PRUEFEN"));
+        Assert.StartsWith("3 von 10 Stück fehlen, noch in Nacharbeit oder Klärung: 3.", Assert.Single(await Fehlmengenaufgaben(a)), StringComparison.Ordinal);
+        var b = await Entscheiden(meister, Assert.Single(await Befunde(a)), "InOrdnung", 1);
+        Assert.StartsWith("2 von 10 Stück fehlen, noch in Nacharbeit oder Klärung: 2.", Assert.Single(await Fehlmengenaufgaben(a)), StringComparison.Ordinal);
+        b = await Entscheiden(meister, b, "Ausschuss", 2, "MASS");
+        await ZustellenAsync();
+        Assert.StartsWith("2 von 10 Stück fehlen. ", Assert.Single(await Fehlmengenaufgaben(a)), StringComparison.Ordinal);
+        await Storno(a);
+        await ZustellenAsync();
+        await Entscheiden(meister, await Neu(meister, b), "InOrdnung", 2);
+        Assert.Empty(await Fehlmengenaufgaben(a));
+        Assert.Equal((10, 0, 0, 0), Mengen(await Auftrag(T(a, "nummer")!)));
+    }
+
+    /// <summary>10 bestellt, 10 gut und 2 mehr in Klärung: Nichts fehlt. Sind auch die 2 in Ordnung, sind es 12 gute, und keine Aufgabe entsteht.</summary>
+    [DatenbankFact]
+    public async Task Mehrmenge_in_Klaerung_zaehlt_nach_dem_Entscheid_genau_einmal()
+    {
+        using var meister = Meister();
+        using var werker = db.Factory.Als(Systemrollen.Werker);
+        var a = await Laufend();
+        await Post(werker, $"{F}/rueckmeldungen", new { schluessel = Guid.NewGuid(), arbeitsgang = T(Gang(a), "id"), stand = I(Gang(a), "version"), art = "Fertig", mehrgrund = "Stange ausgenutzt", zeilen = new[] { Zeile("Gut", 10), Zeile("Klaerung", 2, "K_PRUEFEN") } });
+        await ZustellenAsync();
+        Assert.Empty(await Fehlmengenaufgaben(a));
+        await Entscheiden(meister, Assert.Single(await Befunde(a)), "InOrdnung", 2);
+        await ZustellenAsync();
+        Assert.Empty(await Fehlmengenaufgaben(a));
+        Assert.Equal((12, 0, 0, 0), Mengen(await Auftrag(T(a, "nummer")!)));
+        Assert.Equal("Entschieden", T(Assert.Single(await Befunde(a)), "status"));
     }
 
     /// <summary>Zwei Befunde am selben Arbeitsgang: Keiner entscheidet über Stück des anderen, obwohl die Fertigung nur eine Summe führt.</summary>
