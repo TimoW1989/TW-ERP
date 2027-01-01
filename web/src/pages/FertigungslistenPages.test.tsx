@@ -76,6 +76,20 @@ describe('Fertigungsaufträge (CO05)', () => {
     await waitFor(() => expect(rufe.at(-1)?.url).not.toContain('wartetAuf'))
   })
 
+  it('zeigt während des Ladens keine Nullen: Eine 0 hieße, es gebe nichts zu tun', async () => {
+    let fertig = (_: Response) => undefined as void
+    vi.stubGlobal('fetch', vi.fn(() => new Promise<Response>((r) => { fertig = r })))
+    zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, [SEHEN])
+    const zahlen = () => Array.from(document.querySelectorAll('.tw-fa-zahl'), (x) => x.textContent?.trim())
+    expect(zahlen().length).toBeGreaterThan(3)
+    expect(zahlen().every((z) => z === '')).toBe(true)
+    expect(document.body.textContent).not.toMatch(/\b0\b/)
+    await waitFor(() => expect(fetch).toHaveBeenCalled())
+    fertig(new Response(JSON.stringify(liste), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    // Geladen ist eine 0 wieder eine Aussage.
+    await waitFor(() => expect([...new Set(zahlen())].sort()).toEqual(['0', '3']))
+  })
+
   it('ohne das Recht gibt es nichts zu wählen; Erledigtes findet der eigene Schalter', async () => {
     const rufe = server(() => liste)
     zeige(<FertigungsauftraegePage onOpen={vi.fn()} />, [SEHEN])

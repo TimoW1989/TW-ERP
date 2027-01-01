@@ -1,7 +1,7 @@
 import { useState, useSyncExternalStore } from 'react'
 import { Card } from '../components/Card'
 import { Uebergangshinweis } from '../components/fertigung/Uebergangshinweis'
-import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
+import { AehnlicheTreffer, KeineTreffer, Schalterzahl, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { fehlertext } from '../lib/api'
@@ -103,7 +103,7 @@ function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen:
         {fehler ? <MessageStrip tone="negative" title="Fertigungsaufträge nicht geladen.">{fehler}</MessageStrip> : null}
         {liste?.ohneChargeBis ? <Uebergangshinweis bis={liste.ohneChargeBis} zurEinstellung /> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Stand">
-          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={aktiv === wert} onClick={() => schalte(wert)}>{text}{wert === 'Abgeschlossen' ? null : <> <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></>}</button>)}
+          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={aktiv === wert} onClick={() => schalte(wert)}>{text}{wert === 'Abgeschlossen' ? null : <> <Schalterzahl zahl={liste ? liste.zahlen[wert] ?? 0 : undefined} /></>}</button>)}
         </div>
         <div className="tw-filterbar" role="search">
           <Suchfeld id="fa-suche" placeholder={kunde ? 'Nummer, Teil, Kunde, Auftrag …' : 'Nummer oder Teil'} value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z))} />
