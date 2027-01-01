@@ -192,6 +192,10 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
                 a.EskaliertAb = await (await vorgaben.ArbeitszeitAsync(ct)).NachAsync(jetzt, typ.EskalationStunden);
                 Geaendert(a);
                 Verlauf(a, Verlaufsart.Eskaliert, $"Die Frist ist überschritten; die Aufgabe liegt jetzt auch bei „{naechste}“.");
+                if (a.RueckfrageId is { } rueckfrage)
+                {
+                    db.Rueckfragebeitraege.Add(new() { Id = Guid.CreateVersion7(), RueckfrageId = rueckfrage, Zeit = jetzt, Art = Beitragsart.Eskaliert, Wer = "System", Text = $"Die Frist ist überschritten; die Rückfrage liegt jetzt auch bei „{naechste}“." });
+                }
                 anzahl++;
             }
             await db.SaveChangesAsync(ct);
@@ -216,6 +220,7 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
     public void Weitergeben(AufgabeEintrag a, string? rolle, Personeninfo? person, string? kommentar)
     {
         a.Rolle = rolle ?? a.Rolle;
+        a.Persoenlich = a.Persoenlich && person is not null;
         (a.ZustaendigId, a.Zustaendig, a.Status, a.WiedervorlageAm) = (person?.Id, person?.Name, Aufgabenstatus.Offen, null);
         Geaendert(a);
         Verlauf(a, Verlaufsart.Weitergegeben, $"An {person?.Name ?? $"„{a.Rolle}“"}{(kommentar is null ? "." : $": {kommentar}")}");
@@ -256,11 +261,46 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
     /// <summary>Neue zuständige Rolle für einen Typ: offene Aufgaben der bisherigen ziehen mit, sonst blieben sie liegen. Gesichert vom Aufrufer.</summary>
     public async Task RolleUmziehenAsync(string typ, string von, string nach, CancellationToken ct)
     {
-        foreach (var a in await Offene().Where(a => a.Typ == typ && a.Rolle == von).ToListAsync(ct))
+        foreach (var a in await Offene().Where(a => a.Typ == typ && a.Rolle == von && !a.Persoenlich).ToListAsync(ct))
         {
             a.Rolle = nach;
             Geaendert(a);
             Verlauf(a, Verlaufsart.Weitergegeben, $"Zuständig ist jetzt „{nach}“ (Einstellung geändert).");
+        }
+    }
+
+    // ---------- Rückfragen und Aufgaben von Hand ----------
+
+    /// <summary>
+    /// Aufgabe stellen oder, wenn es sie zu diesem Anlass schon gab, mit neuem Text wieder öffnen. Gesichert vom Aufrufer, zusammen mit dem, was sie auslöst.
+    /// </summary>
+    /// <param name="person">Zuständige Person; null = die Rolle.</param>
+    /// <param name="eskaliert">Nach der Frist an die nächste Rolle geben.</param>
+    public async Task<AufgabeEintrag> StellenAsync(string kennung, string schluessel, string anlass, string titel, string text, string rolle, Personeninfo? person, DateOnly? tag, bool eskaliert, CancellationToken ct)
+    {
+        Pruefe(schluessel, anlass, text, schluesselPflicht: false);
+        var typ = await vorgaben.TypAsync(kennung, ct);
+        var a = await db.Aufgaben.FirstOrDefaultAsync(x => x.Typ == kennung && x.Objektschluessel == schluessel && x.Anlass == anlass, ct);
+        if (a is null)
+        {
+            a = await NeuAsync(typ, schluessel, anlass, text, null, typ.FristStunden, tag, ct);
+            (a.Rolle, a.ZustaendigId, a.Zustaendig) = (rolle, person?.Id, person?.Name);
+        }
+        else
+        {
+            await WiederOeffnenAsync(a, typ, text, typ.FristStunden, tag, ct);
+        }
+        a.Titel = titel;
+        a.EskaliertAb = eskaliert ? a.EskaliertAb : null;
+        return a;
+    }
+
+    /// <summary>Abschließen, weil sich die Sache anderswo erledigt hat; eine schon abgeschlossene bleibt, wie sie ist. Gesichert vom Aufrufer.</summary>
+    public void Beenden(AufgabeEintrag a, string grund, bool zurueckgezogen = false)
+    {
+        if (Aufgabenregeln.IstOffen(a.Status))
+        {
+            Abschliessen(a, zurueckgezogen ? Aufgabenstatus.Zurueckgezogen : Aufgabenstatus.Erledigt, grund, vomSystem: true);
         }
     }
 
@@ -348,9 +388,12 @@ internal sealed class Aufgabendienst(VorgangDbContext db, Vorgangsvorgaben vorga
         Text = text,
     });
 
-    private static void Pruefe(string schluessel, string anlass, string text)
+    private static void Pruefe(string schluessel, string anlass, string text, bool schluesselPflicht = true)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(schluessel);
+        if (schluesselPflicht)
+        {
+            ArgumentException.ThrowIfNullOrWhiteSpace(schluessel);
+        }
         ArgumentException.ThrowIfNullOrWhiteSpace(anlass);
         ArgumentException.ThrowIfNullOrWhiteSpace(text);
         if (schluessel.Length > Aufgabenregeln.SchluesselMaxLaenge || anlass.Length > Aufgabenregeln.AnlassMaxLaenge || text.Length > Aufgabenregeln.TextMaxLaenge)

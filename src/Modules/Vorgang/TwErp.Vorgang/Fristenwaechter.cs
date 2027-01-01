@@ -164,6 +164,18 @@ public sealed partial class Fristenwaechter(IServiceProvider dienste, DatenbankO
                     fehler.Add($"{automatik} ({ex.GetType().Name})");
                 }
             }
+            try
+            {
+                await using var eigener = Systemkontext.Beginnen(dienste, mandant, Zweck);
+                summe += new Waechterergebnis(Erledigt: await eigener.ServiceProvider.GetRequiredService<Rueckfragendienst>().HinfaelligeAsync(ct));
+            }
+#pragma warning disable CA1031 // Wie bei einer Automatik: Der Fehler steht am Lauf und im Log, die Fristen laufen weiter.
+            catch (Exception ex) when (ex is not OperationCanceledException || !ct.IsCancellationRequested)
+#pragma warning restore CA1031
+            {
+                Gescheitert(log, mandant, "Rückfragen", ex.GetType().Name, ex.Message);
+                fehler.Add($"Rückfragen ({ex.GetType().Name})");
+            }
             lauf.LetzterAbgleich = jetzt;
             var text = string.Join(", ", fehler);
             lauf.Fehler = text.Length == 0 ? null : text.Length > 500 ? text[..500] : text;

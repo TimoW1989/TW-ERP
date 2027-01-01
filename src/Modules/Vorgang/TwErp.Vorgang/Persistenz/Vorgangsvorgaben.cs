@@ -25,9 +25,11 @@ internal sealed class Vorgangsvorgaben(VorgangDbContext db, ModuleCatalog katalo
     /// <summary>false: das Modul des Typs ist nicht mehr installiert.</summary>
     public bool Kennt(string kennung) => katalog.Vorgangstypen.ContainsKey(kennung);
 
+    public Vorgangstyp Typ(string kennung) => katalog.Vorgangstypen.GetValueOrDefault(kennung) ?? throw new InvalidOperationException($"Vorgangstyp {kennung} ist in keinem Manifest angemeldet.");
+
     public async Task<Typvorgabe> TypAsync(string kennung, CancellationToken ct)
     {
-        var typ = katalog.Vorgangstypen.GetValueOrDefault(kennung) ?? throw new InvalidOperationException($"Vorgangstyp {kennung} ist in keinem Manifest angemeldet.");
+        var typ = Typ(kennung);
         return (await LadenAsync(ct)).Typen.FirstOrDefault(t => t.Typ == kennung) is { } eigen
             ? new(typ, eigen.Rolle, eigen.FristStunden, eigen.EskalationStunden)
             : new(typ, typ.Rolle, typ.FristStunden, typ.EskalationStunden);

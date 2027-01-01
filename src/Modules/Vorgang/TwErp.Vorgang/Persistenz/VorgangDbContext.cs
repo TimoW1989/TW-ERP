@@ -24,6 +24,14 @@ internal sealed class VorgangDbContext(DbContextOptions<VorgangDbContext> option
 
     public DbSet<WaechterlaufEintrag> Waechterlaeufe => Set<WaechterlaufEintrag>();
 
+    public DbSet<RueckfrageEintrag> Rueckfragen => Set<RueckfrageEintrag>();
+
+    public DbSet<RueckfragebeitragEintrag> Rueckfragebeitraege => Set<RueckfragebeitragEintrag>();
+
+    public DbSet<RueckfragebelegEintrag> Rueckfragebelege => Set<RueckfragebelegEintrag>();
+
+    public DbSet<VertretungEintrag> Vertretungen => Set<VertretungEintrag>();
+
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
         modelBuilder.Entity<AufgabeEintrag>(a =>
@@ -48,6 +56,10 @@ internal sealed class VorgangDbContext(DbContextOptions<VorgangDbContext> option
             a.Property(x => x.EskalationsRolle).HasMaxLength(RolleMaxLaenge);
             a.Property(x => x.ErledigtVon).HasMaxLength(100);
             a.Property(x => x.Version).IsConcurrencyToken();
+            a.Property(x => x.BezugModul).HasMaxLength(60);
+            a.Property(x => x.BezugArt).HasMaxLength(60);
+            a.HasIndex(x => x.RueckfrageId).HasFilter("rueckfrage_id IS NOT NULL");
+            a.HasOne<RueckfrageEintrag>().WithMany().HasForeignKey(x => x.RueckfrageId).OnDelete(DeleteBehavior.Cascade);
             a.HatSuchspalte(x => x.Suche, "objektschluessel", "text", "zustaendig");
         });
         modelBuilder.Entity<VerlaufEintrag>(v =>
@@ -88,6 +100,57 @@ internal sealed class VorgangDbContext(DbContextOptions<VorgangDbContext> option
             w.ToTable("waechterlauf");
             w.HasKey(x => x.MandantNummer);
             w.Property(x => x.Fehler).HasMaxLength(500);
+        });
+        modelBuilder.Entity<RueckfrageEintrag>(r =>
+        {
+            r.ToTable("rueckfrage");
+            r.HasKey(x => x.Id);
+            r.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
+            r.HasIndex(x => new { x.MandantNummer, x.Eingabe }).IsUnique();
+            r.HasIndex(x => new { x.MandantNummer, x.Typ, x.Objektschluessel });
+            r.HasIndex(x => new { x.MandantNummer, x.Status });
+            r.Property(x => x.Nummer).HasMaxLength(30).IsRequired();
+            r.Property(x => x.Typ).HasMaxLength(60).IsRequired();
+            r.Property(x => x.Objektschluessel).HasMaxLength(Aufgabenregeln.SchluesselMaxLaenge).IsRequired();
+            r.Property(x => x.Text).HasMaxLength(Rueckfragenregeln.TextMaxLaenge).IsRequired();
+            r.Property(x => x.Absender).HasMaxLength(200).IsRequired();
+            r.Property(x => x.AbsenderRolle).HasMaxLength(RolleMaxLaenge).IsRequired();
+            r.Property(x => x.ZurKenntnis).HasMaxLength(RolleMaxLaenge);
+            r.Property(x => x.Status).HasConversion<string>().HasMaxLength(16);
+            r.Property(x => x.Entscheidung).HasMaxLength(40);
+            r.Property(x => x.Antwort).HasMaxLength(Rueckfragenregeln.TextMaxLaenge);
+            r.Property(x => x.BeantwortetVon).HasMaxLength(200);
+            r.Property(x => x.Version).IsConcurrencyToken();
+        });
+        modelBuilder.Entity<RueckfragebeitragEintrag>(b =>
+        {
+            b.ToTable("rueckfragebeitrag");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.RueckfrageId, x.Zeit });
+            b.HasIndex(x => new { x.RueckfrageId, x.Eingabe }).IsUnique().HasFilter("eingabe IS NOT NULL");
+            b.Property(x => x.Art).HasConversion<string>().HasMaxLength(16);
+            b.Property(x => x.Wer).HasMaxLength(200).IsRequired();
+            b.Property(x => x.Text).HasMaxLength(Rueckfragenregeln.TextMaxLaenge + 300);
+            b.Property(x => x.Entscheidung).HasMaxLength(40);
+            b.HasOne<RueckfrageEintrag>().WithMany().HasForeignKey(x => x.RueckfrageId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<RueckfragebelegEintrag>(b =>
+        {
+            b.ToTable("rueckfragebeleg");
+            b.HasKey(x => x.Id);
+            b.HasIndex(x => new { x.RueckfrageId, x.Dokument, x.Dokumentversion }).IsUnique();
+            b.Property(x => x.Bezeichnung).HasMaxLength(300).IsRequired();
+            b.HasOne<RueckfrageEintrag>().WithMany().HasForeignKey(x => x.RueckfrageId).OnDelete(DeleteBehavior.Cascade);
+        });
+        modelBuilder.Entity<VertretungEintrag>(v =>
+        {
+            v.ToTable("vertretung");
+            v.HasKey(x => x.Id);
+            v.HasIndex(x => new { x.MandantNummer, x.VertreterId, x.Bis });
+            v.HasIndex(x => new { x.MandantNummer, x.PersonId, x.Bis });
+            v.Property(x => x.Person).HasMaxLength(200).IsRequired();
+            v.Property(x => x.Vertreter).HasMaxLength(200).IsRequired();
+            v.Property(x => x.Version).IsConcurrencyToken();
         });
     }
 }

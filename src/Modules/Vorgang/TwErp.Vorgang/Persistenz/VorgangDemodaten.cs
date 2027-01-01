@@ -14,6 +14,8 @@ internal sealed class VorgangDemodaten(VorgangDbContext db) : IDemodaten
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
     {
         await db.Aufgaben.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Rueckfragen.IgnoreQueryFilters().Where(r => r.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        await db.Vertretungen.IgnoreQueryFilters().Where(v => v.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Waechterlaeufe.IgnoreQueryFilters().Where(w => w.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         db.ChangeTracker.Clear();

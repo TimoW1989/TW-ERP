@@ -75,6 +75,25 @@ internal sealed class AufgabeEintrag : IMandantEigen
 
     public int Version { get; set; }
 
+    /// <summary>Gehört zu dieser Rückfrage; beantwortet wird dort, nicht an der Aufgabe.</summary>
+    [NichtProtokolliert]
+    public Guid? RueckfrageId { get; set; }
+
+    /// <summary>Nur für <see cref="ZustaendigId"/> und deren Vertreter, nicht für die Kollegen der Rolle.</summary>
+    [NichtProtokolliert]
+    public bool Persoenlich { get; set; }
+
+    /// <summary>Objekt einer von Hand angelegten Aufgabe; sonst sagt es der Typ.</summary>
+    [NichtProtokolliert]
+    public string? BezugModul { get; set; }
+
+    [NichtProtokolliert]
+    public string? BezugArt { get; set; }
+
+    /// <summary>Wer sie von Hand angelegt hat; er sieht, was daraus wird.</summary>
+    [NichtProtokolliert]
+    public Guid? AngelegtVonId { get; set; }
+
     /// <summary>Berechnete Suchspalte (Objekt, Text, Zuständiger).</summary>
     [NichtProtokolliert]
     public string Suche { get; private set; } = "";

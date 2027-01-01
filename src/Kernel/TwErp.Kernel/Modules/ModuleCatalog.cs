@@ -242,6 +242,11 @@ public sealed partial class ModuleCatalog
                 {
                     throw new InvalidOperationException($"Modul '{m.Id}', Vorgangstyp '{t.Kennung}': braucht eine mitgelieferte Rolle, eine Frist ab 1 und eine Eskalation ab 0 Stunden.");
                 }
+                if (t.Rueckfrage is { } r && ((r.ZurKenntnis is { } rolle && !Systemrollen.Alle.Contains(rolle))
+                    || r.Optionen.DistinctBy(o => o.Kennung).Count() != r.Optionen.Count || r.Optionen.Any(o => !Optionsschreibweise().IsMatch(o.Kennung)) || (r.AmTerminal && r.Stichworte.Count == 0)))
+                {
+                    throw new InvalidOperationException($"Modul '{m.Id}', Rückfrage '{t.Kennung}': braucht verschiedene Optionen in Kleinbuchstaben, eine mitgelieferte Rolle zur Kenntnis und am Terminal Stichworte.");
+                }
                 if (!typen.TryAdd(t.Kennung, t))
                 {
                     throw new InvalidOperationException($"Vorgangstyp '{t.Kennung}' ist mehrfach angemeldet.");
@@ -306,6 +311,9 @@ public sealed partial class ModuleCatalog
 
     [GeneratedRegex("^[a-z]+(\\.[a-z]+){2}$")]
     private static partial Regex Ereignisschreibweise();
+
+    [GeneratedRegex("^[a-z]{1,40}$")]
+    private static partial Regex Optionsschreibweise();
 
     [GeneratedRegex("^[a-z]+(\\.[a-z]+){1,2}$")]
     private static partial Regex Kreisschreibweise();
