@@ -57,6 +57,11 @@ public sealed class ZertifikatTests : IDisposable
         public Task<IReadOnlyList<Veroeffentlichung>> LadenAsync(CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Veroeffentlichung>>([]);
     }
 
+    private sealed class FesteZeit(DateTimeOffset jetzt) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => jetzt;
+    }
+
     /// <summary>Alles, was an der Umstellung hängt.</summary>
     private string Stand(string umgebung) => string.Join('\n',
         File.ReadAllText(_t.Layout.Konfig(umgebung)), _t.Server.Namen[umgebung], _t.Server.Zertifikate.GetValueOrDefault(umgebung) ?? "eigene",
@@ -69,7 +74,11 @@ public sealed class ZertifikatTests : IDisposable
         await EinrichtenAsync("dev", "erp-dev.example");
         await EinrichtenAsync("prod", "erp.example");
 
+        _t.Rechte.Aufrufe.Clear();
+        // Konto und Arbeitsdateien: erst schützen, dann holen.
+        _t.Zertifikate.Vorher = () => Assert.Contains("schuetzen acme", _t.Rechte.Aufrufe);
         await ZertifikatAsync("dev", Mit("erp-dev.firma.example"));
+        Assert.Contains("schuetzen konfig", _t.Rechte.Aufrufe);
         await ZertifikatAsync("prod", Gemerkt("erp.firma.example"));
 
         Assert.Equal(["CF_DNS_API_TOKEN"], _gefragt);
@@ -88,6 +97,7 @@ public sealed class ZertifikatTests : IDisposable
         Assert.Equal("https://erp.firma.example/", Konfig("dev")["Umgebung"]!["Partner"]!["Adresse"]!.GetValue<string>());
         // Der Ordner mit dem Schlüssel ist geschützt, bevor etwas hineinkommt; der Proxy darf lesen.
         Assert.Contains("erlauben prod caddy RX", _t.Rechte.Aufrufe);
+        Assert.Equal(0, _t.Rechte.InhaltBeimErstenErlauben[Path.GetDirectoryName(_t.Layout.Zertifikat("prod"))!]);
         Assert.Contains(_t.Ausgabe, z => z.Contains("erp.example gilt nicht mehr", StringComparison.Ordinal));
     }
 
@@ -118,6 +128,32 @@ public sealed class ZertifikatTests : IDisposable
     }
 
     [Fact]
+    public async Task Ohne_Zertifikatsdatei_ruehrt_einrichten_den_gemeinsamen_Proxy_nicht_an()
+    {
+        await EinrichtenAsync("dev", "erp-dev.example");
+        await ZertifikatAsync("dev", Mit("erp-dev.firma.example"));
+        File.Delete(_t.Layout.Zertifikat("dev"));
+        _t.Server.VorProxy = _ => Assert.Fail("Mit fehlender Datei startete der Proxy auch für Prod nicht mehr.");
+
+        var fehler = await Assert.ThrowsAsync<BetriebsException>(() => EinrichtenAsync("dev"));
+
+        Assert.Contains("twerp-betrieb zertifikat --umgebung dev", fehler.Message, StringComparison.Ordinal);
+        _t.Server.VorProxy = null;
+        await ZertifikatAsync("dev", Verlaengern);
+        await EinrichtenAsync("dev");
+    }
+
+    [Fact]
+    public async Task Zwei_Maschinen_der_Hinweis_nennt_den_Befehl_fuer_die_andere()
+    {
+        await _t.Ablauf.EinrichtenAsync("dev", _t.ReleaseOrdner("2026.12.1"), new Serverangaben("erp-dev.example", "erp.example"));
+
+        await ZertifikatAsync("dev", Mit("erp-dev.firma.example"));
+
+        Assert.Contains(_t.Ausgabe, z => z.Contains("PROD den neuen Namen angeben: twerp-betrieb einrichten --umgebung prod --partner erp-dev.firma.example", StringComparison.Ordinal));
+    }
+
+    [Fact]
     public async Task Einrichten_mit_anderem_Namen_verweist_auf_den_richtigen_Befehl()
     {
         await EinrichtenAsync("prod");
@@ -135,6 +171,7 @@ public sealed class ZertifikatTests : IDisposable
     [InlineData("name")]
     [InlineData("schluessel")]
     [InlineData("laufzeit")]
+    [InlineData("uhr")]
     [InlineData("kette")]
     public async Task Ohne_brauchbares_Zertifikat_bleibt_alles_wie_es_war(string was)
     {
@@ -147,6 +184,8 @@ public sealed class ZertifikatTests : IDisposable
             case "abruf": _t.Zertifikate.Vorher = () => throw new BetriebsException("abgelehnt"); break;
             case "name": _t.Zertifikate.FalscherName = "fremd.example"; break;
             case "schluessel": _t.Zertifikate.FremderSchluessel = true; break;
+            // Die Uhr der Maschine geht nach.
+            case "uhr": _t.Zertifikate.Vorher = () => Jetzt("2027-01-13T18:00:00Z"); ablauf = new Betriebsablauf(_t.Layout, _t.Werkzeuge with { Zeit = new FesteZeit(Utc("2027-01-12T18:00:00Z")) }, _t.Ausgabe.Add); break;
             case "laufzeit": _t.Zertifikate.Laufzeit = TimeSpan.Zero; break;
             default: ablauf = new Betriebsablauf(_t.Layout, _t.Werkzeuge with { Vertraut = [] }, _t.Ausgabe.Add); break;
         }
@@ -179,11 +218,92 @@ public sealed class ZertifikatTests : IDisposable
 
         Assert.Contains("Es läuft alles wie vorher: https://" + (vorherOeffentlich ? "erp.firma.example" : "erp.example"), fehler.Message, StringComparison.Ordinal);
         Assert.Equal((stand, dev), (Stand("prod"), Stand("dev")));
+        Assert.Equal(vorherOeffentlich, _t.Server.Verlaengert.Contains("prod"));
         Assert.True(_t.Dienste.Laufend["TwErp-prod"]);
         if (vorherOeffentlich)
         {
             Assert.Equal(File.ReadAllText(_t.Layout.Zertifikat("prod")), _t.Server.Geladen["prod"]);
         }
+    }
+
+    [Fact]
+    public async Task Beim_Umstellen_des_Proxys_sind_Zeitplan_und_Wahl_schon_da()
+    {
+        await EinrichtenAsync("prod");
+        var gesehen = false;
+        _t.Server.VorProxy = name =>
+        {
+            // Endete der Befehl ab hier plötzlich, liefe das Zertifikat ohne beides unbemerkt ab.
+            Assert.Equal(["prod"], _t.Server.Verlaengert);
+            Assert.Contains(name, File.ReadAllText(_t.Layout.ZertifikatwahlDatei("prod")), StringComparison.Ordinal);
+            gesehen = true;
+        };
+
+        await ZertifikatAsync("prod", Mit("erp.firma.example"));
+
+        Assert.True(gesehen);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Abbruch_mit_vollem_Protokoll_und_stehendem_Dienst_bringt_den_Proxy_trotzdem_zurueck(bool dienstSteht)
+    {
+        await EinrichtenAsync("dev", "erp-dev.example");
+        await EinrichtenAsync("prod");
+        var (stand, dev) = (Stand("prod"), Stand("dev"));
+        var protokoll = Path.Combine(_t.Layout.Logs("prod"), "betrieb.log");
+        _t.Server.VorProxy = name =>
+        {
+            if (name != "erp.firma.example")
+            {
+                return;
+            }
+            // Schreiben scheitert ab jetzt wie bei voller Platte.
+            File.Delete(protokoll);
+            Directory.CreateDirectory(protokoll);
+            if (dienstSteht)
+            {
+                _t.Gesundheit.Kaputt.Add("2026.12.1");
+            }
+            throw new OperationCanceledException();
+        };
+
+        var fehler = await Record.ExceptionAsync(() => ZertifikatAsync("prod", Mit("erp.firma.example")));
+
+        if (dienstSteht)
+        {
+            Assert.Contains("ließ sich nicht wiederherstellen", Assert.IsType<BetriebsException>(fehler).Message, StringComparison.Ordinal);
+        }
+        else
+        {
+            Assert.IsType<OperationCanceledException>(fehler);
+        }
+        Assert.Equal((stand, dev), (Stand("prod"), Stand("dev")));
+        Assert.Empty(_t.Server.Verlaengert);
+    }
+
+    [Fact]
+    public async Task Steht_TW_ERP_wird_kein_Zertifikat_verbraucht_und_der_Proxy_bleibt_in_Ruhe()
+    {
+        await EinrichtenAsync("dev", "erp-dev.example");
+        await ZertifikatAsync("dev", Mit("erp-dev.firma.example"));
+        var (stand, starts) = (Stand("dev"), _t.Server.Proxystarts);
+        _t.Dienste.Laufend["TwErp-dev"] = false;
+        _t.Dienste.Aufrufe.Clear();
+
+        Jetzt("2027-04-01T03:00:00Z");
+        foreach (var angaben in new[] { Verlaengern, Gemerkt("neu.firma.example"), new(false, "erp-dev.example") })
+        {
+            var fehler = await Assert.ThrowsAsync<BetriebsException>(() => ZertifikatAsync("dev", angaben));
+            Assert.Contains("systemctl start TwErp-dev", fehler.Message, StringComparison.Ordinal);
+        }
+        Assert.Equal((1, starts, stand), (_t.Zertifikate.Abrufe.Count, _t.Server.Proxystarts, Stand("dev")));
+        Assert.Empty(_t.Dienste.Aufrufe);
+
+        _t.Dienste.Laufend["TwErp-dev"] = true;
+        await ZertifikatAsync("dev", Verlaengern);
+        Assert.Equal(2, _t.Zertifikate.Abrufe.Count);
     }
 
     [Fact]
@@ -376,7 +496,11 @@ public sealed class ZertifikatTests : IDisposable
         await EinrichtenAsync("prod");
         _t.Server.FuehrtHierher = false;
 
-        await ZertifikatAsync("prod", Mit("erp.firma.example"));
+        // Schon die Probe sagt es, bevor der alte Name nicht mehr gilt.
+        await ZertifikatAsync("prod", Mit("erp.firma.example") with { Probe = true });
+        Assert.Contains(_t.Ausgabe, z => z.Contains("WARNUNG: erp.firma.example führt im Namensdienst dieses Netzes noch nicht", StringComparison.Ordinal));
+        _t.Ausgabe.Clear();
+        await ZertifikatAsync("prod", Gemerkt("erp.firma.example"));
 
         Assert.Contains(_t.Ausgabe, z => z.Contains("WARNUNG: erp.firma.example führt im Namensdienst", StringComparison.Ordinal));
     }

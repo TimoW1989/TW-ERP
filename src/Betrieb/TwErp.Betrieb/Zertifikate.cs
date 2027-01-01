@@ -159,6 +159,7 @@ public sealed partial class Betriebsablauf
                 break;
             case false:
                 await AufraeumenAsync(p, ct);
+                await LaeuftAsync(p, ct);
                 await EigenesZertifikatAsync(server, p, angaben, ct);
                 break;
             default:
@@ -241,9 +242,14 @@ public sealed partial class Betriebsablauf
             var probe = Zertifikatpruefung.Pruefen(await AbrufenAsync(quelle, wahl, zugang, ct), name, w.Zeit.GetUtcNow(), mitKette: false, null);
             await ZugangMerkenAsync(zugang, gemerkt, ct);
             Melde($"Probe gelungen: {new Uri(wahl.Acmeserver).Host} stellt ein Zertifikat für {name} aus (gültig bis {Tag(probe.Bis)}). Der Zugang ist gemerkt, umgestellt ist nichts.");
+            if (!await server.FuehrtHierherAsync(name, ct))
+            {
+                Melde($"  WARNUNG: {name} führt im Namensdienst dieses Netzes noch nicht zu dieser Maschine. Bitte vor dem Umstellen den DNS-Eintrag prüfen (docs/BETRIEB.md).");
+            }
             Melde("Umstellen: denselben Befehl ohne --probe und ohne --zugang.");
             return;
         }
+        await LaeuftAsync(p, ct);
 
         // Ein neuer Zugang zeigt erst beim Abrufen, dass er gilt. Sonst wird nur geholt, was fehlt: Die Dienste begrenzen die Zahl je Woche.
         var pem = bisher == wahl && zugang.Gleicht(gemerkt) ? BrauchbaresZertifikat(p.Kennung, name) : null;
@@ -254,8 +260,17 @@ public sealed partial class Betriebsablauf
             await ZugangMerkenAsync(zugang, gemerkt, ct);
         }
         var alterName = AdresseVon(p.Kennung).Host;
-        var geaendert = await UmstellenAsync(server, p, name, wahl, pem, ct);
-        geaendert |= await server.VerlaengerungAsync(p, layout, an: true, ct);
+        // Zuerst der Zeitplan: Endet der Befehl danach plötzlich, liefe das Zertifikat sonst Monate später unbemerkt ab.
+        var geaendert = await server.VerlaengerungAsync(p, layout, an: true, ct);
+        try
+        {
+            geaendert |= await UmstellenAsync(server, p, name, wahl, pem, ct);
+        }
+        catch when (bisher is null)
+        {
+            await server.VerlaengerungAsync(p, layout, an: false, CancellationToken.None);
+            throw;
+        }
         var stand = Zertifikatpruefung.Laufzeit(pem)!;
         Melde($"{(geaendert ? "Fertig" : "Nichts zu tun")}: https://{name} mit öffentlichem Zertifikat, gültig bis {Tag(stand.Bis)}; verlängert wird es von selbst ab {Tag(stand.VerlaengernAb)}.");
         await NamenshinweiseAsync(server, p, alterName, name, ct);
@@ -292,10 +307,23 @@ public sealed partial class Betriebsablauf
             return;
         }
         var zugang = ZugangZumDnsLesen() ?? throw new BetriebsException($"Der Zugang zum DNS fehlt. Neu angeben: twerp-betrieb zertifikat --umgebung {p.Kennung} --art oeffentlich --anbieter … --zugang …");
+        await LaeuftAsync(p, ct);
         var pem = await AbrufenAsync(quelle, wahl, zugang, ct);
         var stand = Zertifikatpruefung.Pruefen(pem, wahl.Name, w.Zeit.GetUtcNow(), mitKette: true, w.Vertraut);
         await UmstellenAsync(server, p, wahl.Name, wahl, pem, ct);
         Melde($"Zertifikat für {wahl.Name} verlängert, gültig bis {Tag(stand.Bis)}.");
+    }
+
+    /// <summary>
+    /// Vor dem Abrufen: Geprüft wird das Umstellen an der Antwort von TW-ERP. Antwortet es ohnehin nicht, ginge jedes neue Zertifikat verloren (die Dienste
+    /// zählen mit), und der Reverse Proxy startete für beide Umgebungen umsonst neu.
+    /// </summary>
+    private async Task LaeuftAsync(Umgebungsprofil p, CancellationToken ct)
+    {
+        if (!await GesundAsync(p, Path.GetFileName(Releaseziel(layout.Aktuell(p.Kennung)))!, ct))
+        {
+            throw new BetriebsException($"TW-ERP {p.Kennung.ToUpperInvariant()} läuft gerade nicht oder antwortet nicht gesund. Am Zertifikat ist nichts geändert. Zuerst starten: systemctl start {p.HostDienst}, dann den Befehl wiederholen.");
+        }
     }
 
     /// <summary>Das nächste Abrufen legt ein neues an; ausgestellte Zertifikate gelten weiter.</summary>
@@ -330,7 +358,7 @@ public sealed partial class Betriebsablauf
         var altesZertifikat = File.Exists(layout.Zertifikat(p.Kennung)) ? await File.ReadAllBytesAsync(layout.Zertifikat(p.Kennung), ct) : null;
         var konfigs = Layout.Kennungen.Select(layout.Konfig).Where(File.Exists).ToDictionary(d => d, File.ReadAllBytes);
         var aktiv = Path.GetFileName(Releaseziel(layout.Aktuell(p.Kennung)))!;
-        var (neuesZertifikat, neueKonfig) = (false, false);
+        var (neuesZertifikat, neueKonfig, neueWahl) = (false, false, false);
         try
         {
             if (pem is not null && Encoding.ASCII.GetBytes(pem) is var inhalt && !inhalt.AsSpan().SequenceEqual(altesZertifikat))
@@ -343,25 +371,20 @@ public sealed partial class Betriebsablauf
             {
                 await NeustartenAsync(p, aktiv, ct);
             }
+            if (wahl is not null && wahl != alteWahl)
+            {
+                // Vor dem Proxy: Endet der Befehl hier plötzlich, wissen Verlängerung, Warnung und „einrichten“ trotzdem Bescheid.
+                neueWahl = true;
+                WahlSchreiben(p.Kennung, wahl);
+            }
             var proxy = await server.ProxyAsync(p, name, layout.Stammzertifikat, wahl is null ? null : layout.Zertifikat(p.Kennung), neuesZertifikat, ct);
             if (!await UeberProxyGesundAsync(server, p, name, aktiv, wahl is not null, ct))
             {
                 throw new BetriebsException($"TW-ERP antwortet über https://{name} nicht wie erwartet");
             }
-            if (wahl != alteWahl)
-            {
-                if (wahl is null)
-                {
-                    File.Delete(layout.ZertifikatwahlDatei(p.Kennung));
-                }
-                else
-                {
-                    Directory.CreateDirectory(Path.GetDirectoryName(layout.ZertifikatwahlDatei(p.Kennung))!);
-                    Ersetzen(layout.ZertifikatwahlDatei(p.Kennung), JsonSerializer.SerializeToUtf8Bytes(wahl, Json));
-                }
-            }
             if (wahl is null)
             {
+                WahlSchreiben(p.Kennung, null);
                 File.Delete(layout.Zertifikat(p.Kennung));
             }
             return neuesZertifikat || neueKonfig || proxy || wahl != alteWahl;
@@ -385,14 +408,19 @@ public sealed partial class Betriebsablauf
                 {
                     await ZertifikatSchreibenAsync(p, altesZertifikat, CancellationToken.None);
                 }
-                if (neueKonfig)
-                {
-                    await NeustartenAsync(p, aktiv, CancellationToken.None);
-                }
+                // Erst der Reverse Proxy, denn an ihm hängt auch die andere Umgebung.
                 await server.ProxyAsync(p, alterName, layout.Stammzertifikat, alteWahl is null ? null : layout.Zertifikat(p.Kennung), neuesZertifikat, CancellationToken.None);
+                if (neueWahl)
+                {
+                    WahlSchreiben(p.Kennung, alteWahl);
+                }
                 if (neuesZertifikat && altesZertifikat is null)
                 {
                     File.Delete(layout.Zertifikat(p.Kennung));
+                }
+                if (neueKonfig)
+                {
+                    await NeustartenAsync(p, aktiv, CancellationToken.None);
                 }
             }
             catch (Exception zurueck) when (zurueck is BetriebsException or IOException or UnauthorizedAccessException)
@@ -449,6 +477,18 @@ public sealed partial class Betriebsablauf
     }
 
     // ---------- Gemerktes ----------
+
+    private void WahlSchreiben(string kennung, Zertifikatwahl? wahl)
+    {
+        var datei = layout.ZertifikatwahlDatei(kennung);
+        Directory.CreateDirectory(Path.GetDirectoryName(datei)!);
+        if (wahl is null)
+        {
+            File.Delete(datei);
+            return;
+        }
+        Ersetzen(datei, JsonSerializer.SerializeToUtf8Bytes(wahl, Json));
+    }
 
     private Zertifikatwahl? WahlLesen(string kennung)
     {

@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using System.Security.Principal;
 using TwErp.Betrieb;
 using TwErp.Betrieb.Plattform;
@@ -131,13 +132,41 @@ catch (BetriebsException e)
     await Console.Error.WriteLineAsync(e.Message);
     return e.ExitCode;
 }
+catch (OperationCanceledException)
+{
+    await Console.Error.WriteLineAsync("Abgebrochen.");
+    return 130;
+}
+catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+{
+    // Zum Beispiel eine volle Platte: Die Meldung genügt, Aufrufliste und Absturzbericht helfen niemandem.
+    await Console.Error.WriteLineAsync(e.Message);
+    return 1;
+}
 
-/// <summary>Strg+C bricht laufende Schritte ab (der Startwächter räumt beim nächsten Aufruf auf).</summary>
+/// <summary>Strg+C, unter Linux auch ein geschlossenes Fenster und das Anhalten durch systemd, bricht laufende Schritte ab (der Startwächter räumt beim nächsten Aufruf auf).</summary>
 internal sealed class ProzessMitAbbruch : IDisposable
 {
     private readonly CancellationTokenSource _quelle = new();
 
-    public ProzessMitAbbruch() => Console.CancelKeyPress += Abbrechen;
+    private readonly List<PosixSignalRegistration> _signale = [];
+
+    public ProzessMitAbbruch()
+    {
+        Console.CancelKeyPress += Abbrechen;
+        if (OperatingSystem.IsLinux())
+        {
+            foreach (var signal in new[] { PosixSignal.SIGHUP, PosixSignal.SIGTERM })
+            {
+                _signale.Add(PosixSignalRegistration.Create(signal, s =>
+                {
+                    // Ein zweites Signal beendet sofort.
+                    s.Cancel = !_quelle.IsCancellationRequested;
+                    _quelle.Cancel();
+                }));
+            }
+        }
+    }
 
     public CancellationToken Token => _quelle.Token;
 
@@ -150,6 +179,7 @@ internal sealed class ProzessMitAbbruch : IDisposable
     public void Dispose()
     {
         Console.CancelKeyPress -= Abbrechen;
+        _signale.ForEach(s => s.Dispose());
         _quelle.Dispose();
     }
 }
