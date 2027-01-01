@@ -116,13 +116,24 @@ public sealed partial class Betriebsablauf
     /// <summary>HTTPS, nächtliche Sicherung und Gegenprobe des Leseschutzes, sobald der Host läuft.</summary>
     private async Task ServerAbschliessenAsync(IServer server, Umgebungsprofil p, string name, string aktiv, Action<string> neu, CancellationToken ct)
     {
-        if (await server.ProxyAsync(p, name, layout.Stammzertifikat, ct))
+        var oeffentlich = WahlLesen(p.Kennung) is not null;
+        if (oeffentlich && Zertifikatlaufzeit(p.Kennung) is null)
         {
-            neu($"HTTPS-Zugang https://{name} (eigene Zertifizierungsstelle)");
+            // Ohne die Datei startete der Proxy gar nicht, auch nicht für die andere Umgebung.
+            throw new BetriebsException($"Das öffentliche Zertifikat {layout.Zertifikat(p.Kennung)} fehlt oder ist unlesbar. Neu holen: twerp-betrieb zertifikat --umgebung {p.Kennung}");
         }
-        if (!await WiederholenAsync(async () => (await server.UeberProxyAsync(name, layout.Stammzertifikat, ct))?.Gesund(aktiv, p.Kennung) == true, ct))
+        if (await server.ProxyAsync(p, name, layout.Stammzertifikat, oeffentlich ? layout.Zertifikat(p.Kennung) : null, ct: ct))
         {
-            throw new BetriebsException($"TW-ERP {p.Kennung} läuft, ist aber über https://{name} nicht erreichbar. Grund nachlesen: journalctl -u caddy -n 50");
+            neu($"HTTPS-Zugang https://{name} ({(oeffentlich ? "öffentliches Zertifikat" : "eigene Zertifizierungsstelle")})");
+        }
+        if (!await UeberProxyGesundAsync(server, p, name, aktiv, oeffentlich, ct))
+        {
+            throw new BetriebsException($"TW-ERP {p.Kennung} läuft, ist aber über https://{name} nicht erreichbar. Grund nachlesen: journalctl -u caddy -n 50"
+                + (oeffentlich ? $"; Zertifikat prüfen und verlängern: twerp-betrieb zertifikat --umgebung {p.Kennung}" : ""));
+        }
+        if (oeffentlich && await server.VerlaengerungAsync(p, layout, an: true, ct))
+        {
+            neu("Tägliche Verlängerung des Zertifikats");
         }
         if (await server.ZeitplanAsync(p, layout, ct))
         {

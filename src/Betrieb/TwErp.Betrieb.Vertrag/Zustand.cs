@@ -78,15 +78,33 @@ public sealed record Nachtsicherung(DateTimeOffset? Seit, DateTimeOffset? Gut, D
         : Gut is null ? Fehlt : ZuAlt;
 }
 
+/// <summary>
+/// Laufzeit des öffentlichen Zertifikats. Alle Fristen sind Anteile davon, denn die Laufzeiten werden kürzer (90, 45, 6 Tage).
+/// </summary>
+public sealed record Zertifikatstand(DateTimeOffset Ab, DateTimeOffset Bis)
+{
+    public const string Ueberfaellig = "ueberfaellig";
+    public const string Abgelaufen = "abgelaufen";
+
+    /// <summary>Verlängert wird im letzten Drittel, bei sehr kurzen Laufzeiten schon ab der Hälfte: So bleiben mehrere tägliche Versuche.</summary>
+    public DateTimeOffset VerlaengernAb => Bis - (Bis - Ab) / (Bis - Ab < TimeSpan.FromDays(10) ? 2 : 3);
+
+    /// <summary>
+    /// Im letzten Viertel hätte die Verlängerung längst gelingen müssen: <see cref="Ueberfaellig"/>, danach <see cref="Abgelaufen"/>, sonst null.
+    /// </summary>
+    public string? Warnung(DateTimeOffset jetzt) => jetzt >= Bis ? Abgelaufen : jetzt >= Bis - (Bis - Ab) / 4 ? Ueberfaellig : null;
+}
+
 /// <summary>Zustandsdatei, die der Betriebsdienst je Umgebung schreibt und der Host nur lesen darf.</summary>
 /// <param name="Zeit">Lebenszeichen: ist es alt, läuft der Betriebsdienst nicht.</param>
 /// <param name="InDevGelaufen">Versionen, die Prod nehmen darf.</param>
 /// <param name="Stoerung">Klartext, warum der Dienst gerade keine Updates ausführt (z. B. unsichere Rechte); sonst null.</param>
 /// <param name="Lauf">Laufendes oder letztes Update dieser Umgebung.</param>
 /// <param name="Sicherung">Null: keine nächtliche Sicherung auf diesem System (Windows), oder ein älterer Betriebsdienst, der sie nicht meldet.</param>
+/// <param name="Zertifikat">Null: kein öffentliches Zertifikat, also eigene Zertifizierungsstelle oder Windows.</param>
 public sealed record Betriebszustand(
     int Format, DateTimeOffset Zeit, string Dienstversion, IReadOnlyList<Umgebungsstand> Umgebungen, IReadOnlyList<string> InDevGelaufen,
-    Versionspruefung Pruefung, string? Stoerung, Laufstand? Lauf, Nachtsicherung? Sicherung = null)
+    Versionspruefung Pruefung, string? Stoerung, Laufstand? Lauf, Nachtsicherung? Sicherung = null, Zertifikatstand? Zertifikat = null)
 {
     public const string Dateiname = "zustand.json";
 }

@@ -1,3 +1,4 @@
+using System.Net.NetworkInformation;
 using System.Net.Security;
 using System.Net.Sockets;
 using System.Runtime.Versioning;
@@ -35,7 +36,7 @@ public sealed class Linuxserver(IProzess prozess, SystemdDienste dienste) : ISer
         return true;
     }
 
-    public async Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, CancellationToken ct = default)
+    public async Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, string? zertifikat = null, bool neustart = false, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(umgebung);
         if (!File.Exists("/usr/bin/caddy"))
@@ -51,7 +52,7 @@ public sealed class Linuxserver(IProzess prozess, SystemdDienste dienste) : ISer
         }
         Directory.CreateDirectory(Umgebungsordner);
         var datei = Path.Combine(Umgebungsordner, umgebung.Kennung + ".caddy");
-        var inhalt = Proxytexte.Umgebung(name, umgebung.HostPort, Path.GetDirectoryName(stammzertifikat)!, Path.GetFileName(stammzertifikat));
+        var inhalt = Proxytexte.Umgebung(name, umgebung.HostPort, Path.GetDirectoryName(stammzertifikat)!, Path.GetFileName(stammzertifikat), zertifikat);
         if (!File.Exists(datei) || await File.ReadAllTextAsync(datei, ct) != inhalt)
         {
             Betriebsablauf.Ersetzen(datei, Encoding.UTF8.GetBytes(inhalt));
@@ -61,6 +62,9 @@ public sealed class Linuxserver(IProzess prozess, SystemdDienste dienste) : ISer
         {
             (await prozess.AusfuehrenAsync("caddy", ["adapt", "--config", Caddydatei, "--adapter", "caddyfile"], ct: ct)).Pruefen("Einstellungen des Reverse Proxy prüfen (caddy adapt)");
             (await prozess.AusfuehrenAsync("systemctl", ["enable", "--quiet", "caddy"], ct: ct)).Pruefen("systemctl enable caddy");
+        }
+        if (geaendert || neustart)
+        {
             await dienste.StoppenAsync("caddy", ct);
         }
         // Gleich nach dem Ende des vorigen Laufs kann ein Anschluss noch kurz belegt sein, und die Unit der Distribution versucht es nur einmal.
@@ -105,7 +109,7 @@ public sealed class Linuxserver(IProzess prozess, SystemdDienste dienste) : ISer
         return geaendert;
     }
 
-    public Task<Gesundheitsantwort?> UeberProxyAsync(string name, string stammzertifikat, CancellationToken ct = default) =>
+    public Task<Gesundheitsantwort?> UeberProxyAsync(string name, string? stammzertifikat, CancellationToken ct = default) =>
         AbfragenAsync(new Uri($"https://{name}/health"), stammzertifikat, ueberDiesenRechner: true, ct);
 
     public async Task<bool> ZeitplanAsync(Umgebungsprofil umgebung, Layout layout, CancellationToken ct = default)
@@ -128,6 +132,35 @@ public sealed class Linuxserver(IProzess prozess, SystemdDienste dienste) : ISer
         return geaendert;
     }
 
+    public async Task<bool> VerlaengerungAsync(Umgebungsprofil umgebung, Layout layout, bool an, CancellationToken ct = default)
+    {
+        ArgumentNullException.ThrowIfNull(umgebung);
+        ArgumentNullException.ThrowIfNull(layout);
+        var (dienst, zeit) = (umgebung.Zertifikatsdienst + ".service", umgebung.Zertifikatsdienst + ".timer");
+        if (!an)
+        {
+            return await dienste.EntfernenAsync(zeit, ct) | await dienste.EntfernenAsync(dienst, ct);
+        }
+        var geaendert = await dienste.SchreibenAsync(dienst,
+            SystemdUnits.Verlaengerung(umgebung.Zertifikatsdienst, umgebung, Path.Combine(layout.BetriebAktuell, Layout.BetriebExe), layout.Wurzel), ct)
+            | await dienste.SchreibenAsync(zeit, SystemdUnits.Verlaengerungszeit(umgebung.Zertifikatsdienst, umgebung), ct);
+        (await prozess.AusfuehrenAsync("systemctl", ["enable", "--quiet", "--now", zeit], ct: ct)).Pruefen("systemctl enable " + zeit);
+        return geaendert;
+    }
+
+    public async Task<bool> FuehrtHierherAsync(string name, CancellationToken ct = default)
+    {
+        try
+        {
+            var eigene = NetworkInterface.GetAllNetworkInterfaces().SelectMany(n => n.GetIPProperties().UnicastAddresses).Select(a => a.Address).ToHashSet();
+            return (await System.Net.Dns.GetHostAddressesAsync(name, ct)).Any(eigene.Contains);
+        }
+        catch (Exception e) when (e is SocketException or NetworkInformationException)
+        {
+            return false;
+        }
+    }
+
     public async Task<Leseschutz> LeseschutzAsync(Umgebungsprofil umgebung, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(umgebung);
@@ -140,6 +173,11 @@ public sealed class Linuxserver(IProzess prozess, SystemdDienste dienste) : ISer
     public async Task<Gesundheitsantwort?> AndereMaschineAsync(Uri adresse, string stammzertifikat, CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(adresse);
+        // Zuerst wie ein Browser: Mit öffentlichem Zertifikat braucht es kein gemerktes, auch wenn von früher noch eines da ist.
+        if (await AbfragenAsync(new Uri(adresse, "health"), stammzertifikat: null, ueberDiesenRechner: false, ct) is { } oeffentlich)
+        {
+            return oeffentlich;
+        }
         if (!File.Exists(stammzertifikat))
         {
             try
@@ -156,17 +194,20 @@ public sealed class Linuxserver(IProzess prozess, SystemdDienste dienste) : ISer
         return await AbfragenAsync(new Uri(adresse, "health"), stammzertifikat, ueberDiesenRechner: false, ct);
     }
 
-    /// <summary>Fragt über HTTPS und vertraut dabei genau einer Zertifizierungsstelle.</summary>
-    private static async Task<Gesundheitsantwort?> AbfragenAsync(Uri adresse, string stammzertifikat, bool ueberDiesenRechner, CancellationToken ct)
+    /// <summary>Fragt über HTTPS und vertraut dabei genau einer Zertifizierungsstelle, ohne Angabe denen des Systems.</summary>
+    private static async Task<Gesundheitsantwort?> AbfragenAsync(Uri adresse, string? stammzertifikat, bool ueberDiesenRechner, CancellationToken ct)
     {
         try
         {
-            using var stamm = X509CertificateLoader.LoadCertificateFromFile(stammzertifikat);
+            using var stamm = stammzertifikat is null ? null : X509CertificateLoader.LoadCertificateFromFile(stammzertifikat);
             using var handler = new SocketsHttpHandler
             {
                 UseProxy = false,
                 AllowAutoRedirect = false,
-                SslOptions = new SslClientAuthenticationOptions
+            };
+            if (stamm is not null)
+            {
+                handler.SslOptions = new SslClientAuthenticationOptions
                 {
                     CertificateChainPolicy = new X509ChainPolicy
                     {
@@ -174,8 +215,8 @@ public sealed class Linuxserver(IProzess prozess, SystemdDienste dienste) : ISer
                         CustomTrustStore = { stamm },
                         RevocationMode = X509RevocationMode.NoCheck,
                     },
-                },
-            };
+                };
+            }
             if (ueberDiesenRechner)
             {
                 // Der Name muss auf diesem Rechner noch nicht auflösbar sein; Name und Zertifikat werden trotzdem geprüft.
@@ -257,9 +298,19 @@ public static class Proxytexte
 
     /// <summary>
     /// Ein Name mit HTTPS vor dem Host. Über HTTP gibt es nur das Stammzertifikat (ohne Schlüssel): Bevor ein Gerät ihm vertraut, könnte es HTTPS
-    /// nur mit Warnung öffnen.
+    /// nur mit Warnung öffnen. Mit öffentlichem Zertifikat entfällt es. Dessen Datei enthält auch den Schlüssel und steht deshalb zweimal da.
     /// </summary>
-    public static string Umgebung(string name, int port, string stammordner, string stammdatei) => Kopf + $$"""
+    public static string Umgebung(string name, int port, string stammordner, string stammdatei, string? zertifikat = null) => zertifikat is not null ? Kopf + $$"""
+        https://{{name}} {
+        	tls {{zertifikat}} {{zertifikat}}
+        	reverse_proxy 127.0.0.1:{{port}}
+        }
+
+        http://{{name}} {
+        	redir https://{{name}}{uri} permanent
+        }
+
+        """ : Kopf + $$"""
         https://{{name}} {
         	tls internal
         	reverse_proxy 127.0.0.1:{{port}}

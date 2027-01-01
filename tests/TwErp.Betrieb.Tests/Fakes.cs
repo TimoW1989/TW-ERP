@@ -1,6 +1,8 @@
 using System.Formats.Tar;
 using System.IO.Compression;
 using System.Runtime.InteropServices;
+using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using TwErp.Betrieb.Plattform;
 
 namespace TwErp.Betrieb.Tests;
@@ -186,15 +188,45 @@ internal sealed class FakeServer(FakeGesundheit gesundheit) : IServer
 
     public Task<bool> KontoAnlegenAsync(string konto, CancellationToken ct = default) => Task.FromResult(Konten.Add(konto));
 
-    public Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, CancellationToken ct = default)
+    /// <summary>Datei mit dem öffentlichen Zertifikat je Umgebung; null = eigene Zertifizierungsstelle.</summary>
+    public Dictionary<string, string?> Zertifikate { get; } = [];
+
+    /// <summary>Was der Proxy beim letzten Start als Zertifikat gelesen hat.</summary>
+    public Dictionary<string, string> Geladen { get; } = [];
+
+    public int Proxystarts { get; private set; }
+
+    /// <summary>Namen, über die der Proxy nicht antwortet.</summary>
+    public HashSet<string> Stumm { get; } = [];
+
+    /// <summary>Umgebungen mit täglicher Verlängerung.</summary>
+    public HashSet<string> Verlaengert { get; } = [];
+
+    public bool FuehrtHierher { get; set; } = true;
+
+    public Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, string? zertifikat = null, bool neustart = false, CancellationToken ct = default)
     {
-        var neu = Namen.GetValueOrDefault(umgebung.Kennung) != name;
+        var neu = Namen.GetValueOrDefault(umgebung.Kennung) != name || Zertifikate.GetValueOrDefault(umgebung.Kennung) != zertifikat;
         Namen[umgebung.Kennung] = name;
+        Zertifikate[umgebung.Kennung] = zertifikat;
+        if (neu || neustart)
+        {
+            Proxystarts++;
+            foreach (var (kennung, datei) in Zertifikate.Where(z => z.Value is not null))
+            {
+                Geladen[kennung] = File.ReadAllText(datei!);
+            }
+        }
         return Task.FromResult(neu);
     }
 
-    public Task<Gesundheitsantwort?> UeberProxyAsync(string name, string stammzertifikat, CancellationToken ct = default) =>
-        gesundheit.AbfragenAsync(Umgebungsprofil.Fuer(Namen.Single(n => n.Value == name).Key).Health, ct);
+    public Task<bool> VerlaengerungAsync(Umgebungsprofil umgebung, Layout layout, bool an, CancellationToken ct = default) =>
+        Task.FromResult(an ? Verlaengert.Add(umgebung.Kennung) : Verlaengert.Remove(umgebung.Kennung));
+
+    public Task<bool> FuehrtHierherAsync(string name, CancellationToken ct = default) => Task.FromResult(FuehrtHierher);
+
+    public Task<Gesundheitsantwort?> UeberProxyAsync(string name, string? stammzertifikat, CancellationToken ct = default) =>
+        Stumm.Contains(name) || stammzertifikat is null != (Zertifikate[Namen.Single(n => n.Value == name).Key] is not null) ? Task.FromResult<Gesundheitsantwort?>(null) : gesundheit.AbfragenAsync(Umgebungsprofil.Fuer(Namen.Single(n => n.Value == name).Key).Health, ct);
 
     public Task<bool> ZeitplanAsync(Umgebungsprofil umgebung, Layout layout, CancellationToken ct = default)
     {
@@ -209,6 +241,66 @@ internal sealed class FakeServer(FakeGesundheit gesundheit) : IServer
     {
         Aufrufe.Add("frage " + adresse.Host);
         return Task.FromResult(AndereMaschine);
+    }
+}
+
+/// <summary>Zertifikatsdienst mit eigener Zertifizierungsstelle; stellt echte Zertifikate aus.</summary>
+internal sealed class FakeZertifikate : IZertifikatsquelle, IDisposable
+{
+    private readonly ECDsa _schluessel = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+
+    private readonly TimeProvider _uhr;
+
+    public X509Certificate2 Stelle { get; }
+
+    public List<(Zertifikatwahl Wahl, string Anbieter, string Werte)> Abrufe { get; } = [];
+
+    /// <summary>Wird vor jedem Ausstellen gerufen; darf werfen.</summary>
+    public Action? Vorher { get; set; }
+
+    /// <summary>Weicht vom verlangten Namen ab.</summary>
+    public string? FalscherName { get; set; }
+
+    public bool FremderSchluessel { get; set; }
+
+    public TimeSpan Laufzeit { get; set; } = TimeSpan.FromDays(90);
+
+    public FakeZertifikate(TimeProvider uhr)
+    {
+        _uhr = uhr;
+        var antrag = new CertificateRequest("CN=Teststelle", _schluessel, HashAlgorithmName.SHA256);
+        antrag.CertificateExtensions.Add(new X509BasicConstraintsExtension(true, false, 0, true));
+        Stelle = antrag.CreateSelfSigned(Utc(2020), Utc(2100));
+    }
+
+    private static DateTimeOffset Utc(int jahr) => new(jahr, 1, 1, 0, 0, 0, TimeSpan.Zero);
+
+    public Task<bool> BereitstellenAsync(CancellationToken ct = default) => Task.FromResult(false);
+
+    public Task<string> HolenAsync(Zertifikatwahl wahl, Dnszugang zugang, string ablage, CancellationToken ct = default)
+    {
+        Abrufe.Add((wahl, zugang.Anbieter, string.Join(';', zugang.Werte.Select(w => $"{w.Key}={w.Value}"))));
+        Vorher?.Invoke();
+        return Task.FromResult(Ausstellen(FalscherName ?? wahl.Name));
+    }
+
+    public string Ausstellen(string name)
+    {
+        using var schluessel = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        using var anderer = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var antrag = new CertificateRequest("CN=" + name, schluessel, HashAlgorithmName.SHA256);
+        var namen = new SubjectAlternativeNameBuilder();
+        namen.AddDnsName(name);
+        antrag.CertificateExtensions.Add(namen.Build());
+        var jetzt = _uhr.GetUtcNow();
+        using var zertifikat = antrag.Create(Stelle, jetzt, jetzt + Laufzeit, RandomNumberGenerator.GetBytes(12));
+        return zertifikat.ExportCertificatePem() + "\n" + (FremderSchluessel ? anderer : schluessel).ExportECPrivateKeyPem() + "\n";
+    }
+
+    public void Dispose()
+    {
+        Stelle.Dispose();
+        _schluessel.Dispose();
     }
 }
 
@@ -322,17 +414,23 @@ internal sealed class Testinstallation : IDisposable
     /// <summary>Nur mit <c>server: true</c>.</summary>
     public FakeServer Server { get; }
 
+    /// <summary>Nur mit <c>server: true</c>.</summary>
+    public FakeZertifikate Zertifikate { get; }
+
     public Testinstallation(bool server = false)
     {
         Layout = new Layout(Path.Combine(Ordner, "TW-ERP"));
         Gesundheit = new FakeGesundheit(Layout, Verknuepfung, Dienste);
         Server = new FakeServer(Gesundheit);
+        Zertifikate = new FakeZertifikate(Uhr);
         Directory.CreateDirectory(Quelle);
         Werkzeuge = new Werkzeuge(Dienste, Postgres, Host, Gesundheit, new OrdnerQuelle(Quelle), Rechte, Verknuepfung, new SofortWarten(), Uhr)
         {
             HealthZeit = TimeSpan.FromSeconds(3),
             MitBetriebsdienst = true,
             Server = server ? Server : null,
+            Zertifikate = server ? Zertifikate : null,
+            Vertraut = [Zertifikate.Stelle],
             PgBin = "/usr/lib/postgresql/18/bin",
         };
         Ablauf = new Betriebsablauf(Layout, Werkzeuge, Ausgabe.Add);
@@ -379,6 +477,7 @@ internal sealed class Testinstallation : IDisposable
 
     public void Dispose()
     {
+        Zertifikate.Dispose();
         // Verknüpfungen zuerst lösen, damit das rekursive Löschen nie einem Link folgt.
         foreach (var umgebung in new[] { "prod", "dev" })
         {

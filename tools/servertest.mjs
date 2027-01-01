@@ -1,6 +1,6 @@
 // Prüft den Serverbetrieb auf einer echten Maschine mit systemd (Workflow server.yml): einrichten, zweiter Lauf, Neustart, HTTPS, Anmeldung,
-// Zeichnung auslesen, Sicherung, Umzug aus einer Windows-Installation, Update mit Rückfall, Update über die Oberfläche.
-//   node tools/servertest.mjs quelle|einrichten|umzug|update|zwei
+// Zeichnung auslesen, Sicherung, Umzug aus einer Windows-Installation, Update mit Rückfall, Update über die Oberfläche, öffentliches Zertifikat für die eigene Domain.
+//   node tools/servertest.mjs quelle|einrichten|umzug|update|zwei|domain
 // Eingerichtet wird die Maschine „ziel“ (incus) auf einem Wegwerf-Läufer, nie der Läufer selbst: Auf ihm belegen eigene Programme mitunter Port 443.
 import { execFileSync, spawnSync } from 'node:child_process'
 import { createHash, randomBytes } from 'node:crypto'
@@ -13,7 +13,7 @@ import { setTimeout as warte } from 'node:timers/promises'
 import { schriftfeld } from '../e2e/zeichnungsdateien.ts'
 
 const [, , teil] = process.argv
-const { PAKETE = 'pakete', UMZUG = 'umzug', V1 = '', V2 = '', KAPUTT = '', VEROEFFENTLICHT = '' } = process.env
+const { PAKETE = 'pakete', UMZUG = 'umzug', PEBBLE = 'pebble', V1 = '', V2 = '', KAPUTT = '', VEROEFFENTLICHT = '' } = process.env
 const BLOCK = 128 * 1024
 /** Gilt nur für die Wegwerf-Maschinen dieses Laufs. */
 const CHEF = { anmeldename: 'chef', passwort: 'Wegwerf-Maschine-2026!' }
@@ -412,7 +412,175 @@ async function teilZwei() {
   assert.ok(await b.gesund(V2, 'prod'))
 }
 
-const teile = { quelle, einrichten: teilEinrichten, umzug: teilUmzug, update: teilUpdate, zwei: teilZwei }
+/**
+ * Öffentliches Zertifikat für die eigene Domain, ohne Internet-Domain: Auf der Maschine laufen ein eigener Namensserver (bind9, Änderungen nur mit
+ * Schlüssel) und zwei Zertifikatsdienste (pebble), einer mit üblicher Laufzeit und einer mit fünf Minuten für die Verlängerung. Ihre Stammzertifikate
+ * stehen im Speicher des Systems wie die der echten Stellen.
+ */
+async function teilDomain() {
+  const KURZ = 300
+  const dienst = (port) => `https://acme.netz.example:${port}/dir`
+  const schluessel = randomBytes(32).toString('base64')
+  const falsch = randomBytes(32).toString('base64')
+  paketeAblegen(V1, V2)
+  kopiere(PEBBLE, '/usr/local/bin/pebble')
+
+  abschnitt('Prod und Dev auf einer Maschine, erst mit eigener Zertifizierungsstelle')
+  einrichten('dev', 'erp-dev.example')
+  einrichten('prod', 'erp.example')
+  // Die zweite Umgebung startet nur Dev neu.
+  auf('test ! -e /usr/bin/lego && systemctl restart TwErp-dev')
+  assert.match(auf('twerp-betrieb status --umgebung prod').text, /Zertifikat: eigene Zertifizierungsstelle/)
+
+  abschnitt('Namensserver und Zertifikatsdienste')
+  const zone = [
+    '$TTL 5', '@ IN SOA ns.firma.example. verwalter.firma.example. 1 60 60 600 5', '@ IN NS ns.firma.example.', 'ns IN A 127.0.0.1', `erp IN A ${ip()}`, `erp-dev IN A ${ip()}`,
+  ].join('\\n')
+  const benannt = (geheim) => `printf '%s\\n' 'key "erp" { algorithm hmac-sha256; secret "${geheim}"; };' 'zone "firma.example" { type primary; file "/var/lib/bind/firma.zone"; update-policy { grant erp name _acme-challenge.erp.firma.example. TXT; grant erp name _acme-challenge.erp-dev.firma.example. TXT; }; };' > /etc/bind/named.conf.local`
+  auf(`DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bind9 openssl > /dev/null
+printf 'options { directory "/var/cache/bind"; recursion no; listen-on port 53 { 127.0.0.1; }; listen-on-v6 { none; }; };\\n' > /etc/bind/named.conf.options
+printf '${zone}\\n' > /var/lib/bind/firma.zone && chown bind:bind /var/lib/bind/firma.zone
+echo '127.0.0.1 ns.firma.example acme.netz.example' >> /etc/hosts
+echo '${ip()} erp.firma.example' >> /etc/hosts`)
+  still(`${benannt(schluessel)} && systemctl restart named`)
+  // Der Weg zum Dienst selbst hat eine eigene Zertifizierungsstelle, wie im Internet.
+  auf(`mkdir -p /root/acme && cd /root/acme && chmod 755 /usr/local/bin/pebble
+openssl req -x509 -newkey rsa:2048 -nodes -keyout ca.key -out ca.crt -days 2 -subj '/CN=Testnetz' 2>/dev/null
+openssl req -newkey rsa:2048 -nodes -keyout netz.key -out netz.csr -subj '/CN=acme.netz.example' 2>/dev/null
+printf 'subjectAltName=DNS:acme.netz.example' > san && openssl x509 -req -in netz.csr -CA ca.crt -CAkey ca.key -CAcreateserial -days 2 -extfile san -out netz.crt 2>/dev/null
+cp ca.crt /usr/local/share/ca-certificates/testnetz.crt && update-ca-certificates > /dev/null`)
+  for (const [port, verwaltung, laufzeit] of [[14000, 15000, 90 * 86_400], [14001, 15001, KURZ]]) {
+    const konfig = JSON.stringify({ pebble: {
+      listenAddress: `127.0.0.1:${port}`, managementListenAddress: `127.0.0.1:${verwaltung}`, certificate: '/root/acme/netz.crt', privateKey: '/root/acme/netz.key', httpPort: 5002, tlsPort: 5001,
+      retryAfter: { authz: 1, order: 1 }, keyAlgorithm: 'ecdsa', profiles: { default: { description: 'Probe', validityPeriod: laufzeit } },
+    } })
+    auf(`printf '%s' '${konfig}' > /root/acme/${port}.json && systemd-run --quiet --unit=pebble-${port} --setenv=PEBBLE_VA_NOSLEEP=1 /usr/local/bin/pebble -config /root/acme/${port}.json -dnsserver 127.0.0.1:53
+for _ in $(seq 30); do curl -fsS https://acme.netz.example:${verwaltung}/roots/0 -o /usr/local/share/ca-certificates/pebble-${port}.crt 2>/dev/null && break; sleep 1; done; update-ca-certificates > /dev/null && test -s /usr/local/share/ca-certificates/pebble-${port}.crt`)
+  }
+  const ca = [14000, 14001].map((p) => still(`cat /usr/local/share/ca-certificates/pebble-${p}.crt`))
+  const offen = (name) => new Browser(`https://${name}`, { ip: ip(), ca })
+  const caddy = () => still('systemctl show -p MainPID --value caddy')
+  const NAMEN = 'RFC2136_NAMESERVER,RFC2136_TSIG_ALGORITHM,RFC2136_TSIG_KEY,RFC2136_TSIG_SECRET'
+  const zertifikat = (umgebung, mehr, o) => auf(`twerp-betrieb zertifikat --umgebung ${umgebung} ${mehr}`, o)
+  const zugang = `--anbieter rfc2136 --zugang ${NAMEN} --acme-server ${dienst(14000)} --dns-server 127.0.0.1`
+  /** Zugangsdaten über die Standardeingabe; der Befehl im Protokoll nennt sie nicht. */
+  const mitZugang = (umgebung, geheim, mehr, darf) => {
+    still(`umask 077; printf '%s\\n' 127.0.0.1 hmac-sha256. erp '${geheim}' > /root/eingabe`)
+    const r = auf(`twerp-betrieb zertifikat --umgebung ${umgebung} --art oeffentlich ${zugang} ${mehr} < /root/eingabe`, { darf })
+    assert.ok(!r.text.includes(geheim), 'Die Ausgabe enthält den Schlüssel')
+    still('rm /root/eingabe')
+    return r.text
+  }
+
+  abschnitt('Falscher Zugang und fremder Name: Es läuft alles weiter wie vorher')
+  const eigen = await browser('erp-dev.example')
+  const vorher = [caddy(), still('cat /etc/caddy/twerp/*.caddy /opt/twerp/*/konfig/twerp.json | sha256sum')]
+  const unveraendert = async () => {
+    assert.ok(await eigen.gesund(V1, 'dev'))
+    assert.deepEqual([caddy(), still('cat /etc/caddy/twerp/*.caddy /opt/twerp/*/konfig/twerp.json | sha256sum')], vorher)
+    auf('test ! -e /opt/twerp/betrieb/konfig/zertifikat-dev.json && ! systemctl cat TwErp-dev-zertifikat.timer 2>/dev/null')
+  }
+  assert.match(mitZugang('dev', falsch, '--adresse erp-dev.firma.example', [1]), /hat den Zugang abgelehnt/)
+  assert.match(mitZugang('dev', schluessel, '--adresse erp.anders.example', [1]), /gehört zu keiner Domain/)
+  auf('test ! -e /opt/twerp/betrieb/konfig/dns-zugang.json && test -x /usr/bin/lego && lego --version')
+  await unveraendert()
+
+  abschnitt('Probe am Bildschirm: Die Eingabe bleibt verdeckt')
+  // „script“ spielt ein Terminal; geantwortet wird erst, wenn die Frage dasteht.
+  const werte = [['RFC2136_NAMESERVER', '127.0.0.1'], ['RFC2136_TSIG_ALGORITHM', 'hmac-sha256.'], ['RFC2136_TSIG_KEY', 'erp'], ['RFC2136_TSIG_SECRET', schluessel]]
+  const gespielt = still(`rm -f /root/mit; (${werte.map(([n, w]) => `for _ in $(seq 300); do grep -q '${n} (Eingabe' /root/mit 2>/dev/null && break; sleep 0.1; done; sleep 0.5; printf '%s\\n' '${w}'`).join('; ')}; for _ in $(seq 600); do [ -e /root/fertig ] && break; sleep 0.2; done) | script -qefc "twerp-betrieb zertifikat --umgebung dev --art oeffentlich --adresse erp-dev.firma.example ${zugang} --probe; touch /root/fertig" /root/mit > /dev/null; cat /root/mit; rm -f /root/mit /root/fertig`)
+  assert.ok(!gespielt.includes(schluessel), 'Das Terminal zeigt den Schlüssel')
+  console.log(gespielt)
+  assert.match(gespielt, /Probe gelungen/)
+  await unveraendert()
+
+  abschnitt('Dev umstellen, dann Prod mit demselben Zugang')
+  const dev = zertifikat('dev', `--art oeffentlich --adresse erp-dev.firma.example --acme-server ${dienst(14000)} --dns-server 127.0.0.1`).text
+  assert.match(dev, /Fertig: https:\/\/erp-dev\.firma\.example mit öffentlichem Zertifikat/)
+  assert.match(dev, /WARNUNG: erp-dev\.firma\.example führt im Namensdienst/, 'Der Name steht absichtlich noch nicht im Netz')
+  auf(`echo '${ip()} erp-dev.firma.example' >> /etc/hosts`)
+  assert.doesNotMatch(zertifikat('prod', '--art oeffentlich --adresse erp.firma.example').text, /WARNUNG/)
+  auf('systemctl restart TwErp-dev')
+  const [d, p] = [offen('erp-dev.firma.example'), offen('erp.firma.example')]
+  await bis('Dev nach dem Neustart', () => d.gesund(V1, 'dev'))
+  assert.ok(await p.gesund(V1, 'prod'))
+  await assert.rejects(eigen.anfrage('GET', '/health'), 'Der alte Name gilt nicht mehr')
+  assert.equal((await p.gut('GET', '/api/system')).json().partner.adresse, 'https://erp-dev.firma.example/')
+  assert.equal((await d.gut('GET', '/api/system')).json().partner.adresse, 'https://erp.firma.example/')
+  const um = await new Browser('http://erp.firma.example', { ip: ip() }).anfrage('GET', '/stammzertifikat.crt')
+  assert.deepEqual([um.status, um.kopf.location], [301, 'https://erp.firma.example/stammzertifikat.crt'])
+
+  abschnitt('Anmeldung und Anzeige')
+  await d.ersteinrichten(einrichtungscode(still('cat /opt/twerp/dev/daten/einrichtung.txt')))
+  assert.match((await d.anmelden()).kopf['set-cookie'].join(), /secure/i)
+  const stand = (was, passt) => bis(was, async () => { const z = (await d.gut('GET', '/api/system/update')).json().zertifikat; return z && passt(z) && z }, 60)
+  const hinweis = async () => (await d.gut('GET', '/api/system/update/hinweis')).json().zertifikat
+  const lang = await stand('Laufzeit', () => true)
+  assert.equal(lang.warnung, null)
+  assert.ok(Math.abs(Date.parse(lang.gueltigBis) - Date.now() - 90 * 86_400_000) < 3_600_000, lang.gueltigBis)
+  assert.equal(await hinweis(), null)
+  assert.match(auf('twerp-betrieb status --umgebung prod').text, /Zertifikat: öffentlich für erp\.firma\.example/)
+  auf('systemctl list-timers --all --no-pager | grep -c "TwErp-.*-zertifikat.timer" | grep -x 2')
+
+  abschnitt('Rechte und Geheimnisse')
+  const darf = (wer, pfad) => auf(`setpriv --reuid=${wer} --regid=$(id -g ${wer}) --clear-groups test -r ${pfad}`, { darf: [0, 1] }).code === 0
+  assert.equal(darf('caddy', '/opt/twerp/zertifikate/prod/zertifikat.pem'), true)
+  for (const wer of ['twerp-prod', 'twerp-prod-pg', 'nobody']) for (const pfad of ['/opt/twerp/zertifikate/prod/zertifikat.pem', '/opt/twerp/betrieb/konfig/dns-zugang.json', '/opt/twerp/betrieb/intern/acme']) assert.equal(darf(wer, pfad), false, `${wer} liest ${pfad}`)
+  assert.equal(still("stat -c '%a %U' /opt/twerp/betrieb/konfig/dns-zugang.json"), '600 root')
+  // JSON schreibt Pluszeichen anders; der Anfang bis dahin genügt.
+  const suche = schluessel.split('+').sort((a, b) => b.length - a.length)[0]
+  assert.equal(still(`grep -rlF -- '${suche}' /opt/twerp /etc/caddy /etc/systemd /var/log 2>/dev/null; journalctl --no-pager | grep -cF -- '${suche}' || true`), '/opt/twerp/betrieb/konfig/dns-zugang.json\n0')
+  assert.equal(still("find /opt/twerp/betrieb/intern/acme -name '*.crt' -o -name certificates"), '')
+
+  abschnitt('Wiederholen, einrichten und Update ändern nichts daran')
+  const laufend = caddy()
+  assert.match(zertifikat('dev', '--art oeffentlich --adresse erp-dev.firma.example').text, /Nichts zu tun/)
+  assert.match(zertifikat('dev', '').text, /Nichts zu tun/)
+  assert.match(auf('twerp-betrieb einrichten --umgebung dev').text, /Nichts zu tun/)
+  assert.match(auf('twerp-betrieb einrichten --umgebung dev --adresse anders.example', { darf: [2] }).text, /--art oeffentlich --adresse anders\.example/)
+  auf(`twerp-betrieb aktualisieren --umgebung dev --version ${V2} --quelle /root/pakete`)
+  assert.ok(await d.gesund(V2, 'dev'))
+  assert.equal(caddy(), laufend)
+  // Wie von einer zweiten Maschine: Dev mit öffentlichem Zertifikat braucht kein gemerktes Stammzertifikat.
+  assert.match(auf('twerp-betrieb einrichten --umgebung prod --partner erp-dev.firma.example').text, new RegExp(`DEV auf erp-dev\\.firma\\.example läuft mit ${V2}`))
+  auf('test ! -e /opt/twerp/betrieb/konfig/dev-stammzertifikat.crt')
+
+  abschnitt(`Verlängerung mit ${KURZ} Sekunden Laufzeit: erst ab der Hälfte, gescheitert bleibt das alte in Betrieb`)
+  zertifikat('dev', `--art oeffentlich --acme-server ${dienst(14001)}`)
+  const kurz = await stand('kurze Laufzeit', (z) => Date.parse(z.gueltigBis) - Date.now() < KURZ * 1000)
+  const ende = Date.parse(kurz.gueltigBis)
+  const bisRest = (sekunden) => warte(Math.max(0, ende - sekunden * 1000 - Date.now()))
+  const altePid = caddy()
+  auf('systemctl start TwErp-dev-zertifikat')
+  assert.equal(caddy(), altePid, 'Ohne neues Zertifikat startet der Proxy nicht neu')
+  still(`${benannt(falsch)} && systemctl restart named`)
+  await bisRest(KURZ / 2 - 3)
+  auf('systemctl start TwErp-dev-zertifikat', { darf: [1] })
+  assert.match(auf('journalctl --no-pager -u TwErp-dev-zertifikat -n 20').text, /hat den Zugang abgelehnt/)
+  assert.equal(caddy(), altePid)
+  assert.ok(await d.gesund(V2, 'dev'))
+  await bisRest(KURZ / 4 - 1)
+  assert.equal((await stand('Warnung vor dem Ablauf', (z) => z.warnung)).warnung, 'ueberfaellig')
+  assert.equal((await hinweis()).warnung, 'ueberfaellig')
+  assert.match(auf('twerp-betrieb status --umgebung dev').text, /WARNUNG: für erp-dev\.firma\.example nur noch gültig bis .* überfällig/)
+  still(`${benannt(schluessel)} && systemctl restart named`)
+  auf('systemctl start TwErp-dev-zertifikat')
+  assert.notEqual(caddy(), altePid)
+  assert.ok(Date.parse((await stand('verlängert', (z) => !z.warnung)).gueltigBis) > ende)
+  assert.equal(await hinweis(), null)
+  assert.ok(await d.gesund(V2, 'dev'))
+
+  abschnitt('Zurück zur eigenen Zertifizierungsstelle')
+  assert.match(zertifikat('dev', '--art eigen --adresse erp-dev.example').text, /Fertig: https:\/\/erp-dev\.example mit der eigenen Zertifizierungsstelle/)
+  const zurueck = await browser('erp-dev.example')
+  assert.ok(await zurueck.gesund(V2, 'dev'))
+  await zurueck.anmelden()
+  assert.equal(await bis('kein Zertifikat mehr gemeldet', async () => (await zurueck.gut('GET', '/api/system/update')).json().zertifikat === null, 60), true)
+  auf('! systemctl cat TwErp-dev-zertifikat.timer 2>/dev/null && test ! -e /opt/twerp/zertifikate/dev/zertifikat.pem && test -e /opt/twerp/betrieb/konfig/dns-zugang.json')
+  assert.ok(await p.gesund(V1, 'prod'), 'Prod bleibt beim öffentlichen Zertifikat')
+}
+
+const teile = { quelle, einrichten: teilEinrichten, umzug: teilUmzug, update: teilUpdate, zwei: teilZwei, domain: teilDomain }
 assert.ok(teile[teil], `Teil fehlt: ${Object.keys(teile).join('|')}`)
 assert.ok(process.env.GITHUB_ACTIONS && (teil === 'quelle' || existsSync(PAKETE)), 'Nur auf Wegwerf-Läufern: Dieser Test richtet Dienste ein.')
 await teile[teil]()

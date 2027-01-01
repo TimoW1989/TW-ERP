@@ -142,6 +142,31 @@ describe('Update (SPAM)', () => {
     expect(document.body.textContent).not.toMatch(/ächtliche Sicherung/)
   })
 
+  it.each([
+    ['ueberfaellig', 'Das Zertifikat läuft bald ab.', 'Es gilt noch bis 02.01.27, 09:00, die Verlängerung ist überfällig.'],
+    ['abgelaufen', 'Das Zertifikat ist abgelaufen.', 'Es galt bis 02.01.27, 09:00.'],
+  ] as const)('Zertifikat %s: Warnung mit dem Befehl zum Verlängern', async (warnung, titel, text) => {
+    seite = updateseite({ umgebung: 'prod', zertifikat: { gueltigBis: '2027-01-02T08:00:00Z', warnung } })
+    render(<UpdatePage />)
+    const streifen = (await screen.findByText(titel)).closest('[role="status"]')
+    expect(streifen?.textContent).toContain(text)
+    expect(within(streifen as HTMLElement).getByText('twerp-betrieb zertifikat --umgebung prod').tagName).toBe('CODE')
+    expect(screen.getByRole('region', { name: 'Zertifikat' }).textContent).not.toContain('von selbst')
+  })
+
+  it('Zertifikat in Ordnung: nur das Datum; ohne öffentliches Zertifikat nichts', async () => {
+    seite = updateseite({ zertifikat: { gueltigBis: '2027-03-01T08:00:00Z', warnung: null } })
+    render(<UpdatePage />)
+    expect((await screen.findByRole('region', { name: 'Zertifikat' })).textContent).toContain('01.03.27, 09:00')
+    expect(document.body.textContent).not.toContain('twerp-betrieb zertifikat')
+    cleanup()
+
+    seite = updateseite()
+    render(<UpdatePage />)
+    expect(await screen.findByRole('region', { name: 'Umgebungen' })).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Zertifikat' })).toBeNull()
+  })
+
   it('die Testantworten haben die Felder des echten Hosts', () => {
     const felder = (name: string) => ANTWORTEN.find((a) => a.name === name)?.felder?.toSorted()
     expect(Object.keys(updateseite()).sort()).toEqual(felder('seite'))
@@ -224,6 +249,24 @@ describe('Hinweis an alle Angemeldeten', () => {
     expect(screen.getByRole('status').textContent).toContain('Die nächtliche Sicherung ist gescheitert.')
 
     // Nachgeholt: Der Streifen geht von selbst.
+    antwort = hinweis(null)
+    await weiter(20_000)
+    expect(screen.queryByRole('status')).toBeNull()
+  })
+
+  it('Warnung zum Zertifikat neben der zur Sicherung, einzeln wegzuklicken', async () => {
+    vi.useFakeTimers({ now: Date.parse('2026-12-22T18:00:00Z') })
+    antwort = hinweis(null, '2026.12.14', undefined, { zuletzt: '2026-12-20T00:10:00Z', warnung: 'zuAlt' }, { gueltigBis: '2027-01-02T08:00:00Z', warnung: 'ueberfaellig' })
+    render(<Updatehinweis ich={testIch(['system.update.ausfuehren'], true)} version="2026.12.14" />)
+    await weiter(0)
+    const streifen = screen.getAllByRole('status').map((s) => s.textContent)
+    expect(streifen).toHaveLength(2)
+    expect(streifen[0]).toContain('Die nächtliche Sicherung ist ausgefallen.')
+    expect(streifen[1]).toContain('Das Zertifikat läuft bald ab.')
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Meldung schließen' })[0]!)
+    await weiter(20_000)
+    expect(screen.getByRole('status').textContent).toContain('Das Zertifikat läuft bald ab.')
     antwort = hinweis(null)
     await weiter(20_000)
     expect(screen.queryByRole('status')).toBeNull()

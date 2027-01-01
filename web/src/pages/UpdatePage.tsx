@@ -8,7 +8,7 @@ import { Updateschritte } from '../components/Updateschritte'
 import { ApiError, fehlertext } from '../lib/api'
 import { hrefFor } from '../lib/router'
 import {
-  einstellungenSichern, ERGEBNIS, getUpdateseite, hinweisAktualisieren, restzeit, sicherungswarnung, updateAbbrechen, updateStarten, useJetzt, versionenPruefen, VORLAUF_MAX, zeit,
+  einstellungenSichern, ERGEBNIS, getUpdateseite, hinweisAktualisieren, restzeit, sicherungswarnung, updateAbbrechen, updateStarten, useJetzt, versionenPruefen, VORLAUF_MAX, zeit, zertifikatwarnung,
   type Updatelauf, type Updateseite, type Updateversion,
 } from '../lib/update'
 
@@ -106,6 +106,7 @@ export function UpdatePage() {
             <>
               <Dienstzustand seite={seite} />
               <Sicherungswarnung seite={seite} />
+              <Zertifikatwarnung seite={seite} />
               {seite.lauf ? <Laufkarte lauf={seite.lauf} uhr={uhr} onAbbrechen={() => void abbrechen()} /> : null}
               {!seite.lauf && letzter?.status === 'rueckfall' ? (
                 <MessageStrip tone="negative" title={`Das Update auf ${letzter.auf} ist gescheitert.`}>
@@ -121,6 +122,7 @@ export function UpdatePage() {
           <div className="tw-col-side">
             <Umgebungen seite={seite} />
             <Nachtsicherung seite={seite} />
+            <Zertifikatkarte seite={seite} />
             <Einstellungen key={`${seite.taeglichPruefen}-${seite.vorlaufMinuten}`} seite={seite} onMeldung={setMeldung} onGesichert={() => void laden()} />
           </div>
         ) : null}
@@ -181,6 +183,30 @@ function Sicherungswarnung({ seite }: { seite: Updateseite }) {
     <MessageStrip tone="warning" title={warnung.titel}>
       {warnung.text} Jetzt nachholen, auf dem Server als root (<code>su -</code> oder <code>sudo -i</code>): <code>twerp-betrieb sichern --umgebung {seite.umgebung} --naechtlich</code>. Gelingt es nicht, nennt der Befehl den Grund.
     </MessageStrip>
+  )
+}
+
+/** Der Befehl verlängert sofort oder nennt den Grund, warum es nicht geht. */
+function Zertifikatwarnung({ seite }: { seite: Updateseite }) {
+  const warnung = zertifikatwarnung(seite.zertifikat)
+  if (!warnung) return null
+  return (
+    <MessageStrip tone="warning" title={warnung.titel}>
+      {warnung.text} Jetzt verlängern, auf dem Server als root (<code>su -</code> oder <code>sudo -i</code>): <code>twerp-betrieb zertifikat --umgebung {seite.umgebung}</code>. Gelingt es nicht, nennt der Befehl den Grund.
+    </MessageStrip>
+  )
+}
+
+/** Nur mit öffentlichem Zertifikat; die eigene Zertifizierungsstelle erneuert sich ohne Zutun. */
+function Zertifikatkarte({ seite }: { seite: Updateseite }) {
+  if (!seite.zertifikat) return null
+  return (
+    <Card title="Zertifikat" id="card-zertifikat">
+      <dl className="tw-werte">
+        <div><dt>Gültig bis</dt><dd>{zeit(seite.zertifikat.gueltigBis)}</dd></div>
+      </dl>
+      {seite.zertifikat.warnung ? null : <p className="tw-caption">Es wird rechtzeitig von selbst verlängert.</p>}
+    </Card>
   )
 }
 

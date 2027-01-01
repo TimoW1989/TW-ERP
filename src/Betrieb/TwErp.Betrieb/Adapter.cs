@@ -201,21 +201,42 @@ public interface IServer
 
     /// <summary>HTTPS vor dem Host; legt bei Bedarf die eigene Zertifizierungsstelle an.</summary>
     /// <param name="stammzertifikat">Hierhin kommt das Stammzertifikat (ohne Schlüssel); der Proxy bietet es zum Laden an.</param>
+    /// <param name="zertifikat">Datei mit dem öffentlichen Zertifikat; null = die eigene Zertifizierungsstelle.</param>
+    /// <param name="neustart">Der Proxy startet neu, auch wenn seine Einstellungen gleich bleiben: Ein neues Zertifikat liest er nur beim Start.</param>
     /// <returns>True, wenn sich etwas geändert hat.</returns>
-    Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, CancellationToken ct = default);
+    Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, string? zertifikat = null, bool neustart = false, CancellationToken ct = default);
 
     /// <summary><c>/health</c> über den Reverse Proxy dieses Rechners, wie ein Browser es sieht: Name, Zertifikat und Weiterleitung.</summary>
-    Task<Gesundheitsantwort?> UeberProxyAsync(string name, string stammzertifikat, CancellationToken ct = default);
+    /// <param name="stammzertifikat">Nur diesem wird vertraut; null = den öffentlichen Zertifizierungsstellen des Systems.</param>
+    Task<Gesundheitsantwort?> UeberProxyAsync(string name, string? stammzertifikat, CancellationToken ct = default);
 
     /// <summary>Nächtliche Sicherung und Selbsttest als Units; true, wenn sich etwas geändert hat.</summary>
     Task<bool> ZeitplanAsync(Umgebungsprofil umgebung, Layout layout, CancellationToken ct = default);
+
+    /// <summary>Tägliche Verlängerung des öffentlichen Zertifikats einschalten bzw. entfernen; true, wenn sich etwas geändert hat.</summary>
+    Task<bool> VerlaengerungAsync(Umgebungsprofil umgebung, Layout layout, bool an, CancellationToken ct = default);
+
+    /// <summary>Führt der Name im Namensdienst dieses Netzes zu dieser Maschine?</summary>
+    Task<bool> FuehrtHierherAsync(string name, CancellationToken ct = default);
 
     /// <summary>Selbsttest des Leseprogramms als Dienstbenutzer und mit der Härtung der Unit.</summary>
     Task<Leseschutz> LeseschutzAsync(Umgebungsprofil umgebung, CancellationToken ct = default);
 
     /// <summary>
-    /// <c>/health</c> der Entwicklungsumgebung auf einer anderen Maschine. Deren Stammzertifikat wird beim ersten Mal geholt und gemerkt;
-    /// danach gilt nur noch dieses.
+    /// <c>/health</c> der Entwicklungsumgebung auf einer anderen Maschine, mit öffentlichem Zertifikat oder mit dem ihrer eigenen
+    /// Zertifizierungsstelle. Deren Stammzertifikat wird beim ersten Mal geholt und gemerkt; danach gilt nur noch dieses.
     /// </summary>
     Task<Gesundheitsantwort?> AndereMaschineAsync(Uri adresse, string stammzertifikat, CancellationToken ct = default);
+}
+
+/// <summary>Holt ein öffentliches Zertifikat über einen Eintrag im DNS (ACME). Im Test simuliert.</summary>
+public interface IZertifikatsquelle
+{
+    /// <summary>Installiert das Programm dafür, falls es fehlt; true, wenn es neu ist.</summary>
+    Task<bool> BereitstellenAsync(CancellationToken ct = default);
+
+    /// <param name="ablage">Ordner für Konto und Arbeitsdateien, nur für Administratoren lesbar.</param>
+    /// <returns>Zertifikat, Kette und Schlüssel als PEM.</returns>
+    /// <exception cref="BetriebsException">Mit dem Grund in Klartext, nie mit Zugangsdaten.</exception>
+    Task<string> HolenAsync(Zertifikatwahl wahl, Dnszugang zugang, string ablage, CancellationToken ct = default);
 }

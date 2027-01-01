@@ -168,5 +168,6 @@ public static class Werkzeugkasten
     {
         PgBin = Path.GetFullPath(pgBin),
         Server = OperatingSystem.IsLinux() ? new Linuxserver(prozess, new SystemdDienste(prozess)) : null,
+        Zertifikate = OperatingSystem.IsLinux() ? new Legoquelle(prozess) : null,
     };
 }

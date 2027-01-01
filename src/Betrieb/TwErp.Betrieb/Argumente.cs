@@ -3,7 +3,7 @@ namespace TwErp.Betrieb;
 /// <summary>Befehl und Schalter (<c>--name wert</c> bzw. <c>--schalter</c>).</summary>
 public sealed class Argumente
 {
-    private static readonly HashSet<string> Schalterliste = ["--ohne-dev", "--erneut", "--bestaetigt", "--naechtlich"];
+    private static readonly HashSet<string> Schalterliste = ["--ohne-dev", "--erneut", "--bestaetigt", "--naechtlich", "--probe"];
 
     private readonly Dictionary<string, string> _werte = new(StringComparer.Ordinal);
 

@@ -2,7 +2,7 @@ name: Server
 
 # Serverbetrieb unter Linux auf echten Maschinen mit systemd (tools/servertest.mjs): Einrichtung auf einem frischen Debian 13, als unprivilegierter
 # Container und als virtuelle Maschine, dazu Ubuntu 24.04; Neustart, HTTPS, Sicherung, Umzug aus einer Windows-Installation und Update
-# von einer veröffentlichten Version. Nachts auf main, von Hand oder bei Push auf pruefung/server-**.
+# von einer veröffentlichten Version, öffentliches Zertifikat über eigene Testdienste. Nachts auf main, von Hand oder bei Push auf pruefung/server-**.
 on:
   schedule:
     - cron: "37 3 * * *"
@@ -130,6 +130,9 @@ jobs:
         teil: [einrichten, umzug, update]
         include:
           - { art: behaelter, teil: zwei }
+          # Beide Distributionen bringen ihr eigenes lego mit.
+          - { art: behaelter, teil: domain }
+          - { art: ubuntu, teil: domain }
     env:
       ART: ${{ matrix.art }}
     steps:
@@ -153,6 +156,14 @@ jobs:
         with:
           name: umzug
           path: umzug
+
+      - name: Zertifikatsdienst für den Test holen
+        if: matrix.teil == 'domain'
+        run: |
+          set -euo pipefail
+          curl -fsSL --retry 3 -o pebble.tar.gz https://github.com/letsencrypt/pebble/releases/download/v2.10.3/pebble-linux-amd64.tar.gz
+          echo "7e33cf3e426b67e9e647c44e8cc91683caa8ab331f7a99e5e27fcee291c4c7e2  pebble.tar.gz" | sha256sum --check
+          tar -xzf pebble.tar.gz --strip-components=3 pebble-linux-amd64/linux/amd64/pebble
 
       - name: Frische Maschine
         run: |
@@ -180,4 +191,4 @@ jobs:
       - name: Protokolle bei Fehlern
         if: failure()
         run: |
-          sudo incus exec ziel -- bash -c 'systemctl --failed --no-pager; ss -ltnp; ls -la /opt/twerp /opt/twerp/*/konfig; getfacl -p /opt /opt/twerp/*/konfig/twerp.json; systemctl --no-pager list-units "TwErp*" caddy*; for u in TwErp-prod TwErp-prod-pg TwErp-prod-selbsttest TwErp-dev TwErp-dev-pg TwErp-dev-selbsttest TwErp-Betrieb caddy; do echo "=== $u"; journalctl --no-pager -n 40 -u $u | sed "s/Einrichtungscode: [^ ]*/Einrichtungscode: …/"; done; tail -n 40 /opt/twerp/betrieb/intern/dienst.log /opt/twerp/*/logs/betrieb.log' || true
+          sudo incus exec ziel -- bash -c 'systemctl --failed --no-pager; ss -ltnp; ls -la /opt/twerp /opt/twerp/*/konfig; getfacl -p /opt /opt/twerp/*/konfig/twerp.json; systemctl --no-pager list-units "TwErp*" caddy*; for u in TwErp-prod TwErp-prod-pg TwErp-prod-selbsttest TwErp-dev TwErp-dev-pg TwErp-dev-selbsttest TwErp-prod-zertifikat TwErp-dev-zertifikat TwErp-Betrieb caddy named pebble-14000 pebble-14001; do echo "=== $u"; journalctl --no-pager -n 40 -u $u | sed "s/Einrichtungscode: [^ ]*/Einrichtungscode: …/"; done; tail -n 40 /opt/twerp/betrieb/intern/dienst.log /opt/twerp/*/logs/betrieb.log' || true

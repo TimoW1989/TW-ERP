@@ -3,6 +3,7 @@ using System.Formats.Tar;
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Security.Cryptography.X509Certificates;
 using System.Text.Json;
 using System.Text.Json.Nodes;
 using TwErp.Betrieb.Vertrag;
@@ -29,6 +30,12 @@ public sealed record Werkzeuge(
 
     /// <summary>Nur auf einem Linux-Server: Benutzer, HTTPS, Zeitplan, Leseschutz.</summary>
     public IServer? Server { get; init; }
+
+    /// <summary>Öffentliche Zertifikate, nur auf einem Linux-Server.</summary>
+    public IZertifikatsquelle? Zertifikate { get; init; }
+
+    /// <summary>Stellen, denen beim Prüfen eines öffentlichen Zertifikats vertraut wird; null = die des Systems (abweichend nur im Test).</summary>
+    public X509Certificate2Collection? Vertraut { get; init; }
 
     /// <summary>Abweichender Ordner der PostgreSQL-Programme (<c>--pg-bin</c>), damit der Betriebsdienst denselben nimmt.</summary>
     public string? PgBin { get; init; }
@@ -96,18 +103,19 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
     }
 
     /// <summary>Datei als Ganzes ersetzen: nach einem Stromausfall steht der alte oder der neue Inhalt da, nie ein halber.</summary>
-    internal static void Ersetzen(string datei, ReadOnlySpan<byte> inhalt)
+    /// <param name="geheim">Linux: nur für root lesbar, schon bevor etwas darin steht.</param>
+    internal static void Ersetzen(string datei, ReadOnlySpan<byte> inhalt, bool geheim = false)
     {
         var neu = datei + ".neu";
         using (var strom = new FileStream(neu, FileMode.Create, FileAccess.Write, FileShare.None))
         {
+            if (OperatingSystem.IsLinux())
+            {
+                // Ausdrücklich: Vererbt der Ordner eine Rechteliste (ACL), gilt die Rechtevorgabe des Prozesses nicht.
+                File.SetUnixFileMode(strom.SafeFileHandle, UnixFileMode.UserRead | UnixFileMode.UserWrite | (geheim ? 0 : UnixFileMode.GroupRead | UnixFileMode.OtherRead));
+            }
             strom.Write(inhalt);
             strom.Flush(flushToDisk: true);
-        }
-        if (OperatingSystem.IsLinux())
-        {
-            // Ausdrücklich: Vererbt der Ordner eine Rechteliste (ACL), gilt die Rechtevorgabe des Prozesses nicht.
-            File.SetUnixFileMode(neu, UnixFileMode.UserRead | UnixFileMode.UserWrite | UnixFileMode.GroupRead | UnixFileMode.OtherRead);
         }
         for (var versuch = 1; ; versuch++)
         {
@@ -181,6 +189,10 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
 
         // Vor der ersten Änderung: Ein unbrauchbarer Name soll nichts Halbes hinterlassen.
         var name = w.Server is { } vorab ? ServernameWaehlen(vorab, p.Kennung, angaben) : null;
+        if (name is not null && WahlLesen(p.Kennung) is { } wahl && wahl.Name != name)
+        {
+            throw new BetriebsException($"{p.Kennung.ToUpperInvariant()} benutzt ein öffentliches Zertifikat für {wahl.Name}. Den Namen ändert deshalb: twerp-betrieb zertifikat --umgebung {p.Kennung} --art oeffentlich --adresse {name}", 2);
+        }
         var partnername = w.Server is not null && angaben.Partner is { } andereMaschine ? NameAus(andereMaschine) : null;
         var neustart = false;
 
@@ -350,7 +362,7 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         {
             Melde($"Ersteinrichtung: Einrichtungscode steht in {layout.Einrichtungscode(p.Kennung)}");
         }
-        if (name is not null)
+        if (name is not null && WahlLesen(p.Kennung) is null)
         {
             Melde($"Damit Browser der Verbindung vertrauen: http://{name}/stammzertifikat.crt auf jedem Gerät einmal installieren (docs/BETRIEB.md).");
         }
@@ -746,6 +758,10 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         if (Sicherungsstand(p.Kennung) is { } sicherung)
         {
             ausgabe("  Letzte Sicherung: " + sicherung);
+        }
+        if (Zertifikatanzeige(p.Kennung) is { } zertifikat)
+        {
+            ausgabe("  Zertifikat: " + zertifikat);
         }
         if (File.Exists(layout.UpdateErgebnis(p.Kennung)))
         {

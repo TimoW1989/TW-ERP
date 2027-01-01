@@ -99,6 +99,34 @@ public sealed class SystemdTests
     }
 
     [Fact]
+    public void Mit_oeffentlichem_Zertifikat_leitet_HTTP_nur_noch_um()
+    {
+        var text = Proxytexte.Umgebung("erp.firma.example", 5200, "/opt/twerp/oeffentlich", "stammzertifikat.crt", "/opt/twerp/zertifikate/dev/zertifikat.pem").ReplaceLineEndings("\n");
+
+        Assert.Contains("https://erp.firma.example {\n\ttls /opt/twerp/zertifikate/dev/zertifikat.pem /opt/twerp/zertifikate/dev/zertifikat.pem\n\treverse_proxy 127.0.0.1:5200\n}", text, StringComparison.Ordinal);
+        Assert.Contains("http://erp.firma.example {\n\tredir https://erp.firma.example{uri} permanent\n}", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("internal", text, StringComparison.Ordinal);
+        Assert.DoesNotContain("stammzertifikat", text, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public void Verlaengert_wird_taeglich_versetzt_und_nur_mit_Schreibrecht_in_der_Installation()
+    {
+        var (prod, dev) = (Umgebungsprofil.Fuer("prod"), Umgebungsprofil.Fuer("dev"));
+        var dienst = Zeilen(SystemdUnits.Verlaengerung(prod.Zertifikatsdienst, prod, "/opt/twerp/betrieb/aktuell/twerp-betrieb", "/opt/twerp"));
+
+        Assert.Equal("TwErp-prod-zertifikat", prod.Zertifikatsdienst);
+        Assert.Contains("ExecStart=/opt/twerp/betrieb/aktuell/twerp-betrieb zertifikat --umgebung prod --wurzel /opt/twerp", dienst);
+        Assert.Contains("ReadWritePaths=/opt/twerp", dienst);
+        Assert.Contains("ProtectSystem=strict", dienst);
+        // Kein zweiter Versuch gleich danach: Die Zertifikatsdienste begrenzen die Zahl.
+        Assert.DoesNotContain(dienst, z => z.StartsWith("Restart", StringComparison.Ordinal));
+        Assert.Contains("OnCalendar=*-*-* 03:10:00", Zeilen(SystemdUnits.Verlaengerungszeit("x", prod)));
+        Assert.Contains("OnCalendar=*-*-* 04:10:00", Zeilen(SystemdUnits.Verlaengerungszeit("x", dev)));
+        Assert.Contains("Persistent=true", Zeilen(SystemdUnits.Verlaengerungszeit("x", dev)));
+    }
+
+    [Fact]
     public void Konto_wird_genau_nach_Namen_gefunden()
     {
         string[] passwd = ["root:x:0:0:root:/root:/bin/bash", "twerp-prod-pg:x:998:997::/nonexistent:/usr/sbin/nologin", "twerp-prod:x:999:996::/nonexistent:/usr/sbin/nologin"];

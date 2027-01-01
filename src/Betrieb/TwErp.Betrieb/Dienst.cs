@@ -473,7 +473,7 @@ public sealed class Betriebsdienst
             {
                 var zustand = new Betriebszustand(Zustandsformat.Nummer, _w.Zeit.GetUtcNow(), _version, umgebungen, inDev,
                     _gedaechtnis.Pruefung, stoerung, _gedaechtnis.Laeufe.GetValueOrDefault(kennung),
-                    _ablauf.NaechtlicheSicherung(kennung, _gedaechtnis.SicherungSeit?.TryGetValue(kennung, out var seit) == true ? seit : null));
+                    _ablauf.NaechtlicheSicherung(kennung, _gedaechtnis.SicherungSeit?.TryGetValue(kennung, out var seit) == true ? seit : null), _ablauf.Zertifikatlaufzeit(kennung));
                 try
                 {
                     Betriebsablauf.Ersetzen(Betriebsordner.Zustandsdatei(_layout.Betrieb, kennung), Zustandsformat.Schreiben(zustand));

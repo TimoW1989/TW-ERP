@@ -35,11 +35,18 @@ const string HilfeLinux = """
       twerp-betrieb zurueck       --umgebung prod|dev [--bestaetigt]
       twerp-betrieb sichern       --umgebung prod|dev [--naechtlich]
       twerp-betrieb ruecksichern  --umgebung prod|dev --datei <sicherung.dump> [--bestaetigt]
+      twerp-betrieb zertifikat    --umgebung prod|dev --art oeffentlich [--adresse <name>] [--anbieter <kennung> --zugang <NAME,NAME>] [--probe]
+      twerp-betrieb zertifikat    --umgebung prod|dev --art eigen [--adresse <name>]
+      twerp-betrieb zertifikat    --umgebung prod|dev
       twerp-betrieb version
 
     --naechtlich: holt eine ausgefallene nächtliche Sicherung nach und löscht überzählige wie der Zeitplan.
     --adresse: Name, unter dem Browser TW-ERP aufrufen (z. B. erp.example). --partner: Name der anderen Umgebung auf einer anderen Maschine.
     ruecksichern ersetzt alle Daten der Umgebung durch die der Sicherung, auch einer aus einer Windows-Installation, und gleicht danach ab.
+    zertifikat --art oeffentlich: Zertifikat für die eigene Domain, dem jedes Gerät schon vertraut; --art eigen: zurück zur eigenen
+    Zertifizierungsstelle; ohne --art: verlängern, falls es an der Zeit ist. --anbieter: Kennung des DNS-Anbieters bei lego, --zugang: Namen der
+    Zugangsdaten dafür (https://go-acme.github.io/lego/dns/). Ihre Werte fragt der Befehl verdeckt ab, nie gehören sie in die Befehlszeile.
+    --probe: nur ausprobieren. Selten nötig: --dns-server <ip>, --acme-server <adresse>.
     Weitere Schalter: --wurzel <pfad> (Standard /opt/twerp), --pg-bin <pfad> (PostgreSQL-Programme).
     Alles außer status und version braucht root (su - oder sudo -i). Anleitung: docs/BETRIEB.md
     """;
@@ -106,6 +113,13 @@ try
             break;
         case "ruecksichern":
             await ablauf.RuecksichernAsync(umgebung, argumente.Wert("--datei") ?? throw new BetriebsException("--datei fehlt.", 2), argumente.Schalter("--bestaetigt"), ct);
+            break;
+        case "zertifikat":
+            await ablauf.ZertifikatAsync(umgebung, new Zertifikatsangaben(
+                argumente.Wert("--art") switch { null => null, "oeffentlich" => true, "eigen" => false, _ => throw new BetriebsException("--art oeffentlich|eigen", 2) },
+                argumente.Wert("--adresse"), argumente.Wert("--anbieter"),
+                argumente.Wert("--zugang")?.Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries),
+                argumente.Wert("--acme-server"), argumente.Wert("--dns-server"), argumente.Schalter("--probe")), (name, abbruch) => Geheimeingabe.FragenAsync(p, name, abbruch), ct);
             break;
         default:
             throw new BetriebsException($"Unbekannter Befehl '{argumente.Befehl}'.{Environment.NewLine}{hilfe}", 2);

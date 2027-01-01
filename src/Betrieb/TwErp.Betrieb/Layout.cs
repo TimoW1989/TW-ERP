@@ -35,6 +35,9 @@ public sealed record Umgebungsprofil(string Kennung, int PgPort, int HostPort, s
     /// <summary>Linux: Dienst und Zeitgeber der nächtlichen Sicherung.</summary>
     public string Sicherungsdienst => HostDienst + "-sicherung";
 
+    /// <summary>Linux: Dienst und Zeitgeber, die das öffentliche Zertifikat verlängern.</summary>
+    public string Zertifikatsdienst => HostDienst + "-zertifikat";
+
     /// <summary>Linux: Selbsttest des Leseprogramms unter der Härtung des Hosts.</summary>
     public string Selbsttestdienst => HostDienst + "-selbsttest";
 
@@ -110,6 +113,18 @@ public sealed class Layout(string wurzel)
 
     /// <summary>Linux: Stammzertifikat des Reverse Proxy ohne Schlüssel, für jeden zum Laden.</summary>
     public string Stammzertifikat => Path.Combine(Wurzel, "oeffentlich", "stammzertifikat.crt");
+
+    /// <summary>Linux: öffentliches Zertifikat samt Kette und Schlüssel in einer Datei, damit beides immer zusammenpasst. Den Ordner liest nur der Reverse Proxy.</summary>
+    public string Zertifikat(string kennung) => Path.Combine(Wurzel, "zertifikate", kennung, "zertifikat.pem");
+
+    /// <summary>Gibt es die Datei, benutzt die Umgebung ein öffentliches Zertifikat (<see cref="Zertifikatwahl"/>).</summary>
+    public string ZertifikatwahlDatei(string kennung) => Path.Combine(Betrieb, "konfig", $"zertifikat-{kennung}.json");
+
+    /// <summary>Zugangsdaten des DNS-Anbieters, für beide Umgebungen (nur root).</summary>
+    public string DnszugangDatei => Path.Combine(Betrieb, "konfig", "dns-zugang.json");
+
+    /// <summary>Konto beim Zertifikatsdienst und Arbeitsdateien beim Abruf (nur root).</summary>
+    public string Acme => Path.Combine(Betrieb, "intern", "acme");
 
     public string Aktuell(string kennung) => Path.Combine(Umgebung(kennung), "aktuell");
 

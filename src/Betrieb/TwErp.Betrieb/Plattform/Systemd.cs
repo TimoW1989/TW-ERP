@@ -55,6 +55,20 @@ public sealed class SystemdDienste(IProzess prozess, string ordner = SystemdDien
         return true;
     }
 
+    /// <summary>Entfernt eine Unit; true, wenn es sie gab.</summary>
+    internal async Task<bool> EntfernenAsync(string datei, CancellationToken ct)
+    {
+        var pfad = Path.Combine(ordner, datei);
+        if (!File.Exists(pfad))
+        {
+            return false;
+        }
+        (await prozess.AusfuehrenAsync("systemctl", ["disable", "--quiet", "--now", datei], ct: ct)).Pruefen("systemctl disable " + datei);
+        File.Delete(pfad);
+        (await prozess.AusfuehrenAsync("systemctl", ["daemon-reload"], ct: ct)).Pruefen("systemctl daemon-reload");
+        return true;
+    }
+
     private async Task<string> StartfehlerAsync(string name, CancellationToken ct)
     {
         var endwert = (await prozess.AusfuehrenAsync("systemctl", ["show", "--property=ExecMainStatus", "--value", name], ct: ct)).Ausgabe.Trim();
@@ -279,6 +293,45 @@ public static class SystemdUnits
 
             [Timer]
             OnCalendar=*-*-* {(p.Kennung == "prod" ? "01:10" : "01:40")}:00
+            Persistent=true
+
+            [Install]
+            WantedBy=timers.target
+
+            """;
+    }
+
+    /// <summary>Verlängert das öffentliche Zertifikat, wenn es an der Zeit ist. Kein zweiter Versuch am selben Tag: Der Zertifikatsdienst zählt mit.</summary>
+    public static string Verlaengerung(string name, Umgebungsprofil p, string programm, string wurzel)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return Kopf + name + "\n" + $"""
+            [Unit]
+            Description=TW-ERP ({p.Kennung}): Zertifikat verlängern
+            Wants=network-online.target
+            After=network-online.target
+
+            [Service]
+            Type=oneshot
+            ExecStart={programm} zertifikat --umgebung {p.Kennung} --wurzel {wurzel}
+            Environment=DOTNET_EnableDiagnostics=0
+            TimeoutStartSec=30min
+            {Grundschutz}ReadWritePaths={wurzel}
+
+            """;
+    }
+
+    /// <summary>Täglich, nach den Sicherungen und je Umgebung zu anderer Zeit; zufällig versetzt, wie es die Zertifikatsdienste wünschen.</summary>
+    public static string Verlaengerungszeit(string name, Umgebungsprofil p)
+    {
+        ArgumentNullException.ThrowIfNull(p);
+        return Kopf + name + "\n" + $"""
+            [Unit]
+            Description=TW-ERP ({p.Kennung}): Zertifikat verlängern
+
+            [Timer]
+            OnCalendar=*-*-* {(p.Kennung == "prod" ? "03:10" : "04:10")}:00
+            RandomizedDelaySec=40min
             Persistent=true
 
             [Install]
