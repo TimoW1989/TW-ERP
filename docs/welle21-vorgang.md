@@ -8,7 +8,7 @@ Ausbau des Moduls `vorgang` nach [Konzept Vorgangskommunikation](konzepte/vorgan
 | Ablauf | Schritte | Klicks |
 |---|---|---|
 | Fragen (Büro) | Am Objekt in der Karte „Rückfragen“ den Typ antippen, Text, „Senden“ | 2 und der Text |
-| Fragen (Anfrageposition, KA23) | „Befehle“, „Technische Klärung …“, Text, Strg+Enter; mit der Maus ein Klick mehr auf „Senden“ | 2 und der Text |
+| Fragen (Anfrageposition, KA22) | „Befehle“, „Technische Klärung …“, Text, Strg+Enter; mit der Maus ein Klick mehr auf „Senden“ | 2 und der Text |
 | Fragen (Werkstatt, CO11) | „Frage“, Text wenn nötig, Stichwort antippen (sendet) | 2 |
 | Übernehmen | „Ich kümmere mich“ | 1 |
 | Antworten | Text, „Antworten“ | 1 und der Text |
@@ -84,7 +84,7 @@ Eine Rückfrage sieht nur, wer Absender, Empfänger, Beteiligter, deren Vertrete
 12. **Ein zugesagter Tag muss ein Arbeitstag sein.** Sonst scheiterte erst die Übernahme am Auftrag.
 13. **Übernehmen füllt nur die Felder.** Vor der Bestätigung sind es die Zusagetermine, danach der Änderungsantrag. Ein Mensch prüft und sichert; erst damit gilt der Vorschlag als übernommen. Stimmt der Wunsch mit der
     Zusage überein, fragt der Antrag die Arbeitsvorbereitung nicht noch einmal. Bei mehreren Teillieferungen wählt der Mensch, welche gemeint ist.
-14. **Anfrageposition im Fenster statt in einer Karte:** KA23 ist eine Tabelle; eine Karte je Zeile machte sie unlesbar.
+14. **Anfrageposition im Fenster statt in einer Karte:** KA22 ist eine Tabelle; eine Karte je Zeile machte sie unlesbar.
 15. **Die Frage aus der Werkstatt gibt es nur am Gerät.** Arbeitsgang und Zeichnung hängen von selbst daran; im Büro wäre sie ein Knopf zu viel.
 16. **Bricht das Programm zwischen Übernahme und Rückmeldung ab,** bleibt die Aufgabe beim Fragenden offen; er schließt sie von Hand. Eine gemeinsame Transaktion über zwei Module gäbe es nur gegen die Leitplanken.
 
