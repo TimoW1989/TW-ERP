@@ -54,6 +54,21 @@ public sealed class ReststueckeTests
     }
 
     [Fact]
+    public void Meter_statt_Millimeter_faellt_auf()
+    {
+        // 0,4 m sind 400 mm; 10 mm ist das kleinste Maß.
+        Assert.Equal("Bitte in Millimeter: 0,4 m sind 400 mm. Das kleinste Maß ist 10 mm.", Reststuecke.Pruefe(Stange, null, 0.4m, null, null).Fehler["laenge"]);
+        Assert.Equal("Bitte in Millimeter: 1,2 m sind 1200 mm. Das kleinste Maß ist 10 mm.", Reststuecke.Pruefe(Platte, null, 1.2m, 800m, 20m).Fehler["laenge"]);
+        Assert.Equal(["breite"], Reststuecke.Pruefe(Platte, null, 1200m, 0.8m, 20m).Fehler.Keys);
+        Assert.Empty(Reststuecke.Pruefe(Stange, null, 10m, null, null).Fehler);
+        // Die Dicke darf dünner sein.
+        Assert.Empty(Reststuecke.Pruefe(Platte, null, 1200m, 800m, 5m).Fehler);
+        // Ein Leistenzuschnitt, der selbst nur 8 mm breit ist, behält seine Breite.
+        Assert.Empty(Reststuecke.Pruefe(Platte with { LaengeMm = 500m, BreiteMm = 8m, MasseKg = 0.0744m }, null, 200m, 8m, 20m).Fehler);
+        Assert.Empty(Reststuecke.Pruefe(Platte with { LaengeMm = 500m, BreiteMm = 8m, MasseKg = 0.0744m }, null, 8m, 200m, 20m).Fehler);
+    }
+
+    [Fact]
     public void Schuettgut_braucht_eine_Menge_bis_zur_Menge_der_Charge()
     {
         Assert.Equal((37.5m, "KG", 37.5m), Reststuecke.Pruefe(Granulat, 37.5m, null, null, null) is var r ? (r.Menge, r.Einheit, r.MasseKg) : default);

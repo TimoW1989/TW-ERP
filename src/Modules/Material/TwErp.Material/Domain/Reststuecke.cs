@@ -13,6 +13,9 @@ public sealed record Restquelle(Halbzeugform Form, Masse Artikelmass, decimal Di
 /// </summary>
 public static class Reststuecke
 {
+    /// <summary>Kleinste Länge und Breite eines Rests, außer die Charge ist selbst schmaler.</summary>
+    public const decimal MassMinMm = 10m;
+
     public static Restbefund Pruefe(Restquelle q, decimal? menge, decimal? laenge, decimal? breite, decimal? dicke)
     {
         ArgumentNullException.ThrowIfNull(q);
@@ -24,6 +27,9 @@ public static class Reststuecke
                 Pflicht("laenge", "Die Länge", laenge);
                 Pflicht("breite", "Die Breite", breite);
                 Pflicht("dicke", "Die Dicke", dicke);
+                var schmal = l0 is { } sl0 && b0 is { } sb0 ? Math.Min(sl0, sb0) : b0;
+                Millimeter("laenge", laenge, schmal);
+                Millimeter("breite", breite, schmal);
                 if (fehler.Count == 0)
                 {
                     // Ein Stück lässt sich drehen: verglichen wird die lange mit der langen Seite.
@@ -40,6 +46,7 @@ public static class Reststuecke
                     $"{Z(laenge!.Value)} × {Z(breite!.Value)} × {Z(dicke!.Value)} mm");
             case Restmass.Stange:
                 Pflicht("laenge", "Die Länge", laenge);
+                Millimeter("laenge", laenge, l0);
                 if (fehler.Count == 0 && l0 is { } sl && laenge > sl)
                 {
                     fehler["laenge"] = $"Länger als die Charge: höchstens {Z(sl)} mm.";
@@ -70,6 +77,15 @@ public static class Reststuecke
             else if (wert is <= 0m or > 1_000_000m)
             {
                 fehler[feld] = $"{was} muss größer als 0 sein.";
+            }
+        }
+
+        // „0,4“ sind getippte Meter: Als 0,4 mm läge der Rest im Regal, ohne dass ihn eine Suche je findet.
+        void Millimeter(string feld, decimal? wert, decimal? charge)
+        {
+            if (wert is > 0m and < MassMinMm and var w && !fehler.ContainsKey(feld) && !(charge <= w))
+            {
+                fehler[feld] = $"Bitte in Millimeter: {Z(w)} m sind {Z(w * 1_000m)} mm. Das kleinste Maß ist {Z(MassMinMm)} mm.";
             }
         }
 
