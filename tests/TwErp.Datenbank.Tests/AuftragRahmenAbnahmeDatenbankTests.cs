@@ -326,11 +326,28 @@ public sealed partial class AuftragDatenbankTests
         r = await Bestaetigen(admin, await Post(admin, A, new { angebot, art = "Rahmen" }, HttpStatusCode.Created));
         var artikel = T(Position(r), "artikel")!;
         await ArtikelFreigeben(artikel);
+        // „Zuletzt …“ nennt Aufträge; ein Rahmen ist noch keiner.
+        var neu = await Post(vertrieb, A + "/rechnen", new { partner = T(r, "partner"), positionen = new[] { new { art = "Artikel", artikel, menge = 5 } } });
+        Assert.DoesNotContain($"(Auftrag {T(r, "nummer")}", neu.ToJsonString(), StringComparison.Ordinal);
         a = await Abruf(vertrieb, r, 5, "1");
         Assert.DoesNotContain(Offen(a), t => t.Contains("archiviert", StringComparison.Ordinal));
         await db.AusfuehrenAsync($$"""update "{p}material".artikel set status = 'Archiviert' where nummer = '{{artikel}}'""");
         Assert.Contains(Offen(await Get(vertrieb, Pfad(a))), t => t.Contains("ist archiviert", StringComparison.Ordinal));
         Assert.Contains(Offen(await Abruf(vertrieb, r, 5, "2")), t => t.Contains("ist archiviert", StringComparison.Ordinal));
+        // In der Prüfliste stehen nur Aufträge, aus denen noch geliefert wird.
+        Assert.DoesNotContain((await Get(vertrieb, "/api/auftrag/pruefliste")).AsArray(), z => T(z, "auftrag") == T(r, "nummer"));
+    }
+
+    /// <summary>Energiezuschlag 0,40 € je kg, eine Platte 1.000 × 625 × 20 mm wiegt 11,625 kg. Abruf von 5 aus 10: 58,125 kg, also 23,25 € und mit 5 × 75,56 € zusammen 401,05 €, nicht 46,50 € für den ganzen Rahmen.</summary>
+    [DatenbankFact]
+    public async Task Zuschlag_je_Kilogramm_richtet_sich_nach_der_abgerufenen_Menge()
+    {
+        using var admin = db.Client();
+        var partner = T(await NeuerKunde(admin, "Muster Energie"), "nummer")!;
+        await Post(admin, "/api/preise/regeln", new { art = "Energie", bezug = "JeKg", wert = 0.40m, kunde = partner, gueltigAb = Heute }, HttpStatusCode.Created);
+        var r = await Bestaetigen(admin, await Post(admin, A, new { art = "Rahmen", partner, bestellnummer = "RB-E", positionen = new[] { Zuschnitt(10) } }, HttpStatusCode.Created));
+        var a = await Abruf(admin, r, 5, "1");
+        Assert.Equal((23.25m, 401.05m), (D(Assert.Single(Liste(a, "zuschlaege")), "betrag"), D(a, "netto")));
     }
 
     /// <summary>„Noch einmal bestellen“ rechnet wie eine neue Bestellung: 10 Stück zum Preis von heute, 75,56 €, nicht zum vereinbarten von 72,54 €.</summary>
