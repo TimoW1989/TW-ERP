@@ -1167,6 +1167,8 @@ Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem
 | Abgeschlossenes Objekt schließt offene Rückfragen mit Grund und öffnet keine beantwortete; Rahmen und Lagerauftrag ohne unpassende Fragen | `RueckfragenDatenbankTests` |
 | Zugesagter Termin wird Vorschlag, gültig erst durch einen Menschen, mit Nummer der Rückfrage | `RueckfragenDatenbankTests` |
 | Vertretung zeigt Aufgaben, erweitert keine Rechte und wirkt auch im Kreis nur eine Person weit | `RueckfragenDatenbankTests` |
+| An der Frage hängt genau die gezeigte Version der Zeichnung; antworten geht nur auf den aktuellen Stand | `RueckfragenDatenbankTests` |
+| Migrationen behalten Aufgaben, Aufträge und Vorschläge von früher | `RueckfragenDatenbankTests` |
 | Viele Rückfragen an einem Objekt und eine volle Listenseite brauchen so viele Abfragen wie eine | `RueckfragenDatenbankTests` |
 | Karte, Listenzeichen, Gerät, Übernahme, Aufgabe von Hand, Abwesenheit | `Rueckfragen.test.tsx` |
 | Zwei ganze Abläufe mit gezählten Klicks: früherer Termin, Frage aus der Werkstatt | `e2e/rueckfragen.spec.ts` |

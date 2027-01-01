@@ -283,6 +283,19 @@ public sealed partial class RueckfragenDatenbankTests
     }
 
     /// <summary>Was ein Programm statt des Bildschirms schicken könnte, ist ein Eingabefehler und kein Serverfehler.</summary>
+    /// <summary>Wer auf einen alten Stand antwortet, sieht erst den neuen: Inzwischen kann ein Kollege übernommen haben.</summary>
+    [DatenbankFact]
+    public async Task Antwort_auf_einen_alten_Stand_ist_ein_Konflikt()
+    {
+        using var vertrieb = await Als("demo.vertrieb");
+        using var av = await Als("demo.av");
+        var alt = await Fragen(vertrieb, "auftrag.kunde.wunsch", await Auftrag(), "Farbe?");
+        var neu = await Aktion(av, alt, "uebernehmen", Antwort(alt));
+        await Aktion(av, alt, "antworten", Antwort(alt, option: "geht"), HttpStatusCode.Conflict);
+        Assert.Equal("Offen", T(await Get(av, $"{R}/{T(alt, "id")}"), "status"));
+        await Aktion(av, neu, "antworten", Antwort(neu, option: "geht"));
+    }
+
     [DatenbankFact]
     public async Task Unsinnige_Eingaben_sind_Eingabefehler()
     {
@@ -324,12 +337,69 @@ public sealed partial class RueckfragenDatenbankTests
         Assert.Empty(Liste(await AmFa(kalkulator, fa), "rueckfragen"));
     }
 
+    /// <summary>An der Frage hängt genau die Version, die der Fragende vor sich hatte: keine überholte, kein fremdes Dokument, und später bleibt sie dieselbe.</summary>
+    [DatenbankFact]
+    public async Task An_der_Frage_haengt_genau_die_gezeigte_Version_der_Zeichnung()
+    {
+        using var admin = db.Client();
+        using var werker = await Als("demo.werker");
+        async Task Ablegen(string inhalt) => await Lies(await admin.PostAsJsonAsync(U("/api/dms/dokumente"), new
+        {
+            modul = "material",
+            objektart = "Artikelindex",
+            schluessel = "50000002/A",
+            dateiname = "Achse.pdf",
+            art = "Zeichnung",
+            grund = "Der Kunde schickt sie neu.",
+            bloecke = new[] { Convert.ToBase64String(System.Text.Encoding.Latin1.GetBytes("%PDF-1.4\n" + inhalt)) },
+        }), inhalt == "eins" ? HttpStatusCode.Created : HttpStatusCode.OK);
+        await Ablegen("eins");
+        var fa = T(await Post(admin, F, new { art = "Lager", artikel = "50000002", menge = 5 }, HttpStatusCode.Created), "nummer")!;
+        var alt = Assert.Single(Liste(await AmFa(werker, fa), "belege"));
+        await Ablegen("zwei");
+        var neu = Assert.Single(Liste(await AmFa(werker, fa), "belege"));
+        Assert.Equal((T(alt, "dokument"), 1, 2), (T(neu, "dokument"), I(alt, "version"), I(neu, "version")));
+
+        object Frage(params object[] belege) => new { eingabe = Guid.NewGuid(), typ = Werkstattfrage, schluessel = fa, text = "Maß fehlt", belege };
+        await Post(werker, R, Frage(new { dokument = T(alt, "dokument"), version = 1 }), HttpStatusCode.BadRequest);
+        await Post(werker, R, Frage(new { dokument = Guid.NewGuid(), version = 2 }), HttpStatusCode.BadRequest);
+        var r = await Post(werker, R, Frage(new { dokument = T(neu, "dokument"), version = 2 }));
+        await Ablegen("drei");
+        Assert.Equal(2, I(Assert.Single(Liste(await Get(werker, $"{R}/{T(r, "id")}"), "belege")), "version"));
+    }
+
+    /// <summary>Im Büro sehen nur Beteiligte eine Frage, auch in der eigenen Rolle; die Ausnahme für die nächste Schicht gilt dort nicht.</summary>
+    [DatenbankFact]
+    public async Task Im_Buero_sieht_ein_Kollege_derselben_Rolle_die_Frage_nicht()
+    {
+        using var vertrieb = await Als("demo.vertrieb");
+        using var kollege = db.Factory.Als(Systemrollen.Vertrieb);
+        var nummer = await Auftrag();
+        var r = await Fragen(vertrieb, "auftrag.kunde.wunsch", nummer, "Andere Farbe?");
+        Assert.Single(Liste(await AmAuftrag(vertrieb, nummer), "rueckfragen"));
+        Assert.Empty(Liste(await AmAuftrag(kollege, nummer), "rueckfragen"));
+        await Get(kollege, $"{R}/{T(r, "id")}", HttpStatusCode.NotFound);
+    }
+
     [DatenbankFact]
     public async Task Fragt_der_Meister_selbst_bekommt_er_keine_Aufgabe_zur_Kenntnis()
     {
         using var meister = await Als("demo.meister");
         var r = await Fragen(meister, Werkstattfrage, await Fertigungsauftrag(), "Aufspannung");
         Assert.Empty(await Aufgaben(meister, "Gruppe", T(r, "id")!));
+    }
+
+    /// <summary>Ist die Frage beantwortet, muss der Meister sie nicht mehr zur Kenntnis nehmen.</summary>
+    [DatenbankFact]
+    public async Task Antwort_beendet_auch_die_Aufgabe_zur_Kenntnis()
+    {
+        using var werker = await Als("demo.werker");
+        using var av = await Als("demo.av");
+        var r = await Fragen(werker, Werkstattfrage, await Fertigungsauftrag(), "Aufspannung");
+        var offen = $$"""select count(*) from "{p}vorgang".aufgabe where rueckfrage_id = '{{T(r, "id")}}' and status <> 'Erledigt'""";
+        Assert.Equal(2, await db.ZaehleAsync(offen));
+        await Aktion(av, r, "antworten", Antwort(r, "Im Schraubstock"));
+        Assert.Equal(0, await db.ZaehleAsync(offen));
     }
 
     // ---- Vertretung ----

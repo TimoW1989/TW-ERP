@@ -117,4 +117,5 @@ Aus der Abnahme:
 5. **Aufbewahrung** erledigter Aufgaben und Rückfragen ist nicht geregelt. Empfehlung: mit der Aufbewahrung im Betrieb festlegen.
 6. **Nachfrage nach dem Schichtwechsel:** Mit eigener Anmeldung je Werker beantwortet sie nur, wer gefragt hat; die nächste Schicht liest mit. Empfehlung: zusammen mit Punkt 1 lösen.
 7. **Aufgaben „Zur Kenntnis“** zeigen nach zwei Stunden eine überschrittene Frist. Empfehlung: beobachten; stört es den Meister, die Frist dort weglassen.
-8. **Nicht gebaut** nach Auftrag: E-Mail, Meldungen aufs Handy, Abos, Plantafel, Qualitätsvorgänge, Chat. Empfehlung: E-Mail erst mit `integration`, Qualitätsvorgänge mit `qualitaet` Stufe 1 auf diesem Unterbau.
+8. **Scan während einer angefangenen Frage** öffnet den nächsten Auftrag, der getippte Text ist weg (Zahlen bleiben dagegen liegen). Empfehlung: so lassen, meist genügt ein Stichwort.
+9. **Nicht gebaut** nach Auftrag: E-Mail, Meldungen aufs Handy, Abos, Plantafel, Qualitätsvorgänge, Chat. Empfehlung: E-Mail erst mit `integration`, Qualitätsvorgänge mit `qualitaet` Stufe 1 auf diesem Unterbau.
