@@ -3,14 +3,14 @@ import { authDatei } from '../anmeldung-zustand'
 import { expect, listenzeilen, mitDatenbank, OHNE_DB, openLaunchpad, test } from '../fixtures'
 
 // Visuelle Regression der Aufgaben (Startseite, SBWP) und der Automatiken (SM36) in Hell und Dunkel. Demomandant vorher zurückgesetzt,
-// zwölf Demoaufgaben (sieben der Arbeitsvorbereitung, eine des Vertriebs, zwei zu Prüfmitteln, zwei zum Nachbestellen von Werkzeugen) legt der Wächter danach an, drei gehören zu den zwei Demofragen; Zeitpunkte sind maskiert.
+// siebzehn Demoaufgaben (sieben der Arbeitsvorbereitung, eine des Vertriebs, zwei zu Prüfmitteln, zwei zum Nachbestellen von Werkzeugen, fünf aus der Qualität) legt der Wächter danach an, drei gehören zu den zwei Demofragen; Zeitpunkte sind maskiert.
 test.describe.configure({ mode: 'serial' })
 test.beforeAll(async ({ playwright, baseURL }) => {
   // Zurücksetzen und „Alle Rollen“ darf nur der Administrator, die Bilder entstehen auch in anderen Rollen.
   const admin = await playwright.request.newContext({ baseURL, storageState: authDatei('admin'), extraHTTPHeaders: { 'X-TW-Anfrage': '1' } })
   if (await mitDatenbank(admin)) {
     expect((await admin.post('/api/system/demo/zuruecksetzen')).status()).toBe(200)
-    await expect.poll(async () => (await listenzeilen(admin, '/api/vorgang/aufgaben?sicht=Alle')).length, { timeout: 20_000 }).toBe(15)
+    await expect.poll(async () => (await listenzeilen(admin, '/api/vorgang/aufgaben?sicht=Alle')).length, { timeout: 20_000 }).toBe(20)
   }
   await admin.dispose()
 })
