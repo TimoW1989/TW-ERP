@@ -284,11 +284,11 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
     }
   })
   const gebeFrei = () => einmal(async () => {
-    if (!a || !(await bestaetige({ titel: `Auftrag ${a.nummer} freigeben?`, text: 'Danach lässt er sich bestätigen. Ändert sich ein Teil, ein Preis oder eine Bedingung, gilt die Freigabe nicht mehr.', aktion: 'Freigeben', ton: 'normal', liste: { titel: 'Grund für die Freigabe', zeilen: freigabezeilen(a) } }))) return
+    if (!a || !(await bestaetige({ titel: `${a.art === 'Rahmen' ? 'Rahmen' : 'Auftrag'} ${a.nummer} freigeben?`, text: 'Danach lässt er sich bestätigen. Ändert sich ein Teil, ein Preis oder eine Bedingung, gilt die Freigabe nicht mehr.', aktion: 'Freigeben', ton: 'normal', liste: { titel: 'Grund für die Freigabe', zeilen: freigabezeilen(a) } }))) return
     try {
       const x = await gibFrei(a)
       uebernimm(x)
-      setMeldung({ tone: 'positive', title: `Auftrag ${x.nummer} freigegeben.`, text: '' })
+      setMeldung({ tone: 'positive', title: `${x.art === 'Rahmen' ? 'Rahmen' : 'Auftrag'} ${x.nummer} freigegeben.`, text: '' })
     } catch (e) { melde(e, 'Nicht freigegeben.') }
   })
   const gebeZurueck = () => einmal(async () => {

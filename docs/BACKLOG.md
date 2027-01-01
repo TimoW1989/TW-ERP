@@ -436,6 +436,18 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+Arbeitstag aller Rollen vom 01.01.2027, noch offen:
+
+- [ ] **Kalibrierfristen gehen an die Arbeitsvorbereitung,** auch wenn es einen Prüfmittelbeauftragten gibt. Empfehlung: an ihn, sobald die Rolle besetzt ist.
+- [ ] **„Fertig“ mit großer Fehlmenge (`CO11`):** 40 von 120 gehen ohne Nachfrage durch, zurücknehmen können es nur Meister und Arbeitsvorbereitung. Bewusst so; Empfehlung: ab der Hälfte nachfragen.
+- [ ] **Prüfmittel (`PM05`):** Ein ausgegebenes steht als „Frei“ da, wer es hat, nennt nur `PM21`. Empfehlung: Namen in die Zeile.
+- [ ] **Angenommenes Angebot:** Es bietet nur „Auftrag anlegen“. Empfehlung: „Rahmen anlegen“ daneben.
+- [ ] **Offene Seiten:** Eine neue Antwort auf eine Rückfrage erscheint erst nach dem Neuladen. Empfehlung: beim Zurückkehren in das Fenster nachladen.
+- [ ] **Nach „Übernehmen“ aus „Zuletzt“ (`VA01`, `VA41`)** steht der Cursor nirgends. Empfehlung: in die Menge der neuen Position.
+- [ ] **Anmeldename statt Name** in „Freigegeben von …“ an Auftrag, Angebot und Preis. Empfehlung: Anzeigenamen wie bei den Rückfragen.
+- [ ] **Rollen (`PFCG`):** Eine mitgelieferte Rolle zeigt alle Rechte statt nur der vergebenen. Empfehlung: Schalter „nur vergebene“.
+- [ ] **Arbeitsvorrat (`CO11`)** sagt „Läuft seit“, die Karte „Rüsten seit“. Empfehlung: im Vorrat auch „Rüsten“.
+
 Abnahme der Entwicklung unter macOS vom 31.12.2026, noch offen:
 
 - [ ] **`MM05`, abgelehnte Dateien zu spät gemeldet:** Legt man Dateien ab, bevor die erlaubten Endungen geladen sind, meldet die Seite eine abgelehnte Endung erst beim Anlegen. Empfehlung: nach dem Laden
@@ -1139,6 +1151,15 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
 ## Erledigt
+
+- Arbeitstag aller Rollen (nächster Release). Für Anwender:
+  - **Fertigungsauftrag ändern (`CO02`), Material:** Zu jedem Material lässt sich jetzt der Artikel wählen. Werkstoff und Maße füllen sich selbst. Bisher hatte von Hand ergänztes Material keinen
+    Artikel, und am Gerät wurde die richtige Charge abgewiesen. Fehlt der Artikel an einem laufenden Auftrag, tragen Sie ihn nach; danach genügt der Scan.
+  - **Gegenvorschlag:** Er braucht einen anderen Tag als den gefragten. Ein schneller Klick schickt den Wunschtermin nicht mehr als Gegenvorschlag zurück.
+  - **Auftrag (`VA02`):** Steht noch ein Terminvorschlag offen, nennt der Knopf den Tag, den er zusagt. Bei einem Gegenvorschlag steht für den Vertrieb da, was mit dem Kunden zu klären ist.
+    „Noch nicht bestätigt“ nennt auch auf einer länger offenen Seite den heutigen Stand.
+  - **Meine Aufgaben (`SBWP`):** Störungen stehen vorn, auch wenn der Auftrag erst später fertig sein muss. Ein Klick irgendwo in die Zeile klappt sie auf; an Rückfragen heißt der Knopf „Ansehen“.
+  - **Startseite:** Prüfmittelbeauftragte finden „Prüfmittel ausgeben“ und „ans Labor“ unter „Häufig“.
 
 - Welle 21, Rückfragen zwischen Abteilungen (nächster Release). Für Anwender:
   - **Was ist nach dem Update zu tun?**
