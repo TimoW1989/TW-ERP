@@ -181,7 +181,7 @@ public sealed class LegoquelleTests : IDisposable
     [InlineData("acme: error: 400 :: urn:ietf:params:acme:error:rejectedIdentifier :: Domain name does not end with a valid public suffix (TLD)", "stellt für erp.firma.example nichts aus")]
     [InlineData("acme: error: 403 :: urn:ietf:params:acme:error:unauthorized :: Incorrect TXT record", "Nachweis im DNS nicht gefunden")]
     [InlineData("[erp.firma.example] acme: error presenting token: anbieter: failed to find zone firma.example.: zone could not be found", "gehört zu keiner Domain")]
-    [InlineData("rfc2136: failed to insert: unexpected response code 'REFUSED' for _acme-challenge.erp.firma.example.", "gehört zu keiner Domain")]
+    [InlineData("rfc2136: failed to insert: [fqdn=_acme-challenge.erp.firma.example.] unexpected response for '_acme-challenge.erp.firma.example.' [question='_acme-challenge.erp.firma.example. IN SOA', code=REFUSED]", "gehört zu keiner Domain")]
     [InlineData("anbieter: failed to find zone firma.example.: Invalid request headers (6003)", "hat den Zugang abgelehnt")]
     [InlineData("rfc2136: failed to insert: DNS update failed: dns: bad authentication", "hat den Zugang abgelehnt")]
     [InlineData("anbieter: some credentials information are missing: ANBIETER_TOKEN", "fehlen Zugangsdaten")]
