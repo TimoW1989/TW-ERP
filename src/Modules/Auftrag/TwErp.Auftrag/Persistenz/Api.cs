@@ -17,7 +17,7 @@ internal sealed record PositionEingabe(Guid? Id = null, Auftragspositionsart? Ar
     string? KundenSachnummer = null, string? Bestellposition = null, string? Text = null, decimal? Menge = null, string? Einheit = null, bool VonHand = false, decimal? Preis = null, int? Preiseinheit = null, string? Preisgrund = null,
     string? Werkstoff = null, string? Oberflaeche = null, decimal? GewichtKg = null, string? Sorte = null, string? Farbe = null, string? Rezyklat = null, decimal? LaengeMm = null, decimal? BreiteMm = null, decimal? StaerkeMm = null,
     decimal? AusgangsdickeMm = null, decimal? DickentoleranzMm = null, decimal? DickentoleranzMinusMm = null, decimal? MasstoleranzMm = null, string? Kante = null, int? LieferzeitAt = null, bool Beistellung = false,
-    string? Zeugnis = null, DateOnly? Wunschtermin = null, string? Artikelgrund = null, IReadOnlyList<EinteilungEingabe>? Einteilungen = null);
+    string? Zeugnis = null, DateOnly? Wunschtermin = null, string? Artikelgrund = null, IReadOnlyList<EinteilungEingabe>? Einteilungen = null, decimal? Mindestabruf = null);
 
 /// <summary>Eine Teillieferung. Eine Position ohne Teillieferungen nennt keine; ihre Menge und ihr Wunschtermin stehen an der Position.</summary>
 /// <param name="Nummer">null = neu.</param>
@@ -31,9 +31,15 @@ internal sealed record EinteilungEingabe(int? Nummer = null, decimal? Menge = nu
 /// <param name="Rechnungsanschrift">null = aus dem Kundenstamm; ebenso Ansprechpartner und Bedingungen beim Anlegen.</param>
 /// <param name="Kopftext">null = Textbaustein.</param>
 /// <param name="Vorlage">Früherer Auftrag, aus dem Positionen übernommen sind; steht danach im Protokoll.</param>
+/// <param name="Art">Nur beim Anlegen: Auftrag oder Rahmen. Ein Abruf entsteht aus <paramref name="Rahmen"/>.</param>
+/// <param name="LaufzeitVon">Nur beim Rahmen; ohne Angabe beim Anlegen ein Jahr ab dem Eingang.</param>
+/// <param name="Rahmen">Nur beim Anlegen: Abruf aus diesem Rahmen; Kunde, Ware, Preis und Bedingungen kommen von dort.</param>
+/// <param name="Rahmenposition">Nötig, wenn der Rahmen mehrere Waren hat.</param>
+/// <param name="Abrufgrund">Pflicht, wenn der Abruf nicht in den Rahmen passt.</param>
 internal sealed record AuftragEingabe(int Version = 0, string? Angebot = null, string? Partner = null, Bestellart Bestellart = Bestellart.Schriftlich, string? Bestellnummer = null, DateOnly? Bestelldatum = null, DateOnly? Eingang = null,
     string? Besteller = null, string? Doppelgrund = null, string? Rechnungsanschrift = null, string? Lieferanschrift = null, string? Ansprechpartner = null, string? AnsprechpartnerEMail = null, string? Zahlungsbedingung = null,
-    string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null, int? Angebotsbestellung = null, string? Eingangsgrund = null, string? Vorlage = null);
+    string? Lieferbedingung = null, string? Kopftext = null, string? Fusstext = null, IReadOnlyList<PositionEingabe>? Positionen = null, int? Angebotsbestellung = null, string? Eingangsgrund = null, string? Vorlage = null,
+    Auftragsart Art = Auftragsart.Auftrag, DateOnly? LaufzeitVon = null, DateOnly? LaufzeitBis = null, bool MindermengeJeAbruf = false, string? Rahmen = null, int? Rahmenposition = null, string? Abrufnummer = null, string? Abrufgrund = null);
 
 internal sealed record Versionseingabe(int Version);
 
@@ -82,9 +88,43 @@ internal sealed record AuftragZeile(string Nummer, string Kunde, string Partner,
     /// <summary>Termine je Position, wenn der Auftrag mehr als einen hat.</summary>
     public IReadOnlyList<Einzeltermin> Einzeltermine { get; init; } = [];
 
+    public Auftragsart Art { get; init; }
+
+    /// <summary>Beim Abruf die Nummer des Rahmens.</summary>
+    public string? Rahmen { get; init; }
+
+    public DateOnly? LaufzeitBis { get; init; }
+
+    /// <summary>Beim Rahmen; der Status des Auftrags allein sagt nicht, ob noch etwas übrig ist.</summary>
+    public Rahmenstatus? Rahmenstatus { get; init; }
+
+    /// <summary>Restmengen des Rahmens je Ware.</summary>
+    public IReadOnlyList<Restmenge> Reste { get; init; } = [];
+
     [JsonIgnore]
     public bool Verschieden => Termine > 1 || Wunschtermine > 1 || (Termine > 0 && Offen > 0);
 }
+
+internal sealed record Restmenge(int Position, string Bezeichnung, decimal Menge, decimal Rest, string EinheitText);
+
+/// <summary>Ein Abruf in der Übersicht seines Rahmens.</summary>
+/// <param name="Position">Position im Rahmen.</param>
+/// <param name="Termin">Frühester zugesagter Versandtag, der noch offen ist.</param>
+internal sealed record Abrufzeile(string Auftrag, int Position, string? Abrufnummer, DateOnly Eingang, Auftragsstatus Status, decimal Menge, decimal Geliefert, string EinheitText, DateOnly? Wunschtermin, DateOnly? Termin, [property: Feldrecht(AuftragBerechtigungen.PreisSehen)] string? Abrufgrund);
+
+/// <summary>Eine Ware, die sich aus einem laufenden Rahmen abrufen lässt.</summary>
+internal sealed record Rahmenzeile(string Rahmen, int Position, string Partner, string Kunde, string? Bestellnummer, string? Artikel, string? Index, string? Zeichnungsnummer, string Bezeichnung, decimal Menge, decimal Rest, string EinheitText, DateOnly LaufzeitBis,
+    Rahmenstatus Status, bool Halt);
+
+/// <param name="Verlaengern">Vorschlag für das neue Ende.</param>
+/// <param name="LaeuftAus">Bald oder gerade vorbei, und es ist noch etwas übrig.</param>
+/// <param name="Sperre">Warum sich gerade nichts abrufen lässt; null = es geht.</param>
+internal sealed record RahmenAusgabe(Rahmenstatus Status, DateOnly Von, DateOnly Bis, DateOnly Verlaengern, bool LaeuftAus, bool MindermengeJeAbruf, string? Sperre, IReadOnlyList<Rahmenpositionsstand> Positionen, IReadOnlyList<Abrufzeile> Abrufe);
+
+/// <param name="Andere">Von anderen abgerufen.</param>
+/// <param name="Rest">Was ohne diesen Abruf übrig ist; negativ, wenn schon mehr abgerufen ist als vereinbart.</param>
+/// <param name="Fragen">Warum der Abruf einen Grund braucht; leer = er passt oder ist so schon gesichert.</param>
+internal sealed record AbrufAusgabe(string Rahmen, int Position, string? Abrufnummer, [property: Feldrecht(AuftragBerechtigungen.PreisSehen)] string? Abrufgrund, decimal Menge, decimal Andere, decimal Rest, string EinheitText, decimal? Mindestabruf, DateOnly Von, DateOnly Bis, IReadOnlyList<string> Fragen);
 
 /// <param name="Menge">Nur bei mehreren Teillieferungen der Position.</param>
 internal sealed record Einzeltermin(int Position, string Bezeichnung, DateOnly? Termin, DateOnly? Wunschtermin, decimal? Menge = null);
@@ -108,7 +148,7 @@ internal sealed record PositionAusgabe(Guid Id, int Nummer, Auftragspositionsart
     string? Preisgrund, string? Herkunft, string? KeinPreis, IReadOnlyList<string> Preishinweise, int? Kalkulation, int? Kalkulationsversion, string? Werkstoff, string? Oberflaeche, decimal? GewichtKg, string? Sorte, string? Farbe,
     string? Rezyklat, decimal? LaengeMm, decimal? BreiteMm, decimal? StaerkeMm, decimal? AusgangsdickeMm, decimal? DickentoleranzMm, decimal? DickentoleranzMinusMm, decimal? MasstoleranzMm, string? Kante, int? LieferzeitAt,
     int? LieferzeitVorgabe, bool Beistellung, DateOnly? Materialeingang, string? Zeugnis, int? ZuPosition, bool? EigentumKunde, IReadOnlyList<string> Angaben, EinteilungAusgabe? Einteilung, IReadOnlyList<EinteilungAusgabe> Einteilungen, bool OhneArtikel, string? Artikelgrund, IReadOnlyList<Artikelunterschied> Artikelunterschiede,
-    string? Nachfolger, IReadOnlyList<KlaerungAusgabe> Klaerung, bool Halt, string? Haltgrund, string? Stornogrund);
+    string? Nachfolger, IReadOnlyList<KlaerungAusgabe> Klaerung, bool Halt, string? Haltgrund, string? Stornogrund, decimal? Mindestabruf = null);
 
 /// <param name="Bei">Wer den Punkt erledigt.</param>
 /// <param name="Version">0 = noch nicht bearbeitet.</param>
@@ -140,6 +180,14 @@ internal sealed record AuftragAusgabe(string Nummer, Auftragsstatus Status, Wart
     bool ZuschlaegeVerdeckt, decimal? Warenwert, decimal? Netto, decimal? Steuersatz, decimal? Steuer, decimal? Endbetrag, bool Freigabepflichtig, IReadOnlyList<string> Freigabegruende, bool DarfFreigeben, string? FreigabeVon,
     DateTimeOffset? FreigabeAm, string? RueckgabeVon, DateTimeOffset? RueckgabeAm, string? Rueckgabegrund, IReadOnlyList<Abweichungszeile> Abweichungen, string? AbgleichVon, DateTimeOffset? AbgleichAm, IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise, IReadOnlyList<BestaetigungAusgabe> Bestaetigungen, bool Belegfaehig, string ErstelltVon, DateTimeOffset GeaendertAm, int Version)
 {
+    public Auftragsart Art { get; init; }
+
+    /// <summary>Nur beim Rahmen: Laufzeit, Rest und Abrufe.</summary>
+    public RahmenAusgabe? Rahmen { get; init; }
+
+    /// <summary>Nur beim Abruf: woraus er abruft und ob er passt.</summary>
+    public AbrufAusgabe? Abruf { get; init; }
+
     public bool Halt { get; init; }
 
     public string? Haltgrund { get; init; }
@@ -180,7 +228,14 @@ internal sealed record Angebotsstandort(string Nummer, int Version, Guid Id, boo
 
 internal sealed record Bestellstandort(int Nummer, string? Bestellnummer, DateOnly Bestelldatum, string? Auftrag);
 
-internal sealed record Bestellnummertreffer(string Auftrag, DateOnly Bestelldatum, Auftragsstatus Status);
+/// <param name="Gleich">Worin ein anderer Abruf desselben Rahmens gleich ist; null = ein anderer Auftrag mit derselben Bestellnummer.</param>
+internal sealed record Bestellnummertreffer(string Auftrag, DateOnly Bestelldatum, Auftragsstatus Status, Abrufgleich? Gleich);
+
+internal enum Abrufgleich
+{
+    Abrufnummer,
+    MengeUndTermin,
+}
 
 /// <param name="Montag">Erster Tag der Kalenderwoche.</param>
 /// <param name="Termine">Zugesagte, noch nicht erledigte Lieferungen.</param>
@@ -217,7 +272,10 @@ internal sealed record AenderungPositionEingabe(Guid? Id = null, decimal? Menge 
 
 /// <param name="Version">Stand des Auftrags.</param>
 /// <param name="Positionen">Nur die geänderten.</param>
-internal sealed record AenderungEingabe(int Version = 0, Aenderungsausloeser Ausloeser = Aenderungsausloeser.Kunde, string? Grund = null, IReadOnlyList<AenderungPositionEingabe>? Positionen = null);
+internal sealed record AenderungEingabe(int Version = 0, Aenderungsausloeser Ausloeser = Aenderungsausloeser.Kunde, string? Grund = null, IReadOnlyList<AenderungPositionEingabe>? Positionen = null, DateOnly? LaufzeitBis = null);
+
+/// <param name="Bis">Neues Ende der Laufzeit.</param>
+internal sealed record VerlaengerungEingabe(int Version, DateOnly? Bis = null, string? Grund = null);
 
 /// <param name="Position">Position mit den neuen Werten.</param>
 /// <param name="VonHand">Der Preis ist mit dieser Änderung eingetragen.</param>
@@ -230,7 +288,7 @@ internal sealed record AenderungPositionAusgabe(PositionAusgabe Position, bool N
 /// <param name="DarfBestaetigen">Der Benutzer darf den Antrag bestätigen, sobald nichts mehr offen ist.</param>
 internal sealed record AenderungAusgabe(int Nummer, Aenderungsausloeser Ausloeser, [property: Feldrecht(AuftragBerechtigungen.PreisSehen)] string? Grund, string Von, DateTimeOffset? Am, Wartestelle? WartetAuf, bool BrauchtStand, string? Fertigungsstand, string? StandVon, DateTimeOffset? StandAm, bool Storno,
     IReadOnlyList<AenderungPositionAusgabe> Positionen, IReadOnlyList<Aenderungszeile> Vergleich, decimal? Netto, bool Freigabepflichtig, IReadOnlyList<string> Freigabegruende, bool DarfFreigeben, string? FreigabeVon, DateTimeOffset? FreigabeAm,
-    IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise, bool DarfBestaetigen);
+    IReadOnlyList<OffenerPunkt> Offen, IReadOnlyList<string> Hinweise, bool DarfBestaetigen, DateOnly? LaufzeitBis = null);
 
 /// <param name="Stand">Was schon gefertigt oder beschafft ist.</param>
 /// <param name="Termine">Je Teillieferung ein Tag; was fehlt, bleibt wie vorgeschlagen.</param>

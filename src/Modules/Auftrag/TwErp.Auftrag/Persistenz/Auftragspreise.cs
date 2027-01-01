@@ -21,12 +21,15 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     /// <summary>Kennung in <see cref="Preisstand.Frage"/>: Menge und Preis hat die Annahme des Angebots festgelegt.</summary>
     public const string AusAnnahme = "angebot";
 
+    /// <summary>Ebenso: Den Preis legt der Rahmen fest.</summary>
+    public const string AusRahmen = "rahmen";
+
     private readonly Dictionary<string, IReadOnlyList<string>> _nummern = [];
 
     public static bool HatFundpreis(PositionEintrag p) => p.Art is Auftragspositionsart.Fertigteil or Auftragspositionsart.Artikel or Auftragspositionsart.Zuschnitt;
 
     /// <summary>Ein Teil nach Zeichnung ohne eigenen Artikel, der sich hier noch zuordnen lässt; aus dem Angebot auch danach, solange der Auftrag nicht bestätigt ist.</summary>
-    public static bool TeilOhneArtikel(PositionEintrag p) => p.Angebotsposition is null ? p is { Art: Auftragspositionsart.Frei, Zeichnungsnummer: not null } : Persistenz.Preisstand.Aus(p.Preisstand)?.OhneArtikel == true;
+    public static bool TeilOhneArtikel(PositionEintrag p) => p.Angebotsposition is null ? p is { Art: Auftragspositionsart.Frei, Zeichnungsnummer: not null } && Persistenz.Preisstand.Aus(p.Preisstand)?.Frage != AusRahmen : Persistenz.Preisstand.Aus(p.Preisstand)?.OhneArtikel == true;
 
     private static string Frage(AuftragEintrag a, PositionEintrag p) => string.Join('|', a.Partner, a.Waehrung, a.Eingang.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture),
         p.Art == Auftragspositionsart.Zuschnitt && Zuschnitt(p)?.Werkstoff is not null ? "" : p.Artikel, p.ArtikelIndex, p.Menge.ToString("0.######", CultureInfo.InvariantCulture), p.Einheit,
@@ -39,7 +42,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     public async Task HolenAsync(AuftragEintrag a, PositionEintrag p, CancellationToken ct, bool immer = false)
     {
         var frage = Frage(a, p);
-        if (Preisstand.Aus(p.Preisstand) is { } bisher && (bisher.Frage == AusAnnahme || (bisher.Frage == frage && !immer && p.Fundpreis is not null)))
+        if (Preisstand.Aus(p.Preisstand) is { } bisher && (bisher.Frage is AusAnnahme or AusRahmen || (bisher.Frage == frage && !immer && p.Fundpreis is not null)))
         {
             return;
         }
@@ -120,7 +123,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     private async Task<string?> LetzterAsync(AuftragEintrag a, string artikel, CancellationToken ct)
     {
         var nummern = await NummernAsync(a.Partner, ct);
-        return await db.Auftraege.AsNoTracking().Where(x => nummern.Contains(x.Partner) && x.Id != a.Id && x.Status != Auftragsstatus.Storniert)
+        return await db.Auftraege.AsNoTracking().Where(x => nummern.Contains(x.Partner) && x.Id != a.Id && x.Art != Auftragsart.Rahmen && x.Status != Auftragsstatus.Storniert)
             .SelectMany(x => x.Positionen.Where(p => p.Artikel == artikel && p.Art != Auftragspositionsart.Zuschnitt && p.Artikelgrund == null && p.Preis != null && p.Status != Positionsstatus.Storniert), (x, p) => new { x.Nummer, x.Waehrung, x.Eingang, p.Preis, p.Preiseinheit, p.Einheit, p.Menge })
             .OrderByDescending(x => x.Eingang).ThenByDescending(x => x.Nummer).FirstOrDefaultAsync(ct) is { } l
             ? $"Zuletzt {Auftragsregeln.Betrag(l.Preis!.Value)} {l.Waehrung} je {(l.Preiseinheit == 1 ? "" : $"{l.Preiseinheit} ")}{Einheiten.Anzeige(l.Einheit)} bei {Auftragsregeln.Zahl(l.Menge)} (Auftrag {l.Nummer} vom {Auftragsregeln.Tag(l.Eingang)})." : null;
@@ -136,12 +139,13 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
     {
         a.Zuschlaege = null;
         var waren = a.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art) && p.Status != Positionsstatus.Storniert).ToList();
-        if (waren.Count == 0 || waren.Exists(p => p.Wert is null) || dienste.GetService<IPreisAuskunft>() is not { } auskunft)
+        if (waren.Count == 0 || waren.Exists(p => p.Wert is null || p.Menge == 0) || dienste.GetService<IPreisAuskunft>() is not { } auskunft)
         {
             return [];
         }
         var regeln = await auskunft.BelegregelnAsync(new(a.Zuschlagstag, [.. waren.Select(Ware)], a.Partner, a.Waehrung), ct);
-        var zeilen = Auftragszuschlaege.Zeilen(regeln);
+        // Ein Rahmen vereinbart eine Mindestabrufmenge; der Mindermengenzuschlag gilt je Abruf nur, wenn er ihn ausdrücklich vorsieht.
+        var zeilen = a.Art == Auftragsart.Auftrag || a is { Art: Auftragsart.Abruf, MindermengeJeAbruf: true } ? Auftragszuschlaege.Zeilen(regeln) : [.. Auftragszuschlaege.Zeilen(regeln).Where(z => !z.Mindermenge)];
         a.Zuschlaege = zeilen.Count == 0 ? null : Auftragsjson.Schreibe(zeilen);
         return [.. regeln.Hinweise.Select(h => h.Text).Distinct()];
     }

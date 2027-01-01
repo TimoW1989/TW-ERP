@@ -34,6 +34,17 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     public int? Rahmenposition { get; set; }
 
+    /// <summary>Nummer, die der Kunde diesem Abruf gibt; die Bestellnummer ist bei allen Abrufen dieselbe.</summary>
+    [AuchBeimAnlegen]
+    public string? Abrufnummer { get; set; }
+
+    /// <summary>Warum der Abruf gilt, obwohl er über den Rest geht, außerhalb der Laufzeit liegt oder kleiner als die Mindestabrufmenge ist.</summary>
+    [AuchBeimAnlegen, Feldberechtigung(AuftragBerechtigungen.PreisSehen)]
+    public string? Abrufgrund { get; set; }
+
+    /// <summary>Der Rahmen sieht den Mindermengenzuschlag je Abruf ausdrücklich vor; am Abruf ein Abbild davon.</summary>
+    public bool MindermengeJeAbruf { get; set; }
+
     /// <summary>Folgt aus den Positionen (<see cref="Statusregel"/>).</summary>
     public Auftragsstatus Status { get; set; }
 
@@ -237,6 +248,10 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     [Feldberechtigung(PartnerFeldrechte.AnsprechpartnerSehen)]
     public string Bestellersuche { get; private set; } = "";
 
+    /// <summary>Eigene Suchspalte für Rahmen- und Abrufnummer; so bleibt <see cref="Suche"/> unverändert.</summary>
+    [NichtProtokolliert]
+    public string Abrufsuche { get; private set; } = "";
+
     public DateTimeOffset ErstelltAm { get; set; }
 
     public DateTimeOffset GeaendertAm { get; set; }
@@ -273,6 +288,12 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     /// <summary>Freigabegrenzen des Mandanten; nicht gespeichert, <see cref="Auftragsdienst.LadeAsync"/> setzt sie.</summary>
     public Freigabegrenzen Grenzen { get; set; } = Freigabegrenzen.AbWerk;
 
+    /// <summary>Beim Abruf die eine Ware aus dem Rahmen.</summary>
+    public PositionEintrag? Ware() => Geordnet.FirstOrDefault(p => Auftragsregeln.Liefert(p.Art));
+
+    /// <summary>Was nur ein Rahmen vereinbart. Beim Auftrag leer, damit frühere Prüfsummen gültig bleiben.</summary>
+    private IEnumerable<object?> Rahmenwerte() => Art == Auftragsart.Rahmen ? [LaufzeitVon, LaufzeitBis, MindermengeJeAbruf, .. Geordnet.Select(p => (object?)p.Mindestabruf)] : [];
+
     public IEnumerable<PositionEintrag> Geordnet => Positionen.OrderBy(p => p.Nummer);
 
     public IReadOnlyList<EinteilungEintrag> Zu(PositionEintrag p) => [.. Einteilungen.Where(e => e.PositionId == p.Id).OrderBy(e => e.Nummer)];
@@ -284,6 +305,16 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     private Preisfall Preisfall(PositionEintrag p)
     {
         var stand = Preisstand.Aus(p.Preisstand);
+        if (stand?.Ueberzug is { } u)
+        {
+            return new(p.Nummer, p.Preis!.Value, p.Preiseinheit, Kernel.Mengen.Geldrundung.Positionswert(p.Preis.Value, u.Menge, p.Preiseinheit), u.Gefunden)
+            {
+                Menge = u.Menge,
+                VorNachlass = u.VorNachlass,
+                Eigene = u.Vereinbarung is { } w && MeineVereinbarung(w) ? new(w.Nummer, w.Standard) : null,
+                UeberRahmen = true,
+            };
+        }
         return new(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, stand?.FundGenau ?? p.Fundpreis)
         {
             Menge = p.Menge,
@@ -312,7 +343,7 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     /// <summary>Prüfsumme dessen, was jemand freigibt, vor der Bestätigung wie bei einer Änderung: alles, was im Beleg das Teil, seinen Preis oder die Bedingungen bestimmt.</summary>
     public string Freigabepruefsumme => Freigaberegel.Stand([Partner, Waehrung, Eingang, Zahlungsbedingung, Lieferbedingung, Lieferanschrift, KopftextEigen ? Kopftext : null, FusstextEigen ? Fusstext : null, Entfallen,
         .. Geordnet.SelectMany(p => new object?[] { p.Nummer, p.Art, p.Artikel, p.ArtikelIndex, p.Zeichnungsnummer, p.KundenSachnummer, p.Bezeichnung, p.BezeichnungEn, p.Text, p.Werkstoff, p.Oberflaeche, p.GewichtKg, Auftragsjson.Lies<Zuschnittdaten>(p.Zuschnitt),
-            p.Beistellung, p.Zeugnis, p.EigentumKunde, p.Menge, p.Einheit, p.Fundpreis, p.Preis, p.Preiseinheit, p.Wert, p.Status == Positionsstatus.Storniert })]);
+            p.Beistellung, p.Zeugnis, p.EigentumKunde, p.Menge, p.Einheit, p.Fundpreis, p.Preis, p.Preiseinheit, p.Wert, p.Status == Positionsstatus.Storniert }), .. Rahmenwerte()]);
 
     /// <summary>Freigabe erteilt und seither nichts am Preis geändert.</summary>
     public bool Freigegeben => FreigabeVon is not null && Freigabestand == Freigabepruefsumme;
@@ -340,7 +371,7 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
 
     /// <summary>Alles, was sich mit der Bestellung vergleichen lässt: Ware, Menge, Preis, Wunschtermin, Bedingungen und Anschriften.</summary>
     public string Abgleichpruefsumme => Abgleichregel.Stand([Zahlungsbedingung ?? "", Lieferbedingung ?? "", Rechnungsanschrift, Lieferanschrift ?? "", .. Geordnet.Select(p => string.Create(System.Globalization.CultureInfo.InvariantCulture,
-        $"{p.Nummer}|{p.Artikel}|{p.ArtikelIndex}|{p.Bezeichnung}|{p.Menge:0.######}|{p.Einheit}|{p.Preis:0.00}|{p.Preiseinheit}|{p.Zuschnitt}|{(Zu(p) is [var t, ..] ? t.Wunschtermin : null):yyyy-MM-dd}{Teile(p)}"))]);
+        $"{p.Nummer}|{p.Artikel}|{p.ArtikelIndex}|{p.Bezeichnung}|{p.Menge:0.######}|{p.Einheit}|{p.Preis:0.00}|{p.Preiseinheit}|{p.Zuschnitt}|{(Zu(p) is [var t, ..] ? t.Wunschtermin : null):yyyy-MM-dd}{Teile(p)}")), .. Rahmenwerte().Select(w => Convert.ToString(w, System.Globalization.CultureInfo.InvariantCulture) ?? "")]);
 
     /// <summary>Nur bei mehreren Teillieferungen; sonst bliebe kein früherer Abgleich gültig.</summary>
     private string Teile(PositionEintrag p) => Zu(p) is { Count: > 1 } l ? string.Concat(l.Select(t => string.Create(System.Globalization.CultureInfo.InvariantCulture, $"|{t.Menge:0.######}@{t.Wunschtermin:yyyy-MM-dd}"))) : "";
@@ -383,7 +414,8 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     /// </summary>
     public void Lieferstand()
     {
-        foreach (var p in Positionen.Where(p => p.Status is Positionsstatus.Bestaetigt or Positionsstatus.Teilgeliefert or Positionsstatus.Geliefert && Auftragsregeln.Liefert(p.Art)))
+        // Aus einem Rahmen wird nicht geliefert; das tun seine Abrufe.
+        foreach (var p in Positionen.Where(p => Art != Auftragsart.Rahmen && p.Status is Positionsstatus.Bestaetigt or Positionsstatus.Teilgeliefert or Positionsstatus.Geliefert && Auftragsregeln.Liefert(p.Art)))
         {
             p.Status = Lieferregel.Position([.. Zu(p).Select(t => (t.Geliefert, t.Erledigt))]);
         }
@@ -443,6 +475,9 @@ internal sealed class PositionEintrag : IMandantEigen
     public decimal Menge { get; set; }
 
     public string Einheit { get; set; } = "STK";
+
+    /// <summary>Nur beim Rahmen: kleinste Menge je Abruf; sie steht an der Stelle des Mindestauftragswerts.</summary>
+    public decimal? Mindestabruf { get; set; }
 
     /// <summary>Je Preiseinheit auf Cent; null = noch keiner.</summary>
     [Feldberechtigung(AuftragBerechtigungen.PreisSehen)]

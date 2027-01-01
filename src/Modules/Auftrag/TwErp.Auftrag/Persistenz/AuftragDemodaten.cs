@@ -6,8 +6,8 @@ using TwErp.Kernel.Persistenz;
 namespace TwErp.Auftrag.Persistenz;
 
 /// <summary>
-/// Drei erfundene Aufträge des Demokunden 100001: Teile nach Zeichnung, die auf den Termin der Arbeitsvorbereitung warten, zwei Zuschnitte vom Telefon, die sofort bestätigt werden können, und ein
-/// bestätigter Auftrag. Der Kunde steht als Abbild drin; die Nachbarmodule müssen nicht installiert sein. Preise von Hand, weil sich Demopreise nicht nach dem Tag richten sollen.
+/// Erfundene Aufträge des Demokunden 100001: Teile nach Zeichnung, die auf den Termin der Arbeitsvorbereitung warten, zwei Zuschnitte vom Telefon, die sofort bestätigt werden können, und ein
+/// bestätigter Auftrag. Dazu ein Rahmen über 1.200 Stück mit einem gelieferten Abruf über 850; 350 sind übrig. Der Kunde steht als Abbild drin; die Nachbarmodule müssen nicht installiert sein. Preise von Hand, weil sich Demopreise nicht nach dem Tag richten sollen.
 /// </summary>
 internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise nummern) : IDemodaten
 {
@@ -34,6 +34,8 @@ internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise numme
                 new(Auftragspositionsart.Zuschnitt, "Zuschnitt PE 1000", 4, 45.50m, 1, 5, 14, Zuschnitt: Platte(500, 625)),
                 new(Auftragspositionsart.Zuschnitt, "Zuschnitt PE 1000", 2, 88.00m, 1, 5, 14, Zuschnitt: Platte(1000, 625))),
             Neu(mandant, "3000003", "Demo-Bestellung 4990", null, heute.AddDays(-6), new Ware(Auftragspositionsart.Frei, "Distanzbuchse", 50, 9.40m, 1, 15, 21, Index: "B", Zeichnung: "DEMO-1001", Werkstoff: "C45 (1.0503)", Oberflaeche: "brüniert")),
+            Neu(mandant, Rahmennummer, "Demo-Rahmen 77", null, heute.AddDays(-60), Rahmenware(1200)),
+            Neu(mandant, Abrufnummer, "Demo-Rahmen 77", null, heute.AddDays(-40), Rahmenware(850)),
         ];
         foreach (var a in alle.Where(a => !vorhanden.Contains(a.Nummer)))
         {
@@ -41,11 +43,32 @@ internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise numme
             {
                 Bestaetigen(a, heute.AddDays(-5));
             }
+            else if (a.Nummer == Rahmennummer)
+            {
+                (a.Art, a.LaufzeitVon, a.LaufzeitBis) = (Auftragsart.Rahmen, a.Eingang, Rahmenregel.Vorschlag(a.Eingang));
+                a.Einteilungen.Clear();
+                a.Positionen.Single().Mindestabruf = 100;
+                Bestaetigen(a, heute.AddDays(-59));
+                (a.FreigabeVon, a.FreigabeAm, a.Freigabestand, a.Freigabepflichtig) = ("Demo Administrator", a.Bestaetigungen.Single().AusgegebenAm, a.Freigabepruefsumme, false);
+            }
+            else if (a.Nummer == Abrufnummer)
+            {
+                (a.Art, a.Rahmen, a.Rahmenposition, a.Abrufnummer) = (Auftragsart.Abruf, Rahmennummer, a.Positionen.Single().Nummer, "1");
+                a.Positionen.Single().Preisquelle = Auftragspreisquelle.Rahmen;
+                a.Positionen.Single().Preisgrund = null;
+                Bestaetigen(a, heute.AddDays(-39));
+                Liefern(a, Werktag(heute.AddDays(-20)));
+            }
             db.Auftraege.Add(a);
         }
         await db.SaveChangesAsync(ct);
         await nummern.NachziehenAsync(Auftragsregeln.Nummernkreis, alle[^1].Nummer, ct);
     }
+
+    private const string Rahmennummer = "3000004";
+    private const string Abrufnummer = "3000005";
+
+    private static Ware Rahmenware(decimal menge) => new(Auftragspositionsart.Zuschnitt, "Zuschnitt PE 1000", menge, 14.80m, 1, 10, -20, Zuschnitt: Platte(300, 200));
 
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
     {
@@ -140,6 +163,16 @@ internal sealed class AuftragDemodaten(AuftragDbContext db, INummernkreise numme
         }
         a.Bestaetigungen.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, Nummer = 1, Datum = tag, AusgegebenVon = Quelle, AusgegebenAm = am, Versandweg = Versandweg.EMail, Versandempfaenger = a.AnsprechpartnerEMail, VersendetVon = Quelle, VersendetAm = am });
         a.Summieren();
+    }
+
+    private static void Liefern(AuftragEintrag a, DateOnly tag)
+    {
+        foreach (var t in a.Einteilungen)
+        {
+            (t.Geliefert, t.Erledigt) = (t.Menge, true);
+            a.Lieferungen.Add(new() { Id = Guid.CreateVersion7(), AuftragId = a.Id, EinteilungId = t.Id, Positionsnummer = t.Positionsnummer, Einteilungsnummer = t.Nummer, Menge = t.Menge, Datum = tag, Beleg = "Demo-Lieferschein 1", Von = Quelle, Am = new(tag.ToDateTime(new(9, 0)), TimeSpan.Zero) });
+        }
+        a.Lieferstand();
     }
 
     private static DateOnly Werktag(DateOnly tag) => tag.DayOfWeek switch

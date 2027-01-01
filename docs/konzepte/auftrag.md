@@ -458,7 +458,7 @@ telefonische Aufträge ja, mit Name des Bestellers; bis 5 % Preisabweichung im V
    (Material bestellt, Teile gefertigt), Termin- und Mengenänderungen bestätigt der Vertrieb, den Storno von Positionen oder Aufträgen der Administrator; das System schlägt eine Position „Stornokosten“ vor,
    über die der Freigeber entscheidet.* So ist bei jeder Kulanz bekannt, was sie kostet. Ob und in welcher Höhe Kosten verlangt werden können, ist fachkundig zu prüfen.
 
-## 17 Gebauter Stand (Pakete 1 bis 3) und Abweichungen
+## 17 Gebauter Stand (Pakete 1 bis 5) und Abweichungen
 
 Es gilt der gebaute Code; hier steht nur, wo er vom Text oben abweicht.
 
@@ -571,3 +571,11 @@ Arbeitsvorbereitung 1, Administrator 2. Teilmenge melden: 2 Felder, 2 Klicks, ga
 57. **Offen aus Paket 4:** Preisvereinbarung aus einem Auftrag heraus anlegen.
 
 **Gezählt:** Wiederholteil am alten Auftrag 2 Klicks und 1 Feld (Bestellnummer), mit anderer Menge 2 Felder; ohne abgelegte Bestellung fragt die Bestätigung wie bisher nach (1 Klick mehr); über `VA01` je Teil 1 Klick. Lieferung aus `VA06` melden: 1 Feld, 2 Klicks. Bisherige Wege kosten nichts zusätzlich.
+
+**Paket 5** (01.01.2027, Einzelheiten in [Welle 20](../welle20-rahmen.md)):
+
+58. **Rahmen** ist ein Auftrag der Art „Rahmen“ ohne Einteilungen, **Abruf** ein eigener Auftrag mit genau einer Ware aus dem Rahmen. Der Preis des Rahmens ist am Abruf nicht änderbar; Bedingungen und Anschriften kommen mit.
+59. **Rest** zählt auch erfasste Abrufe ab und wird nie gespeichert. Mehr als der Rest, ein Eingang außerhalb der Laufzeit und weniger als die Mindestabrufmenge gehen nur mit Grund.
+60. **Verlängern** ist ein Klick statt einer Änderung mit Antrag; es entsteht trotzdem die nächste Fassung der Auftragsbestätigung. Vorzeitig endet ein Rahmen, indem die Menge auf das Abgerufene sinkt.
+61. **Aufgabe „Rahmen läuft aus“** 30 Tage vor dem Ende, solange ein Rest da ist, bis 30 Tage danach.
+62. **Doppelte Bestellnummer:** Der eigene Rahmen und verschiedene Abrufe daraus zählen nicht; dieselbe Abrufnummer schon.

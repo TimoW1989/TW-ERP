@@ -7,14 +7,22 @@ export const VO = '/api/auftrag/auftraege'
 type Thema = 'light' | 'dark'
 type Json = Record<string, unknown>
 interface Einteilung extends Json { bestaetigterTermin: string | null }
-interface Antwort extends Json { positionen: (Json & { einteilung: Einteilung | null; einteilungen: Einteilung[] })[]; bestaetigungen: Json[] }
+interface Rahmen extends Json { abrufe: Json[] }
+interface Antwort extends Json { rahmen: Rahmen | null; abruf: Json | null; positionen: (Json & { einteilung: Einteilung | null; einteilungen: Einteilung[] })[]; bestaetigungen: Json[] }
 
 const TAG = '2027-01-12'
 const festerTermin = (t: Einteilung): Einteilung => ({ ...t, wunschtermin: '2027-02-16', fruehester: '2027-02-02', vorschlag: '2027-02-16', bestaetigterTermin: t.bestaetigterTermin && '2027-02-16', hinweis: null })
+export const LAUFZEIT = { von: '2026-11-10', bis: '2027-11-10' }
 const fest = (a: Antwort): Antwort => ({
-  ...a, bestelldatum: TAG, eingang: TAG, geaendertAm: `${TAG}T08:00:00Z`, bestaetigungen: a.bestaetigungen.map((b) => ({ ...b, datum: TAG, ausgegebenAm: `${TAG}T09:00:00Z`, versendetAm: b.versendetAm ? `${TAG}T09:30:00Z` : null })),
+  ...a, freigabeAm: a.freigabeAm && `${TAG}T08:00:00Z`, abruf: a.abruf && { ...a.abruf, ...LAUFZEIT }, rahmen: a.rahmen && { ...a.rahmen, ...LAUFZEIT, verlaengern: '2028-11-10', abrufe: a.rahmen.abrufe.map((x) => ({ ...x, eingang: '2026-11-30', wunschtermin: '2026-12-18', termin: '2026-12-18' })) },
+  bestelldatum: TAG, eingang: TAG, geaendertAm: `${TAG}T08:00:00Z`, bestaetigungen: a.bestaetigungen.map((b) => ({ ...b, datum: TAG, ausgegebenAm: `${TAG}T09:00:00Z`, versendetAm: b.versendetAm ? `${TAG}T09:30:00Z` : null })),
   positionen: a.positionen.map((p) => ({ ...p, einteilung: p.einteilung && festerTermin(p.einteilung), einteilungen: p.einteilungen.map(festerTermin) })),
 })
+
+export const RAHMENZEILE: Json = {
+  rahmen: '3000004', position: 10, partner: '100001', kunde: 'Demokunde 10001', bestellnummer: 'Demo-Rahmen 77', artikel: null, index: null, zeichnungsnummer: null, bezeichnung: 'Zuschnitt PE 1000', menge: 1200, rest: 350, einheitText: 'Stk',
+  laufzeitBis: LAUFZEIT.bis, status: 'Bestaetigt', halt: false,
+}
 
 export async function festeTage(p: Page, aendere: (a: Antwort) => Json = () => ({})) {
   await p.clock.setFixedTime(new Date(`${TAG}T10:00:00`))
@@ -30,8 +38,10 @@ export async function festeTage(p: Page, aendere: (a: Antwort) => Json = () => (
     if (r.request().method() !== 'GET') return r.fallback()
     const antwort = await r.fetch()
     const l = (await antwort.json()) as { zeilen: Json[] }
-    return r.fulfill({ response: antwort, json: { ...l, zeilen: l.zeilen.map((z) => ({ ...z, eingang: TAG, wunschtermin: '2027-02-16', termin: z.termin && '2027-02-16', terminBis: z.termin && '2027-02-16', wunschterminBis: '2027-02-16', einzeltermine: [], geaendertAm: `${TAG}T08:00:00Z` })) } })
+    return r.fulfill({ response: antwort, json: { ...l, zeilen: l.zeilen.map((z) => ({ ...z, laufzeitBis: z.laufzeitBis && LAUFZEIT.bis, eingang: TAG, wunschtermin: '2027-02-16', termin: z.termin && '2027-02-16', terminBis: z.termin && '2027-02-16', wunschterminBis: '2027-02-16', einzeltermine: [], geaendertAm: `${TAG}T08:00:00Z` })) } })
   })
+  // Laufende Rahmen nur in VA01; am Kunden stehen sie in den Ansichten, die sie zeigen sollen.
+  await p.route((u) => u.pathname === '/api/auftrag/rahmen', (r) => r.fulfill({ json: r.request().url().includes('partner=') ? [] : [RAHMENZEILE] }))
   await p.route('**/api/auftrag/terminlast', (r) => r.fulfill({ json: Array.from({ length: 12 }, (_, i) => ({ woche: 2 + i, montag: new Date(Date.UTC(2027, 0, 11 + 7 * i)).toISOString().slice(0, 10), termine: [1, 4, 7, 3, 0, 5, 2, 0, 0, 1, 0, 0][i] })) }))
 }
 export async function oeffneAuftrag(p: Page, t: Thema, hash: string, aendere?: (a: Antwort) => Json) {
@@ -51,7 +61,7 @@ export async function fuelleZuschnitt(p: Page, name: string, laenge: string, bre
   }
   await p.getByLabel(`Länge (mm), ${name}`).fill(laenge)
   await p.getByLabel(`Breite (mm), ${name}`).fill(breite)
-  await p.getByLabel(`Menge, ${name}`).fill(menge)
+  await p.getByLabel(`Menge, ${name}`, { exact: true }).fill(menge)
 }
 
 const AM = `${TAG}T08:20:00Z`
@@ -209,7 +219,7 @@ export const AUFTRAGSANSICHTEN: { name: string; titel: string; open: (p: Page, t
   } },
   { name: 'kunde', titel: 'Aufträge am Kunden (BP03)', open: async (p, t) => {
     await p.route((u) => u.pathname === '/api/auftrag/kunden/100001', (r) => r.fulfill({ json: {
-      auftraege: 12, offen: 7, ueberfaellig: 1, lieferungen: LIEFERUNGEN, unbestaetigtGesamt: 4, unbestaetigt: [{ nummer: '3000009', bestellnummer: '4500-0920', eingang: '2027-01-11', wunschtermin: '2027-02-16' }],
+      auftraege: 12, offen: 7, ueberfaellig: 1, lieferungen: LIEFERUNGEN, unbestaetigtGesamt: 4, unbestaetigt: [{ nummer: '3000009', bestellnummer: '4500-0920', eingang: '2027-01-11', wunschtermin: '2027-02-16' }], rahmen: [RAHMENZEILE],
       umsatz: [{ waehrung: 'EUR', jahr: 2027, offen: 5132.24, geliefert: 6210, geliefertVorjahr: 48250.5 }] } }))
     await oeffneAuftrag(p, t, 'partner-anzeigen/100001')
     const karte = p.getByRole('region', { name: 'Aufträge' })

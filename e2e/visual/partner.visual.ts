@@ -19,9 +19,11 @@ for (const { a, theme, breite, name } of FAELLE) {
     await page.evaluate(() => document.fonts.ready)
     // Aufträge am Kunden: Tage und Jahre rechnen die Demodaten von heute aus. Platzhalter statt Maske, denn die läge auch über einem Dialog davor.
     await page.evaluate(() => {
-      for (const e of document.querySelectorAll('ul[aria-label="Nächste Lieferungen"] [data-tag], ul[aria-label="Noch nicht bestätigt"] .tw-caption, .tw-vo-umsatz dt')) {
+      for (const e of document.querySelectorAll('ul[aria-label="Nächste Lieferungen"] [data-tag], ul[aria-label="Laufende Rahmen"] [data-tag], ul[aria-label="Noch nicht bestätigt"] .tw-caption, .tw-vo-umsatz dt')) {
         for (const t of e.childNodes) if (t.nodeValue) t.nodeValue = t.nodeValue.replace(/\d\d\.\d\d\.\d{4}/g, 'TT.MM.JJJJ').replace(/^Geliefert \d{4}$/, 'Geliefert JJJJ')
       }
+      // Der Abruf der Demodaten ist seit 20 Tagen geliefert: Im Januar zählt er zum Vorjahr, danach zum laufenden Jahr.
+      document.querySelectorAll('.tw-vo-umsatz dt + dd').forEach((e, i) => { if (i % 3 > 0) e.textContent = '0,00 €' })
     })
     await expect(page).toHaveScreenshot(`partner-${name.replace(' ', '-')}.png`, {
       mask: [page.locator('[data-geaendert]'), page.locator('.tw-objhead-sub'), page.locator('#card-aenderungen'), page.getByRole('list', { name: 'Sperren' }).locator('.tw-caption')],

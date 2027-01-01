@@ -832,6 +832,26 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Arbeitsvorbereitung sieht nirgends einen Betrag | `AuftragTermineDatenbankTests`, `AuftragHostTests`, `e2e/auftrag-termine.spec.ts` |
 | Klicks: Wiederholteil 2, Lieferung aus VA06 2 | `e2e/auftrag-termine.spec.ts` |
 
+## Rahmen und Abruf (Auftrag Paket 5)
+
+| Kriterium | Test |
+|---|---|
+| Handrechnung 13: 1.200 − 850 = 350 übrig, Abruf 400 sind 50 zu viel und brauchen einen Grund; Mindestabruf, Laufzeit, Status, Vorschlag für das neue Ende | `RahmenTests`, `AuftragRahmenDatenbankTests` |
+| Der Rest wird nie unbemerkt negativ, gleich in welcher Folge abgerufen, gekürzt und storniert wird | `RahmenTests` (FsCheck) |
+| Fünf Abrufe zugleich, zwei Änderungen zugleich, Storno neben neuem Abruf: Der Rest wird nie doppelt vergeben | `AuftragRahmenDatenbankTests` |
+| Storno, Kürzung und Löschen geben die Menge zurück; ein überholter Antrag fragt neu | `AuftragRahmenDatenbankTests` |
+| Nur der Abruf erreicht die Fertigung | `AuftragRahmenDatenbankTests` |
+| Doppelte Bestellnummer: verschiedene Abrufe nie, dieselbe Abrufnummer immer | `RahmenTests`, `AuftragRahmenDatenbankTests`, `e2e/rahmenauftrag.spec.ts` |
+| Aufgabe „Rahmen läuft aus“, Verlängern mit neuer Fassung; anderer Mandant sieht nichts | `AuftragRahmenDatenbankTests` |
+| Adressen und Kürzel, Schreibmarke in der Menge, Grundfeld, Hinweis beim neuen Auftrag, Rechte | `Rahmenauftrag.test.tsx` |
+| Mehr als vereinbart zählt in der Freigabe wie ein eigener Preis, mit zweiter Person; neuer Preis oder Index im Rahmen hält die Bestätigung an, auch wenn er erst währenddessen kommt | `AuftragRahmenAbnahmeDatenbankTests`, `RahmenTests` (Überzug, FsCheck), `Rahmenauftrag.test.tsx` |
+| Rest nach Teillieferung, Teilstorno und Kürzung (1.000 − 200 − 250 = 550), ausgeschöpft und wieder offen; Kürzen des Rahmens neben einem Abruf | `AuftragRahmenAbnahmeDatenbankTests` |
+| Am Kunden, in den Versandterminen und im Rückstand zählt nur der Abruf und nur einmal; Rahmenpreis kommt nicht über „noch einmal bestellen“ in einen Auftrag | `AuftragRahmenAbnahmeDatenbankTests` |
+| Ohne Preisrecht nennt keine Antwort Preis, Wert oder Grund; Sperren von Kunde und Artikel gelten auch für Abrufe | `AuftragRahmenAbnahmeDatenbankTests` |
+| Zuschlag je Kilogramm für 5 aus 10 Platten: 23,25 € statt 46,50 €; gleiche Auftragsnummer in zwei Mandanten; Rahmen weder in der Prüfliste noch in „zuletzt bestellt“; stornierte Ware ist wieder frei, auch wenn Einmalkosten am Abruf bleiben | `AuftragDatenbankTests` „Zuschlag_je_Kilogramm_…“, „Gleiche_Nummer_in_zwei_Mandanten_…“, „Neuer_Index_…“, „Nur_der_Abruf_zaehlt_…“, „Stornierte_Ware_…“ |
+| Lange Bezeichnung verdeckt Rest und „Abruf“ bei 1280 px nicht; Enter sichert nichts, ein Doppelklick wirkt einmal | `e2e/rahmenauftrag.spec.ts` |
+| Klicks: Abruf 2, Verlängern 1; Arbeitsvorbereitung ohne Preise; axe und Bilder | `e2e/rahmenauftrag.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/rahmenauftrag.visual.ts` (Ansichten in `e2e/rahmenauftrag-ansichten.ts`) |
+
 ## Funde der Testrunde (Welle 14)
 
 | Kriterium | Test |

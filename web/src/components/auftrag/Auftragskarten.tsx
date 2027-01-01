@@ -45,7 +45,7 @@ export function Offenkarte({ a, onSpringe }: { a: Auftrag; onSpringe: (o: Offene
   if (a.status !== 'Erfasst') return null
   return (
     <Card title="Offen vor der Bestätigung" id="card-vo-offen">
-      {a.offen.length === 0 ? <p>Nichts mehr offen. Der Auftrag lässt sich bestätigen.</p> : (
+      {a.offen.length === 0 ? <p>{`Nichts mehr offen. Der ${a.art === 'Rahmen' ? 'Rahmen' : 'Auftrag'} lässt sich bestätigen.`}</p> : (
         <ul className="tw-list-plain tw-vo-offen">
           {a.offen.map((o) => (
             <li key={`${o.position ?? ''}${o.text}`}>

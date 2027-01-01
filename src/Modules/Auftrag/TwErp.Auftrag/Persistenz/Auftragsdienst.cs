@@ -15,7 +15,7 @@ namespace TwErp.Auftrag.Persistenz;
 /// <summary>
 /// Füllt einen Auftrag aus Angebot und Kundenstamm, übernimmt Eingaben und rechnet. Fremde Verträge löst er optional auf (T4): ohne Angebot bleiben Bestellungen ohne Angebot, ohne Preise der Preis von Hand.
 /// </summary>
-internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragspreise preise, Termindienst termine)
+internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvider dienste, IBerechtigungen rechte, IAktuellerBenutzer benutzer, Auftragspreise preise, Termindienst termine, Rahmendienst rahmen)
 {
     public const string ZuschnittDe = "Zuschnitt aus Platte";
     public const string ZuschnittEn = "Cut-to-size sheet";
@@ -265,7 +265,8 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     public async Task<(Dictionary<string, string> Fehler, bool PreisOhneRecht)> UebernehmenAsync(AuftragEintrag a, AuftragEingabe e, bool neu, bool nurRechnen, CancellationToken ct)
     {
         var fehler = new Dictionary<string, string>();
-        Bestellung(a, e, nurRechnen, fehler);
+        Bestellung(a, e, neu, nurRechnen, fehler);
+        Rahmenangaben(a, e, neu, fehler);
         var preisgeaendert = await KopfAsync(a, e, neu, fehler, ct);
         preisgeaendert |= await PositionenAsync(a, e.Positionen ?? [], nurRechnen, fehler, ct);
         if (!nurRechnen && Altangebot(a) is { } angebot && a.Eingangsgrund is null)
@@ -296,7 +297,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     }
 
     /// <param name="nurRechnen">Am Telefon steht der Preis fest, bevor Bestellnummer, Name oder der Grund für einen Preis von Hand genannt sind; sie fehlen erst beim Sichern.</param>
-    private static void Bestellung(AuftragEintrag a, AuftragEingabe e, bool nurRechnen, Dictionary<string, string> fehler)
+    private static void Bestellung(AuftragEintrag a, AuftragEingabe e, bool neu, bool nurRechnen, Dictionary<string, string> fehler)
     {
         var heute = Heute();
         var eingang = e.Eingang ?? (a.Eingang == default ? heute : a.Eingang);
@@ -310,12 +311,13 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
             fehler["bestelldatum"] = "Das Bestelldatum liegt nach dem Eingang.";
         }
         (a.Eingang, a.Bestelldatum) = (eingang, datum);
-        if (a.Angebot is null)
+        if (a.Angebot is null && a.Art != Auftragsart.Abruf)
         {
             a.Zuschlagstag = eingang;
         }
         a.Bestellart = e.Bestellart;
-        a.Bestellnummer = Text(fehler, "bestellnummer", e.Bestellnummer, Auftragsregeln.ReferenzMaxLaenge);
+        // Ein neuer Abruf bringt die Bestellnummer seines Rahmens mit.
+        a.Bestellnummer = Text(fehler, "bestellnummer", e.Bestellnummer, Auftragsregeln.ReferenzMaxLaenge) ?? (neu && a.Art == Auftragsart.Abruf ? a.Bestellnummer : null);
         a.Bestellschluessel = Auftragsregeln.Bestellschluessel(a.Bestellnummer);
         a.Besteller = Text(fehler, "besteller", e.Besteller, Auftragsregeln.NameMaxLaenge) ?? (e.Besteller is null ? a.Besteller : null);
         a.Doppelgrund = Text(fehler, "doppelgrund", e.Doppelgrund, Auftragsregeln.GrundMaxLaenge);
@@ -391,9 +393,14 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         for (var i = 0; i < eingaben.Count; i++)
         {
             var (e, feld) = (eingaben[i], $"positionen[{i}]");
-            var p = e.Id is { } id && alt.Remove(id, out var satz) ? satz : null;
+            var p = e.Id is { } id && alt.Remove(id, out var satz) ? satz : Abrufware(a, e, alt);
             if (p is null)
             {
+                if (a.Art == Auftragsart.Abruf && e.Art is { } ware && Auftragsregeln.Liefert(ware))
+                {
+                    fehler[$"{feld}.art"] = "Ein Abruf hat genau eine Ware aus dem Rahmen. Weitere Ware bitte als eigenen Abruf oder Auftrag anlegen.";
+                    continue;
+                }
                 if (e.Art is not { } art || !Enum.IsDefined(art))
                 {
                     fehler[$"{feld}.art"] = "Bitte die Art der Position wählen.";
@@ -402,6 +409,12 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
                 p = new PositionEintrag { Id = Guid.CreateVersion7(), AuftragId = a.Id, Art = art, Nummer = Auftragsregeln.NaechsteNummer(a.Positionen.Select(x => x.Nummer)), LieferzeitAt = e.LieferzeitAt };
                 neue.Add(p);
                 a.Positionen.Add(p);
+            }
+            if (AusRahmen(a, p))
+            {
+                Abrufangaben(p, e, nurRechnen, feld, fehler);
+                alle.Add((p, e, feld));
+                continue;
             }
             if (p.Angebotsposition is not null)
             {
@@ -413,7 +426,12 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
                 await ToleranzAsync(p, artikel, feld, fehler, ct);
             }
             Angaben(p, e, neue.Contains(p), feld, fehler);
+            Mindestabruf(a, p, e, feld, fehler);
             alle.Add((p, e, feld));
+        }
+        if (a.Art == Auftragsart.Abruf && a.Ware() is { } fehlt && alt.Remove(fehlt.Id) && !nurRechnen)
+        {
+            fehler["positionen"] = "Die Menge fehlt.";
         }
         List<Entfalleneskosten> entfallen = [];
         foreach (var weg in alt.Values)
@@ -660,6 +678,15 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         {
             return false;
         }
+        if (AusRahmen(a, p))
+        {
+            await RahmenpreisAsync(a, p, ct);
+            if (e.VonHand && e.Preis != p.Preis)
+            {
+                fehler[$"{feld}.preis"] = PreisAusRahmen;
+            }
+            return false;
+        }
         var (vorher, vorherJe, vonHand) = (p.Preis, p.Preiseinheit, p.Preisquelle == Auftragspreisquelle.Hand);
         if (p.Angebotsposition is null && Auftragspreise.HatFundpreis(p))
         {
@@ -708,7 +735,8 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     private void Einteilen(AuftragEintrag a, PositionEintrag p, DateOnly? wunsch, bool gleichesTeil = false, IReadOnlyList<EinteilungEingabe>? teile = null, Dictionary<string, string>? fehler = null, string? feld = null)
     {
         var vorhanden = a.Zu(p).ToList();
-        if (!Auftragsregeln.Liefert(p.Art))
+        // Ein Rahmen hat keine Termine; die nennt jeder Abruf.
+        if (!Auftragsregeln.Liefert(p.Art) || a.Art == Auftragsart.Rahmen)
         {
             vorhanden.ForEach(t => a.Einteilungen.Remove(t));
             return;
@@ -762,6 +790,10 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         await WerkstoffMerkenAsync(a, ct);
         await AuffrischenAsync(a, ct);
         await preise.ZuschlaegeAsync(a, ct);
+        if (a.Art == Auftragsart.Abruf && await rahmen.LageAsync(a, ct) is { } lage)
+        {
+            Rahmendienst.Ueberziehen(a, lage, Benutzername);
+        }
         // Wer sich den Preis selbst vereinbart hat, gibt ihn nicht auch noch frei.
         if (a.Preisfaelle.Any(p => p.Eigene is not null) && !a.Preisbearbeiter.Contains(a.ErstelltVon))
         {
@@ -790,16 +822,21 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         return [.. fest.Select(k => Einheiten.Finde(k)!).Select(e => (e.Kennung, e.Anzeige, e.Nachkommastellen)), .. zaehl.Where(e => !fest.Contains(e.Kennung)).Select(e => (e.Kennung, e.Bezeichnung, 0))];
     }
 
-    /// <summary>Andere, nicht stornierte Aufträge des Kunden mit derselben Bestellnummer.</summary>
-    public async Task<IReadOnlyList<Bestellnummertreffer>> DoppelteAsync(string partner, string? schluessel, string? ausser, CancellationToken ct)
+    /// <summary>Andere, nicht stornierte Aufträge des Kunden mit derselben Bestellnummer. Unter einem Rahmen kommt sie bei jedem Abruf wieder; dort zählt die Abrufnummer (<see cref="Rahmenregel.Doppelt"/>).</summary>
+    public async Task<IReadOnlyList<Bestellnummertreffer>> DoppelteAsync(string partner, string? schluessel, string? ausser, Abrufbezug? abruf, CancellationToken ct)
     {
+        const int Hoechstens = 5;
+        if (abruf is not null)
+        {
+            return await DoppelteAbrufeAsync(partner, schluessel, ausser, abruf, Hoechstens, ct);
+        }
         if (schluessel is null)
         {
             return [];
         }
         var nummern = await preise.NummernAsync(partner, ct);
         return await db.Auftraege.AsNoTracking().Where(a => nummern.Contains(a.Partner) && a.Bestellschluessel == schluessel && a.Status != Auftragsstatus.Storniert && a.Nummer != ausser)
-            .OrderByDescending(a => a.Nummer).Take(5).Select(a => new Bestellnummertreffer(a.Nummer, a.Bestelldatum, a.Status)).ToListAsync(ct);
+            .OrderByDescending(a => a.Nummer).Take(Hoechstens).Select(a => new Bestellnummertreffer(a.Nummer, a.Bestelldatum, a.Status, null)).ToListAsync(ct);
     }
 
     /// <summary>Bestellung ohne Nummer: ein Auftrag desselben Kunden vom selben Tag mit denselben Positionen. Eine Nummer, an der die doppelte auffiele, gibt es nicht.</summary>

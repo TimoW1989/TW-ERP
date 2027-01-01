@@ -3,11 +3,15 @@ using TwErp.Kernel.Mengen;
 
 namespace TwErp.Auftrag.Domain;
 
-/// <summary>Rahmen und Abruf kommen mit einem späteren Paket; der Nummernkreis ist derselbe.</summary>
+/// <summary>Alle drei teilen sich Tabelle und Nummernkreis.</summary>
 public enum Auftragsart
 {
     Auftrag,
+
+    /// <summary>Menge, Preis und Laufzeit ohne Termine. Aus ihm wird nicht gefertigt und nicht geliefert.</summary>
     Rahmen,
+
+    /// <summary>Bestellung aus einem Rahmen, zu dessen Preis; sonst ein Auftrag wie jeder andere.</summary>
     Abruf,
 }
 

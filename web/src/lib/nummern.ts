@@ -16,7 +16,7 @@ const SUCHEN: readonly { text: string; route: Route }[] = [{ text: 'Aufträge', 
  * die Eingabe etwas anderes ist.
  */
 export function listensuche(eingabe: string): { route: Route; href: string } | null {
-  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA06|VA22|VA23|CO02|CO03|CO05|PM02|PM03|PM05|WZ02|WZ03|WZ05|WZ12|WZ13|WZ22|WZ23)\s+(\S.*)$/i.exec(eingabe.trim())
+  const t = /^(?:\/n\s*)?(VA02|VA03|VA05|VA06|VA42|VA43|VA22|VA23|CO02|CO03|CO05|PM02|PM03|PM05|WZ02|WZ03|WZ05|WZ12|WZ13|WZ22|WZ23)\s+(\S.*)$/i.exec(eingabe.trim())
   // VA06 zeigt zu einer Auftragsnummer die offenen Lieferungen, die anderen öffnen den Beleg.
   if (!t?.[1] || !t[2]) return null
   const code = t[1].toUpperCase()
@@ -25,7 +25,7 @@ export function listensuche(eingabe: string): { route: Route; href: string } | n
   else if (code.startsWith('WZ')) { if (/^(WK|T|WL)-\d+(\/\d+)?$/i.test(t[2].trim())) return null }
   else if (code !== 'VA06' && /^\d{7}(\/\d+)?$/.test(t[2].trim())) return null
   if (code === 'VA06') return { route: { page: 'termine' }, href: listenUrl(hrefFor({ page: 'termine' }), { suche: t[2], zeitraum: 'Alle' }) }
-  const route: Route = { page: code.startsWith('WZ0') ? 'werkzeugbestand' : code.startsWith('WZ1') ? 'komplettwerkzeuge' : code.startsWith('WZ') ? 'werkzeuglisten' : code.startsWith('PM') ? 'pruefmittelliste' : code.startsWith('CO') ? 'fertigungsauftraege' : code.startsWith('VA0') ? 'auftraege' : 'angebote', ...(code.endsWith('3') ? { nurAnzeigen: true } : {}) }
+  const route: Route = { page: code.startsWith('WZ0') ? 'werkzeugbestand' : code.startsWith('WZ1') ? 'komplettwerkzeuge' : code.startsWith('WZ') ? 'werkzeuglisten' : code.startsWith('PM') ? 'pruefmittelliste' : code.startsWith('CO') ? 'fertigungsauftraege' : /^VA[04]/.test(code) ? 'auftraege' : 'angebote', ...(code.endsWith('3') ? { nurAnzeigen: true } : {}), ...(code.startsWith('VA4') ? { rahmen: true } : {}) }
   return { route, href: listenUrl(hrefFor(route), { suche: t[2] }) }
 }
 

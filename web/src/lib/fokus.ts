@@ -8,6 +8,7 @@ const bereit = (el: HTMLElement) => !el.matches(':disabled, [readonly]') && !el.
 /**
  * Suchfeld der Liste, sonst das erste Eingabefeld des Formulars, sonst das erste Feld der Seite. null, solange das Formular noch
  * lädt (gesperrtes fieldset) und wenn die Seite nur anzeigt: ein Nebenfeld wie der Proberechner soll den Fokus nicht bekommen.
+ * Ein Feld unter `data-kein-startfeld` bekommt ihn nie von selbst.
  */
 export function startfeld(seite: ParentNode): HTMLElement | null {
   const suche = seite.querySelector<HTMLElement>('[role="search"] input')
@@ -16,7 +17,7 @@ export function startfeld(seite: ParentNode): HTMLElement | null {
   // Die Seite nennt ihr erstes sinnvolles Feld selbst, z. B. weil alles davor schon ausgefüllt ist.
   const genannt = seite.querySelector<HTMLElement>('[data-startfeld]')
   if (genannt && bereit(genannt)) return genannt
-  const alle = [...seite.querySelectorAll<HTMLElement>(FELDER)].filter(bereit)
+  const alle = [...seite.querySelectorAll<HTMLElement>(FELDER)].filter((el) => bereit(el) && !el.closest('[data-kein-startfeld]'))
   return alle.find((el) => el.closest('form')) ?? alle[0] ?? null
 }
 

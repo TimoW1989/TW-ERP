@@ -3,7 +3,7 @@
 export const FUNKTIONSRECHTE: Readonly<Record<string, string>> = {
   KA22: 'kalkulation.anfrage.sehen', KA03: 'kalkulation.kalkulation.sehen', KA31: 'kalkulation.verschnitt.rechnen', KA11: 'kalkulation.schnittwerte.sehen',
   KA12: 'kalkulation.fremdleistung.sehen', KA13: 'kalkulation.richtpreis.sehen', VK16: 'preise.einsatz.sehen', KA14: 'kalkulation.kalkulation.sehen', KS02: 'kalkulation.schema.sehen',
-  VA22: 'angebot.angebot.sehen', VA25: 'angebot.angebot.sehen', OVA2: 'angebot.angebot.sehen', VA05: 'auftrag.auftrag.sehen', VA06: 'auftrag.auftrag.sehen', OVA1: 'auftrag.auftrag.sehen',
+  VA22: 'angebot.angebot.sehen', VA25: 'angebot.angebot.sehen', OVA2: 'angebot.angebot.sehen', VA05: 'auftrag.auftrag.sehen', VA06: 'auftrag.auftrag.sehen', VA42: 'auftrag.auftrag.sehen', OVA1: 'auftrag.auftrag.sehen',
   VK33: 'preise.liste.sehen', VK12: 'preise.liste.sehen', VK19: 'preise.liste.sehen', OVK1: 'preise.liste.sehen', VK15: 'preise.liste.freigeben',
   CO05: 'fertigung.auftrag.sehen', CO11: 'fertigung.rueckmeldung.melden', CM01: 'ressourcen.arbeitsplatz.sehen', CR01: 'ressourcen.arbeitsplatz.sehen', SCAL: 'ressourcen.kalender.sehen',
   OP4A: 'ressourcen.stammdaten.sehen', OP4E: 'ressourcen.stammdaten.sehen', OP4P: 'ressourcen.arbeitsplatz.sehen', OCO1: 'fertigung.auftrag.sehen',
@@ -18,7 +18,7 @@ export const FUNKTIONSRECHTE: Readonly<Record<string, string>> = {
 
 /** „+“: Recht zum Anlegen. */
 export const ANLEGERECHTE: Readonly<Record<string, string>> = {
-  KA21: 'kalkulation.anfrage.aendern', KA01: 'kalkulation.kalkulation.anlegen', KS01: 'kalkulation.schema.aendern', VA21: 'angebot.angebot.anlegen', VA01: 'auftrag.auftrag.anlegen',
+  KA21: 'kalkulation.anfrage.aendern', KA01: 'kalkulation.kalkulation.anlegen', KS01: 'kalkulation.schema.aendern', VA21: 'angebot.angebot.anlegen', VA01: 'auftrag.auftrag.anlegen', VA41: 'auftrag.auftrag.anlegen',
   VK11: 'preise.liste.aendern', CO01: 'fertigung.auftrag.anlegen', WZ01: 'werkzeuge.stamm.aendern', WZ11: 'werkzeuge.stamm.aendern', WZ21: 'werkzeuge.liste.aendern',
   PM01: 'pruefmittel.pruefmittel.anlegen', CF01: 'ressourcen.betriebsmittel.anlegen', MM01: 'material.artikel.anlegen', MSC1: 'material.charge.anlegen', MW01: 'material.werkstoff.anlegen',
   BP01: 'partner.stamm.anlegen',

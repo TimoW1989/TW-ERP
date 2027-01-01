@@ -54,6 +54,7 @@ internal static class Auftragsbeleg
             Aenderungsmerkmal.Menge => ("Menge", "Quantity"),
             Aenderungsmerkmal.Termin => ("Versand am", "Dispatch date"),
             Aenderungsmerkmal.Preis => ("Preis", "Price"),
+            Aenderungsmerkmal.Laufzeit => ("Laufzeit bis", "Valid until"),
             Aenderungsmerkmal.Zuschlag => (z.Bezeichnung ?? "Zuschlag", z.Bezeichnung ?? "Surcharge"),
             _ => ("Summe netto", "Net total"),
         };
@@ -108,6 +109,18 @@ internal static class Auftragsbeleg
         {
             yield return new(T("Unser Angebot", "Our quotation"), $"{angebot}{(a.Angebotsversion is > 1 and var v ? $"/{v}" : "")}");
         }
+        if (a is { Art: Auftragsart.Rahmen, LaufzeitVon: { } von, LaufzeitBis: { } bis })
+        {
+            yield return new(T("Rahmenauftrag", "Blanket order"), $"{T("gültig vom", "valid from")} {Auftragsregeln.Tag(von, a.Englisch)} {T("bis", "to")} {Auftragsregeln.Tag(bis, a.Englisch)}");
+        }
+        if (a.Abrufnummer is { } abruf)
+        {
+            yield return new(T("Ihr Abruf", "Your call-off"), abruf);
+        }
+        if (a.Rahmen is { } rahmen)
+        {
+            yield return new(T("Unser Rahmenauftrag", "Our blanket order"), rahmen);
+        }
         yield return new(T("Kundennummer", "Customer no."), a.Partner);
         if (a.Ansprechpartner is { } person)
         {
@@ -138,11 +151,19 @@ internal static class Auftragsbeleg
         {
             zeilen.AddRange(text.Split('\n').Where(z => z.Trim().Length > 0));
         }
+        if (a.Art == Auftragsart.Rahmen && Auftragsregeln.Liefert(p.Art) && p.LieferzeitAt is { } jeAbruf)
+        {
+            zeilen.Add(T($"Lieferzeit je Abruf {jeAbruf} Arbeitstage", $"Delivery time per call-off {jeAbruf} working days"));
+        }
         if (p.Beistellung)
         {
             zeilen.Add(T("Material wird von Ihnen beigestellt", "Material supplied by you"));
         }
         var liefert = Auftragsregeln.Liefert(p.Art);
+        if (p.Mindestabruf is { } mindestens)
+        {
+            zeilen.Add($"{T("Mindestabrufmenge", "Minimum call-off quantity")} {Mengentext(a, mindestens, p.Einheit)}");
+        }
         if (liefert && teile.Count > 1)
         {
             zeilen.AddRange(teile.Where(t => termine.ContainsKey(t.Id)).Select(t => $"{Mengentext(a, t.Menge, p.Einheit)} {T("Versand am", "dispatch date")} {Auftragsregeln.Tag(termine[t.Id], a.Englisch)}{(AbWerk(a.Lieferbedingung) ? T(" ab Werk", " ex works") : "")}"));
@@ -163,7 +184,7 @@ internal static class Auftragsbeleg
         return new(nummer, stand.Angaben.Titel ?? Auftragsangaben.Titel(a, p), zeilen, p is { Preis: { } preis, Wert: { } wert } && p.Art != Auftragspositionsart.Text ? [new(new(p.Menge, p.Einheit), new(preis, p.Preiseinheit, p.Einheit), wert)] : [])
         {
             // Mit zugesagtem Termin sagt eine Lieferzeit in Tagen nichts mehr; ohne beigestelltes Material gibt es nur sie.
-            Lieferzeit = liefert && termin is null && p.LieferzeitAt is { } tage ? new(tage, p.Beistellung ? Lieferbeginn.Materialeingang : Lieferbeginn.Auftragsbestaetigung) : null,
+            Lieferzeit = liefert && termin is null && p.LieferzeitAt is { } tage && a.Art != Auftragsart.Rahmen ? new(tage, p.Beistellung ? Lieferbeginn.Materialeingang : Lieferbeginn.Auftragsbestaetigung) : null,
             Einmalig = p.Art != Auftragspositionsart.Einmalkosten ? null
                 : new(a.Positionen.FirstOrDefault(x => x.Id == p.BezugId)?.Nummer.ToString(CultureInfo.InvariantCulture), p.EigentumKunde switch { true => Eigentum.Kunde, false => Eigentum.Lieferant, _ => null }),
             Fehlend = fehlend,

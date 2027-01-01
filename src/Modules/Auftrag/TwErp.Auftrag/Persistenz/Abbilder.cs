@@ -39,15 +39,20 @@ internal sealed record Zuschnittdaten(string? Werkstoff = null, string? Sorte = 
 /// <param name="AbgelaufenAm">Das Angebot galt nur bis zu diesem Tag vor dem Erfassen; es zählt nur wegen des früheren Eingangs.</param>
 /// <param name="FundGenau">Gefundener Preis ungerundet, wenn er in der Preiseinheit der Bestätigung keinen vollen Cent ergibt; nur für die Freigabe.</param>
 /// <param name="Artikelwerkstoff">„Artikel|Werkstoffnummer“ beim Erfassen; ändert jemand den Stamm, fällt es vor der Bestätigung auf.</param>
+/// <param name="Ueberzug">Nur beim Abruf: was davon über die im Rahmen vereinbarte Menge hinausgeht.</param>
 /// <param name="AngebotOffen">Es wartet noch auf eine Antwort; die Bestellung gehört dann dorthin.</param>
 internal sealed record Preisstand(string Frage, DateOnly Stichtag, string? Herkunft, string? KeinPreis, Belegposition? Ware, IReadOnlyList<string> Hinweise, string? Sperre = null, string? Rezyklat = null, string? Angebot = null,
     bool AngebotOffen = false, bool OhneArtikel = false, string? Mengenhinweis = null, decimal? VorNachlass = null,
-    Vereinbarungsstand? Vereinbarung = null, DateOnly? AbgelaufenAm = null, string? Artikelwerkstoff = null, decimal? FundGenau = null)
+    Vereinbarungsstand? Vereinbarung = null, DateOnly? AbgelaufenAm = null, string? Artikelwerkstoff = null, decimal? FundGenau = null, Rahmenueberzug? Ueberzug = null)
 {
     public string AlsJson() => Auftragsjson.Schreibe(this);
 
     public static Preisstand? Aus(string? json) => Auftragsjson.Lies<Preisstand>(json);
 }
+
+/// <summary>Über diesen Teil eines Abrufs hat mit dem Rahmen niemand entschieden. Für die Freigabe zählt er wie ein eigener Preis und vergleicht sich mit dem, was der Rahmen gefunden hatte.</summary>
+/// <param name="Gefunden">Zur Preiseinheit des Abrufs, ungerundet; null = der Preis im Rahmen ist ohne Vergleich vereinbart.</param>
+internal sealed record Rahmenueberzug(decimal Menge, decimal? Gefunden, decimal? VorNachlass = null, Vereinbarungsstand? Vereinbarung = null);
 
 /// <param name="Von">Wer sie angelegt hat.</param>
 /// <param name="Standard">Standardpreis zur Preiseinheit der Position; null = keiner.</param>
@@ -65,7 +70,9 @@ internal sealed record GespeicherteAngaben(IReadOnlyList<string> Zeilen, IReadOn
 
 /// <summary>Neue Werte eines Änderungsantrags: jede betroffene Position so, wie sie nach der Bestätigung aussieht. So wird bestätigt, was alle gesehen haben, auch wenn sich inzwischen eine Preisliste ändert.</summary>
 /// <param name="Zuschlaege">Zuschläge des geänderten Auftrags (<see cref="AuftragEintrag.Zuschlaege"/>).</param>
-internal sealed record Antragswerte(IReadOnlyList<Antragsposition> Positionen, string? Zuschlaege, IReadOnlyList<string> Hinweise)
+/// <param name="LaufzeitBis">Neues Ende eines Rahmens; null = bleibt.</param>
+/// <param name="Ueberzogen">Nur beim Abruf: Um so viel ist der Rahmen danach überzogen. Ruft jemand vor der Bestätigung noch etwas ab, gilt die Entscheidung darüber nicht mehr.</param>
+internal sealed record Antragswerte(IReadOnlyList<Antragsposition> Positionen, string? Zuschlaege, IReadOnlyList<string> Hinweise, DateOnly? LaufzeitBis = null, decimal Ueberzogen = 0m)
 {
     public string AlsJson() => Auftragsjson.Schreibe(this);
 

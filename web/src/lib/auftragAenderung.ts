@@ -13,7 +13,7 @@ const A = '/api/auftrag/auftraege'
 
 export const STORNOGRUND: Readonly<Record<Stornogrund, string>> = { BedarfEntfallen: 'Bedarf entfallen', Termin: 'Termin zu spät', Preis: 'Preis', Fehlbestellung: 'Falsch bestellt', Sonstiges: 'Anderer Grund' }
 export const AENDERUNGSMERKMAL: Readonly<Record<Aenderungsmerkmal, string>> = {
-  NeuePosition: 'Neue Position', Storno: 'Storniert', Artikel: 'Artikel', Index: 'Zeichnungsindex', Menge: 'Menge', Termin: 'Versand am', Preis: 'Preis', Zuschlag: 'Zuschlag', Netto: 'Nettosumme',
+  NeuePosition: 'Neue Position', Storno: 'Storniert', Artikel: 'Artikel', Index: 'Zeichnungsindex', Menge: 'Menge', Termin: 'Versand am', Preis: 'Preis', Zuschlag: 'Zuschlag', Laufzeit: 'Laufzeit bis', Netto: 'Nettosumme',
 }
 export const PRUEFANLASS: Readonly<Record<Pruefanlass, string>> = { Artikelsperre: 'Artikel oder Index gesperrt', Kundensperre: 'Kunde gesperrt', Vorgabe: 'Kundenvorgabe geändert' }
 
@@ -30,7 +30,7 @@ export interface AenderungPositionEingabe {
   storno?: Stornogrund
   neu?: PositionEingabe
 }
-export interface AenderungEingabe { version: number; ausloeser: 'Kunde' | 'Wir'; grund: string | null; positionen: AenderungPositionEingabe[] }
+export interface AenderungEingabe { version: number; ausloeser: 'Kunde' | 'Wir'; grund: string | null; laufzeitBis?: string; positionen: AenderungPositionEingabe[] }
 export interface Standtermin { position: number; einteilung: number; termin: string; grund: string | null }
 export interface LieferungEingabe { datum: string; lieferschein: string; vermerk: string | null; zeilen: { position: number; menge: number | null }[] }
 
@@ -65,10 +65,12 @@ export interface Zeilenform {
   teile: Teilform[] | null
   storno: Stornogrund | null
 }
-export interface AenderungFormular { ausloeser: 'Kunde' | 'Wir'; grund: string; zeilen: Zeilenform[]; neue: PositionFormular[] }
+export interface AenderungFormular { ausloeser: 'Kunde' | 'Wir'; grund: string; /** Ende der Laufzeit; leer, wenn es kein Rahmen ist. */ laufzeitBis: string; zeilen: Zeilenform[]; neue: PositionFormular[] }
 
 /** Bestellt und noch nicht ganz geliefert: Nur das lässt sich ändern. */
 export const aenderbar = (p: Auftragsposition): boolean => (p.status === 'Bestaetigt' || p.status === 'Teilgeliefert') && p.art !== 'Text'
+/** Es gibt noch nichts zu sichern. */
+export const nichtsGeaendert = (e: AenderungEingabe): boolean => e.positionen.length === 0 && !e.laufzeitBis
 export const auftragAenderbar = (a: Pick<Auftrag, 'status'>): boolean => a.status === 'Bestaetigt' || a.status === 'Teilgeliefert'
 export const geliefertVon = (p: Auftragsposition): number => p.einteilungen.reduce((s, t) => s + t.geliefert, 0)
 
@@ -81,7 +83,7 @@ export function aenderungsformular(a: Auftrag): AenderungFormular {
   const offen = a.aenderung?.positionen ?? []
   const neue = offen.filter((x) => x.neu).map((x) => x.position)
   return {
-    ausloeser: a.aenderung?.ausloeser ?? 'Kunde', grund: a.aenderung?.grund ?? '',
+    ausloeser: a.aenderung?.ausloeser ?? 'Kunde', grund: a.aenderung?.grund ?? '', laufzeitBis: a.rahmen ? (a.aenderung?.laufzeitBis ?? a.rahmen.bis) : '',
     zeilen: a.positionen.filter(aenderbar).map((p) => {
       const x = offen.find((o) => o.position.id === p.id)
       return !x ? zeileAus(p) : x.storno ? zeileAus(p, { storno: x.storno, preisBleibt: x.preisBleibt ?? null }) : zeileAus({ ...x.position, id: p.id }, { preis: x.vonHand ? preiswert(x.position.preis) : null, preisBleibt: x.preisBleibt ?? null })
@@ -134,7 +136,7 @@ export function aenderungZuEingabe(f: AenderungFormular, a: Auftrag, nurFertige 
   const neu = formularZuEingabe({ ...formularAus({ ...a, positionen: [] }), positionen: f.neue }, a.version, a.partner, nurFertige)
   for (const [k, v] of Object.entries(neu.fehler)) if (k.startsWith('positionen')) fehler[k] = v
   neu.eingabe.positionen.forEach((p, i) => { positionen.push({ neu: p }); plaetze.push({ neue: neu.plaetze[i] ?? i }) })
-  return { eingabe: { version: a.version, ausloeser: f.ausloeser, grund: f.grund.trim() || null, positionen }, fehler, plaetze }
+  return { eingabe: { version: a.version, ausloeser: f.ausloeser, grund: f.grund.trim() || null, ...(f.laufzeitBis && f.laufzeitBis !== a.rahmen?.bis ? { laufzeitBis: f.laufzeitBis } : {}), positionen }, fehler, plaetze }
 }
 
 /** Feldfehler des Servers an ihren Platz im Formular: `<id>.menge` oder, bei neuen Positionen, `positionen[0].menge`. */

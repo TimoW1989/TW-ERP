@@ -27,6 +27,9 @@ public sealed record Preisfall(int Position, decimal Preis, int Preiseinheit, de
 
     /// <summary>Menge, Artikel oder Index sind andere als zuletzt bestätigt: Dann ist auch ein gleicher Preis neu zu prüfen.</summary>
     public bool WareGeaendert { get; init; }
+
+    /// <summary>Nur der Teil eines Abrufs, der über den Rahmen hinausgeht; für den Rest gilt, was mit dem Rahmen entschieden ist.</summary>
+    public bool UeberRahmen { get; init; }
 }
 
 /// <summary>Ein Stand des Auftrags aus Sicht der Freigabe.</summary>
@@ -92,7 +95,7 @@ public static class Freigaberegel
             }
             if ((bisher is null || p.WareGeaendert || p.Preis * bisher.Preiseinheit < bisher.Preis * p.Preiseinheit) && Grund(p, grenzen, waehrung) is { } grund)
             {
-                l.Add(grund);
+                l.Add(p.UeberRahmen ? $"{grund} (mehr als im Rahmen vereinbart)" : grund);
             }
         }
         foreach (var e in fall.Entfallene)

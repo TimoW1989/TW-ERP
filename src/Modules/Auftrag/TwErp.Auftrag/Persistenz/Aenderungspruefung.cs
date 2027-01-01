@@ -23,7 +23,8 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
         List<OffenerPunkt> offen = [];
         List<string> hinweise = [.. werte.Hinweise];
         var geaendert = werte.Positionen.Select(w => (Wert: w, Position: neu.Positionen.First(p => p.Id == w.Position.Id))).OrderBy(x => x.Position.Nummer).ToList();
-        if (geaendert.Exists(x => x.Position.Status != Positionsstatus.Storniert) && dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.PruefeAsync(neu.Partner, Vorhaben.Auftrag, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei } befund)
+        // Auch eine längere Laufzeit ist eine neue Zusage.
+        if ((neu.LaufzeitBis > alt.LaufzeitBis || geaendert.Exists(x => x.Position.Status != Positionsstatus.Storniert)) && dienste.GetService<IKundenAuskunft>() is { } kunden && await kunden.PruefeAsync(neu.Partner, Vorhaben.Auftrag, ct) is { Zulaessigkeit: not Zulaessigkeit.Frei } befund)
         {
             var text = befund.Meldung ?? "Der Kunde ist gesperrt.";
             if (befund.Zulaessigkeit == Zulaessigkeit.Gesperrt)
@@ -100,7 +101,7 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
     /// <summary>Nur diese Positionen als unbestätigter Auftrag, damit dieselben Prüfungen greifen wie vor der ersten Bestätigung.</summary>
     private static AuftragEintrag Ausschnitt(AuftragEintrag a, IEnumerable<PositionEintrag> positionen)
     {
-        var teil = new AuftragEintrag { Id = a.Id, Nummer = a.Nummer, Partner = a.Partner, Kunde = a.Kunde, Sprache = a.Sprache, Waehrung = a.Waehrung, Eingang = a.Eingang, Bestelldatum = a.Bestelldatum, Status = Auftragsstatus.Erfasst };
+        var teil = new AuftragEintrag { Id = a.Id, Nummer = a.Nummer, Partner = a.Partner, Kunde = a.Kunde, Sprache = a.Sprache, Waehrung = a.Waehrung, Eingang = a.Eingang, Bestelldatum = a.Bestelldatum, Status = Auftragsstatus.Erfasst, Art = a.Art };
         foreach (var p in positionen)
         {
             teil.Positionen.Add(p);
@@ -218,7 +219,7 @@ internal sealed class Aenderungspruefung(IServiceProvider dienste, IAktuellerBen
         IReadOnlyList<OffenerPunkt> offen, IReadOnlyList<string> preisbearbeiter, bool freigabepflichtig) => new(x.Nummer, x.Ausloeser, x.Grund, x.Von, x.Nummer == 0 ? null : x.Am, x.Nummer == 0 ? null : x.WartetAuf, x.BrauchtStand, x.Fertigungsstand, x.StandVon, x.StandAm, x.Storno,
             positionen, Sichtbar(vergleich, schluessel), neu.Netto, freigabepflichtig, gruende,
             freigabepflichtig && x.Nummer > 0 && schluessel.Contains(AuftragBerechtigungen.Freigeben) && !DarfNichtFreigeben(x, preisbearbeiter, benutzer.Name), x.FreigabeVon, x.FreigabeAm, offen, schluessel.Contains(AuftragBerechtigungen.PreisSehen) ? hinweise : [],
-            schluessel.Contains(AuftragBerechtigungen.Bestaetigen) && (!x.Storno || schluessel.Contains(AuftragBerechtigungen.Stornieren)));
+            schluessel.Contains(AuftragBerechtigungen.Bestaetigen) && (!x.Storno || schluessel.Contains(AuftragBerechtigungen.Stornieren)), Antragswerte.Aus(x.Werte).LaufzeitBis);
 
     /// <summary>Wer an den Preisen gearbeitet hat, an der Änderung oder schon vor der ersten Bestätigung, gibt sie nicht frei.</summary>
     public static bool DarfNichtFreigeben(AenderungsantragEintrag antrag, IReadOnlyList<string> preisbearbeiter, string name) => antrag.Bearbeiter.Contains(name) || preisbearbeiter.Contains(name);

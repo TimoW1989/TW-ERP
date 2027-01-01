@@ -29,6 +29,9 @@ public enum Aenderungsmerkmal
     Preis,
     Zuschlag,
     Netto,
+
+    /// <summary>Nur am Rahmen.</summary>
+    Laufzeit,
 }
 
 /// <summary>Einteilungen und Lieferungen einer Position (Konzept Auftrag, 8).</summary>

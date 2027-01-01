@@ -537,10 +537,10 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'angebote-nachfassen': return <NachfassenPage onOpen={navigate} />
     case 'angebote-einstellen': return <AngebotseinstellungPage onOpen={navigate} />
     case 'angebot-anlegen': return <AngebotAnlegenPage onOpen={navigate} />
-    case 'auftraege': return <AuftraegePage key={route.nurAnzeigen ? 'va03' : 'va05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'auftraege': return <AuftraegePage key={`${route.rahmen ? 'va4' : 'va0'}${route.nurAnzeigen ? '3' : ''}`} nurAnzeigen={route.nurAnzeigen} rahmen={route.rahmen} onOpen={navigate} />
     case 'termine': return <TerminePage onOpen={navigate} />
     case 'auftrag': return <AuftragPage key={`${route.nummer}-${route.nurAnzeigen ? 'a' : route.liefern ? 'l' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} liefern={route.liefern} onOpen={navigate} />
-    case 'auftrag-anlegen': return route.partner || route.vorlage ? <AuftragPage key={`neu-${route.partner ?? ''}-${route.vorlage ?? ''}`} partner={route.partner} vorlage={route.vorlage} onOpen={navigate} /> : <AuftragAnlegenPage onOpen={navigate} />
+    case 'auftrag-anlegen': return route.partner || route.vorlage || route.abruf ? <AuftragPage key={`neu-${route.partner ?? ''}-${route.vorlage ?? ''}-${route.abruf ?? ''}-${route.position ?? ''}-${route.rahmen ? 'rahmen' : ''}`} partner={route.partner} vorlage={route.vorlage} abruf={route.abruf} abrufposition={route.position} rahmen={route.rahmen} onOpen={navigate} /> : <AuftragAnlegenPage key={route.rahmen ? 'va41' : 'va01'} rahmen={route.rahmen} onOpen={navigate} />
     case 'auftraege-einstellen': return <AuftragseinstellungPage onOpen={navigate} />
     case 'pruefmittelliste': return <PruefmittellistePage key={route.nurAnzeigen ? 'pm03' : 'pm05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'pruefmittel': return <PruefmittelPage key={`pm-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

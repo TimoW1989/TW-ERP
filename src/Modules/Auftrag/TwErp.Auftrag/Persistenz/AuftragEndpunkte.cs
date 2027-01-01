@@ -72,9 +72,9 @@ internal static class AuftragEndpunkte
     private static Task<Dictionary<int, string>> AuftraegeZuAsync(AuftragDbContext db, string angebot, CancellationToken ct) =>
         db.Auftraege.AsNoTracking().Where(a => a.Angebot == angebot).ToDictionaryAsync(a => a.Angebotsbestellung, a => a.Nummer, ct);
 
-    /// <summary>Aufträge des Kunden mit derselben Bestellnummer; Leer- und Trennzeichen zählen nicht.</summary>
-    private static async Task<IResult> Bestellnummer(string partner, string nummer, string? auftrag, Auftragsdienst dienst, CancellationToken ct) =>
-        Results.Ok(await dienst.DoppelteAsync(partner, Auftragsregeln.Bestellschluessel(nummer), auftrag, ct));
+    /// <summary>Aufträge des Kunden mit derselben Bestellnummer; Leer- und Trennzeichen zählen nicht. Beim Abruf zählen unter demselben Rahmen Abrufnummer oder Menge und Tag.</summary>
+    private static async Task<IResult> Bestellnummer(string partner, string? nummer, string? auftrag, string? rahmen, int? rahmenposition, string? abrufnummer, decimal? menge, DateOnly? tag, Auftragsdienst dienst, CancellationToken ct) =>
+        Results.Ok(await dienst.DoppelteAsync(partner, Auftragsregeln.Bestellschluessel(nummer), auftrag, Auftragsregeln.Leer(rahmen) is { } r ? new(r, rahmenposition ?? 0, Auftragsregeln.Leer(abrufnummer), menge ?? 0m, tag ?? Auftragsdienst.Heute()) : null, ct));
 
     private static async Task<IResult> Aenderungen(string nummer, AuftragDbContext db, IBerechtigungen rechte, CancellationToken ct) =>
         await db.Auftraege.AsNoTracking().Where(x => x.Nummer == nummer).Select(x => (DateTimeOffset?)x.ErstelltAm).FirstOrDefaultAsync(ct) is { } seit
@@ -87,7 +87,21 @@ internal static class AuftragEndpunkte
     {
         const string Geht = "lässt sich nicht anlegen";
         Angebotsauskunft? q = null;
-        if (Auftragsregeln.Leer(e.Angebot) is { } nummer)
+        AuftragEintrag? rahmen = null;
+        PositionEintrag? rahmenware = null;
+        if (Auftragsregeln.Leer(e.Rahmen) is { } aus)
+        {
+            (rahmen, rahmenware, var problem) = await RahmenEndpunkte.WaehlenAsync(aus, e.Rahmenposition, db, ct);
+            if (problem is not null)
+            {
+                return (null, null, problem);
+            }
+        }
+        else if (e.Art is not (Auftragsart.Auftrag or Auftragsart.Rahmen))
+        {
+            return (null, null, Antworten.Ungueltig(Was, "rahmen", "Bitte den Rahmen wählen, aus dem abgerufen wird."));
+        }
+        else if (Auftragsregeln.Leer(e.Angebot) is { } nummer)
         {
             if (dienste.GetService<IAngebotAuskunft>() is not { } angebote || (q = await angebote.LesenAsync(nummer, e.Angebotsbestellung, ct)) is null)
             {
@@ -113,7 +127,7 @@ internal static class AuftragEndpunkte
                 return (null, null, Antworten.InVerwendung(Was, $"„{q.Kunde}“ ist noch keinem Kunden im Stamm zugeordnet. Bitte zuerst am Angebot den Kunden wählen.", Geht));
             }
         }
-        if ((q?.Partner ?? Auftragsregeln.Leer(e.Partner)) is not { } partner)
+        if ((rahmen?.Partner ?? q?.Partner ?? Auftragsregeln.Leer(e.Partner)) is not { } partner)
         {
             return (null, null, Antworten.Ungueltig(Was, "partner", "Bitte den Kunden wählen."));
         }
@@ -132,11 +146,26 @@ internal static class AuftragEndpunkte
             var bestellt = q.Bestelldatum ?? heute;
             var ausAngebot = await dienst.NeuAsync(bestellt, bestellt, ct);
             ausAngebot.Doppelgrund = Auftragsregeln.Kurz(Auftragsregeln.Leer(e.Doppelgrund), Auftragsregeln.GrundMaxLaenge);
+            ausAngebot.Art = e.Art;
+            var fehler = new Dictionary<string, string>();
+            Auftragsdienst.Rahmenangaben(ausAngebot, e, neu: true, fehler);
+            if (fehler.Count > 0)
+            {
+                return (null, null, Antworten.Ungueltig(Was, fehler));
+            }
             await dienst.AusAngebotAsync(ausAngebot, q, kunde, ct);
             return (ausAngebot, befund, null);
         }
         var a = await dienst.NeuAsync(heute, heute, ct);
-        Auftragsdienst.Kundendaten(a, kunde);
+        if (rahmen is not null)
+        {
+            Auftragsdienst.AusRahmen(a, rahmen, rahmenware!, kunde);
+        }
+        else
+        {
+            Auftragsdienst.Kundendaten(a, kunde);
+            a.Art = e.Art;
+        }
         return (a, befund, Eingabefehler(await dienst.UebernehmenAsync(a, e, neu: true, nurRechnen, ct), dienste));
     }
 
@@ -161,6 +190,14 @@ internal static class AuftragEndpunkte
         {
             return doppelt;
         }
+        if (a.Art == Auftragsart.Abruf)
+        {
+            await new Rahmendienst(db).SperreAsync(a.Rahmen!, ct);
+            if ((await RahmenEndpunkte.WaehlenAsync(a.Rahmen!, a.Rahmenposition, db, ct)).Problem is { } gesperrt)
+            {
+                return gesperrt;
+            }
+        }
         a.Nummer = (await nummern.NaechsteAsync(Auftragsregeln.Nummernkreis, ct)).Text;
         db.Auftraege.Add(a);
         db.Veroeffentlichen(new AuftragAngelegt(a.Nummer, a.Partner, a.Angebot, a.Angebotsversion));
@@ -169,7 +206,7 @@ internal static class AuftragEndpunkte
         {
             Aenderungsprotokoll.Hinweis(db, Was, a.Nummer, $"Mit Positionen aus Auftrag {vorlage}.");
         }
-        if (await Antworten.SichernAsync(db, Was, ct) is { } konflikt)
+        if (await RahmenEndpunkte.SichernAsync(db, a, () => Antworten.SichernAsync(db, Was, ct), ct) is { } konflikt)
         {
             return konflikt;
         }
@@ -189,8 +226,10 @@ internal static class AuftragEndpunkte
         db.Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({string.Join('|', db.Schema, db.MandantFuerFilter, was, schluessel)}, 0))", ct);
 
     private static async Task<IResult?> DoppelteBestellnummerAsync(AuftragEintrag a, Auftragsdienst dienst, CancellationToken ct) =>
-        a.Doppelgrund is null && await dienst.DoppelteAsync(a.Partner, a.Bestellschluessel, a.Nummer, ct) is [var treffer, ..]
-            ? Antworten.Ungueltig(Was, "doppelgrund", $"Die Bestellnummer {a.Bestellnummer} gibt es schon im Auftrag {treffer.Auftrag} vom {Auftragsregeln.Tag(treffer.Bestelldatum)}. Bitte den Grund angeben, z. B. Nachbestellung.") : null;
+        a.Doppelgrund is null && await dienst.DoppelteAsync(a.Partner, a.Bestellschluessel, a.Nummer, Abrufbezug.Aus(a), ct) is [var treffer, ..]
+            ? Antworten.Ungueltig(Was, "doppelgrund", treffer.Gleich is { } gleich
+                ? $"Auftrag {treffer.Auftrag} vom {Auftragsregeln.Tag(treffer.Bestelldatum)} ist schon ein Abruf {(gleich == Abrufgleich.Abrufnummer ? $"mit der Nummer {a.Abrufnummer}" : "über dieselbe Menge zum selben Tag")}. Bitte den Grund angeben, z. B. zweiter Abruf."
+                : $"Die Bestellnummer {a.Bestellnummer} gibt es schon im Auftrag {treffer.Auftrag} vom {Auftragsregeln.Tag(treffer.Bestelldatum)}. Bitte den Grund angeben, z. B. Nachbestellung.") : null;
 
     /// <summary>Wer trotz Liefersperre weitermacht, hat die Warnung gesehen; das steht im Protokoll.</summary>
     public static void Sperrvermerk(AuftragDbContext db, AuftragEintrag a, Vorhabenbefund? befund, string anlass)
@@ -232,7 +271,7 @@ internal static class AuftragEndpunkte
     {
         a.GeaendertAm = DateTimeOffset.UtcNow;
         Antworten.NaechsteVersion(db, a, gelesen);
-        return await Antworten.SichernOderKonfliktAsync(db, Was, ct) ?? Results.Ok(await pruefung.AusgabeAsync(a, ct));
+        return await RahmenEndpunkte.SichernAsync(db, a, () => Antworten.SichernOderKonfliktAsync(db, Was, ct), ct) ?? Results.Ok(await pruefung.AusgabeAsync(a, ct));
     }
 
     /// <summary>Nur ein nie bestätigter Auftrag ohne Dokumente; seine Nummer wird nicht noch einmal vergeben.</summary>
@@ -438,6 +477,20 @@ internal static class AuftragEndpunkte
         {
             return Antworten.Konflikt(Was, null);
         }
+        if (a.Art == Auftragsart.Abruf)
+        {
+            await new Rahmendienst(db).SperreAsync(a.Rahmen!, ct);
+            var (rahmen, ware, gesperrt) = await RahmenEndpunkte.WaehlenAsync(a.Rahmen!, a.Rahmenposition, db, ct);
+            if (gesperrt is not null)
+            {
+                return gesperrt;
+            }
+            // Solange das PDF entstand, kann jemand den Rahmen geändert haben; es nennt dann den alten Preis.
+            if (Rahmendienst.Neuerungen(rahmen!, ware!, a.Ware()!) is [_, ..] neu)
+            {
+                return Results.Problem(title: "Der Rahmen hat sich gerade geändert", detail: string.Join(" ", neu), statusCode: StatusCodes.Status409Conflict);
+            }
+        }
         var heute = await db.Einteilungen.AsNoTracking().Where(t => t.AuftragId == id).Select(t => new { t.Id, t.Version }).ToDictionaryAsync(t => t.Id, t => t.Version, ct);
         if (a.Einteilungen.Any(t => heute.GetValueOrDefault(t.Id) != t.Version))
         {
@@ -488,7 +541,11 @@ internal static class AuftragEndpunkte
         a.GeaendertAm = jetzt;
         Antworten.NaechsteVersion(db, a, e.Version);
         Sperrvermerk(db, a, befund, "Bestätigt");
-        db.Veroeffentlichen(new AuftragFreigegeben(a.Nummer, a.Partner, [.. a.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art)).Select(p => Teil(a, p))]));
+        // Ein Rahmen löst keine Fertigung aus; das tun seine Abrufe.
+        if (a.Art != Auftragsart.Rahmen)
+        {
+            db.Veroeffentlichen(new AuftragFreigegeben(a.Nummer, a.Partner, [.. a.Geordnet.Where(p => Auftragsregeln.Liefert(p.Art)).Select(p => Teil(a, p))]));
+        }
         if (await Antworten.SichernAsync(db, Was, ct) is { } konflikt)
         {
             return konflikt;

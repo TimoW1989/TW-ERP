@@ -345,7 +345,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
        3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufen 2 und 3~~ (gebaut, [Welle 19](welle19-pruefmittel2.md), [Welle 20](welle20-pruefmittel3.md); offen: Stufen 4 und 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: Stufen 3 bis 5, [Werkzeuge](konzepte/werkzeuge.md)).
        4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann ~~`werkzeuge` Stufe 2~~ (gebaut, [Welle 19](welle19-werkzeuge2.md)), dann ~~`pruefmittel` Stufe 3~~ (gebaut, [Welle 20](welle20-pruefmittel3.md)).
-       5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
+       5. ~~`auftrag` Paket 5 (Rahmen und Abruf)~~ (gebaut, [Welle 20](welle20-rahmen.md)), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
           die übrigen Stufen nach Bedarf. **A4** Anbindungen der Anfrage jeweils mit dem Modul.
@@ -553,6 +553,16 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
     - Die Aufgabenliste ordnet nach Wunschtermin: „heute, 15:00“ steht unter „18.01.“.
     - Im Angebot steht „Vielen Dank für Ihre Anfrage Telefon Fr. Beispiel“; ein Text für Anfragen am Telefon fehlt.
 
+- Offen aus Rahmen und Abruf (Welle 20, 01.01.2027, [Lücken](welle20-rahmen.md)):
+  - Einmalkosten am Rahmen: Wann sie berechnet werden, klärt `faktura`. Empfehlung: mit dem ersten Abruf.
+  - Mindestabrufmenge und Mindermengenzuschlag sind nach der Bestätigung fest. Empfehlung: erst auf Wunsch änderbar machen.
+  - Lieferplan des Kunden mit vielen Abrufen einlesen. Empfehlung: mit den Anbindungen.
+  - Zu groß vereinbarte Menge bringt den Staffelpreis der großen Menge, auch wenn der Kunde wenig abruft. Empfehlung: Auswertung „abgerufen gegen vereinbart“ zum Ende der Laufzeit, keine Sperre.
+  - Ein Abruf, der weniger liefert und erledigt ist, gibt die Fehlmenge nicht zurück. Empfehlung: in den Hilfetext aufnehmen, sobald jemand fragt.
+  - `VA05` und `VA42` nennen bei Rahmen mit mehreren Waren die ganze Bezeichnung; sehr lange machen die Zeile hoch. Empfehlung: so lassen, sonst sind zwei ähnliche Waren nicht zu unterscheiden.
+- Änderungsprotokoll auf dem Telefon (400 px): Die Tabelle schiebt Auftrag und Rahmen in die Breite, schon vor Welle 20. Empfehlung: in einen eigenen Bereich zum Blättern setzen, für alle Seiten zugleich.
+- Rückmelden (`CO11`): Im E2E „Charge tauschen mitten im Los“ ging einmal das erste Zeichen des Aufklebers verloren, der gleich nach der Karte gescannt wurde („HFT…“ statt „CHFT…“); die Wiederholung war grün, kein Fehler von Welle 20. Empfehlung: nachstellen und klären, ob es auch am Gerät vorkommt, wenn die Karte noch lädt; nicht nur im Test warten.
+  - **Vor dem ersten echten Rahmen:** Text der Bestätigung (Laufzeit, Abnahme der Gesamtmenge, Preisbindung) fachkundig prüfen lassen.
 - Offen aus den Paketen der Welle 15 (28.12.):
   - **Vor der ersten echten Änderung oder Stornierung:** Belegtexte und Stornokosten fachkundig prüfen lassen.
   - **Bekannte Umgehungen der Freigabe:** Die 500 € gelten je Auftrag, ein Geschäft lässt sich auf mehrere verteilen. Wird statt der Übernahme aus dem Angebot ein freier Auftrag erfasst, fehlt der Bezug auf dessen Einmalkosten.
@@ -566,7 +576,6 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 - Offen aus den Paketen der Welle 13 (28.12.):
   - **Vor der ersten echten Auftragsbestätigung:** Alle Belegtexte fachkundig prüfen lassen; ab Werk sind es gekennzeichnete Beispiele.
   - Einmalkosten lassen sich im Auftrag nur aus einem Angebot übernehmen, sonst als freie Position.
-  - Später: Rahmen (5).
 - Offen aus den Paketen der Welle 12 (28.12.):
   - „Kopieren …“ steht in der Liste VA25, nicht in der Liste VA22; dort über das geöffnete Angebot.
   - Der Kalkulator darf keine Angebote anlegen und sieht „Angebot erstellen“ deshalb nicht.
@@ -1162,6 +1171,12 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
     abgeschlossen haben; der Rücklauf allein genügt nicht.
   - **Paket überfällig oder etwas fehlt?** Ist der Rücktermin vorbei, bekommt die Arbeitsvorbereitung eine Aufgabe. „Kommt nicht zurück“ meldet ein Prüfmittel als verloren.
   - **Kosten:** Rechnungsbetrag eintragen, das Programm verteilt ihn auf die Prüfmittel. Unter „Kosten“ steht, was jedes Prüfmittel in zwölf Monaten und insgesamt gekostet hat.
+
+- 2027-01-01 Welle 20, Rahmen und Abruf, noch in keinem Release. Für Anwender:
+  - **Rahmen (`VA41`, `VA42`, `VA43`):** Gesamtmenge, Preis und Laufzeit vereinbaren und danach abrufen. Vereinbart, abgerufen und übrig stehen immer dabei.
+  - **Abruf:** „Abruf“ am Rahmen, Menge eintragen, bestätigen. Der Preis kommt aus dem Rahmen. Ist der Abruf größer als der Rest, zu klein oder zu spät, fragt das Programm nach dem Grund.
+  - **Rahmen läuft aus:** 30 Tage vorher kommt eine Aufgabe; ein Klick verlängert und erzeugt die nächste Auftragsbestätigung.
+  - **Neuer Auftrag:** Läuft für das Teil schon ein Rahmen, sagt es das Programm.
 - Welle 19, Prüfmittel im Haus kalibrieren (nächster Release, die Version nach v2027.1.1). Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Messpunkte (Prüfmittelbeauftragter):** Prüfen Sie in `OPM1` je Typ die Messpunkte und wogegen gemessen wird; die mitgelieferten sind Richtwerte. Ihre vorhandenen Prüfmittel stehen in `PM05`
