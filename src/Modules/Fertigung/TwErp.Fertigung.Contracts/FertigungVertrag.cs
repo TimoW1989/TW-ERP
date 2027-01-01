@@ -223,5 +223,6 @@ public interface IFertigungshalt
     Task<Rueckmeldeergebnis> InKlaerungAsync(Guid schluessel, Guid arbeitsgang, int menge, string grund, Objektbezug ausloeser, CancellationToken ct = default);
 
     /// <summary>Entscheidet Stück aus der Klärung: gut, Ausschuss oder Nacharbeit.</summary>
-    Task<Rueckmeldeergebnis> KlaerenAsync(Guid schluessel, Guid arbeitsgang, Mengenzeile entscheidung, CancellationToken ct = default);
+    /// <param name="ausloeser">Objekt, das entscheidet. Sein eigener Halt steht guten Stück nicht im Weg, jeder andere schon.</param>
+    Task<Rueckmeldeergebnis> KlaerenAsync(Guid schluessel, Guid arbeitsgang, Mengenzeile entscheidung, Objektbezug? ausloeser = null, CancellationToken ct = default);
 }

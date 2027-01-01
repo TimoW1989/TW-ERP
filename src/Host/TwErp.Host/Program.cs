@@ -17,6 +17,7 @@ using TwErp.Kalkulation;
 using TwErp.Material;
 using TwErp.Partner;
 using TwErp.Pruefmittel;
+using TwErp.Qualitaet;
 using TwErp.Preise;
 using TwErp.Vorgang;
 using Microsoft.EntityFrameworkCore;
@@ -80,6 +81,7 @@ var catalog = new ModuleCatalog([
     new AuftragModule(),
     new FertigungModule(),
     new PruefmittelModule(),
+    new QualitaetModule(),
     new WerkzeugeModule(),
 ]);
 

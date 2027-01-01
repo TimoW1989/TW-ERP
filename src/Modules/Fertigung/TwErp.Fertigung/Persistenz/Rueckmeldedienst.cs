@@ -232,12 +232,14 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
     }
 
     /// <summary>Im Halt wird nichts gut gemeldet, auch nicht auf dem Umweg über Klärung oder Korrektur; aussortieren und zurücknehmen geht.</summary>
-    private static string? MehrImHalt(FertigungsauftragEintrag a, ArbeitsgangEintrag g, int gut) =>
-        a.Halte.Count > 0 && gut > g.Gut ? $"Der Auftrag ist angehalten: {string.Join(" ", a.Halte.Select(h => h.Grund))} Gute Stück lassen sich erst danach buchen." : null;
+    /// <param name="ausser">Der Halt dieses Auslösers zählt nicht: Er entscheidet gerade selbst.</param>
+    private static string? MehrImHalt(FertigungsauftragEintrag a, ArbeitsgangEintrag g, int gut, Objektbezug? ausser = null) =>
+        gut > g.Gut && a.Halte.FindAll(h => ausser is null || (h.Modul, h.Objektart, h.Schluessel) != (ausser.Modul, ausser.Objektart, ausser.Schluessel)) is { Count: > 0 } halte
+            ? $"Der Auftrag ist angehalten: {string.Join(" ", halte.Select(h => h.Grund))} Gute Stück lassen sich erst danach buchen." : null;
 
     /// <summary>Verschiebt Stück zwischen „in Klärung“ und den anderen Töpfen.</summary>
     /// <param name="von">Topf, aus dem die Stück kommen.</param>
-    public async Task<Rueckmeldeergebnis> UmbuchenAsync(Guid schluessel, Guid arbeitsgang, Mengentopf von, Mengenzeile nach, int? stand, string? bemerkung, CancellationToken ct)
+    public async Task<Rueckmeldeergebnis> UmbuchenAsync(Guid schluessel, Guid arbeitsgang, Mengentopf von, Mengenzeile nach, int? stand, string? bemerkung, CancellationToken ct, Objektbezug? ausloeser = null)
     {
         if (await SchonGebuchtAsync(schluessel, ct) is { } schon)
         {
@@ -295,7 +297,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
             zeilen.Add(new(von, -nach.Menge));
         }
         var neu = g.Mengen.Plus(Rueckmelderegel.Stand(zeilen));
-        if ((MehrImHalt(a, g, neu.Gut) ?? Verbraucht(a, g, neu.Gut)) is { } verbraucht)
+        if ((MehrImHalt(a, g, neu.Gut, ausloeser) ?? Verbraucht(a, g, neu.Gut)) is { } verbraucht)
         {
             return new(Meldebefund.Gesperrt, null, g.Version, verbraucht, KeineFehler);
         }
@@ -642,8 +644,8 @@ internal sealed class Haltdienst(FertigungDbContext db, Fertigungsdienst dienst,
         return meldungen.UmbuchenAsync(schluessel, arbeitsgang, Mengentopf.Gut, new(Mengentopf.Klaerung, menge, grund), null, $"{ausloeser.Objektart} {ausloeser.Schluessel}", ct);
     }
 
-    public Task<Rueckmeldeergebnis> KlaerenAsync(Guid schluessel, Guid arbeitsgang, Mengenzeile entscheidung, CancellationToken ct = default) =>
-        meldungen.UmbuchenAsync(schluessel, arbeitsgang, Mengentopf.Klaerung, entscheidung, null, null, ct);
+    public Task<Rueckmeldeergebnis> KlaerenAsync(Guid schluessel, Guid arbeitsgang, Mengenzeile entscheidung, Objektbezug? ausloeser = null, CancellationToken ct = default) =>
+        meldungen.UmbuchenAsync(schluessel, arbeitsgang, Mengentopf.Klaerung, entscheidung, null, ausloeser is null ? null : $"{ausloeser.Objektart} {ausloeser.Schluessel}", ct, ausloeser);
 
     private async Task<Haltbefund> SchreibenAsync(string nummer, Objektbezug ausloeser, string? grund, CancellationToken ct)
     {
