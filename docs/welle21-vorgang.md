@@ -8,6 +8,7 @@ Ausbau des Moduls `vorgang` nach [Konzept Vorgangskommunikation](konzepte/vorgan
 | Ablauf | Schritte | Klicks |
 |---|---|---|
 | Fragen (Büro) | Am Objekt in der Karte „Rückfragen“ den Typ antippen, Text, „Senden“ | 2 und der Text |
+| Fragen (Anfrageposition, KA23) | „Befehle“, „Technische Klärung …“, Text, Strg+Enter; mit der Maus ein Klick mehr auf „Senden“ | 2 und der Text |
 | Fragen (Werkstatt, CO11) | „Frage“, Text wenn nötig, Stichwort antippen (sendet) | 2 |
 | Übernehmen | „Ich kümmere mich“ | 1 |
 | Antworten | Text, „Antworten“ | 1 und der Text |

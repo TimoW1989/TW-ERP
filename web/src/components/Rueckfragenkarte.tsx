@@ -61,10 +61,13 @@ function Karte({ objekt, stand, aufgaben, onGeaendert, folgelink, ohneRahmen = f
       if (ctrl.signal.aborted) return
       setBlatt(b)
       setFehler(null)
+      // Im Dialog hat der Befehl den Typ schon genannt: Ist noch nichts gefragt, steht gleich das Textfeld da.
+      const [einziger, ...weitere] = b.typen
+      if (ohneRahmen && einziger && weitere.length === 0 && b.rueckfragen.length === 0) setFragt(einziger)
       setGezeigt((alt) => new Set([...alt, ...b.rueckfragen.filter((r) => r.neu || r.kenntnis || r.folge).map((r) => r.id)]))
     }, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(e instanceof ApiError && e.status === 404 ? null : fehlertext(e)) })
     return () => ctrl.abort()
-  }, [modul, objektart, schluessel, stand, laden])
+  }, [modul, objektart, schluessel, stand, laden, ohneRahmen])
   const uebernimm = (r: Objektfrage) => {
     setBlatt((b) => (b ? { ...b, rueckfragen: b.rueckfragen.some((x) => x.id === r.id) ? b.rueckfragen.map((x) => (x.id === r.id ? r : x)) : [r, ...b.rueckfragen] } : b))
     setGezeigt((alt) => new Set([...alt, r.id]))

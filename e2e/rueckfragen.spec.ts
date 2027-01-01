@@ -1,11 +1,13 @@
+import AxeBuilder from '@axe-core/playwright'
 import type { Page } from '@playwright/test'
 import { authDatei, type Rollenname } from './anmeldung-zustand'
+import { anfrageLoeschen, anfragePerApi } from './anfrage-ansichten'
 import { VO } from './auftrag-ansichten'
 import { scanne } from './fertigung-ansichten'
 import { alsAdmin, expect, mitDatenbank, OHNE_DB, test } from './fixtures'
 import { aufgabe, fragen, karte, oeffneAufgabe } from './rueckfragen-ansichten'
 
-// Rückfragen zwischen Abteilungen, zwei ganze Abläufe mit gezählten Klicks (docs/welle21-vorgang.md). Jeder Test legt sein eigenes Objekt an; es bleibt stehen.
+// Rückfragen zwischen Abteilungen, ganze Abläufe mit gezählten Klicks (docs/welle21-vorgang.md). Jeder Test legt sein eigenes Objekt an; es bleibt stehen.
 test.beforeEach(async ({ request }) => { test.skip(!(await mitDatenbank(request)), OHNE_DB) })
 const kennung = () => `RF${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`
 const anzeige = (tag: string) => tag.split('-').reverse().join('.')
@@ -136,5 +138,27 @@ test.describe('Werker fragt nach der Zeichnung', () => {
     await scanne(page, nummer)
     await expect(page.getByText('Fragen zum Auftrag (1)')).toBeVisible()
     await expect(page.getByText('Fase 1 × 45° rundum.')).toBeHidden()
+  })
+})
+
+test.describe('Kalkulator fragt zur Anfrageposition', () => {
+  test.use({ rolle: 'kalkulator' })
+  test('im Fenster über der Teileliste, danach steht das Zeichen in der Zeile', async ({ page }) => {
+    const m = await alsAdmin((r) => anfragePerApi(r, kennung()))
+    try {
+      await page.goto(`/#/anfragen/${m.nummer}`)
+      await page.getByRole('button', { name: 'Befehle zu Position 2' }).click()
+      await page.getByRole('menuitem', { name: 'Technische Klärung …' }).click()
+      const dialog = page.getByRole('dialog')
+      await expect(dialog.getByRole('textbox', { name: 'Technische Klärung' })).toBeFocused()
+      const { violations } = await new AxeBuilder({ page }).include('[role="dialog"]').withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze()
+      expect(violations.map((v) => v.id)).toEqual([])
+      await page.keyboard.type('Reicht die Spannweite der Maschine?')
+      await page.keyboard.press('Control+Enter')
+      await expect(dialog.getByText(/^RF-\d{4}-\d{4,} ist bei Arbeitsvorbereitung\.$/)).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(dialog).toHaveCount(0)
+      await expect(page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Befehle zu Position 2' }) }).getByRole('button', { name: /Rückfrage/ })).toBeVisible()
+    } finally { await alsAdmin((r) => anfrageLoeschen(r, m.nummer)) }
   })
 })
