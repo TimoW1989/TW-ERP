@@ -54,6 +54,14 @@ describe('Fertigungsauftrag (CO02/CO03)', () => {
     await waitFor(() => expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ version: 5, menge: 80, grund: 'Kunde braucht weniger' }))
   })
 
+  it('kurz nach Mitternacht freigegeben und begonnen: der neue Tag, nicht der Vortag', async () => {
+    server(fertigungsauftrag({ status: 'InArbeit', freigegebenAm: '2026-06-30T22:30:00Z', arbeitsgaenge: [gang({ status: 'Laeuft', phase: 'Fertigen', laeuftSeit: '2026-12-31T23:30:00Z' })] }))
+    zeige(AV)
+    expect(await screen.findByText('seit 01.01.2027, 00:30')).toBeTruthy()
+    expect(document.body.textContent).toContain('01.07.2026')
+    expect(document.body.textContent).not.toContain('30.06.2026')
+  })
+
   it('nennt, was von Hand angelegte schon decken', async () => {
     server(fertigungsauftrag({ menge: 40, angerechnet: [{ nummer: '4000007', menge: 60 }] }))
     zeige(AV)

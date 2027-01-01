@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { ApiError, fehlertext } from '../../lib/api'
 import { useDarf } from '../../lib/berechtigungen'
-import { formatDate } from '../../lib/datum'
+import { formatTag } from '../../lib/datum'
 import { feldwert } from '../../lib/format'
 import { leseAblage, merkeAblage } from '../../lib/geraet'
 import { zeitpunkt } from '../../lib/protokoll'
@@ -72,7 +72,7 @@ export function Halterkarte({ h, bezug, maschine, ziel = null, start = 'haupt', 
         <StatusBadge tone={HALTERZUSTAND[h.zustand].tone}>{HALTERZUSTAND[h.zustand].text}</StatusBadge>
       </div>
       {montiert && schritt !== 'messen' ? <Messwerte h={h} /> : null}
-      {montiert && h.gemessenAm && schritt === 'haupt' ? <p className="tw-rz-hinweis" data-tag>{`Gemessen ${h.messquelle ? `${MESSQUELLE[h.messquelle]} ` : ''}am ${formatDate(h.gemessenAm.slice(0, 10))}${h.restAm ? `, Reststand vom ${formatDate(h.restAm.slice(0, 10))}` : ''}`}</p> : null}
+      {montiert && h.gemessenAm && schritt === 'haupt' ? <p className="tw-rz-hinweis" data-tag>{`Gemessen ${h.messquelle ? `${MESSQUELLE[h.messquelle]} ` : ''}am ${formatTag(h.gemessenAm)}${h.restAm ? `, Reststand vom ${formatTag(h.restAm)}` : ''}`}</p> : null}
       {h.gesperrt ? <MessageStrip tone="warning" title={`${h.komplettwerkzeug ?? ''} wird nicht mehr verwendet.`}>Es lässt sich nicht mehr einsetzen.</MessageStrip> : null}
       {schritt === 'haupt' ? (
         <>

@@ -51,6 +51,13 @@ describe('Rückmelden (CO11)', () => {
     await waitFor(() => expect(document.activeElement).toBe(scanfeld()))
   })
 
+  it('kurz nach Mitternacht begonnen: der neue Tag, nicht der Vortag', async () => {
+    server(() => scan(fertigungsauftrag({ status: 'InArbeit', arbeitsgaenge: [gang({ ...LAEUFT, laeuftSeit: '2026-12-21T23:30:00Z' })] })))
+    zeige()
+    await scanne()
+    expect(screen.getByText('Fertigen seit 22.12.2026, 00:30')).toBeTruthy()
+  })
+
   it('Ausschuss: Grund antippen genügt, die Gutmenge rechnet sich', async () => {
     const meldungen = server(() => scan(fertigungsauftrag({ status: 'InArbeit', arbeitsgaenge: [gang(LAEUFT)] })))
     zeige()

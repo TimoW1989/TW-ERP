@@ -59,6 +59,12 @@ describe('Rüsten (WZ25)', () => {
     expect(onOpen).toHaveBeenCalledWith({ page: 'rueckmelden', code: 'FA4000003-01' })
   })
 
+  it('Halter: Messung und Reststand kurz nach Mitternacht zählen zum neuen Tag', async () => {
+    server((url) => (/exemplare\/H-/.test(url) ? { ...HALTER, gemessenAm: '2026-12-31T23:30:00Z', restAm: '2027-06-30T22:30:00Z' } : undefined))
+    zeige(<RuestenPage code="H-00004" onOpen={vi.fn()} />)
+    expect(await screen.findByText(/am 01\.01\.2027, Reststand vom 01\.07\.2027$/)).toBeTruthy()
+  })
+
   it('unbekannter Rest: keine Entwarnung, sondern eine eigene Gruppe mit dem Weg zum Halter', async () => {
     const steckt = { ...ZEILE, zustand: 'InMaschine' as const, arbeitsplatz: '2101', platz: 2, rest: null }
     const z = { ...LISTE.zeilen[0], fehlen: 0, offen: null, bereit: [], steckt: [steckt] }

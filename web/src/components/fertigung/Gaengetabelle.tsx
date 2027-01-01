@@ -1,13 +1,12 @@
 import { Fragment, useState } from 'react'
 import { dauer, GANGSTATUS, mengentext, neuerGang, neuerSchluessel, stueck, type Fertigungsauftrag, type Gang, type Gangform } from '../../lib/fertigung'
 import { formatNumber } from '../../lib/format'
-import { formatDate } from '../../lib/datum'
+import { formatTag } from '../../lib/datum'
 import { MessageStrip } from '../MessageStrip'
 import { StatusBadge } from '../StatusBadge'
 import { Werkzeuglistenverweis } from '../werkzeuge/Werkzeuglistenverweis'
 
 type Fehler = Readonly<Record<string, string>>
-const zeitpunkt = (iso: string) => `${formatDate(iso.slice(0, 10))}`
 
 /** Mengen und Zeiten eines Arbeitsgangs in Worten. */
 function Verlauf({ g }: { g: Gang }) {
@@ -17,7 +16,7 @@ function Verlauf({ g }: { g: Gang }) {
     <>
       <StatusBadge tone={GANGSTATUS[g.status].tone}>{GANGSTATUS[g.status].text}</StatusBadge>
       {mengen ? <span className="tw-vo-unten">{mengen}</span> : null}
-      {g.laeuftSeit ? <span className="tw-caption tw-vo-unten">{`seit ${zeitpunkt(g.laeuftSeit)}, ${new Date(g.laeuftSeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`}</span> : null}
+      {g.laeuftSeit ? <span className="tw-caption tw-vo-unten">{`seit ${formatTag(g.laeuftSeit)}, ${new Date(g.laeuftSeit).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })}`}</span> : null}
       {g.istMin > 0 ? <span className="tw-caption tw-vo-unten">{`Ist ${dauer(g.istMin)}${soll === undefined ? '' : `, Soll ${dauer(soll)}`}${g.abweichungProzent == null ? '' : ` (${g.abweichungProzent > 0 ? '+' : ''}${formatNumber(g.abweichungProzent, 0)}\u00A0%)`}`}</span> : null}
     </>
   )

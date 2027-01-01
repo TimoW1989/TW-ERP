@@ -9,7 +9,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
-import { formatDate } from '../lib/datum'
+import { formatTag } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
 import { abweichungstext, aendere, dauer, eingabeZu, FERTIGUNGSART, FORDERUNG, FERTIGUNGSSTATUS, formularZu, fuehreAus, getFertigungsaenderungen, getFertigungsauftrag, getGruende, gibFrei, kartenUrl, mitIndex, sperrkarteUrl, stueck, beendet, wunschtext, type Auftragsform, type Fertigungsauftrag, type Gang, type Grund, type Schritt } from '../lib/fertigung'
 import { mitFehlerfokus } from '../lib/fokus'
@@ -227,7 +227,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
             )}
             <Card title="Teil und Vorgaben" id="card-fa-teil">
               <dl className="tw-va-angaben">
-                {([['Zeichnung', a.zeichnungsnummer], ['Index', a.index], ['Werkstoff', a.werkstoff], ['Maße', a.masse], ['Oberfläche', a.oberflaeche], ['Zeugnis', a.zeugnis], ['Fertigungslos', a.fertigungslos], ['Bestellung', a.bestellnummer], ['Freigegeben', a.freigegebenAm ? `${formatDate(a.freigegebenAm.slice(0, 10))}, ${a.freigegebenVon ?? ''}` : null], ['Kalkulation', a.kalkulation ? `${a.kalkulation}/${a.kalkulationsversion ?? ''}` : null]] as const)
+                {([['Zeichnung', a.zeichnungsnummer], ['Index', a.index], ['Werkstoff', a.werkstoff], ['Maße', a.masse], ['Oberfläche', a.oberflaeche], ['Zeugnis', a.zeugnis], ['Fertigungslos', a.fertigungslos], ['Bestellung', a.bestellnummer], ['Freigegeben', a.freigegebenAm ? `${formatTag(a.freigegebenAm)}, ${a.freigegebenVon ?? ''}` : null], ['Kalkulation', a.kalkulation ? `${a.kalkulation}/${a.kalkulationsversion ?? ''}` : null]] as const)
                   .map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={label === 'Freigegeben' || undefined}>{label === 'Fertigungslos' && recht('material.charge.sehen') ? <a className="tw-link tw-mono" href={hrefFor({ page: 'verwendung', nummer: wert })}>{wert}</a> : wert}</dd></div> : null))}
               </dl>
               {a.erstmuster || a.beistellung ? <p>{a.erstmuster ? <StatusBadge tone="warning">Erstmuster</StatusBadge> : null} {a.beistellung ? <StatusBadge tone="warning">Material vom Kunden</StatusBadge> : null}</p> : null}
