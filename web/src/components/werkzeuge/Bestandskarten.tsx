@@ -63,7 +63,7 @@ export function Bestandskarten({ k, dialog, setDialog, onStand, onNeuLaden, onMe
             {liste?.zeilen.map((b) => (
               <li key={b.id} data-storniert={b.zurueckgenommen || b.istRuecknahme || undefined}>
                 <span><strong>{`${b.istRuecknahme ? 'Zurückgenommen: ' : ''}${b.artText}, ${stueck(b.menge)}`}</strong>{b.zurueckgenommen ? <> <StatusBadge tone="neutral">zurückgenommen</StatusBadge></> : null}
-                  <span className="tw-caption tw-vo-unten">{[wegtext(b), b.bemerkung].filter(Boolean).join(' · ')}</span><span className="tw-caption tw-vo-unten">{[zeitpunkt(b.zeit), b.person].filter(Boolean).join(' ')}</span></span>
+                  <span className="tw-caption tw-vo-unten">{[wegtext(b), b.bezug ? `für ${b.bezug.text}` : null, b.bemerkung].filter(Boolean).join(' · ')}</span><span className="tw-caption tw-vo-unten">{[zeitpunkt(b.zeit), b.person].filter(Boolean).join(' ')}</span></span>
                 {b.zuruecknehmbar ? <button type="button" className="tw-btn tw-btn-transparent" aria-label={`${b.artText} vom ${zeitpunkt(b.zeit)} zurücknehmen`} onClick={() => void zurueck(b)}>Zurücknehmen</button> : null}
               </li>
             ))}

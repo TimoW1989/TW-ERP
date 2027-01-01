@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ApiError, fehlertext } from '../../lib/api'
 import { formatDate, isoDate } from '../../lib/datum'
+import type { Entscheidung } from '../../lib/messprotokoll'
 import { SPERRGRUND, auswahl, sperre, uebersteuere, type Pruefmittel, type Sperrgrund } from '../../lib/pruefmittel'
 import { Dialog } from '../Dialog'
 import { Field, fieldAria } from '../Field'
@@ -9,7 +10,7 @@ import { MessageStrip } from '../MessageStrip'
 const GRUENDE = auswahl(SPERRGRUND)
 
 /** Was ist passiert? Ein Tippen auf den Grund sperrt; nur „Sonstiges“ verlangt einen Satz. */
-export function Sperrdialog({ p, onFertig, onAbbruch }: { p: Pick<Pruefmittel, 'nummer' | 'bezeichnung'>; onFertig: (x: Pruefmittel) => void; onAbbruch: () => void }) {
+export function Sperrdialog({ p, onFertig, onAbbruch }: { p: Pick<Pruefmittel, 'nummer' | 'bezeichnung' | 'klasse'>; onFertig: (x: Pruefmittel) => void; onAbbruch: () => void }) {
   const [sonstiges, setSonstiges] = useState(false)
   const [text, setText] = useState('')
   const [fehler, setFehler] = useState<string | null>(null)
@@ -21,7 +22,7 @@ export function Sperrdialog({ p, onFertig, onAbbruch }: { p: Pick<Pruefmittel, '
     try { onFertig(await sperre(p.nummer, grund, grund === 'Sonstiges' ? text.trim() : undefined)) } catch (e) { setFehler(fehlertext(e)); setLaeuft(false) }
   }
   return (
-    <Dialog id="pm-sperren" titel={`${p.nummer} ${p.bezeichnung} sperren`} text="Was ist passiert? Danach darf niemand mehr damit prüfen, bis es kalibriert oder freigegeben ist." onAbbruch={onAbbruch} formular>
+    <Dialog id="pm-sperren" titel={`${p.nummer} ${p.bezeichnung} sperren`} text={`Was ist passiert? Danach darf niemand mehr damit ${p.klasse === 'Hilfsmittel' ? 'arbeiten, bis es wieder freigegeben ist' : 'prüfen, bis es kalibriert ist'}.`} onAbbruch={onAbbruch} formular>
       {fehler && !sonstiges ? <MessageStrip tone="negative" title="Nicht gesperrt.">{fehler}</MessageStrip> : null}
       <div className="tw-rm-knoepfe" role="group" aria-label="Grund">
         {GRUENDE.map(({ wert, text: name }, i) => (
@@ -38,6 +39,42 @@ export function Sperrdialog({ p, onFertig, onAbbruch }: { p: Pick<Pruefmittel, '
         <div className="tw-frage-aktionen">
           <button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button>
           {sonstiges ? <button type="submit" className="tw-btn tw-btn-negative" disabled={laeuft}>Sperren</button> : null}
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+/** Messprotokoll mit durchgefallenem Messpunkt verwerfen (PM11): Vorgabe ist Sperren, „Nicht sperren“ geht nur mit Grund. */
+export function Verwerfdialog({ p, verwirf, onFertig, onAbbruch }: { p: Pick<Pruefmittel, 'nummer' | 'bezeichnung'>; verwirf: (e: Entscheidung) => Promise<void>; onFertig: () => void; onAbbruch: () => void }) {
+  const [ohne, setOhne] = useState(false)
+  const [grund, setGrund] = useState('')
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [laeuft, setLaeuft] = useState(false)
+  const los = async (e: Entscheidung) => {
+    if (laeuft) return
+    if (!e.sperren && !e.grund) { setFehler('Bitte kurz begründen, warum es nicht gesperrt wird.'); document.getElementById('mp-verwerfgrund')?.focus(); return }
+    setLaeuft(true)
+    try { await verwirf(e); onFertig() } catch (x) { setFehler(x instanceof ApiError ? x.fields.grund ?? fehlertext(x) : fehlertext(x)); setLaeuft(false) }
+  }
+  return (
+    <Dialog id="mp-verwerfen" titel="Verwerfen und Prüfmittel sperren?" text={`${p.nummer} ${p.bezeichnung} hat einen Messpunkt nicht bestanden. Gesperrt darf niemand mehr damit prüfen, bis es kalibriert ist. Die Messwerte bleiben als storniert im Verlauf stehen.`} onAbbruch={onAbbruch} formular>
+      {fehler && !ohne ? <MessageStrip tone="negative" title="Nicht verworfen.">{fehler}</MessageStrip> : null}
+      <form className="tw-form" noValidate onSubmit={(e) => { e.preventDefault(); void los(ohne ? { sperren: false, grund: grund.trim() } : { sperren: true }) }}>
+        {ohne ? (
+          <label className="tw-rm-feld tw-rm-breit">Warum nicht sperren? Zum Beispiel: falsch abgelesen
+            <input id="mp-verwerfgrund" className="tw-rm-eingabe tw-rm-text" autoComplete="off" autoFocus maxLength={300} aria-required="true" aria-invalid={fehler ? true : undefined} value={grund} onChange={(e) => { setGrund(e.target.value); setFehler(null) }} />
+            {fehler ? <span className="tw-msg tw-msg-error" role="alert">{fehler}</span> : null}
+          </label>
+        ) : null}
+        <div className="tw-frage-aktionen">
+          <button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button>
+          {ohne ? <button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>Verwerfen ohne Sperre</button> : (
+            <>
+              <button type="button" className="tw-btn" disabled={laeuft} onClick={() => { setFehler(null); setOhne(true) }}>Nicht sperren …</button>
+              <button type="submit" className="tw-btn tw-btn-negative" data-startfokus disabled={laeuft}>Verwerfen und sperren</button>
+            </>
+          )}
         </div>
       </form>
     </Dialog>

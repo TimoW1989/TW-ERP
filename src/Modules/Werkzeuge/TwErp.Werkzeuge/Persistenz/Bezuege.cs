@@ -12,7 +12,7 @@ using TwErp.Werkzeuge.Domain;
 namespace TwErp.Werkzeuge.Persistenz;
 
 /// <summary>Vertrag <see cref="IWerkzeugAuskunft"/>.</summary>
-internal sealed class WerkzeugAuskunft(WerkzeugeDbContext db, Werkzeugdienst dienst) : IWerkzeugAuskunft
+internal sealed class WerkzeugAuskunft(WerkzeugeDbContext db, Werkzeugdienst dienst, Ruestdienst ruesten) : IWerkzeugAuskunft
 {
     public async Task<KomponenteInfo?> KomponenteAsync(string nummer, CancellationToken ct = default)
     {
@@ -85,12 +85,14 @@ internal sealed class WerkzeugAuskunft(WerkzeugeDbContext db, Werkzeugdienst die
             return new RuestbedarfInfo(z.Nummer, z.Bezeichnung, bedarf, klasse?.Standgroessenart, standgroesse, Math.Max(g.Count(), Werkzeugregeln.Anzahl(bedarf, standgroesse)));
         })];
     }
+
+    public Task<RuestbedarfNettoInfo?> NettobedarfAsync(string arbeitsplatz, string werkzeugliste, int versionsnummer, int stueck, CancellationToken ct = default) => ruesten.NettobedarfAsync(arbeitsplatz, werkzeugliste, versionsnummer, stueck, ct);
 }
 
 /// <summary>Höchste vergebene Nummern für <c>SNRO</c>.</summary>
 internal sealed class Werkzeugnummernbestand(WerkzeugeDbContext db) : INummernkreisBestand
 {
-    public IReadOnlyList<string> Kreise { get; } = [Werkzeugregeln.Komponentenkreis, .. Werkzeugregeln.Typkreise.Select(k => k.Kennung), Werkzeugregeln.Listenkreis];
+    public IReadOnlyList<string> Kreise { get; } = [Werkzeugregeln.Komponentenkreis, .. Werkzeugregeln.Typkreise.Select(k => k.Kennung), Werkzeugregeln.Listenkreis, Halterregeln.Kreis];
 
     public async Task<long> HoechsteLaufnummerAsync(string kreis, int? jahr, CancellationToken ct = default)
     {
@@ -102,6 +104,13 @@ internal sealed class Werkzeugnummernbestand(WerkzeugeDbContext db) : INummernkr
             var typ = await db.Komplettwerkzeuge.AsNoTracking().Where(t => t.Nummer.Length == von.Length && string.Compare(t.Nummer, von) >= 0 && string.Compare(t.Nummer, bis) <= 0).MaxAsync(t => t.Nummer, ct);
 #pragma warning restore CA1309
             return typ is null ? 0 : Nummernformat.Laufnummer(typkreis.Format, 0, typ) ?? 0;
+        }
+        if (kreis == Halterregeln.Kreis)
+        {
+            // Eigene, z. B. gravierte Kennzeichen stehen daneben und zählen nicht.
+            var beginn = Halterregeln.Format[..Halterregeln.Format.IndexOf('{', StringComparison.Ordinal)];
+            var eigene = await db.Exemplare.AsNoTracking().Where(h => h.Kennzeichen.StartsWith(beginn)).Select(h => h.Kennzeichen).ToListAsync(ct);
+            return eigene.Select(k => Nummernformat.Laufnummer(Halterregeln.Format, 0, k) ?? 0).DefaultIfEmpty().Max();
         }
         var (format, nummern) = kreis == Werkzeugregeln.Listenkreis ? (Werkzeugregeln.Listenformat, db.Werkzeuglisten.AsNoTracking().Select(l => l.Nummer)) : (Werkzeugregeln.Komponentenformat, db.Komponenten.AsNoTracking().Select(k => k.Nummer));
         var hoechste = await nummern.OrderByDescending(n => n.Length).ThenByDescending(n => n).FirstOrDefaultAsync(ct);
@@ -118,12 +127,26 @@ internal sealed class Werkzeugnummernsuche(WerkzeugeDbContext db, IBerechtigunge
         {
             return [];
         }
-        var gesucht = (Scancode.Lies(nummer) is { Art: Scancode.Werkzeugkomponente } code ? code.Schluessel : nummer).Trim().ToUpperInvariant();
+        var code = Scancode.Lies(nummer);
+        if (code is { Art: Scancode.Werkzeughalter })
+        {
+            return await HalterAsync(db.Exemplare.Where(h => h.Kennzeichen == code.Schluessel), ct);
+        }
+        var gesucht = (code is { Art: Scancode.Werkzeugkomponente } ? code.Schluessel : nummer).Trim().ToUpperInvariant();
+        if (await HalterAsync(db.Exemplare.Where(h => h.Kennzeichen == gesucht), ct) is { Count: > 0 } halter)
+        {
+            return halter;
+        }
         return await TrefferAsync(db.Komponenten.Where(k => k.Nummer == gesucht), db.Komplettwerkzeuge.Where(t => t.Nummer == gesucht), db.Werkzeuglisten.Where(l => l.Nummer == gesucht), ct);
     }
 
     public async Task<IReadOnlyList<Nummerntreffer>> SucheAsync(string text, CancellationToken ct = default) => !await rechte.HatAsync(WerkzeugeBerechtigungen.Sehen, ct) ? []
-        : await TrefferAsync(Komponentenliste.Gesucht(db.Komponenten, text), KomplettwerkzeugEndpunkte.Gesucht(db.Komplettwerkzeuge, text), ListenEndpunkte.Gesucht(db, db.Werkzeuglisten, text), ct);
+        : [.. (await TrefferAsync(Komponentenliste.Gesucht(db.Komponenten, text), KomplettwerkzeugEndpunkte.Gesucht(db.Komplettwerkzeuge, text), ListenEndpunkte.Gesucht(db, db.Werkzeuglisten, text), ct))
+            .Concat(await HalterAsync(HalterEndpunkte.Gesucht(db.Exemplare, text), ct)).Take(INummernsuche.HoechstensTreffer)];
+
+    /// <summary>WZ31 bucht; wer das nicht darf, sieht den Halter im Magazin oder in der Liste.</summary>
+    private async Task<IReadOnlyList<Nummerntreffer>> HalterAsync(IQueryable<ExemplarEintrag> halter, CancellationToken ct) => !await rechte.HatAsync(WerkzeugeBerechtigungen.RuestenBuchen, ct) ? []
+        : [.. (await halter.AsNoTracking().OrderBy(h => h.Kennzeichen).Take(INummernsuche.HoechstensTreffer).Select(h => new { h.Kennzeichen, h.Komplettwerkzeug }).ToListAsync(ct)).Select(h => new Nummerntreffer("Werkzeughalter", $"{h.Kennzeichen} {h.Komplettwerkzeug ?? "leer"}", $"WZ31 {h.Kennzeichen}"))];
 
     private async Task<IReadOnlyList<Nummerntreffer>> TrefferAsync(IQueryable<KomponenteEintrag> komponenten, IQueryable<KomplettwerkzeugEintrag> typen, IQueryable<WerkzeuglisteEintrag> listen, CancellationToken ct)
     {
@@ -154,6 +177,7 @@ internal sealed class Werkzeugaufloeser(WerkzeugeDbContext db, IBerechtigungen r
             KomponenteEintrag.Objektart => await db.Komponenten.AsNoTracking().Where(k => schluessel.Contains(k.Nummer)).ToDictionaryAsync(k => k.Nummer, k => new Objektanzeige($"{k.Nummer} {k.Bezeichnung}", $"WZ03 {k.Nummer}"), ct),
             KomplettwerkzeugEintrag.Objektart => await db.Komplettwerkzeuge.AsNoTracking().Where(t => schluessel.Contains(t.Nummer)).ToDictionaryAsync(t => t.Nummer, t => new Objektanzeige($"{t.Nummer} {t.Bezeichnung}", $"WZ13 {t.Nummer}"), ct),
             WerkzeuglisteEintrag.Objektart => await db.Werkzeuglisten.AsNoTracking().Where(l => schluessel.Contains(l.Nummer)).ToDictionaryAsync(l => l.Nummer, l => new Objektanzeige($"{l.Nummer} {l.Programm}", $"WZ23 {l.Nummer}"), ct),
+            ExemplarEintrag.Objektart => await db.Exemplare.AsNoTracking().Where(h => schluessel.Contains(h.Kennzeichen)).ToDictionaryAsync(h => h.Kennzeichen, h => new Objektanzeige(h.Komplettwerkzeug == null ? h.Kennzeichen : $"{h.Kennzeichen} {h.Komplettwerkzeug}", $"WZ31 {h.Kennzeichen}"), ct),
             _ => new Dictionary<string, Objektanzeige>(),
         };
     }
@@ -210,6 +234,7 @@ internal sealed class Arbeitsplatzverwendung(WerkzeugeDbContext db) : IArbeitspl
         .. (await db.Werkzeuglisten.AsNoTracking().Where(l => l.Arbeitsplatz == arbeitsplatznummer && !l.Gesperrt).OrderBy(l => l.Nummer).Select(l => l.Nummer).Take(10).ToListAsync(ct)).Select(n => $"Werkzeugliste {n}"),
         .. (await db.Komplettwerkzeuge.AsNoTracking().Where(t => !t.Gesperrt && t.Maschinen.Any(m => m.Arbeitsplatz == arbeitsplatznummer)).OrderBy(t => t.Nummer).Select(t => t.Nummer).Take(10).ToListAsync(ct)).Select(n => $"Komplettwerkzeug {n}"),
         .. (await db.Lagerorte.AsNoTracking().Where(l => l.Arbeitsplatz == arbeitsplatznummer && !l.Gesperrt).OrderBy(l => l.Pfad).Select(l => l.Pfad).Take(10).ToListAsync(ct)).Select(p => $"Werkzeug-Lagerort {p}"),
+        .. await db.Magazine.AsNoTracking().AnyAsync(m => m.Arbeitsplatz == arbeitsplatznummer, ct) ? (string[])["Werkzeugmagazin (WZ27)"] : [],
     ];
 }
 

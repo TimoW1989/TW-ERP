@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ANLEGERECHTE, erwarteteCodes, FUNKTIONSRECHTE } from '../testdaten/funktionsrechte'
 import { testIch } from '../testdaten/ich'
-import { aufSpalten, erlaubteFunktionen, FUNKTIONEN, haeufigeFunktionen, merkeOffeneGruppen, offeneGruppen, verzeichnis, vorschlaege, type Verzeichnisgruppe } from './funktionen'
+import { aufSpalten, erlaubteFunktionen, FUNKTIONEN, haeufigeFunktionen, merkeOffeneGruppen, offeneGruppen, verzeichnis, vorschlaege, type Gruppenteil, type GruppenId, type Verzeichnisgruppe } from './funktionen'
 import { berechtigungFuer, hrefFor, TCODES } from './router'
 
 const codes = (rechte: string[], systemverwalter = false) => erlaubteFunktionen(testIch(rechte, systemverwalter)).map((f) => f.tcode).sort()
@@ -97,6 +97,39 @@ describe('Verzeichnis', () => {
     expect(ids(aufSpalten([gruppe('a', 4), gruppe('b', 4), gruppe('c', 7), gruppe('d', 7)], 3))).toEqual(['ab', 'c', 'd'])
     expect(ids(aufSpalten(g, 9))).toHaveLength(4)
     expect(aufSpalten([], 3)).toEqual([])
+  })
+
+  // Zeile 28 px mit der Maus, 44 px mit dem Finger.
+  const teile = (satz: Gruppenteil[][]) => satz.map((s) => s.map((g) => `${g.id}${g.weiter ? '+' : ''}${g.funktionen.length + Math.min(1, g.einrichten.length)}`).join(' '))
+  const hoehe = (satz: Gruppenteil[][], zeile: number) => Math.max(...satz.map((s) => s.reduce((h, g) => h + 32 + zeile * (g.funktionen.length + Math.min(1, g.einrichten.length)), 0)))
+
+  it('eine lange Gruppe wird erst geteilt, wenn sonst keine Zeile Reserve bleibt', () => {
+    const g = [gruppe('a', 2), gruppe('b', 10), gruppe('c', 2)]
+    // Ganz: 36 + 10 × 28 = 316, mit einer Zeile Reserve 344.
+    expect(teile(aufSpalten(g, 4, { platz: 344, zeile: 28, kopf: 36 }))).toEqual(['a2', 'b10', 'c2'])
+    // Vier Spalten: a, b5, b+5, c; die längste hat 36 + 5 × 28 = 176.
+    expect(teile(aufSpalten(g, 4, { platz: 343, zeile: 28, kopf: 36 }))).toEqual(['a2', 'b5', 'b+5', 'c2'])
+    expect(aufSpalten(g, 4, { platz: 343, zeile: 28, kopf: 36 }).flatMap((s) => s.flatMap((x) => x.funktionen))).toEqual(g.flatMap((x) => x.funktionen))
+    // Passt es auch geteilt nicht (Telefon, kleines Tablet), bleibt jede Gruppe beisammen.
+    expect(teile(aufSpalten(g, 4, { platz: 175, zeile: 28, kopf: 36 }))).toEqual(['a2', 'b10', 'c2'])
+    expect(teile(aufSpalten(g, 1, { platz: 343, zeile: 28, kopf: 36 }))).toEqual(['a2 b10 c2'])
+    // Unter sechs Zeilen nie, und nie steht eine Zeile allein.
+    expect(teile(aufSpalten([gruppe('a', 5)], 2, { platz: 180, zeile: 28, kopf: 36 }))).toEqual(['a5'])
+    expect(teile(aufSpalten([gruppe('a', 6)], 2, { platz: 220, zeile: 28, kopf: 36 }))).toEqual(['a3', 'a+3'])
+  })
+
+  it('„Einrichten“ bleibt beim Teilen am Ende der Gruppe', () => {
+    const g: Verzeichnisgruppe = { ...gruppe('a', 7), einrichten: FUNKTIONEN.slice(20, 22) }
+    expect(aufSpalten([g], 2, { platz: 250, zeile: 28, kopf: 36 }).flat().map((x) => [x.weiter ?? false, x.funktionen.length, x.einrichten.length])).toEqual([[false, 4, 0], [true, 3, 2]])
+  })
+
+  // Die Maße gegenüber der echten Seite prüft e2e/startseite.spec.ts.
+  it.each([['1707×960 mit dem Finger', 6, { platz: 519, zeile: 44, kopf: 32 }], ['1366×768 mit der Maus', 5, { platz: 375, zeile: 28, kopf: 32 }]] as const)('alle Funktionen, eine weitere in jeder Gruppe und die drei nächsten (VA41, PM21, PM31) passen auf %s', (_, spalten, mass) => {
+    const mit = (mehr: Partial<Record<GruppenId, number>>) => verzeichnis(FUNKTIONEN).map((g) => ({ ...g, funktionen: [...g.funktionen, ...FUNKTIONEN.slice(0, mehr[g.id] ?? 0)] }))
+    const hoch = (mehr: Partial<Record<GruppenId, number>>) => hoehe(aufSpalten(mit(mehr), spalten, mass), mass.zeile)
+    expect(hoch({}) + mass.zeile, 'heute').toBeLessThanOrEqual(mass.platz)
+    for (const { id } of verzeichnis(FUNKTIONEN)) expect(hoch({ [id]: 1 }), id).toBeLessThanOrEqual(mass.platz)
+    expect(hoch({ vertrieb: 1, werkzeuge: 2 })).toBeLessThanOrEqual(mass.platz)
   })
 
   it('aufgeklapptes Einrichten merkt sich der Browser je Benutzer und Mandant; Kaputtes stört nicht', () => {

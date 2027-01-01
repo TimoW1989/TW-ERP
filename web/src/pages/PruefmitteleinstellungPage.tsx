@@ -5,15 +5,17 @@ import { Dialog } from '../components/Dialog'
 import { Field, fieldAria } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
+import { Planfelder } from '../components/pruefmittel/Planfelder'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { feldwert, parseNumber } from '../lib/format'
-import { KLASSE, WEG, aenderePruefmitteleinstellung, auswahl, getPruefmitteleinstellung, getTypen, grenztext, messbereich, pflegeTyp, type Einstellung, type Typ } from '../lib/pruefmittel'
+import { mitFehlerfokus } from '../lib/fokus'
+import { KLASSE, LEERER_PLAN, WEG, aenderePruefmitteleinstellung, auswahl, getPruefmitteleinstellung, getTypen, grenztext, messbereich, pflegeTyp, planAus, planZuEingabe, type Einstellung, type Typ } from '../lib/pruefmittel'
 import { useUngesichert } from '../lib/ungesichert'
 
 const KLASSEN = auswahl(KLASSE)
 const WEGE = auswahl(WEG, ['Keiner'])
-const LEER: Typ = { schluessel: '', version: 0, abWerk: false, bezeichnung: '', messgroesse: '', klasse: 'Ueberwacht', weg: 'Intern', intervallMonate: 12, einheit: 'mm', messbereichVon: null, messbereichBis: null, aufloesung: null, fehlergrenzeFest: null, fehlergrenzeJeLaenge: null, vorEinsatz: null, richtlinie: null, gesperrt: false }
+const LEER: Typ = { schluessel: '', version: 0, abWerk: false, bezeichnung: '', messgroesse: '', klasse: 'Ueberwacht', weg: 'Intern', intervallMonate: 12, einheit: 'mm', messbereichVon: null, messbereichBis: null, aufloesung: null, fehlergrenzeFest: null, fehlergrenzeJeLaenge: null, vorEinsatz: null, richtlinie: null, gesperrt: false, plan: planZuEingabe(LEERER_PLAN, {}) }
 /** „Prüfstift ⌀“ → „E_PRUEFSTIFT“; eigene Typen tragen den Vorsatz, damit spätere mitgelieferte nie zusammenfallen. */
 const schluesselAus = (text: string) => `E_${text.toUpperCase().replace(/Ä/g, 'AE').replace(/Ö/g, 'OE').replace(/Ü/g, 'UE').replace(/ß|ẞ/g, 'SS').replace(/[^A-Z0-9]+/g, '_').replace(/^_+|_+$/g, '').slice(0, 30)}`
 const ganz = (text: string): number | null => { const n = parseNumber(text); return Number.isInteger(n) ? n : null }
@@ -96,22 +98,23 @@ export function PruefmitteleinstellungPage() {
 
 const ZAHLEN = ['intervallMonate', 'messbereichVon', 'messbereichBis', 'aufloesung', 'fehlergrenzeFest', 'fehlergrenzeJeLaenge'] as const
 function Typdialog({ t, vergeben, einheiten, onFertig, onAbbruch }: { t: Typ; vergeben: readonly Typ[]; einheiten: readonly string[]; onFertig: (typen: Typ[], name: string) => void; onAbbruch: () => void }) {
-  const [form, setForm] = useState(() => ({ bezeichnung: t.bezeichnung, messgroesse: t.messgroesse, klasse: t.klasse as string, weg: t.weg === 'Keiner' ? 'Intern' : t.weg as string, einheit: t.einheit ?? '', vorEinsatz: t.vorEinsatz ?? '', richtlinie: t.richtlinie ?? '', gesperrt: t.gesperrt, ...(Object.fromEntries(ZAHLEN.map((k) => [k, feldwert(t[k])])) as Record<(typeof ZAHLEN)[number], string>) }))
+  const [form, setForm] = useState(() => ({ bezeichnung: t.bezeichnung, messgroesse: t.messgroesse, klasse: t.klasse as string, weg: t.weg === 'Keiner' ? 'Intern' : t.weg as string, einheit: t.einheit ?? '', vorEinsatz: t.vorEinsatz ?? '', richtlinie: t.richtlinie ?? '', gesperrt: t.gesperrt, plan: planAus(t.plan), ...(Object.fromEntries(ZAHLEN.map((k) => [k, feldwert(t[k])])) as Record<(typeof ZAHLEN)[number], string>) }))
   const [fehler, setFehler] = useState<Readonly<Record<string, string>>>({})
   const [laeuft, setLaeuft] = useState(false)
-  type Textfeld = Exclude<keyof typeof form, 'gesperrt'>
+  type Textfeld = Exclude<keyof typeof form, 'gesperrt' | 'plan'>
   const setze = (feld: Textfeld) => (e: { target: { value: string } }) => { const w = e.target.value; setForm((f) => ({ ...f, [feld]: w })); setFehler({}) }
   const sichern = async () => {
     if (laeuft) return
-    const falsch = Object.fromEntries(ZAHLEN.filter((k) => form[k].trim() && Number.isNaN(parseNumber(form[k]))).map((k) => [k, 'Bitte eine Zahl.']))
+    const falsch: Record<string, string> = Object.fromEntries(ZAHLEN.filter((k) => form[k].trim() && Number.isNaN(parseNumber(form[k]))).map((k) => [k, 'Bitte eine Zahl.']))
     if (form.intervallMonate.trim() && ganz(form.intervallMonate) === null) falsch.intervallMonate = 'Bitte eine ganze Zahl.'
-    if (Object.keys(falsch).length > 0) { setFehler(falsch); return }
+    const plan = planZuEingabe(form.plan, falsch)
+    if (Object.keys(falsch).length > 0) { mitFehlerfokus(() => setFehler(falsch)); return }
     let schluessel = t.schluessel
     if (!schluessel) for (let n = 1; !schluessel || vergeben.some((x) => x.schluessel === schluessel); n++) schluessel = schluesselAus(form.bezeichnung) + (n > 1 ? `_${n}` : '')
     setLaeuft(true)
     try {
-      onFertig(await pflegeTyp(schluessel, { ...form, ...Object.fromEntries(ZAHLEN.map((k) => [k, form[k].trim() ? parseNumber(form[k]) : null])), einheit: form.einheit || null, version: t.version }), form.bezeichnung.trim())
-    } catch (e) { setFehler(e instanceof ApiError && Object.keys(e.fields).length > 0 ? e.fields : { alles: fehlertext(e) }); setLaeuft(false) }
+      onFertig(await pflegeTyp(schluessel, { ...form, ...Object.fromEntries(ZAHLEN.map((k) => [k, form[k].trim() ? parseNumber(form[k]) : null])), einheit: form.einheit || null, plan, version: t.version }), form.bezeichnung.trim())
+    } catch (e) { mitFehlerfokus(() => setFehler(e instanceof ApiError && Object.keys(e.fields).length > 0 ? e.fields : { alles: fehlertext(e) })); setLaeuft(false) }
   }
   const feld = (name: Textfeld, label: string, x: { unit?: string; required?: boolean; max?: number; wide?: boolean } = {}) => (
     <Field id={`opm-t-${name}`} label={label} error={fehler[name]} required={x.required} wide={x.wide} number={x.unit !== undefined} unit={x.unit || undefined}>
@@ -135,6 +138,7 @@ function Typdialog({ t, vergeben, einheiten, onFertig, onAbbruch }: { t: Typ; ve
           {feld('fehlergrenzeJeLaenge', 'dazu je Einheit der Länge', { unit: '' })}{feld('richtlinie', 'Richtlinie')}
           {feld('vorEinsatz', 'Vor jedem Benutzen prüfen', { wide: true, max: 300 })}
         </div>
+        {form.klasse === 'Hilfsmittel' ? null : <Planfelder id="opm-t" plan={form.plan} einheit={einheit} fehler={fehler} normaltypen={vergeben.filter((x) => x.klasse === 'Normal')} setPlan={(f) => { setForm((alt) => ({ ...alt, plan: f(alt.plan) })); setFehler({}) }} hinweis="Vorschlag für neue Prüfmittel. Bei einem anderen Messbereich wandern die Messpunkte mit." />}
         <label className="tw-check"><input type="checkbox" checked={form.gesperrt} onChange={(e) => { const w = e.target.checked; setForm((f) => ({ ...f, gesperrt: w })) }} /> Nicht mehr zur Wahl stellen</label>
         <div className="tw-frage-aktionen"><button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button><button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft}>Sichern</button></div>
       </form>

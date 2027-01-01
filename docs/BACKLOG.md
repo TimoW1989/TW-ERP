@@ -343,8 +343,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
           Terminverschiebungen für die Leitung, Preisvereinbarung aus dem Auftrag, [Auftrag](konzepte/auftrag.md) Abschnitt 17) und
           ~~Anfragemodul Schritte 1 bis 6~~ (gebaut mit Welle 16; offen: Schritte 7 und 8, [Anfragebearbeitung](konzepte/anfragebearbeitung.md) 11.9).
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
-       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md); offen: Stufen 2 bis 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: die übrigen Stufen, [Werkzeuge](konzepte/werkzeuge.md)).
-       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann `werkzeuge` Stufe 2, dann `pruefmittel` Stufen 2 und 3.
+       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufe 2~~ (gebaut, [Welle 19](welle19-pruefmittel2.md); offen: Stufen 3 bis 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: Stufen 3 bis 5, [Werkzeuge](konzepte/werkzeuge.md)).
+       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann ~~`werkzeuge` Stufe 2~~ (gebaut, [Welle 19](welle19-werkzeuge2.md)), dann `pruefmittel` Stufe 3.
        5. ~~`auftrag` Paket 5 (Rahmen und Abruf)~~ (gebaut, [Welle 20](welle20-rahmen.md)), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
@@ -464,6 +464,15 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
   auf 35 älteren Seiten und Bausteinen steht das Muster noch 71-mal. Bekannt ist dort kein Fall. Empfehlung: alle umstellen und mit einer eigenen ESLint-Regel verbieten.
 - [ ] **`CO05`, Knopf „Ohne Fertigungsauftrag“** ohne Zahl. Empfehlung: Zahl wie an den Schaltern, wenn sie ohne zweite Abfrage zu haben ist.
 
+Offen aus der Abnahme „Prüfmittel im Haus kalibrieren“ ([Welle 19](welle19-pruefmittel2.md)):
+
+- [ ] **Istmaß des Normals:** Gerechnet wird gegen das Nennmaß. Ein Sollwert von 25,0003 lässt sich bei Messbereich 0–25 nicht eintragen. Empfehlung: Korrektur je Messpunkt mit Stufe 3.
+  Bis dahin beim Einstellring das Istmaß als Sollwert des Messpunkts eintragen (geht nur innerhalb des Messbereichs).
+- [ ] **Passt das Normal?** Fordert der Plan keinen Typ, nimmt das Protokoll jedes gültige Normal, auch mit fremder Einheit oder eingeschränktem Bereich. Empfehlung: Hinweis, nicht sperren.
+- [ ] **Zwei Normale, die sich gegenseitig kalibrieren**, fallen nicht auf. Empfehlung: Hinweis beim Scannen.
+- [ ] **Messunsicherheit am Tablet geändert:** Die Abweichung vom Plan steht nirgends. Empfehlung: Hinweis im Protokoll und im Nachweis.
+- [ ] **Nachweis (`PM13`)** zeigt Bezeichnung und Seriennummer aus dem heutigen Stamm. Empfehlung: mit dem Plan in den Vorgang kopieren.
+
 Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 
 - [ ] **Beigestelltes Material:** Der Eigentümer einer Charge fehlt im Stamm; ob sie dem richtigen Kunden gehört, prüft das Programm nicht. Empfehlung: Eigentümer an der Charge, vor `lager`.
@@ -474,6 +483,15 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 - [ ] **Kopfleiste bei 400 px:** Mit einer Zahl an den Aufgaben schiebt sich das Aufgabensymbol über „TW-ERP“ (gesehen am 30.12.2026 in CO02 und OCO1 als
   Arbeitsvorbereitung). Lesbar und bedienbar, aber unsauber; betrifft jede Seite, nicht nur die Fertigung.
 - [ ] **Gedruckte Zeichnung:** Fußzeile „Ausdruck vom …, gilt nur mit Index …“ fehlt. Empfehlung: mit dem Druck aus `dms`.
+
+Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, steht in [Welle 19](welle19-werkzeuge2.md) unter „Offene Punkte“):
+
+- [ ] **Kennzeichen nur aus Ziffern** gelten eingetippt als Auftragsnummer; gescannt klappt es. Empfehlung: beim Anlegen ablehnen.
+- [ ] **Fremder Code in WZ25** (Charge, Lagerplatz, Internetadresse) meldet „Halter … gibt es nicht“. Empfehlung: „Dieser Code ist keine Karte und kein Halter“.
+- [ ] **Gemeinsames Futter:** Brauchen zwei Zeilen der Rüstliste dieselbe Komponente, zählt „reicht für n“ sie bei beiden. Beim Zusammenbauen stimmt der Bestand.
+- [ ] **Zählung ohne Abweichung** (`WZ03`) hinterlässt keine Buchung; eine Rücknahme danach ist deshalb noch möglich.
+- [ ] **„Bleibt immer in der Maschine“** wird ohne Eintrag im Verlauf umgeschaltet; wer es war, ist nicht zu sehen.
+- [ ] **Verschlissene Schneide zerlegen:** Mit dem Ziel „Zerlegen“ kommt sie als „gebraucht“ zurück. Empfehlung: bei Verschlissenem nachfragen.
 
 - Offen aus den Paketen der Welle 16 (29.12.):
   - **Angebot, Erinnerung vor dem Ablauf:** Gilt ein Angebot bis zu einem freien Tag, kommt die Erinnerung einen Arbeitstag früher als gezählt: gültig bis Samstag, drei Arbeitstage vorher ergibt
@@ -1098,6 +1116,19 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
   - **Abruf:** „Abruf“ am Rahmen, Menge eintragen, bestätigen. Der Preis kommt aus dem Rahmen. Ist der Abruf größer als der Rest, zu klein oder zu spät, fragt das Programm nach dem Grund.
   - **Rahmen läuft aus:** 30 Tage vorher kommt eine Aufgabe; ein Klick verlängert und erzeugt die nächste Auftragsbestätigung.
   - **Neuer Auftrag:** Läuft für das Teil schon ein Rahmen, sagt es das Programm.
+- Welle 19, Prüfmittel im Haus kalibrieren (nächster Release, die Version nach v2027.1.1). Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Messpunkte (Prüfmittelbeauftragter):** Prüfen Sie in `OPM1` je Typ die Messpunkte und wogegen gemessen wird; die mitgelieferten sind Richtwerte. Ihre vorhandenen Prüfmittel stehen in `PM05`
+      unter „Angaben fehlen“, bis Sie am Prüfmittel „Messpunkte aus dem Typ übernehmen“ antippen.
+    - **Normale:** Legen Sie Endmaßsatz und Einstellringe in `PM01` an, mit Zeugnis und Kalibrierdatum. Ohne gültiges Normal beginnt kein Messprotokoll.
+  - **Kalibrieren am Tablet (`PM11`):** Prüfmittel scannen, Normal scannen, je Messpunkt den abgelesenen Wert eintippen. Abweichung und Urteil stehen sofort daneben. „Abschließen“ rechnet die nächste
+    Fälligkeit und druckt auf Wunsch das Etikett. Überfällige und gesperrte Normale weist das Programm ab.
+  - **Nicht bestanden?** Justieren, „Justiert“ antippen und noch einmal messen. Was Sie vorgefunden haben, bleibt im Nachweis stehen.
+  - **Unterbrechen:** Jeder Wert ist gleich gesichert, auch wenn das WLAN kurz weg ist. Zum Weitermachen das Etikett wieder scannen, auch an einem anderen Tablet.
+  - **Meister:** Sie messen und geben es zur Bewertung; abschließen kann der Prüfmittelbeauftragte. Durchgefallenes ist sofort gesperrt und wird erst mit dem Abschluss wieder frei.
+  - **Verwerfen:** Ist ein Messpunkt nicht bestanden, fragt das Programm, ob das Prüfmittel gesperrt wird. Ohne Sperre geht es nur mit Grund, z. B. „falsch abgelesen“.
+  - **„±“ neben dem Messwert** wechselt das Vorzeichen, wenn die Tastatur des Tablets kein Minus hat.
+  - **Nachweis (`PM13`):** zeigt alle Messwerte, das Normal mit Zeugnis und die Temperatur. Abgeschlossenes ändert sich nicht mehr, auch wenn Sie später Grenzen oder Messpunkte ändern.
 - Welle 18, Startseite (nächster Release). Für Anwender:
   - **Neue Startseite:** Oben steht unter „Heute“, was drängt und woran Sie zuletzt gearbeitet haben. Darunter unter „Häufig“ die Kacheln für Ihre tägliche Arbeit; „+“ legt gleich etwas Neues an. „Alle Funktionen“
     zeigt alles, was Sie öffnen dürfen, nach dem Ablauf im Betrieb geordnet.
@@ -1106,11 +1137,6 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
   - **Werkstatt:** „Rückmelden“ steht groß ganz oben.
   - **Feld in der Kopfleiste:** Es findet Funktionen jetzt auch nach ihrem Namen: „schn“ zeigt Schnittwerte und Verschnittplan. Mit ↓ wählen, Enter öffnet, Esc schließt. Kürzel, Nummern und Scans gehen wie bisher; unter der Liste steht, was Enter gerade tut.
   - **Ein Gerät, mehrere Benutzer:** Wer sich nach einem anderen anmeldet, beginnt auf der Startseite und nicht mehr auf dessen Beleg.
-- 2026-12-31 Rundung, noch in keinem Release. Für Anwender:
-  - **Ein Cent zu wenig:** Lag ein Betrag genau auf einem halben Cent und waren Mengen oder Minuten vorher geteilt worden, rundete das Programm manchmal ab statt auf (11 Platten zu je 10/7 kg, 19,25 € je
-    100 kg: 3,02 € statt 3,03 €). Das betraf umgerechnete Mengen, Teuerungszuschläge und Fertigungskosten. Gesicherte Kalkulationen, Angebote und Aufträge bleiben, wie sie sind; neu gerechnet
-    kann ein solcher Betrag um einen Cent steigen, bei gröberer Rundung um eine Stufe.
-  - Gefunden durch `Preis_haengt_nicht_von_der_Einheit_der_Menge_ab`: `Preis.Je` rundete die Menge vor dem Preis, und Reste wie 3,0249…9 wurden nicht als 3,025 erkannt.
 
 - 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
   - **Was ist nach dem Update zu tun?**

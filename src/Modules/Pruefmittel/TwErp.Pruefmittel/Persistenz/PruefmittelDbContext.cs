@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Design;
+using Microsoft.EntityFrameworkCore.Metadata.Builders;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Kern;
 using TwErp.Kernel.Data.Suche;
@@ -35,7 +36,7 @@ internal sealed class PruefmittelDbContext(DbContextOptions<PruefmittelDbContext
         var sql = "SELECT 1 FROM \"" + Schema + "\".pruefmittel WHERE nummer = {0} AND mandant_nummer = {1} FOR UPDATE";
         await Database.ExecuteSqlRawAsync(sql, [nummer, MandantFuerFilter], ct);
         ChangeTracker.Clear();
-        return await Pruefmittel.FirstOrDefaultAsync(p => p.Nummer == nummer, ct);
+        return await Pruefmittel.Include(p => p.Messpunkte).FirstOrDefaultAsync(p => p.Nummer == nummer, ct);
     }
 
     /// <summary>Geänderte Prüfmittel melden, damit ihre Aufgaben gleich folgen; gerechnet wird im Hintergrund.</summary>
@@ -80,6 +81,9 @@ internal sealed class PruefmittelDbContext(DbContextOptions<PruefmittelDbContext
             p.Ignore(x => x.GeltendesSeit);
             p.Ignore(x => x.GeltendBis);
             p.Ignore(x => x.Fehlergrenze);
+            p.Ignore(x => x.Plan);
+            p.HasMany(x => x.Messpunkte).WithOne().HasForeignKey(m => m.PruefmittelId).OnDelete(DeleteBehavior.Cascade);
+            Planfelder(p);
             p.Property(x => x.Nummer).HasMaxLength(Pruefmittelregeln.NummerMaxLaenge).IsRequired();
             p.Property(x => x.Bezeichnung).HasMaxLength(Pruefmittelregeln.BezeichnungMaxLaenge).IsRequired();
             p.Property(x => x.Typ).HasMaxLength(Pruefmittelregeln.TypMaxLaenge);
@@ -121,6 +125,8 @@ internal sealed class PruefmittelDbContext(DbContextOptions<PruefmittelDbContext
             v.Property(x => x.Id).ValueGeneratedNever();
             v.HasIndex(x => new { x.MandantNummer, x.Nummer }).IsUnique();
             v.HasIndex(x => x.PruefmittelId);
+            // Zwei Tablets, ein Prüfmittel: Es gibt nur ein angefangenes Protokoll, das zweite setzt es fort.
+            v.HasIndex(x => x.PruefmittelId, "ux_kalibriervorgang_in_arbeit").IsUnique().HasFilter("status = 'InArbeit'");
             v.HasIndex(x => x.MandantNummer).HasFilter("status = 'Erfasst'").HasDatabaseName("ix_kalibriervorgang_erfasst");
             v.HasOne<PruefmittelEintrag>().WithMany().HasForeignKey(x => x.PruefmittelId).OnDelete(DeleteBehavior.Cascade);
             v.Property(x => x.Nummer).HasMaxLength(Pruefmittelregeln.NummerMaxLaenge).IsRequired();
@@ -141,8 +147,51 @@ internal sealed class PruefmittelDbContext(DbContextOptions<PruefmittelDbContext
             v.Property(x => x.AbgeschlossenVon).HasMaxLength(Pruefmittelregeln.BezeichnungMaxLaenge);
             v.Property(x => x.Stornogrund).HasMaxLength(Pruefmittelregeln.GrundMaxLaenge);
             v.Property(x => x.StorniertVon).HasMaxLength(Pruefmittelregeln.BezeichnungMaxLaenge);
+            v.Property(x => x.Regel).HasConversion<string>().HasMaxLength(20);
+            v.Property(x => x.Messunsicherheit).HasPrecision(18, Kalibrierplan.Nachkommastellen);
+            v.Property(x => x.Temperatur).HasPrecision(5, 2);
+            v.Property(x => x.TemperaturVon).HasPrecision(5, 2);
+            v.Property(x => x.TemperaturBis).HasPrecision(5, 2);
+            v.Property(x => x.Feuchte).HasPrecision(5, 2);
+            v.Property(x => x.FeuchteBis).HasPrecision(5, 2);
+            v.Property(x => x.GeforderteNormale).HasMaxLength(Normalliste.MaxLaenge);
+            v.Property(x => x.Entscheidungsgrund).HasMaxLength(Pruefmittelregeln.GrundMaxLaenge);
+            v.HasMany(x => x.Messwerte).WithOne().HasForeignKey(m => m.VorgangId).OnDelete(DeleteBehavior.Cascade);
+            v.HasMany(x => x.Normale).WithOne().HasForeignKey(n => n.VorgangId).OnDelete(DeleteBehavior.Cascade);
             v.Property(x => x.Version).IsConcurrencyToken();
         });
+
+        modelBuilder.Entity<MesswertEintrag>(m =>
+        {
+            m.ToTable("messwert");
+            m.HasKey(x => x.Id);
+            m.Property(x => x.Id).ValueGeneratedNever();
+            m.HasIndex(x => new { x.VorgangId, x.Nr }).IsUnique();
+            m.Property(x => x.Text).HasMaxLength(Kalibrierplan.PunkttextMaxLaenge);
+            m.Property(x => x.Soll).HasPrecision(18, Kalibrierplan.Nachkommastellen);
+            // Anteil je Länge (9 Stellen) mal Soll (6 Stellen): ungerundet, sonst kippt ein Urteil genau an der Grenze.
+            m.Property(x => x.Grenze).HasPrecision(24, 15);
+            m.Property(x => x.Vorgefunden).HasPrecision(18, Kalibrierplan.Nachkommastellen);
+            m.Property(x => x.Hinterlassen).HasPrecision(18, Kalibrierplan.Nachkommastellen);
+        });
+
+        modelBuilder.Entity<VerwendetesNormalEintrag>(n =>
+        {
+            n.ToTable("verwendetes_normal");
+            n.HasKey(x => x.Id);
+            n.Property(x => x.Id).ValueGeneratedNever();
+            n.HasIndex(x => new { x.VorgangId, x.Nummer }).IsUnique();
+            n.Property(x => x.Nummer).HasMaxLength(Pruefmittelregeln.NummerMaxLaenge).IsRequired();
+            n.Property(x => x.Bezeichnung).HasMaxLength(Pruefmittelregeln.BezeichnungMaxLaenge).IsRequired();
+            n.Property(x => x.Typ).HasMaxLength(Pruefmittelregeln.TypMaxLaenge);
+            n.Property(x => x.Seriennummer).HasMaxLength(Pruefmittelregeln.TextMaxLaenge);
+            n.Property(x => x.Kalibrierung).HasMaxLength(Pruefmittelregeln.NummerMaxLaenge).IsRequired();
+            n.Property(x => x.Zeugnisnummer).HasMaxLength(Pruefmittelregeln.TextMaxLaenge);
+            n.Property(x => x.Labor).HasMaxLength(Pruefmittelregeln.TextMaxLaenge);
+        });
+
+        Messpunkte<MesspunktEintrag>(modelBuilder, "messpunkt", nameof(MesspunktEintrag.PruefmittelId));
+        Messpunkte<TypmesspunktEintrag>(modelBuilder, "typmesspunkt", nameof(TypmesspunktEintrag.TypId));
 
         modelBuilder.Entity<MeldungEintrag>(m =>
         {
@@ -166,6 +215,9 @@ internal sealed class PruefmittelDbContext(DbContextOptions<PruefmittelDbContext
             t.Property(x => x.Id).ValueGeneratedNever();
             t.HasIndex(x => new { x.MandantNummer, x.Schluessel }).IsUnique();
             t.Ignore(x => x.Typ);
+            t.Ignore(x => x.Plan);
+            t.HasMany(x => x.Messpunkte).WithOne().HasForeignKey(m => m.TypId).OnDelete(DeleteBehavior.Cascade);
+            Planfelder(t);
             t.Property(x => x.Schluessel).HasMaxLength(Pruefmittelregeln.TypMaxLaenge).IsRequired();
             t.Property(x => x.Bezeichnung).HasMaxLength(Pruefmittelregeln.TextMaxLaenge).IsRequired();
             t.Property(x => x.Messgroesse).HasMaxLength(Pruefmittelregeln.TextMaxLaenge).IsRequired();
@@ -191,6 +243,30 @@ internal sealed class PruefmittelDbContext(DbContextOptions<PruefmittelDbContext
             e.Property(x => x.Version).IsConcurrencyToken();
         });
     }
+
+    /// <summary>Vorgabe für das Messprotokoll, gleich am Prüfmittel und am Typ.</summary>
+    private static void Planfelder<T>(EntityTypeBuilder<T> b)
+        where T : class
+    {
+        b.Property<Entscheidungsregel>(nameof(PruefmittelEintrag.Regel)).HasConversion<string>().HasMaxLength(20);
+        b.Property<decimal?>(nameof(PruefmittelEintrag.Messunsicherheit)).HasPrecision(18, Kalibrierplan.Nachkommastellen);
+        b.Property<decimal?>(nameof(PruefmittelEintrag.TemperaturVon)).HasPrecision(5, 2);
+        b.Property<decimal?>(nameof(PruefmittelEintrag.TemperaturBis)).HasPrecision(5, 2);
+        b.Property<decimal?>(nameof(PruefmittelEintrag.FeuchteBis)).HasPrecision(5, 2);
+        b.Property<string?>(nameof(PruefmittelEintrag.GeforderteNormale)).HasMaxLength(Normalliste.MaxLaenge);
+    }
+
+    private static void Messpunkte<T>(ModelBuilder modelBuilder, string tabelle, string kopf)
+        where T : class, IPlanpunkt => modelBuilder.Entity<T>(m =>
+        {
+            m.ToTable(tabelle);
+            m.HasKey("Id");
+            m.Property<Guid>("Id").ValueGeneratedNever();
+            m.HasIndex(kopf, nameof(IPlanpunkt.Nr)).IsUnique();
+            m.Property(x => x.Soll).HasPrecision(18, Kalibrierplan.Nachkommastellen);
+            m.Property(x => x.Grenze).HasPrecision(18, Kalibrierplan.Nachkommastellen);
+            m.Property(x => x.Text).HasMaxLength(Kalibrierplan.PunkttextMaxLaenge);
+        });
 }
 
 /// <summary>Für <c>dotnet ef</c>: Modell ohne Datenbankverbindung.</summary>

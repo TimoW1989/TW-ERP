@@ -4,7 +4,7 @@ import { PRUEFMITTELANSICHTEN } from '../pruefmittel-ansichten'
 import { expect, mitDatenbank, OHNE_DB, test } from '../fixtures'
 import { verdecke } from './verdecken'
 
-// Visuelle Regression Prüfmittel in Hell und Dunkel, dazu 1280 px und das Sperren auf dem Tablet hochkant; vorher Demomandant zurücksetzen.
+// Visuelle Regression Prüfmittel in Hell und Dunkel, dazu 1280 px und auf dem Tablet hochkant das Sperren und das Messprotokoll; vorher Demomandant zurücksetzen.
 // Zwei Ansichten zeigen abgelehnte Eingaben.
 test.use({ expectedConsoleErrors: [/status of 400 .*\/api\/pruefmittel\//] })
 test.beforeAll(async ({ request, playwright, baseURL }) => {
@@ -39,4 +39,4 @@ for (const { name } of PRUEFMITTELANSICHTEN) {
   auf(name, 'dark', `pruefmittel-${name}-dark`)
   auf(name, 'light', `pruefmittel-${name}-1280`, { width: 1280, height: 800 })
 }
-for (const name of ['sperren']) auf(name, 'light', `pruefmittel-${name}-hochkant`, { width: 800, height: 1280 })
+for (const name of ['sperren', 'vorbereiten', 'messen']) auf(name, 'light', `pruefmittel-${name}-hochkant`, { width: 800, height: 1280 })

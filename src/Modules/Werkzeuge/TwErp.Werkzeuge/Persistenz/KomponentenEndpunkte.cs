@@ -158,6 +158,10 @@ internal static class KomponentenEndpunkte
         {
             return Antworten.InVerwendung(Was, "Sie hat schon Buchungen. Bitte sperren statt löschen.");
         }
+        if (await db.Exemplare.AsNoTracking().Where(e => e.Teile.Any(t => t.KomponenteId == k.Id)).Select(e => e.Kennzeichen).FirstOrDefaultAsync(ct) is { } halter)
+        {
+            return Antworten.InVerwendung(Was, $"Sie steckt im Halter {halter}. Bitte sperren statt löschen.");
+        }
         db.Komponenten.Remove(k);
         return await Antworten.SichernAsync(db, Was, ct) ?? Results.NoContent();
     }
@@ -245,10 +249,12 @@ internal static class KomponentenEndpunkte
         var zurueck = (await db.Buchungen.AsNoTracking().Where(b => b.StornoZuId != null && ids.Contains(b.StornoZuId.Value)).Select(b => b.StornoZuId!.Value).ToListAsync(ct)).ToHashSet();
         var gezaehlt = await dienst.GezaehltAsync(seite.Zeilen, ct);
         var orte = await dienst.OrteAsync(seite.Zeilen.SelectMany(b => new[] { b.VonLagerortId, b.NachLagerortId }).OfType<Guid>(), ct);
+        var bezuege = await dienst.BezuegeAsync(seite.Zeilen.Select(b => Werkzeugdienst.Bezug(b.BezugModul, b.BezugObjektart, b.BezugSchluessel)), ct);
         var buchen = await rechte.HatAsync(WerkzeugeBerechtigungen.BestandBuchen, ct);
         var korrigieren = await rechte.HatAsync(WerkzeugeBerechtigungen.BestandKorrigieren, ct);
         return Results.Ok(new Listenseite<Buchungszeile>([.. seite.Zeilen.Select(b => new Buchungszeile(b.Id, b.Art, Buchungsregeln.Text(b.Art), b.Menge, b.VonLagerortId is { } v ? orte.GetValueOrDefault(v) : null, b.VonZustand, b.NachLagerortId is { } n ? orte.GetValueOrDefault(n) : null,
-            b.NachZustand, b.Bemerkung, b.Zeit, korrigieren || b.Von == dienst.Benutzer ? b.Von : null, zurueck.Contains(b.Id), b.StornoZuId is not null, buchen && b.StornoZuId is null && !zurueck.Contains(b.Id) && !gezaehlt.Contains(b.Id) && (korrigieren || dienst.Selbst(b))))],
+            b.NachZustand, b.Bemerkung, b.Zeit, korrigieren || b.Von == dienst.Benutzer ? b.Von : null, zurueck.Contains(b.Id), b.StornoZuId is not null, buchen && b.ExemplarbewegungId is null && b.StornoZuId is null && !zurueck.Contains(b.Id) && !gezaehlt.Contains(b.Id) && (korrigieren || dienst.Selbst(b)),
+            Werkzeugdienst.Bezug(b.BezugModul, b.BezugObjektart, b.BezugSchluessel) is { } bezug ? bezuege.GetValueOrDefault(bezug) : null))],
             seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse));
     }
 

@@ -4,6 +4,7 @@ import { Kamerascan, kameraMoeglich } from '../components/fertigung/Kamerascan'
 import { LEERE_ZUORDNUNG, LEERER_REST, Materialstand, quellen, Restformular, Zuordnungsformular, type Quelle, type Restform, type Zuordnungsform } from '../components/fertigung/Werkstattmaterial'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
+import { useUmlenken } from '../components/werkzeuge/useScan'
 import { Werkzeuglistenverweis } from '../components/werkzeuge/Werkzeuglistenverweis'
 import { ApiError, fehlertext, ungewiss } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
@@ -12,11 +13,11 @@ import { inhaltUrl } from '../lib/dokumente'
 import { FERTIGUNGSSTATUS, GANGSTATUS, getGruende, getVorrat, legeRestZurueck, melde, meldeGedruckt, mengentext, mitIndex, neuerSchluessel, nimmMaterialZurueck, ordneZu, PHASE, restaufkleberUrl, scanne, stueck, TOPF, type Einsatz, type Fertigungsauftrag, type Gang, type Grund, type Grundart, type Meldungsart, type Material, type Mengenzeile, type Restmeldung, type Rueckmeldung, type Scan, type Topf, type Vorrat, type Zuordnung } from '../lib/fertigung'
 import { feldwert, formatNumber, parseNumber } from '../lib/format'
 import { frageStueck } from '../lib/frageStueck'
+import { lesePlatz, merkePlatz } from '../lib/geraet'
+import { hrefFor } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { useUngesichert } from '../lib/ungesichert'
 
-const GERAET = 'tw-erp.rueckmelden.arbeitsplatz'
-const lesePlatz = () => { try { return localStorage.getItem(GERAET) ?? '' } catch { return '' } }
 const uhrzeit = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
 const seit = (iso: string) => { const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? uhrzeit(iso) : `${formatDate(iso.slice(0, 10))}, ${uhrzeit(iso)}` }
 
@@ -198,19 +199,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     return () => ctrl.abort()
   }, [platz, stand])
   // Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter: Ohne das Umlenken löste die nächste Karte den Knopf der vorigen aus.
-  const lenke = useEffectEvent((e: KeyboardEvent) => {
-    if (e.ctrlKey || e.altKey || e.metaKey || e.key.length !== 1 || e.key === ' ' || document.querySelector('dialog[open]')) return
-    const t = e.target
-    if (t instanceof HTMLElement && t.closest('.tw-auswahl')) return
-    if (t instanceof HTMLTextAreaElement || (t instanceof HTMLInputElement && t.type !== 'radio' && (t.inputMode !== 'decimal' || !/[a-z]/i.test(e.key)))) return
-    setCode('')
-    scanfeld.current?.focus()
-  })
-  useEffect(() => {
-    const h = (e: KeyboardEvent) => lenke(e)
-    window.addEventListener('keydown', h, true)
-    return () => window.removeEventListener('keydown', h, true)
-  }, [])
+  useUmlenken(() => { setCode(''); return scanfeld.current })
 
   const a = scan?.fertigungsauftrag
   const g: Gang | undefined = a?.arbeitsgaenge.find((x) => x.id === (wahl ?? scan?.naechster))
@@ -318,7 +307,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const oeffneRest = (x: Fertigungsauftrag) => { const alle = quellen(x); waehleQuelle(alle.length === 1 ? alle[0] : undefined); setSchritt('rest'); richte('material') }
   const waehlePlatz = (nummer: string) => {
     setPlatz(nummer)
-    try { localStorage.setItem(GERAET, nummer) } catch { /* Speicher gesperrt: Die Wahl gilt bis zum Schließen. */ }
+    merkePlatz(nummer)
     if (a) void oeffne(a.nummer, 'haupt', nummer)
   }
   const plaetze = vorrat?.plaetze ?? []
@@ -407,6 +396,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                         : misst && g.phase === 'Ruesten' && !halt ? <button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft || wartend !== null} onClick={() => sende('RuestenFertig')}>Rüsten fertig</button> : null}
                       {misst ? <><button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft || wartend !== null} onClick={() => setSchritt('unterbrechen')}>Unterbrechen</button><button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft || wartend !== null} onClick={() => setSchritt('stoerung')}>Störung</button></> : null}
                       {restknopf}
+                      {(g.werkzeugliste || g.programm) && darf('werkzeuge.ruesten.buchen') ? <a className="tw-btn tw-rm-knopf" href={hrefFor({ page: 'ruesten', code: `${a.nummer}/${g.nummer}` })}>Werkzeuge rüsten</a> : null}
                     </div>
                   </form>
                 ) : schritt === 'abweichung' ? (

@@ -6,6 +6,7 @@ import { Field } from '../components/Field'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Kalibrierformular } from '../components/pruefmittel/Kalibrierformular'
+import { Protokollkarte } from '../components/pruefmittel/Protokollkarte'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
@@ -65,7 +66,7 @@ function Vorgangsseite({ nummer, onOpen }: { nummer: string; onOpen: (r: Route) 
     try { setA(await storniereVorgang(v, grund)); setMeldung({ tone: 'positive', title: 'Storniert.' }) } catch (e) { setMeldung({ tone: 'negative', title: 'Nicht storniert.', text: fehlertext(e) }) }
     setLaeuft(false)
   }
-  const offen = v?.status === 'Erfasst' && darf('pruefmittel.kalibrierung.erfassen')
+  const offen = v?.status === 'Erfasst' && !v.mitProtokoll && darf('pruefmittel.kalibrierung.erfassen')
   const zeilen: readonly (readonly [string, string | null | undefined])[] = v ? [
     ['Kalibriert am', formatDate(v.datum)], ['Anlass', ART[v.art]], ['Wo', WEG[v.weg]], [ausserHaus(v.weg) ? 'Labor' : 'Geprüft von', v.pruefer], ['Nummer des Zeugnisses', v.zeugnisnummer], ['Vorgefunden', v.vorgefunden && URTEIL[v.vorgefunden]], ['Hinterlassen', v.hinterlassen && URTEIL[v.hinterlassen]],
     ['Größte Abweichung', v.groessteAbweichung === null ? null : mass(v.groessteAbweichung, v.einheit)], ['Erlaubt', v.fehlergrenze === null ? null : `± ${mass(v.fehlergrenze, v.einheit)}`], ['Nächste Fälligkeit', v.naechsteFaelligkeit && formatDate(v.naechsteFaelligkeit)],
@@ -87,6 +88,7 @@ function Vorgangsseite({ nummer, onOpen }: { nummer: string; onOpen: (r: Route) 
       </header>
       <div className="tw-objbody">
         <div className="tw-col-main">
+          {a && v?.mitProtokoll && (v.status === 'Erfasst' || v.status === 'InArbeit') ? <MessageStrip tone="warning" title={v.status === 'Erfasst' ? 'Wartet auf die Bewertung.' : 'Es wird noch gemessen.'} actions={darf('pruefmittel.kalibrierung.erfassen') ? <a className="tw-btn tw-btn-emphasized" href={hrefFor({ page: 'messprotokoll', nummer: a.pruefmittel })}>{v.status === 'Erfasst' && darf('pruefmittel.kalibrierung.abschliessen') ? 'Bewerten' : 'Im Messprotokoll öffnen'}</a> : undefined}>{v.status === 'Erfasst' ? 'Das Urteil kommt aus den Messwerten.' : 'Bis zum Abschluss gilt der alte Stand.'}</MessageStrip> : null}
           {a && v ? (offen ? (
             <Kalibrierformular key={v.version} start={kalibrierungAus(v)} version={v.version} einheit={v.einheit} grenze={v.fehlergrenze === null ? '' : `± ${mass(v.fehlergrenze, v.einheit)}`}
               onNeuLaden={() => setStoss((n) => n + 1)}
@@ -94,6 +96,7 @@ function Vorgangsseite({ nummer, onOpen }: { nummer: string; onOpen: (r: Route) 
           ) : (
             <Card title="Ergebnis" id="card-kv-ergebnis"><dl className="tw-va-angaben">{zeilen.map(([label, wert]) => (wert ? <div key={label}><dt className="tw-label">{label}</dt><dd data-tag={/\d\d\.\d\d\./.test(wert) || undefined}>{wert}</dd></div> : null))}</dl></Card>
           )) : null}
+          {v && a?.protokoll ? <Protokollkarte v={v} protokoll={a.protokoll} /> : null}
           {v ? <Aenderungen laden={ladeAenderungen} stand={`${v.nummer}-${v.version}`} /> : null}
         </div>
         <div className="tw-col-side">{v ? <Dokumentekarte titel="Zeugnis und Protokoll" art="Zeugnis" stand={v.status} objekt={{ modul: 'pruefmittel', objektart: 'Kalibriervorgang', schluessel: v.nummer }} /> : null}</div>

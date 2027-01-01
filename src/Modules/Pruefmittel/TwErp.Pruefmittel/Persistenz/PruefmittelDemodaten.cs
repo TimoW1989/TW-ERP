@@ -7,24 +7,24 @@ using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Pruefmittel.Persistenz;
 
-/// <summary>Acht erfundene Prüfmittel: überfällig, bald fällig, in Ordnung, gesperrt, ungeprüft, zu bewerten, ein Hilfsmittel und ein Normal. Fristen relativ zum Tag des Anlegens.</summary>
+/// <summary>Acht erfundene Prüfmittel: überfällig, bald fällig, in Ordnung, gesperrt, ungeprüft, zu bewerten mit Messprotokoll, ein Hilfsmittel und ein Normal. Die im Haus kalibrierten haben Messpunkte. Fristen relativ zum Tag des Anlegens.</summary>
 internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
     private const string Quelle = "Demodaten";
 
     /// <param name="Kalibriert">Monate vor heute; null = noch nie.</param>
-    private sealed record Mittel(string Nummer, string Typ, string Bezeichnung, string Hersteller, string Seriennummer, int? Kalibriert, string? Arbeitsplatz = null, string? Standort = null, decimal? Von = null, decimal? Bis = null, decimal? Wert = null, string? Labor = null);
+    private sealed record Mittel(string Nummer, string Typ, string Bezeichnung, string Hersteller, string Seriennummer, int? Kalibriert, string? Arbeitsplatz = null, string? Standort = null, decimal? Von = null, decimal? Bis = null, decimal? Wert = null, string? Labor = null, decimal? Unsicherheit = null, decimal[]? Punkte = null);
 
     private static readonly Mittel[] Alle =
     [
-        new("PM-00001", "MESSSCHIEBER", "Messschieber digital 0–150 mm", "Muster Messzeug", "DEMO-1001", 14, "2101", Wert: 95m),
-        new("PM-00002", "BUEGELMESSSCHRAUBE", "Bügelmessschraube 25–50 mm", "Muster Messzeug", "DEMO-1002", 12, "2101", Von: 25m, Bis: 50m, Wert: 145m),
+        new("PM-00001", "MESSSCHIEBER", "Messschieber digital 0–150 mm", "Muster Messzeug", "DEMO-1001", 14, "2101", Wert: 95m, Unsicherheit: 0.01m),
+        new("PM-00002", "BUEGELMESSSCHRAUBE", "Bügelmessschraube 25–50 mm", "Muster Messzeug", "DEMO-1002", 12, "2101", Von: 25m, Bis: 50m, Wert: 145m, Unsicherheit: 0.001m, Punkte: [25m, 30.1m, 40m, 45.2m, 50m]),
         new("PM-00003", "HOEHENMESSGERAET", "Höhenmessgerät 600 mm", "Muster Messzeug", "DEMO-1003", 4, Standort: "Messraum", Wert: 2_400m, Labor: "Demolabor Nord"),
         new("PM-00004", "MESSUHR", "Messuhr 10 mm", "Beispiel Präzision", "DEMO-1004", 5, "2201", Wert: 60m, Labor: "Demolabor Nord"),
         new("PM-00005", "GRENZLEHRE", "Grenzlehrdorn Ø 25 H7", "Beispiel Präzision", "DEMO-1005", null, Standort: "Messraum", Wert: 110m, Labor: "Demolabor Nord"),
         new("PM-00006", "MASSBAND", "Maßband 5 m", "Beispiel Präzision", "DEMO-1006", null, "3101", Bis: 5000m, Von: 0m),
         new("PM-00007", "ENDMASS", "Endmaßsatz 47-teilig", "Muster Messzeug", "DEMO-1007", 8, Standort: "Messraum", Wert: 820m, Labor: "Demolabor Nord"),
-        new("PM-00008", "TIEFENMASS", "Tiefenmessschieber 0–200 mm", "Muster Messzeug", "DEMO-1008", 11, "2201", Wert: 130m),
+        new("PM-00008", "TIEFENMASS", "Tiefenmessschieber 0–200 mm", "Muster Messzeug", "DEMO-1008", 11, "2201", Wert: 130m, Unsicherheit: 0.01m),
     ];
 
     /// <summary>Idempotent: Fehlendes wird angelegt, Vorhandenes bleibt.</summary>
@@ -62,6 +62,14 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
                 GeaendertAm = jetzt,
                 Version = 1,
             };
+            if (typ.Plan is { } plan && typ.Weg == Kalibrierweg.Intern)
+            {
+                p.Plan = plan with { Unsicherheit = m.Unsicherheit, Punkte = m.Punkte is { } eigene ? [.. eigene.Select(s => new Planpunkt(s))] : plan.Punkte };
+            }
+            foreach (var punkt in p.Messpunkte)
+            {
+                punkt.MandantNummer = mandant;
+            }
             var akte = new Akte(p, [], []);
             if (m.Kalibriert is { } monate)
             {
@@ -73,7 +81,7 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
             }
             if (m.Nummer == "PM-00008")
             {
-                akte.Vorgaenge.Add(Kalibrierung(p, await NummerAsync(ct), Kalibrierart.Regel, heute, jetzt, abgeschlossen: false));
+                akte.Vorgaenge.Add(await ProtokollAsync(p, await NummerAsync(ct), heute, jetzt, ct));
             }
             Pruefmitteldienst.NeuRechnen(akte);
             db.Pruefmittel.Add(p);
@@ -98,6 +106,38 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
         {
             aufgaben?.Anstossen(mandant, d.Kennung, null);
         }
+    }
+
+    /// <summary>Fertig gemessen und eingereicht: 0,00 / 50,01 / 100,02 / 200,01 mm gegen den Endmaßsatz. Größte Abweichung +0,02 bei Grenze 0,03.</summary>
+    private async Task<KalibriervorgangEintrag> ProtokollAsync(PruefmittelEintrag p, string nummer, DateOnly heute, DateTimeOffset jetzt, CancellationToken ct)
+    {
+        var v = Messprotokoll.Beginnen(p, Kalibrierart.Regel, nummer, Quelle, jetzt, heute);
+        (v.MandantNummer, v.Pruefer, v.Temperatur, v.Status) = (p.MandantNummer, "Demo Meister", 20.5m, Vorgangsstatus.Erfasst);
+        foreach (var (messwert, abweichung) in v.Messwerte.Zip([0m, 0.01m, 0.02m, 0.01m]))
+        {
+            (messwert.MandantNummer, messwert.Vorgefunden) = (p.MandantNummer, messwert.Soll + abweichung);
+        }
+        // Der Endmaßsatz steht in der Liste vor diesem Prüfmittel; fehlt er, bleibt das Protokoll ohne Normal und lässt sich nur weiter messen.
+        var normal = db.Pruefmittel.Local.FirstOrDefault(x => x.MandantNummer == p.MandantNummer && x.Nummer == "PM-00007") ?? await db.Pruefmittel.IgnoreQueryFilters().FirstOrDefaultAsync(x => x.MandantNummer == p.MandantNummer && x.Nummer == "PM-00007", ct);
+        var zeugnis = normal is null ? null : db.Vorgaenge.Local.FirstOrDefault(x => x.PruefmittelId == normal.Id) ?? await db.Vorgaenge.IgnoreQueryFilters().OrderByDescending(x => x.Datum).FirstOrDefaultAsync(x => x.PruefmittelId == normal.Id, ct);
+        if (normal is not null && zeugnis is not null)
+        {
+            v.Normale.Add(new()
+            {
+                MandantNummer = p.MandantNummer,
+                Nummer = normal.Nummer,
+                Bezeichnung = normal.Bezeichnung,
+                Typ = normal.Typ,
+                Seriennummer = normal.Seriennummer,
+                Kalibrierung = zeugnis.Nummer,
+                Zeugnisnummer = zeugnis.Zeugnisnummer,
+                Labor = zeugnis.Pruefer,
+                KalibriertAm = zeugnis.Datum,
+                GueltigBis = normal.FaelligAm,
+            });
+        }
+        Messprotokoll.Bewerten(v);
+        return v;
     }
 
     private async Task<string> NummerAsync(CancellationToken ct) => (await nummern.NaechsteAsync(Pruefmittelregeln.Vorgangskreis, ct)).Text;

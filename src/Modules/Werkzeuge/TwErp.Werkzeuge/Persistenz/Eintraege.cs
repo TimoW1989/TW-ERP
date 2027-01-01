@@ -233,6 +233,9 @@ internal sealed class BuchungEintrag : IMandantEigen
     /// <summary>Gegenbuchung zu dieser Buchung.</summary>
     public Guid? StornoZuId { get; set; }
 
+    /// <summary>Entstanden beim Zusammenbauen, Zerlegen oder Melden an einem Halter; zurückgenommen wird sie nur dort.</summary>
+    public Guid? ExemplarbewegungId { get; set; }
+
     public DateTimeOffset Zeit { get; set; }
 
     public DateOnly Tag { get; set; }
@@ -240,7 +243,7 @@ internal sealed class BuchungEintrag : IMandantEigen
     public string Von { get; set; } = "";
 }
 
-/// <summary>Tabelle <c>werkzeuge.komplettwerkzeug</c>: Typ mit Stückliste und Sollmaßen. Montierte Exemplare kommen mit Stufe 2 als eigene Tabelle dazu.</summary>
+/// <summary>Tabelle <c>werkzeuge.komplettwerkzeug</c>: Typ mit Stückliste und Sollmaßen. Was montiert ist, steht am <see cref="ExemplarEintrag"/>.</summary>
 [Protokolliert(Objektart, Schluessel = nameof(Nummer))]
 internal sealed class KomplettwerkzeugEintrag : IMandantEigen, IVersioniert
 {
@@ -535,6 +538,150 @@ internal sealed class EinstellungEintrag : IMandantEigen, IVersioniert
     public int LieferzeitTage { get; set; } = 3;
 
     public int SicherheitTage { get; set; } = 4;
+
+    public int Version { get; set; }
+}
+
+/// <summary>
+/// Tabelle <c>werkzeuge.exemplar</c>: ein gekennzeichneter Halter und was darin montiert ist. Das Kennzeichen bleibt, der Inhalt wechselt. Ort ist entweder ein Lagerort oder ein Magazinplatz, nie beides; den Verlauf führt
+/// <see cref="ExemplarbewegungEintrag"/>.
+/// </summary>
+internal sealed class ExemplarEintrag : IMandantEigen, IVersioniert
+{
+    public const string Objektart = "Werkzeughalter";
+
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public string Kennzeichen { get; set; } = "";
+
+    public Exemplarzustand Zustand { get; set; }
+
+    /// <summary>Null = zerlegt.</summary>
+    public Guid? KomplettwerkzeugId { get; set; }
+
+    public string? Komplettwerkzeug { get; set; }
+
+    public Guid? LagerortId { get; set; }
+
+    public string? Arbeitsplatz { get; set; }
+
+    /// <summary>Magazinplatz am <see cref="Arbeitsplatz"/>.</summary>
+    public int? Platz { get; set; }
+
+    public decimal? LaengeMm { get; set; }
+
+    public decimal? RadiusMm { get; set; }
+
+    public DateTimeOffset? GemessenAm { get; set; }
+
+    public Messquelle? Messquelle { get; set; }
+
+    /// <summary>Reststand in der Einheit der Klasse; null = unbekannt. Ein Mensch trägt ihn ein, gerechnet wird er noch nicht.</summary>
+    public decimal? Rest { get; set; }
+
+    public DateTimeOffset? RestAm { get; set; }
+
+    /// <summary>Der Werker hat Länge und Radius in die Steuerung eingetragen; neu gemessen oder umgesetzt gilt das nicht mehr.</summary>
+    public bool Eingetragen { get; set; }
+
+    /// <summary>Standardwerkzeug dieser Maschine: wird nie zum Entladen vorgeschlagen.</summary>
+    public bool Fest { get; set; }
+
+    /// <summary>Beim Rüsten statt dieses Komplettwerkzeugs der Liste eingesetzt.</summary>
+    public string? Statt { get; set; }
+
+    /// <summary>Für diesen Arbeitsgang, als Schlüssel des Bezugs.</summary>
+    public string? StattFuer { get; set; }
+
+    /// <summary>„Nur dieses Mal“ oder „Vorschlag an die AV“ ist beantwortet.</summary>
+    public bool StattGeklaert { get; set; }
+
+    public DateTimeOffset ErstelltAm { get; set; }
+
+    public DateTimeOffset GeaendertAm { get; set; }
+
+    public int Version { get; set; }
+
+    public string Suche { get; private set; } = "";
+
+    public List<ExemplarteilEintrag> Teile { get; } = [];
+}
+
+/// <summary>Tabelle <c>werkzeuge.exemplarteil</c>: was wirklich montiert ist; die Stückliste des Typs kann sich danach ändern.</summary>
+internal sealed class ExemplarteilEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid ExemplarId { get; set; }
+
+    public Guid KomponenteId { get; set; }
+
+    public int Menge { get; set; }
+
+    public int Reihenfolge { get; set; }
+}
+
+/// <summary>Tabelle <c>werkzeuge.exemplarbewegung</c>: Verlauf eines Halters, wird nie geändert oder gelöscht.</summary>
+internal sealed class ExemplarbewegungEintrag : IMandantEigen
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    public Guid ExemplarId { get; set; }
+
+    /// <summary>Laufende Nummer am Halter; zurücknehmen lässt sich nur die letzte.</summary>
+    public int Stand { get; set; }
+
+    /// <summary>Vom Gerät vergeben: Zweimal gesendet zählt einmal.</summary>
+    public Guid Schluessel { get; set; }
+
+    public Exemplarbewegungsart Art { get; set; }
+
+    public string? Komplettwerkzeug { get; set; }
+
+    /// <summary>Wo es danach ist: Lagerort oder Magazinplatz.</summary>
+    public Guid? LagerortId { get; set; }
+
+    public string? Arbeitsplatz { get; set; }
+
+    public int? Platz { get; set; }
+
+    /// <summary>Zustand davor (<see cref="Halterstand"/>), für das Zurücknehmen.</summary>
+    public string Vorher { get; set; } = "{}";
+
+    public string? BezugModul { get; set; }
+
+    public string? BezugObjektart { get; set; }
+
+    public string? BezugSchluessel { get; set; }
+
+    public Guid? StornoZuId { get; set; }
+
+    public DateTimeOffset Zeit { get; set; }
+
+    public DateOnly Tag { get; set; }
+
+    public string Von { get; set; } = "";
+}
+
+/// <summary>Tabelle <c>werkzeuge.magazin</c>: Platzzahl je Arbeitsplatz. Was auf den Plätzen steckt, steht am <see cref="ExemplarEintrag"/>.</summary>
+[Protokolliert("Werkzeugmagazin", Schluessel = nameof(Arbeitsplatz))]
+internal sealed class MagazinEintrag : IMandantEigen, IVersioniert
+{
+    public Guid Id { get; set; }
+
+    public string MandantNummer { get; set; } = "";
+
+    [NichtProtokolliert]
+    public string Arbeitsplatz { get; set; } = "";
+
+    [AuchBeimAnlegen]
+    public int Plaetze { get; set; }
 
     public int Version { get; set; }
 }

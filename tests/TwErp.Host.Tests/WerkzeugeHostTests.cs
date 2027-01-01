@@ -11,6 +11,7 @@ public sealed class WerkzeugeHostTests(OhneDatenbankFactory factory) : IClassFix
     private const string K = $"{W}/komponenten/WK-000001";
     private const string T = $"{W}/komplettwerkzeuge/T-10001";
     private const string L = $"{W}/listen/WL-00001";
+    private const string H = $"{W}/exemplare/H-00001";
 
     /// <summary>Tabelle aus Abschnitt 6.2 des Konzepts Werkzeuge, von Hand: A K AV V VL M W L PB WV.</summary>
     [Theory]
@@ -47,6 +48,23 @@ public sealed class WerkzeugeHostTests(OhneDatenbankFactory factory) : IClassFix
     [InlineData("PUT", $"{W}/einstellung", "x - x - - - - - - x")]
     [InlineData("PUT", $"{W}/klassen/BOHRER", "x - x - - - - - - x")]
     [InlineData("POST", $"{W}/lagerorte", "x - x - - - - - - x")]
+    [InlineData("GET", $"{W}/exemplare", "x - x - - x x x - x")]
+    [InlineData("GET", H, "x - x - - x x x - x")]
+    [InlineData("GET", $"{W}/exemplare/etiketten.pdf?nummern=H-00001", "x - x - - x x x - x")]
+    [InlineData("GET", $"{W}/magazine", "x - x - - x x x - x")]
+    [InlineData("GET", $"{W}/magazine/2201", "x - x - - x x x - x")]
+    [InlineData("PUT", $"{W}/magazine/2201", "x - x - - - - - - x")]
+    [InlineData("POST", $"{W}/exemplare", "x - x - - x x - - x")]
+    [InlineData("POST", $"{H}/messen", "x - x - - x x - - x")]
+    [InlineData("POST", $"{H}/laden", "x - x - - x x - - x")]
+    [InlineData("POST", $"{H}/eingetragen", "x - x - - x x - - x")]
+    [InlineData("POST", $"{H}/entladen", "x - x - - x x - - x")]
+    [InlineData("POST", $"{H}/melden", "x - x - - x x - - x")]
+    [InlineData("POST", $"{H}/zuruecknehmen", "x - x - - x x - - x")]
+    [InlineData("PUT", $"{H}/fest", "x - x - - x x - - x")]
+    [InlineData("GET", $"{W}/ruestliste?liste=WL-00001&stueck=5", "x - x - - x x - - x")]
+    [InlineData("GET", $"{W}/ruestliste/vorrat?arbeitsplatz=2101", "x - x - - x x - - x")]
+    [InlineData("POST", $"{W}/ruestliste/fertig", "x - x - - x x - - x")]
     public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet)
     {
         var spalten = erwartet.Split(' ');

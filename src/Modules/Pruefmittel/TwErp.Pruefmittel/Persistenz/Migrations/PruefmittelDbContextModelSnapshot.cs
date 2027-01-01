@@ -256,6 +256,11 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasColumnType("character varying(10)")
                         .HasColumnName("einheit");
 
+                    b.Property<string>("Entscheidungsgrund")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("entscheidungsgrund");
+
                     b.Property<DateTimeOffset>("ErfasstAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("erfasst_am");
@@ -271,6 +276,21 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("fehlergrenze");
 
+                    b.Property<decimal?>("Feuchte")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("feuchte");
+
+                    b.Property<decimal?>("FeuchteBis")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("feuchte_bis");
+
+                    b.Property<string>("GeforderteNormale")
+                        .HasMaxLength(210)
+                        .HasColumnType("character varying(210)")
+                        .HasColumnName("geforderte_normale");
+
                     b.Property<decimal?>("GroessteAbweichung")
                         .HasPrecision(18, 6)
                         .HasColumnType("numeric(18,6)")
@@ -280,6 +300,10 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasMaxLength(20)
                         .HasColumnType("character varying(20)")
                         .HasColumnName("hinterlassen");
+
+                    b.Property<bool>("Justiert")
+                        .HasColumnType("boolean")
+                        .HasColumnName("justiert");
 
                     b.Property<decimal?>("KostenEuro")
                         .HasPrecision(10, 2)
@@ -291,6 +315,15 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasMaxLength(10)
                         .HasColumnType("character varying(10)")
                         .HasColumnName("mandant_nummer");
+
+                    b.Property<decimal?>("Messunsicherheit")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("messunsicherheit");
+
+                    b.Property<bool>("MitProtokoll")
+                        .HasColumnType("boolean")
+                        .HasColumnName("mit_protokoll");
 
                     b.Property<DateOnly?>("NaechsteFaelligkeit")
                         .HasColumnType("date")
@@ -310,6 +343,11 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                     b.Property<Guid>("PruefmittelId")
                         .HasColumnType("uuid")
                         .HasColumnName("pruefmittel_id");
+
+                    b.Property<string>("Regel")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("regel");
 
                     b.Property<string>("Rueckwirkung")
                         .HasMaxLength(500)
@@ -335,6 +373,21 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasMaxLength(300)
                         .HasColumnType("character varying(300)")
                         .HasColumnName("stornogrund");
+
+                    b.Property<decimal?>("Temperatur")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temperatur");
+
+                    b.Property<decimal?>("TemperaturBis")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temperatur_bis");
+
+                    b.Property<decimal?>("TemperaturVon")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temperatur_von");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -370,6 +423,11 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                     b.HasIndex("MandantNummer", "Nummer")
                         .IsUnique()
                         .HasDatabaseName("ix_kalibriervorgang_mandant_nummer_nummer");
+
+                    b.HasIndex(new[] { "PruefmittelId" }, "ux_kalibriervorgang_in_arbeit")
+                        .IsUnique()
+                        .HasDatabaseName("ux_kalibriervorgang_in_arbeit")
+                        .HasFilter("status = 'InArbeit'");
 
                     b.ToTable("kalibriervorgang", "pruefmittel");
                 });
@@ -444,6 +502,112 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasFilter("bezug IS NOT NULL");
 
                     b.ToTable("meldung", "pruefmittel");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.MesspunktEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Grenze")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("grenze");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Nr")
+                        .HasColumnType("integer")
+                        .HasColumnName("nr");
+
+                    b.Property<Guid>("PruefmittelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pruefmittel_id");
+
+                    b.Property<decimal>("Soll")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("soll");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("text");
+
+                    b.HasKey("Id")
+                        .HasName("pk_messpunkt");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_messpunkt_mandant_nummer");
+
+                    b.HasIndex("PruefmittelId", "Nr")
+                        .IsUnique()
+                        .HasDatabaseName("ix_messpunkt_pruefmittel_id_nr");
+
+                    b.ToTable("messpunkt", "pruefmittel");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.MesswertEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal>("Grenze")
+                        .HasPrecision(24, 15)
+                        .HasColumnType("numeric(24,15)")
+                        .HasColumnName("grenze");
+
+                    b.Property<decimal?>("Hinterlassen")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("hinterlassen");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Nr")
+                        .HasColumnType("integer")
+                        .HasColumnName("nr");
+
+                    b.Property<decimal>("Soll")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("soll");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("text");
+
+                    b.Property<Guid>("VorgangId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vorgang_id");
+
+                    b.Property<decimal?>("Vorgefunden")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("vorgefunden");
+
+                    b.HasKey("Id")
+                        .HasName("pk_messwert");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_messwert_mandant_nummer");
+
+                    b.HasIndex("VorgangId", "Nr")
+                        .IsUnique()
+                        .HasDatabaseName("ix_messwert_vorgang_id_nr");
+
+                    b.ToTable("messwert", "pruefmittel");
                 });
 
             modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.PruefmittelEintrag", b =>
@@ -522,6 +686,11 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasColumnType("numeric(18,9)")
                         .HasColumnName("fehlergrenze_je_laenge");
 
+                    b.Property<decimal?>("FeuchteBis")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("feuchte_bis");
+
                     b.Property<string>("Fremdkennzeichnung")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -530,6 +699,11 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                     b.Property<DateTimeOffset>("GeaendertAm")
                         .HasColumnType("timestamp with time zone")
                         .HasColumnName("geaendert_am");
+
+                    b.Property<string>("GeforderteNormale")
+                        .HasMaxLength(210)
+                        .HasColumnType("character varying(210)")
+                        .HasColumnName("geforderte_normale");
 
                     b.Property<string>("Hersteller")
                         .HasMaxLength(80)
@@ -572,6 +746,11 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasColumnType("numeric(18,6)")
                         .HasColumnName("messbereich_von");
 
+                    b.Property<decimal?>("Messunsicherheit")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("messunsicherheit");
+
                     b.Property<string>("Mitarbeiter")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -596,6 +775,12 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                     b.Property<Guid?>("PartnerLauf")
                         .HasColumnType("uuid")
                         .HasColumnName("partner_lauf");
+
+                    b.Property<string>("Regel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("regel");
 
                     b.Property<string>("Seriennummer")
                         .HasMaxLength(80)
@@ -624,6 +809,16 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasColumnType("text")
                         .HasColumnName("suche")
                         .HasComputedColumnSql("lower(translate(coalesce(nummer, '') || E'\\n' || coalesce(bezeichnung, '') || E'\\n' || coalesce(seriennummer, '') || E'\\n' || coalesce(hersteller, '') || E'\\n' || coalesce(modell, '') || E'\\n' || coalesce(arbeitsplatz, '') || E'\\n' || coalesce(standort, ''), U&'\\00d7,\\00d8\\00f8\\2300\\2205 \\00a0\\202f\\0009', U&'x.'))", true);
+
+                    b.Property<decimal?>("TemperaturBis")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temperatur_bis");
+
+                    b.Property<decimal?>("TemperaturVon")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temperatur_von");
 
                     b.Property<string>("Typ")
                         .HasMaxLength(40)
@@ -733,6 +928,16 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasColumnType("numeric(18,9)")
                         .HasColumnName("fehlergrenze_je_laenge");
 
+                    b.Property<decimal?>("FeuchteBis")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("feuchte_bis");
+
+                    b.Property<string>("GeforderteNormale")
+                        .HasMaxLength(210)
+                        .HasColumnType("character varying(210)")
+                        .HasColumnName("geforderte_normale");
+
                     b.Property<bool>("Gesperrt")
                         .HasColumnType("boolean")
                         .HasColumnName("gesperrt");
@@ -769,6 +974,21 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasColumnType("character varying(80)")
                         .HasColumnName("messgroesse");
 
+                    b.Property<decimal?>("Messunsicherheit")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("messunsicherheit");
+
+                    b.Property<bool>("MitPlan")
+                        .HasColumnType("boolean")
+                        .HasColumnName("mit_plan");
+
+                    b.Property<string>("Regel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("regel");
+
                     b.Property<string>("Richtlinie")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")
@@ -779,6 +999,16 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasMaxLength(40)
                         .HasColumnType("character varying(40)")
                         .HasColumnName("schluessel");
+
+                    b.Property<decimal?>("TemperaturBis")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temperatur_bis");
+
+                    b.Property<decimal?>("TemperaturVon")
+                        .HasPrecision(5, 2)
+                        .HasColumnType("numeric(5,2)")
+                        .HasColumnName("temperatur_von");
 
                     b.Property<int>("Version")
                         .IsConcurrencyToken()
@@ -809,6 +1039,129 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                     b.ToTable("pruefmitteltyp", "pruefmittel");
                 });
 
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.TypmesspunktEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<decimal?>("Grenze")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("grenze");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<int>("Nr")
+                        .HasColumnType("integer")
+                        .HasColumnName("nr");
+
+                    b.Property<decimal>("Soll")
+                        .HasPrecision(18, 6)
+                        .HasColumnType("numeric(18,6)")
+                        .HasColumnName("soll");
+
+                    b.Property<string>("Text")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("text");
+
+                    b.Property<Guid>("TypId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("typ_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_typmesspunkt");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_typmesspunkt_mandant_nummer");
+
+                    b.HasIndex("TypId", "Nr")
+                        .IsUnique()
+                        .HasDatabaseName("ix_typmesspunkt_typ_id_nr");
+
+                    b.ToTable("typmesspunkt", "pruefmittel");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.VerwendetesNormalEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<DateOnly?>("GueltigBis")
+                        .HasColumnType("date")
+                        .HasColumnName("gueltig_bis");
+
+                    b.Property<DateOnly>("KalibriertAm")
+                        .HasColumnType("date")
+                        .HasColumnName("kalibriert_am");
+
+                    b.Property<string>("Kalibrierung")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("kalibrierung");
+
+                    b.Property<string>("Labor")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("labor");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Nummer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nummer");
+
+                    b.Property<string>("Seriennummer")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("seriennummer");
+
+                    b.Property<string>("Typ")
+                        .HasMaxLength(40)
+                        .HasColumnType("character varying(40)")
+                        .HasColumnName("typ");
+
+                    b.Property<Guid>("VorgangId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("vorgang_id");
+
+                    b.Property<string>("Zeugnisnummer")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("zeugnisnummer");
+
+                    b.HasKey("Id")
+                        .HasName("pk_verwendetes_normal");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_verwendetes_normal_mandant_nummer");
+
+                    b.HasIndex("VorgangId", "Nummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_verwendetes_normal_vorgang_id_nummer");
+
+                    b.ToTable("verwendetes_normal", "pruefmittel");
+                });
+
             modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.KalibriervorgangEintrag", b =>
                 {
                     b.HasOne("TwErp.Pruefmittel.Persistenz.PruefmittelEintrag", null)
@@ -827,6 +1180,63 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .OnDelete(DeleteBehavior.Cascade)
                         .IsRequired()
                         .HasConstraintName("fk_meldung_pruefmittel_pruefmittel_id");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.MesspunktEintrag", b =>
+                {
+                    b.HasOne("TwErp.Pruefmittel.Persistenz.PruefmittelEintrag", null)
+                        .WithMany("Messpunkte")
+                        .HasForeignKey("PruefmittelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_messpunkt_pruefmittel_pruefmittel_id");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.MesswertEintrag", b =>
+                {
+                    b.HasOne("TwErp.Pruefmittel.Persistenz.KalibriervorgangEintrag", null)
+                        .WithMany("Messwerte")
+                        .HasForeignKey("VorgangId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_messwert_kalibriervorgang_vorgang_id");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.TypmesspunktEintrag", b =>
+                {
+                    b.HasOne("TwErp.Pruefmittel.Persistenz.PruefmitteltypEintrag", null)
+                        .WithMany("Messpunkte")
+                        .HasForeignKey("TypId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_typmesspunkt_pruefmitteltyp_typ_id");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.VerwendetesNormalEintrag", b =>
+                {
+                    b.HasOne("TwErp.Pruefmittel.Persistenz.KalibriervorgangEintrag", null)
+                        .WithMany("Normale")
+                        .HasForeignKey("VorgangId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_verwendetes_normal_kalibriervorgang_vorgang_id");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.KalibriervorgangEintrag", b =>
+                {
+                    b.Navigation("Messwerte");
+
+                    b.Navigation("Normale");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.PruefmittelEintrag", b =>
+                {
+                    b.Navigation("Messpunkte");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.PruefmitteltypEintrag", b =>
+                {
+                    b.Navigation("Messpunkte");
                 });
 #pragma warning restore 612, 618
         }

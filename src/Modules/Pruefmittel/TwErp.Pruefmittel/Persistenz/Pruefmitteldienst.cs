@@ -26,16 +26,17 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
 
     public async Task<EinstellungEintrag> EinstellungAsync(CancellationToken ct) => _einstellung ??= await db.Einstellungen.AsNoTracking().FirstOrDefaultAsync(ct) ?? new();
 
-    public async Task<IReadOnlyList<Pruefmitteltyp>> TypenAsync(CancellationToken ct) => _typen ??= Typkatalog.Mit((await db.Typen.AsNoTracking().ToListAsync(ct)).Select(t => t.Typ));
+    public async Task<IReadOnlyList<Pruefmitteltyp>> TypenAsync(CancellationToken ct) => _typen ??= Typkatalog.Mit((await db.Typen.AsNoTracking().Include(t => t.Messpunkte).ToListAsync(ct)).Select(t => t.Typ));
 
-    public async Task<Akte> AkteAsync(PruefmittelEintrag p, CancellationToken ct) => new(p, await db.Vorgaenge.Where(v => v.PruefmittelId == p.Id).ToListAsync(ct), await db.Meldungen.Where(m => m.PruefmittelId == p.Id).ToListAsync(ct));
+    public async Task<Akte> AkteAsync(PruefmittelEintrag p, CancellationToken ct) => new(p, await db.Vorgaenge.Where(v => v.PruefmittelId == p.Id).Include(v => v.Messwerte).Include(v => v.Normale).AsSplitQuery().ToListAsync(ct), await db.Meldungen.Where(m => m.PruefmittelId == p.Id).ToListAsync(ct));
 
     /// <summary>
     /// Sperrt das Prüfmittel, prüft den gesehenen Stand, ändert, rechnet neu und sichert. Was andere Module oder der Nummernkreis liefern, holt der Aufrufer vorher: Die Transaktion braucht so keine zweite Verbindung.
     /// </summary>
     /// <param name="version">null: ohne Vergleich (Sperren).</param>
     /// <param name="tun">Liefert eine Ablehnung oder null.</param>
-    public async Task<(IResult? Problem, Akte? Akte)> SchreibenAsync(string nummer, int? version, Func<Akte, IResult?> tun, CancellationToken ct)
+    /// <param name="nurVorgang">Am Prüfmittel ändert sich nichts, etwa bei einem Messwert: Dann behält es seine Version, und wer nebenher den Stamm pflegt, bekommt keinen Konflikt.</param>
+    public async Task<(IResult? Problem, Akte? Akte)> SchreibenAsync(string nummer, int? version, Func<Akte, IResult?> tun, CancellationToken ct, bool nurVorgang = false)
     {
         await EinstellungAsync(ct);
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
@@ -53,8 +54,11 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
         {
             return (abgelehnt, null);
         }
-        Antworten.NaechsteVersion(db, p, p.Version);
-        p.GeaendertAm = Jetzt;
+        if (!nurVorgang)
+        {
+            Antworten.NaechsteVersion(db, p, p.Version);
+            p.GeaendertAm = Jetzt;
+        }
         if (p.Status != vorher)
         {
             StatusMelden(p);
@@ -114,7 +118,8 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
     }
 
     /// <summary>Was am Stamm fehlt; Grundlage der Arbeitsliste nach dem Umzug.</summary>
-    public static IReadOnlyList<string> Fehlt(PruefmittelEintrag p)
+    /// <param name="mitPunkten">Hat der Plan Messpunkte?</param>
+    public static IReadOnlyList<string> Fehlt(PruefmittelEintrag p, bool mitPunkten)
     {
         List<string> f = [];
         if (p.Typ is null)
@@ -128,6 +133,10 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
         if (p.IntervallMonate is null && p.Klasse != Pruefmittelklasse.Hilfsmittel)
         {
             f.Add("Intervall");
+        }
+        if (p.Weg == Kalibrierweg.Intern && !mitPunkten)
+        {
+            f.Add("Messpunkte");
         }
         return f;
     }
@@ -161,9 +170,10 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
         var art = !vorgaenge.Exists(v => v.Status == Vorgangsstatus.Abgeschlossen) && p.UebernommeneFrist is null ? Kalibrierart.Erstpruefung : p.Status is Pruefmittelstatus.Gesperrt or Pruefmittelstatus.Verloren ? Kalibrierart.Ausserplanmaessig : Kalibrierart.Regel;
         return new(p.Nummer, p.Version, p.Bezeichnung, p.Typ, typ?.Bezeichnung ?? p.Typ, typ?.VorEinsatz, typ?.Richtlinie, p.Klasse, p.Status, p.Sperrtext, p.Hersteller, p.Modell, p.Seriennummer, p.MessbereichVon, p.MessbereichBis, p.Einheit, p.Aufloesung, p.FehlergrenzeFest,
             p.FehlergrenzeJeLaenge, p.Einschraenkung, p.Arbeitsplatz, p.Standort, p.Eigentum, p.Kunde, p.Partner, p.Mitarbeiter, p.Fremdkennzeichnung, p.AngeschafftAm, p.AnschaffungswertEuro, p.Bemerkung, p.Weg, p.IntervallMonate, p.Labor, p.FaelligAm,
-            Pruefmittelregeln.Frist(p.FaelligAm, Heute, einstellung.VorlaufTage), hindernis is null, hindernis, p.GeltendBis, p.GeltendBis is null ? null : p.UebersteuertGrund, p.GeltendBis is null ? null : p.UebersteuertVon, UebersteuerbarBis(p, einstellung), Fehlt(p), art,
+            Pruefmittelregeln.Frist(p.FaelligAm, Heute, einstellung.VorlaufTage), hindernis is null, hindernis, p.GeltendBis, p.GeltendBis is null ? null : p.UebersteuertGrund, p.GeltendBis is null ? null : p.UebersteuertVon, UebersteuerbarBis(p, einstellung), Fehlt(p, p.Messpunkte.Count > 0), art,
             p.Weg == Kalibrierweg.Intern ? vorgaenge.FirstOrDefault(v => v.Weg == Kalibrierweg.Intern)?.Pruefer ?? Benutzer : p.Labor ?? vorgaenge.FirstOrDefault(v => v.Weg == p.Weg)?.Pruefer, p.Umgezogen,
             [.. vorgaenge.Select(Vorgangszeile.Aus)],
-            [.. a.Meldungen.OrderByDescending(m => m.Zeit).Select(m => new Meldungszeile(m.Grund, Pruefmittelregeln.Text(m.Grund), m.Text, m.Zeit, m.Von, m.ErledigtDurch ?? (m.FreigegebenAm is not null && (p.Klasse == Pruefmittelklasse.Hilfsmittel || m.Grund == Sperrgrund.Verloren) ? "Freigabe" : null)))]);
+            [.. a.Meldungen.OrderByDescending(m => m.Zeit).Select(m => new Meldungszeile(m.Grund, Pruefmittelregeln.Text(m.Grund), m.Text, m.Zeit, m.Von, m.ErledigtDurch ?? (m.FreigegebenAm is not null && (p.Klasse == Pruefmittelklasse.Hilfsmittel || m.Grund == Sperrgrund.Verloren) ? "Freigabe" : null)))],
+            p.Plan, vorgaenge.Find(v => v.Status == Vorgangsstatus.InArbeit)?.Nummer);
     }
 }

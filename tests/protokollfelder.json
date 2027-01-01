@@ -925,23 +925,39 @@
     "Bemerkung": [],
     "Datum": [],
     "Einheit": [],
+    "Entscheidungsgrund": [],
     "Fehlergrenze": [],
+    "Feuchte": [],
     "GroessteAbweichung": [],
     "Hinterlassen": [
       "Bestanden",
       "NichtBestanden"
     ],
+    "Justiert": [],
     "KostenEuro": [],
+    "Messpunkt 1.Hinterlassen": [],
+    "Messpunkt 1.Vorgefunden": [],
+    "Messunsicherheit": [],
     "NaechsteFaelligkeit": [],
+    "Normal 1.Bezeichnung": [],
+    "Normal 1.GueltigBis": [],
+    "Normal 1.KalibriertAm": [],
+    "Normal 1.Kalibrierung": [],
+    "Normal 1.Labor": [],
+    "Normal 1.Seriennummer": [],
+    "Normal 1.Typ": [],
+    "Normal 1.Zeugnisnummer": [],
     "Pruefer": [],
     "PruefmittelId": [],
     "Rueckwirkung": [],
     "Status": [
+      "InArbeit",
       "Erfasst",
       "Abgeschlossen",
       "Storniert"
     ],
     "Stornogrund": [],
+    "Temperatur": [],
     "Vorgefunden": [
       "Bestanden",
       "NichtBestanden"
@@ -1382,7 +1398,9 @@
     "FaelligAm": [],
     "FehlergrenzeFest": [],
     "FehlergrenzeJeLaenge": [],
+    "FeuchteBis": [],
     "Fremdkennzeichnung": [],
+    "GeforderteNormale": [],
     "Hersteller": [],
     "IntervallMonate": [],
     "Klasse": [
@@ -1394,9 +1412,17 @@
     "Labor": [],
     "MessbereichBis": [],
     "MessbereichVon": [],
+    "Messpunkt 1.Grenze": [],
+    "Messpunkt 1.Soll": [],
+    "Messpunkt 1.Text": [],
+    "Messunsicherheit": [],
     "Mitarbeiter": [],
     "Modell": [],
     "Partner": [],
+    "Regel": [
+      "Einfach",
+      "Schutzband"
+    ],
     "Seriennummer": [],
     "Sperrtext": [],
     "Standort": [],
@@ -1408,6 +1434,8 @@
       "Verloren",
       "Ausgemustert"
     ],
+    "TemperaturBis": [],
+    "TemperaturVon": [],
     "Typ": [],
     "UebersteuertBis": [],
     "UebersteuertGrund": [],
@@ -1429,6 +1457,8 @@
     "Einheit": [],
     "FehlergrenzeFest": [],
     "FehlergrenzeJeLaenge": [],
+    "FeuchteBis": [],
+    "GeforderteNormale": [],
     "Gesperrt": [],
     "IntervallMonate": [],
     "Klasse": [
@@ -1439,7 +1469,17 @@
     "MessbereichBis": [],
     "MessbereichVon": [],
     "Messgroesse": [],
+    "Messpunkt 1.Grenze": [],
+    "Messpunkt 1.Soll": [],
+    "Messpunkt 1.Text": [],
+    "Messunsicherheit": [],
+    "Regel": [
+      "Einfach",
+      "Schutzband"
+    ],
     "Richtlinie": [],
+    "TemperaturBis": [],
+    "TemperaturVon": [],
     "VorEinsatz": [],
     "Weg": [
       "Intern",
@@ -1628,6 +1668,9 @@
     "Zeile 1.EingriffJeTeil": [],
     "Zeile 1.Komplettwerkzeug": [],
     "Zeile 1.Platz": []
+  },
+  "Werkzeugmagazin": {
+    "Plaetze": []
   },
   "Zeugnis": {
     "Art": [],

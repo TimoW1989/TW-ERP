@@ -58,6 +58,7 @@ internal static class Pruefmittelliste
         }
         var ids = seite.Zeilen.Select(p => p.Id).ToList();
         var erfasst = (await db.Vorgaenge.AsNoTracking().Where(v => v.Status == Vorgangsstatus.Erfasst && ids.Contains(v.PruefmittelId)).Select(v => new { v.PruefmittelId, v.Nummer }).ToListAsync(ct)).GroupBy(v => v.PruefmittelId).ToDictionary(g => g.Key, g => g.Max(v => v.Nummer));
+        var mitPunkten = (await db.Pruefmittel.AsNoTracking().Where(p => ids.Contains(p.Id) && p.Messpunkte.Count > 0).Select(p => p.Id).ToListAsync(ct)).ToHashSet();
         var typen = (await dienst.TypenAsync(ct)).ToDictionary(x => x.Schluessel, x => x.Bezeichnung, StringComparer.Ordinal);
         var zahlen = new Dictionary<string, int>();
         foreach (var w in Enum.GetValues<Listenzustand>().Where(w => w != Listenzustand.Ausgemustert))
@@ -68,7 +69,7 @@ internal static class Pruefmittelliste
         {
             var hindernis = Pruefmittelregeln.Hindernis(p.Stand, heute);
             return new Pruefmittelzeile(p.Nummer, p.Version, p.Bezeichnung, p.Typ is { } s ? typen.GetValueOrDefault(s, s) : null, p.Klasse, p.Status, p.Seriennummer, p.Arbeitsplatz ?? p.Standort, p.FaelligAm, Pruefmittelregeln.Frist(p.FaelligAm, heute, vorlauf), hindernis is null, hindernis,
-                p.GeltendBis, Pruefmitteldienst.Fehlt(p), erfasst.GetValueOrDefault(p.Id));
+                p.GeltendBis, Pruefmitteldienst.Fehlt(p, mitPunkten.Contains(p.Id)), erfasst.GetValueOrDefault(p.Id));
         })], seite.Treffer, seite.Gesamt, seite.Seite, seite.Groesse, aehnlich && seite.Treffer > 0, zahlen));
     }
 
@@ -83,7 +84,7 @@ internal static class Pruefmittelliste
             Listenzustand.Gesperrt => q.Where(p => p.Status == Pruefmittelstatus.Gesperrt || p.Status == Pruefmittelstatus.Verloren),
             Listenzustand.Ungeprueft => q.Where(p => p.Status == Pruefmittelstatus.Ungeprueft),
             Listenzustand.Bewerten => q.Where(p => db.Vorgaenge.Any(v => v.PruefmittelId == p.Id && v.Status == Vorgangsstatus.Erfasst)),
-            _ => q.Where(p => p.Typ == null || p.Seriennummer == null || (p.IntervallMonate == null && p.Klasse != Pruefmittelklasse.Hilfsmittel)),
+            _ => q.Where(p => p.Typ == null || p.Seriennummer == null || (p.IntervallMonate == null && p.Klasse != Pruefmittelklasse.Hilfsmittel) || (p.Weg == Kalibrierweg.Intern && p.Messpunkte.Count == 0)),
         };
     }
 

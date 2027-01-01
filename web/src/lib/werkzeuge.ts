@@ -1,9 +1,10 @@
 // Werkzeuge (WZ01–WZ51, OWZ1): Typen, Aufrufe und reine Funktionen. Bestand, Vorschläge und Rüstbedarf rechnet nur der Server.
 import type { BadgeTone } from '../components/StatusBadge'
 import type { Auswahltreffer } from '../components/Auswahlliste'
-import { anfrage, type Aenderung } from './api'
+import { ApiError, anfrage, type Aenderung } from './api'
 import { feldwert, formatNumber, parseNumber, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
+import { bestaetige } from './rueckfrage'
 
 const API = '/api/werkzeuge'
 const K = `${API}/komponenten`
@@ -78,11 +79,13 @@ export interface Komponente {
   bestand: Bestandszeile[]
   verwendung: { nummer: string; bezeichnung: string }[]
 }
-export interface Buchungszeile { id: string; art: Buchungsart; artText: string; menge: number; von: string | null; vonZustand: Zustand | null; nach: string | null; nachZustand: Zustand | null; bemerkung: string | null; zeit: string; person: string | null; zurueckgenommen: boolean; istRuecknahme: boolean; zuruecknehmbar: boolean }
-export interface Buchung { schluessel: string; art: Buchungsart; menge: number | null; vonLagerortId: string | null; vonZustand: Zustand | null; nachLagerortId: string | null; nachZustand: Zustand | null; bemerkung: string | null }
+/** Wofür gebucht wird, z. B. ein Arbeitsgang; der Schlüssel gehört dem anderen Modul. */
+export interface Bezug { modul: string; objektart: string; schluessel: string; /** Der Arbeitsgang ist beendet und die Buchung gehört trotzdem dazu. */ trotzEnde?: boolean }
+export interface Buchungszeile { /** Auftrag, für den gebucht wurde. */ bezug?: { text: string; transaktion: string | null } | null; id: string; art: Buchungsart; artText: string; menge: number; von: string | null; vonZustand: Zustand | null; nach: string | null; nachZustand: Zustand | null; bemerkung: string | null; zeit: string; person: string | null; zurueckgenommen: boolean; istRuecknahme: boolean; zuruecknehmbar: boolean }
+export interface Buchung { schluessel: string; art: Buchungsart; menge: number | null; vonLagerortId: string | null; vonZustand: Zustand | null; nachLagerortId: string | null; nachZustand: Zustand | null; bemerkung: string | null; bezug?: Bezug | null }
 
 export interface Komplettwerkzeugzeile { nummer: string; version: number; bezeichnung: string; klasse: string; durchmesserMm: number | null; laengeMm: number | null; aufnahme: string | null; teile: number; gesperrt: boolean }
-export interface Stuecklistenzeile { komponente: string; bezeichnung: string; kurztext: string | null; menge: number; gesperrt: boolean; bestandNeu: number; orte: Bestandszeile[] }
+export interface Stuecklistenzeile { komponente: string; bezeichnung: string; kurztext: string | null; menge: number; schneidet: boolean; gesperrt: boolean; bestandNeu: number; orte: Bestandszeile[] }
 export interface Komplettwerkzeug {
   nummer: string; version: number; bezeichnung: string; klasse: string; klasseText: string; art: Werkzeugart
   laengeMm: number | null; laengeToleranzMm: number | null; durchmesserMm: number | null; durchmesserToleranzMm: number | null; auskraglaengeMm: number | null; auskraglaengeToleranzMm: number | null
@@ -117,7 +120,18 @@ export const aendereKomponente = (nummer: string, eingabe: object) => anfrage<Ko
 export const loescheKomponente = (k: Pick<Komponente, 'nummer' | 'version'>) => anfrage<null>('DELETE', `${an(K, k.nummer)}?version=${k.version}`)
 export const getKomponentenaenderungen = (nummer: string, signal?: AbortSignal) => hole<Aenderung[]>(`${an(K, nummer)}/aenderungen`)(signal)
 export const buchungenUrl = (nummer: string, seite: number) => listenUrl(`${an(K, nummer)}/buchungen`, { seite: seite > 1 ? seite : undefined, groesse: 10 })
-export const buche = (nummer: string, b: Buchung) => anfrage<Komponente>('POST', `${an(K, nummer)}/buchungen`, b)
+/** Der Server kennt den Arbeitsgang als beendet: erst fragen, dann dieselbe Buchung noch einmal senden. */
+export async function fuerBeleg<E extends { bezug?: Bezug | null }, T>(eingabe: E, sende: (e: E) => Promise<T>): Promise<T> {
+  try {
+    return await sende(eingabe)
+  } catch (e) {
+    const beendet = e instanceof ApiError ? (e.warnungen as readonly { art?: string; beleg?: string }[]).find((w) => w.art === 'beendet') : undefined
+    if (!beendet || !eingabe.bezug) throw e
+    if (await bestaetige({ titel: 'Trotzdem auf diesen Auftrag buchen?', text: `${beendet.beleg ?? 'Der Arbeitsgang'} ist schon beendet. Gehört die Buchung zu einem anderen Auftrag, bitte abbrechen und dessen Karte scannen.`, aktion: 'Trotzdem buchen', ton: 'normal' })) return sende({ ...eingabe, bezug: { ...eingabe.bezug, trotzEnde: true } })
+    throw new ApiError(400, 'Es ist nichts gebucht. Bitte die richtige Karte scannen oder ohne Auftrag buchen.')
+  }
+}
+export const buche = (nummer: string, b: Buchung) => fuerBeleg(b, (e) => anfrage<Komponente>('POST', `${an(K, nummer)}/buchungen`, e))
 export const nimmZurueck = (nummer: string, buchung: string, schluessel: string) => anfrage<Komponente>('POST', `${an(K, nummer)}/buchungen/${buchung}/zuruecknehmen`, { schluessel })
 export const fachetikettenUrl = (nummern: readonly string[]): string => listenUrl(`${K}/etiketten.pdf`, { nummern })
 

@@ -26,9 +26,9 @@
 //   #/preisliste-einlesen[/<nr>] → aus CSV, neu oder als neue Version, #/preislisten-druck/<nr>/<version> → Druckansicht, #/preise-aendern → Sammeländerung (VK15),
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
-//   #/pruefmittel[/<nr>] → Prüfmittel (PM05, PM02), #/pruefmittel-anzeigen[/<nr>] (PM03), #/pruefmittel-anlegen[/<vorlage>] (PM01), #/kalibrierung[/<nr>] (PM13), #/pruefmittel-einstellen (OPM1),
+//   #/pruefmittel[/<nr>] → Prüfmittel (PM05, PM02), #/pruefmittel-anzeigen[/<nr>] (PM03), #/pruefmittel-anlegen[/<vorlage>] (PM01), #/messprotokoll[/<Prüfmittel>] (PM11), #/kalibrierung[/<nr>] (PM13), #/pruefmittel-einstellen (OPM1),
 //   #/werkzeugbestand[/<nr>] → Werkzeugkomponenten (WZ05, WZ02), #/werkzeugbestand-anzeigen[/<nr>] (WZ03), #/werkzeugkomponente-anlegen[/<vorlage>] (WZ01), #/werkzeugkomponenten-einlesen, #/komplettwerkzeuge[/<nr>] (WZ12), -anzeigen (WZ13), #/komplettwerkzeug-anlegen (WZ11),
-//   #/werkzeuglisten[/<nr>[/<version>]] (WZ22), -anzeigen (WZ23), #/werkzeugliste-anlegen (WZ21), #/werkzeuge-bestellen (WZ51), #/werkzeuge-einstellen (OWZ1),
+//   #/werkzeuglisten[/<nr>[/<version>]] (WZ22), -anzeigen (WZ23), #/werkzeugliste-anlegen (WZ21), #/ruesten[/<code>] (WZ25), #/werkzeugmagazin[/<arbeitsplatz>] (WZ27), #/werkzeugausgabe[/<code>] (WZ31), #/werkzeuge-bestellen (WZ51), #/werkzeuge-einstellen (OWZ1),
 //   #/fertigungsauftraege[/<nr>] → Fertigungsaufträge (CO05, CO02), #/fertigungsauftraege-anzeigen[/<nr>] (CO03), #/fertigungsauftrag-anlegen (CO01), #/rueckmelden[/<code>] (CO11), #/fertigung-einstellen (OCO1),
 //   #/auftraege[/<nr>] → Aufträge (VA05, VA02), #/auftraege-anzeigen[/<nr>] (VA03), #/lieferung-melden/<nr> (VA02), #/versandtermine (VA06), #/auftrag-anlegen[/<kunde>], #/auftrag-wiederholen/<nr>, #/abruf-anlegen/<rahmen>[/<position>] (VA01), #/rahmen[/<nr>] (VA42), #/rahmen-anzeigen[/<nr>] (VA43), #/rahmen-anlegen[/<kunde>] (VA41), #/auftraege-einstellen (OVA1),
 //   #/angebote-nachfassen → offene Angebote (VA25), #/angebote-einstellen → Freigabegrenzen und Fristen (OVA2),
@@ -137,6 +137,7 @@ export type Route =
   | { page: 'pruefmittelliste'; nurAnzeigen?: boolean }
   | { page: 'pruefmittel'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'pruefmittel-anlegen'; vorlage?: string }
+  | { page: 'messprotokoll'; /** Prüfmittel. */ nummer?: string }
   | { page: 'kalibrierung'; nummer?: string }
   | { page: 'pruefmittel-einstellen' }
   | { page: 'werkzeugbestand'; nurAnzeigen?: boolean }
@@ -149,6 +150,9 @@ export type Route =
   | { page: 'werkzeuglisten'; nurAnzeigen?: boolean }
   | { page: 'werkzeugliste'; nummer: string; version?: number; nurAnzeigen?: boolean }
   | { page: 'werkzeugliste-anlegen' }
+  | { page: 'ruesten'; code?: string }
+  | { page: 'werkzeugmagazin'; arbeitsplatz?: string }
+  | { page: 'werkzeugausgabe'; code?: string }
   | { page: 'werkzeuge-bestellen' }
   | { page: 'werkzeuge-einstellen' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
@@ -240,6 +244,7 @@ const FEST: Record<string, Route> = {
   '/pruefmittel': { page: 'pruefmittelliste' },
   '/pruefmittel-anzeigen': { page: 'pruefmittelliste', nurAnzeigen: true },
   '/pruefmittel-anlegen': { page: 'pruefmittel-anlegen' },
+  '/messprotokoll': { page: 'messprotokoll' },
   '/kalibrierung': { page: 'kalibrierung' },
   '/pruefmittel-einstellen': { page: 'pruefmittel-einstellen' },
   '/werkzeugbestand': { page: 'werkzeugbestand' },
@@ -252,6 +257,9 @@ const FEST: Record<string, Route> = {
   '/werkzeuglisten': { page: 'werkzeuglisten' },
   '/werkzeuglisten-anzeigen': { page: 'werkzeuglisten', nurAnzeigen: true },
   '/werkzeugliste-anlegen': { page: 'werkzeugliste-anlegen' },
+  '/ruesten': { page: 'ruesten' },
+  '/werkzeugmagazin': { page: 'werkzeugmagazin' },
+  '/werkzeugausgabe': { page: 'werkzeugausgabe' },
   '/werkzeuge-bestellen': { page: 'werkzeuge-bestellen' },
   '/werkzeuge-einstellen': { page: 'werkzeuge-einstellen' },
   '/partner': { page: 'partnerliste' },
@@ -345,6 +353,7 @@ export const TCODES: Readonly<Record<string, Route>> = {
   PM02: { page: 'pruefmittelliste' },
   PM03: { page: 'pruefmittelliste', nurAnzeigen: true },
   PM05: { page: 'pruefmittelliste' },
+  PM11: { page: 'messprotokoll' },
   PM13: { page: 'kalibrierung' },
   OPM1: { page: 'pruefmittel-einstellen' },
   WZ01: { page: 'werkzeugkomponente-anlegen' },
@@ -357,6 +366,9 @@ export const TCODES: Readonly<Record<string, Route>> = {
   WZ21: { page: 'werkzeugliste-anlegen' },
   WZ22: { page: 'werkzeuglisten' },
   WZ23: { page: 'werkzeuglisten', nurAnzeigen: true },
+  WZ25: { page: 'ruesten' },
+  WZ27: { page: 'werkzeugmagazin' },
+  WZ31: { page: 'werkzeugausgabe' },
   WZ51: { page: 'werkzeuge-bestellen' },
   OWZ1: { page: 'werkzeuge-einstellen' },
   BP01: { page: 'partner-anlegen' },
@@ -373,6 +385,10 @@ export const TCODES: Readonly<Record<string, Route>> = {
 }
 
 const unbekannt = (adresse: string): Route => ({ page: 'unbekannt', adresse })
+/** Rüsten, Magazin und Ausgabe mit dem, was dahinter steht: Scancode, Halter, Komponente, Arbeitsgang oder Maschine. */
+const werkstattseite = (seite: string, was: string): Route =>
+  seite === 'werkzeugmagazin' || seite === 'WZ27' ? { page: 'werkzeugmagazin', arbeitsplatz: was } : { page: seite === 'ruesten' || seite === 'WZ25' ? 'ruesten' : 'werkzeugausgabe', code: was }
+
 
 export function parseHash(hash: string): Route {
   // Hinter „?“ stehen Suche, Filter und Seite einer Liste (lib/listen); die Seite selbst bestimmt nur der Pfad.
@@ -455,18 +471,21 @@ export function parseHash(hash: string): Route {
   if (vd?.[1]) return { page: 'preisliste-druck', nummer: decodeURIComponent(vd[1]), version: Number(vd[2]) }
   const va = /^\/(angebote|angebote-anzeigen)\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (va?.[1] && va[2]) return { page: 'angebot', nummer: decodeURIComponent(va[2]), ...(va[3] ? { version: Number(va[3]) } : {}), ...(va[1].toLowerCase() === 'angebote-anzeigen' ? { nurAnzeigen: true } : {}) }
-  const pm = /^\/(pruefmittel|pruefmittel-anzeigen|pruefmittel-anlegen|kalibrierung)\/([^/]+)$/i.exec(path)
+  const pm = /^\/(pruefmittel|pruefmittel-anzeigen|pruefmittel-anlegen|messprotokoll|kalibrierung)\/([^/]+)$/i.exec(path)
   if (pm?.[1] && pm[2]) {
     const wert = decodeURIComponent(pm[2])
     switch (pm[1].toLowerCase()) {
       case 'pruefmittel': return { page: 'pruefmittel', nummer: wert }
       case 'pruefmittel-anzeigen': return { page: 'pruefmittel', nummer: wert, nurAnzeigen: true }
+      case 'messprotokoll': return { page: 'messprotokoll', nummer: wert }
       case 'kalibrierung': return { page: 'kalibrierung', nummer: wert }
       default: return { page: 'pruefmittel-anlegen', vorlage: wert }
     }
   }
   const wl = /^\/werkzeuglisten(-anzeigen)?\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (wl?.[2]) return { page: 'werkzeugliste', nummer: decodeURIComponent(wl[2]), ...(wl[3] ? { version: Number(wl[3]) } : {}), ...(wl[1] ? { nurAnzeigen: true } : {}) }
+  const rz = /^\/(ruesten|werkzeugmagazin|werkzeugausgabe)\/([^/]+)$/i.exec(path)
+  if (rz?.[1] && rz[2]) return werkstattseite(rz[1].toLowerCase(), decodeURIComponent(rz[2]))
   const wz = /^\/(werkzeugbestand|komplettwerkzeuge|werkzeugkomponente|komplettwerkzeug)(-anzeigen|-anlegen)?\/([^/]+)$/i.exec(path)
   if (wz?.[1] && wz[3]) {
     const wert = decodeURIComponent(wz[3])
@@ -579,6 +598,7 @@ export function hrefFor(route: Route): string {
     case 'pruefmittelliste': return route.nurAnzeigen ? '#/pruefmittel-anzeigen' : '#/pruefmittel'
     case 'pruefmittel': return `#/${route.nurAnzeigen ? 'pruefmittel-anzeigen' : 'pruefmittel'}/${encodeURIComponent(route.nummer)}`
     case 'pruefmittel-anlegen': return route.vorlage ? `#/pruefmittel-anlegen/${encodeURIComponent(route.vorlage)}` : '#/pruefmittel-anlegen'
+    case 'messprotokoll': return route.nummer ? `#/messprotokoll/${encodeURIComponent(route.nummer)}` : '#/messprotokoll'
     case 'kalibrierung': return route.nummer ? `#/kalibrierung/${encodeURIComponent(route.nummer)}` : '#/kalibrierung'
     case 'pruefmittel-einstellen': return '#/pruefmittel-einstellen'
     case 'werkzeugbestand':
@@ -589,6 +609,9 @@ export function hrefFor(route: Route): string {
     case 'werkzeugliste': return `#/werkzeuglisten${route.nurAnzeigen ? '-anzeigen' : ''}/${encodeURIComponent(route.nummer)}${route.version ? `/${route.version}` : ''}`
     case 'werkzeugkomponente-anlegen':
     case 'komplettwerkzeug-anlegen': return `#/${route.page}${route.vorlage ? `/${encodeURIComponent(route.vorlage)}` : ''}`
+    case 'ruesten':
+    case 'werkzeugausgabe': return `#/${route.page}${route.code ? `/${encodeURIComponent(route.code)}` : ''}`
+    case 'werkzeugmagazin': return `#/${route.page}${route.arbeitsplatz ? `/${encodeURIComponent(route.arbeitsplatz)}` : ''}`
     case 'werkzeugkomponenten-einlesen':
     case 'werkzeugliste-anlegen':
     case 'werkzeuge-bestellen':
@@ -668,15 +691,18 @@ export function routeForTcode(input: string): Route | null {
   // „VA01 3000004“: Abruf aus diesem Rahmen, „VA01 3000004/20“ seiner Position 20.
   const ab = /^VA01\s+(\d{7})(?:\/(\d{1,6}))?$/i.exec(ohnePraefix)
   if (ab?.[1]) return { page: 'auftrag-anlegen', abruf: ab[1], ...(ab[2] ? { position: Number(ab[2]) } : {}) }
-  const pm = /^(PM01|PM02|PM03|PM05|PM13)\s+([^\s/]+)$/i.exec(ohnePraefix)
+  const pm = /^(PM01|PM02|PM03|PM05|PM11|PM13)\s+([^\s/]+)$/i.exec(ohnePraefix)
   if (pm?.[1] && pm[2]) {
     switch (pm[1].toUpperCase()) {
       case 'PM01': return { page: 'pruefmittel-anlegen', vorlage: pm[2] }
       case 'PM03': return { page: 'pruefmittel', nummer: pm[2], nurAnzeigen: true }
+      case 'PM11': return { page: 'messprotokoll', nummer: pm[2] }
       case 'PM13': return { page: 'kalibrierung', nummer: pm[2] }
       default: return { page: 'pruefmittel', nummer: pm[2] }
     }
   }
+  const ruesten = /^(WZ25|WZ27|WZ31)\s+(\S+)$/i.exec(ohnePraefix)
+  if (ruesten?.[1] && ruesten[2]) return werkstattseite(ruesten[1].toUpperCase(), ruesten[2].toUpperCase())
   const wz = /^WZ(\d\d)\s+([^\s/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(ohnePraefix)
   if (wz?.[1] && wz[2]) {
     const nummer = wz[2].toUpperCase()
@@ -802,6 +828,7 @@ export function berechtigungFuer(route: Route): string | null {
     case 'kalibrierung':
     case 'pruefmittel-einstellen': return 'pruefmittel.pruefmittel.sehen'
     case 'pruefmittel-anlegen': return 'pruefmittel.pruefmittel.anlegen'
+    case 'messprotokoll': return 'pruefmittel.kalibrierung.erfassen'
     case 'werkzeugbestand':
     case 'werkzeugkomponente':
     case 'komplettwerkzeuge':
@@ -813,6 +840,9 @@ export function berechtigungFuer(route: Route): string | null {
     case 'werkzeugkomponenten-einlesen':
     case 'komplettwerkzeug-anlegen': return 'werkzeuge.stamm.aendern'
     case 'werkzeugliste-anlegen': return 'werkzeuge.liste.aendern'
+    case 'ruesten':
+    case 'werkzeugausgabe': return 'werkzeuge.ruesten.buchen'
+    case 'werkzeugmagazin': return 'werkzeuge.stamm.sehen'
     case 'werkzeuge-bestellen': return 'werkzeuge.bestellung.vorschlagen'
     case 'fertigungsauftraege':
     case 'fertigungsauftrag':

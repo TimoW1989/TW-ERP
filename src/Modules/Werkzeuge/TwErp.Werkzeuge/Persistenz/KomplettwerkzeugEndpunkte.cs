@@ -123,6 +123,10 @@ internal static class KomplettwerkzeugEndpunkte
         {
             return Antworten.InVerwendung(Was, $"Es steht in {string.Join(", ", listen.Take(5))}. Bitte sperren statt löschen.");
         }
+        if (await db.Exemplarbewegungen.AsNoTracking().AnyAsync(b => b.Komplettwerkzeug == nummer, ct))
+        {
+            return Antworten.InVerwendung(Was, "Es war schon montiert. Bitte sperren statt löschen.");
+        }
         db.Komplettwerkzeuge.Remove(t);
         return await Antworten.SichernAsync(db, Was, ct) ?? Results.NoContent();
     }
@@ -206,6 +210,7 @@ internal static class KomplettwerkzeugEndpunkte
     private static async Task<Komplettwerkzeugausgabe> AusgabeAsync(KomplettwerkzeugEintrag t, WerkzeugeDbContext db, Werkzeugdienst dienst, IServiceProvider dienste, CancellationToken ct)
     {
         var klasse = await dienst.KlasseAsync(t.Klasse, ct);
+        var klassen = (await dienst.KlassenAsync(ct)).ToDictionary(k => k.Schluessel, StringComparer.Ordinal);
         var abWerk = Klassenkatalog.AbWerk.FirstOrDefault(w => w.Schluessel == t.Klasse) is { } w && w.Standgroesse == klasse.Standgroesse;
         var ids = t.Stueckliste.ConvertAll(z => z.KomponenteId);
         var komponenten = await db.Komponenten.AsNoTracking().Where(k => ids.Contains(k.Id)).ToDictionaryAsync(k => k.Id, ct);
@@ -213,7 +218,7 @@ internal static class KomplettwerkzeugEndpunkte
         var plaetze = t.Maschinen.Count > 0 && dienste.GetService<IArbeitsplatzAuskunft>() is { } a ? await a.LesenAsync(t.Maschinen.Select(m => m.Arbeitsplatz), ct) : null;
         return new(t.Nummer, t.Version, t.Bezeichnung, t.Klasse, klasse.Bezeichnung, klasse.Art, t.LaengeMm, t.LaengeToleranzMm, t.DurchmesserMm, t.DurchmesserToleranzMm, t.AuskraglaengeMm, t.AuskraglaengeToleranzMm, t.Schneiden, klasse.Standgroessenart,
             t.Standgroesse, klasse.Standgroesse, abWerk, t.Aufnahme, t.Bemerkung, t.Gesperrt,
-            [.. t.Stueckliste.OrderBy(z => z.Reihenfolge).Select(z => komponenten[z.KomponenteId] is var k ? new Stuecklistenzeile(k.Nummer, k.Bezeichnung, k.Kurztext, z.Menge, k.Gesperrt, k.BestandNeu, [.. bestand[k.Id].Where(b => b.Zustand is Bestandszustand.Neu or Bestandszustand.Gebraucht)]) : null!)],
+            [.. t.Stueckliste.OrderBy(z => z.Reihenfolge).Select(z => komponenten[z.KomponenteId] is var k ? new Stuecklistenzeile(k.Nummer, k.Bezeichnung, k.Kurztext, z.Menge, klassen.GetValueOrDefault(k.Klasse) is not { } kk || Halterregeln.Schneidet(kk.Art), k.Gesperrt, k.BestandNeu, [.. bestand[k.Id].Where(b => b.Zustand is Bestandszustand.Neu or Bestandszustand.Gebraucht)]) : null!)],
             [.. t.Maschinen.OrderBy(m => m.Arbeitsplatz, StringComparer.Ordinal).Select(m => new Maschinenzeile(m.Arbeitsplatz, plaetze?.GetValueOrDefault(m.Arbeitsplatz)?.Bezeichnung))],
             [.. t.Schnittwerte.Join(Zerspanungsgruppe.Alle.Select((g, i) => (g, i)), s => s.Gruppe, g => g.g.Kennung, (s, g) => (s, g)).OrderBy(x => x.g.i).Select(x => new Schnittwertzeile(x.s.Gruppe, x.g.g.Bezeichnung, x.s.Vc, x.s.Vorschub))],
             await ListenAsync(db, t.Id, ct));

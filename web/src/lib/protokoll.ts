@@ -480,6 +480,8 @@ const PRUEFMITTELWEG = { Intern: 'im Haus', Extern: 'Hersteller oder Labor', Ext
 const PRUEFMITTELURTEIL = { Bestanden: 'bestanden', NichtBestanden: 'nicht bestanden' }
 const PRUEFMITTELPROTOKOLL: Protokollnamen = {
   felder: {
+    Regel: 'Regel für das Urteil', Messunsicherheit: 'Messunsicherheit', Temperatur: 'Temperatur', TemperaturVon: 'Temperatur von', TemperaturBis: 'Temperatur bis', Feuchte: 'Luftfeuchte', FeuchteBis: 'Luftfeuchte bis', GeforderteNormale: 'Normale', Justiert: 'Justiert',
+    Entscheidungsgrund: 'Trotzdem bestanden, weil', Soll: 'Soll', Grenze: 'Erlaubte Abweichung', Text: 'Stück oder Stelle', Bezeichnung: 'Bezeichnung', GueltigBis: 'gültig bis', KalibriertAm: 'kalibriert am', Kalibrierung: 'Vorgang der Kalibrierung',
     AngeschafftAm: 'Angeschafft am', Aufloesung: 'Ablesbar auf', Einschraenkung: 'Einschränkung', FaelligAm: 'Fällig am', FehlergrenzeFest: 'Erlaubte Abweichung', FehlergrenzeJeLaenge: 'Erlaubte Abweichung je Einheit der Länge', Fehlergrenze: 'Erlaubte Abweichung',
     Fremdkennzeichnung: 'Kennzeichnung des Eigentümers', Hersteller: 'Hersteller', IntervallMonate: 'Intervall in Monaten', Klasse: 'Wofür', Labor: 'Labor', MessbereichBis: 'Messbereich bis', MessbereichVon: 'Messbereich von', Mitarbeiter: 'Mitarbeiter', Modell: 'Modell',
     Seriennummer: 'Seriennummer', Sperrtext: 'Grund der Sperre', Standort: 'Lagerort', UebersteuertBis: 'Frist übersteuert bis', UebersteuertGrund: 'Grund für das Übersteuern', Weg: 'Kalibrierung', Typ: 'Typ', Kunde: 'Kunde', Eigentum: 'Gehört',
@@ -488,8 +490,8 @@ const PRUEFMITTELPROTOKOLL: Protokollnamen = {
   },
   werte: {
     Klasse: { Ueberwacht: 'überwacht', Hilfsmittel: 'Hilfsmittel', Normal: 'Normal zum Kalibrieren' }, Weg: PRUEFMITTELWEG, Vorgefunden: PRUEFMITTELURTEIL, Hinterlassen: PRUEFMITTELURTEIL,
-    Status: { Ungeprueft: 'ungeprüft', Frei: 'frei', Gesperrt: 'gesperrt', AusserHaus: 'außer Haus', Verloren: 'verloren', Ausgemustert: 'ausgemustert', Erfasst: 'zu bewerten', Abgeschlossen: 'abgeschlossen', Storniert: 'storniert' },
-    Art: { Erstpruefung: 'Erstprüfung', Regel: 'regelmäßig', Ausserplanmaessig: 'außer der Reihe', Zwischenpruefung: 'Zwischenprüfung' }, Eigentum: { Eigen: 'eigen', Kunde: 'Kunde', Mitarbeiter: 'Mitarbeiter' },
+    Status: { Ungeprueft: 'ungeprüft', Frei: 'frei', Gesperrt: 'gesperrt', AusserHaus: 'außer Haus', Verloren: 'verloren', Ausgemustert: 'ausgemustert', InArbeit: 'angefangen', Erfasst: 'zu bewerten', Abgeschlossen: 'abgeschlossen', Storniert: 'storniert' },
+    Art: { Erstpruefung: 'Erstprüfung', Regel: 'regelmäßig', Ausserplanmaessig: 'außer der Reihe', Zwischenpruefung: 'Zwischenprüfung' }, Regel: { Einfach: 'bis zur Grenze bestanden', Schutzband: 'Grenze minus Messunsicherheit' }, Eigentum: { Eigen: 'eigen', Kunde: 'Kunde', Mitarbeiter: 'Mitarbeiter' },
   },
 }
 
@@ -497,7 +499,7 @@ const WERKZEUGPROTOKOLL: Protokollnamen = {
   felder: {
     Arbeitsplatz: 'Maschine', Artikel: 'Artikel', ArtikelIndex: 'Index', Aufnahme: 'Aufnahme', AuskraglaengeMm: 'Auskraglänge', AuskraglaengeToleranzMm: 'Auskraglänge ±', Bestellmenge: 'Bestellmenge', Bestellnummer: 'Bestellnummer', Betriebsmittel: 'Betriebsmittel',
     DurchmesserMm: 'Durchmesser', DurchmesserToleranzMm: 'Durchmesser ±', EingriffJeTeil: 'Im Schnitt je Teil', Gesperrt: 'Nicht mehr verwenden', Hersteller: 'Hersteller', Hoechstbestand: 'Auffüllen bis', HoechsteNachschliffe: 'Nachschleifen höchstens', Klasse: 'Klasse', Komplettwerkzeug: 'Komplettwerkzeug',
-    LaengeMm: 'Länge', LaengeToleranzMm: 'Länge ±', Lieferant: 'Lieferant', LieferzeitTage: 'Lieferzeit in Arbeitstagen', Meldebestand: 'Meldebestand', Merkmale: 'Gefragt werden', Packung: 'Stück je Packung', Pfad: 'Liegt in', Platz: 'Platz', PreisEuro: 'Preis je Stück', Programm: 'Programm',
+    LaengeMm: 'Länge', LaengeToleranzMm: 'Länge ±', Lieferant: 'Lieferant', LieferzeitTage: 'Lieferzeit in Arbeitstagen', Meldebestand: 'Meldebestand', Merkmale: 'Gefragt werden', Packung: 'Stück je Packung', Pfad: 'Liegt in', Plaetze: 'Plätze', Platz: 'Platz', PreisEuro: 'Preis je Stück', Programm: 'Programm',
     Reihenfolge: 'Reihenfolge', Schneiden: 'Schneiden', Schneidstoff: 'Schneidstoff', SicherheitTage: 'Sicherheit in Arbeitstagen', Standgroesse: 'Hält', StandgroesseNachSchliff: 'Hält nach dem Schleifen', Standgroessenart: 'Abnutzung gezählt in', Vc: 'Schnittgeschwindigkeit', VerbrauchTage: 'Verbrauch aus Arbeitstagen', Vorschub: 'Vorschub',
   },
   werte: {
@@ -512,7 +514,7 @@ const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
     werte: { Freigabe: { Bestand: 'schon vor der Freigaberegel vereinbart', Frei: 'nicht nötig', OhneStandardpreis: 'kein Standardpreis zum Vergleichen', ImBeleg: 'mit dem Beleg erteilt', Wartet: 'wartet', Erteilt: 'erteilt', Zurueckgegeben: 'zurückgegeben' } },
   },
   Pruefmittel: PRUEFMITTELPROTOKOLL, Kalibriervorgang: PRUEFMITTELPROTOKOLL, Pruefmitteltyp: PRUEFMITTELPROTOKOLL, Pruefmitteleinstellung: PRUEFMITTELPROTOKOLL,
-  Komponente: WERKZEUGPROTOKOLL, Komplettwerkzeug: WERKZEUGPROTOKOLL, Lagerort: WERKZEUGPROTOKOLL, Werkzeugeinstellung: WERKZEUGPROTOKOLL, Werkzeugklasse: WERKZEUGPROTOKOLL, Werkzeugliste: WERKZEUGPROTOKOLL, Werkzeuglistenversion: WERKZEUGPROTOKOLL,
+  Werkzeugmagazin: WERKZEUGPROTOKOLL, Komponente: WERKZEUGPROTOKOLL, Komplettwerkzeug: WERKZEUGPROTOKOLL, Lagerort: WERKZEUGPROTOKOLL, Werkzeugeinstellung: WERKZEUGPROTOKOLL, Werkzeugklasse: WERKZEUGPROTOKOLL, Werkzeugliste: WERKZEUGPROTOKOLL, Werkzeuglistenversion: WERKZEUGPROTOKOLL,
   Fertigungsauftrag: FERTIGUNGSPROTOKOLL, Einstellung: FERTIGUNGSPROTOKOLL, Grund: FERTIGUNGSPROTOKOLL,
   Angebot: ANGEBOTSPROTOKOLL, Auftrag: AUFTRAGSPROTOKOLL, Auftragseinstellung: AUFTRAGSPROTOKOLL, Briefkopf: DRUCKFELDER, Firmendaten: DRUCKFELDER, Bankverbindung: DRUCKFELDER, Logo: DRUCKFELDER, Textbaustein: DRUCKFELDER, Belegangaben: BELEGANGABENFELDER, Zuschnittvorgaben: VORGABENNAMEN,
 }
