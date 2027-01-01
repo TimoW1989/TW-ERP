@@ -58,7 +58,7 @@ internal sealed record Rohzeile(string T, IReadOnlyList<string>? Z = null, int T
 /// <param name="Eingebettet">Bild im Text (Logo in der Signatur), kein Anhang im Sinne des Absenders.</param>
 internal sealed record Rohanhang(int Nummer, string? Name, string? Art, long Groesse, bool Eingebettet);
 
-/// <param name="Datum">Tag des Absendens beim Absender, <c>JJJJ-MM-TT</c>; null, wenn er fehlt oder unsinnig ist.</param>
+/// <param name="Datum">Tag des Absendens beim Absender, <c>JJJJ-MM-TT</c>; kennt die Datei nur den Zeitpunkt, <c>JJJJ-MM-TTThh:mmZ</c>. Null, wenn er fehlt oder unsinnig ist.</param>
 /// <param name="NurFormatiert">Der Text liegt nur in einer Form vor, die nicht gelesen wird (RTF).</param>
 /// <param name="Gekuerzt">Text, Anhänge oder Verschachtelung sprengen die Grenzen; der Rest fehlt.</param>
 internal sealed record Rohmail(

@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Globalization;
 using System.Text;
 using Microsoft.Extensions.Logging.Abstractions;
 using TwErp.Dms.Auslesen;
@@ -124,6 +126,20 @@ public sealed class MailTests : IDisposable
     public async Task Unlesbare_Mail_sagt_warum(string typ, string inhalt, bool verschluesselt)
     {
         Assert.Equal(verschluesselt ? Rohbefund.Geschuetzt : Rohbefund.Beschaedigt, (await LesenAsync(verschluesselt ? Kopf + inhalt : inhalt, typ)).Dokument?.Befund);
+    }
+
+    /// <summary>Eine Outlook-Datei ohne Kopfzeilen nennt nur den Zeitpunkt in UTC; es zählt der Tag nach deutscher Uhr.</summary>
+    [LeseprozessTheory]
+    [InlineData("2026-12-31T22:30:00Z", 2026, 12, 31)]
+    [InlineData("2026-12-31T23:30:00Z", 2027, 1, 1)]
+    [InlineData("2027-06-30T22:30:00Z", 2027, 7, 1)]
+    public async Task Outlook_Datei_nennt_den_Tag_nach_deutscher_Uhr(string abgesendet, int jahr, int monat, int tag)
+    {
+        var mail = await File.ReadAllBytesAsync(Path.Combine(AppContext.BaseDirectory, "Anfragen", "27-outlook.msg"));
+        // Feste Eigenschaft „abgesendet am“: Kennung und Art, Merkmale, dann 8 Bytes Zeit.
+        var stelle = mail.AsSpan().IndexOf<byte>([0x40, 0x00, 0x39, 0x00]);
+        BinaryPrimitives.WriteInt64LittleEndian(mail.AsSpan(stelle + 8), DateTimeOffset.Parse(abgesendet, CultureInfo.InvariantCulture).ToFileTime());
+        Assert.Equal(new DateOnly(jahr, monat, tag), Mailregeln.Auswerten((await LesenAsync(mail, "msg")).Dokument!.Mail!, 1_000_000).Kopf!.Datum);
     }
 
     /// <summary>Outlook-Datei, abgeschnitten oder mit zufällig verdrehten Bytes: ein Befund, nie ein Absturz und nie eine Endlosschleife in den Sektorketten.</summary>

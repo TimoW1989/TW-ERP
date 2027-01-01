@@ -74,7 +74,7 @@ internal static class MsgLeser
         }
         var anhaenge = Anhangsorte(b);
         return new(Rohbefund.Gelesen, 0, [], Mail: new(Text(b, w, "0037", codepage), kopfname ?? Text(b, w, "0C1A", codepage), adresse,
-            MimeLeser.Tag(Kopfzeile(transport, "date")) ?? Tag(Fest(b, w, 0x00390040, 32) ?? Fest(b, w, 0x0E060040, 32)), zeilen,
+            MimeLeser.Tag(Kopfzeile(transport, "date")) ?? Zeitpunkt(Fest(b, w, 0x00390040, 32) ?? Fest(b, w, 0x0E060040, 32)), zeilen,
             [.. anhaenge.Take(Rohgrenzen.MaxAnhaenge).Select((a, i) => Anhang(b, a, i, codepage))],
             NurFormatiert: zeilen.Count == 0 && b.Finde(w, Eigenschaft + "10090102") is not null, Gekuerzt: gekuerzt || anhaenge.Count > Rohgrenzen.MaxAnhaenge));
     }
@@ -121,7 +121,8 @@ internal static class MsgLeser
         return wert;
     }
 
-    private static string? Tag(long? dateizeit)
+    /// <summary>In UTC; den Tag nach der Uhr des Betriebs bestimmt das Modul, hier im Leseprozess gibt es keine Zeitzonen.</summary>
+    private static string? Zeitpunkt(long? dateizeit)
     {
         if (dateizeit is not > 0)
         {
@@ -129,7 +130,7 @@ internal static class MsgLeser
         }
         try
         {
-            return DateTime.FromFileTimeUtc(dateizeit.Value).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+            return DateTime.FromFileTimeUtc(dateizeit.Value).ToString("yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture);
         }
         catch (ArgumentOutOfRangeException)
         {

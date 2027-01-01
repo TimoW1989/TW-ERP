@@ -1,3 +1,6 @@
+using System.Globalization;
+using TwErp.Kernel.Kalender;
+
 namespace TwErp.Dms.Domain.Auslesen;
 
 /// <summary>
@@ -43,11 +46,19 @@ internal static class Rohpruefung
         Betreff = Kurz(m.Betreff),
         AbsenderName = Kurz(m.AbsenderName),
         AbsenderAdresse = m.AbsenderAdresse is { Length: <= 254 } a && a.Count(z => z == '@') == 1 && !a.Any(z => char.IsWhiteSpace(z) || char.IsControl(z)) ? Kurz(a) : null,
-        Datum = DateOnly.TryParseExact(m.Datum, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var tag) && tag.Year is >= 1990 and <= 2100 ? m.Datum : null,
+        Datum = Tag(m.Datum),
         Zeilen = [.. m.Zeilen.Where(z => z is { T: not null }).Select(z => new Rohzeile(
             MitTabulator(z.T), z.Z is { Count: > 0 and <= Rohgrenzen.MaxZellen } zellen ? [.. zellen.Select(c => Sauber(c ?? "", Rohgrenzen.MaxZeilenlaenge))] : null, Math.Max(0, z.Tab), z.Q))],
         Anhaenge = [.. m.Anhaenge.Where(a => a is { Nummer: > 0, Groesse: >= 0 }).DistinctBy(a => a.Nummer).Select(a => a with { Name = Kurz(a.Name), Art = Kurz(a.Art) })],
     };
+
+    /// <summary>Immer als <c>JJJJ-MM-TT</c>; aus einem Zeitpunkt wird der Tag nach der Uhr des Betriebs.</summary>
+    private static string? Tag(string? datum)
+    {
+        DateOnly? tag = DateOnly.TryParseExact(datum, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var t) ? t
+            : DateTimeOffset.TryParseExact(datum, "yyyy-MM-dd'T'HH:mm'Z'", CultureInfo.InvariantCulture, DateTimeStyles.AssumeUniversal, out var z) ? Betriebsuhr.Tag(z) : null;
+        return tag is { Year: >= 1990 and <= 2100 } gueltig ? gueltig.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : null;
+    }
 
     /// <summary>Tabulator und Abstände bleiben: Aus ihnen entstehen Spalten.</summary>
     private static string MitTabulator(string t)
