@@ -2,6 +2,7 @@ import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '..
 import { MessageStrip } from '../components/MessageStrip'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { StatusBadge } from '../components/StatusBadge'
+import { Fragezeichen } from '../components/Fragezeichen'
 import { kalkulationenUrl, type Kalkulationsliste } from '../lib/api'
 import { formatTag } from '../lib/datum'
 import { formatCurrency, formatNumber } from '../lib/format'
@@ -9,6 +10,8 @@ import { useDarf } from '../lib/berechtigungen'
 import { VERSIONSSTATUS, VERSIONSTON } from '../lib/kalkulationsteil'
 import { useListe, useListenzustand } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
+import { kalkulationsbezug } from '../lib/dokumente'
+import { useFragezeichen } from '../lib/objektfragen'
 
 /** Kalkulationen anzeigen (KA03): Liste mit Suche; Zeile öffnet die Kalkulation (KA02). */
 export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
@@ -17,6 +20,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const { filter, setze, sortierung, sortiere, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', status: '' }, '-nummer')
   const { liste, aktuell, fehler } = useListe<Kalkulationsliste>(kalkulationenUrl({ suche: filter.suche, status: filter.status, sortierung, seite }), blaettere)
   const zeilen = liste?.zeilen ?? []
+  const fragen = useFragezeichen(kalkulationsbezug(0), liste?.zeilen.map((k) => k.nummer))
 
   return (
     <div className="tw-listpage">
@@ -86,6 +90,7 @@ export function KalkulationenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                   <td>{k.kunde ?? '–'}</td>
                   <td>
                     <StatusBadge tone={VERSIONSTON[k.status]}>{VERSIONSSTATUS[k.status]}</StatusBadge>
+                    <Fragezeichen z={fragen.get(String(k.nummer))} />
                     {k.freigegebeneVersion !== null && k.freigegebeneVersion !== k.versionsnummer ? <span className="tw-caption">{` frei: /${k.freigegebeneVersion}`}</span> : null}
                   </td>
                   <td className="tw-mono">{k.kalkulationsschema ?? '–'}</td>

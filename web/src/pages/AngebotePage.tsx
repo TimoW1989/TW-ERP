@@ -5,12 +5,14 @@ import { Beifilter, Faelligfilter } from '../components/Faelligfilter'
 import { AehnlicheTreffer, AndereStaende, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
+import { Fragezeichen } from '../components/Fragezeichen'
 import { angebotskennung, ANGEBOTSSTATUS, angeboteUrl, type Angebotsseite, type AngebotZeile, type Angebotsstatus } from '../lib/angebot'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
 import { faelligwert } from '../lib/leitung'
 import { useListe, useListenzustand } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
+import { angebotsfragen, useFragezeichen } from '../lib/objektfragen'
 
 const STATUS = (Object.keys(ANGEBOTSSTATUS) as Angebotsstatus[]).map((s) => ({ wert: s, text: ANGEBOTSSTATUS[s].text }))
 
@@ -25,6 +27,7 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
   const { liste, aktuell, fehler } = useListe<Angebotsseite>(angeboteUrl({ suche: filter.suche, status: alleStaende ? '' : filter.status, bei: filter.bei, faellig, alleStaende: alleStaende || undefined, sortierung, seite }), blaettere)
   const oeffne = useCallback((a: AngebotZeile): Route => ({ page: 'angebot', nummer: a.nummer, version: a.versionsnummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) }), [nurAnzeigen])
   const zeilen = liste?.zeilen ?? []
+  const fragen = useFragezeichen(angebotsfragen(''), liste?.zeilen.map((a) => a.nummer))
   const heute = isoDate(new Date())
   return (
     <div className="tw-listpage">
@@ -75,7 +78,7 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
                     <td className="tw-cell-wrap">{a.kunde}</td>
                     <td className="tw-cell-wrap">{a.kundenreferenz ?? '–'}</td>
                     <td className="tw-mono">{a.anfrage ?? '–'}</td>
-                    <td className="tw-nowrap"><StatusBadge tone={ANGEBOTSSTATUS[a.status].tone}>{ANGEBOTSSTATUS[a.status].text}</StatusBadge>{a.restOffen ? <> <StatusBadge tone="information">Rest offen</StatusBadge></> : null}</td>
+                    <td className="tw-nowrap"><StatusBadge tone={ANGEBOTSSTATUS[a.status].tone}>{ANGEBOTSSTATUS[a.status].text}</StatusBadge>{a.restOffen ? <> <StatusBadge tone="information">Rest offen</StatusBadge></> : null}<Fragezeichen z={fragen.get(a.nummer)} /></td>
                     <td data-tag>{formatDate(a.gueltigBis)}{a.gueltigBis < heute && (a.status === 'Freigegeben' || a.status === 'Versendet') ? ' (vorbei)' : ''}</td>
                     <td className="tw-end tw-nowrap"><Angebotswert a={a} /></td>
                     <td className="tw-cell-wrap">{a.betreuer ?? '–'}</td>

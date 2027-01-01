@@ -57,7 +57,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
       'In der Liste eine Anfrage öffnen; „nur meine“ zeigt Ihre eigenen, „Fällig“ was drängt.',
       '„Kalkulieren ab nächster offener“ führt Teil für Teil weiter. Ein Klick auf die Positionsnummer öffnet ein einzelnes Teil.',
       'Angaben direkt in der Zeile ändern, sichern mit Strg+S. F2 öffnet weitere Angaben, Strg+Entf entfernt die Position.',
-      'Fehlt eine Angabe, an der Position eine Rückfrage stellen. Der Vertrieb bekommt sie als Aufgabe.',
+      'Über „Befehle“: „Rückfrage an den Vertrieb“ bei fehlenden Angaben, „Technische Klärung …“ an die Arbeitsvorbereitung.',
       'Sind Teile freigegeben, „Angebot anlegen“; zum Schluss über „Abschließen“ festhalten, wie es ausging.',
     ],
     tasten: [['F8', 'Nächste offene Position kalkulieren'], ['F2', 'Weitere Angaben zur Position'], ['Einfg', 'Teil dazutippen'], ['Strg+V', 'Weitere Teile einfügen'], SICHERN, ZUR_LISTE],
@@ -94,6 +94,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
       'Zeiten, Material oder Mengen ändern; der Preis rechnet sofort mit.',
       'Sichern. Ist die Kalkulation schon freigegeben, zuerst „Neue Version“.',
       '„Freigeben“, wenn der Preis stimmt.',
+      '„Technische Klärung“ rechts fragt die Arbeitsvorbereitung. Die Antwort steht dort und in „Meine Aufgaben“.',
     ],
     tasten: [['F6', 'Zeit eines Arbeitsgangs genau berechnen'], ['F7', 'Arbeitsgangfolge übernehmen'], SICHERN, ZUR_LISTE],
     verwandt: ['KA03', 'KA01', 'KA22'],
@@ -184,7 +185,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VA22: {
     titel: 'Angebote bearbeiten',
     wozu: 'Angebote fertigstellen und ausgeben, danach Bestellung oder Absage des Kunden festhalten.',
-    schritte: ['Das Angebot in der Liste öffnen; „Status“ und „Fällig“ grenzen ein.', '„Zuschnitt“ oder „Lagerartikel“ fügt eine Position mit Listenpreis hinzu; „Zählt“ macht sie zur Alternative oder zum Wunsch.', 'Preise, Texte und Gültigkeit prüfen. „Vor dem Ausgeben“ nennt, was fehlt.', '„Ausgeben“ und das PDF an den Kunden schicken. Steht dort „Freigabe anfordern“, muss erst eine zweite Person zustimmen.', 'Danach „Versendet …“ festhalten; ändert sich etwas, „Neue Version“. Antwortet der Kunde, „Bestellung …“ oder „Absage …“.'],
+    schritte: ['Das Angebot in der Liste öffnen; „Status“ und „Fällig“ grenzen ein. Fragen an die Kalkulation rechts unter „Rückfragen“.', '„Zuschnitt“ oder „Lagerartikel“ fügt eine Position mit Listenpreis hinzu; „Zählt“ macht sie zur Alternative oder zum Wunsch.', 'Preise, Texte und Gültigkeit prüfen. „Vor dem Ausgeben“ nennt, was fehlt.', '„Ausgeben“ und das PDF an den Kunden schicken. Steht dort „Freigabe anfordern“, muss erst eine zweite Person zustimmen.', 'Danach „Versendet …“ festhalten; ändert sich etwas, „Neue Version“. Antwortet der Kunde, „Bestellung …“ oder „Absage …“.'],
     tasten: [SICHERN, ['Strg+Enter', 'Ausgeben'], ['Einfg', 'Freie Position einfügen'], ZUR_LISTE],
     verwandt: ['VA21', 'VA25', 'KA22', 'OVA2'],
     suche: ['Angebot ändern', 'Alternative anbieten', 'Zuschnitt anbieten', 'Nachlass geben', 'Angebot drucken', 'Angebot verschicken', 'Angebot als PDF', 'Angebot läuft ab', 'Gültigkeit', 'Angebot freigeben', 'Freigabe anfordern', 'Kunde hat bestellt', 'Bestellnummer', 'Angebot abgesagt'],
@@ -200,7 +201,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   VA02: {
     titel: 'Auftrag bearbeiten',
     wozu: 'Einen Auftrag vervollständigen, Termine zusagen und die Auftragsbestätigung ausgeben.',
-    schritte: ['„Offen vor der Bestätigung“ nennt, was fehlt und wer es erledigt. Ein Klick springt zum Feld.', 'Arbeitsvorbereitung: Termine prüfen, bei Bedarf ändern, „Termine wie vorgeschlagen zusagen“.', '„Vorschau“ ansehen, „Bestätigen“, und ist das PDF beim Kunden, rechts „Versendet“ melden.', 'Will der Kunde es danach anders: „Ändern“ und nur das Neue eintragen. Bis zur Bestätigung gilt der alte Stand.', 'Geht Ware hinaus: „Lieferung melden“, auch für eine Teilmenge.'],
+    schritte: ['„Offen vor der Bestätigung“ nennt, was fehlt und wer es erledigt. Ein Klick springt zum Feld.', 'Arbeitsvorbereitung: Termine prüfen, bei Bedarf ändern, „Termine wie vorgeschlagen zusagen“.', '„Vorschau“ ansehen, „Bestätigen“, und ist das PDF beim Kunden, rechts „Versendet“ melden.', 'Will der Kunde es danach anders: „Ändern“ und nur das Neue eintragen. Bis zur Bestätigung gilt der alte Stand.', 'Geht Ware hinaus: „Lieferung melden“. Braucht der Kunde sie früher: rechts „Termin vorziehen“ und den Wunschtag nennen.'],
     tasten: [SICHERN, ['Strg+Enter', 'Bestätigen'], ['Einfg', 'Artikel einfügen'], ['F2', 'Mehr Angaben zur Position'], ZUR_LISTE],
     verwandt: ['VA05', 'VA01', 'VA22', 'OVA1'],
     suche: ['Auftrag ändern', 'Auftragsbestätigung', 'AB schreiben', 'Termin zusagen', 'Liefertermin', 'Auftrag bestätigen', 'Auftrag freigeben', 'Auftrag löschen', 'Menge ändern', 'Termin vorziehen', 'Auftrag stornieren', 'Position stornieren', 'Teillieferung', 'Lieferung melden', 'Auftrag anhalten'],
@@ -247,7 +248,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO02: {
     titel: 'Fertigungsauftrag ändern',
     wozu: 'Arbeitsplan, Material und Menge eines Fertigungsauftrags prüfen und anpassen.',
-    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', 'Unter „Material“ steht, welche Chargen im Auftrag stecken.', '„Anhalten“ sperrt jedes Gerät. Solange der Auftrag steht, gibt es „Sperrkarte drucken“.'],
+    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', '„Material“ zeigt die Chargen im Auftrag. Fragen der Werkstatt und an den Vertrieb stehen rechts unter „Rückfragen“.', '„Anhalten“ sperrt jedes Gerät. Solange der Auftrag steht, gibt es „Sperrkarte drucken“.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['CO05', 'CO11', 'CO03', 'VA02'],
     suche: ['Arbeitsplan ändern', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
@@ -271,9 +272,9 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO11: {
     titel: 'Rückmelden',
     wozu: 'Arbeit beginnen und fertig melden, mit Scanner oder von Hand.',
-    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl eintragen und Grund antippen. Die Gutmenge rechnet sich selbst.', 'Kommt keine Antwort, „Noch einmal senden“; gebucht wird nur einmal. Gilt die Karte nicht mehr, die neue nehmen.'],
+    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl eintragen und Grund antippen. Ist etwas unklar: oben „Frage“ und das Passende antippen.', 'Kommt keine Antwort, „Noch einmal senden“; gebucht wird nur einmal. Gilt die Karte nicht mehr, die neue nehmen.'],
     verwandt: ['CO05', 'CO03'],
-    suche: ['Zeit erfassen', 'Betriebsdaten', 'BDE', 'fertig melden', 'Ausschuss melden', 'Störung melden', 'Karte scannen', 'stempeln', 'unterbrechen', 'Charge scannen', 'Material zuordnen', 'Rest zurück', 'Reststück'],
+    suche: ['Zeit erfassen', 'Betriebsdaten', 'BDE', 'fertig melden', 'Ausschuss melden', 'Störung melden', 'Karte scannen', 'Zeichnung unklar', 'Frage stellen', 'stempeln', 'unterbrechen', 'Charge scannen', 'Material zuordnen', 'Rest zurück', 'Reststück'],
   },
   OCO1: {
     titel: 'Fertigung einstellen',
@@ -796,10 +797,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   SBWP: {
     titel: 'Meine Aufgaben',
     wozu: 'Was Sie und Ihre Rollen zu tun haben, das Dringendste zuerst. Die meisten Aufgaben erledigen sich, sobald die Arbeit getan ist.',
-    schritte: ['Mit „Fällig“ auf Überfälliges oder diese Woche eingrenzen.', 'Das Objekt in der Zeile anklicken und dort die Arbeit tun.', '„Bearbeiten“, um die Aufgabe anzunehmen, weiterzugeben oder zurückzustellen.', 'Unter „Zuständig“ sehen Sie auch, was Ihre Kollegen übernommen haben.'],
+    schritte: ['Mit „Fällig“ eingrenzen. Unter „Zuständig“ sehen Sie auch, was Ihre Kollegen übernommen haben.', 'Das Objekt in der Zeile anklicken und dort die Arbeit tun.', 'Eine Rückfrage anklicken und gleich hier beantworten. Gelesene Antworten verschwinden von selbst.', '„Bearbeiten“, um die Aufgabe anzunehmen, weiterzugeben oder zurückzustellen.', '„Aufgabe anlegen“ für sich oder andere. Vor dem Urlaub unter „Abwesenheit“ einen Vertreter eintragen.'],
     tasten: [BLAETTERN],
     verwandt: ['KA22', 'MM05', 'SM36'],
-    suche: ['was ist zu tun', 'To-do', 'überfällig', 'Erinnerung', 'Aufgabe weitergeben', 'Vertretung'],
+    suche: ['was ist zu tun', 'To-do', 'überfällig', 'Erinnerung', 'Aufgabe weitergeben', 'Vertretung', 'Urlaub', 'Abwesenheit', 'Rückfrage beantworten', 'Notiz für mich'],
   },
   SM36: {
     titel: 'Automatiken',

@@ -7,6 +7,7 @@ import { Materialtabelle } from '../components/fertigung/Materialtabelle'
 import { Klaerungsdialog, Meldungskarte } from '../components/fertigung/Meldungskarte'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
+import { Rueckfragenkarte } from '../components/Rueckfragenkarte'
 import { ApiError, fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatTag } from '../lib/datum'
@@ -19,6 +20,7 @@ import { hrefFor, type Route } from '../lib/router'
 import { frageStueck } from '../lib/frageStueck'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { fertigungsfragen } from '../lib/objektfragen'
 
 interface Meldung { tone: Tone; title: string; text?: string; pdf?: string; neuLaden?: boolean }
 const LEER: Auftragsform = { menge: '', einstellteile: '', ausschussProzent: '', endtermin: '', bemerkung: '', gaenge: [], material: [] }
@@ -208,6 +210,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
             <Aenderungen laden={ladeAenderungen} stand={`${a.nummer}-${a.version}`} />
           </div>
           <div className="tw-col-side">
+            <Rueckfragenkarte objekt={fertigungsfragen(a.nummer)} stand={`${a.status}-${a.version}`} />
             {a.status === 'Angelegt' ? (
               <Card title="Vor der Freigabe" id="card-fa-pruefung">
                 {fehlt.length === 0 ? <p>Es fehlt nichts.</p> : <ul className="tw-list-plain">{fehlt.map((p) => <li key={p.merkmal}><StatusBadge tone={p.sperrt ? 'negative' : 'warning'}>{p.merkmal}</StatusBadge> {p.text}</li>)}</ul>}

@@ -16,6 +16,7 @@ import { Grunddialog, Positionsdialog, Textdialog, Zeichnungsdialog } from '../c
 import { Nachkalkulationsdialog } from '../components/anfrage/Nachkalkulationsdialog'
 import { Sammeldialog } from '../components/anfrage/Sammeldialog'
 import { eindeutigVorhanden, umgestellt } from '../components/anfrage/TeilEntwurf'
+import { Rueckfragendialog } from '../components/Rueckfragenkarte'
 import type { Positionsbefehl } from '../components/anfrage/TeilGesichert'
 import { teilfeld, Teiletabelle, zurLeerenZeile } from '../components/anfrage/Teiletabelle'
 import { Zeilendialog } from '../components/anfrage/Zeilendialog'
@@ -70,6 +71,7 @@ import { useDarf, useIch } from '../lib/berechtigungen'
 import { formatDate, formatTag } from '../lib/datum'
 import { bilanzText, getDokumentstamm, indexbezug, leereBilanz, legeAlle, vorpruefung, type Ablagebilanz, type Dokumentstamm } from '../lib/dokumente'
 import { mitFehlerfokus } from '../lib/fokus'
+import { positionsfragen, RUECKFRAGE_SEHEN, useFragezeichen } from '../lib/objektfragen'
 import { formatNumber } from '../lib/format'
 import { neueVersion } from '../lib/kalkulationsteil'
 import { getArtikelvorlagen, getWerkstoffe } from '../lib/material'
@@ -89,7 +91,7 @@ import { meldeNachWechsel } from '../lib/seitenmeldung'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
 
 interface Meldung { tone: Tone; title: string; text: string; liste?: string[]; neuLaden?: boolean }
-type Dialogart = { art: 'Zeile'; key: number } | { art: 'Angaben' | 'Rueckfrage' | 'Antwort' | 'Index' | 'Zeichnung' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel' | 'Nachkalkulation'; positionen: Position[] }
+type Dialogart = { art: 'Zeile'; key: number } | { art: 'Angaben' | 'Rueckfrage' | 'Fragen' | 'Antwort' | 'Index' | 'Zeichnung' | 'NichtMachbar'; position: Position } | { art: 'Verloren' | 'Abgelehnt' } | { art: 'Sammel' | 'Nachkalkulation'; positionen: Position[] }
 
 const ZEILENFELDER = ['zeichnungsnummer', 'index', 'bezeichnung', 'werkstoff', 'gewicht', 'oberflaeche'] as const
 const DATEISTAND = { wartet: 'wartet', laedt: 'wird übertragen …', liest: 'wird gelesen …', fertig: '', fehler: '' } as const
@@ -166,6 +168,9 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
   const [gewaehlt, setGewaehlt] = useState<ReadonlySet<string>>(new Set())
   const [filter, setFilter] = useState<{ meine: boolean; ohne: boolean }>({ meine: false, ohne: false })
   const [dialog, setDialog] = useState<Dialogart | null>(null)
+  const fragen = darf(RUECKFRAGE_SEHEN)
+  const [fragenstand, setFragenstand] = useState(0)
+  const fragezeichen = useFragezeichen(positionsfragen(0, 0), mappe?.positionen.map((p) => `${mappe.nummer}/${p.position}`), fragenstand)
   const [laeuft, setLaeuft] = useState(false)
   /** Eingefügter Text ist unterwegs. */
   const [liest, setLiest] = useState(false)
@@ -651,7 +656,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
     if (aenderungen[p.id] && b !== 'Kalkulieren') { haltAn(`Position ${p.position} hat geänderte Zellen. Erst mit Strg+S sichern.`, () => document.getElementById(`an-p${p.id}-${Object.keys(aenderungen[p.id] ?? {})[0] ?? ''}`)); return }
     switch (b) {
       case 'Kalkulieren': oeffnePosition(p); return
-      case 'Angaben': case 'Rueckfrage': case 'Antwort': case 'Index': case 'Zeichnung': case 'NichtMachbar': setDialog({ art: b, position: p }); return
+      case 'Angaben': case 'Rueckfrage': case 'Fragen': case 'Antwort': case 'Index': case 'Zeichnung': case 'NichtMachbar': setDialog({ art: b, position: p }); return
       case 'Nachkalkulieren': setDialog({ art: 'Nachkalkulation', positionen: [p] }); return
       case 'NachkalkulationZurueck':
         void bestaetige({ titel: `Nachkalkulation zu Position ${p.position} zurücknehmen?`, text: `Die kalkulierten Angaben gelten wieder. Verworfen wird: ${aenderungstext(p.nachkalkulation?.aenderungen ?? [])}.`, aktion: 'Zurücknehmen', ton: 'normal' })
@@ -897,7 +902,7 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
             {bearbeitbar && positionen.length === 0 && !teileOffen && !liest ? <p className="tw-an-leertext tw-muted">Noch kein Teil. Unterlagen oben hineinziehen oder hier die erste Zeile eintippen: Zeichnung, Index, Bezeichnung, Werkstoff, Mengen. Zuschnitte ohne Zeichnung gehören ins Angebot: <a className="tw-link" href={hrefFor({ page: 'angebot-anlegen' })}>VA21</a></p> : null}
             {sichtbar.length > 0 || bearbeitbar ? (
               <Teiletabelle anfrage={mappe?.nummer ?? 0} positionen={sichtbar} verfahrenstexte={verfahrenstexte} ich={ich} kalkulieren={kalkulieren} pflegen={pflegen} gesperrt={!offen || (!pflegen && !kalkulieren)} gewaehlt={gewaehlt} onWahl={setGewaehlt}
-                onOeffne={stabilOeffne} onBefehl={stabilBefehl} aenderungen={aenderungen} onAendere={aendereTeil} teilfehler={zellfehler} bearbeitbar={bearbeitbar} zeilen={zeilen} setZeilen={setZeilen} ersteNr={ersteNr} pruefung={je} gemahnt={gemahnt} gesendet={gesendet}
+                onOeffne={stabilOeffne} onBefehl={stabilBefehl} fragen={fragen} zeichen={fragezeichen} aenderungen={aenderungen} onAendere={aendereTeil} teilfehler={zellfehler} bearbeitbar={bearbeitbar} zeilen={zeilen} setZeilen={setZeilen} ersteNr={ersteNr} pruefung={je} gemahnt={gemahnt} gesendet={gesendet}
                 verfahren={verfahren} werkstoffe={werkstoffe} sucheZeichnung={sucheZeichnung} kopfmengen={kopfmengen(form)} zeichnungen={lauf.dateien} onDatei={dateiWeg} onWeitere={weitere} />
             ) : null}
             {mappe && sichtbar.length === 0 && (offenerFilter || !bearbeitbar) ? <p className="tw-an-leertext tw-muted">{filter.meine ? 'Keine Position ist Ihnen zugewiesen.' : filter.ohne ? 'Jede offene Position hat einen Bearbeiter.' : 'Keine Positionen.'}</p> : null}
@@ -935,6 +940,9 @@ export function AnfragePage({ nummer, nurAnzeigen = false, onOpen }: { nummer: n
       {dialog?.art === 'Nachkalkulation' && mappe ? (
         <Nachkalkulationsdialog mappe={mappe} positionen={dialog.positionen} personen={personen} onAbbruch={() => setDialog(null)}
           onFertig={(a) => { zeige(a, false); setDialog(null); setMeldung({ tone: 'positive', title: 'Nachkalkulation angefragt.', text: 'Der Kalkulator hat eine Aufgabe; ist die neue Fassung frei, bekommen Sie eine.' }) }} />
+      ) : null}
+      {dialog?.art === 'Fragen' && mappe ? (
+        <Rueckfragendialog objekt={positionsfragen(mappe.nummer, dialog.position.position)} titel={`Rückfragen zu Position ${dialog.position.position}`} onSchliessen={() => { setDialog(null); setFragenstand((n) => n + 1) }} />
       ) : null}
       {dialog?.art === 'Rueckfrage' && mappe ? (
         <Grunddialog titel={`Rückfrage zu Position ${dialog.position.position}`} text="Der Vertrieb bekommt sie als Aufgabe." aktion="Rückfrage stellen" feld="Frage" gruende={(vorgaben?.rueckfragegruende ?? []).filter((g) => g.kennung !== 'IndexOffen')}

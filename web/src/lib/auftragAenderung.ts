@@ -4,7 +4,7 @@ import { mitPosition, type Feldfehler } from './angebot'
 import { anfrage } from './api'
 import {
   aktion, formularAus, formularZuEingabe, istGeteilt, teileAus, teileEingabe, type Aenderungsmerkmal, type Aenderungswert, type Auftrag, type Auftragsaenderung, type Auftragsposition, type EinteilungEingabe, type PositionEingabe, type PositionFormular,
-  type Pruefanlass, type Pruefzeile, type Satz, type Stornogrund, type Teilform,
+  type Pruefanlass, type Pruefzeile, type Satz, type Stornogrund, type Teilform, type Terminvorschlag,
 } from './auftrag'
 import { formatDate } from './datum'
 import { feldwert, formatNumber, parseNumber, preiswert, zahlmeldung } from './format'
@@ -30,7 +30,7 @@ export interface AenderungPositionEingabe {
   storno?: Stornogrund
   neu?: PositionEingabe
 }
-export interface AenderungEingabe { version: number; ausloeser: 'Kunde' | 'Wir'; grund: string | null; positionen: AenderungPositionEingabe[] }
+export interface AenderungEingabe { version: number; ausloeser: 'Kunde' | 'Wir'; grund: string | null; positionen: AenderungPositionEingabe[]; rueckfrage?: string }
 export interface Standtermin { position: number; einteilung: number; termin: string; grund: string | null }
 export interface LieferungEingabe { datum: string; lieferschein: string; vermerk: string | null; zeilen: { position: number; menge: number | null }[] }
 
@@ -62,10 +62,12 @@ export interface Zeilenform {
   /** Antwort auf die Preisfrage zur neuen Menge. */
   preisBleibt: boolean | null
   wunschtermin: string
+  /** Tag aus einer Rückfrage: Er geht mit, auch wenn der Wunschtermin schon auf ihm stand. */
+  zusage?: string
   teile: Teilform[] | null
   storno: Stornogrund | null
 }
-export interface AenderungFormular { ausloeser: 'Kunde' | 'Wir'; grund: string; zeilen: Zeilenform[]; neue: PositionFormular[] }
+export interface AenderungFormular { ausloeser: 'Kunde' | 'Wir'; grund: string; zeilen: Zeilenform[]; neue: PositionFormular[]; rueckfrage?: string }
 
 /** Bestellt und noch nicht ganz geliefert: Nur das lässt sich ändern. */
 export const aenderbar = (p: Auftragsposition): boolean => (p.status === 'Bestaetigt' || p.status === 'Teilgeliefert') && p.art !== 'Text'
@@ -76,17 +78,26 @@ const zeileAus = (p: Auftragsposition, teil: Partial<Zeilenform> = {}): Zeilenfo
   id: p.id, menge: feldwert(p.menge), artikel: p.artikel ?? '', index: p.index ?? '', preis: null, preisBleibt: null, wunschtermin: p.einteilung?.wunschtermin ?? '', teile: teileAus(p), storno: null, ...teil,
 })
 
-/** Formular aus dem Auftrag und, wenn es einen gibt, dem offenen Antrag. */
-export function aenderungsformular(a: Auftrag): AenderungFormular {
+/** Trägt den Termin einer Rückfrage in jede Position ein, die später zugesagt ist. Mit mehreren Teillieferungen entscheidet ein Mensch, welche er betrifft. */
+const mitVorschlag = (z: Zeilenform, p: Auftragsposition, v: Terminvorschlag | null): Zeilenform =>
+  v && !z.storno && p.einteilungen.length === 1 && p.einteilung?.bestaetigterTermin && p.einteilung.bestaetigterTermin > v.termin ? { ...z, wunschtermin: v.termin, zusage: v.termin } : z
+
+/** Formular aus dem Auftrag und, wenn es einen gibt, dem offenen Antrag; mit `vorschlag` steht der zugesagte Termin schon darin. */
+export function aenderungsformular(a: Auftrag, vorschlag: Terminvorschlag | null = null): AenderungFormular {
+  // Ein Antrag aus einer Rückfrage nennt ihre Nummer im Vermerk; beim Bearbeiten bleibt die Zusage darin.
+  const rueckfrage = vorschlag?.rueckfrage ?? /Rückfrage (RF-[\d-]+)/.exec(a.aenderung?.grund ?? '')?.[1]
   const offen = a.aenderung?.positionen ?? []
   const neue = offen.filter((x) => x.neu).map((x) => x.position)
   return {
     ausloeser: a.aenderung?.ausloeser ?? 'Kunde', grund: a.aenderung?.grund ?? '',
     zeilen: a.positionen.filter(aenderbar).map((p) => {
       const x = offen.find((o) => o.position.id === p.id)
-      return !x ? zeileAus(p) : x.storno ? zeileAus(p, { storno: x.storno, preisBleibt: x.preisBleibt ?? null }) : zeileAus({ ...x.position, id: p.id }, { preis: x.vonHand ? preiswert(x.position.preis) : null, preisBleibt: x.preisBleibt ?? null })
+      const z = !x ? zeileAus(p) : x.storno ? zeileAus(p, { storno: x.storno, preisBleibt: x.preisBleibt ?? null }) : zeileAus({ ...x.position, id: p.id }, { preis: x.vonHand ? preiswert(x.position.preis) : null, preisBleibt: x.preisBleibt ?? null })
+      const zugesagt = x?.position.einteilung?.bestaetigterTermin
+      return mitVorschlag(rueckfrage && zugesagt && zugesagt === z.wunschtermin && zugesagt !== p.einteilung?.bestaetigterTermin ? { ...z, zusage: zugesagt } : z, p, vorschlag)
     }),
     neue: neue.length === 0 ? [] : formularAus({ ...a, positionen: neue }).positionen.map((p) => ({ ...p, id: null, nummer: null })),
+    ...(rueckfrage ? { rueckfrage } : {}),
   }
 }
 
@@ -118,7 +129,7 @@ function zeileZuEingabe(z: Zeilenform, p: Auftragsposition, fehler: Feldfehler):
     return { ...x, menge, einteilungen: teile.einteilungen }
   }
   if (p.einteilungen.length > 1) return { ...x, menge, einteilungen: [{ nummer: z.teile?.[0]?.nummer ?? 1, menge, wunschtermin: z.wunschtermin || null }] }
-  return z.wunschtermin && z.wunschtermin !== (p.einteilung?.wunschtermin ?? '') ? { ...x, wunschtermin: z.wunschtermin } : x
+  return z.wunschtermin && (z.wunschtermin !== (p.einteilung?.wunschtermin ?? '') || z.wunschtermin === z.zusage) ? { ...x, wunschtermin: z.wunschtermin } : x
 }
 
 /** Nur was sich ändert, in der Reihenfolge der Positionen, danach die neuen. */
@@ -134,7 +145,7 @@ export function aenderungZuEingabe(f: AenderungFormular, a: Auftrag, nurFertige 
   const neu = formularZuEingabe({ ...formularAus({ ...a, positionen: [] }), positionen: f.neue }, a.version, a.partner, nurFertige)
   for (const [k, v] of Object.entries(neu.fehler)) if (k.startsWith('positionen')) fehler[k] = v
   neu.eingabe.positionen.forEach((p, i) => { positionen.push({ neu: p }); plaetze.push({ neue: neu.plaetze[i] ?? i }) })
-  return { eingabe: { version: a.version, ausloeser: f.ausloeser, grund: f.grund.trim() || null, positionen }, fehler, plaetze }
+  return { eingabe: { version: a.version, ausloeser: f.ausloeser, grund: f.grund.trim() || null, positionen, ...(f.rueckfrage ? { rueckfrage: f.rueckfrage } : {}) }, fehler, plaetze }
 }
 
 /** Feldfehler des Servers an ihren Platz im Formular: `<id>.menge` oder, bei neuen Positionen, `positionen[0].menge`. */

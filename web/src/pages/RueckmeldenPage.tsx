@@ -2,6 +2,7 @@ import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Kamerascan, kameraMoeglich } from '../components/fertigung/Kamerascan'
 import { LEERE_ZUORDNUNG, LEERER_REST, Materialstand, quellen, Restformular, Zuordnungsformular, type Quelle, type Restform, type Zuordnungsform } from '../components/fertigung/Werkstattmaterial'
+import { useWerkstattfragen, Werkstattantworten, Werkstattfrage } from '../components/fertigung/Werkstattfrage'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { useUmlenken } from '../components/werkzeuge/useScan'
@@ -14,6 +15,7 @@ import { FERTIGUNGSSTATUS, GANGSTATUS, getGruende, getVorrat, legeRestZurueck, m
 import { feldwert, formatNumber, parseNumber } from '../lib/format'
 import { frageStueck } from '../lib/frageStueck'
 import { lesePlatz, merkePlatz } from '../lib/geraet'
+import type { Objektfrage } from '../lib/objektfragen'
 import { hrefFor } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { useUngesichert } from '../lib/ungesichert'
@@ -26,7 +28,7 @@ const scanIn = (text: string) => /(FA\d{4,}-\d{2,}|CH\d{2}-\d{6})$/i.exec(text.t
 /** Aufkleber am Material; Karten beginnen mit FA. „26-000013“ steht so auf dem Aufkleber und ist getippt keine Auftragsnummer. */
 const MATERIAL = /^(CH.|\d{2}-\d{6}$)/i
 
-type Schritt = 'haupt' | 'abweichung' | 'unterbrechen' | 'stoerung' | 'material' | 'rest'
+type Schritt = 'haupt' | 'abweichung' | 'unterbrechen' | 'stoerung' | 'material' | 'rest' | 'frage'
 type Materialbuchung = { art: 'zuordnen'; nummer: string; z: Zuordnung } | { art: 'rest'; nummer: string; r: Restmeldung } | { art: 'zurueck'; nummer: string; id: string; k: { schluessel: string; grund?: string; verbraucht?: number; gemeldet?: number } }
 /** Ging hinaus, die Antwort fehlt. */
 type Wartend = { m: Rueckmeldung } | { b: Materialbuchung }
@@ -61,6 +63,8 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const [quelle, setQuelle] = useState<string | null>(null)
   const [rest, setRest] = useState<Restform>(LEERER_REST)
   const [kamera, setKamera] = useState(false)
+  /** Nachfrage, die gerade beantwortet wird; ohne sie ist es eine neue Frage. */
+  const [frageZu, setFrageZu] = useState<Objektfrage | null>(null)
   const [fokus, setFokus] = useState<{ ziel: 'scan' | 'haupt' | 'menge' | 'material'; n: number }>({ ziel: 'scan', n: 0 })
   const [stand, setStand] = useState(0)
   const scanfeld = useRef<HTMLInputElement>(null)
@@ -206,6 +210,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   useUmlenken(() => { setCode(''); return scanfeld.current })
 
   const a = scan?.fertigungsauftrag
+  const fragen = useWerkstattfragen(a?.nummer ?? null, scan)
   const g: Gang | undefined = a?.arbeitsgaenge.find((x) => x.id === (wahl ?? scan?.naechster))
   const weitere = eingabe.weitere.reduce((s, z) => s + z.menge, 0)
   const gutText = eingabe.gut ?? formatNumber(Math.max(0, (g?.offen ?? 0) - weitere), 0)
@@ -362,19 +367,25 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
               </div>
               <div className="tw-rm-zeichnung">
                 {a.zeichnung ? <a className="tw-btn tw-rm-knopf" href={inhaltUrl(a.zeichnung.dokument, a.zeichnung.version, true)} target="_blank" rel="noreferrer">Zeichnung</a> : null}
+                {fragen.typ && schritt === 'haupt' ? <button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setFrageZu(null); setSchritt('frage') }}>Frage</button> : null}
                 {a.index ? <p className="tw-rm-index"><span className="tw-label">Index</span>{a.index}</p> : null}
               </div>
             </div>
             {scan.kartenfehler ? <MessageStrip tone="negative" title="Diese Karte gilt nicht.">{scan.kartenfehler}</MessageStrip> : null}
             {meldbar ? null : <MessageStrip tone="warning" title={a.status === 'Angelegt' ? 'Der Auftrag ist noch nicht freigegeben.' : `Der Auftrag ist ${FERTIGUNGSSTATUS[a.status].text.toLowerCase()}.`}>Hier lässt sich nichts melden.</MessageStrip>}
             {a.halte.map((h, i) => <MessageStrip key={i} tone="warning" title="Angehalten.">{h.grund}</MessageStrip>)}
+            {fragen.blatt && schritt === 'haupt' ? <Werkstattantworten key={a.nummer} fragen={fragen.blatt.rueckfragen} onGelesen={fragen.uebernimm} onAntworten={(r) => { setFrageZu(r); setSchritt('frage') }} /> : null}
             {scan.hinweis && (wahl ?? scan.naechster) === scan.naechster && !gesperrt ? <MessageStrip tone="information">{scan.hinweis}</MessageStrip> : null}
             {a.bemerkung ? <p className="tw-rm-bemerkung">{a.bemerkung}</p> : null}
             {a.neuerIndex && !gesperrt ? <MessageStrip tone="information" title={`Es gibt einen neuen Index ${a.neuerIndex}.`}>{`Die Arbeitsvorbereitung entscheidet. Bis dahin gilt ${a.index ?? 'der bisherige'}.`}</MessageStrip> : null}
             {a.materialhinweis && !gesperrt && schritt === 'haupt' ? <MessageStrip tone="warning" title={a.material.some((m) => m.chargenpflichtig && m.einsaetze.length === 0) ? 'Welche Charge ist im Einsatz?' : 'Material fehlt.'}>{a.materialhinweis}</MessageStrip> : null}
+            {schritt === 'frage' && fragen.blatt && (fragen.typ || frageZu) ? (
+              <Werkstattfrage key={frageZu?.id ?? 'neu'} auftrag={a.nummer} gang={g ? `${g.nummer} ${g.bezeichnung}` : null} typ={fragen.typ} belege={fragen.blatt.belege} zu={frageZu} scanIn={scanIn} onScan={scanne1} onZurueck={zurueckZumAuftrag}
+                onGesendet={(r) => { fragen.uebernimm(r); setMeldung({ tone: 'positive', title: frageZu ? 'Antwort gesendet.' : 'Frage gesendet.', text: `${r.nummer} liegt bei ${r.zustaendig ?? r.rolle}. Die Antwort steht hier, sobald die Karte wieder gescannt ist.` }); zurueckZumAuftrag() }} />
+            ) : null}
             {gesperrt ? null : schritt === 'material' ? <Zuordnungsformular a={a} form={zuordnung} fehler={fehler} laeuft={laeuft || wartend !== null} onForm={setZuordnung} onZurueck={zurueckZumAuftrag} onSenden={() => { const getippt = zuordnung.charge.trim(); const karte = scanIn(getippt); if (karte && !MATERIAL.test(karte)) scanne1(karte); else if (!getippt && !zuordnung.material) { setFehler({ charge: 'Bitte die Nummer vom Aufkleber eintippen oder scannen.' }); richte('material') } else ordne(getippt || undefined, zuordnung) }} />
               : schritt === 'rest' ? <Restformular a={a} quelle={quelle} form={rest} fehler={fehler} laeuft={laeuft || wartend !== null} onQuelle={(key) => { waehleQuelle(quellen(a).find((x) => x.key === key)); richte('material') }} onForm={setRest} onZurueck={zurueckZumAuftrag} onSenden={() => legeZurueck(a)} /> : null}
-            {g && !gesperrt && schritt !== 'material' && schritt !== 'rest' ? (
+            {g && !gesperrt && schritt !== 'material' && schritt !== 'rest' && schritt !== 'frage' ? (
               <>
                 <div className="tw-rm-gang">
                   <h3>{g.nummer} {g.bezeichnung}</h3>

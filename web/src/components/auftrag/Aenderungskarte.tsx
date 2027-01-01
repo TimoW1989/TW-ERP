@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, type ReactNode } from 'react'
 import type { Feldfehler } from '../../lib/angebot'
 import { ApiError, fehlertext } from '../../lib/api'
-import { freigabezeilen, WARTESTELLE, type Auftrag, type Auftragsaenderung, type Auftragsposition, type Einheit, type Stornogrund } from '../../lib/auftrag'
+import { freigabezeilen, WARTESTELLE, type Auftrag, type Auftragsaenderung, type Auftragsposition, type Einheit, type Stornogrund, type Terminvorschlag } from '../../lib/auftrag'
 import { aenderungsfehler, aenderungsfehlertext, aenderungsformular, aenderungZuEingabe, bestaetigeAenderung, geliefertVon, rechneAenderung, sichereAenderung, STORNOGRUND, type AenderungFormular, type Zeilenform } from '../../lib/auftragAenderung'
 import { sucheArtikelMitVorartikeln } from '../../lib/auswahlsuche'
 import { formatDate } from '../../lib/datum'
@@ -28,8 +28,10 @@ interface Vorschau { form: AenderungFormular; antwort: Auftragsaenderung | null;
  * Änderung eines bestätigten Auftrags: alte Werte stehen da, überschrieben wird nur, was der Kunde anders will. Der Vergleich darunter ist derselbe wie im Beleg.
  * Bestätigen lässt sich gleich hier, wenn niemand anderes gefragt werden muss.
  */
-export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, onMelde, onAbbrechen }: {
+export function Aenderungskarte({ a, vorschlag = null, einheiten, preise, preisAendern, onFertig, onMelde, onAbbrechen }: {
   a: Auftrag
+  /** Termin aus einer Rückfrage, der hier übernommen wird. */
+  vorschlag?: Terminvorschlag | null
   einheiten: readonly Einheit[]
   preise: boolean
   preisAendern: boolean
@@ -37,8 +39,8 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
   onMelde: (e: unknown, titel: string) => void
   onAbbrechen: () => void
 }) {
-  const { form, setForm, geaendert } = useFormular<AenderungFormular>(() => aenderungsformular(a))
-  const freigeben = useUngesichert(geaendert)
+  const { form, setForm, geaendert } = useFormular<AenderungFormular>(() => aenderungsformular(a, vorschlag))
+  const freigeben = useUngesichert(geaendert || vorschlag !== null)
   const [offen, setOffen] = useState<ReadonlySet<string>>(new Set())
   const [vorschau, setVorschau] = useState<Vorschau | null>(null)
   const [fehler, setFehler] = useState<Feldfehler>({})
@@ -88,7 +90,7 @@ export function Aenderungskarte({ a, einheiten, preise, preisAendern, onFertig, 
     } finally { setLaeuft(false) }
   }
   const brichAb = async () => {
-    if (geaendert && !(await bestaetige({ titel: 'Eingaben verwerfen?', text: 'Der Auftrag bleibt, wie er ist.', aktion: 'Verwerfen' }))) return
+    if ((geaendert || vorschlag) && !(await bestaetige({ titel: 'Eingaben verwerfen?', text: 'Der Auftrag bleibt, wie er ist.', aktion: 'Verwerfen' }))) return
     freigeben()
     onAbbrechen()
   }

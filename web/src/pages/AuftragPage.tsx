@@ -18,12 +18,14 @@ import { Dokumentekarte } from '../components/dokumente/Dokumentekarte'
 import { Field, fieldAria } from '../components/Field'
 import { Menueknopf } from '../components/Menueknopf'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
+import { Rueckfragenkarte } from '../components/Rueckfragenkarte'
 import { StatusBadge } from '../components/StatusBadge'
 import { fehlerImFormular, type Feldfehler } from '../lib/angebot'
 import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import {
   auftragsbezug, AUFTRAGSSTATUS, BESTELLART, bestaetigeAuftrag, bestellungText, createAuftrag, deleteAuftrag, entferneAbweichung, fehlertextGesamt, formularAus, freigabezeilen, formularZuEingabe, getAuftrag, getAuftragAenderungen, getAuftragsstamm, getBestellnummer, gibFrei, gibZurueck, haltAbweichungFest, klaere, legeErneutVor, LEERES_FORMULAR, naechsterWartender,
-  neuePosition, ordneArtikelZu, rechne, rechneNeu, sageTermineZu, updateAuftrag, verfehlteTermine, vorschauUrl, WARTESTELLE, zusagenAus, type Abweichung, type AbweichungEingabe, type Auftrag, type AuftragFormular, type Bestellart, type Bestellnummertreffer, type Einheit, type KlaerungEingabe, type OffenerPunkt, type Zusagen,
+  neuePosition, ordneArtikelZu, rechne, rechneNeu, sageTermineZu, updateAuftrag, verfehlteTermine, vorschauUrl, WARTESTELLE, zusagenAus, type Abweichung, type AbweichungEingabe, type Auftrag, type AuftragFormular, type Bestellart, type Bestellnummertreffer, type Einheit, type KlaerungEingabe, type OffenerPunkt, type Zusagen, type Terminvorschlag,
+  verwirfVorschlag, zusagenZuVorschlag,
 } from '../lib/auftrag'
 import { aenderbar, auftragAenderbar, lieferbar, setzeHalt } from '../lib/auftragAenderung'
 import { getVorlage, mitPositionen, positionenAusVorlage, vorlagenhinweise, vorlagentitel, type Auftragsvorlage, type Bestelltesteil } from '../lib/auftragTermine'
@@ -31,6 +33,7 @@ import { useDarf } from '../lib/berechtigungen'
 import { formatDate, isoDate } from '../lib/datum'
 import { getDokumentstamm, inhaltUrl, legeAlle, type Dokumentstamm } from '../lib/dokumente'
 import { fokussiereFeld, mitFehlerfokus } from '../lib/fokus'
+import type { Objektfrage } from '../lib/objektfragen'
 import { AUFTRAGSPROTOKOLL } from '../lib/protokoll'
 import { hrefFor, type Route } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
@@ -42,6 +45,8 @@ type Kopffeld = 'bestellnummer' | 'bestelldatum' | 'eingang' | 'besteller' | 'do
 const KEINE: readonly number[] = []
 const BESTELLARTEN = (Object.keys(BESTELLART) as Bestellart[]).map((wert) => ({ wert, text: BESTELLART[wert] }))
 const RECHENPAUSE_MS = 250
+/** So oft und nach so langer Pause sieht die Seite nach, ob aus der Entscheidung ein Vorschlag geworden ist. */
+const VORSCHLAG_MS = [500, 1000, 2000, 4000]
 const pdfUrl = (a: Auftrag) => { const b = a.bestaetigungen[0]?.beleg; return b ? inhaltUrl(b.dokument, b.version, true) : undefined }
 
 /**
@@ -73,7 +78,11 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
   const [sprung, setSprung] = useState<Feldsprung | null>(null)
   const [stand, setStand] = useState(0)
   const [aendert, setAendert] = useState(false)
+  /** Hochzählen lädt die Rückfragen neu. */
+  const [fragen, setFragen] = useState(0)
   const [liefert, setLiefert] = useState(false)
+  /** Termin aus einer Rückfrage, der gerade übernommen wird. */
+  const [vorschlag, setVorschlag] = useState<Terminvorschlag | null>(null)
   /** Übernommene Vorlagen, solange ihr Hinweis offen ist; `ausAuftrag` bleibt für das Protokoll. */
   const [uebernommen, setUebernommen] = useState<Auftragsvorlage[]>([])
   const [ausAuftrag, setAusAuftrag] = useState<string | null>(null)
@@ -88,6 +97,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     setZusagen({})
     setAendert(false)
     setLiefert(false)
+    setVorschlag(null)
   }, [laden])
   /** Positionen eines früheren Auftrags in das neue Formular; gerechnet wird mit der nächsten Änderung wie bei jeder Eingabe. */
   const nimmAuf = useCallback((v: Auftragsvorlage) => {
@@ -193,7 +203,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     const { zusagen: alle, ohne } = zusagenAus(x.positionen, zusagen)
     if (alle.length === 0) { setMeldung({ tone: 'information', title: 'Kein Termin zugesagt.', text: ohne.length > 0 ? `Für Position ${ohne.join(', ')} gibt es keinen Vorschlag; bitte den Termin eintragen.` : 'Alle Termine stehen schon.' }); return }
     try {
-      const y = await sageTermineZu(x, alle)
+      const y = await sageTermineZu(x, alle, vorschlag?.rueckfrage)
       uebernimm(y)
       schliesseSeitenmeldung()
       setMeldung({ tone: ohne.length > 0 ? 'warning' : 'positive', title: alle.length === 1 ? 'Termin zugesagt.' : `${alle.length} Termine zugesagt.`, text: ohne.length > 0 ? `Position ${ohne.join(', ')} hat keinen Vorschlag; bitte den Termin eintragen.` : '', naechster: ohne.length > 0 ? undefined : await naechsterWartender(y.nummer) })
@@ -346,6 +356,39 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
     const stelle = x.aenderung?.wartetAuf
     fertig(x, 'Änderung gesichert.', stelle && stelle !== 'Vertrieb' ? `Sie liegt bei: ${WARTESTELLE[stelle]}. Bis zur Bestätigung gilt der bisherige Stand.` : 'Bis zur Bestätigung gilt der bisherige Stand.')
   }
+  /** Nichts gilt von selbst: Vor der Bestätigung steht der Termin in den Feldern der Zusage, danach im Änderungsantrag. */
+  const uebernimmVorschlag = (v: Terminvorschlag) => {
+    if (!a) return
+    if (zusagt) {
+      const neue = zusagenZuVorschlag(a.positionen, v)
+      if (Object.keys(neue).length === 0) { setMeldung({ tone: 'information', title: 'Keine Lieferung liegt später.', text: 'Der Vorschlag lässt sich verwerfen.' }); return }
+      setVorschlag(v)
+      setZusagen((alt) => ({ ...alt, ...neue }))
+      setMeldung({ tone: 'information', title: `${formatDate(v.termin)} ist eingetragen.`, text: 'Bitte ansehen; gültig wird er mit „Termine zusagen“.' })
+      return
+    }
+    setMeldung(null)
+    setVorschlag(v)
+    setAendert(true)
+  }
+  const verwirf = (v: Terminvorschlag) => einmal(async () => {
+    if (!a || !(await bestaetige({ titel: `Vorschlag ${formatDate(v.termin)} verwerfen?`, text: 'Der Auftrag bleibt, wie er ist. Wer gefragt hat, sieht das an der Rückfrage.', aktion: 'Verwerfen', ton: 'normal' }))) return
+    try {
+      const x = await verwirfVorschlag(a, v.rueckfrage)
+      setA((alt) => (alt ? { ...alt, terminvorschlaege: x.terminvorschlaege } : alt))
+      setVorschlag(null)
+      setFragen((n) => n + 1)
+    } catch (e) { melde(e, 'Nicht verworfen.') }
+  })
+  /** Der Vorschlag entsteht kurz nach der Entscheidung; Eingaben auf der Seite bleiben stehen. */
+  const holeVorschlag = async (r: Objektfrage) => {
+    if (!r.folge || !a) return
+    for (const ms of VORSCHLAG_MS) {
+      await new Promise((weiter) => setTimeout(weiter, ms))
+      const x = await getAuftrag(a.nummer).catch(() => null)
+      if (x?.terminvorschlaege?.some((v) => v.rueckfrage === r.nummer)) { setA((alt) => (alt?.nummer === x.nummer ? { ...alt, terminvorschlaege: x.terminvorschlaege } : alt)); return }
+    }
+  }
   const springe = (o: OffenerPunkt) => {
     if (o.position !== null && o.feld) { const { position, feld } = o; setSprung((s) => ({ position, feld, folge: (s?.folge ?? 0) + 1 })); return }
     if (o.feld === 'positionen') { document.getElementById('card-vo-positionen')?.scrollIntoView({ block: 'nearest' }); return }
@@ -469,11 +512,19 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
             })}
             {a.halt ? <MessageStrip tone="warning" title="Der Auftrag steht auf Halt." actions={haelt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(false, null)}>Halt aufheben</button> : undefined}>{a.haltgrund ?? ''}</MessageStrip> : null}
             {a.positionen.filter((p) => p.halt).map((p) => <MessageStrip key={p.id} tone="warning" title={`Position ${p.nummer} steht auf Halt.`} actions={haelt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(false, p.nummer)}>{`Halt für Position ${p.nummer} aufheben`}</button> : undefined}>{p.haltgrund ?? ''}</MessageStrip>)}
+            {aendert ? null : (a.terminvorschlaege ?? []).map((v) => (
+              <MessageStrip key={v.rueckfrage} tone="information" title={`Zugesagt zum ${formatDate(v.termin)}, noch nicht übernommen.`} actions={zusagt || aendertGern ? (
+                <span className="tw-vo-knoepfe">
+                  <button type="button" className="tw-btn" disabled={laeuft || vorschlag?.rueckfrage === v.rueckfrage} onClick={() => uebernimmVorschlag(v)}>Übernehmen</button>
+                  <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void verwirf(v)}>Verwerfen</button>
+                </span>
+              ) : undefined}>{`Rückfrage ${v.rueckfrage}, ${v.von}`}</MessageStrip>
+            ))}
             {a.pruefung.length > 0 ? <Card title="Seit der Bestätigung geändert" id="card-vo-pruefung"><Pruefzeilen zeilen={a.pruefung} onEntschieden={() => setStand((s) => s + 1)} /></Card> : null}
             {a.aenderung && !aendert ? <Antragskarte key={`${a.version}`} a={a} preise={preise} aendern={aendertGern} verwerfen={darf('auftrag.auftrag.aendern') && !nurAnzeigen} zusagen={darf('auftrag.termin.zusagen') && !nurAnzeigen} onBearbeiten={() => { setMeldung(null); setAendert(true) }} betont={!liefert} onFertig={(x, titel) => fertig(x, titel, '', titel === 'Änderung bestätigt.' ? pdfUrl(x) : undefined)}
               onGemeldet={async (x) => { const naechster = await naechsterWartender(x.nummer); fertig(x, 'Stand und Termine gemeldet.', '', undefined, naechster) }} onMelde={melde} /> : null}
             {liefert ? lieferkarte : null}
-            {aendert ? <Aenderungskarte key={a.version} a={a} einheiten={einheiten} preise={preise} preisAendern={darf('auftrag.preis.aendern')} onFertig={aenderungFertig} onMelde={melde} onAbbrechen={() => setAendert(false)} /> : null}
+            {aendert ? <Aenderungskarte key={a.version} a={a} vorschlag={vorschlag} einheiten={einheiten} preise={preise} preisAendern={darf('auftrag.preis.aendern')} onFertig={aenderungFertig} onMelde={melde} onAbbrechen={() => { setAendert(false); setVorschlag(null) }} /> : null}
             <form className="tw-form" aria-label="Auftrag" noValidate onSubmit={(e) => e.preventDefault()}>
               {nurLesen ? null : (
                 <Card title="Bestellung" id="card-vo-kopf">
@@ -538,6 +589,7 @@ export function AuftragPage({ nummer, partner, vorlage, nurAnzeigen, liefern, on
             {neu ? null : <Bestaetigungskarte key={a.bestaetigungen.length} a={a} melden={bestaetigen} betont={!a.aenderung && !aendert && !liefert} onFertig={(x) => { uebernimm(x); schliesseSeitenmeldung(); setMeldung({ tone: 'positive', title: `Auftragsbestätigung ${x.nummer} als versendet gemeldet.`, text: '' }) }} />}
             {preise ? <Summenkarte a={zeige} rechnet={rechnet} fehler={gerechnet?.fehler ?? null} /> : null}
             <Offenkarte a={zeige} onSpringe={springe} />
+            {neu ? null : <Rueckfragenkarte objekt={auftragsbezug(a.nummer)} stand={`${a.status}-${a.version}-${fragen}`} onGeaendert={(r) => void holeVorschlag(r)} />}
             {neu || erfasst ? null : <Fertigungsstand auftrag={a.nummer} stand={a.version} />}
             {neu && a.partner ? <Zuletztkarte partner={a.partner} sperre={laeuft} onUebernehmen={(t) => void uebernimmTeil(t)} /> : null}
             {a.bestellung && preise ? <Card title="Bestellung des Kunden" id="card-vo-bestellung"><p><a className="tw-link" href={inhaltUrl(a.bestellung.dokument, a.bestellung.version, true)} target="_blank" rel="noreferrer">Bestellung öffnen</a> <span className="tw-caption">abgelegt am Angebot</span></p></Card> : null}

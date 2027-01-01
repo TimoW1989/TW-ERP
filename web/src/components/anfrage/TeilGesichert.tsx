@@ -2,16 +2,17 @@ import { memo } from 'react'
 import { bekanntText, istFremd, nachkalkulationstext, POSITIONSSTATUS, POSITIONSTON, zeitenText, type Position } from '../../lib/anfragen'
 import { formatDate } from '../../lib/datum'
 import { formatCurrency, formatNumber } from '../../lib/format'
+import { zeichentext, type Fragezeichen } from '../../lib/objektfragen'
 import { hrefFor } from '../../lib/router'
 import { fremdeAenderung, mengenText, teilwert, type Teilaenderung, type Teilfeld } from '../../lib/teile'
 import { istOhneZeichnung } from '../../lib/vorartikel'
 import { Menueknopf, type Menueeintrag } from '../Menueknopf'
 import { StatusBadge } from '../StatusBadge'
 
-export type Positionsbefehl = 'Kalkulieren' | 'Angaben' | 'Uebernehmen' | 'Rueckfrage' | 'Antwort' | 'Index' | 'Zeichnung' | 'Gesehen' | 'NichtMachbar' | 'Oeffnen' | 'KalkulationVerwenden' | 'NeueVersion' | 'Entfernen' | 'Nachkalkulieren' | 'NachkalkulationZurueck'
+export type Positionsbefehl = 'Kalkulieren' | 'Angaben' | 'Uebernehmen' | 'Rueckfrage' | 'Fragen' | 'Antwort' | 'Index' | 'Zeichnung' | 'Gesehen' | 'NichtMachbar' | 'Oeffnen' | 'KalkulationVerwenden' | 'NeueVersion' | 'Entfernen' | 'Nachkalkulieren' | 'NachkalkulationZurueck'
 
 /** Befehle, die zum Stand der Position und zu den Rechten passen; das Häufigste zuerst. */
-export function befehle(p: Position, { ich, kalkulieren, pflegen }: { ich: string | undefined; kalkulieren: boolean; pflegen: boolean }): Menueeintrag[] {
+export function befehle(p: Position, { ich, kalkulieren, pflegen, fragen = false }: { ich: string | undefined; kalkulieren: boolean; pflegen: boolean; fragen?: boolean }): Menueeintrag[] {
   const fremd = istFremd(p, ich)
   const fertig = p.status === 'NichtMachbar'
   const l: (Menueeintrag & { wert: Positionsbefehl } | false)[] = [
@@ -27,6 +28,7 @@ export function befehle(p: Position, { ich, kalkulieren, pflegen }: { ich: strin
     pflegen && { wert: 'Angaben', text: 'Weitere Angaben (F2)' },
     kalkulieren && fremd && { wert: 'Uebernehmen', text: 'Selbst bearbeiten' },
     kalkulieren && !fertig && p.rueckfrage?.offen !== true && { wert: 'Rueckfrage', text: 'Rückfrage an den Vertrieb' },
+    fragen && { wert: 'Fragen', text: 'Technische Klärung …' },
     kalkulieren && !fertig && !fremd && p.status !== 'Freigegeben' && { wert: 'NichtMachbar', text: 'Nicht machbar' },
     kalkulieren && !fremd && (fertig || p.status === 'Kalkuliert') && { wert: 'Oeffnen', text: 'Wieder öffnen' },
     pflegen && p.kalkulation === null && { wert: 'Entfernen', text: 'Aus der Anfrage entfernen' },
@@ -41,7 +43,7 @@ const MAX: Readonly<Record<Teilfeld, number>> = { zeichnungsnummer: 40, index: 1
  * Gesicherte Position. Ihre Zellen lassen sich ändern, gesichert wird mit der Seite; die Positionsnummer öffnet die Kalkulation, ohne das Recht dazu
  * die weiteren Angaben. Mit 500 Zeilen darf ein Tastendruck nur diese Zeile neu zeichnen.
  */
-export const TeilGesichert = memo(function TeilGesichert({ anfrage, position: p, verfahren, ich, kalkulieren, pflegen, gesperrt, aenderbar, ruht, gewaehlt, aenderung, fehler, kopfmengen, onWahl, onAendere, onOeffne, onBefehl }: {
+export const TeilGesichert = memo(function TeilGesichert({ anfrage, position: p, verfahren, ich, kalkulieren, pflegen, gesperrt, aenderbar, ruht, gewaehlt, aenderung, fehler, kopfmengen, fragen, zeichen, onWahl, onAendere, onOeffne, onBefehl }: {
   anfrage: number
   position: Position
   verfahren: string
@@ -59,6 +61,10 @@ export const TeilGesichert = memo(function TeilGesichert({ anfrage, position: p,
   fehler: Partial<Record<Teilfeld, string>> | undefined
   /** Mengen für alle Teile, solange hier keine eigenen stehen. */
   kopfmengen: string
+  /** Recht auf Rückfragen. */
+  fragen: boolean
+  /** Offene Rückfrage oder neue Antwort zur Position. */
+  zeichen: Fragezeichen | undefined
   onWahl: (id: string, an: boolean) => void
   onAendere: (p: Position, feld: Teilfeld, wert: string) => void
   onOeffne: (p: Position) => void
@@ -115,13 +121,14 @@ export const TeilGesichert = memo(function TeilGesichert({ anfrage, position: p,
       <td className="tw-cell-wrap">
         <StatusBadge tone={POSITIONSTON[p.status]}>{POSITIONSSTATUS[p.status]}</StatusBadge>
         <span className="tw-an-zusatz">{p.bearbeiter ?? 'ohne Bearbeiter'}</span>
+        {zeichen ? <button type="button" className={`tw-link tw-an-zusatz${zeichen.neu > 0 ? ' tw-an-antwort' : ''}`} aria-label={`${zeichentext(zeichen)}, Position ${p.position}`} onClick={() => onBefehl('Fragen', p)}>{zeichentext(zeichen)}</button> : null}
         {zeitenText(p.zeiten) ? <span className="tw-an-zusatz">{zeitenText(p.zeiten)}</span> : null}
         {p.preis ? <span className={`tw-an-zusatz${p.preis.vorlaeufig ? '' : ' tw-an-preis'}`} title={p.preis.vorlaeufig ? 'Noch nicht freigegeben' : undefined}>{`${formatCurrency(p.preis.preisJePreiseinheit)}${p.preis.preiseinheit > 1 ? ` je ${formatNumber(p.preis.preiseinheit, 0)} Stk` : ''} bei ${formatNumber(p.preis.menge, 0)} Stk`}</span> : null}
         {bisher ? <span className="tw-an-zusatz">{`gültig bis zur neuen Fassung: ${formatCurrency(bisher.preisJePreiseinheit)}${bisher.preiseinheit > 1 ? ` je ${formatNumber(bisher.preiseinheit, 0)} Stk` : ''} bei ${formatNumber(bisher.menge, 0)} Stk`}</span> : null}
       </td>
       {gesperrt ? null : (
         <td className="tw-end">
-          <Menueknopf text="Befehle" label={`Befehle zu Position ${p.position}`} className="tw-btn-transparent" eintraege={befehle(p, { ich, kalkulieren, pflegen })} onWahl={(w) => onBefehl(w as Positionsbefehl, p)} />
+          <Menueknopf text="Befehle" label={`Befehle zu Position ${p.position}`} className="tw-btn-transparent" eintraege={befehle(p, { ich, kalkulieren, pflegen, fragen })} onWahl={(w) => onBefehl(w as Positionsbefehl, p)} />
         </td>
       )}
     </tr>

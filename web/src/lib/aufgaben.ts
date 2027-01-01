@@ -20,7 +20,7 @@ export interface Aufgabe {
   typ: string
   typBezeichnung: string
   schluessel: string
-  /** null: das Objekt gibt es nicht mehr oder dieser Benutzer darf es nicht sehen. */
+  /** null: das Objekt gibt es nicht mehr oder dieser Benutzer darf es nicht sehen; leer: von Hand angelegt, ohne Objekt. */
   objekt: string | null
   /** Öffnet das Objekt, z. B. „MM05 50000005“. */
   transaktion: string | null
@@ -41,6 +41,10 @@ export interface Aufgabe {
   erledigtAm: string | null
   erledigtVon: string | null
   version: number
+  /** Die Rückfrage dahinter: Beantwortet und gelesen wird sie, nicht die Aufgabe. */
+  rueckfrage?: string | null
+  /** Gehört jemandem, den der Benutzer gerade vertritt. */
+  vertretung?: boolean
 }
 export interface Verlaufszeile { id: string; zeit: string; art: string; wer: string; vomSystem: boolean; text: string | null }
 export interface Aufgabendetail { aufgabe: Aufgabe; erledigtSichSobald: string | null; bearbeitbar: boolean; verlauf: Verlaufszeile[] }
@@ -58,6 +62,24 @@ export async function aufgabenaktion(id: string, aktion: Aufgabenaktion, e: Akti
   aufgabenGeaendert()
   return r
 }
+
+export interface Handaufgabe { text: string; rolle?: string; person?: string; frist?: string; modul?: string; objektart?: string; schluessel?: string }
+/** Wem sich eine Aufgabe geben lässt; am Objekt nur, wer es sehen darf. */
+export const getHandempfaenger = (o: { modul?: string; objektart?: string }, signal?: AbortSignal) => anfrage<Empfaenger>('GET', listenUrl(`${BASIS}/empfaenger`, o), undefined, signal)
+export async function legeAufgabeAn(eingabe: string, e: Handaufgabe): Promise<Aufgabendetail> {
+  const r = await anfrage<Aufgabendetail>('POST', BASIS, { eingabe, ...e })
+  aufgabenGeaendert()
+  return r
+}
+
+// ---------- Vertretung ----------
+
+const VERTRETUNGEN = '/api/vorgang/vertretungen'
+export interface Vertretung { id: string; personId: string; person: string; vertreterId: string; vertreter: string; von: string; bis: string; laeuft: boolean; aenderbar: boolean; version: number }
+export interface Vertretungsblatt { ich: string; fuerAndere: boolean; personen: Empfaenger['personen']; vertretungen: Vertretung[] }
+export const getVertretungen = (signal?: AbortSignal) => anfrage<Vertretungsblatt>('GET', VERTRETUNGEN, undefined, signal)
+export const legeVertretungAn = (e: { von: string; bis: string; vertreter: string; person?: string }) => anfrage<unknown>('POST', VERTRETUNGEN, e)
+export const beendeVertretung = (v: Vertretung) => anfrage<unknown>('DELETE', `${VERTRETUNGEN}/${v.id}?version=${v.version}`)
 
 export const STATUS_TEXT: Readonly<Record<Aufgabenstatus, string>> = { Offen: 'offen', InArbeit: 'in Arbeit', Zurueckgestellt: 'zurückgestellt', Erledigt: 'erledigt', Zurueckgezogen: 'zurückgezogen' }
 export const VERLAUF_TEXT: Readonly<Record<string, string>> = {

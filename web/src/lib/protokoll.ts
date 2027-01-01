@@ -507,6 +507,10 @@ const WERKZEUGPROTOKOLL: Protokollnamen = {
 }
 
 const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
+  Rückfrage: {
+    felder: { Text: 'Frage', Typ: 'Art der Rückfrage', Datum: 'Gewünschter Tag', Entscheidungsdatum: 'Zugesagter Tag', Objektschluessel: 'Gehört zu' },
+    werte: { Status: { Offen: 'offen', Nachgefragt: 'Nachfrage offen', Beantwortet: 'beantwortet', Zurueckgezogen: 'zurückgezogen', Hinfaellig: 'hat sich erledigt' } },
+  },
   Preisvereinbarung: {
     felder: { FreigabeVon: 'Entschieden von', Rueckgabegrund: 'Grund der Rückgabe' },
     werte: { Freigabe: { Bestand: 'schon vor der Freigaberegel vereinbart', Frei: 'nicht nötig', OhneStandardpreis: 'kein Standardpreis zum Vergleichen', ImBeleg: 'mit dem Beleg erteilt', Wartet: 'wartet', Erteilt: 'erteilt', Zurueckgegeben: 'zurückgegeben' } },

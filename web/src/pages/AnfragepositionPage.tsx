@@ -126,6 +126,8 @@ export function AnfragepositionPage({ nummer, position: nr, absender, onOpen }: 
   }
   const bezug: Positionsbezug = {
     id: p.id,
+    anfrage: mappe.nummer,
+    position: p.position,
     teil: { artikel: p.artikel, index: p.index, kunde: mappe.kunde, zeichnungsnummer: p.zeichnungsnummer },
     bezeichnung: p.bezeichnung,
     staffelmengen: p.vorgabe.staffelmengen,

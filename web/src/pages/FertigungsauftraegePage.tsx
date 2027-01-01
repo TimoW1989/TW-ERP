@@ -4,6 +4,7 @@ import { Uebergangshinweis } from '../components/fertigung/Uebergangshinweis'
 import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
+import { Fragezeichen } from '../components/Fragezeichen'
 import { fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
@@ -11,6 +12,7 @@ import { FERTIGUNGSART, FERTIGUNGSSTATUS, fertigungUrl, gibFrei, kartenUrl, mitI
 import { formatNumber } from '../lib/format'
 import { useListe, useListenzustand } from '../lib/listen'
 import { hrefFor, type Route } from '../lib/router'
+import { fertigungsfragen, useFragezeichen } from '../lib/objektfragen'
 import { OhneFertigungsauftragPage } from './OhneFertigungsauftragPage'
 
 type Schalter = Fertigungsstatus | Exclude<Wartet, 'Freigabe'>
@@ -45,6 +47,7 @@ function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen:
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   const zeilen = liste?.zeilen ?? []
+  const fragen = useFragezeichen(fertigungsfragen(''), liste?.zeilen.map((z) => z.nummer))
   const frei = zeilen.filter((z) => z.freigebbar)
   const markiert = frei.filter((z) => gewaehlt.has(z.nummer))
   const kunde = darf('fertigung.kunde.sehen')
@@ -136,7 +139,7 @@ function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen:
                     <td className="tw-cell-wrap">{z.bezeichnung}<span className="tw-caption tw-vo-unten">{[mitIndex(z.artikel, z.index), z.kunde].filter(Boolean).join(' · ')}</span></td>
                     <td className="tw-end tw-nowrap">{z.status === 'Angelegt' ? formatNumber(z.menge, 0) : `${formatNumber(z.gut, 0)} / ${formatNumber(z.menge, 0)}`}</td>
                     <td data-tag>{z.endtermin ? formatDate(z.endtermin) : '–'}</td>
-                    <td className="tw-cell-wrap"><StatusBadge tone={FERTIGUNGSSTATUS[z.status].tone}>{FERTIGUNGSSTATUS[z.status].text}</StatusBadge>{z.halt.length > 0 ? <> <StatusBadge tone="negative">Halt</StatusBadge></> : null}{z.kundenaenderung ? <> <StatusBadge tone="warning">Kunde will ändern</StatusBadge></> : null}{z.neuerIndex ? <> <StatusBadge tone="warning">{`Neuer Index ${z.neuerIndex}`}</StatusBadge></> : null}
+                    <td className="tw-cell-wrap"><StatusBadge tone={FERTIGUNGSSTATUS[z.status].tone}>{FERTIGUNGSSTATUS[z.status].text}</StatusBadge>{z.halt.length > 0 ? <> <StatusBadge tone="negative">Halt</StatusBadge></> : null}<Fragezeichen z={fragen.get(z.nummer)} />{z.kundenaenderung ? <> <StatusBadge tone="warning">Kunde will ändern</StatusBadge></> : null}{z.neuerIndex ? <> <StatusBadge tone="warning">{`Neuer Index ${z.neuerIndex}`}</StatusBadge></> : null}
                       {z.halt[0] ?? z.arbeitsgang ? <span className="tw-caption tw-vo-unten">{z.halt[0] ?? z.arbeitsgang}</span> : null}</td>
                     <td className="tw-cell-wrap"><Pruefung z={z} /></td>
                   </tr>

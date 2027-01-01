@@ -7,6 +7,7 @@ import { angebote, naechstesAngebot, stelleZu, type Zeichnungsdatei } from '../.
 import type { Auswahleintrag, Auswahltreffer } from '../Auswahlliste'
 import { Zeichnungsblatt } from '../dokumente/Zeichnungsblatt'
 import { feldtext, TeilEntwurf, umgestellt, ZUSATZFELDER } from './TeilEntwurf'
+import type { Fragezeichen } from '../../lib/objektfragen'
 import { TeilGesichert, type Positionsbefehl } from './TeilGesichert'
 
 /** In die leere letzte Zeile springen. */
@@ -36,7 +37,7 @@ const nachbar = (zeile: Element, richtung: 1 | -1, spalte: string): HTMLElement 
  * Bildschirmen unter der aktiven Zeile; der Rahmen folgt dem Feld; F7 springt zum nächsten Feld, das einen Blick braucht, F4 übernimmt dort den nächsten angebotenen Wert. Kästchen: ↑/↓ von Zeile zu Zeile,
  * Umschalt+↑/↓ wählt weiter, Strg+A alle.
  */
-export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkulieren, pflegen, gesperrt, gewaehlt, onWahl, onOeffne, onBefehl, aenderungen, onAendere, teilfehler,
+export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkulieren, pflegen, gesperrt, gewaehlt, onWahl, onOeffne, onBefehl, aenderungen, onAendere, teilfehler, fragen, zeichen,
   bearbeitbar, zeilen, setZeilen, ersteNr, pruefung, gemahnt, gesendet, verfahren, werkstoffe, sucheZeichnung, kopfmengen, zeichnungen, onDatei, onWeitere }: {
   /** Nummer der Anfrage; 0, solange es sie noch nicht gibt. */
   anfrage: number
@@ -50,6 +51,9 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
   onWahl: (f: (alt: ReadonlySet<string>) => ReadonlySet<string>) => void
   onOeffne: (p: Position) => void
   onBefehl: (b: Positionsbefehl, p: Position) => void
+  /** Recht auf Rückfragen und ihre Zeichen je Schlüssel „Anfrage/Position“. */
+  fragen: boolean
+  zeichen: ReadonlyMap<string, Fragezeichen>
   aenderungen: Teilaenderungen
   onAendere: (p: Position, feld: Teilfeld, wert: string) => void
   /** Vom Server abgelehnte Zellen je Position. */
@@ -239,7 +243,7 @@ export function Teiletabelle({ anfrage, positionen, verfahrenstexte, ich, kalkul
           <tbody>
             {positionen.map((p) => (
               <TeilGesichert key={p.id} anfrage={anfrage} position={p} verfahren={verfahrenstexte.get(p.verfahren) ?? p.verfahren} ich={ich} kalkulieren={kalkulieren} pflegen={pflegen} gesperrt={gesperrt} aenderbar={bearbeitbar} ruht={gesendet !== null}
-                gewaehlt={gewaehlt.has(p.id)} aenderung={aenderungen[p.id]} fehler={teilfehler[p.id]} kopfmengen={kopfmengen} onWahl={waehle} onAendere={onAendere} onOeffne={onOeffne} onBefehl={onBefehl} />
+                gewaehlt={gewaehlt.has(p.id)} aenderung={aenderungen[p.id]} fehler={teilfehler[p.id]} kopfmengen={kopfmengen} fragen={fragen} zeichen={zeichen.get(`${anfrage}/${p.position}`)} onWahl={waehle} onAendere={onAendere} onOeffne={onOeffne} onBefehl={onBefehl} />
             ))}
             {bearbeitbar ? zeilen.map((z, i) => (
               <Fragment key={z.key}>

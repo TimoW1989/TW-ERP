@@ -245,8 +245,12 @@ export interface Lieferung { id: string; position: number; einteilung: number; m
 export interface Terminwechsel { position: number; einteilung: number; art: 'Wunsch' | 'Bestaetigt'; alt: string | null; neu: string | null; grund: string | null; von: string; am: string }
 export type Pruefanlass = 'Artikelsperre' | 'Kundensperre' | 'Vorgabe'
 export interface Pruefzeile { auftrag: string; kunde: string; partner: string; position: number; bezeichnung: string; artikel: string | null; index: string | null; termin: string | null; anlass: Pruefanlass; merkmal: string; text: string; seit: string | null }
+/** In einer Rückfrage zugesagter Termin; gültig wird er erst, wenn ihn jemand mit Recht übernimmt. */
+export interface Terminvorschlag { rueckfrage: string; termin: string; von: string; am: string }
+
 export interface Auftrag {
   nummer: string
+  terminvorschlaege?: Terminvorschlag[]
   status: Auftragsstatus
   wartetAuf: Wartestelle | null
   partner: string
@@ -421,7 +425,8 @@ export const aktion = (a: Satz, name: string, mehr: object = {}) => anfrage<Auft
 export const updateAuftrag = (a: Satz, e: AuftragEingabe) => anfrage<Auftrag>('PUT', `${A}/${a.nummer}`, e)
 export const rechne = (a: Satz, e: AuftragEingabe, signal?: AbortSignal) => anfrage<Auftrag>('POST', `${A}/${a.nummer}/rechnen`, e, signal)
 export const deleteAuftrag = (a: Satz) => anfrage<void>('DELETE', `${A}/${a.nummer}?version=${a.version}`)
-export const sageTermineZu = (a: Satz, zusagen: Terminzusage[]) => anfrage<Auftrag>('POST', `${A}/${a.nummer}/termine`, { zusagen })
+export const sageTermineZu = (a: Satz, zusagen: Terminzusage[], rueckfrage?: string) => anfrage<Auftrag>('POST', `${A}/${a.nummer}/termine`, { zusagen, ...(rueckfrage ? { rueckfrage } : {}) })
+export const verwirfVorschlag = (a: Pick<Satz, 'nummer'>, rueckfrage: string) => anfrage<Auftrag>('POST', `${A}/${a.nummer}/terminvorschlaege/${encodeURIComponent(rueckfrage)}/verwerfen`, {})
 export const gibFrei = (a: Satz) => aktion(a, 'freigeben')
 export const gibZurueck = (a: Satz, grund: string) => aktion(a, 'freigabe/zurueck', { grund })
 export const legeErneutVor = (a: Satz) => aktion(a, 'freigabe/vorlegen')
@@ -661,6 +666,12 @@ export function zusagenAus(positionen: readonly Auftragsposition[], eingaben: Zu
     zusagen.push({ position: p.nummer, version: t.version, termin, materialeingang: z?.materialeingang || null, grund: z?.grund?.trim() || null, ...(t.nummer > 1 ? { einteilung: t.nummer } : {}) })
   }
   return { zusagen, ohne }
+}
+
+/** Der vorgeschlagene Termin als Eingabe für jede Lieferung, die noch keinen oder einen späteren Termin hat; leer, wenn keine ihn braucht. */
+export function zusagenZuVorschlag(positionen: readonly Auftragsposition[], v: Terminvorschlag): Zusagen {
+  return Object.fromEntries(positionen.flatMap((p) => teileVon(p).filter((t) => !t.erledigt && !t.selbst && (t.bestaetigterTermin === null || t.bestaetigterTermin > v.termin))
+    .map((t): [string, Zusage] => [zusageort(p.nummer, t.nummer), { termin: v.termin, grund: `Rückfrage ${v.rueckfrage}` }])))
 }
 
 /** Der dringendste andere Auftrag, der auf die Arbeitsvorbereitung wartet; ohne ihn oder bei einem Fehler nichts. */

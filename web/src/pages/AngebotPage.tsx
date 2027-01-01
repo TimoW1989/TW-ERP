@@ -16,6 +16,7 @@ import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { Partnerwahl } from '../components/partner/Partnerwahl'
 import { StatusBadge } from '../components/StatusBadge'
 import { Verschnittebene } from '../components/verschnitt/Verschnittebene'
+import { Rueckfragenkarte } from '../components/Rueckfragenkarte'
 import {
   abweichungen, angebotsbezug, angebotskennung, ANGEBOTSSTATUS, entscheideFreigabe, fehlerImFormular, fehlerzusammenfassung, formularAus, formularZuEingabe, getAngebot, getAngebotAenderungen, getAngebotsstamm, gibAus, holeAnfrageposition, holeKalkulation, holeKundendaten, holePreise,
   holeNeueKalkulation, meldeVersand, neueAngebotsversion, nimmAbsageZurueck, oeffneWieder, rechne, updateAngebot, vereinbar, VERSANDWEG, verwirfAngebot, vorschauUrl, type Angebot, type AngebotFormular, type Angebotsstamm, type Angebotsverweis, type Belegsprache, type Feldfehler, type Versandweg,
@@ -33,6 +34,7 @@ import { hrefFor, type Route } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { meldeNachWechsel, schliesseSeitenmeldung } from '../lib/seitenmeldung'
 import { useFormular, useUngesichert } from '../lib/ungesichert'
+import { angebotsfragen } from '../lib/objektfragen'
 
 interface Meldung { tone: Tone; title: string; text: string; neuLaden?: boolean; pdf?: string; fehlend?: readonly FehlendeAngabe[] }
 type Kopffeld = 'kundenreferenz' | 'anfragedatum' | 'angebotsdatum' | 'gueltigBis' | 'ansprechpartner' | 'ansprechpartnerEMail' | 'zahlungsbedingung' | 'lieferbedingung'
@@ -397,6 +399,7 @@ export function AngebotPage({ nummer, version, nurAnzeigen, absender, onOpen }: 
               </div>
               <Freigabehinweis a={zeige} ungesichert={geaendert && !nurLesen} />
             </Card>
+            <Rueckfragenkarte objekt={angebotsfragen(a.nummer)} stand={`${a.status}-${a.version}`} />
             <Antwortkarte a={a} onVereinbaren={bestellt && abschliessen && vereinbar(a) && darf('preise.vereinbarung.aendern') ? () => setDialog('vereinbarung') : undefined}
               onZuruecknehmen={abschliessen && (beimKunden || (a.status === 'TeilweiseAngenommen' && a.gueltigBis >= isoDate(new Date()))) ? (position) => void fuehreAus('Absage nicht zurückgenommen.', () => `Position ${position} ist wieder offen.`, (x) => nimmAbsageZurueck(x, position)) : undefined} />
             <Nachfasskarte a={a} onNachfassen={(beimKunden || a.restOffen) && abschliessen ? () => setDialog('nachfassen') : undefined} />

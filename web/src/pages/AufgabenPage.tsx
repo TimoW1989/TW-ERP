@@ -1,14 +1,18 @@
 import { useCallback, useEffect, useEffectEvent, useState } from 'react'
+import { Abwesenheitskarte } from '../components/Abwesenheitskarte'
 import { Aenderungen } from '../components/Aenderungen'
+import { Aufgabenanlage } from '../components/Aufgabenanlage'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
 import { Beifilter, Faelligfilter } from '../components/Faelligfilter'
 import { Field, fieldAria } from '../components/Field'
 import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
+import { Rueckfrageeintrag } from '../components/Rueckfrageeintrag'
 import { StatusBadge, type BadgeTone } from '../components/StatusBadge'
 import { ApiError, fehlertext } from '../lib/api'
 import {
+  AUFGABEN_BEARBEITEN,
   aufgabenaktion,
   aufgabenUrl,
   aufgabenziel,
@@ -34,6 +38,7 @@ import { formatNumber } from '../lib/format'
 import { mitFehlerfokus } from '../lib/fokus'
 import { faelligwert } from '../lib/leitung'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
+import { getObjektfrage, istOffen, type Objektfrage } from '../lib/objektfragen'
 import { zeitpunkt } from '../lib/protokoll'
 import { hrefFor, type Route } from '../lib/router'
 import { useUngesichert } from '../lib/ungesichert'
@@ -58,10 +63,12 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
   const { liste, aktuell, fehler } = useListe<Listenseite<Aufgabe>>(aufgabenUrl({ suche: filter.suche, sicht: filter.sicht, stand, faellig, bei: filter.bei, sortierung, seite }), blaettere, { stand: geladen, ansicht: stand })
   const [auswahl, setAuswahl] = useState<string | null>(null)
   const [meldung, setMeldung] = useState<Meldung | null>(null)
+  const [oben, setOben] = useState<'aufgabe' | 'abwesenheit' | null>(null)
   const zeilen = liste?.zeilen ?? []
   const abgeschlossen = stand === 'Abgeschlossen'
 
-  const waehle = (id: string) => { setMeldung(null); setAuswahl(id) }
+  const waehle = (id: string) => { setMeldung(null); setOben(null); setAuswahl(id) }
+  const oeffneOben = (was: 'aufgabe' | 'abwesenheit') => { setMeldung(null); setAuswahl(null); setOben((alt) => (alt === was ? null : was)) }
   const wechsle = (teil: Partial<typeof filter>) => { setAuswahl(null); setze(teil) }
 
   return (
@@ -70,14 +77,24 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
         <div className="tw-objhead-main">
           <h1 className="tw-objhead-title">Meine Aufgaben</h1>
           <p className="tw-objhead-sub">Was Sie und Ihre Rollen zu tun haben, das Dringendste zuerst</p>
+          <div className="tw-objhead-actions tw-objhead-actions-start">
+            {darf(AUFGABEN_BEARBEITEN) ? <button type="button" className="tw-btn" aria-expanded={oben === 'aufgabe'} onClick={() => oeffneOben('aufgabe')}>Aufgabe anlegen</button> : null}
+            <button type="button" className="tw-btn tw-btn-transparent" aria-expanded={oben === 'abwesenheit'} onClick={() => oeffneOben('abwesenheit')}>Abwesenheit</button>
+          </div>
         </div>
       </header>
       <div className="tw-listbody">
         {fehler ? <MessageStrip tone="negative" title="Aufgaben nicht geladen.">{fehler}</MessageStrip> : null}
         {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+        {oben === 'aufgabe' ? (
+          <Card title="Aufgabe anlegen" id="card-handaufgabe">
+            <Aufgabenanlage onAbbrechen={() => setOben(null)} onFertig={({ aufgabe }) => { setOben(null); setMeldung({ tone: 'positive', title: 'Aufgabe angelegt.', text: `Bei ${zustaendigText(aufgabe)}, fällig ${fristText(aufgabe.frist)}.` }); setGeladen((n) => n + 1) }} />
+          </Card>
+        ) : oben === 'abwesenheit' ? <Abwesenheitskarte onSchliessen={() => setOben(null)} onGeaendert={() => setGeladen((n) => n + 1)} /> : null}
         {auswahl ? <Detail key={auswahl} id={auswahl} onSchliessen={() => setAuswahl(null)} onGetan={(aktion, text) => {
-          setMeldung({ tone: 'positive', title: GETAN[aktion], text })
           setGeladen((n) => n + 1)
+          if (aktion === 'rueckfrage') return
+          setMeldung({ tone: 'positive', title: GETAN[aktion], text })
           if (aktion !== 'annehmen' && aktion !== 'kommentar') setAuswahl(null)
         }} /> : null}
 
@@ -130,7 +147,7 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                       {abgeschlossen ? (a.erledigtAm ? zeitpunkt(a.erledigtAm) : '–') : a.ueberfaellig ? <StatusBadge tone="negative">{`überfällig, ${fristText(a.frist)}`}</StatusBadge> : fristText(a.frist)}
                     </td>
                     <td data-tag>{a.bedarf ? formatDate(a.bedarf) : '–'}</td>
-                    <td className="tw-aufgabe">{a.typBezeichnung}{a.text ? <span className="tw-aufgabe-text">{a.text}</span> : null}</td>
+                    <td className="tw-aufgabe">{a.typBezeichnung}{a.vertretung ? <> <StatusBadge tone="neutral">Vertretung</StatusBadge></> : null}{a.text ? <span className="tw-aufgabe-text">{a.text}</span> : null}</td>
                     <td className="tw-cell-wrap" onClick={(e) => e.stopPropagation()}><Objektlink aufgabe={a} onOpen={onOpen} /></td>
                     <td>{abgeschlossen && a.erledigtVon ? abschliesser(a) : zustaendigText(a)}</td>
                     <td>
@@ -140,7 +157,7 @@ export function AufgabenPage({ onOpen }: { onOpen: (r: Route) => void }) {
                     </td>
                     <td className="tw-end" onClick={(e) => e.stopPropagation()}>
                       <Bearbeiten aufgabe={a} abgeschlossen={abgeschlossen} onOpen={onOpen} />
-                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Mehr zu Aufgabe ${a.schluessel}`} onClick={() => waehle(a.id)}>Mehr</button>
+                      <button type="button" className="tw-btn tw-btn-transparent" aria-label={`Mehr zu Aufgabe ${a.schluessel || (a.text ?? '')}`} onClick={() => waehle(a.id)}>Mehr</button>
                     </td>
                   </tr>
                 ))}
@@ -181,27 +198,32 @@ const abschliesser = (a: Aufgabe) => (a.erledigtVon?.startsWith('system') ? 'Sys
 
 function Objektlink({ aufgabe, onOpen }: { aufgabe: Aufgabe; onOpen: (r: Route) => void }) {
   const ziel = aufgabenziel(aufgabe)
+  if (aufgabe.objekt === '') return <>–</>
   if (aufgabe.objekt === null) return <span className="tw-muted">{`${aufgabe.schluessel} nicht mehr vorhanden`}</span>
   return ziel ? <a className="tw-link" href={hrefFor(ziel)} onClick={(e) => { e.preventDefault(); onOpen(ziel) }}>{aufgabe.objekt}</a> : <>{aufgabe.objekt}</>
 }
 
 /** Führt gleich dorthin, wo die Arbeit geschieht; angenommen, weitergegeben und zurückgestellt wird unter „Mehr“. */
 function Bearbeiten({ aufgabe, abgeschlossen, onOpen }: { aufgabe: Aufgabe; abgeschlossen: boolean; onOpen: (r: Route) => void }) {
-  const ziel = abgeschlossen ? null : aufgabenziel(aufgabe)
+  const ziel = abgeschlossen || aufgabe.rueckfrage ? null : aufgabenziel(aufgabe)
   return ziel ? <a className="tw-btn tw-btn-transparent" aria-label={`Aufgabe ${aufgabe.schluessel} bearbeiten`} href={hrefFor(ziel)} onClick={(e) => { e.preventDefault(); onOpen(ziel) }}>Bearbeiten</a> : null
 }
+
+const titel = (a: Aufgabe) => [a.typBezeichnung, a.objekt ?? a.schluessel].filter(Boolean).join(': ')
 
 type Formular = 'weitergeben' | 'zurueckstellen' | 'erledigen' | 'kommentar'
 const FORMULARTITEL: Readonly<Record<Formular, string>> = { weitergeben: 'Weitergeben', zurueckstellen: 'Zurückstellen', erledigen: 'Erledigen', kommentar: 'Kommentar speichern' }
 
 /** Gewählte Aufgabe über der Liste: worum es geht, was sie von selbst erledigt, Aktionen und Verlauf. */
-function Detail({ id, onSchliessen, onGetan }: { id: string; onSchliessen: () => void; onGetan: (aktion: Aufgabenaktion, text: string) => void }) {
+function Detail({ id, onSchliessen, onGetan }: { id: string; onSchliessen: () => void; onGetan: (aktion: Aufgabenaktion | 'rueckfrage', text: string) => void }) {
   const [detail, setDetail] = useState<Aufgabendetail | null>(null)
   const [stand, setStand] = useState(0)
   const [formular, setFormular] = useState<Formular | null>(null)
   const [fehler, setFehler] = useState<{ text: string; neuLaden: boolean } | null>(null)
   const [arbeitet, setArbeitet] = useState(false)
   const [protokoll, setProtokoll] = useState(false)
+  /** Entschieden, aber am Objekt ist noch etwas zu tun: Das darf der Fragende auch von Hand abschließen. */
+  const [folge, setFolge] = useState(false)
 
   useEffect(() => {
     const ctrl = new AbortController()
@@ -220,7 +242,7 @@ function Detail({ id, onSchliessen, onGetan }: { id: string; onSchliessen: () =>
       const neu = await aufgabenaktion(id, aktion, { ...eingabe, version: detail.aufgabe.version })
       setDetail(neu)
       setFormular(null)
-      onGetan(aktion, `${neu.aufgabe.typBezeichnung}: ${neu.aufgabe.objekt ?? neu.aufgabe.schluessel}`)
+      onGetan(aktion, titel(neu.aufgabe))
       return {}
     } catch (e) {
       if (e instanceof ApiError && e.status === 400 && Object.keys(e.fields).some((k) => k !== 'status')) return e.fields
@@ -247,7 +269,7 @@ function Detail({ id, onSchliessen, onGetan }: { id: string; onSchliessen: () =>
   const ziel = a ? aufgabenziel(a) : null
   const bearbeitbar = detail?.bearbeitbar === true
   return (
-    <Card title={a ? `${a.typBezeichnung}: ${a.objekt ?? a.schluessel}` : 'Aufgabe'} id="card-aufgabe" actions={<button type="button" className="tw-btn tw-btn-transparent" onClick={onSchliessen}>Schließen <span className="tw-btn-key" aria-hidden="true">Esc</span></button>}>
+    <Card title={a ? titel(a) : 'Aufgabe'} id="card-aufgabe" actions={<button type="button" className="tw-btn tw-btn-transparent" onClick={onSchliessen}>Schließen <span className="tw-btn-key" aria-hidden="true">Esc</span></button>}>
       <div className="tw-aufgabe-detail">
         {fehler ? (
           <MessageStrip tone="negative" title="Nicht ausgeführt." actions={fehler.neuLaden ? <button type="button" className="tw-btn" onClick={() => setStand((n) => n + 1)}>Neu laden</button> : undefined}>{fehler.text}</MessageStrip>
@@ -256,27 +278,28 @@ function Detail({ id, onSchliessen, onGetan }: { id: string; onSchliessen: () =>
         {a ? (
           <>
             <div>
-              {a.text ? <p>{a.text}</p> : null}
+              {a.text && !a.rueckfrage ? <p>{a.text}</p> : null}
               <p className="tw-caption tw-muted">
                 {offen ? `Fällig ${zeitpunkt(a.frist)} · Zuständig: ${zustaendigText(a)}` : `${STATUS_TEXT[a.status]}${a.erledigtAm ? ` am ${zeitpunkt(a.erledigtAm)}` : ''}${a.erledigtVon ? ` von ${abschliesser(a) ?? ''}` : ''}`}
                 {offen && detail.erledigtSichSobald ? ` · Erledigt sich selbst, sobald ${detail.erledigtSichSobald}.` : ''}
               </p>
             </div>
+            {a.rueckfrage ? <Rueckfrageteil key={a.rueckfrage} id={a.rueckfrage} onFolge={setFolge} onGeaendert={() => { setStand((n) => n + 1); onGetan('rueckfrage', '') }} /> : null}
             <div className="tw-aufgabe-knoepfe">
-              {ziel ? <a className="tw-btn tw-btn-emphasized" href={hrefFor(ziel)}>{`Öffnen (${a.transaktion?.split(' ')[0] ?? ''})`}</a> : null}
+              {ziel ? <a className={`tw-btn${a.rueckfrage ? '' : ' tw-btn-emphasized'}`} href={hrefFor(ziel)}>{`Öffnen (${a.transaktion?.split(' ')[0] ?? ''})`}</a> : null}
               {bearbeitbar && offen ? (
                 <>
-                  <button type="button" className="tw-btn" disabled={arbeitet || (a.status === 'InArbeit' && a.meine)} onClick={() => void tue('annehmen')}>Annehmen</button>
+                  {a.rueckfrage ? null : <button type="button" className="tw-btn" disabled={arbeitet || (a.status === 'InArbeit' && a.meine)} onClick={() => void tue('annehmen')}>Annehmen</button>}
                   <Umschalter art="weitergeben" formular={formular} onWahl={setFormular} />
                   <Umschalter art="zurueckstellen" formular={formular} onWahl={setFormular} />
-                  <Umschalter art="erledigen" formular={formular} onWahl={setFormular} text={detail.erledigtSichSobald ? 'Von Hand erledigen' : 'Erledigen'} />
+                  {a.rueckfrage && !folge ? null : <Umschalter art="erledigen" formular={formular} onWahl={setFormular} text={detail.erledigtSichSobald ? 'Von Hand erledigen' : 'Erledigen'} />}
                 </>
               ) : null}
-              {bearbeitbar && a.status === 'Erledigt' ? <button type="button" className="tw-btn" disabled={arbeitet} onClick={() => void tue('oeffnen')}>Wieder öffnen</button> : null}
-              {bearbeitbar ? <Umschalter art="kommentar" formular={formular} onWahl={setFormular} text="Kommentieren" /> : null}
+              {bearbeitbar && a.status === 'Erledigt' && !a.rueckfrage ? <button type="button" className="tw-btn" disabled={arbeitet} onClick={() => void tue('oeffnen')}>Wieder öffnen</button> : null}
+              {bearbeitbar && !a.rueckfrage ? <Umschalter art="kommentar" formular={formular} onWahl={setFormular} text="Kommentieren" /> : null}
             </div>
             {formular ? <Aktionsformular key={formular} id={id} art={formular} begruendung={formular === 'zurueckstellen' || (formular === 'erledigen' && detail.erledigtSichSobald !== null)} arbeitet={arbeitet} onAbbrechen={() => setFormular(null)} onTue={(e) => tue(formular, e)} /> : null}
-            {detail.verlauf.length > 0 ? (
+            {detail.verlauf.length > 0 && !a.rueckfrage ? (
               <div className="tw-tabelle-region">
                 <table className="tw-table" aria-label="Verlauf">
                   <thead><tr><th scope="col">Zeit</th><th scope="col">Wer</th><th scope="col">Was</th><th scope="col">Text</th></tr></thead>
@@ -300,6 +323,24 @@ function Detail({ id, onSchliessen, onGetan }: { id: string; onSchliessen: () =>
       {protokoll && a ? <Aenderungen laden={ladeAenderungen} stand={String(a.version)} /> : null}
     </Card>
   )
+}
+
+/** Die Rückfrage hinter einer Aufgabe: hier beantworten, entscheiden oder die Antwort lesen. */
+function Rueckfrageteil({ id, onFolge, onGeaendert }: { id: string; onFolge: (offen: boolean) => void; onGeaendert: () => void }) {
+  const [frage, setFrage] = useState<Objektfrage | null>(null)
+  const [fehler, setFehler] = useState<string | null>(null)
+  const [laden, setLaden] = useState(0)
+  useEffect(() => {
+    const ctrl = new AbortController()
+    getObjektfrage(id, ctrl.signal).then((r) => { if (!ctrl.signal.aborted) { setFrage(r); setFehler(null) } }, (e: unknown) => { if (!ctrl.signal.aborted) setFehler(fehlertext(e)) })
+    return () => ctrl.abort()
+  }, [id, laden])
+  const folge = Boolean(frage?.folge)
+  useEffect(() => { onFolge(folge) }, [folge, onFolge])
+  if (fehler) return <MessageStrip tone="negative" title="Rückfrage nicht geladen.">{fehler}</MessageStrip>
+  if (!frage) return <p className="tw-muted">Rückfrage wird geladen …</p>
+  const ziel = aufgabenziel(frage)
+  return <Rueckfrageeintrag r={frage} onNeuLaden={() => setLaden((n) => n + 1)} onGeaendert={(r) => { setFrage(r); onGeaendert() }} folgelink={ziel && !istOffen(frage) ? <a className="tw-link" href={hrefFor(ziel)}>{frage.objekt}</a> : undefined} />
 }
 
 function Umschalter({ art, formular, onWahl, text }: { art: Formular; formular: Formular | null; onWahl: (f: Formular | null) => void; text?: string }) {

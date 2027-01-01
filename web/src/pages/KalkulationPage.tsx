@@ -49,6 +49,7 @@ import { zeitenText } from '../lib/anfragen'
 import { createFolge, folgeAusZeilen, folgeZu, getAehnliche, getFolgen, getKopie, verfahrenText, zeilenAusFolge, zeilenAusKopie, type Aehnlichteil, type Arbeitsgangfolge } from '../lib/arbeitsgangfolgen'
 import { formatTag, isoDate } from '../lib/datum'
 import { indexbezug, kalkulationsbezug } from '../lib/dokumente'
+import { positionsfragen } from '../lib/objektfragen'
 import { feldwert, formatCurrency, formatNumber } from '../lib/format'
 import { useFremdhilfe } from '../lib/fremdhilfe'
 import {
@@ -109,6 +110,7 @@ import { Kalkulationskunde } from '../components/partner/Kalkulationskunde'
 import { useDarf } from '../lib/berechtigungen'
 import type { Nachkalkulationsvergleich } from '../lib/anfragen'
 import { Nachkalkulationskarte } from '../components/kalkulation/Nachkalkulationskarte'
+import { Rueckfragenkarte } from '../components/Rueckfragenkarte'
 import { setzeKalkulationskunde } from '../lib/ueberfuehrung'
 import { protokollnamen } from '../lib/protokoll'
 import { hrefFor, type Route } from '../lib/router'
@@ -124,6 +126,9 @@ interface Meldung { tone: Tone; title: string; text: string; /** Einzelne Punkte
 /** Position einer Anfrage, zu der hier kalkuliert wird (AnfragepositionPage). Neue Kalkulationen beginnen mit ihren Angaben und Mengen. */
 export interface Positionsbezug {
   id: string
+  /** Nummer der Anfrage und der Position, z. B. 1000001 und 10. */
+  anfrage: number
+  position: number
   teil: { artikel: string; index: string; kunde: string; zeichnungsnummer: string }
   bezeichnung: string
   staffelmengen: number[]
@@ -1079,6 +1084,7 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, a
             details={details}
             ansicht={nurLesen ? { text: ansichtText ?? staffelLose.join(' '), fehler: ansichtFehler, onText: (text) => { setAnsichtFehler(null); setAnsichtText(text) } } : null}
           />
+          {position ? <Rueckfragenkarte objekt={positionsfragen(position.anfrage, position.position)} /> : gespeichert ? <Rueckfragenkarte objekt={kalkulationsbezug(gespeichert.nummer)} stand={`${gespeichert.id}-${gespeichert.version}`} /> : null}
           {gespeichert && (gespeichert.fassung.versionen.length > 1 || status !== 'InArbeit') ? <Versionskarte nummer={gespeichert.nummer} fassung={gespeichert.fassung} /> : null}
           {gespeichert?.verwendetIn && gespeichert.verwendetIn.length > 0 ? <Verwendungskarte verwendung={gespeichert.verwendetIn} /> : null}
           {/* Zeichnung genau des kalkulierten Index, nur zum Ansehen: abgelegt wird sie am Artikel. */}

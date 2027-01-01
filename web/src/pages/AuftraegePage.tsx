@@ -5,7 +5,8 @@ import { Auswahlliste } from '../components/Auswahlliste'
 import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
-import { AUFTRAGSSTATUS, auftraegeUrl, sagtNurZu, terminspanne, WARTESTELLE, type Auftragsstatus, type AuftragZeile, type Pruefzeile, type Wartestelle } from '../lib/auftrag'
+import { Fragezeichen } from '../components/Fragezeichen'
+import { auftragsbezug, AUFTRAGSSTATUS, auftraegeUrl, sagtNurZu, terminspanne, WARTESTELLE, type Auftragsstatus, type AuftragZeile, type Pruefzeile, type Wartestelle } from '../lib/auftrag'
 import { getPruefliste } from '../lib/auftragAenderung'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate, formatTag, isoDate } from '../lib/datum'
@@ -13,6 +14,7 @@ import { feldwert } from '../lib/format'
 import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
 import { geldText } from '../lib/preise'
 import { hrefFor, type Route } from '../lib/router'
+import { useFragezeichen } from '../lib/objektfragen'
 
 const STATUS = (Object.keys(AUFTRAGSSTATUS) as Auftragsstatus[]).map((s) => ({ wert: s, text: AUFTRAGSSTATUS[s].text }))
 const STELLEN = (Object.keys(WARTESTELLE) as Wartestelle[]).map((w) => ({ wert: w, text: WARTESTELLE[w] }))
@@ -63,6 +65,7 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
   const [eng, setEng] = useState(false)
   const weit = nurTermine && !eng && filter.wartetAuf === 'Arbeitsvorbereitung' && filter.suche.trim() !== ''
   const { liste, aktuell, fehler } = useListe<Listenseite<AuftragZeile> & { aehnlich?: boolean }>(auftraegeUrl({ ...filter, ...(weit ? { wartetAuf: '' } : {}), sortierung, seite }), blaettere)
+  const fragen = useFragezeichen(auftragsbezug(''), liste?.zeilen.map((a) => a.nummer))
   const oeffne = useCallback((a: AuftragZeile): Route => ({ page: 'auftrag', nummer: a.nummer, ...(nurAnzeigen ? { nurAnzeigen } : {}) }), [nurAnzeigen])
   const zeilen = liste?.zeilen ?? []
   const heute = isoDate(new Date())
@@ -132,7 +135,7 @@ export function AuftraegePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; 
                     <td data-tag>{formatDate(a.eingang)}</td>
                     <td data-tag>{terminspanne(a.wunschtermin, a.wunschterminBis, a.wunschtermine)}</td>
                     <td data-tag>{a.termin ? `${terminspanne(a.termin, a.terminBis, a.termine)}${a.termin < heute && (a.status === 'Erfasst' || a.status === 'Bestaetigt') ? ((a.terminBis ?? a.termin) < heute ? ' (vorbei)' : ' (der erste vorbei)') : ''}` : '–'}{a.offen > 0 && a.termin ? <span className="tw-caption tw-vo-wer">{`${a.offen} offen`}</span> : null}{(a.einzeltermine?.length ?? 0) > 0 ? <Einzeltermine a={a} /> : null}</td>
-                    <td className="tw-nowrap"><StatusBadge tone={AUFTRAGSSTATUS[a.status].tone}>{AUFTRAGSSTATUS[a.status].text}</StatusBadge>{a.halt ? <> <StatusBadge tone="negative">Halt</StatusBadge></> : null}{a.aenderung ? <> <StatusBadge tone="warning">Änderung offen</StatusBadge></> : null}</td>
+                    <td className="tw-nowrap"><StatusBadge tone={AUFTRAGSSTATUS[a.status].tone}>{AUFTRAGSSTATUS[a.status].text}</StatusBadge>{a.halt ? <> <StatusBadge tone="negative">Halt</StatusBadge></> : null}<Fragezeichen z={fragen.get(a.nummer)} />{a.aenderung ? <> <StatusBadge tone="warning">Änderung offen</StatusBadge></> : null}</td>
                     <td>{a.wartetAuf ? WARTESTELLE[a.wartetAuf] : '–'}</td>
                     {preise ? <td className="tw-end tw-nowrap">{a.netto == null ? '–' : geldText(a.netto, a.waehrung)}</td> : null}
                     <td className="tw-cell-wrap">{a.betreuer ?? '–'}</td>
