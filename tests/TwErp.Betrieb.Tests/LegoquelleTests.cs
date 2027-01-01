@@ -184,6 +184,7 @@ public sealed class LegoquelleTests : IDisposable
     [InlineData("rfc2136: failed to insert: [fqdn=_acme-challenge.erp.firma.example.] unexpected response for '_acme-challenge.erp.firma.example.' [question='_acme-challenge.erp.firma.example. IN SOA', code=REFUSED]", "gehört zu keiner Domain")]
     [InlineData("anbieter: failed to find zone firma.example.: Invalid request headers (6003)", "hat den Zugang abgelehnt")]
     [InlineData("rfc2136: failed to insert: DNS update failed: dns: bad authentication", "hat den Zugang abgelehnt")]
+    [InlineData("anbieter: failed to get zones: unexpected status code: [status code: 401] body: {\"message\":\"Missing or invalid API key.\"}", "hat den Zugang abgelehnt")]
     [InlineData("anbieter: some credentials information are missing: ANBIETER_TOKEN", "fehlen Zugangsdaten")]
     [InlineData("unrecognized DNS provider: anbieter", "kennt den DNS-Anbieter anbieter nicht")]
     [InlineData("time limit exceeded: last error: NS ns.example. did not return the expected TXT record", "nicht rechtzeitig sichtbar")]
