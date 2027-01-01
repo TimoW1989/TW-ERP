@@ -58,12 +58,14 @@ export function Materialtabelle({ a, material, fehler, nurLesen, onAendern }: { 
   const stand = new Map(a.material.map((m) => [m.id, m]))
   const suchbar = useDarf()('material.artikel.sehen')
   const tabelle = useRef<HTMLTableElement>(null)
-  const angefuegt = useRef(false)
+  /** Schlüssel der eben angefügten Zeile. Nicht nur „ja“: Sonst verbraucht ihn ein Effekt, der noch zur Anzeige davor gehört. */
+  const angefuegt = useRef<string | null>(null)
+  const letzte = material.at(-1)?.key
   useEffect(() => {
-    if (!angefuegt.current) return
-    angefuegt.current = false
+    if (letzte === undefined || angefuegt.current !== letzte) return
+    angefuegt.current = null
     tabelle.current?.querySelector<HTMLElement>('tbody tr:last-child input')?.focus()
-  }, [material.length])
+  }, [letzte])
   const setze = (key: string, teil: Partial<Materialform>) => onAendern((alt) => alt.map((m) => (m.key === key ? { ...m, ...teil } : m)))
   return (
     <>
@@ -92,7 +94,7 @@ export function Materialtabelle({ a, material, fehler, nurLesen, onAendern }: { 
         </table>
       </div>
       <Einsaetze material={a.material} />
-      {nurLesen ? null : <p className="tw-card-note"><button type="button" className="tw-btn" onClick={() => { angefuegt.current = true; onAendern((alt) => [...alt, neuesMaterial(neuerSchluessel())]) }}>Material anfügen</button></p>}
+      {nurLesen ? null : <p className="tw-card-note"><button type="button" className="tw-btn" onClick={() => { const key = neuerSchluessel(); angefuegt.current = key; onAendern((alt) => [...alt, neuesMaterial(key)]) }}>Material anfügen</button></p>}
     </>
   )
 }

@@ -67,6 +67,19 @@ describe('Fertigungsauftrag (CO02/CO03)', () => {
     await waitFor(() => expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toMatchObject({ material: [{ id: null, artikel: '20000001', bezeichnung: 'Rundstahl 42CrMo4', werkstoff: '42CrMo4', masse: 'Ø 40', mengeJeTeil: 52, einheit: 'MM' }] }))
   })
 
+  it('Material anfügen im selben Augenblick, in dem die Tabelle erscheint: Der Fokus sitzt trotzdem in der neuen Zeile', async () => {
+    server(fertigungsauftrag({ status: 'Angelegt', karten: [] }))
+    // Klickt sofort nach dem Einhängen, noch bevor React die Effekte der ersten Anzeige nachholt.
+    const beobachter = new MutationObserver(() => {
+      const knopf = screen.queryByRole('button', { name: 'Material anfügen' })
+      if (knopf) { beobachter.disconnect(); knopf.click() }
+    })
+    beobachter.observe(document.body, { childList: true, subtree: true })
+    zeige([...AV, 'material.artikel.sehen'])
+    const feld = await screen.findByRole('combobox', { name: 'Artikel, Zeile 1' })
+    await waitFor(() => expect(document.activeElement).toBe(feld))
+  })
+
   it('Artikel an einer gesicherten Zeile nachtragen: Maße, Menge und Einheit bleiben', async () => {
     const zeile = { id: 'm1', zeile: 1, bezeichnung: 'Rundstahl', artikel: null, werkstoff: null, masse: 'Ø 40 × 125', teileJeZuschnitt: null, kgJeZuschnitt: null, mengeJeTeil: 1, einheit: 'STK', verschnittProzent: 0, beigestellt: false, bedarf: 120, bedarfKg: null, einsaetze: [], zuschnitte: false, zugeordnetKg: 0, mehrKg: null, mehrProzent: null } as unknown as Fertigungsauftrag['material'][number]
     server(fertigungsauftrag({ status: 'Angelegt', karten: [], material: [zeile] }), { nummer: '20000001', bezeichnung: 'Rundstahl C45', werkstoff: '1.0503', masskurz: 'Ø 40, L 6.000', basiseinheit: 'KG', gesperrt: false })
