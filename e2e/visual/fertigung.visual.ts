@@ -28,4 +28,4 @@ for (const { name } of FERTIGUNGSANSICHTEN) {
   auf(name, 'dark', `fertigung-${name}-dark`)
   auf(name, 'light', `fertigung-${name}-1280`, { width: 1280, height: 800 })
 }
-for (const name of ['vorrat', 'melden', 'abweichung', 'material', 'rest', 'charge']) auf(name, 'light', `fertigung-${name}-hochkant`, { width: 800, height: 1280 })
+for (const name of ['vorrat', 'melden', 'liegen', 'fehlen', 'abweichung', 'material', 'rest', 'charge']) auf(name, 'light', `fertigung-${name}-hochkant`, { width: 800, height: 1280 })

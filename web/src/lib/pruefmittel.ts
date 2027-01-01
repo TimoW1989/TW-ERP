@@ -2,6 +2,7 @@
 import type { BadgeTone } from '../components/StatusBadge'
 import { anfrage, type Aenderung } from './api'
 import { feldwert, formatNumber, parseNumber, zahlmeldung } from './format'
+import { liesMass, messtext, messzahl } from './messprotokoll'
 import { listenUrl, type Listenseite } from './listenseite'
 import { formularstand } from './ungesichert'
 
@@ -240,18 +241,18 @@ export const LEERER_PLAN: Planform = { regel: 'Einfach', messunsicherheit: '', t
 let zeilenschluessel = 0
 export const neuerPunkt = (soll = '', grenze = '', text = ''): Punktform => ({ key: ++zeilenschluessel, soll, grenze, text })
 export const planAus = (p: Plan): Planform => ({
-  regel: p.regel, messunsicherheit: feldwert(p.unsicherheit), temperaturVon: feldwert(p.temperaturVon), temperaturBis: feldwert(p.temperaturBis), feuchteBis: feldwert(p.feuchteBis), normale: p.normale,
-  punkte: p.punkte.map((x) => neuerPunkt(feldwert(x.soll), feldwert(x.grenze), x.text ?? '')),
+  regel: p.regel, messunsicherheit: messtext(p.unsicherheit), temperaturVon: messtext(p.temperaturVon), temperaturBis: messtext(p.temperaturBis), feuchteBis: messtext(p.feuchteBis), normale: p.normale,
+  punkte: p.punkte.map((x) => neuerPunkt(messtext(x.soll), messtext(x.grenze), x.text ?? '')),
 })
 /** Leere Zeilen zählen nicht; `punktzeile` in den Fehlern ist die Stelle in der gesendeten Liste. */
 export const belegtePunkte = (f: Planform): Punktform[] => f.punkte.filter((p) => p.soll.trim() || p.grenze.trim() || p.text.trim())
 export function planZuEingabe(f: Planform, fehler: Feldfehler): Plan {
   return {
-    regel: f.regel, unsicherheit: lies(f.messunsicherheit, 'messunsicherheit', fehler), temperaturVon: lies(f.temperaturVon, 'temperaturVon', fehler), temperaturBis: lies(f.temperaturBis, 'temperaturBis', fehler), feuchteBis: lies(f.feuchteBis, 'feuchteBis', fehler), normale: [...f.normale],
+    regel: f.regel, unsicherheit: liesMass(f.messunsicherheit, 'messunsicherheit', fehler), temperaturVon: liesMass(f.temperaturVon, 'temperaturVon', fehler), temperaturBis: liesMass(f.temperaturBis, 'temperaturBis', fehler), feuchteBis: liesMass(f.feuchteBis, 'feuchteBis', fehler), normale: [...f.normale],
     punkte: belegtePunkte(f).map((p, i) => {
-      const soll = lies(p.soll, `punkt${i + 1}`, fehler)
+      const soll = liesMass(p.soll, `punkt${i + 1}`, fehler)
       if (soll === null && !fehler[`punkt${i + 1}`]) fehler[`punkt${i + 1}`] = 'Bitte das Soll eintragen.'
-      return { soll: soll ?? 0, grenze: lies(p.grenze, `punkt${i + 1}`, fehler), text: p.text.trim() || null }
+      return { soll: soll ?? 0, grenze: liesMass(p.grenze, `punkt${i + 1}`, fehler), text: p.text.trim() || null }
     }),
   }
 }
@@ -259,10 +260,10 @@ const STELLEN = 1e6
 /** Messpunkte des Typs, verschoben auf den Messbereich des Geräts: aus 0–25 mm werden bei 25–50 mm 25 bis 50. Was darüber hinausgeht, entfällt. */
 export function punktvorschlag(t: Typ | undefined, von: string, bis: string): Punktform[] {
   if (!t) return []
-  const start = parseNumber(von)
-  const ende = parseNumber(bis)
+  const start = messzahl(von) ?? Number.NaN
+  const ende = messzahl(bis) ?? Number.NaN
   const versatz = Number.isNaN(start) || t.messbereichVon === null ? 0 : start - t.messbereichVon
-  return t.plan.punkte.map((p) => ({ ...p, soll: Math.round((p.soll + versatz) * STELLEN) / STELLEN })).filter((p) => Number.isNaN(ende) || p.soll <= ende).map((p) => neuerPunkt(feldwert(p.soll), feldwert(p.grenze), p.text ?? ''))
+  return t.plan.punkte.map((p) => ({ ...p, soll: Math.round((p.soll + versatz) * STELLEN) / STELLEN })).filter((p) => Number.isNaN(ende) || p.soll <= ende).map((p) => neuerPunkt(messtext(p.soll), messtext(p.grenze), p.text ?? ''))
 }
 const gleichePunkte = (a: readonly Punktform[], b: readonly Punktform[]) => formularstand(a) === formularstand(b)
 /** Typ oder Messbereich geändert: Die Messpunkte ziehen nach, solange sie noch der Vorschlag sind. */
@@ -275,14 +276,18 @@ export function mitPunkten(vorher: Stammform, nachher: Stammform, typ: Typ | und
 // ---- Stammformular ----
 
 const TEXTE = ['bezeichnung', 'typ', 'klasse', 'hersteller', 'modell', 'seriennummer', 'einheit', 'einschraenkung', 'arbeitsplatz', 'standort', 'eigentum', 'kunde', 'partner', 'mitarbeiter', 'fremdkennzeichnung', 'angeschafftAm', 'bemerkung', 'weg', 'labor'] as const
-const ZAHLEN = ['messbereichVon', 'messbereichBis', 'aufloesung', 'fehlergrenzeFest', 'fehlergrenzeJeLaenge', 'anschaffungswertEuro', 'intervallMonate'] as const
-export type Stammfeld = (typeof TEXTE)[number] | (typeof ZAHLEN)[number]
+/** Maße am Prüfmittel und am Typ: gelesen wie im Messprotokoll, ein Punkt wird nie gedeutet. */
+export const MASSE = ['messbereichVon', 'messbereichBis', 'aufloesung', 'fehlergrenzeFest', 'fehlergrenzeJeLaenge'] as const
+const ZAHLEN = ['anschaffungswertEuro', 'intervallMonate'] as const
+export type Stammfeld = (typeof TEXTE)[number] | (typeof MASSE)[number] | (typeof ZAHLEN)[number]
 export type Stammform = Record<Stammfeld, string> & { plan: Planform }
 
-const LEER = Object.fromEntries([...TEXTE, ...ZAHLEN].map((k) => [k, ''])) as Record<Stammfeld, string>
+const LEER = Object.fromEntries([...TEXTE, ...MASSE, ...ZAHLEN].map((k) => [k, ''])) as Record<Stammfeld, string>
 export const leererStamm = (): Stammform => ({ ...LEER, plan: LEERER_PLAN, klasse: 'Ueberwacht', weg: 'Intern', eigentum: 'Eigen' })
+export const massfelder = (t: Readonly<Record<(typeof MASSE)[number], number | null>>) => Object.fromEntries(MASSE.map((k) => [k, messtext(t[k])])) as Record<(typeof MASSE)[number], string>
 export const stammAus = (p: Pruefmittel): Stammform => ({
   ...(Object.fromEntries(TEXTE.map((k) => [k, p[k] ?? ''])) as Record<(typeof TEXTE)[number], string>),
+  ...massfelder(p),
   ...(Object.fromEntries(ZAHLEN.map((k) => [k, feldwert(p[k])])) as Record<(typeof ZAHLEN)[number], string>),
   plan: planAus(p.plan),
 })
@@ -291,7 +296,7 @@ export const stammAusVorlage = (p: Pruefmittel): Stammform => ({ ...stammAus(p),
 
 const typwerte = (t: Typ | undefined): Partial<Record<Stammfeld, string>> => (t ? {
   bezeichnung: [t.bezeichnung.split(',')[0], messbereich(t).replace(/\u00A0/g, ' ')].filter(Boolean).join(' '), klasse: t.klasse, weg: t.weg, intervallMonate: feldwert(t.intervallMonate), einheit: t.einheit ?? '',
-  messbereichVon: feldwert(t.messbereichVon), messbereichBis: feldwert(t.messbereichBis), aufloesung: feldwert(t.aufloesung), fehlergrenzeFest: feldwert(t.fehlergrenzeFest), fehlergrenzeJeLaenge: feldwert(t.fehlergrenzeJeLaenge),
+  ...massfelder(t),
 } : {})
 /** Typ gewählt: Seine Vorgaben füllen, was leer ist oder noch vom vorigen Typ stammt. Selbst Eingetragenes bleibt. */
 export function mitTyp(form: Stammform, neu: Typ | undefined, alt: Typ | undefined): Stammform {
@@ -316,6 +321,7 @@ export function stammZuEingabe(form: Stammform, version: number): { eingabe: obj
   const fehler: Feldfehler = {}
   const eingabe: Record<string, unknown> = { version }
   for (const k of TEXTE) eingabe[k] = form[k].trim() || null
+  for (const k of MASSE) eingabe[k] = liesMass(form[k], k, fehler)
   for (const k of ZAHLEN) eingabe[k] = lies(form[k], k, fehler)
   if (typeof eingabe.intervallMonate === 'number' && !Number.isInteger(eingabe.intervallMonate)) fehler.intervallMonate = 'Bitte eine ganze Zahl.'
   // Ohne Kunde gilt auch seine Nummer nicht; leer heißt für den Server „nur Text“.
@@ -334,7 +340,7 @@ export const neueKalibrierung = (p: Pick<Pruefmittel, 'artVorschlag' | 'weg' | '
 /** Zeugnis zu einer Sendung: Labor und Weg stehen fest. Das Datum bleibt leer, es steht im Zeugnis und ist fast nie das von heute. */
 export const laborkalibrierung = (p: Pick<Pruefmittel, 'artVorschlag' | 'weg' | 'pruefer' | 'labor'>, s: { nummer: string; labor: string | null }, weg: Weg, kosten?: number | null): Kalibrierform => ({ ...neueKalibrierung(p, ''), weg, pruefer: s.labor ?? p.labor ?? '', kostenEuro: feldwert(kosten), sendung: s.nummer })
 export const kalibrierungAus = (v: Vorgang): Kalibrierform => ({
-  art: v.art, weg: v.weg, datum: v.datum, pruefer: v.pruefer ?? '', zeugnisnummer: v.zeugnisnummer ?? '', vorgefunden: v.vorgefunden ?? '', hinterlassen: v.hinterlassen ?? '', groessteAbweichung: feldwert(v.groessteAbweichung), rueckwirkung: v.rueckwirkung ?? '',
+  art: v.art, weg: v.weg, datum: v.datum, pruefer: v.pruefer ?? '', zeugnisnummer: v.zeugnisnummer ?? '', vorgefunden: v.vorgefunden ?? '', hinterlassen: v.hinterlassen ?? '', groessteAbweichung: messtext(v.groessteAbweichung), rueckwirkung: v.rueckwirkung ?? '',
   kostenEuro: feldwert(v.kostenEuro), bemerkung: v.bemerkung ?? '', sendung: v.sendung ?? '',
 })
 export const ausserHaus = (weg: string): boolean => weg === 'Extern' || weg === 'ExternAkkreditiert'
@@ -345,7 +351,7 @@ export function kalibrierungZuEingabe(f: Kalibrierform, version: number, abschli
     version, art: f.art, weg: f.weg, datum: f.datum || null, pruefer: f.pruefer.trim() || null, zeugnisnummer: ausserHaus(f.weg) ? f.zeugnisnummer.trim() || null : null, vorgefunden: f.vorgefunden || null,
     // Was nur bei „nicht bestanden“ gefragt wird, geht auch nur dann mit.
     hinterlassen: schlecht ? f.hinterlassen || null : null, rueckwirkung: schlecht ? f.rueckwirkung.trim() || null : null,
-    groessteAbweichung: lies(f.groessteAbweichung, 'groessteAbweichung', fehler), kostenEuro: lies(f.kostenEuro, 'kostenEuro', fehler), bemerkung: f.bemerkung.trim() || null, sendung: ausserHaus(f.weg) ? f.sendung || null : null, abschliessen,
+    groessteAbweichung: liesMass(f.groessteAbweichung, 'groessteAbweichung', fehler), kostenEuro: lies(f.kostenEuro, 'kostenEuro', fehler), bemerkung: f.bemerkung.trim() || null, sendung: ausserHaus(f.weg) ? f.sendung || null : null, abschliessen,
   }
   return { eingabe, fehler }
 }

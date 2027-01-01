@@ -333,6 +333,46 @@ public sealed class WerkzeugeDatenbankTests(DatenbankFixture db) : IClassFixture
         Assert.Equal((6, $"{pfad} Neu 6"), (I(bohrer, "bestandNeu"), Bestand(bohrer).Single()));
     }
 
+    /// <summary>„Wendeplatte“ geht von selbst, „Fräser“ wird einmal für alle Zeilen gefragt; eine Meldung nennt Feld und getippten Wert.</summary>
+    [DatenbankFact]
+    public async Task Tabelle_einlesen_uebliche_Worte_Rueckfrage_und_Meldungen_mit_Feld()
+    {
+        using var c = Verwalter();
+        var x = Guid.NewGuid().ToString("N")[..6];
+        var text = $"Klasse;Bezeichnung;Bestellnummer;DC;Preis;Bestand;VE\nWendeplatte;Platte {x};{x}-1;;;;\nFräser;Fräser A {x};{x}-2;12;;;\nfräser;Fräser B {x};{x}-3;16;;;\nDingsbums;Etwas {x};{x}-4;;;;\nBohrer;;{x}-5;-8,5;-3;-5;0";
+        async Task<(JsonNode V, string[] Fehler)> Lesen(object? klassen)
+        {
+            var v = await Post(c, $"{K}/einlesen", new { text, fehlerAuslassen = false, klassen });
+            return (v, [.. Liste(v, "zeilen").Select(z => string.Join('|', z["fehler"]!.AsArray().Select(f => f!.GetValue<string>())))]);
+        }
+
+        var (v, fehler) = await Lesen(null);
+        Assert.Equal(["Fräser: SCHAFTFRAESER, PLANFRAESER", "Dingsbums: "], Liste(v, "klassenfragen").Select(f => $"{S(f, "text")}: {string.Join(", ", f["vorschlaege"]!.AsArray().Select(s => s!.GetValue<string>()))}"));
+        Assert.Equal(("Wendeschneidplatte", ""), (S(Liste(v, "zeilen")[0], "klasse"), fehler[0]));
+        Assert.Equal("Klasse: „Fräser“ kann Schaftfräser oder Planfräser sein. Bitte oben wählen.", fehler[1]);
+        Assert.Equal("Klasse: „Dingsbums“ ist nicht bekannt. Bitte oben wählen.", fehler[3]);
+        Assert.Equal(
+            [
+                "Bestand (neu): „-5“ geht nicht. Eine ganze Zahl von 0 bis 100.000.",
+                "Bezeichnung: Bitte bezeichnen, höchstens 200 Zeichen.",
+                "Preis je Stück: „-3“ geht nicht. Ein Betrag von 0 bis 999.999,99 € mit höchstens zwei Nachkommastellen.",
+                "Schneidendurchmesser: „-8,5“ geht nicht. Eine Zahl von 0 bis 99.999 mit höchstens vier Nachkommastellen.",
+                "Stück je Packung: „0“ geht nicht. Eine ganze Zahl von 1 bis 10.000.",
+            ], fehler[4].Split('|').Order(StringComparer.Ordinal));
+        Assert.Null(Liste(v, "zeilen")[4]["bestand"]);
+
+        // Eine Antwort gilt für beide Schreibweisen; die Frage bleibt stehen, damit sie sich ändern lässt. Eine erfundene Klasse zählt nicht.
+        (v, fehler) = await Lesen(new Dictionary<string, string> { ["Fräser"] = "PLANFRAESER", ["Dingsbums"] = "GIBTESNICHT" });
+        Assert.Equal(["", "", ""], fehler[..3]);
+        Assert.Equal(["Planfräser", "Planfräser"], Liste(v, "zeilen").Skip(1).Take(2).Select(z => S(z, "klasse")));
+        Assert.Equal(2, Liste(v, "klassenfragen").Count);
+        Assert.Equal("Klasse: „Dingsbums“ ist nicht bekannt. Bitte oben wählen.", fehler[3]);
+
+        var e = await Post(c, $"{K}/uebernehmen", new { text, fehlerAuslassen = true, klassen = new Dictionary<string, string> { ["Fräser"] = "PLANFRAESER" } });
+        Assert.Equal((3, 2), (Liste(e, "nummern").Count, I(e, "ausgelassen")));
+        Assert.Equal("Planfräser", S(Liste(await Get(c, $"{K}?suche={x}-3"), "zeilen").Single(), "klasse"));
+    }
+
     // ---- Komplettwerkzeug ----
 
     [DatenbankFact]

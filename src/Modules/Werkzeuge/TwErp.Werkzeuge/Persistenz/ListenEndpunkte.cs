@@ -77,7 +77,7 @@ internal static class ListenEndpunkte
     /// <param name="neueste">Die neueste, auch wenn sie noch in Arbeit ist.</param>
     /// <param name="stueck">Rechnet den Bedarf für so viele Teile mit.</param>
     private static async Task<IResult> Lesen(string nummer, int? version, bool? neueste, int? stueck, WerkzeugeDbContext db, Werkzeugdienst dienst, IServiceProvider dienste, CancellationToken ct) =>
-        stueck is < 1 or > Werkzeugregeln.MengeMax ? Antworten.Ungueltig(Was, "stueck", $"Eine ganze Zahl von 1 bis {Werkzeugregeln.MengeMax:#,0}.")
+        stueck is < 1 or > Werkzeugregeln.MengeMax ? Antworten.Ungueltig(Was, "stueck", $"Eine ganze Zahl von 1 bis {Werkzeugregeln.Zahl(Werkzeugregeln.MengeMax)}.")
             : await AusgabeAsync(nummer, version, neueste == true, stueck, db, dienst, dienste, ct) is { } a ? Results.Ok(a) : Antworten.NichtGefunden(Was, version is { } v ? $"{nummer}/{v}" : nummer);
 
     private static async Task<IResult> Aenderungen(string nummer, WerkzeugeDbContext db, IBerechtigungen rechte, CancellationToken ct)

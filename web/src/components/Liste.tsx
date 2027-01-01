@@ -58,6 +58,11 @@ export function Trefferzahl({ sichtbar, gesamt, mehrzahl, einzahl, zusatz }: { s
   )
 }
 
+/** Zahl am Schalter einer Liste. Vor der ersten Antwort bleibt ihr Platz leer: Eine 0 hieße, es gebe nichts zu tun. */
+export function Schalterzahl({ zahl }: { zahl: number | undefined }) {
+  return <span className="tw-fa-zahl">{zahl === undefined ? '\u2007' : anzahl(zahl)}</span>
+}
+
 /** Die Suche trifft auch, was der Stand gerade verbirgt: Anzahl mit einem Klick zeigen, danach zurück zur Auswahl. */
 export function AndereStaende({ anzahl: n, alle, onAlle }: { anzahl: number; alle: boolean; onAlle: (an: boolean) => void }) {
   if (!alle && n === 0) return null

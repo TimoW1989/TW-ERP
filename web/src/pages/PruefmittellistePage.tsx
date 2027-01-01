@@ -1,13 +1,12 @@
 import { useEffect, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Card } from '../components/Card'
-import { AehnlicheTreffer, KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
+import { AehnlicheTreffer, KeineTreffer, Schalterzahl, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
 import { Faelligkeit, Pruefmittelstatus } from '../components/pruefmittel/Pruefmittelstand'
 import { fehlertext } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
-import { formatNumber } from '../lib/format'
 import { useListe, useListenzustand } from '../lib/listen'
 import { etikettenUrl, getTypen, pruefmittelUrl, type Pruefmittelseite, type Pruefmittelzeile, type Typ, type Zustand } from '../lib/pruefmittel'
 import { legeSendungAn } from '../lib/pruefmittelversand'
@@ -55,7 +54,7 @@ export function PruefmittellistePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: bo
         {fehler ? <MessageStrip tone="negative" title="Prüfmittel nicht geladen.">{fehler}</MessageStrip> : null}
         {abgelehnt ? <MessageStrip tone="negative" title="Sendung nicht angelegt." onClose={() => setAbgelehnt(null)}>{abgelehnt}</MessageStrip> : null}
         <div className="tw-fa-schalter" role="group" aria-label="Stand">
-          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={filter.zustand === wert} onClick={() => setze({ zustand: filter.zustand === wert ? '' : wert })}>{text}{wert === 'Ausgemustert' ? null : <> <span className="tw-fa-zahl">{formatNumber(liste?.zahlen[wert] ?? 0, 0)}</span></>}</button>)}
+          {SCHALTER.map(({ wert, text }) => <button key={wert} type="button" className="tw-btn" aria-pressed={filter.zustand === wert} onClick={() => setze({ zustand: filter.zustand === wert ? '' : wert })}>{text}{wert === 'Ausgemustert' ? null : <> <Schalterzahl zahl={liste ? liste.zahlen[wert] ?? 0 : undefined} /></>}</button>)}
         </div>
         <div className="tw-filterbar" role="search">
           <Suchfeld id="pm-suche" placeholder="Nummer, Seriennummer, Ort …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen(ziel(z))} />

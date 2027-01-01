@@ -271,10 +271,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO02: {
     titel: 'Fertigungsauftrag ändern',
     wozu: 'Arbeitsplan, Material und Menge eines Fertigungsauftrags prüfen und anpassen.',
-    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', 'Unter „Material“ steht, welche Chargen im Auftrag stecken.', '„Anhalten“ sperrt jedes Gerät. Solange der Auftrag steht, gibt es „Sperrkarte drucken“.'],
+    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Gab es das Teil schon: „Arbeitsplan übernehmen aus …“ holt Arbeitsgänge, Plätze, Zeiten und Programme des letzten Auftrags.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', 'Unter „Material“ stehen die Chargen im Auftrag. „Anhalten“ sperrt jedes Gerät; solange gibt es „Sperrkarte drucken“.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['CO05', 'CO11', 'CO03', 'VA02'],
-    suche: ['Arbeitsplan ändern', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
+    suche: ['Arbeitsplan ändern', 'Arbeitsplan kopieren', 'alten Auftrag als Vorlage', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'Fehlmenge', 'nachfertigen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
   },
   CO03: {
     titel: 'Fertigungsauftrag anzeigen',
@@ -287,15 +287,15 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO05: {
     titel: 'Fertigungsaufträge',
     wozu: 'Aufträge prüfen, freigeben und die Karten für die Werkstatt drucken.',
-    schritte: ['Die Schalter oben zeigen, was wartet, zum Beispiel „Angelegt“ oder „Halt“.', 'In der Spalte „Prüfung“ steht, was vor der Freigabe fehlt.', 'Aufträge ankreuzen, der Haken im Kopf nimmt alle freigebbaren. Dann „Freigeben und Karten drucken“, Format 100 × 150 mm.', 'Kam inzwischen etwas aus dem Lager, nennt die Freigabe die neue Menge, statt freizugeben. Prüfen und noch einmal freigeben.', '„Ohne Fertigungsauftrag“ nennt, wo einer fehlt: ankreuzen und anlegen oder, wenn mit Papier oder zugekauft, ausblenden.'],
+    schritte: ['Die Schalter oben zeigen, was wartet, zum Beispiel „Angelegt“, „Halt“ oder „Überfällig“: Endtermin vorbei, noch nicht fertig.', 'In der Spalte „Prüfung“ steht, was vor der Freigabe fehlt.', 'Aufträge ankreuzen, der Haken im Kopf nimmt alle freigebbaren. Dann „Freigeben und Karten drucken“, Format 100 × 150 mm.', 'Kam inzwischen etwas aus dem Lager, nennt die Freigabe die neue Menge, statt freizugeben. Prüfen und noch einmal freigeben.', '„Ohne Fertigungsauftrag“ nennt, wo einer fehlt: ankreuzen und anlegen oder, wenn mit Papier oder zugekauft, ausblenden.'],
     tasten: [BLAETTERN],
     verwandt: ['CO02', 'CO01', 'CO11', 'OCO1'],
-    suche: ['Fertigung freigeben', 'Karten drucken', 'Kundenaufträge ohne Fertigungsauftrag', 'fehlende Fertigungsaufträge', 'Menge weicht ab', 'zu viel eingeplant', 'alte Aufträge nachholen', 'Laufkarten', 'Arbeitsvorrat', 'Werkstattaufträge'],
+    suche: ['Fertigung freigeben', 'Karten drucken', 'Kundenaufträge ohne Fertigungsauftrag', 'fehlende Fertigungsaufträge', 'Menge weicht ab', 'zu viel eingeplant', 'alte Aufträge nachholen', 'überfällige Fertigungsaufträge', 'Laufkarten', 'Arbeitsvorrat', 'Werkstattaufträge'],
   },
   CO11: {
     titel: 'Rückmelden',
     wozu: 'Arbeit beginnen und fertig melden, mit Scanner oder von Hand.',
-    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl eintragen und Grund antippen. Die Gutmenge rechnet sich selbst.', 'Kommt keine Antwort, „Noch einmal senden“; gebucht wird nur einmal. Gilt die Karte nicht mehr, die neue nehmen.'],
+    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl und Grund antippen, der Rest gilt als gut. Was dann „fehlt“, klärt die Arbeitsvorbereitung.', 'Keine Antwort: „Noch einmal senden“, gebucht wird nur einmal. Zahlen nicht gemeldet: „Zurück zum Auftrag“, sie stehen dort wieder.'],
     verwandt: ['CO05', 'CO03'],
     suche: ['Zeit erfassen', 'Betriebsdaten', 'BDE', 'fertig melden', 'Ausschuss melden', 'Störung melden', 'Karte scannen', 'stempeln', 'unterbrechen', 'Charge scannen', 'Material zuordnen', 'Rest zurück', 'Reststück'],
   },
@@ -628,7 +628,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   WZ01: {
     titel: 'Werkzeugkomponente anlegen',
     wozu: 'Einen Fräser, Bohrer, eine Platte oder einen Halter aufnehmen, damit jeder ihn findet und er rechtzeitig nachbestellt wird.',
-    schritte: ['Die Klasse wählen. Danach fragt die Maske nur, was zu dieser Klasse gehört.', 'Maße, Hersteller und Bestellnummer eintragen. Die Maße stehen in Listen von selbst dabei.', 'Unter „Nachbestellen“ den Meldebestand setzen, unter „Liegt schon da“ Menge und Platz.', 'Sichern, „Etikett drucken“ und ans Fach kleben.', 'Viele auf einmal? Im Werkzeugbestand „Tabelle einfügen“.'],
+    schritte: ['Die Klasse wählen. Danach fragt die Maske nur, was zu dieser Klasse gehört.', 'Maße, Hersteller und Bestellnummer eintragen. Die Maße stehen in Listen von selbst dabei.', 'Unter „Nachbestellen“ den Meldebestand setzen, unter „Liegt schon da“ Menge und Platz.', 'Sichern, „Etikett drucken“ und ans Fach kleben.', 'Viele auf einmal? Im Werkzeugbestand „Tabelle einfügen“. Ist eine Klasse nicht eindeutig, fragt TW-ERP einmal nach.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['WZ05', 'WZ02', 'WZ11', 'OWZ1'],
     suche: ['Fräser anlegen', 'Bohrer anlegen', 'Wendeschneidplatte', 'Werkzeuge importieren', 'Werkzeugtabelle einfügen', 'neues Werkzeug'],
@@ -708,7 +708,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   WZ25: {
     titel: 'Rüsten',
     wozu: 'Vor einem Auftrag sehen, welche Werkzeuge im Magazin noch fehlen oder nicht mehr reichen, und sie einsetzen.',
-    schritte: ['Auftragskarte scannen, den Auftrag aus der Liste der Maschine antippen oder die Nummer eintippen.', 'Oben steht, was fehlt. Ein fertiges Werkzeug scannen oder antippen, einsetzen, Länge und Radius in die Steuerung eintragen.', 'Ist keines fertig: „Zusammenbauen“, dann messen und einsetzen.', 'Reicht der Platz nicht, schlägt TW-ERP vor, was heraus kann.', '„Rüsten fertig“ führt zurück zum Rückmelden. Die Liste hilft beim Rüsten, eine Freigabe ist sie nicht.'],
+    schritte: ['Auftragskarte scannen, den Auftrag aus der Liste der Maschine antippen oder die Nummer eintippen.', 'Oben steht, was fehlt. Ein fertiges Werkzeug scannen oder antippen, einsetzen, Länge und Radius in die Steuerung eintragen.', 'Ist keines fertig: „Zusammenbauen“, messen, „Etikett drucken“ für den Halter und einsetzen.', 'Reicht der Platz nicht, schlägt TW-ERP vor, was heraus kann.', '„Liste abschließen“ führt zum Rückmelden. Läuft die Rüstzeit noch, vorher „Rüstzeit beenden“. Eine Freigabe ist die Liste nicht.'],
     tasten: [],
     verwandt: ['CO11', 'WZ31', 'WZ27', 'WZ23'],
     suche: ['Rüsten', 'Rüstliste', 'welche Werkzeuge fehlen', 'Maschine einrichten', 'Magazin bestücken'],
@@ -812,7 +812,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   OPM1: {
     titel: 'Prüfmittel einstellen',
     wozu: 'Festlegen, wann erinnert wird und welche Vorgaben je Typ gelten.',
-    schritte: ['Unter „Fristen“ festlegen, wann erinnert wird und wie lange ein überfälliges höchstens weiter benutzt wird.', 'Je Typ Intervall, Messbereich, erlaubte Abweichung und Messpunkte prüfen. Mitgelieferte Werte sind Richtwerte.', '„Typ hinzufügen“ für Geräte, die fehlen. Vorhandene Prüfmittel behalten ihre Werte.'],
+    schritte: ['Unter „Fristen“ festlegen, wann erinnert wird und wie lange ein überfälliges höchstens weiter benutzt wird.', 'Je Typ Intervall, Messbereich, erlaubte Abweichung und Messpunkte prüfen. Maße mit Komma, ohne Punkt.', '„Typ hinzufügen“ für Geräte, die fehlen. Vorhandene Prüfmittel behalten ihre Werte.'],
     verwandt: ['PM05', 'PM01', 'SM36'],
     suche: ['Kalibrierintervall', 'Prüfmitteltypen', 'Vorlauf', 'Fehlergrenze'],
   },

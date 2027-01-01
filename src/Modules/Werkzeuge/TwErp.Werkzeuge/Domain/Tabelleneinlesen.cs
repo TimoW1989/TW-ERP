@@ -45,6 +45,9 @@ public static class Einlesefelder
         (Lagerort, "Lagerort", ["lagerort", "lagerplatz", "fach", "schublade", "platz", "ort", "location"]),
         (Bemerkung, "Bemerkung", ["bemerkung", "hinweis", "notiz", "kommentar", "remark", "note"]),
     ];
+
+    /// <summary>Beschriftung eines Feldes, auch eines Merkmals.</summary>
+    public static string Name(string feld, Werkzeugklasse? klasse) => Alle.FirstOrDefault(f => f.Feld == feld).Text ?? klasse?.Merkmale.FirstOrDefault(m => Merkmal + m.Kuerzel == feld)?.Bezeichnung ?? feld;
 }
 
 /// <param name="Titel">Überschrift aus der Kopfzeile, sonst null.</param>
@@ -173,14 +176,6 @@ public static partial class Tabelleneinlesen
         return decimal.TryParse(z, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var wert) && (!ganz || wert == decimal.Truncate(wert)) ? wert : null;
     }
 
-    /// <summary>Klasse zu einem Text: Schlüssel, Bezeichnung oder eines ihrer Wörter („Bohrer“, „Fräser VHM“ bleibt offen).</summary>
-    public static Werkzeugklasse? Klasse(string? text, IReadOnlyList<Werkzeugklasse> klassen)
-    {
-        ArgumentNullException.ThrowIfNull(klassen);
-        var gesucht = Vergleich(text ?? "");
-        return gesucht.Length == 0 ? null : klassen.Where(k => !k.Gesperrt).FirstOrDefault(k => Vergleich(k.Schluessel) == gesucht || Vergleich(k.Bezeichnung) == gesucht || k.Bezeichnung.Split(',').Any(t => Vergleich(t) == gesucht));
-    }
-
     private static string? Ueberschrift(string zelle, List<Merkmal> merkmale)
     {
         // „DC [mm]“ und „Durchmesser in mm“ meinen dasselbe wie ohne Einheit.
@@ -200,7 +195,7 @@ public static partial class Tabelleneinlesen
 
     private static string Zelle(List<string> zellen, int i) => i < zellen.Count ? zellen[i] : "";
 
-    private static string Kurz(string t) => t.Length <= 40 ? t : t[..40] + "…";
+    internal static string Kurz(string t) => t.Length <= 40 ? t : t[..40] + "…";
 
     /// <summary>Tabulator gewinnt immer (Zwischenablage), dann Semikolon, Strich, Komma.</summary>
     private static char Trennzeichen(string text)

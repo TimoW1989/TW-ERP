@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
-import { useRef, useState } from 'react'
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { useEffect, useRef, useState } from 'react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { Auswahlliste } from '../Auswahlliste'
 import { scancode, scannertext, scannummer, useScan, useUmlenken } from './useScan'
@@ -48,6 +48,29 @@ describe('Fachetikett scannen', () => {
     expect(onNummer).toHaveBeenCalledWith('WK-000002')
     expect(scanne(screen.getByLabelText('Bemerkung'), 'WK-000001')).toBe(true)
     expect(onNummer).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Der erste Scan öffnet eine andere Seite, der zweite läuft schon', () => {
+  const Wechsel = ({ onNummer }: { onNummer: (n: string) => void }) => {
+    const [seite, setSeite] = useState('leer')
+    useUmschalten(setSeite)
+    return <Seite key={seite} onNummer={(n) => { onNummer(`${seite}: ${n}`) }} />
+  }
+  let schalte: (seite: string) => void = () => undefined
+  const useUmschalten = (setSeite: (s: string) => void) => { useEffect(() => { schalte = setSeite }, [setSeite]) }
+
+  it.each([0, 1, 5, 10])('nach %i Zeichen gewechselt: Der Code kommt ganz an, und kein Feld behält etwas davon', (davor) => {
+    const onNummer = vi.fn()
+    render(<Wechsel onNummer={onNummer} />)
+    const code = 'WKWK-000002'
+    const tippe = (teil: string) => { const feld = screen.getByLabelText<HTMLInputElement>('Bemerkung'); for (const z of teil) { fireEvent.keyDown(feld, { key: z }); fireEvent.change(feld, { target: { value: feld.value + z } }) } }
+    tippe(code.slice(0, davor))
+    act(() => schalte('WK-000001'))
+    tippe(code.slice(davor))
+    fireEvent.keyDown(screen.getByLabelText('Bemerkung'), { key: 'Enter' })
+    expect(onNummer.mock.calls).toEqual([['WK-000001: WK-000002']])
+    expect(screen.getByLabelText<HTMLInputElement>('Bemerkung').value).toBe('Hallo')
   })
 })
 

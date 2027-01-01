@@ -35,6 +35,8 @@ export const MELDUNGSART: Readonly<Record<Meldungsart, string>> = {
 }
 export const PHASE: Readonly<Record<Zeitphase, string>> = { Ruesten: 'Rüsten', Fertigen: 'Fertigen', Ungetrennt: 'Rüsten und Fertigen' }
 
+/** Früherer Fertigungsauftrag desselben Teils. */
+export interface Planquelle { nummer: string; index: string | null; freigegebenAm: string; arbeitsgaenge: number }
 /** `text` null: in Ordnung. */
 export interface Pruefzeile { merkmal: string; text: string | null; sperrt: boolean }
 export interface Auftragszeile {
@@ -48,6 +50,8 @@ export interface Auftragszeile {
   menge: number
   gut: number
   endtermin: string | null
+  /** Entscheidet der Server nach dem Betriebstag. */
+  ueberfaellig: boolean
   /** Auftrag und Kunde fehlen ohne das Recht. */
   auftrag?: string | null
   auftragsposition?: number | null
@@ -60,7 +64,7 @@ export interface Auftragszeile {
   pruefung: Pruefzeile[] | null
   freigebbar: boolean
 }
-export type Wartet = 'Freigabe' | 'Halt' | 'Kundenaenderung' | 'Index'
+export type Wartet = 'Freigabe' | 'Halt' | 'Kundenaenderung' | 'Index' | 'Ueberfaellig'
 /** `ohneChargeBis`: letzter Tag, an dem sich Stück ohne Charge melden lassen; `null` = Chargenpflicht gilt. */
 export interface Fertigungsseite extends Listenseite<Auftragszeile> { aehnlich: boolean; zahlen: Partial<Record<Fertigungsstatus | Wartet, number>>; ohneChargeBis: string | null }
 export interface Fertigungsfilter { suche?: string; status?: string; wartetAuf?: string; bis?: string; gruppe?: string; sortierung?: string; seite?: number; groesse?: number; nummern?: readonly string[] }
@@ -216,6 +220,10 @@ export interface Fertigungsauftrag {
   materialhinweis: string | null
   /** Warum Fertigungslos oder Reststück nicht als Charge dastehen. */
   abgleichhindernis: string | null
+  /** Gute Stück, die nach dem, was fertig gemeldet ist, zur Menge fehlen. */
+  fehlmenge: number
+  /** Nur vor der Freigabe; der beste Vorschlag steht vorn. */
+  planquellen: Planquelle[]
 }
 export interface Anrechnung { nummer: string; menge: number }
 export interface Mengenzeile { topf: Topf; menge: number; grund?: string | null }
@@ -240,7 +248,7 @@ export interface Meldung {
   letzte: boolean
 }
 export interface Scan { fertigungsauftrag: Fertigungsauftrag; karte: number | null; kartenfehler: string | null; naechster: string | null; hinweis: string | null }
-export interface Vorratszeile { nummer: string; gang: string; gangnummer: string; gangbezeichnung: string; arbeitsplatz: string | null; artikel: string | null; index: string | null; bezeichnung: string; offen: number; endtermin: string | null; status: Gangstatus; laeuftSeit: string | null; halt: boolean }
+export interface Vorratszeile { nummer: string; gang: string; gangnummer: string; gangbezeichnung: string; arbeitsplatz: string | null; artikel: string | null; index: string | null; bezeichnung: string; offen: number; endtermin: string | null; ueberfaellig: boolean; status: Gangstatus; laeuftSeit: string | null; halt: boolean }
 export interface Vorrat { plaetze: { nummer: string; bezeichnung: string; offen: number }[]; zeilen: Vorratszeile[] }
 export interface Grund { schluessel: string; art: Grundart; bezeichnung: string; gesperrt: boolean; version: number }
 export interface Gruppenzeile { gruppe: string; arbeitsplaetze: string[]; nurFertig: boolean; mitPerson: boolean }
@@ -294,7 +302,7 @@ export const blendeAus = (wahl: readonly Positionswahl[]) => anfrage<undefined>(
 export const blendeEin = (wahl: readonly Positionswahl[]) => anfrage<undefined>('POST', `${F}/ohne-auftrag/einblenden`, gewaehlte(wahl))
 export const gibFrei = (auftraege: readonly { nummer: string; version: number }[]) => anfrage<Freigabeantwort>('POST', `${A}/freigeben`, { auftraege: auftraege.map(({ nummer, version }) => ({ nummer, version })) })
 export const kartenUrl = (nummern: readonly string[]): string => listenUrl(`${A}/karten.pdf`, { nummern })
-export type Schritt = 'index' | 'abbrechen' | 'abschliessen' | 'kundenaenderung' | 'karten' | 'halt' | 'halt/aufheben'
+export type Schritt = 'arbeitsplan' | 'index' | 'abbrechen' | 'abschliessen' | 'kundenaenderung' | 'karten' | 'halt' | 'halt/aufheben'
 export const fuehreAus = (a: Pick<Fertigungsauftrag, 'nummer' | 'version'>, schritt: Schritt, angaben: object = {}) => anfrage<Fertigungsauftrag>('POST', `${pfad(a.nummer)}/${schritt}`, { version: a.version, ...angaben })
 export const getMeldungen = (nummer: string, signal?: AbortSignal) => anfrage<Meldung[]>('GET', `${pfad(nummer)}/meldungen`, undefined, signal)
 export const getFertigungsaenderungen = (nummer: string, signal?: AbortSignal) => anfrage<Aenderung[]>('GET', `${pfad(nummer)}/aenderungen`, undefined, signal)

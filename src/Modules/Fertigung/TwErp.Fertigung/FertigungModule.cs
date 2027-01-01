@@ -37,7 +37,7 @@ public sealed class FertigungModule : IModule
         Nutzt = ["auftrag", "dms", "druck", "kalkulation", "partner", "vorgang", "werkzeuge"],
         Veroeffentlicht = [typeof(FertigungsauftragFreigegeben), typeof(FertigungsauftragGeaendert), typeof(FertigungsauftragAbgebrochen), typeof(FertigungsauftragFertig), typeof(ArbeitsgangGemeldet), typeof(AusschussGemeldet), typeof(MaterialZugeordnet)],
         Abonniert = [typeof(AuftragFreigegeben), typeof(AuftragGeaendert), typeof(AuftragStorniert), typeof(ChargeGesperrt), typeof(ChargeFreigegeben), typeof(ArtikelindexGesperrt), typeof(ArtikelindexFreigegeben)],
-        Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Kundenaenderungsaufgabe.Vorgangstyp, Stoerungsaufgabe.Vorgangstyp, Sperraufgabe.Vorgangstyp, Indexaufgabe.Vorgangstyp, Abgleichaufgabe.Vorgangstyp, Uebergangsaufgabe.Vorgangstyp],
+        Vorgangstypen = [Freigabeaufgabe.Vorgangstyp, Kundenaenderungsaufgabe.Vorgangstyp, Stoerungsaufgabe.Vorgangstyp, Sperraufgabe.Vorgangstyp, Indexaufgabe.Vorgangstyp, Abgleichaufgabe.Vorgangstyp, Fehlmengenaufgabe.Vorgangstyp, Uebergangsaufgabe.Vorgangstyp],
         Automatiken = [Auftragsabgleich.Definition, .. Fertigungsaufgaben.Definitionen, .. Fertigungsaufgaben.Einstellungen],
         Nummernkreise = [new(Fertigungsregeln.Nummernkreis, "Fertigungsaufträge", Fertigungsregeln.Nummernformat, Fertigungsregeln.NummerVon, Fertigungsregeln.NummerBis)],
         Transaktionscodes =
@@ -76,6 +76,7 @@ public sealed class FertigungModule : IModule
         services.AddScoped<IAufgabenquelle, Sperraufgabe>();
         services.AddScoped<IAufgabenquelle, Indexaufgabe>();
         services.AddScoped<IAufgabenquelle, Abgleichaufgabe>();
+        services.AddScoped<IAufgabenquelle, Fehlmengenaufgabe>();
         services.AddScoped<IAufgabenquelle, Uebergangsaufgabe>();
         services.AddScoped<IEreignisbehandler<ChargeGesperrt>, ChargeGesperrtBehandler>();
         services.AddScoped<IEreignisbehandler<ChargeFreigegeben>, ChargeFreigegebenBehandler>();

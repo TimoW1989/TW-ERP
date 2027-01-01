@@ -23,7 +23,7 @@ function Verlauf({ g }: { g: Gang }) {
 }
 
 /** Arbeitsgänge im Fertigungsauftrag: die Kopie des Arbeitsplans, die für diesen Auftrag gilt. */
-export function Gaengetabelle({ a, gaenge, fehler, nurLesen, zeiten, klaeren, onAendern, onKlaeren }: {
+export function Gaengetabelle({ a, gaenge, fehler, nurLesen, zeiten, klaeren, onAendern, onKlaeren, onUebernehmen, gesperrt }: {
   a: Fertigungsauftrag
   gaenge: readonly Gangform[]
   fehler: Fehler
@@ -32,6 +32,10 @@ export function Gaengetabelle({ a, gaenge, fehler, nurLesen, zeiten, klaeren, on
   klaeren: boolean
   onAendern: (f: (alt: Gangform[]) => Gangform[]) => void
   onKlaeren: (g: Gang) => void
+  /** Fehlt, wenn es keinen früheren Auftrag des Teils gibt. */
+  onUebernehmen?: () => void
+  /** Ungesichertes ginge beim Übernehmen verloren. */
+  gesperrt: boolean
 }) {
   const [offen, setOffen] = useState<ReadonlySet<string>>(new Set())
   const stand = new Map(a.arbeitsgaenge.map((g) => [g.id, g]))
@@ -100,7 +104,7 @@ export function Gaengetabelle({ a, gaenge, fehler, nurLesen, zeiten, klaeren, on
           </tbody>
         </table>
       </div>
-      {nurLesen ? null : <p className="tw-card-note"><button type="button" className="tw-btn" onClick={() => fuegeEin(gaenge.length - 1)}>Arbeitsgang anfügen</button></p>}
+      {nurLesen ? null : <p className="tw-card-note"><button type="button" className="tw-btn" onClick={() => fuegeEin(gaenge.length - 1)}>Arbeitsgang anfügen</button>{onUebernehmen ? <> <button type="button" className="tw-btn" disabled={gesperrt} onClick={onUebernehmen}>Arbeitsplan übernehmen aus …</button></> : null}</p>}
     </>
   )
 }

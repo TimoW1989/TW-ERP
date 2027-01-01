@@ -66,6 +66,18 @@ describe('Startseite', () => {
     expect(screen.queryByText(/^0 /)).toBeNull()
   })
 
+  it('Meister: überfällige Fertigungsaufträge stehen vorn und rot; der Werker sieht keine Zahl und fragt nicht', async () => {
+    antworten = (url) => (url.startsWith('/api/fertigung/auftraege') ? liste(2, { zahlen: { Angelegt: 2, Ueberfaellig: 3 } }) : liste(0))
+    const { unmount } = render(<LaunchpadPage ich={testIch(['fertigung.rueckmeldung.melden', 'fertigung.auftrag.sehen', 'fertigung.auftrag.freigeben'])} />)
+    await waitFor(() => expect(bereich('Häufig').getByText('3 überfällig, 2 freizugeben').className).toContain('tw-dringend'))
+    expect(rufe.filter((u) => u.startsWith('/api/fertigung/'))).toHaveLength(1)
+    unmount()
+    rufe.length = 0
+    render(<LaunchpadPage ich={testIch(['fertigung.rueckmeldung.melden', 'fertigung.auftrag.sehen'])} />)
+    await screen.findByText(/zuletzt geöffnet/)
+    expect(rufe.filter((u) => u.startsWith('/api/fertigung/'))).toEqual([])
+  })
+
   it('Zahl nicht geladen: Die Seite sagt es, bleibt bedienbar und versucht es auf Wunsch noch einmal', async () => {
     antworten = (url) => (url.startsWith('/api/kalkulation/anfragen') ? null : liste(0))
     render(<LaunchpadPage ich={testIch(['kalkulation.anfrage.sehen'])} />)

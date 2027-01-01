@@ -4,6 +4,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { Gaengetabelle } from '../components/fertigung/Gaengetabelle'
 import { Materialtabelle } from '../components/fertigung/Materialtabelle'
+import { Planuebernahme } from '../components/fertigung/Planuebernahme'
 import { Klaerungsdialog, Meldungskarte } from '../components/fertigung/Meldungskarte'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
@@ -35,6 +36,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [behaelter, setBehaelter] = useState('1')
   const [klaerung, setKlaerung] = useState<Gang | null>(null)
+  const [plan, setPlan] = useState(false)
   const [laeuft, setLaeuft] = useState(false)
   const [stand, setStand] = useState(0)
   const zu = a?.status === 'Abgeschlossen' || a?.status === 'Abgebrochen'
@@ -121,6 +123,17 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
     if (umstellen && !(await bestaetige({ titel: `Auf Index ${x.neuerIndex ?? ''} umstellen?`, text: danach, aktion: 'Umstellen' }))) return
     await schritt('index', { umstellen }, umstellen ? 'Umgestellt. Bitte prüfen und die neue Karte drucken.' : 'Der Auftrag läuft mit dem bisherigen Index weiter.', 'Index nicht entschieden.')
   }
+  const uebernimmPlan = (x: Fertigungsauftrag, von: string) => {
+    setPlan(false)
+    return einmal(async () => {
+      try {
+        const neu = await fuehreAus(x, 'arbeitsplan', { von, ersetzen: x.arbeitsgaenge.length > 0 })
+        uebernimm(neu)
+        const platz = neu.pruefung.find((p) => p.merkmal === 'Arbeitsplatz')?.text
+        setMeldung({ tone: platz ? 'warning' : 'positive', title: `Arbeitsplan aus ${von} übernommen.`, text: platz ? `${platz} Bitte an den Arbeitsgängen ändern.` : undefined })
+      } catch (e) { melde(e, 'Arbeitsplan nicht übernommen.') }
+    })
+  }
   const schliesseAb = async (x: Fertigungsauftrag) => {
     const letzter = x.arbeitsgaenge.filter((g) => g.status !== 'Entfallen').at(-1)
     const gut = letzter?.mengen.gut ?? 0
@@ -181,6 +194,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
             {a.halte.map((h, i) => <MessageStrip key={i} tone="warning" title="Der Auftrag ist angehalten." actions={h.vonHand && haelt ? <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void schritt('halt/aufheben', {}, 'Halt aufgehoben.', 'Halt nicht aufgehoben.')}>Halt aufheben</button> : undefined}>{h.grund}{h.vonHand || h.grund.startsWith('Umgestellt') ? '' : ' Er löst sich, sobald die Sperre dort aufgehoben ist.'}</MessageStrip>)}
             {a.wunsch ? <MessageStrip tone="warning" title={wunschtext(a.wunsch)} actions={darf('fertigung.auftrag.aendern') ? <><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void entscheide(a, true)}>{beendet(a.wunsch) ? 'Fertigung abbrechen' : 'Übernehmen'}</button><button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void entscheide(a, false)}>Weiter wie bisher</button></> : undefined}>{beendet(a.wunsch) ? 'Bis zur Entscheidung läuft die Fertigung weiter.' : darf('fertigung.auftrag.aendern') ? 'Übernehmen macht gedruckte Karten ungültig.' : 'Das entscheidet die Arbeitsvorbereitung. Bis dahin gilt die bisherige Karte.'}</MessageStrip> : null}
             {a.bestellung?.abweichung && !a.wunsch && !zu ? <MessageStrip tone="warning" title={`${abweichungstext(a.bestellung.abweichung)}.`}>{`Bestellt sind ${stueck(a.bestellung.bestellt)}${a.bestellung.geliefert > 0 ? `, geliefert ${stueck(a.bestellung.geliefert)}` : ''}. Gezählt sind alle Fertigungsaufträge der Position.`}</MessageStrip> : null}
+            {a.fehlmenge > 0 ? <MessageStrip tone="warning" title={`${formatNumber(a.fehlmenge, 0)} von ${stueck(a.menge)} fehlen.`}>{nurLesen ? 'Die Arbeitsvorbereitung entscheidet, ob nachgefertigt wird.' : `Nachfertigen: „Einstellteile“ um mindestens ${formatNumber(a.fehlmenge, 0)} erhöhen und sichern, dann geht es an jedem Arbeitsgang weiter. Sonst den Kunden fragen${a.status === 'Fertig' ? ' und abschließen' : ''}.`}</MessageStrip> : null}
             {a.neuerIndex && !zu ? <MessageStrip tone="warning" title={`Zeichnungsindex ${a.neuerIndex} ist freigegeben, dieser Auftrag läuft mit ${a.index ?? '–'}.`} actions={darf('fertigung.auftrag.aendern') ? <><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft || geaendert} onClick={() => void entscheideIndex(a, true)}>{`Auf ${a.neuerIndex} umstellen`}</button>{a.indexGesperrt ? null : <button type="button" className="tw-btn" disabled={laeuft || geaendert} onClick={() => void entscheideIndex(a, false)}>{`Bei ${a.index ?? '–'} bleiben`}</button>}</> : undefined}>{`${a.schonGemeldet > 0 ? `Schon gemeldet: ${stueck(a.schonGemeldet)}. ` : ''}${a.indexGesperrt ? `Index ${a.index ?? ''} ist gesperrt, der Auftrag steht.` : 'Bis zur Entscheidung läuft die Fertigung weiter.'}`}</MessageStrip> : null}
             {a.abgleichhindernis ? <MessageStrip tone="warning" title="Die Rückverfolgung ist unvollständig.">{`${a.abgleichhindernis} Das Programm versucht es alle zwei Minuten wieder.`}</MessageStrip> : null}
             {a.materialhinweis && a.schonGemeldet > 0 ? <MessageStrip tone="warning" title="Material fehlt.">{a.materialhinweis}</MessageStrip> : null}
@@ -199,7 +213,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
               </div>
             </Card>
             <Card title="Arbeitsgänge" id="card-fa-gaenge">
-              <Gaengetabelle a={a} gaenge={form.gaenge} fehler={fehler} nurLesen={nurLesen} zeiten={zeiten} klaeren={darf('fertigung.rueckmeldung.korrigieren') && meldbar} onKlaeren={setKlaerung} onAendern={(f) => { setForm((alt) => ({ ...alt, gaenge: f(alt.gaenge) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('arbeitsgaenge')))) }} />
+              <Gaengetabelle a={a} gaenge={form.gaenge} fehler={fehler} nurLesen={nurLesen} zeiten={zeiten} klaeren={darf('fertigung.rueckmeldung.korrigieren') && meldbar} onKlaeren={setKlaerung} onUebernehmen={a.planquellen.length > 0 ? () => setPlan(true) : undefined} gesperrt={laeuft || geaendert} onAendern={(f) => { setForm((alt) => ({ ...alt, gaenge: f(alt.gaenge) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('arbeitsgaenge')))) }} />
             </Card>
             <Card title="Material" id="card-fa-material">
               <Materialtabelle a={a} material={form.material} fehler={fehler} nurLesen={nurLesen} onAendern={(f) => { setForm((alt) => ({ ...alt, material: f(alt.material) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('material')))) }} />
@@ -239,6 +253,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
           </div>
         </div>
       ) : null}
+      {a && plan ? <Planuebernahme a={a} onUebernehmen={(von) => void uebernimmPlan(a, von)} onAbbruch={() => setPlan(false)} /> : null}
       {klaerung ? <Klaerungsdialog g={klaerung} gruende={gruende} onAbbruch={() => setKlaerung(null)} onFertig={() => { setKlaerung(null); setMeldung({ tone: 'positive', title: 'Klärung gebucht.' }); setStand((s) => s + 1) }} /> : null}
     </div>
   )

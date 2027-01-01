@@ -435,24 +435,6 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
-Testrunde aller Rollen für die Version nach v2027.1.1 (01.01.2027), noch offen, nach Nutzen geordnet:
-
-- [ ] **Überfällige Fertigungsaufträge fallen nicht auf:** Ein Endtermin in der Vergangenheit sieht in `CO05`, im Arbeitsvorrat von `CO11` und auf der Startseite des Meisters aus wie jeder andere.
-  Empfehlung: rot mit „überfällig“, in `CO05` ein Schalter dafür, auf der Kachel die Zahl.
-- [ ] **„Fertig“ mit Fehlmenge:** Meldet der Werker 18 von 21 als fertig, sagt weder das Gerät noch `CO05`, dass die bestellte Menge nicht mehr erreicht wird. Empfehlung: am Gerät „3 fehlen“ vor dem
-  Melden, danach eine Aufgabe für die Arbeitsvorbereitung (nachfertigen oder Kunden fragen).
-- [ ] **`CO11`, nächste Karte mit ungemeldeten Mengen:** Wer Mengen tippt und ohne zu melden die nächste Karte scannt, verliert sie ohne Hinweis. Empfehlung: an der neuen Karte einmal melden, was liegen
-  blieb, mit „Zurück zum Auftrag“; nicht fragen, denn der Scan soll nie hängen.
-- [ ] **Auftrag ohne Kalkulation:** Der Arbeitsplan eines früheren Fertigungsauftrags zum selben Teil lässt sich nicht übernehmen, alles ist neu zu tippen. Empfehlung: in `CO02` „Arbeitsplan übernehmen aus …“
-  mit dem letzten Auftrag des Teils als Vorschlag.
-- [ ] **„Rüsten fertig“ gibt es zweimal:** In `WZ25` schließt es die Rüstliste, in `CO11` endet die Rüstzeit. Wer nur das erste drückt, rüstet für die Zeiterfassung weiter. Empfehlung: in `WZ25` anders nennen
-  („Liste abschließen“) und danach anbieten, auch die Rüstzeit zu beenden.
-- [ ] **Halteretikett nach dem Zusammenbauen:** Mit Rüstliste folgt gleich das Einsetzen, dort fehlt „Etikett drucken“; die neue Nummer klebt dann nicht am Halter. Empfehlung: den Knopf auch in diesem Schritt zeigen.
-- [ ] **Werkzeugtabelle einfügen:** „Wendeplatte“ und „Fräser“ erkennt das Programm nicht als Klasse. Ein negativer Bestand erscheint als „-1“, und die Meldung nennt das Feld nicht. Empfehlung: übliche Wörter
-  je Klasse, den getippten Wert zeigen, das Feld nennen.
-- [ ] **Messpunkte im Typ (`OPM1`) und am Prüfmittel:** „25.001“ gilt dort als fünfundzwanzigtausendeins, im Messprotokoll wird der Punkt abgewiesen. Empfehlung: überall wie im Protokoll.
-- [ ] **`CO05` beim Laden:** An den Schaltern stehen kurz Nullen. Empfehlung: erst Zahlen zeigen, wenn sie da sind.
-
 Abnahme der Entwicklung unter macOS vom 31.12.2026, noch offen:
 
 - [ ] **`MM05`, abgelehnte Dateien zu spät gemeldet:** Legt man Dateien ab, bevor die erlaubten Endungen geladen sind, meldet die Seite eine abgelehnte Endung erst beim Anlegen. Empfehlung: nach dem Laden
@@ -738,6 +720,12 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - Ein Rest ist mindestens 10 mm lang und breit, außer die Charge ist selbst schmaler. Kürzere Zahlen sind getippte Meter.
   - Mehr Reststand, als eine neue Schneide hat, ist eine Rückfrage und kein Verbot: Ein Werkzeug kann länger halten als der Richtwert.
   - Vor dem Unterbrechen und bei einer Störung zeigt `CO11` ungemeldete Mengen, sendet sie aber nicht von selbst mit: Ob die Teile schon gut sind, weiß nur der Werker.
+  - Überfällig ist ein Fertigungsauftrag ab dem Tag nach dem Endtermin, solange er weder fertig noch beendet ist. Die Zahl auf der Kachel von `CO05` sehen nur, wer freigeben darf: Die anderen können nichts daran tun.
+  - Die Aufgabe „Fehlmenge entscheiden“ entsteht schon, wenn ein einzelner Arbeitsgang mit zu wenig fertig gemeldet ist: Spätere Arbeitsgänge ersetzen nichts. Erlaubt der Kunde eine Unterlieferung, zählt erst, was
+    darunter liegt. Am Gerät steht immer die Tatsache („3 fehlen“), gerechnet gegen das, was der Arbeitsgang bekommen hat.
+  - Einen Arbeitsplan übernimmt `CO02` nur von Fertigungsaufträgen desselben Artikels, die schon freigegeben waren und nicht abgebrochen sind. Das Material bleibt, wie es ist.
+  - Die Rüstzeit endet nie von selbst mit der Rüstliste: Nach dem Abschließen wird oft noch eingefahren.
+  - „Fräser“, „Bohrstange“ und andere Worte, die mehrere Klassen meinen können, rät das Einfügen nie. Eine Antwort gilt für alle Zeilen dieser Tabelle, gemerkt wird sie nicht.
 - Welle 16 (29.12.):
   - `VA06` hat kein eigenes Recht: Die Arbeitsvorbereitung braucht sie täglich, Beträge schützt der Feldfilter.
   - Eine Aufgabe „Termin droht“ gibt es nur mit bekanntem Hindernis; sonst wäre sie bei jedem Auftrag dieselbe.
@@ -1153,6 +1141,18 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Rest zurück:** „0,4“ statt „400“ nimmt das Programm nicht mehr an, sondern nennt die Länge in Millimetern.
   - **Kalibrieren (`PM11`):** Messwerte ab 1.000 lassen sich eintragen, etwa bei Maßstäben, Druck oder Drehmoment.
   - **Werkzeuge (`WZ25`, `WZ31`):** Länge und Radius mit Punkt statt Komma weist das Programm ab und zeigt die richtige Schreibweise. Ist mehr Rest eingetragen, als eine neue Schneide hat, fragt es nach.
+  - **Überfällige Fertigungsaufträge:** Ist der Endtermin vorbei und der Auftrag nicht fertig, steht in `CO05` und im Arbeitsvorrat von `CO11` rot „überfällig“. In `CO05` zeigt ein Schalter nur diese, die Kachel
+    auf der Startseite nennt Meister und Arbeitsvorbereitung die Zahl.
+  - **Rückmelden, nächste Karte:** Scannen Sie die nächste Karte, bevor getippte Mengen gemeldet sind, steht dort, was liegen blieb. „Zurück zum Auftrag“ holt die Zahlen wieder ins Feld.
+  - **Schnell hintereinander scannen:** Beim Rückmelden und in `PM11` ging manchmal das erste Zeichen des zweiten Codes verloren. Das ist behoben.
+  - **Rückmelden, zu wenig gut:** Vor dem „Fertig“ steht neben der Gutmenge, wie viele fehlen. Danach bekommt die Arbeitsvorbereitung die Aufgabe „Fehlmenge entscheiden“: nachfertigen oder den Kunden fragen.
+    Sie ist von selbst erledigt, wenn die Menge stimmt oder der Auftrag abgeschlossen ist.
+  - **Arbeitsplan übernehmen (`CO02`):** Hat ein Fertigungsauftrag noch keinen Arbeitsplan, holen Sie ihn mit zwei Klicks aus dem letzten Auftrag desselben Teils. Mengen, Termine und Material bleiben unberührt.
+  - **Rüsten (`WZ25`):** Der Knopf heißt jetzt „Liste abschließen“. Läuft die Rüstzeit noch, bietet das Programm gleich danach „Rüstzeit beenden“ an. Das Etikett für einen neu zusammengebauten Halter drucken
+    Sie direkt beim Einsetzen.
+  - **Werkzeugtabelle einfügen:** Übliche Worte wie „Wendeplatte“, „VHM-Bohrer“ oder „Spannfutter“ erkennt das Programm als Klasse. Bei „Fräser“ fragt es einmal nach. Meldungen nennen das Feld und den Wert.
+  - **Prüfmittel (`PM01`, `PM02`, `OPM1`):** Maße und Messpunkte bitte mit Komma und ohne Tausenderpunkt eintippen. „25.001“ weist das Programm ab wie im Messprotokoll.
+  - **Listen:** Während des Ladens stehen an den Schaltern keine Nullen mehr.
 
 - Welle 19, Datum nach deutscher Uhr (nächster Release). Für Anwender:
   - **Arbeiten nach Mitternacht:** Was Sie zwischen 0 und 2 Uhr anlegen oder freigeben, trägt jetzt überall das Datum des neuen Tages. Bisher stand an einigen Stellen der Vortag,

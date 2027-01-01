@@ -278,7 +278,7 @@ describe('Bestellen (WZ51)', () => {
 describe('Tabelle einfügen', () => {
   it('Zeilen mit Fehlern halten auf, bis sie ausgelassen werden', async () => {
     const z = { zeile: 2, bezeichnung: 'Fräser', klasse: 'Schaftfräser', kurztext: null, hersteller: null, bestellnummer: 'A-1', lieferant: null, bestand: null, lagerort: null, vorhanden: null, fehler: [] }
-    const rufe = server((u) => (u.endsWith('/einlesen') ? { trennung: 'Tab', mitKopf: true, spalten: [{ titel: 'Text', feld: 'bezeichnung', beispiele: ['Fräser'] }], felder: [{ feld: '', text: 'nicht übernehmen' }, { feld: 'bezeichnung', text: 'Bezeichnung' }], hinweise: [], zeilen: [z, { ...z, zeile: 3, fehler: ['Preis unklar.'] }] }
+    const rufe = server((u) => (u.endsWith('/einlesen') ? { trennung: 'Tab', mitKopf: true, spalten: [{ titel: 'Text', feld: 'bezeichnung', beispiele: ['Fräser'] }], felder: [{ feld: '', text: 'nicht übernehmen' }, { feld: 'bezeichnung', text: 'Bezeichnung' }], hinweise: [], klassenfragen: [], zeilen: [z, { ...z, zeile: 3, fehler: ['Preis unklar.'] }] }
       : u.endsWith('/uebernehmen') ? { nummern: ['WK-000011'], uebersprungen: 0, ausgelassen: 1 } : undefined))
     const onOpen = vi.fn()
     zeige(<WerkzeugeEinlesenPage onOpen={onOpen} />, ALLES)
@@ -289,6 +289,24 @@ describe('Tabelle einfügen', () => {
     fireEvent.click(knopf)
     await waitFor(() => expect(onOpen).toHaveBeenCalledWith({ page: 'werkzeugbestand' }))
     expect(rufe.find((r) => r.url.endsWith('/uebernehmen'))?.inhalt).toMatchObject({ fehlerAuslassen: true })
+  })
+
+  it('eine nicht eindeutige Klasse wird einmal gefragt; die Antwort geht mit, bis eine andere Tabelle kommt', async () => {
+    const z = { zeile: 2, bezeichnung: 'Schlichten', klasse: null, kurztext: null, hersteller: null, bestellnummer: 'A-1', lieferant: null, bestand: null, lagerort: null, vorhanden: null, fehler: ['Klasse unklar.'] }
+    const rufe = server((u) => {
+      if (u.endsWith('/uebernehmen')) return { nummern: ['WK-000011'], uebersprungen: 0, ausgelassen: 0 }
+      if (!u.endsWith('/einlesen')) return undefined
+      const klar = (rufe.at(-1)?.inhalt as { klassen?: Record<string, string> } | undefined)?.klassen?.Werkzeug === 'SCHAFTFRAESER'
+      return { trennung: 'Tab', mitKopf: true, spalten: [{ titel: 'Klasse', feld: 'klasse', beispiele: ['Werkzeug'] }], felder: [{ feld: '', text: 'nicht übernehmen' }, { feld: 'klasse', text: 'Klasse' }], hinweise: [], klassenfragen: [{ text: 'Werkzeug', vorschlaege: ['SCHAFTFRAESER', 'HALTER'] }], zeilen: [klar ? { ...z, klasse: 'Schaftfräser', fehler: [] } : z] }
+    })
+    zeige(<WerkzeugeEinlesenPage onOpen={vi.fn()} />, ALLES)
+    fireEvent.change(document.getElementById('we-text') as HTMLElement, { target: { value: 'Klasse\nWerkzeug' } })
+    expect(await screen.findByText('Schaftfräser oder Halter?')).toBeTruthy()
+    fireEvent.click(screen.getByRole('combobox', { name: 'Klasse „Werkzeug“ ist' }))
+    fireEvent.click(await screen.findByRole('option', { name: 'Schaftfräser' }))
+    await waitFor(() => expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Eine Komponente anlegen' }).disabled).toBe(false))
+    fireEvent.click(screen.getByRole('button', { name: 'Eine Komponente anlegen' }))
+    await waitFor(() => expect(rufe.find((r) => r.url.endsWith('/uebernehmen'))?.inhalt).toMatchObject({ klassen: { Werkzeug: 'SCHAFTFRAESER' } }))
   })
 })
 

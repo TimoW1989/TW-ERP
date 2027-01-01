@@ -18,14 +18,13 @@ public static class Mengenregeln
         return m.Summe <= 0 ? null : Math.Round(m.Ausschuss * 100m / m.Summe, 2, MidpointRounding.AwayFromZero);
     }
 
-    /// <summary>
-    /// Fertigungsmenge, die eine Fehlmenge deckt; 0, wenn die gute Menge in der erlaubten Unterlieferung liegt.
-    /// </summary>
-    public static int Nachfertigung(int auftragsmenge, int gut, decimal unterlieferungProzent, int einstellteile, decimal ausschussProzent)
-    {
-        var grenze = auftragsmenge * (1m - (unterlieferungProzent / 100m));
-        return gut >= grenze ? 0 : Losrechnung.Fertigungsmenge(auftragsmenge - gut, einstellteile, ausschussProzent);
-    }
+    /// <summary>Gute Stück, die zur Auftragsmenge fehlen; 0, solange der Kunde so wenig noch annimmt.</summary>
+    public static int Fehlmenge(int auftragsmenge, int gut, decimal unterlieferungProzent) =>
+        gut >= auftragsmenge * (1m - (unterlieferungProzent / 100m)) ? 0 : auftragsmenge - gut;
+
+    /// <summary>Fertigungsmenge, die eine Fehlmenge deckt; 0, wenn nichts fehlt.</summary>
+    public static int Nachfertigung(int auftragsmenge, int gut, decimal unterlieferungProzent, int einstellteile, decimal ausschussProzent) =>
+        Fehlmenge(auftragsmenge, gut, unterlieferungProzent) is > 0 and var fehlt ? Losrechnung.Fertigungsmenge(fehlt, einstellteile, ausschussProzent) : 0;
 
     public static Materialbedarf Zuschnitte(int fertigungsmenge, int teileJeZuschnitt, decimal? kgJeZuschnitt, decimal verschnittProzent)
     {

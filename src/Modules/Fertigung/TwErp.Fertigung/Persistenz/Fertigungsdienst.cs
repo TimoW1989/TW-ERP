@@ -23,6 +23,8 @@ internal sealed record Pruefzeile(string Merkmal, string? Text, bool Sperrt);
 /// <summary>Anlegen, Übernehmen aus Kalkulation und Kundenauftrag, Prüfen vor der Freigabe. Andere Module fragt er nur über ihre Verträge; fehlt eines, geht es ohne dessen Angaben weiter.</summary>
 internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise nummern, IAktuellerBenutzer benutzer, IServiceProvider dienste, TimeProvider zeit)
 {
+    private const int PlanquellenMax = 5;
+
     private static readonly CultureInfo De = CultureInfo.GetCultureInfo("de-DE");
 
     private EinstellungEintrag? _einstellung;
@@ -112,7 +114,7 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
             {
                 Id = Guid.CreateVersion7(),
                 FertigungsauftragId = a.Id,
-                Nummer = (g.Zeile * 10).ToString("0000", CultureInfo.InvariantCulture),
+                Nummer = Gangnummer(g.Zeile),
                 Folge = g.Zeile,
                 Bezeichnung = g.Bezeichnung,
                 Arbeitsplatz = g.Arbeitsplatz,
@@ -128,10 +130,7 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
                 PersonErfassen = einstellung.MitPerson.Contains(gruppe),
             });
         }
-        if ((a.Erstmuster || a.Art == Fertigungsart.Muster) && a.Folge.FirstOrDefault(g => !g.Fremd) is { } erster)
-        {
-            erster.Pruefpflichten.Add(new() { Id = Guid.CreateVersion7(), ArbeitsgangId = erster.Id, Art = PruefpflichtEintrag.Erstteil, Herkunft = a.Erstmuster ? "Erstmuster verlangt der Kunde" : "Musterauftrag" });
-        }
+        Erstteilpflicht(a);
         var zeile = 0;
         foreach (var m in plan.Material)
         {
@@ -155,6 +154,67 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
         foreach (var u in plan.Unterteile)
         {
             a.Material.Add(new() { Id = Guid.CreateVersion7(), FertigungsauftragId = a.Id, Zeile = ++zeile, Bezeichnung = u.Bezeichnung, Artikel = u.Artikel, ArtikelIndex = u.Index, MengeJeTeil = u.Menge, Unterteil = u.Kalkulation });
+        }
+    }
+
+    /// <summary>Aufträge desselben Teils, deren Arbeitsplan die Arbeitsvorbereitung schon einmal freigegeben hat: erst gleicher Index, dann der jüngste.</summary>
+    public async Task<IReadOnlyList<Planquelle>> PlanquellenAsync(FertigungsauftragEintrag a, CancellationToken ct) =>
+        a.Status != Fertigungsstatus.Angelegt || a.Artikel is null ? [] : await Planquellen(a)
+            .OrderByDescending(x => x.ArtikelIndex == a.ArtikelIndex).ThenByDescending(x => x.FreigegebenAm).ThenByDescending(x => x.Nummer).Take(PlanquellenMax)
+            .Select(x => new Planquelle(x.Nummer, x.ArtikelIndex, x.FreigegebenAm!.Value, x.Arbeitsgaenge.Count(g => g.Status != Gangstatus.Entfallen))).ToListAsync(ct);
+
+    private IQueryable<FertigungsauftragEintrag> Planquellen(FertigungsauftragEintrag a) => db.Fertigungsauftraege.AsNoTracking()
+        .Where(x => x.Artikel == a.Artikel && x.Id != a.Id && x.FreigegebenAm != null && x.Status != Fertigungsstatus.Abgebrochen && x.Arbeitsgaenge.Any(g => g.Status != Gangstatus.Entfallen));
+
+    /// <summary>Kopiert die Arbeitsgänge eines früheren Auftrags desselben Teils. Mengen, Termin und Material bleiben, wie sie sind; gesperrte Arbeitsplätze nennt die Prüfung vor der Freigabe. null = die Vorlage gibt es nicht.</summary>
+    public async Task<FertigungsauftragEintrag?> ArbeitsgaengeUebernehmenAsync(FertigungsauftragEintrag a, string? von, CancellationToken ct)
+    {
+        if (a.Artikel is null || await Planquellen(a).Include(x => x.Arbeitsgaenge).FirstOrDefaultAsync(x => x.Nummer == von, ct) is not { } vorlage)
+        {
+            return null;
+        }
+        var gaenge = vorlage.Folge.Where(g => g.Status != Gangstatus.Entfallen).ToList();
+        var plaetze = await ArbeitsplaetzeAsync(gaenge.Select(g => g.Arbeitsplatz), ct);
+        var einstellung = await EinstellungAsync(ct);
+        a.Arbeitsgaenge.Clear();
+        foreach (var g in gaenge)
+        {
+            var gruppe = g.Arbeitsplatz is { } platz ? plaetze.GetValueOrDefault(platz)?.Gruppe : null;
+            var folge = a.Arbeitsgaenge.Count + 1;
+            a.Arbeitsgaenge.Add(new()
+            {
+                Id = Guid.CreateVersion7(),
+                FertigungsauftragId = a.Id,
+                Nummer = Gangnummer(folge),
+                Folge = folge,
+                Bezeichnung = g.Bezeichnung,
+                Arbeitsplatz = g.Arbeitsplatz,
+                Gruppe = gruppe,
+                RuestzeitMin = g.RuestzeitMin,
+                StueckzeitMin = g.StueckzeitMin,
+                TeileJeEinheit = g.TeileJeEinheit,
+                Bedienanteil = g.Bedienanteil,
+                Fremd = g.Fremd,
+                LieferzeitAt = g.LieferzeitAt,
+                Programm = g.Programm,
+                // Ohne Version gilt die freigegebene Fassung der Liste, nicht die von damals.
+                Werkzeugliste = g.Werkzeugliste,
+                Werkzeuge = g.Werkzeuge,
+                Pruefmitteltyp = g.Pruefmitteltyp,
+                PersonErfassen = g.PersonErfassen || einstellung.MitPerson.Contains(gruppe),
+            });
+        }
+        Erstteilpflicht(a);
+        return vorlage;
+    }
+
+    private static string Gangnummer(int folge) => (folge * 10).ToString("0000", CultureInfo.InvariantCulture);
+
+    private static void Erstteilpflicht(FertigungsauftragEintrag a)
+    {
+        if ((a.Erstmuster || a.Art == Fertigungsart.Muster) && a.Folge.FirstOrDefault(g => !g.Fremd) is { } erster)
+        {
+            erster.Pruefpflichten.Add(new() { Id = Guid.CreateVersion7(), ArbeitsgangId = erster.Id, Art = PruefpflichtEintrag.Erstteil, Herkunft = a.Erstmuster ? "Erstmuster verlangt der Kunde" : "Musterauftrag" });
         }
     }
 
@@ -194,18 +254,19 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
 
     private static Pruefzeile Arbeitsplatz(FertigungsauftragEintrag a, IReadOnlyDictionary<string, ArbeitsplatzInfo> plaetze, bool kennt)
     {
+        List<string> texte = [];
         foreach (var g in a.Folge.Where(g => !g.Fremd && g.Status != Gangstatus.Entfallen))
         {
             if (g.Arbeitsplatz is null)
             {
-                return new("Arbeitsplatz", $"Arbeitsgang {g.Nummer} hat keinen Arbeitsplatz.", false);
+                texte.Add($"Arbeitsgang {g.Nummer} hat keinen Arbeitsplatz.");
             }
-            if (kennt && (!plaetze.TryGetValue(g.Arbeitsplatz, out var p) || p.Gesperrt))
+            else if (kennt && (!plaetze.TryGetValue(g.Arbeitsplatz, out var p) || p.Gesperrt))
             {
-                return new("Arbeitsplatz", $"Arbeitsplatz {g.Arbeitsplatz} {(p is null ? "gibt es nicht" : "ist gesperrt")}.", false);
+                texte.Add($"Arbeitsplatz {g.Arbeitsplatz} {(p is null ? "gibt es nicht" : "ist gesperrt")}.");
             }
         }
-        return new("Arbeitsplatz", null, false);
+        return new("Arbeitsplatz", texte.Count == 0 ? null : string.Join(" ", texte.Distinct()), false);
     }
 
     private static Pruefzeile Index(FertigungsauftragEintrag a, Dictionary<string, ArtikelInfo>? artikel)

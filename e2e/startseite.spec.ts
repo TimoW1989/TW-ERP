@@ -223,7 +223,7 @@ test('Andere Firma: Der Beleg geht nicht mit, eine Seite ohne Nummer schon; die 
   let aktiv = ich.mandant
   await page.route('**/api/system/ich', (r) => r.fulfill({ json: { ...ich, mandant: aktiv, mandanten: [ich.mandant, neu] } }))
   await page.route('**/api/system/ich/mandant', (r) => { aktiv = aktiv === neu ? ich.mandant : neu; return r.fulfill({ json: { ...ich, mandant: aktiv } }) })
-  await page.route(/\/api\/(?!system)/, (r) => (aktiv === neu ? r.fulfill({ json: { zeilen: [], treffer: 0, gesamt: 0, offen: 0, inArbeit: 0, freizugeben: 0, seite: 1, groesse: 1 } }) : r.fallback()))
+  await page.route(/\/api\/(?!system)/, (r) => (aktiv === neu ? r.fulfill({ json: { zeilen: [], treffer: 0, gesamt: 0, offen: 0, inArbeit: 0, freizugeben: 0, zahlen: {}, seite: 1, groesse: 1 } }) : r.fallback()))
   const wechsle = async (nummer: string) => { await page.locator('.tw-shell-user summary').click(); await page.getByRole('button', { name: new RegExp(`Mandant wechseln: ${nummer}`) }).click(); await expect(page.getByText(new RegExp(`^Mandant ${nummer} · `)).first()).toBeVisible() }
   await page.goto('/#/artikel/50000005')
   await expect(page.locator('h1')).toContainText('50000005')
