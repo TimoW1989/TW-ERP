@@ -59,6 +59,18 @@ public sealed class RechenbeispielTests
         Assert.NotEqual(0, Mengenregeln.Nachfertigung(100, 94, 5m, 2, 3m));
     }
 
+    /// <summary>100 bestellt: 97 gut → 3. Mit 2 Einstellteilen und 3 % werden 105 gefertigt; davon 4 Ausschuss bleiben 101 → nichts. Mehr als bestellt fehlt nie. 5 % weniger angenommen: 100 × 0,95 = 95 reicht, bei 94 fehlen 6, nicht 1.</summary>
+    [Theory]
+    [InlineData(100, 97, 0, 3)]
+    [InlineData(21, 18, 0, 3)]
+    [InlineData(100, 101, 0, 0)]
+    [InlineData(100, 100, 0, 0)]
+    [InlineData(100, 110, 0, 0)]
+    [InlineData(100, 95, 5, 0)]
+    [InlineData(100, 94, 5, 6)]
+    [InlineData(100, 0, 0, 100)]
+    public void Fehlmenge_ist_was_zur_Auftragsmenge_fehlt(int menge, int gut, int unterlieferung, int fehlt) => Assert.Equal(fehlt, Mengenregeln.Fehlmenge(menge, gut, unterlieferung));
+
     [Fact]
     public void Nr8_Teillos_kostet_ein_zweites_Ruesten()
     {

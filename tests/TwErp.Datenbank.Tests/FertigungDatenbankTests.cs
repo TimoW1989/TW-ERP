@@ -5,6 +5,7 @@ using System.Text.Json.Nodes;
 using System.Text.RegularExpressions;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Testhilfen;
+using TwErp.Vorgang;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.Extensions.DependencyInjection;
 using UglyToad.PdfPig;
@@ -536,6 +537,70 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         }
         var vorrat = Liste(await Get(meister, $"{F}/vorrat?arbeitsplatz=2101"), "zeilen").Where(z => T(z, "bezeichnung") == Wort).ToList();
         Assert.Equal(new[] { (T(freigegeben, "nummer"), true), (T(laeuft, "nummer"), true), (T(heute, "nummer"), false) }.Order(), vorrat.Select(z => (T(z, "nummer"), z["ueberfaellig"]!.GetValue<bool>())).Order());
+    }
+
+    /// <summary>
+    /// 100 bestellt. Drehen: 97 gut, 2 Ausschuss, 1 Nacharbeit → 3 fehlen, auch wenn danach noch ein Arbeitsgang kommt. Entgraten bekommt 97, gut 95 → 5 fehlen.
+    /// Mit 5 Einstellteilen werden es 105: Drehen hat 100 gemeldet, 5 offen → 97 + 5 = 102 gut; Entgraten hat 97 gemeldet, 102 − 97 = 5 offen → 95 + 5 = 100 gut, nichts fehlt.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Fehlmenge_wird_Aufgabe_der_Arbeitsvorbereitung_bis_nachgefertigt_ist()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        static object Topf(string topf, int menge, string grund) => new { topf, menge, grund };
+        async Task<List<string?>> Aufgaben(JsonNode a)
+        {
+            await db.Factory.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
+            return [.. Liste(await Get(av, $"/api/vorgang/aufgaben?sicht=Gruppe&nummern={T(a, "nummer")}"), "zeilen").Where(z => T(z, "typ") == "fertigung.fehlmenge.offen").Select(z => T(z, "text"))];
+        }
+        async Task<JsonNode> Fertig(JsonNode a, string gang, params object[] zeilen) => await Melden(meister, await Melden(meister, a, gang, "Start"), gang, "Fertig", zeilen);
+
+        var a = await Fertig(await Freigegeben(av, 100), "0010", Gut(97), Topf("Ausschuss", 2, "MASS"), Topf("Nacharbeit", 1, "N_ENTGRATEN"));
+        Assert.Equal(("InArbeit", 3), (T(a, "status"), I(a, "fehlmenge")));
+        Assert.StartsWith("3 von 100 Stück fehlen, noch in Nacharbeit oder Klärung: 1. Nachfertigen oder den Kunden fragen.", Assert.Single(await Aufgaben(a)), StringComparison.Ordinal);
+        a = await Fertig(a, "0020", Gut(95), Topf("Ausschuss", 2, "MASS"));
+        Assert.Equal(("Fertig", 5), (T(a, "status"), I(a, "fehlmenge")));
+        Assert.StartsWith("5 von 100 Stück fehlen", Assert.Single(await Aufgaben(a)), StringComparison.Ordinal);
+
+        a = await Put(av, $"{A}/{T(a, "nummer")}", new { version = I(a, "version"), menge = 100, einstellteile = 5, ausschussProzent = 0m, grund = "Fehlmenge nachfertigen" });
+        Assert.Equal(("InArbeit", 0, 5), (T(a, "status"), I(a, "fehlmenge"), I(Gang(a), "offen")));
+        Assert.Empty(await Aufgaben(a));
+        a = await Fertig(a, "0010", Gut(5));
+        Assert.Equal(5, I(Gang(a, "0020"), "offen"));
+        a = await Fertig(a, "0020", Gut(5));
+        Assert.Equal(("Fertig", 0, (100, 2, 0, 0)), (T(a, "status"), I(a, "fehlmenge"), Mengen(Gang(a, "0020"))));
+        Assert.Empty(await Aufgaben(a));
+    }
+
+    /// <summary>10 bestellt, 8 gut, 2 in Klärung. Gibt der Meister beide frei, fehlt nichts mehr. Nimmt der Kunde 20 % weniger, reichen 10 × 0,8 = 8. Abgeschlossen ist entschieden.</summary>
+    [DatenbankFact]
+    public async Task Fehlmenge_ist_erledigt_mit_der_Klaerung_dem_Abschluss_und_in_der_Unterlieferung()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        async Task<int> Aufgaben(JsonNode a)
+        {
+            await db.Factory.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
+            return Liste(await Get(av, $"/api/vorgang/aufgaben?sicht=Gruppe&nummern={T(a, "nummer")}"), "zeilen").Count(z => T(z, "typ") == "fertigung.fehlmenge.offen");
+        }
+        async Task<JsonNode> Gedreht(params object[] zeilen) => await Melden(meister, await Melden(meister, await Freigegeben(av), "0010", "Start"), "0010", "Fertig", zeilen);
+
+        var klaerung = await Gedreht(Gut(8), new { topf = "Klaerung", menge = 2, grund = "K_PRUEFEN" });
+        Assert.Equal(1, await Aufgaben(klaerung));
+        await Post(meister, $"{F}/arbeitsgaenge/{T(Gang(klaerung), "id")}/klaerung", new { schluessel = Guid.NewGuid(), topf = "Gut", menge = 2, stand = I(Gang(klaerung), "version") });
+        Assert.Equal(0, await Aufgaben(klaerung));
+
+        var genug = await Gedreht(Gut(8));
+        Assert.Equal(1, await Aufgaben(genug));
+        await db.AusfuehrenAsync($$"""update "{p}fertigung".fertigungsauftrag set forderungen = '[{"art":"Unterlieferung","wert":"20","text":"20 %"}]' where nummer = '{{T(genug, "nummer")}}'""");
+        Assert.Equal((0, 0), (await Aufgaben(genug), I(await Get(av, $"{A}/{T(genug, "nummer")}"), "fehlmenge")));
+
+        var zu = await Gedreht(Gut(8));
+        zu = await Melden(meister, await Melden(meister, zu, "0020", "Start"), "0020", "Fertig", Gut(8));
+        Assert.Equal(1, await Aufgaben(zu));
+        await Post(av, $"{A}/{T(zu, "nummer")}/abschliessen", new { version = I(zu, "version") });
+        Assert.Equal(0, await Aufgaben(zu));
     }
 
     /// <summary>Keine Rolle bekommt je einen Preis oder Kosten aus diesem Modul; den Kunden sieht der Werker nicht, auch nicht über Suche und Protokoll.</summary>

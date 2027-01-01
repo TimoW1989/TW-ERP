@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RueckfrageDialog } from '../components/RueckfrageDialog'
-import type { Einsatz, Fertigungsauftrag, Material, Rueckmeldung, Scan } from '../lib/fertigung'
+import type { Einsatz, Fertigungsauftrag, Gang, Material, Rueckmeldung, Scan } from '../lib/fertigung'
 import { verwirfRueckfrage } from '../lib/rueckfrage'
 import { fertigungsauftrag, gang, GRUENDE, scan } from '../testdaten/fertigung'
 import { mitRechten } from '../testdaten/ich'
@@ -334,6 +334,46 @@ describe('Rückmelden (CO11)', () => {
     expect(tasten()).toEqual(['Fertig', 'Abweichung', 'Rüsten fertig', 'Unterbrechen', 'Störung'])
     fireEvent.change(screen.getByLabelText('Gut'), { target: { value: '40' } })
     expect(tasten()).toEqual(['Fertig', 'Abweichung', 'Teilmenge, läuft weiter', 'Unterbrechen', 'Störung'])
+  })
+
+  describe('Fehlmenge vor dem Melden', () => {
+    const hinweis = () => document.querySelector('#rm-fehlen')?.textContent ?? null
+    const laeuft = async (menge: number, teil: Partial<Gang>) => {
+      const meldungen = server(() => scan(fertigungsauftrag({ status: 'InArbeit', menge, arbeitsgaenge: [gang({ ...LAEUFT, ...teil })] })))
+      zeige()
+      await scanne()
+      return meldungen
+    }
+    const gut = (wert: string) => fireEvent.change(screen.getByLabelText('Gut'), { target: { value: wert } })
+
+    it('18 von 21: „3 fehlen“ steht am Feld, „Fertig“ meldet ohne weiteren Klick', async () => {
+      const meldungen = await laeuft(21, { eingang: 21, offen: 21 })
+      expect(hinweis()).toBeNull()
+      gut('18')
+      expect(hinweis()).toBe('3 fehlen zu 21 guten.')
+      expect(screen.getByLabelText('Gut').getAttribute('aria-describedby')).toBe('rm-fehlen')
+      fireEvent.click(screen.getByRole('button', { name: 'Fertig' }))
+      await waitFor(() => expect(meldungen).toMatchObject([{ art: 'Fertig', zeilen: [{ topf: 'Gut', menge: 18 }] }]))
+    })
+
+    // 100 bestellt, 2 Einstellteile und 3 % Zuschlag: 105 zu fertigen. 105 − 4 Ausschuss = 101 gut, das reicht; 105 − 7 = 98, 2 fehlen.
+    it('Zuschlag für Einstellteile und Ausschuss fehlt niemandem', async () => {
+      await laeuft(100, { eingang: 105, offen: 105 })
+      gut('101')
+      expect(hinweis()).toBeNull()
+      gut('98')
+      expect(hinweis()).toBe('2 fehlen zu 100 guten.')
+    })
+
+    // 100 bestellt, aus dem vorigen Arbeitsgang kamen 97, 40 sind hier schon gut gemeldet: 57 offen. 57 gut → 97, mehr geht hier nicht. 55 gut → 95, 2 fehlen.
+    it('zählt Teilmengen mit und nicht, was schon davor fehlte', async () => {
+      await laeuft(100, { eingang: 97, offen: 57, mengen: { gut: 40, ausschuss: 0, nacharbeit: 0, klaerung: 0 } })
+      expect(hinweis()).toBeNull()
+      gut('55')
+      expect(hinweis()).toBe('2 fehlen zu 97 guten.')
+      gut('abc')
+      expect(hinweis()).toBeNull()
+    })
   })
 
   it('mehr als offen verlangt einen Grund', async () => {

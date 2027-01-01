@@ -162,6 +162,18 @@ describe('Fertigungsauftrag (CO02/CO03)', () => {
     expect(screen.getByText(/nur für 10 von 30 Stück/)).toBeTruthy()
   })
 
+  it('Fehlmenge: wer ändern darf, liest den Weg zum Nachfertigen, andere nur die Zahl', async () => {
+    server(fertigungsauftrag({ status: 'Fertig', menge: 21, fehlmenge: 3 }))
+    zeige(AV)
+    expect(await screen.findByText('3 von 21 St fehlen.')).toBeTruthy()
+    expect(screen.getByText(/„Einstellteile“ um mindestens 3 erhöhen .* Sonst den Kunden fragen und abschließen\./)).toBeTruthy()
+    cleanup()
+    server(fertigungsauftrag({ status: 'Fertig', menge: 21, fehlmenge: 3 }))
+    zeige([SEHEN], true)
+    expect(await screen.findByText('3 von 21 St fehlen.')).toBeTruthy()
+    expect(screen.queryByText(/Einstellteile“/)).toBeNull()
+  })
+
   it('neuer Zeichnungsindex: bleiben mit einem Klick; ist der alte gesperrt, gibt es nur Umstellen', async () => {
     const rufe = server(fertigungsauftrag({ status: 'InArbeit', neuerIndex: 'C', schonGemeldet: 5 }))
     zeige(AV)

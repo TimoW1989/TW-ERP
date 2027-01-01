@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 using TwErp.Fertigung.Contracts;
@@ -239,6 +240,15 @@ internal sealed class FertigungsauftragEintrag : IMandantEigen, IVersioniert
     }
 
     public Kundenwunsch? Offen => Fertigungsjson.Lies<Kundenwunsch>(Wunsch);
+
+    /// <summary>
+    /// Gute Stück, die nach den fertig gemeldeten Arbeitsgängen zur Auftragsmenge fehlen. Was ein Arbeitsgang nicht gut weitergibt, kann keiner danach ersetzen, deshalb zählt der mit den wenigsten guten.
+    /// Über eine offene Kundenänderung wird zuerst entschieden, danach stimmt die Menge vielleicht.
+    /// </summary>
+    public int Fehlmenge => !Fertigungsregeln.Meldbar(Status) || Wunsch is not null || Arbeitsgaenge.Where(g => g.Status == Gangstatus.Fertig).Min(g => (int?)g.Gut) is not { } gut ? 0 : Mengenregeln.Fehlmenge(Menge, gut, Unterlieferung);
+
+    /// <summary>So viel Prozent weniger nimmt der Kunde an; ohne Vorgabe zählt die Menge genau.</summary>
+    private decimal Unterlieferung => (Fertigungsjson.Lies<List<Kundenforderung>>(Forderungen) ?? []).Find(f => f.Art == "Unterlieferung") is { } f && decimal.TryParse(f.Wert, NumberStyles.Number, CultureInfo.InvariantCulture, out var prozent) ? prozent : 0m;
 
     /// <summary>Der vorige Arbeitsgang, der nicht entfällt.</summary>
     public ArbeitsgangEintrag? Vorher(ArbeitsgangEintrag g) => Folge.TakeWhile(x => x.Id != g.Id).LastOrDefault(x => x.Status != Gangstatus.Entfallen);

@@ -13,7 +13,7 @@ internal static class Fertigungsaufgaben
 {
     private const int TextMax = 500;
 
-    public static IReadOnlyList<AutomatikDefinition> Definitionen { get; } = [Freigabeaufgabe.Definition, Kundenaenderungsaufgabe.Definition, Stoerungsaufgabe.Definition, Sperraufgabe.Definition, Indexaufgabe.Definition, Abgleichaufgabe.Definition];
+    public static IReadOnlyList<AutomatikDefinition> Definitionen { get; } = [Freigabeaufgabe.Definition, Kundenaenderungsaufgabe.Definition, Stoerungsaufgabe.Definition, Sperraufgabe.Definition, Indexaufgabe.Definition, Abgleichaufgabe.Definition, Fehlmengenaufgabe.Definition];
 
     /// <summary>Aufgaben zu Einstellungen; ein Auftrag stößt sie nicht an.</summary>
     public static IReadOnlyList<AutomatikDefinition> Einstellungen { get; } = [Uebergangsaufgabe.Definition];
@@ -208,6 +208,36 @@ internal sealed class Abgleichaufgabe(FertigungDbContext db) : IAufgabenquelle
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
         [.. (await db.Fertigungsauftraege.AsNoTracking().Zu(schluessel).Where(a => a.AbgleichOffen && a.Abgleichhindernis != null).ToListAsync(ct))
             .Select(a => new Aufgabensoll(a.Nummer, "abgleich", Fertigungsaufgaben.Kurz($"{a.Abgleichhindernis} {Fertigungsaufgaben.Teil(a)}")))];
+}
+
+/// <summary>Automatik „Fehlmengen melden“. Nach dem Abschluss steht die Lücke in CO05 unter „Ohne Fertigungsauftrag“.</summary>
+internal sealed class Fehlmengenaufgabe(FertigungDbContext db) : IAufgabenquelle
+{
+    public static AutomatikDefinition Definition { get; } = new("fertigung.fehlmenge.melden", "Fehlmengen melden",
+        "Legt der Arbeitsvorbereitung eine Aufgabe an, wenn ein Arbeitsgang mit weniger guten Stück fertig gemeldet ist, als der Auftrag braucht. Was der Kunde als Unterlieferung annimmt, gilt nicht als Fehlmenge.", Automatikstufe.Selbsttaetig,
+        "Ausschalten zieht die offenen Aufgaben zurück; am Fertigungsauftrag steht die Fehlmenge weiter.");
+
+    public static Vorgangstyp Vorgangstyp { get; } = new("fertigung.fehlmenge.offen", "Fehlmenge entscheiden", FertigungsauftragEintrag.Objektart, FertigungBerechtigungen.Aendern, Systemrollen.Arbeitsvorbereitung)
+    {
+        FristStunden = 8,
+        EskalationStunden = 0,
+        ErledigtSichSobald = "die Menge stimmt, nachgefertigt wird oder der Auftrag abgeschlossen oder abgebrochen ist",
+    };
+
+    public string Automatik => Definition.Kennung;
+
+    public string Typ => Vorgangstyp.Kennung;
+
+    public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default) =>
+        [.. (await db.Fertigungsauftraege.AsNoTracking().Include(a => a.Arbeitsgaenge).Zu(schluessel)
+                .Where(a => a.Status != Fertigungsstatus.Abgeschlossen && a.Status != Fertigungsstatus.Abgebrochen && a.Arbeitsgaenge.Any(g => g.Status == Gangstatus.Fertig && g.Gut < a.Menge)).ToListAsync(ct))
+            .Where(a => a.Fehlmenge > 0).Select(a => new Aufgabensoll(a.Nummer, "fehlmenge", Fertigungsaufgaben.Kurz($"{Text(a)} {Fertigungsaufgaben.Teil(a)}"), Bedarf: a.Endtermin))];
+
+    private static string Text(FertigungsauftragEintrag a)
+    {
+        var unklar = a.Arbeitsgaenge.Where(g => g.Status != Gangstatus.Entfallen).Sum(g => g.Mengen.Nacharbeit + g.Mengen.Klaerung);
+        return $"{a.Fehlmenge} von {a.Menge} Stück fehlen{(unklar > 0 ? $", noch in Nacharbeit oder Klärung: {unklar}" : "")}. Nachfertigen oder den Kunden fragen.";
+    }
 }
 
 /// <summary>Automatik „An das Ende des Meldens ohne Charge erinnern“. Danach weist das Gerät Stück ohne Charge ab; bis dahin muss an jedem Material ein Aufkleber kleben.</summary>

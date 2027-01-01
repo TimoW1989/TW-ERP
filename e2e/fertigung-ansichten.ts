@@ -85,6 +85,16 @@ export const FERTIGUNGSANSICHTEN: { name: string; titel: string; open: (p: Page,
     await expect(p.getByRole('button', { name: 'Zurück zum Auftrag' })).toBeVisible()
   } },
   { name: 'abweichung', titel: 'Abweichung (CO11)', open: async (p, t) => { await auf(p, t, 'rueckmelden', laeuft); await scanne(p, '4000003'); await p.getByRole('button', { name: 'Abweichung' }).click(); await expect(p.getByText('Grund antippen:')).toBeVisible() } },
+  { name: 'fehlen', titel: 'Fertig mit Fehlmenge (CO11)', open: async (p, t) => {
+    await auf(p, t, 'rueckmelden', laeuft)
+    await scanne(p, '4000003')
+    await p.getByLabel('Gut').fill('90')
+    await expect(p.getByText(/^\d+ fehlen$/)).toBeVisible()
+  } },
+  { name: 'fehlmenge', titel: 'Fehlmenge entscheiden (CO02)', open: async (p, t) => {
+    await auf(p, t, 'fertigungsauftraege/4000001', (a) => ({ status: 'Fertig', fehlmenge: 3, arbeitsgaenge: a.arbeitsgaenge.map((g) => ({ ...g, status: 'Fertig', phase: null, laeuftSeit: null })) }))
+    await expect(p.getByText(/^3 von .* fehlen\.$/)).toBeVisible()
+  } },
   { name: 'material', titel: 'Material mit Rest ohne Aufkleber (CO11)', open: async (p, t) => { await auf(p, t, 'rueckmelden', mitRest); await scanne(p, '4000003'); await expect(p.getByRole('link', { name: 'Aufkleber drucken' })).toBeVisible(); await p.getByText('Material ändern').click() } },
   { name: 'rest', titel: 'Rest zurück (CO11)', open: async (p, t) => { await auf(p, t, 'rueckmelden', mitRest); await scanne(p, '4000003'); await p.getByRole('button', { name: 'Rest zurück' }).click(); await expect(p.getByLabel('Länge in mm')).toBeFocused() } },
   { name: 'charge', titel: 'Charge eintippen (CO11)', open: async (p, t) => {

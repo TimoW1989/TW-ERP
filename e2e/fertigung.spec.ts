@@ -200,6 +200,7 @@ test.describe('Werkstatt', () => {
     await page.keyboard.type('2')
     await page.locator('.tw-rm-knoepfe button').first().click()
     await expect(page.getByLabel('Gut')).toHaveValue('8')
+    await expect(page.getByText('2 fehlen', { exact: true })).toBeVisible()
     await page.getByRole('button', { name: 'Fertig', exact: true }).click()
     await expect(page.getByText(`${nummer}: Fertig gemeldet: 8 gut, 2 Ausschuss.`)).toBeVisible()
     expect(await klicks()).toBe(6)

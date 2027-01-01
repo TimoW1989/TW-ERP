@@ -194,6 +194,10 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const eingetragen = Number.isNaN(getippt) ? `„${gutText.trim()}“ bei Gut` : [...(getippt > 0 ? [`${formatNumber(getippt, 0)} gut`] : []), ...eingabe.weitere.map((z) => `${formatNumber(z.menge, 0)} ${TOPF[z.topf]}`)].join(', ')
   const misst = g?.status === 'Laeuft'
   const mengen = g !== undefined && (misst || g.nurFertig)
+  const zuViel = g !== undefined && summe > g.offen
+  /** Gute Stück, die nach „Fertig“ zur Menge des Auftrags fehlen; was schon davor fehlte, kann dieser Arbeitsgang nicht ändern. */
+  const ziel = Math.min(a?.menge ?? 0, g?.eingang ?? 0)
+  const fehlen = mengen && !zuViel ? ziel - g.mengen.gut - gut : 0
   const halbeAbweichung = schritt === 'abweichung' && !['', '1'].includes(anzahl.trim()) ? anzahl.trim() : null
   const liegenGeblieben = (): Liegen | null => {
     // Was schon hinausging, steht unter „Keine Antwort vom Server“.
@@ -355,7 +359,6 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const meldbar = a?.status === 'Freigegeben' || a?.status === 'InArbeit' || a?.status === 'Fertig'
   const gesperrt = !a || !meldbar || Boolean(scan?.kartenfehler)
   const halt = (a?.halte.length ?? 0) > 0
-  const zuViel = g !== undefined && summe > g.offen
   const andere = a?.arbeitsgaenge.filter((x) => x.id !== g?.id && x.status !== 'Fertig' && x.status !== 'Entfallen') ?? []
   const personfeld = g?.personErfassen ? (
     <label className="tw-rm-feld">Ihr Name<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={200} aria-invalid={fehler.person ? true : undefined} value={person} onChange={(e) => setPerson(e.target.value)} />{fehler.person ? <span className="tw-msg-error" role="alert">{fehler.person}</span> : null}</label>
@@ -418,9 +421,10 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
                   <form className="tw-rm-form" noValidate onSubmit={(e) => { e.preventDefault(); const naechste = scanIn(person) ?? scanIn(eingabe.mehrgrund) ?? scanIn(eingabe.materialgrund); if (naechste) scanne1(naechste); else if (mengen && !halt) sendeMenge('Fertig') }}>
                     {mengen ? (
                       <div className="tw-rm-mengen">
-                        <label className="tw-rm-feld">Gut<input ref={mengenfeld} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={9} aria-invalid={fehler.gut ? true : undefined} value={gutText} onChange={(e) => tippe('gut', e.target.value)} />{fehler.gut ? <span className="tw-msg-error" role="alert">{fehler.gut}</span> : null}</label>
+                        <label className="tw-rm-feld">Gut<input ref={mengenfeld} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={9} aria-invalid={fehler.gut ? true : undefined} aria-describedby={fehlen > 0 ? 'rm-fehlen' : undefined} value={gutText} onChange={(e) => tippe('gut', e.target.value)} />{fehler.gut ? <span className="tw-msg-error" role="alert">{fehler.gut}</span> : null}</label>
                         {g.nurFertig ? <label className="tw-rm-feld">Minuten (freiwillig)<input className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={8} aria-invalid={fehler.dauerMin ? true : undefined} value={eingabe.dauer} onChange={(e) => tippe('dauer', e.target.value)} />{fehler.dauerMin ? <span className="tw-msg-error" role="alert">{fehler.dauerMin}</span> : null}</label> : null}
                         {eingabe.weitere.length > 0 ? <ul className="tw-list-plain tw-rm-weitere" aria-label="Abweichungen">{eingabe.weitere.map((z) => <li key={`${z.topf}${z.grund ?? ''}`}>{`${formatNumber(z.menge, 0)} ${TOPF[z.topf]}: ${name(z.grund)}`} <button type="button" className="tw-link" aria-label={`${TOPF[z.topf]} ${name(z.grund)} entfernen`} onClick={() => { setEingabe((x) => ({ ...x, weitere: x.weitere.filter((y) => y !== z) })); richte('haupt') }}>Entfernen</button></li>)}</ul> : null}
+                        {fehlen > 0 ? <p id="rm-fehlen" className="tw-rm-weitere"><span className="tw-dringend">{`${formatNumber(fehlen, 0)} fehlen`}</span>{` zu ${formatNumber(ziel, 0)} guten.`}</p> : null}
                         {zuViel || fehler.mehrgrund ? <label className="tw-rm-feld tw-rm-breit">{`Offen sind nur ${stueck(g.offen)}. Warum mehr?`}<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={500} aria-invalid={fehler.mehrgrund ? true : undefined} value={eingabe.mehrgrund} onChange={(e) => tippe('mehrgrund', e.target.value)} />{fehler.mehrgrund ? <span className="tw-msg-error" role="alert">Bitte den Grund angeben.</span> : null}</label> : null}
                         {fehler.materialgrund || eingabe.materialgrund ? <label className="tw-rm-feld tw-rm-breit">Woraus sind die übrigen?<input className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={500} aria-invalid={fehler.materialgrund ? true : undefined} value={eingabe.materialgrund} onChange={(e) => tippe('materialgrund', e.target.value)} />{fehler.materialgrund ? <span className="tw-msg-error" role="alert">{fehler.materialgrund}</span> : null}</label> : null}
                       </div>

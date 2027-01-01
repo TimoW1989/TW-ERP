@@ -218,6 +218,8 @@ export interface Fertigungsauftrag {
   materialhinweis: string | null
   /** Warum Fertigungslos oder Reststück nicht als Charge dastehen. */
   abgleichhindernis: string | null
+  /** Gute Stück, die nach dem, was fertig gemeldet ist, zur Menge fehlen. */
+  fehlmenge: number
 }
 export interface Anrechnung { nummer: string; menge: number }
 export interface Mengenzeile { topf: Topf; menge: number; grund?: string | null }

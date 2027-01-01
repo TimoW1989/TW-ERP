@@ -250,7 +250,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', 'Unter „Material“ steht, welche Chargen im Auftrag stecken.', '„Anhalten“ sperrt jedes Gerät. Solange der Auftrag steht, gibt es „Sperrkarte drucken“.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['CO05', 'CO11', 'CO03', 'VA02'],
-    suche: ['Arbeitsplan ändern', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
+    suche: ['Arbeitsplan ändern', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'Fehlmenge', 'nachfertigen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
   },
   CO03: {
     titel: 'Fertigungsauftrag anzeigen',
@@ -271,7 +271,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO11: {
     titel: 'Rückmelden',
     wozu: 'Arbeit beginnen und fertig melden, mit Scanner oder von Hand.',
-    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl eintragen und Grund antippen. Die Gutmenge rechnet sich selbst.', 'Keine Antwort: „Noch einmal senden“, gebucht wird nur einmal. Zahlen nicht gemeldet: „Zurück zum Auftrag“, sie stehen dort wieder.'],
+    schritte: ['Arbeitsplatz wählen. Karte scannen und „Start“, am Ende wieder scannen und „Fertig“. Die Eingabetaste genügt.', 'Vor den ersten Teilen den Aufkleber am Material scannen, bei jeder neuen Stange wieder. Falsch gescannt: „Material ändern“.', 'Bleibt etwas übrig: „Rest zurück“, Maß eintragen und Aufkleber anbringen. Ohne ihn lässt sich nicht fertig melden.', 'Bei Ausschuss „Abweichung“, Zahl und Grund antippen, der Rest gilt als gut. Was dann „fehlt“, klärt die Arbeitsvorbereitung.', 'Keine Antwort: „Noch einmal senden“, gebucht wird nur einmal. Zahlen nicht gemeldet: „Zurück zum Auftrag“, sie stehen dort wieder.'],
     verwandt: ['CO05', 'CO03'],
     suche: ['Zeit erfassen', 'Betriebsdaten', 'BDE', 'fertig melden', 'Ausschuss melden', 'Störung melden', 'Karte scannen', 'stempeln', 'unterbrechen', 'Charge scannen', 'Material zuordnen', 'Rest zurück', 'Reststück'],
   },
