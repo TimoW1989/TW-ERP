@@ -53,5 +53,6 @@ describe('Formular CO02', () => {
     const f = formularZu(a)
     const { fehler } = eingabeZu({ ...f, menge: '2,5', ausschussProzent: 'viel', gaenge: f.gaenge.map((g) => ({ ...g, stueckzeitMin: 'x' })) }, a, '', true, parseNumber)
     expect(Object.keys(fehler).sort()).toEqual(['arbeitsgaenge[0].stueckzeitMin', 'ausschussProzent', 'menge'])
+    expect(eingabeZu({ ...f, ausschussProzent: '12.5' }, a, '', true, parseNumber).fehler).toEqual({ ausschussProzent: 'Bitte Komma verwenden: 12,5.' })
   })
 })

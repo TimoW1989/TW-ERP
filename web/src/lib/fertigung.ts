@@ -1,7 +1,7 @@
 // Fertigungsaufträge und Rückmeldungen (CO01–CO11, OCO1): Typen, Aufrufe und reine Funktionen. Status, Zeiten und Mengen rechnet nur der Server.
 import type { BadgeTone } from '../components/StatusBadge'
 import { anfrage, type Aenderung } from './api'
-import { feldwert, formatNumber } from './format'
+import { feldwert, formatNumber, zahlmeldung } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
 
 const F = '/api/fertigung'
@@ -411,7 +411,7 @@ export function eingabeZu(f: Auftragsform, a: Fertigungsauftrag, grund: string, 
   const lies = (feld: string, text: string, leer: number | null): number | null => {
     if (!text.trim()) return leer
     const n = zahl(text)
-    if (Number.isNaN(n)) { fehler[feld] = `„${text.trim()}“ ist keine Zahl.`; return null }
+    if (Number.isNaN(n)) { fehler[feld] = zahlmeldung(text, `„${text.trim()}“ ist keine Zahl.`); return null }
     return n
   }
   const ganz = (feld: string, text: string, leer: number | null): number | null => {

@@ -111,7 +111,7 @@ function Auftragsliste({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; onOpen:
             <label htmlFor="fa-bis" className="tw-label">Endtermin bis</label>
             <div className="tw-control"><input id="fa-bis" className="tw-input" type="date" value={filter.bis} onChange={(e) => setze({ bis: e.target.value })} /></div>
           </div>
-          <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Fertigungsaufträge" einzahl="Fertigungsauftrag" />
+          <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Fertigungsaufträgen" einzahl="Fertigungsauftrag" />
         </div>
         {liste?.aehnlich ? <AehnlicheTreffer suche={filter.suche} /> : null}
         <Card title="Aufträge" id="fa-liste">
