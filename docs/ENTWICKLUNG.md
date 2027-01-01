@@ -177,7 +177,8 @@ Der Nachweis gilt nur für genau diesen Commit, einen unveränderten Arbeitsordn
 Ohne `-Nachweis` laufen alle Tests.
 
 Die Freigabe startet den Host aus `bin/Release` auf Port 5099 (Parameter `-Port`), fragt
-`/health` und `/api/system` ab und beendet ihn wieder. Exit 0 nur, wenn alle Stufen grün sind.
+`/health` und `/api/system` ab und beendet ihn wieder. Scheitert der Start, steht das Startprotokoll (Ausgabe und Fehler, ohne
+Zugangsdaten) gleich in der Ausgabe. Exit 0 nur, wenn alle Stufen grün sind.
 
 ## Datenbank
 

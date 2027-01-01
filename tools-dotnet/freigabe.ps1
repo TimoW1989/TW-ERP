@@ -113,6 +113,24 @@ function Invoke-Nebeneinander {
     }
 }
 
+# Was der Host beim Start gemeldet hat, steht sonst nur in einer Datei, die auf GitHub mit dem Rechner verschwindet. Zugangsdaten bleiben draußen.
+function Show-Startprotokoll {
+    param([string]$Log)
+    foreach ($teil in @(@('Ausgabe', $Log), @('Fehler', "$Log.err"))) {
+        Write-Host "--- Startprotokoll ($($teil[0]), letzte 80 Zeilen)" -ForegroundColor Yellow
+        if (-not (Test-Path $teil[1])) { Write-Host '(keine Datei)'; continue }
+        $zeilen = @(Get-Content $teil[1] -Tail 80 -Encoding UTF8 -ErrorAction SilentlyContinue)
+        if ($zeilen.Count -eq 0) { Write-Host '(leer)' }
+        foreach ($z in $zeilen) {
+            # Verbindungszeichenfolgen ganz, sonst den Wert hinter Kennwort, Schlüssel oder Token und Zugangsdaten in Adressen.
+            $z = $z -replace '(?i)\b(host|server|data source)\s*=\s*[^;]+;.*', '(Verbindung ausgeblendet)'
+            $z = $z -replace '(?i)(pass(word|wort)?|pwd|kennwort|secret|geheimnis|token|api-?key|user(name| id)?)("?\s*[=:]\s*)("[^"]*"|[^\s;,]+)', '$1$4***'
+            $z = $z -replace '(?i)\b(user|benutzer) "[^"]*"', '$1 ***'
+            Write-Host ($z -replace '://[^/@\s]+@', '://***@')
+        }
+    }
+}
+
 function Assert-Exit {
     param([string]$Was)
     if ($LASTEXITCODE -ne 0) { throw "$Was fehlgeschlagen (Exit $LASTEXITCODE)." }
@@ -208,18 +226,20 @@ Invoke-Stufe 'Start-Rauchtest (Host im Release)' {
     $log = Join-Path ([IO.Path]::GetTempPath()) "twerp-rauchtest-$Port.log"
     $prozess = Start-Process -FilePath 'dotnet' -ArgumentList @("`"$dll`"", '--urls', $basis) `
         -WorkingDirectory $bin -PassThru -NoNewWindow -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    # Ohne diesen Zugriff vergisst Windows PowerShell den Endwert.
+    $null = $prozess.Handle
     $env:ASPNETCORE_ENVIRONMENT = $alteUmgebung
     try {
         $bereit = $false
         for ($i = 0; $i -lt 60 -and -not $bereit; $i++) {
-            if ($prozess.HasExited) { throw "Host beendet sich beim Start (Exit $($prozess.ExitCode)), siehe $log" }
+            if ($prozess.HasExited) { $prozess.WaitForExit(); throw "Host beendet sich beim Start (Exit $($prozess.ExitCode)), Startprotokoll oben" }
             try {
                 $health = Invoke-WebRequest -Uri "$basis/health" -UseBasicParsing -TimeoutSec 2
                 $bereit = $health.StatusCode -eq 200
             }
             catch { Start-Sleep -Milliseconds 500 }
         }
-        if (-not $bereit) { throw "/health antwortet nicht innerhalb von 30 s, siehe $log" }
+        if (-not $bereit) { throw "/health antwortet nicht innerhalb von 30 s, Startprotokoll oben" }
 
         $system = Invoke-RestMethod -Uri "$basis/api/system" -TimeoutSec 5
         # Production ohne Datenbank (keine User Secrets): Anmeldung gesperrt, nie Gast.
@@ -232,6 +252,10 @@ Invoke-Stufe 'Start-Rauchtest (Host im Release)' {
             if ($status -ne 401) { throw "$($pfad): 401 ohne Anmeldung erwartet, erhalten $status." }
         }
         "/health 200, /api/system: $($system.produkt) $($system.version), Anmeldung $($system.anmeldung), /api/system/ich und Fachrouten 401"
+    }
+    catch {
+        Show-Startprotokoll $log
+        throw
     }
     finally {
         if (-not $prozess.HasExited) { Stop-Process -Id $prozess.Id -Force -ErrorAction SilentlyContinue }
