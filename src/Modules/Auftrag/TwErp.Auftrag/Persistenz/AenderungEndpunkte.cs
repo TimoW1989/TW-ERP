@@ -123,7 +123,9 @@ internal static class AenderungEndpunkte
         var antrag = stand.Antrag;
         antrag.Bearbeiter = [.. antrag.Bearbeiter.Append(benutzer.Name).Append(dienst.Benutzername)
             // Wer sich den Preis selbst vereinbart hat, gibt ihn nicht auch noch frei.
-            .Concat(stand.Neu.Preisfaelle.Any(p => p.Eigene is not null) ? [a.ErstelltVon] : []).Distinct()];
+            .Concat(stand.Neu.Preisfaelle.Any(p => p.Eigene is not null) ? [a.ErstelltVon] : [])
+            // Ebenso, wer den Preis im Rahmen genannt hat, über den dieser Abruf hinausgeht.
+            .Concat(stand.Neu.Preisfaelle.Any(p => p.UeberRahmen) ? stand.Neu.Preisbearbeiter : []).Distinct()];
         if (bisher is null)
         {
             antrag.Nummer = a.Antraege.Select(x => x.Nummer).DefaultIfEmpty(0).Max() + 1;

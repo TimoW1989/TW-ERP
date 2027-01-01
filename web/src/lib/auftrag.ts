@@ -686,14 +686,16 @@ export function formularZuEingabe(f: AuftragFormular, version: number, partner: 
   const positionen = plaetze.map((i): PositionEingabe => {
     const p = f.positionen[i] as PositionFormular
     const o = `positionen[${i}]`
+    // Im neuen Abruf heißt fehlend „wie im Rahmen“; wer einen Text leert, will ihn leer.
+    const ausRahmen = p.ausRahmen && p.id === null ? (t: string) => t.trim() : text
     const teile = p.teile && istGeteilt(p.teile) ? teileEingabe(p.menge, p.teile) : null
     if (teile?.fehler) fehler[`${o}.einteilungen`] = teile.fehler
     return {
       id: p.id, art: p.art, artikel: text(p.artikel), artikelgrund: text(p.artikelgrund), index: text(p.index), bezeichnung: text(p.bezeichnung), bezeichnungEn: text(p.bezeichnungEn), zeichnungsnummer: text(p.zeichnungsnummer), kundenSachnummer: text(p.kundenSachnummer),
-      bestellposition: text(p.bestellposition), text: text(p.text), menge: zahl(p.menge, `${o}.menge`), einheit: text(p.einheit), vonHand: p.preis !== null, preis: zahl(p.preis, `${o}.preis`), preiseinheit: p.preiseinheit ? Number(p.preiseinheit) : null,
+      bestellposition: ausRahmen(p.bestellposition), text: ausRahmen(p.text), menge: zahl(p.menge, `${o}.menge`), einheit: text(p.einheit), vonHand: p.preis !== null, preis: zahl(p.preis, `${o}.preis`), preiseinheit: p.preiseinheit ? Number(p.preiseinheit) : null,
       preisgrund: text(p.preisgrund), werkstoff: text(p.werkstoff), oberflaeche: text(p.oberflaeche), gewichtKg: zahl(p.gewichtKg, `${o}.gewichtKg`), sorte: text(p.sorte), farbe: text(p.farbe), rezyklat: text(p.rezyklat), kante: text(p.kante),
       laengeMm: zahl(p.laengeMm, `${o}.laengeMm`), breiteMm: zahl(p.breiteMm, `${o}.breiteMm`), staerkeMm: zahl(p.staerkeMm, `${o}.staerkeMm`), ausgangsdickeMm: zahl(p.ausgangsdickeMm, `${o}.ausgangsdickeMm`),
-      ...toleranz(p.dickentoleranzMm, `${o}.dickentoleranzMm`), masstoleranzMm: zahl(p.masstoleranzMm, `${o}.masstoleranzMm`), lieferzeitAt: zahl(p.lieferzeitAt, `${o}.lieferzeitAt`), beistellung: p.beistellung, zeugnis: text(p.zeugnis),
+      ...toleranz(p.dickentoleranzMm, `${o}.dickentoleranzMm`), masstoleranzMm: zahl(p.masstoleranzMm, `${o}.masstoleranzMm`), lieferzeitAt: zahl(p.lieferzeitAt, `${o}.lieferzeitAt`), beistellung: p.beistellung, zeugnis: ausRahmen(p.zeugnis),
       wunschtermin: text(p.wunschtermin), ...(teile ? { einteilungen: teile.einteilungen } : {}), ...(f.art === 'Rahmen' && liefert(p.art) ? { mindestabruf: zahl(p.mindestabruf, `${o}.mindestabruf`) } : {}),
     }
   })

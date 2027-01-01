@@ -128,6 +128,32 @@ public sealed class RahmenTests
         return (abrufe.Sum() <= rahmen.Get || gefragt).ToProperty();
     }
 
+    /// <summary>10 vereinbart. Was ein Abruf über den Rahmen hinaus nimmt, zählt bei ihm und nicht bei dem, der vorher hineinpasste.</summary>
+    [Theory]
+    [InlineData(10, 0, 210, 0, 0, 200)] // neuer Abruf über 210
+    [InlineData(10, 200, 10, 10, 0, 0)] // der andere liegt 200 darüber, dieser passte
+    [InlineData(10, 200, 15, 10, 0, 5)] // er nimmt 5 dazu
+    [InlineData(10, 10, 150, 200, 200, 150)] // 200 zu viel, auf 150 gekürzt
+    [InlineData(10, 0, 8, 210, 200, 0)] // gekürzt, bis er passt
+    [InlineData(300, 10, 200, 200, 200, 0)] // der Rahmen ist inzwischen groß genug
+    [InlineData(10, 10, 0, 200, 200, 0)] // storniert
+    public void Ueberzug_zaehlt_beim_Abruf_der_ihn_verursacht(int vereinbart, int andere, int menge, int bisher, int schon, int erwartet) =>
+        Assert.Equal(erwartet, Rahmenregel.Ueberzug(new(vereinbart, andere), menge, bisher, schon));
+
+    /// <summary>Wächst der Rahmen nicht, ergeben die Überzüge aller Abrufe nie weniger, als insgesamt zu viel abgerufen ist: Es bleibt nichts übrig, über das niemand entschieden hat.</summary>
+    [Property]
+    public Property Ueberzuege_decken_alles_was_zu_viel_ist(PositiveInt rahmen, (byte Welcher, NonNegativeInt Menge)[] schritte)
+    {
+        var (abrufe, ueber) = (new decimal[4], new decimal[4]);
+        foreach (var (welcher, menge) in schritte)
+        {
+            var i = welcher % abrufe.Length;
+            ueber[i] = Rahmenregel.Ueberzug(new(rahmen.Get, abrufe.Sum() - abrufe[i]), menge.Get, abrufe[i], ueber[i]);
+            abrufe[i] = menge.Get;
+        }
+        return (ueber.Sum() >= abrufe.Sum() - rahmen.Get && ueber.Zip(abrufe).All(x => x.First >= 0 && x.First <= x.Second)).ToProperty();
+    }
+
     /// <summary>Storno und Kürzung fragen nie nach dem Rest und geben genau die Menge zurück.</summary>
     [Property]
     public Property Kuerzen_gibt_die_Menge_zurueck(PositiveInt rahmen, NonNegativeInt andere, PositiveInt menge, NonNegativeInt weniger)

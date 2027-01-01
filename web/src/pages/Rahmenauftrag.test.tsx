@@ -56,6 +56,12 @@ describe('Regeln im Formular', () => {
     expect(fehler).toEqual({})
     expect(eingabe).toMatchObject({ rahmen: '3000004', rahmenposition: 10, abrufnummer: '2', abrufgrund: null, positionen: [{ menge: 400 }] })
   })
+  it('neuer Abruf: Ein geleerter Text geht als leer hinaus, nicht als „wie im Rahmen“', () => {
+    const f = abrufformular(neuerAbruf(1))
+    const mit = (id: string | null) => formularZuEingabe({ ...f, positionen: f.positionen.map((p) => ({ ...p, id, menge: '5', text: ' ', zeugnis: '', bestellposition: '' })) }, 0, '100001').eingabe.positionen[0]
+    expect(mit(null)).toMatchObject({ text: '', zeugnis: '', bestellposition: '' })
+    expect(mit('p1')).toMatchObject({ text: null, zeugnis: null, bestellposition: null })
+  })
   it('ein Rahmen, der den Artikel enthält, wird genannt; einer auf Halt nicht', () => {
     const zeilen = [rahmenzeile(), rahmenzeile({ rahmen: '3000008', halt: true }), rahmenzeile({ rahmen: '3000009', artikel: null })]
     expect(passendeRahmen(zeilen, [{ artikel: ' 50000001 ' }]).map((r) => r.rahmen)).toEqual(['3000004'])
@@ -164,7 +170,7 @@ describe('Abruf (VA01)', () => {
   })
 
   it('neuer Preis im Rahmen: ein Klick auf den offenen Punkt sichert den Abruf unverändert', async () => {
-    const alt = auftrag({ nummer: '3000006', art: 'Abruf', abruf: abrufangaben(), offen: [{ bei: 'Vertrieb', text: 'Der Preis im Rahmen 3000004 hat sich geändert.', position: 10, feld: 'rahmenpreis', sprungziel: null }] })
+    const alt = auftrag({ nummer: '3000006', art: 'Abruf', abruf: abrufangaben(), offen: [{ bei: 'Vertrieb', text: 'Der Preis im Rahmen 3000004 hat sich geändert.', position: 10, feld: 'rahmenstand', sprungziel: null }] })
     const rufe = server((r) => (r.methode === 'PUT' ? { ...alt, version: 4, offen: [] } : /3000006$/.test(r.url) ? alt : undefined))
     zeige(<AuftragPage nummer="3000006" onOpen={nichts} />)
     fireEvent.click(await screen.findByRole('button', { name: 'Der Preis im Rahmen 3000004 hat sich geändert.' }))

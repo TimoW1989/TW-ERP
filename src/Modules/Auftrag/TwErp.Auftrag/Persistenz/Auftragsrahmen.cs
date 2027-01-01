@@ -81,6 +81,11 @@ internal sealed partial class Auftragsdienst
     {
         if (await rahmen.LesenAsync(a, ct) is var (r, q))
         {
+            // Ein neuer Index im Rahmen gilt für erfasste Abrufe; was bestätigt ist, bleibt.
+            if (a.Status == Auftragsstatus.Erfasst && Rahmendienst.NeuerIndex(q, p))
+            {
+                (p.ArtikelIndex, p.Zeichnungsnummer) = (q.ArtikelIndex, q.Zeichnungsnummer);
+            }
             Rahmenpreis(p, r, q);
         }
     }
@@ -121,10 +126,10 @@ internal sealed partial class Auftragsdienst
     private static PositionEintrag? Abrufware(AuftragEintrag a, PositionEingabe e, Dictionary<Guid, PositionEintrag> alt) =>
         a.Art == Auftragsart.Abruf && (e.Art is null || Auftragsregeln.Liefert(e.Art.Value)) && a.Ware() is { } p && alt.Remove(p.Id) ? p : null;
 
-    /// <summary>Was der Abruf selbst bestimmt. Beim Anlegen heißt null „wie im Rahmen“, danach „leer“.</summary>
+    /// <summary>Was der Abruf selbst bestimmt. Beim Anlegen heißt null „wie im Rahmen“ und ein leerer Text „leer“, danach beides „leer“.</summary>
     private static void Abrufangaben(PositionEintrag p, PositionEingabe e, bool nurRechnen, string feld, Dictionary<string, string> fehler)
     {
-        string? T(string name, string? wert, string? bisher, int max) => Text(fehler, $"{feld}.{name}", wert, max) ?? (e.Id is null ? bisher : null);
+        string? T(string name, string? wert, string? bisher, int max) => wert is null && e.Id is null ? bisher : Text(fehler, $"{feld}.{name}", wert, max);
         if (nurRechnen && e.Menge is null)
         {
             p.Menge = 0m;
@@ -225,6 +230,7 @@ internal sealed partial class Auftragsdienst
         {
             fehler["grund"] = $"{string.Join(" ", lage.Fragen)} {Rahmendienst.Grundbitte}";
         }
+        Rahmendienst.Ueberziehen(neu, lage, Benutzername);
         return (lage.Fragen, Rahmenregel.Ueber(lage.Menge, lage.Abruf));
     }
 }

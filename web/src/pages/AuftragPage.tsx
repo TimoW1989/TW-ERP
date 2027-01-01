@@ -169,8 +169,8 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
     setLaeuft(true)
     try { await tu() } finally { setLaeuft(false) }
   }
-  /** Der Preis im Rahmen ist neu: Erst ausdrückliches Sichern übernimmt ihn in den Abruf. */
-  const neuerPreis = Boolean(erfasst && !nurLesen && a?.offen.some((o) => o.feld === 'rahmenpreis'))
+  /** Preis oder Index im Rahmen sind neu: Erst ausdrückliches Sichern übernimmt sie in den Abruf. */
+  const neuerRahmen = Boolean(erfasst && !nurLesen && a?.offen.some((o) => o.feld === 'rahmenstand'))
   /** Sichert oder legt an; null, wenn etwas nicht stimmt (Fehler und Meldung stehen dann da). */
   const sichere = async (auchUnveraendert = false): Promise<Auftrag | null> => {
     if (!a) return null
@@ -200,7 +200,7 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
   }
   const sichern = () => einmal(async () => {
     if (nurLesen) return
-    const x = await sichere(neuerPreis)
+    const x = await sichere(neuerRahmen)
     if (!x) return
     if (neu) { await wechsle(x, `${wort} ${x.nummer} angelegt.`, x.offen.length > 0 ? 'Was vor der Bestätigung noch fehlt, steht rechts.' : ''); return }
     schliesseSeitenmeldung()
@@ -368,7 +368,7 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
     fertig(x, 'Änderung gesichert.', stelle && stelle !== 'Vertrieb' ? `Sie liegt bei: ${WARTESTELLE[stelle]}. Bis zur Bestätigung gilt der bisherige Stand.` : 'Bis zur Bestätigung gilt der bisherige Stand.')
   }
   const springe = (o: OffenerPunkt) => {
-    if (o.feld === 'rahmenpreis') { void sichern(); return }
+    if (o.feld === 'rahmenstand') { void sichern(); return }
     if (o.position !== null && o.feld) { const { position, feld } = o; setSprung((s) => ({ position, feld, folge: (s?.folge ?? 0) + 1 })); return }
     if (o.feld === 'positionen') { document.getElementById('card-vo-positionen')?.scrollIntoView({ block: 'nearest' }); return }
     if (o.feld) fokussiereFeld(`vo-${o.feld}`)
@@ -464,7 +464,7 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
             {erfasst && !nurLesen && a.rueckgabeVon && a.freigabepflichtig && !geaendert ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void legeVor()}>Erneut vorlegen</button> : null}
             {zusagt && (zusage.zusagen.length > 0 || getippt) ? <button type="button" className={`tw-btn${zusageBetont ? ' tw-btn-emphasized' : ''}`} disabled={laeuft} onClick={() => void sageZu()}>{getippt ? 'Termine zusagen' : 'Termine wie vorgeschlagen zusagen'}{bestaetigbar ? null : <> <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></>}</button> : null}
             {bestaetigbar ? <button type="button" className={`tw-btn${freigabeBetont || zusageBetont ? '' : ' tw-btn-emphasized'}`} disabled={laeuft} onClick={() => void bestaetigeNun()}>{neu ? 'Anlegen und bestätigen' : 'Bestätigen'} <span className="tw-btn-key" aria-hidden="true">Strg+Enter</span></button> : null}
-            {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || (!geaendert && !neu && !neuerPreis)} onClick={() => void sichern()}>{neu ? 'Anlegen' : 'Sichern'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
+            {a && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft || (!geaendert && !neu && !neuerRahmen)} onClick={() => void sichern()}>{neu ? 'Anlegen' : 'Sichern'} <span className="tw-btn-key" aria-hidden="true">Strg+S</span></button> : null}
             {erfasst && !neu && a.belegfaehig && preise ? (geaendert && !nurLesen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={zeigeVorschau}>Sichern und Vorschau</button> : <a className="tw-btn" href={vorschauUrl(a)} target="_blank" rel="noreferrer">Vorschau</a>) : null}
             {a && einzige && legtAn && !aendert ? <a className={`tw-btn${a.bestaetigungen[0]?.versendetAm && !aenderungOffen ? ' tw-btn-emphasized' : ''}`} href={hrefFor(abrufziel({ rahmen: a.nummer, position: einzige.position }))}>Abruf</a> : null}
             {aendertGern && !aendert && !aenderungOffen ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => { setMeldung(null); setAendert(true) }}>Ändern</button> : null}

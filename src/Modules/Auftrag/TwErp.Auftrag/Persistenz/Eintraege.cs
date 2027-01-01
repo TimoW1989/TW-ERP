@@ -305,6 +305,16 @@ internal sealed class AuftragEintrag : IMandantEigen, IVersioniert
     private Preisfall Preisfall(PositionEintrag p)
     {
         var stand = Preisstand.Aus(p.Preisstand);
+        if (stand?.Ueberzug is { } u)
+        {
+            return new(p.Nummer, p.Preis!.Value, p.Preiseinheit, Kernel.Mengen.Geldrundung.Positionswert(p.Preis.Value, u.Menge, p.Preiseinheit), u.Gefunden)
+            {
+                Menge = u.Menge,
+                VorNachlass = u.VorNachlass,
+                Eigene = u.Vereinbarung is { } w && MeineVereinbarung(w) ? new(w.Nummer, w.Standard) : null,
+                UeberRahmen = true,
+            };
+        }
         return new(p.Nummer, p.Preis!.Value, p.Preiseinheit, p.Wert!.Value, stand?.FundGenau ?? p.Fundpreis)
         {
             Menge = p.Menge,

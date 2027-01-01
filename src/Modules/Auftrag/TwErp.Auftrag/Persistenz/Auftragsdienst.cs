@@ -789,6 +789,10 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
         await WerkstoffMerkenAsync(a, ct);
         await AuffrischenAsync(a, ct);
         await preise.ZuschlaegeAsync(a, ct);
+        if (a.Art == Auftragsart.Abruf && await rahmen.LageAsync(a, ct) is { } lage)
+        {
+            Rahmendienst.Ueberziehen(a, lage, Benutzername);
+        }
         // Wer sich den Preis selbst vereinbart hat, gibt ihn nicht auch noch frei.
         if (a.Preisfaelle.Any(p => p.Eigene is not null) && !a.Preisbearbeiter.Contains(a.ErstelltVon))
         {

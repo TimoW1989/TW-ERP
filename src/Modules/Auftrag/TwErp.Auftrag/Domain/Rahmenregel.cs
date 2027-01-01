@@ -46,6 +46,14 @@ public static class Rahmenregel
 
     public static decimal Ueber(Rahmenmenge rahmen, decimal menge) => Math.Max(0m, rahmen.Andere + menge - rahmen.Menge);
 
+    /// <summary>
+    /// So viel von diesem Abruf ist im Rahmen nicht vereinbart: was er selbst dazu beiträgt, nicht was ein anderer überzieht. Beispiel: 10 vereinbart, 10 und 200 abgerufen; der zweite liegt 200 darüber, der erste nichts.
+    /// </summary>
+    /// <param name="bisher">Gesicherte Menge dieses Abrufs; 0 = neu.</param>
+    /// <param name="schon">Gesicherter Überzug dieses Abrufs.</param>
+    public static decimal Ueberzug(Rahmenmenge rahmen, decimal menge, decimal bisher, decimal schon) =>
+        Math.Clamp(schon + Ueber(rahmen, menge) - Ueber(rahmen, bisher), 0m, Math.Min(menge, Ueber(rahmen, menge)));
+
     /// <param name="bisher">Menge dieses Abrufs vor der Änderung; 0 = neu.</param>
     /// <param name="mindestens">Mindestabrufmenge. Wer den ganzen Rest holt, darf darunter bleiben.</param>
     /// <param name="eingangNeu">Der Eingang ist neu oder geändert; sonst ist über die Laufzeit schon entschieden.</param>

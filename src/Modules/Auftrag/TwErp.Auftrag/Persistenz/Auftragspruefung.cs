@@ -214,10 +214,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
         {
             offen.Add(new(Wartestelle.Vertrieb, nicht, Sprungziel: $"#/t/VA43/{r.Nummer}"));
         }
-        if (q.Preis * p.Preiseinheit != p.Preis * q.Preiseinheit)
-        {
-            offen.Add(new(Wartestelle.Vertrieb, $"Der Preis im Rahmen {r.Nummer} hat sich geändert. Den Abruf noch einmal sichern, dann gilt er auch hier.", p.Nummer, "rahmenpreis"));
-        }
+        offen.AddRange(Rahmendienst.Neuerungen(r, q, p).Select(t => new OffenerPunkt(Wartestelle.Vertrieb, t, p.Nummer, "rahmenstand")));
     }
 
     private async Task<RahmenAusgabe?> RahmenausgabeAsync(AuftragEintrag a, CancellationToken ct)

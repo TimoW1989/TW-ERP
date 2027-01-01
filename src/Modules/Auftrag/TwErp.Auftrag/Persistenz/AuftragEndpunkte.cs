@@ -480,9 +480,15 @@ internal static class AuftragEndpunkte
         if (a.Art == Auftragsart.Abruf)
         {
             await new Rahmendienst(db).SperreAsync(a.Rahmen!, ct);
-            if ((await RahmenEndpunkte.WaehlenAsync(a.Rahmen!, a.Rahmenposition, db, ct)).Problem is { } gesperrt)
+            var (rahmen, ware, gesperrt) = await RahmenEndpunkte.WaehlenAsync(a.Rahmen!, a.Rahmenposition, db, ct);
+            if (gesperrt is not null)
             {
                 return gesperrt;
+            }
+            // Solange das PDF entstand, kann jemand den Rahmen geändert haben; es nennt dann den alten Preis.
+            if (Rahmendienst.Neuerungen(rahmen!, ware!, a.Ware()!) is [_, ..] neu)
+            {
+                return Results.Problem(title: "Der Rahmen hat sich gerade geändert", detail: string.Join(" ", neu), statusCode: StatusCodes.Status409Conflict);
             }
         }
         var heute = await db.Einteilungen.AsNoTracking().Where(t => t.AuftragId == id).Select(t => new { t.Id, t.Version }).ToDictionaryAsync(t => t.Id, t => t.Version, ct);
