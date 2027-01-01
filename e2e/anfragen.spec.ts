@@ -430,7 +430,7 @@ test.describe('Vertrieb', () => {
       await expect(zeile(page, 6)).toContainText('Nicht machbar: Verfahren nicht im Haus: Verzahnen')
       await expect(page.getByRole('button', { name: /^Kalkulieren ab/ })).toHaveCount(0)
       await page.getByRole('button', { name: 'Befehle zu Position 3' }).click()
-      await expect(page.getByRole('menuitem')).toHaveText(['Rückfrage beantworten', 'Weitere Angaben (F2)', 'Aus der Anfrage entfernen'])
+      await expect(page.getByRole('menuitem')).toHaveText(['Rückfrage beantworten', 'Weitere Angaben (F2)', 'Technische Klärung …', 'Aus der Anfrage entfernen'])
       await page.keyboard.press('Escape')
       await page.getByRole('button', { name: 'Position 5 öffnen' }).click()
       const dialog = page.getByRole('dialog', { name: /^Position 5:/ })

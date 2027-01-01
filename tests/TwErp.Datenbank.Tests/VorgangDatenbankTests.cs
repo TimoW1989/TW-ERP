@@ -608,11 +608,13 @@ public sealed class VorgangDatenbankTests(DatenbankFixture db) : IClassFixture<D
         await waechter.LaufAsync(abgleichen: true);
         var vorher = (await Aufgaben(admin, "&sicht=Alle")).Select(a => S(a, "schluessel")).Order().ToList();
         // 3000001 wartet auf den Termin der Arbeitsvorbereitung, 500002 ist das abgelaufene Kundenblatt aus den Demodaten der Preise. Fertigungsauftrag 4000002 wartet auf die Freigabe, WK-000001 und WK-000010 haben den Meldebestand erreicht.
-        Assert.Equal(["3000001", "4000002", "50000001", "50000005", "500002", "BM-00006", "PM-00001", "PM-00002", "PM-00004", "PM-00008", "WK-000001", "WK-000010"], vorher);
+        // Die Demofragen an 3000003 und 4000001 liegen bei der Arbeitsvorbereitung, die aus der Werkstatt auch beim Meister zur Kenntnis.
+        Assert.Equal(["3000001", "3000003", "4000001", "4000001", "4000002", "50000001", "50000005", "500002", "BM-00006", "PM-00001", "PM-00002", "PM-00004", "PM-00008", "WK-000001", "WK-000010"], vorher);
         await Betriebsmittel(admin, InTagen(1));
         await waechter.LaufAsync(abgleichen: true);
         await Post(admin, "/api/system/demo/zuruecksetzen", new { });
-        Assert.Empty(await Aufgaben(admin, "&sicht=Alle"));
+        // Nur die Demofragen kommen mit den Demodaten, alles andere erst vom Wächter.
+        Assert.Equal(["3000003", "4000001", "4000001"], (await Aufgaben(admin, "&sicht=Alle")).Select(a => S(a, "schluessel")).Order());
         await waechter.LaufAsync(abgleichen: true);
         Assert.Equal(vorher, (await Aufgaben(admin, "&sicht=Alle")).Select(a => S(a, "schluessel")).Order());
     }
