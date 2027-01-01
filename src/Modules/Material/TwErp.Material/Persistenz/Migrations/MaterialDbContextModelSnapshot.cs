@@ -926,6 +926,11 @@ namespace TwErp.Material.Persistenz.Migrations
                         .HasColumnType("character varying(40)")
                         .HasColumnName("schmelze");
 
+                    b.Property<string>("Sperrbezug")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("sperrbezug");
+
                     b.Property<string>("Sperrgrund")
                         .HasMaxLength(80)
                         .HasColumnType("character varying(80)")

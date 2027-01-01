@@ -549,11 +549,11 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         g.Version++;
         db.Rueckmeldungen.Add(r);
         var gebucht = Rueckmelderegel.Stand(r.Zeilen.Select(z => new Mengenzeile(z.Topf, z.Menge)));
-        db.Veroeffentlichen(new ArbeitsgangGemeldet(r.Id, r.Art, r.Storniert, a.Nummer, g.Id, g.Nummer, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, gebucht, g.Mengen, r.Phase, r.DauerMin, r.Quelle, a.Fertigungslos, r.Sammelgang));
+        db.Veroeffentlichen(new ArbeitsgangGemeldet(r.Id, r.Art, r.Storniert, a.Nummer, g.Id, g.Nummer, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, gebucht, g.Mengen, r.Phase, r.DauerMin, r.Quelle, a.Fertigungslos, r.Sammelgang, r.Grund));
         var schlecht = r.Zeilen.Where(z => z.Topf != Mengentopf.Gut).Select(z => new Ausschusszeile(z.Topf, z.Grund ?? "", gruende.GetValueOrDefault(z.Grund ?? "")?.Bezeichnung ?? z.Grund ?? "", z.Menge)).ToList();
         if (schlecht.Count > 0)
         {
-            db.Veroeffentlichen(new AusschussGemeldet(r.Id, a.Nummer, g.Id, g.Nummer, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, schlecht, a.Fertigungslos, r.Sammelgang));
+            db.Veroeffentlichen(new AusschussGemeldet(r.Id, a.Nummer, g.Id, g.Nummer, g.Arbeitsplatz, a.Artikel, a.ArtikelIndex, schlecht, a.Fertigungslos, r.Sammelgang, r.Schluessel, r.Storniert));
         }
     }
 

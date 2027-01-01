@@ -315,6 +315,7 @@ internal sealed class MaterialDbContext(DbContextOptions<MaterialDbContext> opti
             c.Property(x => x.Schmelze).HasMaxLength(Chargenregeln.KurzMaxLaenge);
             c.Property(x => x.Status).HasMaxLength(12).IsRequired();
             c.Property(x => x.Sperrgrund).HasMaxLength(Chargenregeln.TextMaxLaenge);
+            c.Property(x => x.Sperrbezug).HasMaxLength(Chargenregeln.TextMaxLaenge);
             c.Property(x => x.Herkunftsbeleg).HasMaxLength(Chargenregeln.TextMaxLaenge);
             c.Property(x => x.Fuehrung).HasMaxLength(Chargenregeln.TextMaxLaenge);
             c.HasIndex(x => new { x.MandantNummer, x.Fuehrung }).HasFilter("fuehrung IS NOT NULL");

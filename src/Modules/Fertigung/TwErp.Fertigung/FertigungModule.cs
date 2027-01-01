@@ -64,6 +64,7 @@ public sealed class FertigungModule : IModule
         services.AddSingleton<Losabgleichlauf>();
         services.AddHostedService(d => d.GetRequiredService<Losabgleichlauf>());
         services.AddScoped<IRueckmeldung>(d => d.GetRequiredService<Rueckmeldedienst>());
+        services.AddScoped<IGrundliste>(d => d.GetRequiredService<Fertigungsdienst>());
         services.AddScoped<IFertigungshalt, Haltdienst>();
         services.AddScoped<IFertigungsauftragAuskunft, FertigungsauftragAuskunft>();
         services.AddScoped<IAuftragsbindung, Auftragsbindungen>();
@@ -146,6 +147,7 @@ public static class FertigungBerechtigungen
         [Systemrollen.Kalkulator] = [Sehen, FertigungFeldrechte.VorgabezeitSehen, FertigungFeldrechte.KundeSehen],
         [Systemrollen.Vertrieb] = [Sehen, FertigungFeldrechte.KundeSehen],
         [Systemrollen.Vertriebsleitung] = [Sehen, FertigungFeldrechte.KundeSehen],
+        [Systemrollen.Qualitaet] = [Sehen, FertigungFeldrechte.KundeSehen],
         [Systemrollen.NurLesen] = [Sehen],
     };
 }

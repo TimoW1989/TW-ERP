@@ -1,4 +1,5 @@
 using TwErp.Kernel.Modules;
+using TwErp.Kernel.Objekte;
 
 namespace TwErp.Material.Contracts;
 
@@ -70,6 +71,29 @@ public interface IChargen
     /// Bringt Los, Bezüge und Reststücke auf den Stand des Belegs. Wiederholbar: Derselbe Stand ändert nichts. Liefert Hindernisse in Klartext, leer = alles übernommen. Die Regeneratanteile der Folgechargen rechnen mit.
     /// </summary>
     Task<IReadOnlyList<string>> AbgleichenAsync(Losvorgabe vorgabe, CancellationToken ct = default);
+}
+
+public enum Chargensperrbefund
+{
+    Gesperrt,
+    Freigegeben,
+
+    /// <summary>Genau so war es schon; nichts geändert.</summary>
+    Unveraendert,
+
+    /// <summary>Jemand anderes hat sie gesperrt; diese Sperre bleibt, wie sie ist.</summary>
+    Fremd,
+    NichtGefunden,
+}
+
+/// <summary>Sperren und Freigeben für andere Module, z. B. nach einem Befund. Jeder Befehl ist wiederholbar. Aufträge mit der Charge halten von selbst an.</summary>
+public interface IChargensperre
+{
+    /// <param name="ausloeser">Objekt, wegen dem sie gesperrt ist; nur mit ihm löst <see cref="FreigebenAsync"/> die Sperre wieder.</param>
+    Task<Chargensperrbefund> SperrenAsync(string nummer, Objektbezug ausloeser, string grund, CancellationToken ct = default);
+
+    /// <summary>Löst die Sperre dieses Auslösers; eine von Hand (MSC2) bleibt.</summary>
+    Task<Chargensperrbefund> FreigebenAsync(string nummer, Objektbezug ausloeser, CancellationToken ct = default);
 }
 
 /// <summary>Erweiterungspunkt „Wo ist die Charge eingesetzt?“: Material fragt vor dem Löschen und bevor sich Menge, Maße oder Artikel ändern, und kennt die Belege nicht.</summary>

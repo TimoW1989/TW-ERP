@@ -41,10 +41,11 @@ public static class Systemrollen
     public const string Werker = "Werker";
     public const string Pruefmittelbeauftragter = "Prüfmittelbeauftragter";
     public const string Werkzeugverwalter = "Werkzeugverwalter";
+    public const string Qualitaet = "Qualität";
     public const string NurLesen = "Nur lesen";
 
     /// <summary>Alle mitgelieferten Rollen in Anzeigereihenfolge.</summary>
-    public static IReadOnlyList<string> Alle { get; } = [Administrator, Kalkulator, Arbeitsvorbereitung, Vertrieb, Vertriebsleitung, Meister, Werker, NurLesen, Pruefmittelbeauftragter, Werkzeugverwalter];
+    public static IReadOnlyList<string> Alle { get; } = [Administrator, Kalkulator, Arbeitsvorbereitung, Vertrieb, Vertriebsleitung, Meister, Werker, NurLesen, Pruefmittelbeauftragter, Werkzeugverwalter, Qualitaet];
 
     public static string Beschreibung(string rolle) => rolle switch
     {
@@ -57,6 +58,7 @@ public static class Systemrollen
         Werker => "Fertigungsaufträge rückmelden; Arbeitsplätze, Kalender und Material am Terminal sehen",
         Pruefmittelbeauftragter => "Prüfmittel pflegen, Kalibrierungen bewerten, Gesperrtes freigeben; wird meist zusätzlich zu einer anderen Rolle vergeben",
         Werkzeugverwalter => "Werkzeuge, Werkzeuglisten und Bestand pflegen, zählen, Bestellvorschläge bearbeiten; wird meist zusätzlich zu einer anderen Rolle vergeben",
+        Qualitaet => "Befunde entscheiden, Sonderfreigaben erteilen, Reklamationen und Maßnahmen führen, Fehlerkatalog pflegen; wird meist zusätzlich zu einer anderen Rolle vergeben",
         NurLesen => "Alles lesen außer sensiblen Feldern und Systemverwaltung",
         _ => "",
     };

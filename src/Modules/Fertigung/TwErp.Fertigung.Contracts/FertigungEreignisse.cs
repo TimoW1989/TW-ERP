@@ -33,16 +33,19 @@ public sealed record FertigungsauftragFertig(string Nummer, Fertigungsart Art, s
 /// <param name="Stand">Mengen des Arbeitsgangs danach.</param>
 /// <param name="ZeitMin">Zeit, die mit dieser Meldung dazukam, ohne Pausen.</param>
 /// <param name="Fertigungslos">Charge der gefertigten Teile; null, solange keine geführt wird.</param>
+/// <param name="Grund">Schlüssel des Grundes bei Unterbrechung und Störung.</param>
 [Ereignis("fertigung.arbeitsgang.gemeldet", 1)]
 public sealed record ArbeitsgangGemeldet(Guid Meldung, Meldungsart Art, Guid? Storniert, string Fertigungsauftrag, Guid Arbeitsgang, string Arbeitsgangnummer, string? Arbeitsplatz, string? Artikel, string? Index,
-    Mengenstand Gebucht, Mengenstand Stand, Zeitphase? Phase, decimal ZeitMin, Meldequelle Quelle, string? Fertigungslos, Guid? Sammelgang) : IEreignis;
+    Mengenstand Gebucht, Mengenstand Stand, Zeitphase? Phase, decimal ZeitMin, Meldequelle Quelle, string? Fertigungslos, Guid? Sammelgang, string? Grund = null) : IEreignis;
 
 /// <summary>Stück, die nicht gut sind.</summary>
 public sealed record Ausschusszeile(Mengentopf Topf, string Grund, string Bezeichnung, int Menge);
 
-/// <summary>Eine Meldung enthielt Ausschuss, Nacharbeit oder Stück in Klärung; beim Storno mit umgekehrten Vorzeichen.</summary>
+/// <summary>Eine Meldung enthielt Ausschuss, Nacharbeit oder Stück in Klärung; beim Storno und beim Klären auch mit umgekehrten Vorzeichen.</summary>
+/// <param name="Schluessel">Den der Meldende vergeben hat; daran erkennt ein Modul seine eigene Buchung (<see cref="IFertigungshalt"/>).</param>
+/// <param name="Storniert">Nur beim Storno: die zurückgenommene Meldung.</param>
 [Ereignis("fertigung.ausschuss.gemeldet", 1)]
-public sealed record AusschussGemeldet(Guid Meldung, string Fertigungsauftrag, Guid Arbeitsgang, string Arbeitsgangnummer, string? Arbeitsplatz, string? Artikel, string? Index, IReadOnlyList<Ausschusszeile> Zeilen, string? Fertigungslos, Guid? Sammelgang) : IEreignis;
+public sealed record AusschussGemeldet(Guid Meldung, string Fertigungsauftrag, Guid Arbeitsgang, string Arbeitsgangnummer, string? Arbeitsplatz, string? Artikel, string? Index, IReadOnlyList<Ausschusszeile> Zeilen, string? Fertigungslos, Guid? Sammelgang, Guid? Schluessel = null, Guid? Storniert = null) : IEreignis;
 
 public enum Materialbuchung
 {

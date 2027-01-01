@@ -4,7 +4,7 @@ using TwErp.Kernel.Objekte;
 namespace TwErp.Dms.Contracts;
 
 /// <summary>
-/// Art eines Dokuments. Zeichnung und STEP beschreiben das Teil und sind an einem freigegebenen Objekt festgeschrieben. Angebot und Auftragsbestätigung sind
+/// Art eines Dokuments. Zeichnung und STEP beschreiben das Teil und sind an einem freigegebenen Objekt festgeschrieben. Angebot, Auftragsbestätigung und 8D-Bericht sind
 /// ausgegebene Belege: Sie legt nur ein Modul ab (<see cref="IDokumentablage"/>), nie ein Benutzer, und danach ändert, ersetzt oder entfernt ihn niemand.
 /// </summary>
 public enum Dokumentart
@@ -19,6 +19,9 @@ public enum Dokumentart
     /// <summary>Bestellung des Kunden.</summary>
     Bestellung,
     Auftragsbestaetigung,
+
+    /// <summary>8D-Bericht zu einer Reklamation, wie er hinausging.</summary>
+    Reklamationsbericht,
 }
 
 /// <summary>Verweis auf eine bestimmte Version; nur das speichern andere Module (Leitplanke F2: keine Dateikopien).</summary>

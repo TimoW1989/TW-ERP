@@ -25,7 +25,7 @@ internal static class Ablageregeln
     public static bool BeschreibtTeil(Dokumentart art) => art is Dokumentart.Zeichnung or Dokumentart.Step;
 
     /// <summary>Ausgegebener Beleg: unveränderlich, für jeden und in jedem Zustand des Objekts.</summary>
-    public static bool IstBeleg(Dokumentart art) => art is Dokumentart.Angebot or Dokumentart.Auftragsbestaetigung;
+    public static bool IstBeleg(Dokumentart art) => art is Dokumentart.Angebot or Dokumentart.Auftragsbestaetigung or Dokumentart.Reklamationsbericht;
 
     /// <summary>Arten, die ein Benutzer vergeben darf.</summary>
     public static IReadOnlyList<Dokumentart> Waehlbar { get; } = [.. Enum.GetValues<Dokumentart>().Where(a => !IstBeleg(a))];
@@ -150,6 +150,7 @@ internal static class Ablageregeln
         Dokumentart.Step => "STEP-Datei",
         Dokumentart.EMail => "E-Mail",
         Dokumentart.Auftragsbestaetigung => "Auftragsbestätigung",
+        Dokumentart.Reklamationsbericht => "8D-Bericht",
         _ => art.ToString(),
     };
 

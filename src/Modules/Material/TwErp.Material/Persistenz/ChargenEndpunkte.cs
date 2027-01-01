@@ -669,6 +669,8 @@ internal static class ChargenEndpunkte
         c.LieferantenCharge = Leer(e.LieferantenCharge);
         c.Schmelze = Leer(e.Schmelze);
         c.GesperrtAm = e.Status != Chargenstatus.Gesperrt ? null : c.Status == nameof(Chargenstatus.Gesperrt) ? c.GesperrtAm : jetzt;
+        // Ein anderer Grund von Hand macht daraus eine Sperre von Hand: Wer sie gesetzt hat, löst sie dann nicht mehr.
+        c.Sperrbezug = e.Status == Chargenstatus.Gesperrt && Leer(e.Sperrgrund) == c.Sperrgrund ? c.Sperrbezug : null;
         c.Status = (e.Status ?? Chargenstatus.Frei).ToString();
         c.Sperrgrund = e.Status == Chargenstatus.Gesperrt ? Leer(e.Sperrgrund) : null;
         c.Herkunftsbeleg = Leer(e.Herkunftsbeleg);

@@ -161,6 +161,7 @@ public static class AuftragBerechtigungen
         [Systemrollen.Arbeitsvorbereitung] = [Sehen, TerminZusagen, KlaerungBearbeiten, LieferungMelden],
         [Systemrollen.Vertrieb] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen],
         [Systemrollen.Vertriebsleitung] = [Sehen, PreisSehen, Anlegen, Aendern, PreisAendern, Bestaetigen, Freigeben, Stornieren],
+        [Systemrollen.Qualitaet] = [Sehen],
         [Systemrollen.NurLesen] = [Sehen],
     };
 }

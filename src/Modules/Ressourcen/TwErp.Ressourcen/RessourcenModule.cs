@@ -165,6 +165,7 @@ public static class RessourcenBerechtigungen
         [Systemrollen.Werker] = [ArbeitsplatzSehen, KalenderSehen, BetriebsmittelSehen],
         [Systemrollen.Pruefmittelbeauftragter] = [ArbeitsplatzSehen],
         [Systemrollen.Werkzeugverwalter] = [ArbeitsplatzSehen, BetriebsmittelSehen],
+        [Systemrollen.Qualitaet] = [ArbeitsplatzSehen],
         [Systemrollen.NurLesen] = [ArbeitsplatzSehen, StammdatenSehen, KalenderSehen, BetriebsmittelSehen],
     };
 }

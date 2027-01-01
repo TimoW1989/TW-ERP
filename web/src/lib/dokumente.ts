@@ -14,10 +14,10 @@ export const partnerbezug = (nummer: string): Objektbezug => ({ modul: 'partner'
 /** Alle Versionen einer Preisliste teilen sich die Dokumente. */
 export const preislistenbezug = (nummer: string): Objektbezug => ({ modul: 'preise', objektart: 'Preisliste', schluessel: nummer })
 
-export type Dokumentart = 'Zeichnung' | 'Step' | 'Zeugnis' | 'EMail' | 'Sonstiges' | 'Angebot' | 'Bestellung' | 'Auftragsbestaetigung'
-export const DOKUMENTART: Readonly<Record<Dokumentart, string>> = { Zeichnung: 'Zeichnung', Step: 'STEP', Zeugnis: 'Zeugnis', EMail: 'E-Mail', Sonstiges: 'Sonstiges', Angebot: 'Angebot', Bestellung: 'Bestellung', Auftragsbestaetigung: 'Auftragsbestätigung' }
+export type Dokumentart = 'Zeichnung' | 'Step' | 'Zeugnis' | 'EMail' | 'Sonstiges' | 'Angebot' | 'Bestellung' | 'Auftragsbestaetigung' | 'Reklamationsbericht'
+export const DOKUMENTART: Readonly<Record<Dokumentart, string>> = { Zeichnung: 'Zeichnung', Step: 'STEP', Zeugnis: 'Zeugnis', EMail: 'E-Mail', Sonstiges: 'Sonstiges', Angebot: 'Angebot', Bestellung: 'Bestellung', Auftragsbestaetigung: 'Auftragsbestätigung', Reklamationsbericht: '8D-Bericht' }
 /** Ausgegebene Belege legt nur das System ab; danach ändert, ersetzt oder entfernt sie niemand mehr. */
-export const istBeleg = (art: Dokumentart) => art === 'Angebot' || art === 'Auftragsbestaetigung'
+export const istBeleg = (art: Dokumentart) => art === 'Angebot' || art === 'Auftragsbestaetigung' || art === 'Reklamationsbericht'
 
 export interface Dokumentversion {
   nummer: number

@@ -73,6 +73,7 @@ public sealed class MaterialModule : IModule
         services.AddScoped<IEinheitenverwendung, ArtikelEinheitenverwendung>();
         services.AddScoped<IChargenAuskunft, ChargenAuskunft>();
         services.AddScoped<IChargen, Losdienst>();
+        services.AddScoped<IChargensperre, Chargensperre>();
         services.AddScoped<IRezyklatPruefung, RezyklatPruefung>();
         services.AddScoped<INummernkreisBestand, ArtikelNummernbestand>();
         services.AddScoped<INummernkreisBestand, ChargenNummernbestand>();
@@ -249,6 +250,7 @@ public static class MaterialBerechtigungen
         [Systemrollen.Meister] = Lesen,
         [Systemrollen.Werker] = Lesen,
         [Systemrollen.Werkzeugverwalter] = Lesen,
+        [Systemrollen.Qualitaet] = [.. Lesen, ChargeSehen, ZeugnisSehen],
         [Systemrollen.NurLesen] = Lesen,
     };
 }

@@ -21,7 +21,7 @@ namespace TwErp.Fertigung.Persistenz;
 internal sealed record Pruefzeile(string Merkmal, string? Text, bool Sperrt);
 
 /// <summary>Anlegen, Übernehmen aus Kalkulation und Kundenauftrag, Prüfen vor der Freigabe. Andere Module fragt er nur über ihre Verträge; fehlt eines, geht es ohne dessen Angaben weiter.</summary>
-internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise nummern, IAktuellerBenutzer benutzer, IServiceProvider dienste, TimeProvider zeit)
+internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise nummern, IAktuellerBenutzer benutzer, IServiceProvider dienste, TimeProvider zeit) : IGrundliste
 {
     private const int PlanquellenMax = 5;
 
@@ -40,7 +40,10 @@ internal sealed class Fertigungsdienst(FertigungDbContext db, INummernkreise num
 
     /// <summary>Gründe aus dem gemeinsamen Fehlerkatalog, sonst aus OCO1.</summary>
     public async Task<IReadOnlyList<Grund>> GruendeAsync(CancellationToken ct) => dienste.GetService<IGrundkatalog>() is { } katalog
-        ? await katalog.AlleAsync(ct) : Grundregeln.Mit((await db.Gruende.AsNoTracking().ToListAsync(ct)).Select(g => new Grund(g.Schluessel, g.Art, g.Bezeichnung, g.Gesperrt)));
+        ? await katalog.AlleAsync(ct) : await EigeneAsync(ct);
+
+    public async Task<IReadOnlyList<Grund>> EigeneAsync(CancellationToken ct = default) =>
+        Grundregeln.Mit((await db.Gruende.AsNoTracking().ToListAsync(ct)).Select(g => new Grund(g.Schluessel, g.Art, g.Bezeichnung, g.Gesperrt)));
 
     /// <summary>Leerer Auftrag mit Nummer.</summary>
     public async Task<FertigungsauftragEintrag> NeuAsync(Fertigungsart art, CancellationToken ct)

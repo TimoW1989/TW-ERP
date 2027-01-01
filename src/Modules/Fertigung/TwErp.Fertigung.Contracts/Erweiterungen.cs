@@ -67,6 +67,12 @@ public interface IRueckmeldesperre
 /// <param name="Gesperrt">Nicht mehr wählbar; an alten Meldungen bleibt er lesbar.</param>
 public sealed record Grund(string Schluessel, Grundart Art, string Bezeichnung, bool Gesperrt = false);
 
+/// <summary>Gründe, die die Fertigung selbst kennt: ab Werk und aus der Zeit vor dem gemeinsamen Fehlerkatalog (OCO1). Der Katalog baut darauf auf, damit kein Schlüssel verloren geht.</summary>
+public interface IGrundliste
+{
+    Task<IReadOnlyList<Grund>> EigeneAsync(CancellationToken ct = default);
+}
+
 /// <summary>Führt ein anderes Modul den gemeinsamen Fehlerkatalog, liefert es ihn hier; ohne eines gilt der Katalog aus OCO1. So gibt es die Gründe nur einmal.</summary>
 [Erweiterungspunkt(mehrfach: false)]
 public interface IGrundkatalog

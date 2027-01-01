@@ -21,6 +21,9 @@ public enum Belegart
 
     /// <summary>Liegt Prüfmitteln auf dem Weg zum Labor bei; ohne Mengen, Preise und Beträge.</summary>
     Begleitschein,
+
+    /// <summary>8D-Bericht zu einer Reklamation: je Schritt eine Position, ohne Mengen, Preise und Beträge.</summary>
+    Reklamationsbericht,
 }
 
 public enum Belegsprache

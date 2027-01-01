@@ -105,6 +105,7 @@ public static class VorgangBerechtigungen
         [Systemrollen.Meister] = [AufgabeSehen, AufgabeBearbeiten, RueckfrageSehen, RueckfrageStellen],
         [Systemrollen.Werker] = [RueckfrageSehen, RueckfrageStellen],
         [Systemrollen.Pruefmittelbeauftragter] = [AufgabeSehen, AufgabeBearbeiten],
+        [Systemrollen.Qualitaet] = [AufgabeSehen, AufgabeBearbeiten, RueckfrageSehen, RueckfrageStellen],
         [Systemrollen.Werkzeugverwalter] = [AufgabeSehen, AufgabeBearbeiten],
     };
 }

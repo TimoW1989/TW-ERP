@@ -45,6 +45,6 @@ describe('Belegvorlagen', () => {
   })
 
   it('nur ausgegebene Belege sind unveränderlich', () => {
-    expect((Object.keys(DOKUMENTART) as (keyof typeof DOKUMENTART)[]).filter(istBeleg)).toEqual(['Angebot', 'Auftragsbestaetigung'])
+    expect((Object.keys(DOKUMENTART) as (keyof typeof DOKUMENTART)[]).filter(istBeleg)).toEqual(['Angebot', 'Auftragsbestaetigung', 'Reklamationsbericht'])
   })
 })

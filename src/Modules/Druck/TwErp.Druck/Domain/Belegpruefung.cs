@@ -67,7 +67,7 @@ internal static class Belegpruefung
                 Wenn(m.Preis.Preismenge > 0 && m.Preis.Je(m.Menge) is { Ok: true } soll && Math.Abs(soll.Wert - m.Wert) > 0.01m, pos + "Der Wert ist nicht Menge mal Preis.");
             }
         }
-        Wenn(b.Art == Belegart.Begleitschein && (b.Summe.Count > 0 || b.Positionen.Any(p => p.Mengen.Count + p.Preisstufen.Count > 0)), "Ein Begleitschein nennt keine Mengen und Preise.");
+        Wenn(OhnePreise(b.Art) && (b.Summe.Count > 0 || b.Positionen.Any(p => p.Mengen.Count + p.Preisstufen.Count > 0)), "Dieser Beleg nennt keine Mengen und Preise.");
         if (b.Summe.Count > 0)
         {
             Summe(b, Wenn);
@@ -93,6 +93,9 @@ internal static class Belegpruefung
             wenn(z.Art == Summenart.Ergebnis && z.Betrag != laufend, $"„{z.Bezeichnung}“ stimmt nicht mit den Zeilen darüber überein.");
         }
     }
+
+    /// <summary>Belege, die nur beschreiben: kein Spaltenkopf für Menge und Preis.</summary>
+    public static bool OhnePreise(Belegart art) => art is Belegart.Begleitschein or Belegart.Reklamationsbericht;
 
     private static bool Cent(decimal wert) => decimal.Round(wert, 2) == wert && Math.Abs(wert) < 1_000_000_000_000m;
 

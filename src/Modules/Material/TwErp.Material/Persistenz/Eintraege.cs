@@ -597,6 +597,10 @@ internal sealed class ChargeEintrag : IMandantEigen, IVersioniert
     [NichtProtokolliert]
     public DateTimeOffset? GesperrtAm { get; set; }
 
+    /// <summary>Objekt, das die Sperre gesetzt hat (<see cref="Contracts.IChargensperre"/>); null = von Hand.</summary>
+    [NichtProtokolliert]
+    public string? Sperrbezug { get; set; }
+
     /// <summary>Freitext „Art Nummer“ (später Fertigungsauftrag, Wareneingang).</summary>
     public string? Herkunftsbeleg { get; set; }
 
