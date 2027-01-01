@@ -189,8 +189,20 @@ internal static class SendungEndpunkte
             Version = 1,
         };
         s.Positionen.AddRange(mittel.OrderBy(p => p.Nummer, StringComparer.Ordinal).Select(p => Neu(p, null)));
+        // Erst sperren, dann noch einmal prüfen: Legen zwei dieselben Prüfmittel zugleich in zwei Sendungen, wartet der zweite und erfährt, in welcher sie sind.
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        await db.AlleSperrenAsync(gewaehlt, ct);
+        if (await EinwandAsync(db, gewaehlt, await db.Pruefmittel.AsNoTracking().Where(p => gewaehlt.Contains(p.Nummer)).ToListAsync(ct), null, ct) is { } inzwischen)
+        {
+            return inzwischen;
+        }
         db.Sendungen.Add(s);
-        return await SichernAsync(db, ct) ?? Results.Created($"/api/pruefmittel/sendungen/{s.Nummer}", await AusgabeAsync(s.Nummer, db, dienst, ct));
+        if (await SichernAsync(db, ct) is { } problem)
+        {
+            return problem;
+        }
+        await transaktion.CommitAsync(ct);
+        return Results.Created($"/api/pruefmittel/sendungen/{s.Nummer}", await AusgabeAsync(s.Nummer, db, dienst, ct));
     }
 
     /// <summary>Wer zweimal an dasselbe Labor schickt, tippt die Anschrift nur einmal.</summary>
@@ -241,11 +253,13 @@ internal static class SendungEndpunkte
     /// <summary>Im Entwurf alles; danach nur noch der Rücktermin: Was auf dem Begleitschein steht, liegt schon im Paket.</summary>
     private static async Task<IResult> Aendern(string nummer, Sendungseingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct)
     {
-        var s = await db.Sendungen.Include(x => x.Positionen).FirstOrDefaultAsync(x => x.Nummer == nummer, ct);
-        if (s is null)
+        await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        if (await db.SendungSperrenAsync(nummer, ct) is null)
         {
             return Antworten.NichtGefunden(Was, nummer);
         }
+        await db.AlleSperrenAsync([.. (e.Positionen ?? []).Select(p => Pruefmittelregeln.Leer(p.Pruefmittel)).OfType<string>().Take(Versandregeln.PositionenMax)], ct);
+        var s = await db.Sendungen.Include(x => x.Positionen).FirstAsync(x => x.Nummer == nummer, ct);
         if (s.Version != e.Version)
         {
             return Antworten.Konflikt(Was, s.Version);
@@ -273,7 +287,12 @@ internal static class SendungEndpunkte
             }
         }
         Antworten.NaechsteVersion(db, s, e.Version);
-        return await SichernAsync(db, ct) ?? Results.Ok(await AusgabeAsync(nummer, db, dienst, ct));
+        if (await SichernAsync(db, ct) is { } problem)
+        {
+            return problem;
+        }
+        await transaktion.CommitAsync(ct);
+        return Results.Ok(await AusgabeAsync(nummer, db, dienst, ct));
     }
 
     private static string? Zeilen(string? text) => Pruefmittelregeln.Leer(string.Join('\n', (text ?? "").Split('\n').Select(z => z.Trim()).Where(z => z.Length > 0)));

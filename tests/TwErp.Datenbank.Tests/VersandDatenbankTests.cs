@@ -505,6 +505,43 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal(0m, D(await Get(pb, $"{Api}/kosten"), "kostenEuro"));
     }
 
+    /// <summary>Mehrere Runden: In zufälliger Reihenfolge eingetragen, blockierten sich zwei Sendungen gegenseitig, und statt des Konflikts kam ein Serverfehler.</summary>
+    [DatenbankFact]
+    public async Task Zugleich_angelegt_oder_ergaenzt_bekommt_eine_Sendung_alles_und_die_anderen_Klartext()
+    {
+        using var av = Av();
+        using var pb = Beauftragter();
+        for (var runde = 0; runde < 6; runde++)
+        {
+            var nummern = new[] { Nr(await Frei(pb)), Nr(await Frei(pb)), Nr(await Frei(pb)) };
+            await NurEine(await Task.WhenAll(Enumerable.Range(0, 5).Select(_ => av.PostAsJsonAsync(U(S), new { nummern }))), HttpStatusCode.Created);
+
+            nummern = [Nr(await Frei(pb)), Nr(await Frei(pb)), Nr(await Frei(pb))];
+            var leere = new[] { await Post(av, S, new { }, HttpStatusCode.Created), await Post(av, S, new { }, HttpStatusCode.Created), await Post(av, S, new { }, HttpStatusCode.Created) };
+            await NurEine(await Task.WhenAll(leere.Select(s => av.PutAsJsonAsync(U($"{S}/{Nr(s)}"), new { version = V(s), labor = "Testlabor", ruecktermin = Heute.AddDays(21), positionen = nummern.Select(n => new { pruefmittel = n, justieren = true }) }))), HttpStatusCode.OK);
+        }
+
+        static async Task NurEine(HttpResponseMessage[] antworten, HttpStatusCode gut)
+        {
+            var s = Nr(await Lies(Assert.Single(antworten, a => a.StatusCode == gut), gut));
+            foreach (var a in antworten.Where(a => a.StatusCode != gut))
+            {
+                Assert.EndsWith($"ist schon in {s}.", T(await Lies(a, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+            }
+        }
+    }
+
+    /// <summary>Eine selbst gebaute Rolle darf versenden, aber keine Beträge sehen: Dann trägt sie auch keine ein.</summary>
+    [DatenbankFact]
+    public async Task Wer_Kosten_nicht_sehen_darf_traegt_auch_keine_ein()
+    {
+        using var pb = Beauftragter();
+        var s = await Versendet(pb, Nr(await Frei(pb)));
+        using var c = db.Factory.MitBerechtigungen("pruefmittel.pruefmittel.sehen", "pruefmittel.sendung.bearbeiten");
+        await Put(c, $"{S}/{Nr(s)}/kosten", new { version = V(s), kostenEuro = 90m }, HttpStatusCode.Forbidden);
+        Assert.Null(D(await Get(pb, $"{S}/{Nr(s)}"), "kostenEuro"));
+    }
+
     /// <summary>Konzept Abschnitt 8.2, hier von Hand abgeschrieben: wer bucht, wer versendet, wer Beträge sieht. Abgelehnt wird vor jeder Prüfung des Inhalts.</summary>
     [DatenbankTheory]
     [InlineData(Systemrollen.Werker, true, false, false)]
