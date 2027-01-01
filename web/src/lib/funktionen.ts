@@ -107,13 +107,15 @@ export const FUNKTIONEN: readonly Funktion[] = [
       return zaehle([frei.zahlen.Ueberfaellig ?? 0, 'überfällig'], [frei.treffer, 'freizugeben'], [ohne?.offen ?? 0, 'fehlen'])
     } },
   { gruppe: 'fertigung', tcode: 'CO11', titel: 'Rückmelden', text: 'Karte scannen, starten, fertig melden', route: { page: 'rueckmelden' } },
-  { gruppe: 'fertigung', tcode: 'QM05', titel: 'Qualität', text: 'Befunde entscheiden, Reklamationen und Maßnahmen', route: { page: 'qualitaetsliste' },
+  { gruppe: 'fertigung', tcode: 'QM05', titel: 'Qualität', text: 'Befunde und Reklamationen', route: { page: 'qualitaetsliste' },
     anzeige: { ohne: ['qualitaet.befund.entscheiden', 'qualitaet.reklamation.bearbeiten'], text: 'Stand der Befunde, Reklamationen und Maßnahmen' },
     zaehler: async (s, ich) => {
       const [offen, antrag] = [darf(ich, 'qualitaet.befund.entscheiden'), darf(ich, 'qualitaet.sonderfreigabe.erteilen')]
       if (!offen && !antrag) return null
       const { zahlen } = await getBefunde({ groesse: 1 }, s)
-      return zaehle([offen ? zahlen.Offen ?? 0 : 0, 'zu entscheiden'], [antrag ? zahlen.Beantragt ?? 0 : 0, 'freizugeben'])
+      // „Offen“ zählt die beantragten mit; hier stünden sie sonst doppelt.
+      const beantragt = zahlen.Beantragt ?? 0
+      return zaehle([offen ? (zahlen.Offen ?? 0) - beantragt : 0, 'zu entscheiden'], [antrag ? beantragt : 0, 'freizugeben'])
     } },
   { gruppe: 'fertigung', tcode: 'QM01', titel: 'Befund melden', text: 'Teil nicht in Ordnung: scannen, antippen, melden', route: { page: 'befund-anlegen' } },
   { gruppe: 'fertigung', tcode: 'CM01', titel: 'Kapazitätsübersicht', text: 'Stunden je Gruppe und Kalenderwoche', route: { page: 'kapazitaet' } },

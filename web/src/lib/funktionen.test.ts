@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANLEGERECHTE, erwarteteCodes, FUNKTIONSRECHTE } from '../testdaten/funktionsrechte'
 import { testIch } from '../testdaten/ich'
 import { aufSpalten, erlaubteFunktionen, FUNKTIONEN, haeufigeFunktionen, merkeOffeneGruppen, offeneGruppen, verzeichnis, vorschlaege, type Gruppenteil, type GruppenId, type Verzeichnisgruppe } from './funktionen'
@@ -8,7 +8,18 @@ const codes = (rechte: string[], systemverwalter = false) => erlaubteFunktionen(
 const plus = (rechte: string[]) => erlaubteFunktionen(testIch(rechte)).flatMap((f) => f.anlegen?.tcode ?? []).sort()
 const haeufig = (rechte: string[]) => { const ich = testIch(rechte); return haeufigeFunktionen(ich, erlaubteFunktionen(ich)).map((f) => f.tcode) }
 
+afterEach(() => vi.unstubAllGlobals())
+
 describe('Funktionskatalog', () => {
+  it('Qualität zählt beantragte Freigaben nicht doppelt und jedem nur, was er tun kann', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ zeilen: [], zahlen: { Offen: 3, Beantragt: 1, Gesperrt: 0 } }), { status: 200, headers: { 'Content-Type': 'application/json' } })))
+    const zahl = async (rechte: string[]) => FUNKTIONEN.find((f) => f.tcode === 'QM05')!.zaehler!(new AbortController().signal, testIch(rechte))
+    const [entscheiden, erteilen] = ['qualitaet.befund.entscheiden', 'qualitaet.sonderfreigabe.erteilen']
+    expect(await zahl([entscheiden, erteilen])).toMatchObject({ zahl: 3, text: '2 zu entscheiden, 1 freizugeben' })
+    expect(await zahl([entscheiden])).toMatchObject({ zahl: 2, text: '2 zu entscheiden' })
+    expect(await zahl([])).toBeNull()
+  })
+
   it('jede Seite mit Transaktionscode, die ohne Nummer aufgeht, steht im Katalog', () => {
     // Abmelden ist keine Seite; CR02 fragt nur nach der Nummer und steht als „Arbeitsplätze“ (CR01) im Katalog.
     const ausnahmen = ['abmelden', 'arbeitsplatz-einstieg']
