@@ -282,9 +282,9 @@ internal sealed class FakeZertifikate : IZertifikatsquelle, IDisposable
 
     private static DateTimeOffset Utc(int jahr) => new(jahr, 1, 1, 0, 0, 0, TimeSpan.Zero);
 
-    public Task<bool> BereitstellenAsync(CancellationToken ct = default) => Task.FromResult(false);
+    public Task<Zertifikatprogramm> BereitstellenAsync(string ordner, CancellationToken ct = default) => Task.FromResult(new Zertifikatprogramm(Path.Combine(ordner, "lego"), null));
 
-    public Task<string> HolenAsync(Zertifikatwahl wahl, Dnszugang zugang, string ablage, CancellationToken ct = default)
+    public Task<string> HolenAsync(string programm, Zertifikatwahl wahl, Dnszugang zugang, string ablage, CancellationToken ct = default)
     {
         Abrufe.Add((wahl, zugang.Anbieter, string.Join(';', zugang.Werte.Select(w => $"{w.Key}={w.Value}"))));
         Directory.CreateDirectory(ablage);

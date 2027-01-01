@@ -229,14 +229,18 @@ public interface IServer
     Task<Gesundheitsantwort?> AndereMaschineAsync(Uri adresse, string stammzertifikat, CancellationToken ct = default);
 }
 
+/// <param name="Hinweis">Was sich geändert hat oder nicht ging; null = nichts.</param>
+public sealed record Zertifikatprogramm(string Datei, string? Hinweis);
+
 /// <summary>Holt ein öffentliches Zertifikat über einen Eintrag im DNS (ACME). Im Test simuliert.</summary>
 public interface IZertifikatsquelle
 {
-    /// <summary>Installiert das Programm dafür, falls es fehlt; true, wenn es neu ist.</summary>
-    Task<bool> BereitstellenAsync(CancellationToken ct = default);
+    /// <summary>Lädt das Programm dafür, falls es fehlt oder die festgelegte Fassung neuer ist.</summary>
+    /// <param name="ordner">Ablage der Programme, nur für Administratoren schreibbar.</param>
+    Task<Zertifikatprogramm> BereitstellenAsync(string ordner, CancellationToken ct = default);
 
     /// <param name="ablage">Ordner für Konto und Arbeitsdateien, nur für Administratoren lesbar.</param>
     /// <returns>Zertifikat, Kette und Schlüssel als PEM.</returns>
     /// <exception cref="BetriebsException">Mit dem Grund in Klartext, nie mit Zugangsdaten.</exception>
-    Task<string> HolenAsync(Zertifikatwahl wahl, Dnszugang zugang, string ablage, CancellationToken ct = default);
+    Task<string> HolenAsync(string programm, Zertifikatwahl wahl, Dnszugang zugang, string ablage, CancellationToken ct = default);
 }

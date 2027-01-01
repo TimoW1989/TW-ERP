@@ -337,15 +337,18 @@ public sealed partial class Betriebsablauf
 
     private async Task<string> AbrufenAsync(IZertifikatsquelle quelle, Zertifikatwahl wahl, Dnszugang zugang, CancellationToken ct)
     {
-        if (await quelle.BereitstellenAsync(ct))
+        Directory.CreateDirectory(layout.Zertifikatprogramme);
+        await w.Rechte.SchuetzenAsync(layout.Zertifikatprogramme, ct);
+        var (programm, hinweis) = await quelle.BereitstellenAsync(layout.Zertifikatprogramme, ct);
+        if (hinweis is not null)
         {
-            Melde("  installiert: lego (holt Zertifikate)");
+            Melde("  " + hinweis);
         }
         // Liegt unter dem Ordner der Laufsperre, den nur Administratoren lesen.
         Directory.CreateDirectory(layout.Acme);
         await w.Rechte.SchuetzenAsync(layout.Acme, ct);
         Melde($"Hole ein Zertifikat für {wahl.Name} von {new Uri(wahl.Acmeserver).Host} (Nachweis über {zugang.Anbieter}, dauert bis zu einigen Minuten) …");
-        return await quelle.HolenAsync(wahl, zugang, layout.Acme, ct);
+        return await quelle.HolenAsync(programm, wahl, zugang, layout.Acme, ct);
     }
 
     /// <summary>

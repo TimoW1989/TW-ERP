@@ -123,6 +123,9 @@ public sealed class Layout(string wurzel)
     /// <summary>Zugangsdaten des DNS-Anbieters, für beide Umgebungen (nur root).</summary>
     public string DnszugangDatei => Path.Combine(Betrieb, "konfig", "dns-zugang.json");
 
+    /// <summary>Programm, das Zertifikate holt, je Fassung ein Ordner (nur root).</summary>
+    public string Zertifikatprogramme => Path.Combine(Betrieb, "lego");
+
     /// <summary>Konto beim Zertifikatsdienst und Arbeitsdateien beim Abruf (nur root).</summary>
     public string Acme => Path.Combine(Betrieb, "intern", "acme");
 

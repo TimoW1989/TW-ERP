@@ -309,10 +309,11 @@ Schlüssel dazu verlässt die Maschine nie. Wer sichergehen will, vergleicht den
 ### 3b. Stattdessen: eigene Domain mit öffentlichem Zertifikat
 
 Ein öffentlicher Zertifikatsdienst (Let's Encrypt) bestätigt, dass Ihnen die Domain gehört. Der Nachweis ist ein kurzlebiger Eintrag im DNS der Domain;
-den setzt und löscht das Programm `lego` aus der Distribution, das der Befehl beim ersten Mal installiert. Ein Konto oder eine E-Mail-Adresse braucht es nicht.
+den setzt und löscht das Programm [lego](https://github.com/go-acme/lego) (MIT-Lizenz). Der Befehl lädt es beim ersten Mal von github.com, in fester Version und mit
+geprüfter Prüfsumme, nach `/opt/twerp/betrieb/lego/`; neuere Versionen kommen mit den Updates von TW-ERP. Ein Konto oder eine E-Mail-Adresse braucht es nicht.
 Mit dem ersten Abruf stimmen Sie den Nutzungsbedingungen des Dienstes zu. `firma.example` steht für Ihre Domain.
 
-**0. Nur bei Servern, die mit 2027.1.2 oder älter eingerichtet sind: zuerst das Update.** Der Befehl `twerp-betrieb` folgt der Version in Prod (ohne Prod auf der
+**0. Nur bei Servern mit 2027.1.3 oder älter: zuerst das Update.** Mit 2027.1.3 gehen Cloudflare und einige andere Anbieter nicht. Der Befehl `twerp-betrieb` folgt der Version in Prod (ohne Prod auf der
 Maschine: der in Dev). Also erst Dev aktualisieren und prüfen, **dann auch Prod**. Beides über die Oberfläche (SPAM) eingespielt, kennt `twerp-betrieb` den neuen Befehl
 kurz danach. Wer Prod von Hand mit `twerp-betrieb aktualisieren` einspielt, führt danach `systemctl restart TwErp-Betrieb` aus und wartet eine halbe Minute.
 `twerp-betrieb version` zeigt dann die neue Version. „Unbekanntes Argument '--probe'“ oder „Unbekannter Befehl“ heißt: noch die alte.
@@ -464,6 +465,8 @@ Das Betriebssystem etwa monatlich aktualisieren, abends: `apt-get update && apt-
 | Browser warnt vor der Verbindung | Schritt 3 auf diesem Gerät, danach Browser neu starten; mit öffentlichem Zertifikat `twerp-betrieb status --umgebung prod` |
 | Name der eigenen Domain geht im Büro nicht, unterwegs aber schon | DNS-Rebind-Schutz des Routers ([3b](#3b-stattdessen-eigene-domain-mit-öffentlichem-zertifikat), Punkt 1) |
 | Oberfläche: „Das Zertifikat läuft bald ab“ oder „… ist abgelaufen“ | `twerp-betrieb zertifikat --umgebung prod`; der Befehl verlängert oder nennt den Grund |
+| „lego … ließ sich nicht laden“ | Die Maschine muss `github.com` erreichen; Internet, Proxy und Firewall prüfen, dann den Befehl wiederholen |
+| „lego kennt den DNS-Anbieter … nicht“ mit 2027.1.3, obwohl er in der Liste steht | erst auf 2027.1.4 oder neuer aktualisieren, auch Prod (3b, Punkt 0). Ein dabei installiertes Paket `lego` der Distribution wird nicht mehr benutzt und darf weg |
 | „… hat den Zugang abgelehnt“ | Schlüssel beim DNS-Anbieter prüfen oder neu anlegen, dann wie in 3b mit `--anbieter` und `--zugang` neu angeben |
 | „… gehört zu keiner Domain, die dieser Zugang verwalten darf“ | Schreibweise des Namens und Rechte des Schlüssels prüfen. Leitet beim DNS-Anbieter ein Stern-Eintrag (`*.firma.example`, CNAME) auf eine fremde Domain, dort zusätzlich die A-Einträge aus 3b, Punkt 1 anlegen |
 | „Ratenbegrenzung“ | bis zur genannten Zeit warten, zum Ausprobieren `--probe` benutzen |
@@ -501,8 +504,8 @@ C:\TW-ERP\betrieb\auftraege\<umg>  Aufträge: der TW-ERP-Dienst dieser Umgebung 
 C:\TW-ERP\betrieb\zustand\<umg>    zustand.json: der TW-ERP-Dienst dieser Umgebung darf nur lesen
 ```
 
-Nur auf dem Linux-Server mit öffentlichem Zertifikat: `/opt/twerp/zertifikate/<umg>/` (Zertifikat samt Schlüssel, nur root und der Reverse Proxy) sowie in
-`/opt/twerp/betrieb/konfig/` `zertifikat-<umg>.json` (Name, Zertifikatsdienst) und `dns-zugang.json` (nur root).
+Nur auf dem Linux-Server mit öffentlichem Zertifikat: `/opt/twerp/zertifikate/<umg>/` (Zertifikat samt Schlüssel, nur root und der Reverse Proxy) in
+`/opt/twerp/betrieb/lego/` das Programm, das sie holt, sowie in `/opt/twerp/betrieb/konfig/` `zertifikat-<umg>.json` (Name, Zertifikatsdienst) und `dns-zugang.json` (nur root).
 
 ## Entfernen (falls nötig)
 

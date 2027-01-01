@@ -441,7 +441,7 @@ async function teilDomain() {
   einspielen('prod')
   auf('systemctl restart TwErp-Betrieb')
   await bis('twerp-betrieb mit neuer Version', async () => still('twerp-betrieb version') === V1)
-  auf('test ! -e /usr/bin/lego && systemctl restart TwErp-dev')
+  auf('systemctl restart TwErp-dev')
   assert.match(auf('twerp-betrieb status --umgebung prod').text, /Zertifikat: eigene Zertifizierungsstelle/)
 
   abschnitt('Namensserver und Zertifikatsdienste')
@@ -449,7 +449,7 @@ async function teilDomain() {
     '$TTL 5', '@ IN SOA ns.firma.example. verwalter.firma.example. 1 60 60 600 5', '@ IN NS ns.firma.example.', 'ns IN A 127.0.0.1', `erp IN A ${ip()}`, `erp-dev IN A ${ip()}`,
   ].join('\\n')
   const benannt = (geheim) => `printf '%s\\n' 'key "erp" { algorithm hmac-sha256; secret "${geheim}"; };' 'zone "firma.example" { type primary; file "/var/lib/bind/firma.zone"; update-policy { grant erp name _acme-challenge.erp.firma.example. TXT; grant erp name _acme-challenge.erp-dev.firma.example. TXT; }; };' > /etc/bind/named.conf.local`
-  auf(`DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bind9 openssl > /dev/null
+  auf(`DEBIAN_FRONTEND=noninteractive apt-get install -y -qq bind9 openssl lego > /dev/null
 printf 'options { directory "/var/cache/bind"; recursion no; listen-on port 53 { 127.0.0.1; }; listen-on-v6 { none; }; };\\n' > /etc/bind/named.conf.options
 printf '${zone}\\n' > /var/lib/bind/firma.zone && chown bind:bind /var/lib/bind/firma.zone
 echo '127.0.0.1 ns.firma.example acme.netz.example' >> /etc/hosts
@@ -494,7 +494,15 @@ for _ in $(seq 30); do curl -fsS https://acme.netz.example:${verwaltung}/roots/0
   }
   assert.match(mitZugang('dev', falsch, '--adresse erp-dev.firma.example', [1]), /hat den Zugang abgelehnt/)
   assert.match(mitZugang('dev', schluessel, '--adresse erp.anders.example', [1]), /gehört zu keiner Domain/)
-  auf('test ! -e /opt/twerp/betrieb/konfig/dns-zugang.json && test -x /usr/bin/lego && lego --version')
+  auf('test ! -e /opt/twerp/betrieb/konfig/dns-zugang.json && /opt/twerp/betrieb/lego/*/lego --version')
+  // Das Paket der Distribution kennt viele Anbieter nicht. Ein erfundener Zugang genügt: Abgelehnt wird er nur, wenn der Anbieter eingebaut ist und gefragt wurde.
+  for (const [anbieter, variable, wert] of [['cloudflare', 'CF_DNS_API_TOKEN', 'x'.repeat(40)], ['ionos', 'IONOS_API_KEY', 'erfunden.erfunden']]) {
+    const abgelehnt = auf(`echo ${wert} | twerp-betrieb zertifikat --umgebung dev --art oeffentlich --adresse erp-dev.firma.example --anbieter ${anbieter} --zugang ${variable} --acme-server ${dienst(14000)} --dns-server 127.0.0.1`, { darf: [1] }).text
+    assert.match(abgelehnt, new RegExp(`${anbieter} hat den Zugang abgelehnt`))
+  }
+  const fremd = auf(`echo x | twerp-betrieb zertifikat --umgebung dev --art oeffentlich --adresse erp-dev.firma.example --anbieter erfunden --zugang ERFUNDEN_KEY --acme-server ${dienst(14000)} --dns-server 127.0.0.1`, { darf: [1] }).text
+  assert.match(fremd, /lego kennt den DNS-Anbieter erfunden nicht/)
+  auf('test ! -e /opt/twerp/betrieb/konfig/dns-zugang.json')
   await unveraendert()
 
   abschnitt('Probe am Bildschirm: Die Eingabe bleibt verdeckt')
@@ -559,6 +567,13 @@ until grep -q firma /etc/caddy/twerp/dev.caddy; do kill -0 $p || break; sleep 0.
   // Ein neuer Zugang wird auch dann geprüft, wenn der Dienst den letzten Nachweis noch kennt.
   assert.match(mitZugang('dev', falsch, '', [1]), /hat den Zugang abgelehnt/)
   assert.match(mitZugang('dev', falsch, '--probe', [1]), /hat den Zugang abgelehnt/)
+  // GitHub nicht erreichbar: Die vorhandene Fassung läuft weiter; ohne eine sagt die Meldung, woran es liegt.
+  const probe = (o) => zertifikat('dev', `--art oeffentlich --probe --acme-server ${dienst(14000)}`, o).text
+  auf("echo '127.0.0.1 github.com' >> /etc/hosts && mv /opt/twerp/betrieb/lego/* /opt/twerp/betrieb/lego/0.0.1")
+  assert.match(probe(), /WARNUNG: lego .* ließ sich nicht laden, 0\.0\.1 wird weiter benutzt[^]*Probe gelungen/)
+  auf('rm -r /opt/twerp/betrieb/lego/0.0.1')
+  assert.match(probe({ darf: [10] }), /github\.com ist nicht erreichbar/)
+  auf("sed -i '/github.com/d' /etc/hosts")
   assert.equal(caddy(), laufend)
   assert.match(auf('twerp-betrieb einrichten --umgebung dev').text, /Nichts zu tun/)
   assert.match(auf('twerp-betrieb einrichten --umgebung dev --adresse anders.example', { darf: [2] }).text, /--art oeffentlich --adresse anders\.example/)
@@ -588,8 +603,10 @@ until grep -q firma /etc/caddy/twerp/dev.caddy; do kill -0 $p || break; sleep 0.
   assert.equal((await stand('Warnung vor dem Ablauf', (z) => z.warnung)).warnung, 'ueberfaellig')
   assert.equal((await hinweis()).warnung, 'ueberfaellig')
   assert.match(auf('twerp-betrieb status --umgebung dev').text, /WARNUNG: für erp-dev\.firma\.example nur noch gültig bis .* überfällig/)
-  still(`${benannt(schluessel)} && systemctl restart named`)
+  // Das Programm lädt auch der Zeitplan, trotz seiner Abschottung.
+  still(`${benannt(schluessel)} && systemctl restart named && rm -rf /opt/twerp/betrieb/lego`)
   auf('systemctl start TwErp-dev-zertifikat')
+  auf('test -x /opt/twerp/betrieb/lego/*/lego && test -x /usr/bin/lego')
   assert.notEqual(caddy(), altePid)
   assert.ok(Date.parse((await stand('verlängert', (z) => !z.warnung)).gueltigBis) > ende)
   assert.equal(await hinweis(), null)

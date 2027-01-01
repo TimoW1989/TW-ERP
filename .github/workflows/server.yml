@@ -130,7 +130,7 @@ jobs:
         teil: [einrichten, umzug, update]
         include:
           - { art: behaelter, teil: zwei }
-          # Beide Distributionen bringen ihr eigenes lego mit.
+          # Beide Distributionen: Der Zeitplan läuft abgeschottet, und deren eigenes lego bleibt unbenutzt.
           - { art: behaelter, teil: domain }
           - { art: ubuntu, teil: domain }
     env:
