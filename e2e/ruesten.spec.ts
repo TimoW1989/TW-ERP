@@ -72,6 +72,8 @@ test.describe('Werkstatt am Tablet', () => {
     const kennzeichen = /H-\d+/.exec(await page.locator('.tw-rm-kopf').innerText())?.[0] ?? ''
     expect([await bestand(s.futter), await bestand(s.fraeser)]).toEqual([['4 Neu'], ['4 Neu']])
     await expect(page.locator('#rz-platz')).toHaveValue('1')
+    // Der Halter ist neu: Sein Etikett gibt es hier, ohne den Umweg über die Werkzeugausgabe.
+    expect((await (await page.request.get((await page.getByRole('link', { name: 'Etikett drucken' }).getAttribute('href')) ?? '')).body()).subarray(0, 4).toString()).toBe('%PDF')
     await page.getByRole('button', { name: 'Eingesetzt und in Steuerung eingetragen' }).click()
     await expect(page.getByText(`${kennzeichen} steckt in ${s.maschine}, Platz 1.`)).toBeVisible()
     await expect(page.getByText('1 Werkzeug fehlt, 2 Plätze sind frei.')).toBeVisible()

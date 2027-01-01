@@ -176,6 +176,7 @@ function Einsetzen({ h, bezug, maschine, ziel, abgelehnt, onMessen, onFertig, on
       <div className="tw-rm-knoepfe">
         {gemessen ? <button type="submit" className="tw-btn tw-btn-emphasized tw-rm-knopf tw-rm-haupt" data-startfokus disabled={laeuft}>Eingesetzt und in Steuerung eingetragen</button> : null}
         <button type={gemessen ? 'button' : 'submit'} className={`tw-btn tw-rm-knopf${gemessen ? '' : ' tw-btn-emphasized tw-rm-haupt'}`} data-startfokus={gemessen ? undefined : true} disabled={laeuft} onClick={gemessen ? () => setze(false) : undefined}>{gemessen ? 'Nur eingesetzt' : 'Eingesetzt'}</button>
+        {ziel && h.zustand === 'Bereit' ? <a className="tw-btn tw-rm-knopf" href={halteretikettUrl(h.kennzeichen)} target="_blank" rel="noreferrer">Etikett drucken</a> : null}
         <Zurueck onClick={onZurueck} />
       </div>
     </form>

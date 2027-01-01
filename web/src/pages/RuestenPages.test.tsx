@@ -54,6 +54,8 @@ describe('Rüsten (WZ25)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'H-00004 einsetzen, liegt in Wagen 1' }))
     expect(await screen.findByText('120,500')).toBeTruthy()
     expect((document.getElementById('rz-platz') as HTMLInputElement).value).toBe('2')
+    // Gerade zusammengebaut oder unbeklebt: das Etikett ohne Umweg über die Werkzeugausgabe.
+    expect(screen.getByRole('link', { name: 'Etikett drucken' }).getAttribute('href')).toBe('/api/werkzeuge/exemplare/etiketten.pdf?nummern=H-00004')
     fireEvent.click(screen.getByRole('button', { name: 'Eingesetzt und in Steuerung eingetragen' }))
     expect(await screen.findByText('Alles da.')).toBeTruthy()
     expect(gebucht(rufe, 'laden')).toEqual([expect.objectContaining({ version: 3, arbeitsplatz: '2101', platz: 2, eingetragen: true, statt: null, stattFuer: null, bezug: LISTE.auftrag?.bezug })])
