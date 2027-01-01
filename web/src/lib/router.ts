@@ -28,7 +28,7 @@
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
 //   #/pruefmittel[/<nr>] → Prüfmittel (PM05, PM02), #/pruefmittel-anzeigen[/<nr>] (PM03), #/pruefmittel-anlegen[/<vorlage>] (PM01), #/messprotokoll[/<Prüfmittel>] (PM11), #/kalibrierung[/<nr>] (PM13), #/pruefmittel-ausgabe (PM21), #/sendungen[/<nr>] und #/pruefmittel-kosten (PM31), #/pruefmittel-einstellen (OPM1),
 //   #/werkzeugbestand[/<nr>] → Werkzeugkomponenten (WZ05, WZ02), #/werkzeugbestand-anzeigen[/<nr>] (WZ03), #/werkzeugkomponente-anlegen[/<vorlage>] (WZ01), #/werkzeugkomponenten-einlesen, #/komplettwerkzeuge[/<nr>] (WZ12), -anzeigen (WZ13), #/komplettwerkzeug-anlegen (WZ11),
-//   #/werkzeuglisten[/<nr>[/<version>]] (WZ22), -anzeigen (WZ23), #/werkzeugliste-anlegen (WZ21), #/werkzeuge-bestellen (WZ51), #/werkzeuge-einstellen (OWZ1),
+//   #/werkzeuglisten[/<nr>[/<version>]] (WZ22), -anzeigen (WZ23), #/werkzeugliste-anlegen (WZ21), #/ruesten[/<code>] (WZ25), #/werkzeugmagazin[/<arbeitsplatz>] (WZ27), #/werkzeugausgabe[/<code>] (WZ31), #/werkzeuge-bestellen (WZ51), #/werkzeuge-einstellen (OWZ1),
 //   #/fertigungsauftraege[/<nr>] → Fertigungsaufträge (CO05, CO02), #/fertigungsauftraege-anzeigen[/<nr>] (CO03), #/fertigungsauftrag-anlegen (CO01), #/rueckmelden[/<code>] (CO11), #/fertigung-einstellen (OCO1),
 //   #/auftraege[/<nr>] → Aufträge (VA05, VA02), #/auftraege-anzeigen[/<nr>] (VA03), #/lieferung-melden/<nr> (VA02), #/versandtermine (VA06), #/auftrag-anlegen[/<kunde>], #/auftrag-wiederholen/<nr> (VA01), #/auftraege-einstellen (OVA1),
 //   #/angebote-nachfassen → offene Angebote (VA25), #/angebote-einstellen → Freigabegrenzen und Fristen (OVA2),
@@ -153,6 +153,9 @@ export type Route =
   | { page: 'werkzeuglisten'; nurAnzeigen?: boolean }
   | { page: 'werkzeugliste'; nummer: string; version?: number; nurAnzeigen?: boolean }
   | { page: 'werkzeugliste-anlegen' }
+  | { page: 'ruesten'; code?: string }
+  | { page: 'werkzeugmagazin'; arbeitsplatz?: string }
+  | { page: 'werkzeugausgabe'; code?: string }
   | { page: 'werkzeuge-bestellen' }
   | { page: 'werkzeuge-einstellen' }
   | { page: 'partnerliste'; nurAnzeigen?: boolean }
@@ -257,6 +260,9 @@ const FEST: Record<string, Route> = {
   '/werkzeuglisten': { page: 'werkzeuglisten' },
   '/werkzeuglisten-anzeigen': { page: 'werkzeuglisten', nurAnzeigen: true },
   '/werkzeugliste-anlegen': { page: 'werkzeugliste-anlegen' },
+  '/ruesten': { page: 'ruesten' },
+  '/werkzeugmagazin': { page: 'werkzeugmagazin' },
+  '/werkzeugausgabe': { page: 'werkzeugausgabe' },
   '/werkzeuge-bestellen': { page: 'werkzeuge-bestellen' },
   '/werkzeuge-einstellen': { page: 'werkzeuge-einstellen' },
   '/partner': { page: 'partnerliste' },
@@ -362,6 +368,9 @@ export const TCODES: Readonly<Record<string, Route>> = {
   WZ21: { page: 'werkzeugliste-anlegen' },
   WZ22: { page: 'werkzeuglisten' },
   WZ23: { page: 'werkzeuglisten', nurAnzeigen: true },
+  WZ25: { page: 'ruesten' },
+  WZ27: { page: 'werkzeugmagazin' },
+  WZ31: { page: 'werkzeugausgabe' },
   WZ51: { page: 'werkzeuge-bestellen' },
   OWZ1: { page: 'werkzeuge-einstellen' },
   BP01: { page: 'partner-anlegen' },
@@ -378,6 +387,10 @@ export const TCODES: Readonly<Record<string, Route>> = {
 }
 
 const unbekannt = (adresse: string): Route => ({ page: 'unbekannt', adresse })
+/** Rüsten, Magazin und Ausgabe mit dem, was dahinter steht: Scancode, Halter, Komponente, Arbeitsgang oder Maschine. */
+const werkstattseite = (seite: string, was: string): Route =>
+  seite === 'werkzeugmagazin' || seite === 'WZ27' ? { page: 'werkzeugmagazin', arbeitsplatz: was } : { page: seite === 'ruesten' || seite === 'WZ25' ? 'ruesten' : 'werkzeugausgabe', code: was }
+
 
 export function parseHash(hash: string): Route {
   // Hinter „?“ stehen Suche, Filter und Seite einer Liste (lib/listen); die Seite selbst bestimmt nur der Pfad.
@@ -474,6 +487,8 @@ export function parseHash(hash: string): Route {
   }
   const wl = /^\/werkzeuglisten(-anzeigen)?\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (wl?.[2]) return { page: 'werkzeugliste', nummer: decodeURIComponent(wl[2]), ...(wl[3] ? { version: Number(wl[3]) } : {}), ...(wl[1] ? { nurAnzeigen: true } : {}) }
+  const rz = /^\/(ruesten|werkzeugmagazin|werkzeugausgabe)\/([^/]+)$/i.exec(path)
+  if (rz?.[1] && rz[2]) return werkstattseite(rz[1].toLowerCase(), decodeURIComponent(rz[2]))
   const wz = /^\/(werkzeugbestand|komplettwerkzeuge|werkzeugkomponente|komplettwerkzeug)(-anzeigen|-anlegen)?\/([^/]+)$/i.exec(path)
   if (wz?.[1] && wz[3]) {
     const wert = decodeURIComponent(wz[3])
@@ -597,6 +612,9 @@ export function hrefFor(route: Route): string {
     case 'werkzeugliste': return `#/werkzeuglisten${route.nurAnzeigen ? '-anzeigen' : ''}/${encodeURIComponent(route.nummer)}${route.version ? `/${route.version}` : ''}`
     case 'werkzeugkomponente-anlegen':
     case 'komplettwerkzeug-anlegen': return `#/${route.page}${route.vorlage ? `/${encodeURIComponent(route.vorlage)}` : ''}`
+    case 'ruesten':
+    case 'werkzeugausgabe': return `#/${route.page}${route.code ? `/${encodeURIComponent(route.code)}` : ''}`
+    case 'werkzeugmagazin': return `#/${route.page}${route.arbeitsplatz ? `/${encodeURIComponent(route.arbeitsplatz)}` : ''}`
     case 'werkzeugkomponenten-einlesen':
     case 'werkzeugliste-anlegen':
     case 'werkzeuge-bestellen':
@@ -684,6 +702,8 @@ export function routeForTcode(input: string): Route | null {
       default: return { page: 'pruefmittel', nummer: pm[2] }
     }
   }
+  const ruesten = /^(WZ25|WZ27|WZ31)\s+(\S+)$/i.exec(ohnePraefix)
+  if (ruesten?.[1] && ruesten[2]) return werkstattseite(ruesten[1].toUpperCase(), ruesten[2].toUpperCase())
   const wz = /^WZ(\d\d)\s+([^\s/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(ohnePraefix)
   if (wz?.[1] && wz[2]) {
     const nummer = wz[2].toUpperCase()
@@ -825,6 +845,9 @@ export function berechtigungFuer(route: Route): string | null {
     case 'werkzeugkomponenten-einlesen':
     case 'komplettwerkzeug-anlegen': return 'werkzeuge.stamm.aendern'
     case 'werkzeugliste-anlegen': return 'werkzeuge.liste.aendern'
+    case 'ruesten':
+    case 'werkzeugausgabe': return 'werkzeuge.ruesten.buchen'
+    case 'werkzeugmagazin': return 'werkzeuge.stamm.sehen'
     case 'werkzeuge-bestellen': return 'werkzeuge.bestellung.vorschlagen'
     case 'fertigungsauftraege':
     case 'fertigungsauftrag':

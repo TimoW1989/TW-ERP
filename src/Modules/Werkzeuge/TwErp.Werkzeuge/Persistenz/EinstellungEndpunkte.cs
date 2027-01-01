@@ -202,6 +202,10 @@ internal static partial class EinstellungEndpunkte
         {
             return Antworten.InVerwendung(Ort, $"In {voll} liegt noch etwas. Bitte zuerst umlagern.", "ist nicht leer");
         }
+        if (e.Gesperrt && !l.Gesperrt && await db.Exemplare.Where(x => x.LagerortId != null && unter.Contains(x.LagerortId.Value)).Select(x => x.Kennzeichen).FirstOrDefaultAsync(ct) is { } halter)
+        {
+            return Antworten.InVerwendung(Ort, $"Dort liegt noch das Werkzeug {halter}. Bitte zuerst umlagern.", "ist nicht leer");
+        }
         if (!e.Gesperrt && l.Gesperrt && await db.Lagerorte.AnyAsync(o => o.Id == l.ElternId && o.Gesperrt, ct))
         {
             return Antworten.InVerwendung(Ort, "Der Lagerort darüber ist gesperrt. Bitte zuerst dort die Sperre aufheben.", "bleibt gesperrt");
@@ -242,7 +246,7 @@ internal static partial class EinstellungEndpunkte
         {
             return Antworten.InVerwendung(Ort, "Darunter gibt es noch andere. Bitte zuerst diese löschen.");
         }
-        if (await db.Buchungen.AnyAsync(b => b.VonLagerortId == id || b.NachLagerortId == id, ct))
+        if (await db.Buchungen.AnyAsync(b => b.VonLagerortId == id || b.NachLagerortId == id, ct) || await db.Exemplarbewegungen.AnyAsync(b => b.LagerortId == id, ct))
         {
             return Antworten.InVerwendung(Ort, "Dort ist schon gebucht worden. Bitte sperren statt löschen.");
         }

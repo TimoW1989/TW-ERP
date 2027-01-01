@@ -6,7 +6,7 @@ import { RueckfrageDialog } from '../components/RueckfrageDialog'
 import type { Ausleihzeile, Pruefmittel } from '../lib/pruefmittel'
 import type { Position, Sendung } from '../lib/pruefmittelversand'
 import { mitRechten } from '../testdaten/ich'
-import { AusgabePage } from './AusgabePage'
+import { PruefmittelausgabePage } from './PruefmittelausgabePage'
 import { SendungenPage } from './SendungenPage'
 import { SendungPage } from './SendungPage'
 
@@ -55,7 +55,7 @@ describe('Ausgabe (PM21)', () => {
 
   it('ein Scan gibt aus, derselbe Code gleich noch einmal fragt nur; bestätigt geht es zurück', async () => {
     const s = bestand()
-    zeige(<AusgabePage onOpen={vi.fn()} />, WERKER)
+    zeige(<PruefmittelausgabePage onOpen={vi.fn()} />, WERKER)
     await waitFor(() => expect((document.getElementById('pa-an') as HTMLInputElement).value).toBe('Muster'))
     scanne('PMPM-00001')
     await screen.findByText('PM-00001 hat jetzt Muster an Platz 2101.')
@@ -70,7 +70,7 @@ describe('Ausgabe (PM21)', () => {
 
   it('„Auffällig“ nach der Rückgabe sperrt mit Bezug auf die Ausgabe', async () => {
     const s = bestand({ hindernis: 'Die Kalibrierung ist seit dem 01.01.2027 überfällig.' })
-    zeige(<AusgabePage onOpen={vi.fn()} />, WERKER)
+    zeige(<PruefmittelausgabePage onOpen={vi.fn()} />, WERKER)
     scanne('PMPM-00001')
     await screen.findByText(/hat jetzt/)
     fireEvent.click(await screen.findByRole('button', { name: 'Zurück: PM-00001' }))
@@ -83,7 +83,7 @@ describe('Ausgabe (PM21)', () => {
 
   it('abgewiesen steht der Grund da, und derselbe Code versucht es danach wieder', async () => {
     const s = server((u, m) => (u.endsWith('/ziele') ? ZIELE : m === 'POST' ? problem(409, 'Gesperrt: Heruntergefallen') : seite([])))
-    zeige(<AusgabePage onOpen={vi.fn()} />, WERKER)
+    zeige(<PruefmittelausgabePage onOpen={vi.fn()} />, WERKER)
     for (const mal of [1, 2]) {
       scanne('PMPM-00004')
       await waitFor(() => expect(s.gebucht()).toHaveLength(mal))
@@ -93,7 +93,7 @@ describe('Ausgabe (PM21)', () => {
 
   it('zwei schnelle Scans buchen beide, der Reihe nach', async () => {
     const s = server((u, m) => (u.endsWith('/ziele') ? ZIELE : m === 'POST' ? AUSGABE : seite([])))
-    zeige(<AusgabePage onOpen={vi.fn()} />, WERKER)
+    zeige(<PruefmittelausgabePage onOpen={vi.fn()} />, WERKER)
     scanne('PMPM-00001')
     scanne('PMPM-00002')
     await waitFor(() => expect(s.gebucht().map(([, i]) => (i as { pruefmittel: string }).pruefmittel)).toEqual(['PM-00001', 'PM-00002']))
@@ -102,7 +102,7 @@ describe('Ausgabe (PM21)', () => {
   it('ohne Antwort vom Server bucht der nächste Scan nicht, sondern zeigt den Stand', async () => {
     let mal = 0
     const s = server((u, m) => (u.endsWith('/ziele') ? ZIELE : m === 'POST' ? problem(502, 'weg') : seite(u.includes('nummern=') && ++mal > 1 ? [AUSGABE] : [])))
-    zeige(<AusgabePage onOpen={vi.fn()} />, WERKER)
+    zeige(<PruefmittelausgabePage onOpen={vi.fn()} />, WERKER)
     scanne('PMPM-00001')
     await screen.findByText('Keine Antwort zu PM-00001.')
     scanne('PMPM-00001')

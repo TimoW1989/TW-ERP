@@ -1,3 +1,5 @@
+using System.Numerics;
+
 namespace TwErp.Kernel.Mengen;
 
 /// <summary>Physikalische Dimension einer Einheit; umgerechnet wird fest nur innerhalb derselben Dimension.</summary>
@@ -111,43 +113,67 @@ public static class Einheiten
     public static string Anzeige(string kennung) => Finde(kennung)?.Anzeige ?? kennung;
 }
 
-/// <summary>Gemeinsame Rechenhilfen ohne Rundung: Brüche aus mehreren Faktoren mit gekürzten ganzzahligen Anteilen.</summary>
+/// <summary>Gemeinsame Rechenhilfe: Brüche aus mehreren Faktoren, genau gerechnet und erst am Ende einmal auf decimal gerundet.</summary>
 internal static class Rechnen
 {
-    /// <summary><c>wert × Π zaehler ÷ Π nenner</c>; ganzzahlige Faktoren vorher gekürzt, dann erst multiplizieren, dann teilen.</summary>
+    private const int StellenMax = 28;
+    private static readonly BigInteger Groesster = new(decimal.MaxValue);
+
+    /// <summary>
+    /// <c>wert × Π zaehler ÷ Π nenner</c> auf die letzte Stelle genau. Mit decimal gerechnet verlöre jeder Schritt über 28 Stellen etwas, und große Zwischenwerte liefen über, obwohl das Ergebnis passt.
+    /// </summary>
     public static decimal Bruch(decimal wert, IReadOnlyList<decimal> zaehler, IReadOnlyList<decimal> nenner)
     {
-        var z = zaehler.ToList();
-        var n = nenner.ToList();
-        Kuerzen(z, n);
-        var oben = z.Aggregate(wert, (a, b) => a * b);
-        var unten = n.Aggregate(1m, (a, b) => a * b);
-        return oben / unten;
+        var (oben, stellen) = Teile(wert);
+        foreach (var z in zaehler)
+        {
+            var (zahl, s) = Teile(z);
+            (oben, stellen) = (oben * zahl, stellen + s);
+        }
+        var unten = BigInteger.One;
+        foreach (var n in nenner)
+        {
+            var (zahl, s) = Teile(n);
+            (unten, stellen) = (unten * zahl, stellen - s);
+        }
+        return Dezimal(oben * Zehn(-stellen), unten * Zehn(stellen), Math.Clamp(stellen, 0, StellenMax));
     }
 
-    private static void Kuerzen(List<decimal> z, List<decimal> n)
+    /// <summary>Quotient mit so vielen Nachkommastellen, wie decimal fasst, zur geraden Stelle gerundet wie dort. Geht er auf, bleiben keine Nullen über <paramref name="stellen"/> hinaus stehen.</summary>
+    private static decimal Dezimal(BigInteger oben, BigInteger unten, int stellen)
     {
-        for (var i = 0; i < z.Count; i++)
+        var ganz = BigInteger.Abs(oben / unten);
+        for (var s = Math.Min(StellenMax, StellenMax + 1 - (ganz.IsZero ? 0 : (int)BigInteger.Log10(ganz))); s >= 0; s--)
         {
-            for (var j = 0; j < n.Count; j++)
+            var q = BigInteger.DivRem(BigInteger.Abs(oben) * Zehn(s), BigInteger.Abs(unten), out var rest);
+            var genau = rest.IsZero;
+            var haelfte = (rest * 2).CompareTo(BigInteger.Abs(unten));
+            if (haelfte > 0 || (haelfte == 0 && !q.IsEven))
             {
-                if (decimal.Truncate(z[i]) == z[i] && decimal.Truncate(n[j]) == n[j] && z[i] != 0 && n[j] != 0)
-                {
-                    var g = Ggt(decimal.Abs(z[i]), decimal.Abs(n[j]));
-                    z[i] /= g;
-                    n[j] /= g;
-                }
+                q++;
             }
+            if (q > Groesster)
+            {
+                continue;
+            }
+            while (genau && s > stellen && (q % 10).IsZero)
+            {
+                q /= 10;
+                s--;
+            }
+            var bits = decimal.GetBits((decimal)q);
+            return new decimal(bits[0], bits[1], bits[2], oben.Sign * unten.Sign < 0, (byte)s);
         }
+        throw new OverflowException();
     }
 
-    private static decimal Ggt(decimal a, decimal b)
+    private static BigInteger Zehn(int hoch) => hoch <= 0 ? BigInteger.One : BigInteger.Pow(10, hoch);
+
+    /// <summary>Ganze Zahl und Nachkommastellen: 12,50 → 1250 und 2.</summary>
+    private static (BigInteger Zahl, int Stellen) Teile(decimal d)
     {
-        while (b != 0)
-        {
-            (a, b) = (b, a % b);
-        }
-        return a;
+        var bits = decimal.GetBits(d);
+        return (new BigInteger(new decimal(bits[0], bits[1], bits[2], d < 0, 0)), d.Scale);
     }
 
     public static Ergebnis<T> Sicher<T>(Func<T> rechnung)

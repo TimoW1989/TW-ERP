@@ -122,6 +122,9 @@ export const FUNKTIONEN: readonly Funktion[] = [
     anlegen: { tcode: 'WZ11', titel: 'Komplettwerkzeug anlegen', route: { page: 'komplettwerkzeug-anlegen' } } },
   { gruppe: 'werkzeuge', tcode: 'WZ22', titel: 'Werkzeuglisten', text: 'Werkzeuge je Teil und Programm', route: { page: 'werkzeuglisten' },
     anlegen: { tcode: 'WZ21', titel: 'Werkzeugliste anlegen', route: { page: 'werkzeugliste-anlegen' } } },
+  { gruppe: 'werkzeuge', tcode: 'WZ25', titel: 'Rüsten', text: 'Welche Werkzeuge im Magazin noch fehlen', route: { page: 'ruesten' } },
+  { gruppe: 'werkzeuge', tcode: 'WZ31', titel: 'Werkzeugausgabe', text: 'Entnehmen, zurückgeben, Bruch melden per Scan', route: { page: 'werkzeugausgabe' } },
+  { gruppe: 'werkzeuge', tcode: 'WZ27', titel: 'Werkzeugmagazin', text: 'Was in welcher Maschine steckt', route: { page: 'werkzeugmagazin' } },
   { gruppe: 'werkzeuge', tcode: 'WZ51', titel: 'Werkzeuge bestellen', text: 'Was nachbestellt werden muss, je Lieferant', route: { page: 'werkzeuge-bestellen' },
     zaehler: async (s) => zaehle([(await getVorschlaege({ groesse: 1 }, s)).treffer, 'offen']) },
   { gruppe: 'werkzeuge', tcode: 'PM05', titel: 'Prüfmittel', text: 'Sperren, kalibrieren, Etiketten drucken', route: { page: 'pruefmittelliste' },
@@ -198,10 +201,10 @@ const TAEGLICH: readonly { passt: (ich: Ich) => boolean; codes: readonly string[
   { passt: (ich) => darf(ich, 'fertigung.auftrag.aendern'), codes: ['VA05', 'CO05', 'CM01', 'KA22', 'KA03', 'MM05', 'CF03', 'WZ05'] },
   { passt: (ich) => darf(ich, 'kalkulation.kalkulation.freigeben'), codes: ['KA22', 'KA03', 'VK33', 'VA22', 'VA05', 'MM03', 'BP03', 'KA31'] },
   { passt: (ich) => darf(ich, 'angebot.angebot.anlegen'), codes: ['KA22', 'VA22', 'VA25', 'VA05', 'VA06', 'VK33', 'BP03', 'VK19'] },
-  { passt: (ich) => darf(ich, 'werkzeuge.bestellung.vorschlagen'), codes: ['WZ51', 'WZ05', 'WZ12', 'WZ22', 'CF03'] },
+  { passt: (ich) => darf(ich, 'werkzeuge.bestellung.vorschlagen'), codes: ['WZ31', 'WZ51', 'WZ05', 'WZ25', 'WZ12', 'WZ22', 'CF03'] },
   { passt: (ich) => darf(ich, 'pruefmittel.kalibrierung.abschliessen'), codes: ['PM05', 'PM11', 'PM13', 'CF03'] },
 ]
-const WERKSTATT = ['CO11', 'CO05', 'WZ05', 'PM05', 'CF03']
+const WERKSTATT = ['CO11', 'WZ25', 'WZ31', 'CO05', 'WZ05', 'PM05', 'CF03']
 /** Womit aufgefüllt wird, auch bei selbst gebauten Rollen. */
 const ALLGEMEIN = ['KA22', 'KA03', 'VA22', 'VA05', 'CO05', 'MM03', 'BP03', 'VK33', 'CM01', 'WZ05', 'PM05', 'CF03', 'CR01', 'VA06', 'VK12', 'MSC3', 'SU01', 'PFCG', 'SM36', 'SPAM']
 
@@ -219,15 +222,55 @@ export const verzeichnis = (erlaubt: readonly Funktion[]): Verzeichnisgruppe[] =
   return { ...g, funktionen: drin.filter((f) => !f.einrichten), einrichten: drin.filter((f) => f.einrichten) }
 }).filter((g) => g.funktionen.length + g.einrichten.length > 0)
 
+/** Eine Gruppe in ihrer Spalte; geteilt steht der zweite Teil mit `weiter` am Anfang der nächsten. */
+export interface Gruppenteil extends Verzeichnisgruppe { weiter?: boolean }
+/** Platz für das Verzeichnis und Höhe einer Zeile und eines Gruppenkopfs samt Abstand, in px gemessen. */
+export interface Verzeichnismass { platz: number; zeile: number; kopf: number }
+
+/** Ab so vielen Zeilen darf eine Gruppe auf zwei Spalten stehen, und so viele stehen mindestens beisammen. */
+const TEILBAR_AB = 6
+const TEIL_MINDESTENS = 2
+const HOECHSTENS_GETEILT = 3
+
+const zeilen = (g: Verzeichnisgruppe) => g.funktionen.length + (g.einrichten.length > 0 ? 1 : 0)
+
 /**
  * Verteilt Gruppen der Reihe nach auf höchstens `spalten` Spalten, die längste so kurz wie möglich. Gerechnet wird mit zugeklapptem „Einrichten“:
  * Beim Aufklappen wächst nur die eigene Spalte, keine Gruppe springt in eine andere.
+ * Bleibt so keine Zeile Reserve bis zum unteren Rand, werden möglichst wenige lange Gruppen geteilt. Passt es auch dann nicht ganz auf den Bildschirm, bleibt jede beisammen.
  */
-export function aufSpalten(gruppen: readonly Verzeichnisgruppe[], spalten: number): Verzeichnisgruppe[][] {
+export function aufSpalten(gruppen: readonly Verzeichnisgruppe[], spalten: number, mass?: Verzeichnismass): Gruppenteil[][] {
   // Überschrift und Zeilen, dazu gut eine halbe Zeile Abstand.
-  const hoch = (g: Verzeichnisgruppe) => 1.6 + g.funktionen.length + (g.einrichten.length > 0 ? 1 : 0)
+  const ganz = verteile(gruppen, spalten, (g) => 1.6 + zeilen(g))
+  if (!mass) return ganz
+  const hoch = (g: Verzeichnisgruppe) => mass.kopf + mass.zeile * zeilen(g)
+  const hoehe = (satz: readonly Gruppenteil[][]) => Math.max(0, ...satz.map((s) => s.reduce((h, g) => h + hoch(g), 0)))
+  if (hoehe(ganz) + mass.zeile <= mass.platz || gruppen.reduce((h, g) => h + hoch(g), 0) > mass.platz * spalten) return ganz
+  let bester = ganz
+  for (let n = 1; n <= HOECHSTENS_GETEILT && hoehe(bester) + mass.zeile > mass.platz; n++) {
+    for (const teile of geteilt(gruppen, n)) {
+      const satz = verteile(teile, spalten, hoch)
+      if (hoehe(satz) < hoehe(bester)) bester = satz
+    }
+  }
+  return hoehe(bester) <= mass.platz ? bester : ganz
+}
+
+/** Alle Möglichkeiten, genau `n` der langen Gruppen in zwei Teile zu trennen; „Einrichten“ bleibt am Ende. */
+function geteilt(gruppen: readonly Verzeichnisgruppe[], n: number): Gruppenteil[][] {
+  const [g, ...rest] = gruppen
+  if (!g) return n === 0 ? [[]] : []
+  const ohne = geteilt(rest, n).map((r) => [g, ...r])
+  if (n === 0 || zeilen(g) < TEILBAR_AB) return ohne
+  const danach = geteilt(rest, n - 1)
+  const mit = Array.from({ length: zeilen(g) - 2 * TEIL_MINDESTENS + 1 }, (_, i) => i + TEIL_MINDESTENS)
+    .flatMap((k) => danach.map((r): Gruppenteil[] => [{ ...g, funktionen: g.funktionen.slice(0, k), einrichten: [] }, { ...g, funktionen: g.funktionen.slice(k), weiter: true }, ...r]))
+  return [...ohne, ...mit]
+}
+
+function verteile(gruppen: readonly Gruppenteil[], spalten: number, hoch: (g: Verzeichnisgruppe) => number): Gruppenteil[][] {
   const fuelle = (grenze: number) => {
-    const satz: Verzeichnisgruppe[][] = []
+    const satz: Gruppenteil[][] = []
     let belegt = Infinity
     for (const g of gruppen) {
       if (belegt + hoch(g) > grenze + 1e-6) { satz.push([]); belegt = 0 }

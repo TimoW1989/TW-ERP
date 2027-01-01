@@ -231,9 +231,12 @@ test.describe('als Kalkulator', () => {
       await expect(page.getByText('Zu Index A ist keine Zeichnung abgelegt.')).toBeVisible()
       await page.keyboard.press('F9')
       await expect(page.getByRole('complementary', { name: /^Zeichnung/ })).toHaveCount(0)
+      // Die Position fragt zuletzt nach den Dokumenten ihres Teils. Erst danach wird aufgeräumt, sonst antwortet das gelöschte Objekt mit 404.
+      const dokumente = page.waitForResponse((a) => a.url().includes(`objektart=Artikelindex&schluessel=${p?.artikel}`))
       await page.keyboard.press('Alt+ArrowUp')
       await expect(liste(page, m).locator('[aria-current="page"]')).toContainText('-01')
       await expect(blatt).toHaveCount(0)
+      expect((await dokumente).status()).toBe(200)
     } finally {
       await anfrageLoeschen(request, m.nummer)
     }
@@ -392,6 +395,8 @@ test.describe('als Kalkulator', () => {
         // „Entgraten“ steht in einer Zeile, nicht in drei.
         await expect(page.getByRole('textbox', { name: 'Bezeichnung 0020' })).toHaveValue('Entgraten')
         expect((await page.getByRole('textbox', { name: 'Bezeichnung 0020' }).boundingBox())?.height).toBeLessThanOrEqual(32)
+        // Wie oben: Die Zeichnungen laden noch.
+        await page.waitForLoadState('networkidle')
       } finally {
         await anfrageLoeschen(request, m.nummer)
       }

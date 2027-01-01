@@ -421,6 +421,8 @@ describe('Werkzeuge', () => {
     ['WZ01 WK-000001', { page: 'werkzeugkomponente-anlegen', vorlage: 'WK-000001' }, 'werkzeuge.stamm.aendern'], ['/nWZ02 WK-000001', { page: 'werkzeugkomponente', nummer: 'WK-000001' }, 'werkzeuge.stamm.sehen'],
     ['wz03 WK-000001', { page: 'werkzeugkomponente', nummer: 'WK-000001', nurAnzeigen: true }, 'werkzeuge.stamm.sehen'], ['WZ12 T-10001', { page: 'komplettwerkzeug', nummer: 'T-10001' }, 'werkzeuge.stamm.sehen'],
     ['WZ23 WL-00001', { page: 'werkzeugliste', nummer: 'WL-00001', nurAnzeigen: true }, 'werkzeuge.stamm.sehen'],
+    ['WZ25', { page: 'ruesten' }, 'werkzeuge.ruesten.buchen'], ['WZ27', { page: 'werkzeugmagazin' }, 'werkzeuge.stamm.sehen'], ['WZ31', { page: 'werkzeugausgabe' }, 'werkzeuge.ruesten.buchen'],
+    ['WZ25 4000003/0010', { page: 'ruesten', code: '4000003/0010' }, 'werkzeuge.ruesten.buchen'], ['/nWZ27 2101', { page: 'werkzeugmagazin', arbeitsplatz: '2101' }, 'werkzeuge.stamm.sehen'], ['wz31 h-00003', { page: 'werkzeugausgabe', code: 'H-00003' }, 'werkzeuge.ruesten.buchen'],
   ] as const)('%s führt zur Seite, und ihre Adresse zurück', (code, route, recht) => {
     expect(routeForTcode(code)).toEqual(route)
     expect(parseHash(hrefFor(route))).toEqual(route)

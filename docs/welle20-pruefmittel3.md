@@ -52,7 +52,7 @@ Die Migration ändert nichts an Vorhandenem.
 | Datum der Laborkalibrierung | bleibt leer: Es steht im Zeugnis und ist fast nie heute |
 | Kosten | stehen einmal: bei einer Sendung an der Position, sonst am Vorgang. Die Rechnung wird centgenau gleichmäßig verteilt oder je Prüfmittel eingetragen |
 | Kostenübersicht | eigene Seite unter `PM31`, nur mit dem Feldrecht; ohne das Recht antwortet der Server 403 |
-| Startseite | beide Codes nur im Verzeichnis, nicht unter „Häufig“ (B13) |
+| Startseite | beide Codes nur im Verzeichnis, nicht unter „Häufig“ (B13). Die lange Gruppe steht bei Bedarf auf zwei Spalten ([Welle 19](welle19-werkzeuge2.md)); eine Zeile Reserve bleibt |
 | Aufgaben | Rücktermin überschritten → „Beim Labor nachfragen“; zurück ohne Kalibrierung → „Zeugnis eintragen“. Beide erledigen sich selbst |
 | Begleitschein | nennt Nummer, Seriennummer, Messbereich, Fehlergrenze und Leistung, keine Kosten. Er wird nicht abgelegt, weil die Angaben vom Versand festgehalten sind und er sich jederzeit gleich drucken lässt |
 | Ersatzbedarf | Der Entwurf sagt es, wenn ein Prüfmittel ausgegeben oder das letzte seiner Art am Arbeitsplatz ist |
@@ -69,5 +69,4 @@ Die Migration ändert nichts an Vorhandenem.
 2. **Zeugnis lesen:** Nummern im Text des Zeugnisses wertet das Programm nicht aus. Empfehlung: mit der Texterkennung im `dms`; der Dateiname reicht bis dahin meist.
 3. **Code auf dem Begleitschein** fehlt. Empfehlung: weglassen, bis ein Labor ihn nutzt; den Rücklauf bucht das Etikett am Gerät.
 4. **Ausweis scannen** statt Namen wählen. Empfehlung: mit `terminal`.
-5. **Startseite ist voll:** Mit dem Finger auf 1707 × 960 passt in die Spalte „Werkzeuge und Prüfmittel“ kein weiterer Eintrag mehr. Empfehlung: vor `PM41` (Stufe 4) Prüfmittel als eigene Gruppe führen.
-6. **Prüfmittel als Bedarf am Arbeitsgang** und **Istmaß des Normals** (offen aus [Welle 17](welle17-pruefmittel.md) und [Welle 19](welle19-pruefmittel2.md)) gehören nicht zu Ausgabe und Versand. Empfehlung: Bedarf mit Stufe 4, Istmaß als kleines eigenes Paket.
+5. **Prüfmittel als Bedarf am Arbeitsgang** und **Istmaß des Normals** (offen aus [Welle 17](welle17-pruefmittel.md) und [Welle 19](welle19-pruefmittel2.md)) gehören nicht zu Ausgabe und Versand. Empfehlung: Bedarf mit Stufe 4, Istmaß als kleines eigenes Paket.

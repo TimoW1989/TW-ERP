@@ -5,14 +5,20 @@ using TwErp.Betrieb.Plattform;
 
 namespace TwErp.Betrieb.Tests;
 
+/// <summary>Unter macOS liegt PostgreSQL 18 zum Entwickeln bei Homebrew; dort installiert das Betriebswerkzeug nichts, deshalb kennt es den Ordner nicht.</summary>
+internal static class PgProgramme
+{
+    public static string Ordner { get; } = OperatingSystem.IsMacOS() ? "/opt/homebrew/opt/postgresql@18/bin" : Postgres.StandardBin;
+}
+
 /// <summary>Braucht nur die installierten PostgreSQL-Programme; legt einen eigenen Wegwerf-Cluster im Temp-Ordner an, keinen Dienst.</summary>
 public sealed class PostgresProgrammeFactAttribute : FactAttribute
 {
     public PostgresProgrammeFactAttribute()
     {
-        if (!File.Exists(Path.Combine(Postgres.StandardBin, OperatingSystem.IsWindows() ? "initdb.exe" : "initdb")))
+        if (!File.Exists(Path.Combine(PgProgramme.Ordner, OperatingSystem.IsWindows() ? "initdb.exe" : "initdb")))
         {
-            Skip = $"PostgreSQL-Programme fehlen in {Postgres.StandardBin}.";
+            Skip = $"PostgreSQL-Programme fehlen in {PgProgramme.Ordner}.";
         }
     }
 }
@@ -26,7 +32,7 @@ public sealed class PostgresEchtTests : IDisposable
     private readonly string _ordner = Directory.CreateTempSubdirectory("twerp-pg-").FullName;
     private readonly Prozess _prozess = new();
     private readonly int _port = FreierPort();
-    private Process? _server;
+    private bool _gestartet;
 
     private static int FreierPort()
     {
@@ -37,16 +43,14 @@ public sealed class PostgresEchtTests : IDisposable
 
     public void Dispose()
     {
-        if (_server is not null)
+        if (_gestartet)
         {
-            _server.Kill(entireProcessTree: true);
-            _server.WaitForExit(10_000);
-            _server.Dispose();
+            PgCtl("stop", "-m", "immediate");
         }
         Directory.Delete(_ordner, recursive: true);
     }
 
-    private static string Programm(string name) => Path.Combine(Postgres.StandardBin, OperatingSystem.IsWindows() ? name + ".exe" : name);
+    private static string Programm(string name) => Path.Combine(PgProgramme.Ordner, OperatingSystem.IsWindows() ? name + ".exe" : name);
 
     private async Task<string> SqlAsync(string benutzer, string datenbank, string sql)
     {
@@ -60,30 +64,34 @@ public sealed class PostgresEchtTests : IDisposable
         var daten = Path.Combine(_ordner, "daten");
         var init = await _prozess.AusfuehrenAsync(Programm("initdb"), ["-D", daten, "-U", "postgres", "-A", "trust", "-E", "UTF8", "--locale=C", "--no-instructions"]);
         Assert.True(init.ExitCode == 0, init.Fehler);
-        _server = Process.Start(new ProcessStartInfo(Programm("postgres"), ["-D", daten, "-p", $"{_port}", "-c", "listen_addresses=localhost", "-c", "unix_socket_directories=", "-c", "fsync=off"])
+        await File.AppendAllTextAsync(Path.Combine(daten, "postgresql.conf"), $"\nport = {_port}\nlisten_addresses = 'localhost'\nunix_socket_directories = ''\nfsync = off\n");
+        _gestartet = true;
+        var protokoll = Path.Combine(_ordner, "server.log");
+        if (PgCtl("start", "-l", protokoll, "-t", "120") != 0)
         {
-            UseShellExecute = false,
-            CreateNoWindow = true,
-        });
-        for (var i = 0; ; i++)
-        {
-            try
-            {
-                await SqlAsync("postgres", "postgres", "create role twerp_test login; create database twerp_test owner twerp_test template template0;");
-                return;
-            }
-            catch (InvalidOperationException) when (i < 60)
-            {
-                await Task.Delay(500);
-            }
+            await using var datei = new FileStream(protokoll, FileMode.OpenOrCreate, FileAccess.Read, FileShare.ReadWrite);
+            Assert.Fail("PostgreSQL startet nicht: " + await new StreamReader(datei).ReadToEndAsync());
         }
+        await SqlAsync("postgres", "postgres", "create role twerp_test login");
+        await SqlAsync("postgres", "postgres", "create database twerp_test owner twerp_test template template0");
+    }
+
+    /// <summary>
+    /// Über pg_ctl, weil es unter Windows Administratorrechte vorher abgibt; der Server selbst verweigert damit den Start. Ohne umgeleitete Ausgabe: Der Server erbte sie,
+    /// und das Warten auf ihr Ende hörte nie auf.
+    /// </summary>
+    private int PgCtl(string befehl, params string[] weitere)
+    {
+        using var lauf = Process.Start(new ProcessStartInfo(Programm("pg_ctl"), [befehl, "-s", "-w", "-D", Path.Combine(_ordner, "daten"), .. weitere]) { UseShellExecute = false, CreateNoWindow = true })!;
+        lauf.WaitForExit();
+        return lauf.ExitCode;
     }
 
     [PostgresProgrammeFact]
     public async Task Ruecksichern_stellt_den_Stand_auch_nach_neuen_Tabellen_und_Schemas_her_und_ist_wiederholbar()
     {
         await StartenAsync();
-        var postgres = new Postgres(_prozess, Postgres.StandardBin);
+        var postgres = new Postgres(_prozess, PgProgramme.Ordner);
         var zugang = new Datenbankzugang("localhost", _port, "twerp_test", "twerp_test", "egal");
         await SqlAsync("twerp_test", "twerp_test", "create schema kern; create table kern.mandant(nummer text primary key); insert into kern.mandant values ('100');");
         var sicherung = Path.Combine(_ordner, "vor-update.dump");
@@ -113,7 +121,7 @@ public sealed class PostgresEchtTests : IDisposable
     {
         await StartenAsync();
         // Wie die Einrichtung: Rolle ohne Sonderrechte, Datenbank mit ihr als Eigentümerin (Postgres.DatenbankEinrichtenAsync).
-        var postgres = new Postgres(_prozess, Postgres.StandardBin);
+        var postgres = new Postgres(_prozess, PgProgramme.Ordner);
         var zugang = new Datenbankzugang("localhost", _port, "twerp_prod", "twerp_prod", "geheim");
         Assert.True(await postgres.DatenbankEinrichtenAsync(_port, "egal", zugang));
         Task<string> Sql(string sql) => SqlAsync("twerp_prod", "twerp_prod", sql);
@@ -155,13 +163,14 @@ public sealed class PostgresEchtTests : IDisposable
         konfig["ConnectionStrings"]!["TwErp"] = $"Host=localhost;Port={_port};Database=twerp_test;Username=twerp_test;Password={kennwort}";
         await File.WriteAllTextAsync(t.Layout.Konfig("dev"), konfig.ToJsonString());
         var host = new EchteMigration(new HostProgramm(_prozess), t.Host, () => Sql(Schemas));
-        Assert.Equal(0, (await host.MigrierenAsync("", t.Layout.Konfig("dev"), markeSetzen: true)).ExitCode);
+        var erste = await host.MigrierenAsync("", t.Layout.Konfig("dev"), markeSetzen: true);
+        Assert.True(erste.ExitCode == 0, erste.Meldung);
         // Der Stand vor zwei neuen Modulen, mit einer Tabelle, die dem zweiten im Weg steht.
         await Sql("drop schema fertigung cascade; drop schema pruefmittel cascade; create schema pruefmittel; create table pruefmittel.pruefmittel(nr text); insert into pruefmittel.pruefmittel values ('Messschieber');");
         var vorher = await Sql(Schemas);
         Assert.DoesNotContain("fertigung", vorher, StringComparison.Ordinal);
         t.Veroeffentlichen("2026.12.2");
-        var ablauf = new Betriebsablauf(t.Layout, t.Werkzeuge with { Postgres = new Postgres(_prozess, Postgres.StandardBin), Host = host }, t.Ausgabe.Add);
+        var ablauf = new Betriebsablauf(t.Layout, t.Werkzeuge with { Postgres = new Postgres(_prozess, PgProgramme.Ordner), Host = host }, t.Ausgabe.Add);
 
         var fehler = await Assert.ThrowsAsync<BetriebsException>(() => ablauf.AktualisierenAsync("dev", "2026.12.2"));
 
@@ -199,7 +208,7 @@ public sealed class PostgresEchtTests : IDisposable
             insert into kern."Beleg"("Text", am) values (E'Zeile 1\r\nZeile 2\tTab \\ M\u00fcller', '2026-07-01 12:00:00.5+02'), ('', '0001-01-01 00:00:00+00');
             create table dms.datei(id int primary key, inhalt bytea); insert into dms.datei select 1, decode(repeat('0d0a5c2e00ff', 50000), 'hex');
             """);
-        var echt = new Postgres(_prozess, Postgres.StandardBin);
+        var echt = new Postgres(_prozess, PgProgramme.Ordner);
         var stand = "select (select string_agg(b::text, '|' order by id) from kern.\"Beleg\" b) || (select md5(inhalt) from dms.datei) || (select last_value from kern.\"Beleg_id_seq\")";
         var vorlage = Path.Combine(_ordner, "umzug.dump");
         await echt.SichernAsync(new Datenbankzugang("localhost", _port, "twerp_test", "twerp_test", "egal"), vorlage);

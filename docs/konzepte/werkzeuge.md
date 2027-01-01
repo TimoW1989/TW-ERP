@@ -1,6 +1,6 @@
 # Konzept Werkzeugverwaltung für die Zerspanung (`werkzeuge`)
 
-Stand 29.12.2026. **Stufe 1 ist gebaut** ([Welle 18](../welle18-werkzeuge.md), dort auch die Entscheidungen und Abweichungen beim Bau), die übrigen Stufen sind Konzept. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `technik`, `maschinendaten`, `lager`, `einkauf`, `instandhaltung`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F7, F8, F13, F15, F16, T3, T4, T15, Q5, Konzepte [Fertigungsauftrag](fertigung.md), [Mess- und Prüfmittel](pruefmittel.md) (Vorbild für Aufbau und Abgrenzung), [Detailkalkulation](detailkalkulation-technologien.md), [Kalkulation Ausbau](kalkulation-ausbau.md), [Kern-Datenmodell](kern-datenmodell.md) und der Code der Schnittwerte (`kalkulation`) und Betriebsmittel (`ressourcen`).
+Stand 31.12.2026. **Stufe 1 ist gebaut** ([Welle 18](../welle18-werkzeuge.md)), **Stufe 2 „Rüsten“ ist gebaut** ([Welle 19](../welle19-werkzeuge2.md)); dort stehen auch die Entscheidungen und Abweichungen beim Bau. Die übrigen Stufen sind Konzept. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `technik`, `maschinendaten`, `lager`, `einkauf`, `instandhaltung`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F7, F8, F13, F15, F16, T3, T4, T15, Q5, Konzepte [Fertigungsauftrag](fertigung.md), [Mess- und Prüfmittel](pruefmittel.md) (Vorbild für Aufbau und Abgrenzung), [Detailkalkulation](detailkalkulation-technologien.md), [Kalkulation Ausbau](kalkulation-ausbau.md), [Kern-Datenmodell](kern-datenmodell.md) und der Code der Schnittwerte (`kalkulation`) und Betriebsmittel (`ressourcen`).
 
 Der Marktvergleich mit Namen und Links liegt im privaten Repo; hier steht nur das Ergebnis. Jede Fachaussage trägt Quelle und Sicherheit: **gesichert** (Quelle gelesen), **wahrscheinlich** (Herstellerangabe oder nur Kurzfassung), **unsicher** (Erfahrungswissen oder eigene Schätzung).
 
@@ -100,7 +100,7 @@ Schema `werkzeuge`, alle Tabellen mandanteneigen und protokolliert, Maße und Me
 1. `WZ11`: Typ anlegen, Komponenten aus der Suche in die Stückliste ziehen, Sollmaße eintragen. Die Nummer wird der Werkzeugname im CAM.
 2. An der Werkbank: Halter scannen, Typ wählen (oder Rüstliste antippen, 4.3). Das System zeigt die Stückliste mit Fächern und bucht die Entnahme der Komponenten mit einem Tipp.
 3. Messen. Ohne Schnittstelle: Länge und Radius eintippen; das System warnt, wenn der Wert außerhalb der Solltoleranz liegt (schützt vor Zahlendreher). Mit Dateiweg (Stufe 4): Das Voreinstellgerät schreibt seine Messdatei in einen Ordner, TW-ERP ordnet sie über das Halterkennzeichen zu.
-4. Exemplar ist „bereit“, Ort = Werkzeugwagen. Etikett mit Nummer, Länge, Radius und Code, wenn die Maschine einen Scanner hat oder getippt wird.
+4. Exemplar ist „bereit“, Ort = Werkzeugwagen. Das Etikett am Halter trägt nur Kennzeichen und Code: Länge und Radius ändern sich mit jeder Messung, die T-Nummer mit jedem Umbau. Beides steht nach dem Scan auf dem Schirm.
 
 **4.3 Rüsten eines Auftrags am Maschinen-PC (`WZ25`), Rolle Werker.**
 1. Arbeitsgang über die Materialkarte scannen oder aus dem Arbeitsvorrat wählen, Knopf „Werkzeuge“.
@@ -195,7 +195,7 @@ Aufwand in Wellen (ein zusammenhängender Arbeitsblock mit Tests); grobe Schätz
 | Stufe | Inhalt | Aufwand | Braucht |
 |---|---|---|---|
 | **1 Finden und Wissen** | Modul, Klassen, Komponente, Typ mit Stückliste, Werkzeugliste, Bestand je Lagerort mit Buchungen, Meldebestand mit Aufgabe, Tabellen-Import, Fachetikett; `WZ01`–`WZ23`, `WZ51`, `OWZ1` | 1 Welle | `dms`, `vorgang`, `druck` (gebaut) |
-| **2 Rüsten** | Exemplar mit Halterkennzeichen, Magazin je Maschine, Netto-Rüstliste, Ausgabe / Rückgabe / Meldung per Scan, Verbrauch mit Auftragsbezug; `WZ25`, `WZ27`, `WZ31` | 1 Welle | `fertigung` Paket 1 (Arbeitsgang, Scan, Werkerseite) |
+| **2 Rüsten** (gebaut, [Welle 19](../welle19-werkzeuge2.md)) | Exemplar mit Halterkennzeichen, Magazin je Maschine, Netto-Rüstliste, Ausgabe / Rückgabe / Meldung per Scan, Verbrauch mit Auftragsbezug; `WZ25`, `WZ27`, `WZ31` | 1 Welle | `fertigung` Paket 1 (Arbeitsgang, Scan, Werkerseite) |
 | **3 Standzeit und Kosten** | rechnerische Reststandzeit über `IWerkzeugeinsatz`, Schwesterwerkzeug, Nachschleifen (`WZ41`), Werkzeugkosten je Auftrag, Vorschlag für Standzeit und Schnittwert an die Kalkulation | 1 Welle, dazu je ein kleiner Baustein in `fertigung` und `kalkulation` | `fertigung` Paket 1, besser Paket 5 |
 | **4 Dateiwege** | Messdatei des Voreinstellgeräts lesen, Datei für die Steuerung bereitstellen, Werkzeugtabelle der Steuerung einlesen, Werkzeugliste aus Rüstblatt oder Programm vorschlagen, Herstellerdaten einlesen | 1 bis 1½ Wellen, je Gerät und Steuerung ein kleiner Leser | Geräte und Steuerungen müssen feststehen |
 | **5 Lebende Daten** | Reststandzeit und Magazin lesend aus der Steuerung, Chip am Halter, Buchungsdatei eines Ausgabeschranks | mit `maschinendaten` | Adapterdienst |

@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { pruefe, schreibe } from './nachweis.mjs'
+import { BETRIEB_WINDOWS, pruefe, pruefeWindows, schreibe } from './nachweis.mjs'
 import { zahlen } from './test-all.mjs'
 
 const ordner = fs.mkdtempSync(path.join(os.tmpdir(), 'tw-nachweis-'))
@@ -45,5 +45,18 @@ describe('Nachweis von GitHub', () => {
     expect(mit(lauf(''), lauf('success'))).toThrow(/in_progress/)
     expect(mit(lauf('success', B.commit))).toThrow(/nicht gelaufen/)
     expect(mit()).toThrow(/nicht gelaufen/)
+  })
+  it('ohne Windows-Rechner: nach Änderungen am Betriebswerkzeug zählt auch dessen Auftrag mit PostgreSQL 18', () => {
+    const windows = (betrieb, ergebnis, l = lauf('success')) => () => pruefeWindows(A, { laeufe: () => [l], betrieb: () => betrieb, auftrag: () => ergebnis })
+    expect(windows(false, '')()).toMatch(/^Windows-Teile grün auf GitHub/)
+    expect(windows(true, 'success')()).toContain(BETRIEB_WINDOWS)
+    expect(windows(true, '')).toThrow(/nicht grün \(nicht gelaufen\)/)
+    expect(windows(true, 'failure')).toThrow(/pruefung\/mac-/)
+    expect(windows(true, 'success', lauf('failure'))).toThrow(/nicht grün \(failure\)/)
+  })
+  it('den Auftrag gibt es unter genau diesem Namen, und er führt die Tests mit PostgreSQL aus', () => {
+    const auftrag = fs.readFileSync('.github/workflows/mac.yml', 'utf8').replaceAll('\r\n', '\n').split(/\n {2}(?=[\w-]+:\n {4}name:)/).find((t) => t.includes(`name: ${BETRIEB_WINDOWS}\n`))
+    expect(auftrag).toMatch(/runs-on: windows-latest/)
+    expect(auftrag).toContain('~PostgresEchtTests')
   })
 })

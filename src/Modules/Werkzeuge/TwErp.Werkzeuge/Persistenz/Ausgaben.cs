@@ -1,3 +1,4 @@
+using System.Text.Json.Serialization;
 using TwErp.Kernel.Listen;
 using TwErp.Werkzeuge.Contracts;
 using TwErp.Werkzeuge.Domain;
@@ -39,14 +40,15 @@ internal sealed record Typverweis(string Nummer, string Bezeichnung);
 /// <param name="Bezug">Wofür; das Modul kennt den Beleg nicht.</param>
 internal sealed record Buchungseingabe(Guid? Schluessel, Buchungsart? Art, int? Menge, Guid? VonLagerortId, Bestandszustand? VonZustand, Guid? NachLagerortId, Bestandszustand? NachZustand, string? Bemerkung, Bezugseingabe? Bezug = null);
 
-internal sealed record Bezugseingabe(string? Modul, string? Objektart, string? Schluessel);
+/// <param name="TrotzEnde">Der Arbeitsgang ist beendet und die Buchung gehört trotzdem dazu.</param>
+internal sealed record Bezugseingabe(string? Modul, string? Objektart, string? Schluessel, [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool TrotzEnde = false);
 
 internal sealed record Ruecknahme(Guid? Schluessel);
 
 /// <param name="Person">Nur für eigene Buchungen und für den, der korrigieren darf.</param>
 /// <param name="Zuruecknehmbar">Der Benutzer darf sie zurücknehmen und es ist noch nicht geschehen.</param>
 internal sealed record Buchungszeile(Guid Id, Buchungsart Art, string ArtText, int Menge, string? Von, Bestandszustand? VonZustand, string? Nach, Bestandszustand? NachZustand, string? Bemerkung, DateTimeOffset Zeit, string? Person, bool Zurueckgenommen, bool IstRuecknahme,
-    bool Zuruecknehmbar);
+    bool Zuruecknehmbar, Bezugsanzeige? Bezug);
 
 // ---- Einlesen ----
 
@@ -75,7 +77,7 @@ internal sealed record Komplettwerkzeugeingabe(int Version, string? Bezeichnung,
 internal sealed record Komplettwerkzeugzeile(string Nummer, int Version, string Bezeichnung, string Klasse, decimal? DurchmesserMm, decimal? LaengeMm, string? Aufnahme, int Teile, bool Gesperrt);
 
 /// <param name="Orte">Wo die Komponente neu oder gebraucht liegt.</param>
-internal sealed record Stuecklistenzeile(string Komponente, string Bezeichnung, string? Kurztext, int Menge, bool Gesperrt, int BestandNeu, IReadOnlyList<Bestandszeile> Orte);
+internal sealed record Stuecklistenzeile(string Komponente, string Bezeichnung, string? Kurztext, int Menge, bool Schneidet, bool Gesperrt, int BestandNeu, IReadOnlyList<Bestandszeile> Orte);
 
 internal sealed record Schnittwertzeile(string Gruppe, string GruppeText, decimal? Vc, decimal? Vorschub);
 

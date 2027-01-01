@@ -48,6 +48,7 @@ import { AuftraegePage } from './pages/AuftraegePage'
 import { TerminePage } from './pages/TerminePage'
 import { AuftragAnlegenPage } from './pages/AuftragAnlegenPage'
 import { AuftragPage } from './pages/AuftragPage'
+import { AusgabePage } from './pages/AusgabePage'
 import { AuftragseinstellungPage } from './pages/AuftragseinstellungPage'
 import { FertigungsauftraegePage } from './pages/FertigungsauftraegePage'
 import { FertigungsauftragAnlegenPage } from './pages/FertigungsauftragAnlegenPage'
@@ -56,6 +57,8 @@ import { FertigungseinstellungPage } from './pages/FertigungseinstellungPage'
 import { KalibrierungPage } from './pages/KalibrierungPage'
 import { KomplettwerkzeugelistePage } from './pages/KomplettwerkzeugelistePage'
 import { KomplettwerkzeugPage } from './pages/KomplettwerkzeugPage'
+import { MagazinPage } from './pages/MagazinPage'
+import { RuestenPage } from './pages/RuestenPage'
 import { WerkzeugbestandPage } from './pages/WerkzeugbestandPage'
 import { WerkzeugbestellungPage } from './pages/WerkzeugbestellungPage'
 import { WerkzeugeEinlesenPage } from './pages/WerkzeugeEinlesenPage'
@@ -63,7 +66,7 @@ import { WerkzeugeinstellungPage } from './pages/WerkzeugeinstellungPage'
 import { WerkzeugkomponentePage } from './pages/WerkzeugkomponentePage'
 import { WerkzeuglistenPage } from './pages/WerkzeuglistenPage'
 import { WerkzeuglistePage } from './pages/WerkzeuglistePage'
-import { AusgabePage } from './pages/AusgabePage'
+import { PruefmittelausgabePage } from './pages/PruefmittelausgabePage'
 import { PruefmitteleinstellungPage } from './pages/PruefmitteleinstellungPage'
 import { PruefmittellistePage } from './pages/PruefmittellistePage'
 import { PruefmittelPage } from './pages/PruefmittelPage'
@@ -544,7 +547,7 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'pruefmittel-anlegen': return <PruefmittelPage key={`pm-neu-${route.vorlage ?? ''}`} nummer={null} vorlage={route.vorlage} onOpen={navigate} />
     case 'messprotokoll': return <MessprotokollPage key={`pm11-${route.nummer ?? ''}`} nummer={route.nummer} onOpen={navigate} />
     case 'kalibrierung': return <KalibrierungPage key={route.nummer ?? ''} nummer={route.nummer} onOpen={navigate} />
-    case 'pruefmittelausgabe': return <AusgabePage onOpen={navigate} />
+    case 'pruefmittelausgabe': return <PruefmittelausgabePage onOpen={navigate} />
     case 'sendungen': return <SendungenPage onOpen={navigate} />
     case 'sendung': return <SendungPage key={`ps-${route.nummer}`} nummer={route.nummer} onOpen={navigate} />
     case 'pruefmittelkosten': return <PruefmittelkostenPage onOpen={navigate} />
@@ -559,6 +562,9 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'werkzeuglisten': return <WerkzeuglistenPage key={route.nurAnzeigen ? 'wz23' : 'wz22'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'werkzeugliste': return <WerkzeuglistePage key={`wl-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} version={route.version} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'werkzeugliste-anlegen': return <WerkzeuglistePage key="wl-neu" nummer={null} onOpen={navigate} />
+    case 'ruesten': return <RuestenPage key={`wz25-${route.code ?? ''}`} code={route.code} onOpen={navigate} />
+    case 'werkzeugmagazin': return <MagazinPage key={`wz27-${route.arbeitsplatz ?? ''}`} arbeitsplatz={route.arbeitsplatz} onOpen={navigate} />
+    case 'werkzeugausgabe': return <AusgabePage key={`wz31-${route.code ?? ''}`} code={route.code} />
     case 'werkzeuge-bestellen': return <WerkzeugbestellungPage onOpen={navigate} />
     case 'werkzeuge-einstellen': return <WerkzeugeinstellungPage />
     case 'fertigungsauftraege': return <FertigungsauftraegePage key={route.nurAnzeigen ? 'co03' : 'co05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

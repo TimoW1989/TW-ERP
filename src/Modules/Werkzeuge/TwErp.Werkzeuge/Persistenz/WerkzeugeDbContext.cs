@@ -33,6 +33,12 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
 
     public DbSet<EinstellungEintrag> Einstellungen => Set<EinstellungEintrag>();
 
+    public DbSet<ExemplarEintrag> Exemplare => Set<ExemplarEintrag>();
+
+    public DbSet<ExemplarbewegungEintrag> Exemplarbewegungen => Set<ExemplarbewegungEintrag>();
+
+    public DbSet<MagazinEintrag> Magazine => Set<MagazinEintrag>();
+
     public IPartnerverzeichnis? Partnerverzeichnis => Dienst<IPartnerverzeichnis>();
 
     /// <summary>Sperrt die Komponente bis zum Ende der Transaktion und lädt sie danach: Buchungen auf dieselbe laufen nacheinander.</summary>
@@ -48,6 +54,42 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
         await ZeileSperrenAsync("werkzeugliste", nummer, ct);
         return await Werkzeuglisten.FirstOrDefaultAsync(l => l.Nummer == nummer, ct);
     }
+
+    /// <summary>Alles an einem Halter läuft nacheinander, auch das erste Zusammenbauen: Die Sperre gilt dem Kennzeichen, nicht der Zeile.</summary>
+    public async Task<ExemplarEintrag?> HalterSperrenAsync(string kennzeichen, CancellationToken ct)
+    {
+        await SperrwortAsync("halter", kennzeichen, ct);
+        ChangeTracker.Clear();
+        return await Exemplare.Include(e => e.Teile).FirstOrDefaultAsync(e => e.Kennzeichen == kennzeichen, ct);
+    }
+
+    /// <summary>Magazine immer in derselben Reihenfolge und nach dem Halter: So tauschen zwei Werker Plätze, ohne sich gegenseitig aufzuhalten.</summary>
+    public async Task MagazineSperrenAsync(IEnumerable<string?> arbeitsplaetze, CancellationToken ct)
+    {
+        foreach (var platz in arbeitsplaetze.OfType<string>().Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal))
+        {
+            await SperrwortAsync("magazin", platz, ct);
+        }
+    }
+
+    /// <summary>Komponenten eines Zusammenbaus, nach dem Magazin und immer in derselben Reihenfolge.</summary>
+    public async Task<List<KomponenteEintrag>> KomponentenSperrenAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct)
+    {
+        if (ids.Count == 0)
+        {
+            return [];
+        }
+        // Schema ist fest, alle Werte sind Parameter.
+        var sql = "SELECT 1 FROM \"" + Schema + "\".komponente WHERE id = ANY({0}) AND mandant_nummer = {1} ORDER BY nummer COLLATE \"C\" FOR UPDATE";
+        await Database.ExecuteSqlRawAsync(sql, [ids.ToArray(), MandantFuerFilter], ct);
+        return await Komponenten.Where(k => ids.Contains(k.Id)).ToListAsync(ct);
+    }
+
+    /// <summary>Dieselbe Bewegung zweimal zugleich gesendet: Die zweite wartet und findet die erste. Kommt vor allen anderen Sperren.</summary>
+    public Task SchluesselSperrenAsync(Guid schluessel, CancellationToken ct) => SperrwortAsync("schluessel", schluessel.ToString("N"), ct);
+
+    private Task<int> SperrwortAsync(string was, string schluessel, CancellationToken ct) =>
+        Database.ExecuteSqlAsync($"SELECT pg_advisory_xact_lock(hashtextextended({string.Join('|', Schema, MandantFuerFilter, was, schluessel)}, 0))", ct);
 
     /// <summary>Hält Plätze beim Buchen fest, damit sie niemand gleichzeitig sperrt.</summary>
     public Task OrteFesthaltenAsync(IReadOnlyCollection<Guid> ids, CancellationToken ct) => OrteSperrenAsync(ids, "SHARE", ct);
@@ -88,6 +130,16 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
 
     /// <summary>Eindeutig je Mandant: Hersteller und Bestellnummer.</summary>
     internal const string Bestellindex = "ix_komponente_bestellkennung";
+
+    /// <summary>Eindeutig je Mandant: ein Magazinplatz, ein Halter.</summary>
+    internal const string Platzindex = "ix_exemplar_magazinplatz";
+
+    /// <summary>Entweder leer oder montiert an genau einem Ort; Bereites liegt im Lager, in der Maschine heißt auf einem Platz.</summary>
+    private const string Halterort = """
+        CASE WHEN zustand = 'Zerlegt' THEN komplettwerkzeug_id IS NULL AND lagerort_id IS NULL AND arbeitsplatz IS NULL AND platz IS NULL
+        ELSE komplettwerkzeug_id IS NOT NULL AND (lagerort_id IS NULL) <> (platz IS NULL) AND (arbeitsplatz IS NULL) = (platz IS NULL)
+        AND (zustand <> 'Bereit' OR lagerort_id IS NOT NULL) AND (zustand <> 'InMaschine' OR platz IS NOT NULL) END
+        """;
 
     protected override void KonfiguriereModell(ModelBuilder modelBuilder)
     {
@@ -175,10 +227,14 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
             b.HasIndex(x => x.StornoZuId).IsUnique().HasFilter("storno_zu_id IS NOT NULL");
             b.HasIndex(x => x.VonLagerortId);
             b.HasIndex(x => x.NachLagerortId);
+            b.HasIndex(x => x.ExemplarbewegungId).HasFilter("exemplarbewegung_id IS NOT NULL");
+            // Verbrauch zu einem Beleg.
+            b.HasIndex(x => new { x.MandantNummer, x.BezugModul, x.BezugObjektart, x.BezugSchluessel }).HasFilter("bezug_schluessel IS NOT NULL").HasDatabaseName("ix_buchung_bezug");
             b.HasOne<KomponenteEintrag>().WithMany().HasForeignKey(x => x.KomponenteId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<LagerortEintrag>().WithMany().HasForeignKey(x => x.VonLagerortId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<LagerortEintrag>().WithMany().HasForeignKey(x => x.NachLagerortId).OnDelete(DeleteBehavior.Restrict);
             b.HasOne<BuchungEintrag>().WithMany().HasForeignKey(x => x.StornoZuId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<ExemplarbewegungEintrag>().WithMany().HasForeignKey(x => x.ExemplarbewegungId).OnDelete(DeleteBehavior.Restrict);
             b.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
             b.Property(x => x.VonZustand).HasConversion<string>().HasMaxLength(20);
             b.Property(x => x.NachZustand).HasConversion<string>().HasMaxLength(20);
@@ -323,6 +379,76 @@ internal sealed class WerkzeugeDbContext(DbContextOptions<WerkzeugeDbContext> op
             e.Property(x => x.Id).ValueGeneratedNever();
             e.HasIndex(x => x.MandantNummer).IsUnique();
             e.Property(x => x.Version).IsConcurrencyToken();
+        });
+
+        modelBuilder.Entity<ExemplarEintrag>(e =>
+        {
+            e.ToTable("exemplar", t => t.HasCheckConstraint("ck_exemplar_ort", Halterort.ReplaceLineEndings(" ")));
+            e.HasKey(x => x.Id);
+            e.Property(x => x.Id).ValueGeneratedNever();
+            e.HasIndex(x => new { x.MandantNummer, x.Kennzeichen }).IsUnique();
+            // Auf einem Platz steckt höchstens eines, auch wenn zwei es zugleich melden.
+            e.HasIndex(x => new { x.MandantNummer, x.Arbeitsplatz, x.Platz }).IsUnique().HasFilter("platz IS NOT NULL").HasDatabaseName(Platzindex);
+            e.HasIndex(x => x.KomplettwerkzeugId);
+            e.HasIndex(x => x.LagerortId);
+            e.HasOne<KomplettwerkzeugEintrag>().WithMany().HasForeignKey(x => x.KomplettwerkzeugId).OnDelete(DeleteBehavior.Restrict);
+            e.HasOne<LagerortEintrag>().WithMany().HasForeignKey(x => x.LagerortId).OnDelete(DeleteBehavior.Restrict);
+            e.Property(x => x.Kennzeichen).HasMaxLength(Werkzeugregeln.NummerMaxLaenge).IsRequired();
+            e.Property(x => x.Zustand).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Komplettwerkzeug).HasMaxLength(Werkzeugregeln.NummerMaxLaenge);
+            e.Property(x => x.Arbeitsplatz).HasMaxLength(20);
+            e.Property(x => x.LaengeMm).HasPrecision(9, 3);
+            e.Property(x => x.RadiusMm).HasPrecision(9, 3);
+            e.Property(x => x.Messquelle).HasConversion<string>().HasMaxLength(20);
+            e.Property(x => x.Rest).HasPrecision(12, 3);
+            e.Property(x => x.Statt).HasMaxLength(Werkzeugregeln.NummerMaxLaenge);
+            e.Property(x => x.StattFuer).HasMaxLength(100);
+            e.Property(x => x.Version).IsConcurrencyToken();
+            e.HatSuchspalte(x => x.Suche, "kennzeichen", "komplettwerkzeug");
+            e.HasMany(x => x.Teile).WithOne().HasForeignKey(t => t.ExemplarId).OnDelete(DeleteBehavior.Cascade);
+        });
+
+        modelBuilder.Entity<ExemplarteilEintrag>(t =>
+        {
+            t.ToTable("exemplarteil");
+            t.HasKey(x => x.Id);
+            t.Property(x => x.Id).ValueGeneratedNever();
+            t.HasIndex(x => new { x.ExemplarId, x.KomponenteId }).IsUnique();
+            t.HasIndex(x => x.KomponenteId);
+            t.HasOne<KomponenteEintrag>().WithMany().HasForeignKey(x => x.KomponenteId).OnDelete(DeleteBehavior.Restrict);
+        });
+
+        modelBuilder.Entity<ExemplarbewegungEintrag>(b =>
+        {
+            b.ToTable("exemplarbewegung");
+            b.HasKey(x => x.Id);
+            b.Property(x => x.Id).ValueGeneratedNever();
+            b.HasIndex(x => new { x.MandantNummer, x.Schluessel }).IsUnique().HasDatabaseName("ix_exemplarbewegung_schluessel");
+            b.HasIndex(x => new { x.ExemplarId, x.Stand }).IsUnique();
+            b.HasIndex(x => x.StornoZuId).IsUnique().HasFilter("storno_zu_id IS NOT NULL");
+            b.HasIndex(x => x.LagerortId);
+            b.HasIndex(x => new { x.MandantNummer, x.Tag }).HasFilter("art = 'Bruch'").HasDatabaseName("ix_exemplarbewegung_bruch");
+            b.HasOne<ExemplarEintrag>().WithMany().HasForeignKey(x => x.ExemplarId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<LagerortEintrag>().WithMany().HasForeignKey(x => x.LagerortId).OnDelete(DeleteBehavior.Restrict);
+            b.HasOne<ExemplarbewegungEintrag>().WithMany().HasForeignKey(x => x.StornoZuId).OnDelete(DeleteBehavior.Restrict);
+            b.Property(x => x.Art).HasConversion<string>().HasMaxLength(20);
+            b.Property(x => x.Komplettwerkzeug).HasMaxLength(Werkzeugregeln.NummerMaxLaenge);
+            b.Property(x => x.Arbeitsplatz).HasMaxLength(20);
+            b.Property(x => x.Vorher).HasColumnType("jsonb").IsRequired();
+            b.Property(x => x.BezugModul).HasMaxLength(50);
+            b.Property(x => x.BezugObjektart).HasMaxLength(50);
+            b.Property(x => x.BezugSchluessel).HasMaxLength(100);
+            b.Property(x => x.Von).HasMaxLength(Werkzeugregeln.BezeichnungMaxLaenge).IsRequired();
+        });
+
+        modelBuilder.Entity<MagazinEintrag>(m =>
+        {
+            m.ToTable("magazin", t => t.HasCheckConstraint("ck_magazin_plaetze", "plaetze > 0"));
+            m.HasKey(x => x.Id);
+            m.Property(x => x.Id).ValueGeneratedNever();
+            m.HasIndex(x => new { x.MandantNummer, x.Arbeitsplatz }).IsUnique().HasDatabaseName("ix_magazin_arbeitsplatz");
+            m.Property(x => x.Arbeitsplatz).HasMaxLength(20).IsRequired();
+            m.Property(x => x.Version).IsConcurrencyToken();
         });
     }
 }

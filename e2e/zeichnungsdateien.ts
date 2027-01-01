@@ -23,11 +23,11 @@ export function schriftfeld(angaben: Record<string, string>): Buffer {
 
 /**
  * Liest einmal vor allen Tests (global-setup.ts) mit eigener Frist: Der erste Leseprozess nach dem Start lädt alles frisch. Taten das vier Worker zugleich in ihrem
- * ersten Test, riss dessen Grenze von 10 s zufällig. Unter Linux kann außerdem der Schutz des Leseprozesses fehlen; dann überspringen sich die Tests mit Grund.
+ * ersten Test, riss dessen Grenze von 10 s zufällig. Das Blatt hat so wenig Text, dass auch die Texterkennung läuft: Deren erster Start dauert unter macOS allein so lange. Unter Linux kann außerdem der Schutz des Leseprozesses fehlen; dann überspringen sich die Tests mit Grund.
  */
 export async function leserVorbereiten(request: APIRequestContext) {
   const schluessel = crypto.randomUUID()
-  const r = await request.post('/api/dms/dokumente', { data: { modul: 'dms', objektart: 'Eingang', schluessel, dateiname: 'probe.pdf', bloecke: [schriftfeld({ Zeichnungsnummer: 'P-1' }).toString('base64')] } })
+  const r = await request.post('/api/dms/dokumente', { data: { modul: 'dms', objektart: 'Eingang', schluessel, dateiname: 'probe.pdf', bloecke: [schriftfeld({ Massstab: '1:10' }).toString('base64')] } })
   if (!r.ok()) throw new Error(`Probe für das Auslesen: ${r.status()} ${await r.text()}`)
   const { id } = (await r.json()) as { id: string }
   const lesung = (await (await request.post(`/api/dms/dokumente/${id}/versionen/1/auslesen`, { data: {}, timeout: 90_000 })).json()) as { stand: string; meldung: string }

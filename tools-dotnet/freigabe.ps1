@@ -5,11 +5,13 @@
   Format, Build und Schwachstellen laufen nebeneinander, danach die Tests für sich allein, dann Paket und Rauchtest. Nach einer roten
   Stufe ist Schluss (mit -Alles läuft der Rest trotzdem). Am Ende steht eine Zusammenfassung. Exit 0 nur, wenn alle Stufen grün sind.
   Aufruf:  powershell -ExecutionPolicy Bypass -File tools-dotnet/freigabe.ps1
+  Unter macOS und Linux:  pwsh tools-dotnet/freigabe.ps1  (PowerShell 7). Das Paket win-x64 und die Tests, die Windows brauchen, prüft dann GitHub: Ohne grünen Lauf
+  für genau diesen Commit ist die Stufe rot.
 .PARAMETER Port
   Port für den Start-Rauchtest (Standard 5099, damit ein laufender Entwicklungsserver auf 5080 nicht stört).
 .PARAMETER Nachweis
   Tests nicht wiederholen, die für genau diesen Commit schon grün waren: test-all (npm run test:all auf diesem Rechner, unveränderter
-  Arbeitsordner) oder github (Workflow "Prüfung"; die Testprojekte, die Windows brauchen, laufen trotzdem hier). Fehlt der Nachweis, ist
+  Arbeitsordner) oder github (Workflow "Prüfung"; die Testprojekte, die Windows brauchen, laufen unter Windows trotzdem hier). Fehlt der Nachweis, ist
   die Stufe rot. Ohne Angabe laufen alle Tests.
 .PARAMETER NurPaket
   Nur Paket und Rauchtest, mit eigenem Build des Hosts: der Windows-Teil des Workflows "Prüfung".
@@ -30,6 +32,10 @@ $root = [IO.Path]::GetFullPath([IO.Path]::Combine($PSScriptRoot, '..'))
 $solution = Join-Path $root 'TwErp.slnx'
 $env:DOTNET_CLI_TELEMETRY_OPTOUT = '1'
 $env:DOTNET_NOLOGO = '1'
+
+$windows = $env:OS -eq 'Windows_NT'
+# Dieselbe PowerShell für Unterskripte: powershell.exe oder pwsh.
+$dieseShell = (Get-Process -Id $PID).Path
 
 $ergebnisse = [System.Collections.Generic.List[object]]::new()
 
@@ -100,7 +106,7 @@ function Invoke-Nebeneinander {
     finally {
         # Rest beenden, auch bei Strg+C: nur die hier gestarteten Prozesse samt Kindern.
         foreach ($l in $laufend) {
-            if (-not $l.Prozess.HasExited) { & taskkill /T /F /PID $l.Prozess.Id 2>$null | Out-Null; $l.Prozess.WaitForExit(10000) | Out-Null }
+            if (-not $l.Prozess.HasExited) { if ($windows) { & taskkill /T /F /PID $l.Prozess.Id 2>$null | Out-Null } else { $l.Prozess.Kill($true) }; $l.Prozess.WaitForExit(10000) | Out-Null }
             Add-Ergebnis $l.Stufe.Name 'AUSGELASSEN' $l.Beginn $l.Uhr.Elapsed.TotalSeconds 'nach roter Stufe abgebrochen'
             Remove-Item $l.Log, "$($l.Log).err" -ErrorAction SilentlyContinue
         }
@@ -131,18 +137,20 @@ else {
     Invoke-Nebeneinander @(
         @{ Name = 'Build Release (Warnungen sind Fehler)'; Programm = 'dotnet'; Angaben = @('build', "`"$solution`"", '-c', 'Release', '--no-restore', '--nologo', '-v', 'q'); Hinweis = '0 Warnungen' }
         @{ Name = 'Format (dotnet format --verify-no-changes)'; Programm = 'dotnet'; Angaben = @('format', "`"$solution`"", '--verify-no-changes', '--no-restore'); Hinweis = 'keine Abweichungen' }
-        @{ Name = 'Schwachstellen (NuGet, transitiv)'; Programm = 'powershell'; Angaben = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'check-vulnerable.ps1')`"", '-Solution', "`"$solution`""); Hinweis = 'keine Funde' }
+        @{ Name = 'Schwachstellen (NuGet, transitiv)'; Programm = $dieseShell; Angaben = @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', "`"$(Join-Path $PSScriptRoot 'check-vulnerable.ps1')`"", '-Solution', "`"$solution`""); Hinweis = 'keine Funde' }
     )
 
     Invoke-Stufe 'Tests (alle .NET-Testprojekte)' {
         $ziele = @($solution)
         $herkunft = ''
         if ($Nachweis) {
-            $herkunft = & node (Join-Path $root 'tools/nachweis.mjs') $Nachweis 2>&1 | ForEach-Object { "$_" }
+            # Ohne Windows gehört zum Nachweis von GitHub auch, was sonst hier liefe.
+            $art = if ($Nachweis -eq 'github' -and -not $windows) { 'windows' } else { $Nachweis }
+            $herkunft = & node (Join-Path $root 'tools/nachweis.mjs') $art 2>&1 | ForEach-Object { "$_" }
             if ($LASTEXITCODE -ne 0) { throw "Kein Nachweis: $herkunft" }
             Write-Host $herkunft
             # Die Testprojekte, die Windows brauchen, laufen hier trotzdem (WINDOWS in tools/pruefung.mjs).
-            $ziele = @(if ($Nachweis -eq 'github') { 'Betrieb', 'Dms' | ForEach-Object { Join-Path $root "tests/TwErp.$_.Tests/TwErp.$_.Tests.csproj" } })
+            $ziele = @(if ($Nachweis -eq 'github' -and $windows) { 'Betrieb', 'Dms' | ForEach-Object { Join-Path $root "tests/TwErp.$_.Tests/TwErp.$_.Tests.csproj" } })
         }
         $summe = 0
         foreach ($ziel in $ziele) {
@@ -162,6 +170,12 @@ else {
 # Das Paket verhält sich anders als der Build: eigene Laufzeit, andere Dateiliste, im Betrieb nur lesbar. Der Leseprozess ist darauf empfindlich,
 # weil er eingesperrt startet; deshalb liest er hier eine Zeichnung aus dem fertigen Programmordner.
 Invoke-Stufe 'Paket win-x64: Auslesen aus schreibgeschütztem Programmordner' {
+    if (-not $windows) {
+        # Programme und Dateirechte von Windows gibt es hier nicht; der Workflow führt dafür genau diese Stufe aus (freigabe.ps1 -NurPaket).
+        $herkunft = & node (Join-Path $root 'tools/nachweis.mjs') windows 2>&1 | ForEach-Object { "$_" }
+        if ($LASTEXITCODE -ne 0) { throw "Kein Nachweis: $herkunft" }
+        return "nicht hier gelaufen; $herkunft"
+    }
     $paket = Join-Path $root 'artifacts/freigabe-paket'
     if (Test-Path $paket) { & icacls $paket /reset /T /C /Q | Out-Null; Remove-Item -Recurse -Force $paket }
     try {

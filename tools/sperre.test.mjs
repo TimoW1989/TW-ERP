@@ -4,7 +4,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeEach, describe, expect, it } from 'vitest'
-import { BELEGT, gibFrei, hole, sperrort, verwaist } from '../tools-dotnet/sperre.mjs'
+import { BELEGT, gibFrei, hole, nachfahren, sperrort, verwaist } from '../tools-dotnet/sperre.mjs'
 import { befehl, projekte } from '../tools-dotnet/testen.mjs'
 
 const wurzel = path.dirname(path.dirname(fileURLToPath(import.meta.url)))
@@ -69,6 +69,19 @@ describe('Sperre für schwere Läufe', () => {
     await ende
     try { process.kill(kind, 'SIGKILL') } catch { /* endet unter Windows mit seinem Starter */ }
     await expect.poll(() => verwaist(wer()), { timeout: 10_000 }).toBe(true)
+  })
+
+  it.skipIf(process.platform === 'win32')('ein beendeter Lauf nimmt seine Kinder und Enkel mit, bevor die Sperre frei ist', async () => {
+    expect(nachfahren(10, ' 10 1\n 11 10\n 12 11\n 13 1\n')).toEqual([12, 11, 10])
+    const enkel = path.join(ordner, 'enkel')
+    const kind = `const k = require('child_process').spawn(process.execPath, ['-e', 'setTimeout(() => {}, 60000)']); require('fs').writeFileSync(${JSON.stringify(enkel)}, String(k.pid)); setTimeout(() => {}, 60000)`
+    const p = spawn(process.execPath, [skript, ...node(kind)], { env, stdio: 'ignore' })
+    await expect.poll(() => fs.existsSync(enkel) && fs.readFileSync(enkel, 'utf8'), { timeout: 10_000 }).toMatch(/\d/)
+    const ende = new Promise((r) => { p.on('exit', r) })
+    p.kill('SIGTERM')
+    await ende
+    expect(fs.existsSync(ort)).toBe(false)
+    await expect.poll(() => { try { process.kill(Number(fs.readFileSync(enkel, 'utf8')), 0); return 'läuft' } catch { return 'beendet' } }, { timeout: 10_000 }).toBe('beendet')
   })
 
   it('gibt nur die eigene frei; von zweien bekommt sie einer', () => {

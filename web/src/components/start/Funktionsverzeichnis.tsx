@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { Ich } from '../../lib/api'
-import { aufSpalten, merkeOffeneGruppen, offeneGruppen, verzeichnis, type Funktion, type GruppenId, type Verzeichnisgruppe } from '../../lib/funktionen'
+import { aufSpalten, merkeOffeneGruppen, offeneGruppen, verzeichnis, type Funktion, type Gruppenteil, type GruppenId, type Verzeichnismass } from '../../lib/funktionen'
 import { hrefFor } from '../../lib/router'
 import { Anlegen } from './Anlegen'
 import type { Zaehlerstand } from './zaehlerstand'
@@ -13,22 +13,26 @@ const ABSTAND = 20
 export function Funktionsverzeichnis({ ich, funktionen, zaehler }: { ich: Ich; funktionen: readonly Funktion[]; zaehler: Zaehlerstand }) {
   const flaeche = useRef<HTMLDivElement>(null)
   const [breite, setBreite] = useState(0)
+  const [mass, setMass] = useState<Verzeichnismass>()
   const [offen, setOffen] = useState<readonly GruppenId[]>(() => offeneGruppen(window.localStorage, ich))
   useLayoutEffect(() => {
     const el = flaeche.current
     if (!el) return
     const miss = () => {
       const stil = getComputedStyle(el)
-      setBreite(el.clientWidth - (parseFloat(stil.paddingLeft) || 0) - (parseFloat(stil.paddingRight) || 0))
+      setBreite(el.clientWidth - px(stil.paddingLeft) - px(stil.paddingRight))
+      const neu = messe(el)
+      setMass((alt) => (alt && neu && alt.platz === neu.platz && alt.zeile === neu.zeile && alt.kopf === neu.kopf ? alt : neu))
     }
     miss()
     if (typeof ResizeObserver === 'undefined') return
     const beobachter = new ResizeObserver(miss)
-    beobachter.observe(el)
+    // Die Fläche mit allem darüber und das Fenster: Beide ändern den Platz bis zum unteren Rand.
+    for (const x of [el, el.closest('.tw-start'), el.closest('main')]) if (x) beobachter.observe(x)
     return () => beobachter.disconnect()
   }, [])
   const spalten = Math.max(1, Math.floor((breite + ABSTAND) / (SPALTE + ABSTAND)))
-  const satz = useMemo(() => aufSpalten(verzeichnis(funktionen), spalten), [funktionen, spalten])
+  const satz = useMemo(() => aufSpalten(verzeichnis(funktionen), spalten, mass), [funktionen, spalten, mass])
   const klappe = (id: GruppenId, auf: boolean) => {
     if (offen.includes(id) === auf) return
     const neu = auf ? [...offen, id] : offen.filter((x) => x !== id)
@@ -40,8 +44,8 @@ export function Funktionsverzeichnis({ ich, funktionen, zaehler }: { ich: Ich; f
       <div className="tw-start-kopf"><h2 id="alle-titel" className="tw-group-title">Alle Funktionen</h2><p className="tw-start-hinweis tw-verz-hinweis">Name oder Kürzel oben ins Feld tippen findet jede davon</p></div>
       <div ref={flaeche} className="tw-verz" onKeyDown={wandere}>
         {satz.map((gruppen) => (
-          <div key={gruppen[0]?.id} className="tw-verz-spalte">
-            {gruppen.map((g) => <Gruppe key={g.id} gruppe={g} zaehler={zaehler} offen={offen.includes(g.id)} onKlappe={(auf) => klappe(g.id, auf)} />)}
+          <div key={`${gruppen[0]?.id}${gruppen[0]?.weiter ? '-weiter' : ''}`} className="tw-verz-spalte">
+            {gruppen.map((g) => <Gruppe key={`${g.id}${g.weiter ? '-weiter' : ''}`} gruppe={g} zaehler={zaehler} offen={offen.includes(g.id)} onKlappe={(auf) => klappe(g.id, auf)} />)}
           </div>
         ))}
       </div>
@@ -49,10 +53,25 @@ export function Funktionsverzeichnis({ ich, funktionen, zaehler }: { ich: Ich; f
   )
 }
 
-function Gruppe({ gruppe: g, zaehler, offen, onKlappe }: { gruppe: Verzeichnisgruppe; zaehler: Zaehlerstand; offen: boolean; onKlappe: (auf: boolean) => void }) {
+const px = (wert: string) => parseFloat(wert) || 0
+
+/** Unabhängig davon, wie die Gruppen gerade verteilt sind; sonst schaukelte sich die Rechnung auf. */
+function messe(el: HTMLElement): Verzeichnismass | undefined {
+  const [main, seite, gruppe, titel, zeile] = [el.closest('main'), el.closest('.tw-start'), el.querySelector('.tw-verz-gruppe'), el.querySelector('h3'), el.querySelector('.tw-verz-gruppe > ul .tw-fn')]
+  if (!main || !seite || !gruppe || !titel || !zeile) return undefined
+  const oben = el.getBoundingClientRect().top - main.getBoundingClientRect().top + main.scrollTop
+  const [stil, unten] = [getComputedStyle(el), px(getComputedStyle(seite).paddingBottom)]
+  return {
+    platz: Math.floor(main.clientHeight - oben - unten - px(stil.paddingTop) - px(stil.paddingBottom) - px(stil.borderTopWidth) - px(stil.borderBottomWidth)),
+    zeile: zeile.getBoundingClientRect().height, kopf: titel.getBoundingClientRect().height + px(getComputedStyle(gruppe).paddingBottom),
+  }
+}
+
+function Gruppe({ gruppe: g, zaehler, offen, onKlappe }: { gruppe: Gruppenteil; zaehler: Zaehlerstand; offen: boolean; onKlappe: (auf: boolean) => void }) {
+  const titel = `grp-${g.id}${g.weiter ? '-weiter' : ''}`
   return (
-    <section className="tw-verz-gruppe" aria-labelledby={`grp-${g.id}`}>
-      <h3 id={`grp-${g.id}`}>{g.titel}</h3>
+    <section className="tw-verz-gruppe" aria-labelledby={titel}>
+      <h3 id={titel}>{g.titel}{g.weiter ? <span className="tw-verz-weiter">, weiter</span> : null}</h3>
       {g.funktionen.length > 0 ? <ul>{g.funktionen.map((f) => <Zeile key={f.tcode} funktion={f} zaehler={zaehler} />)}</ul> : null}
       {g.einrichten.length > 0 ? (
         <details className="tw-fn-einr" open={offen} onToggle={(e) => { const auf = e.currentTarget.open; onKlappe(auf) }}>

@@ -1,138 +1,125 @@
 import { useEffect, useEffectEvent, useRef, useState } from 'react'
-import { Auswahlliste } from '../components/Auswahlliste'
-import { KeineTreffer, Seitenwahl, Suchfeld, Trefferzahl } from '../components/Liste'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
-import { Scanfeld } from '../components/pruefmittel/Scanfeld'
-import { Sperrdialog } from '../components/pruefmittel/Sperrdialoge'
-import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, fehlertext, ungewiss } from '../lib/api'
-import { useDarf } from '../lib/berechtigungen'
-import { useListe, useListenzustand, type Listenseite } from '../lib/listen'
-import { getPruefmittel, type Ausleihzeile, type Pruefmittel } from '../lib/pruefmittel'
-import { ausgabenUrl, getAusgabeziele, getOffeneAusgabe, gibAus, nimmZurueck, werHat, type Ausgabeziele } from '../lib/pruefmittelversand'
-import { zeitpunkt } from '../lib/protokoll'
-import { hrefFor, type Route } from '../lib/router'
+import { Halterkarte } from '../components/werkzeuge/Halterkarte'
+import { Halterzeilen } from '../components/werkzeuge/Halterzeilen'
+import { Komponentenkarte } from '../components/werkzeuge/Komponentenkarte'
+import { Maschinenwahl, Scankopf, scanbereit, useMagazine } from '../components/werkzeuge/Scankopf'
+import { Zusammenbau } from '../components/werkzeuge/Zusammenbau'
+import { ApiError, fehlertext } from '../lib/api'
+import { formatNumber } from '../lib/format'
+import { lesePlatz } from '../lib/geraet'
+import type { Listenseite } from '../lib/listenseite'
+import { hrefFor } from '../lib/router'
+import { HALTERZUSTAND, deute, getHalter, getHalterliste, getRuestliste, type Halter, type Halterzeile, type Halterzustand, type Ruestkopf, type Scanziel } from '../lib/ruesten'
+import { getKomponente, type Komponente } from '../lib/werkzeuge'
 
-/** Steht im Tablet, seit dort rückgemeldet wird (CO11); hier nur gelesen. */
-const lesePlatz = () => { try { return localStorage.getItem('tw-erp.rueckmelden.arbeitsplatz') ?? '' } catch { return '' } }
+type Offen = { art: 'halter'; h: Halter } | { art: 'komponente'; k: Komponente } | { art: 'bauen'; kennzeichen: string | null } | null
+const FILTER: readonly { zustand: Halterzustand | ''; text: string }[] = [{ zustand: '', text: 'Alle' }, { zustand: 'Bereit', text: HALTERZUSTAND.Bereit.text }, { zustand: 'InMaschine', text: HALTERZUSTAND.InMaschine.text }, { zustand: 'Verschlissen', text: HALTERZUSTAND.Verschlissen.text }, { zustand: 'Zerlegt', text: HALTERZUSTAND.Zerlegt.text }]
 
-const satz = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`)
+/** Gescannt („WHH-00003“) oder getippt wie ein vergebenes Kennzeichen („H-00003“). */
+const KENNZEICHEN = /^(WH\S*\d\S*|(?!T-)[A-Z]{1,3}-\d+)$/i
 
-interface Meldung { tone: Tone; title: string; text?: string; /** Gerade zurückgegeben: noch auffällig zu melden. */ zurueck?: Ausleihzeile; /** Zweimal derselbe Code: erst fragen. */ frage?: { nummer: string; offen: Ausleihzeile | null } }
-
-/** Prüfmittel ausgeben und zurücknehmen (PM21): Ein Scan bucht. Was ausgegeben ist, geht zurück, alles andere geht hinaus. */
-export function AusgabePage({ onOpen }: { onOpen: (r: Route) => void }) {
-  const darf = useDarf()
-  const [ziele, setZiele] = useState<Ausgabeziele | null>(null)
-  /** null = der angemeldete Benutzer. */
-  const [person, setPerson] = useState<string | null>(null)
-  const [platz, setPlatz] = useState(lesePlatz)
-  const [meldung, setMeldung] = useState<Meldung | null>(null)
-  const [laeuft, setLaeuft] = useState(false)
-  const [sperren, setSperren] = useState<{ p: Pruefmittel; ausgabe: string } | null>(null)
+/** Werkzeugausgabe (WZ31): scannen und buchen. Halter, Fach oder Auftragskarte erkennt die Seite selbst; ohne Scanner sucht dasselbe Feld. */
+export function AusgabePage({ code }: { code?: string }) {
+  const [offen, setOffen] = useState<Offen>(null)
+  const [auftrag, setAuftrag] = useState<Ruestkopf | null>(null)
+  /** Karte, deren Arbeitsgang keine Maschine nennt. */
+  const [ohneMaschine, setOhneMaschine] = useState<string | null>(null)
+  const [maschine, setMaschine] = useState(lesePlatz)
+  const [meldung, setMeldung] = useState<{ tone: Tone; title: string; text?: string } | null>(null)
+  const [suche, setSuche] = useState('')
+  const [zustand, setZustand] = useState<Halterzustand | ''>('')
+  const [liste, setListe] = useState<Listenseite<Halterzeile> | null>(null)
   const [stand, setStand] = useState(0)
-  /** Zuletzt gebucht: Derselbe Code gleich noch einmal ist meist ein Versehen und bucht nicht. */
-  const letzte = useRef<string | null>(null)
-  const scanfeld = useRef<HTMLInputElement>(null)
-  const { filter, setze, seite, blaettere, zuruecksetzen } = useListenzustand({ suche: '', verlauf: '' })
-  const verlauf = filter.verlauf === 'ja'
-  const { liste, aktuell, fehler } = useListe<Listenseite<Ausleihzeile>>(ausgabenUrl({ suche: filter.suche, verlauf, seite }), blaettere, { stand })
+  const fangRef = useRef<((ziel: Scanziel) => boolean) | null>(null)
+  /** Zählt die Scans: Eine späte Antwort zum vorigen ersetzt den neuen nicht. */
+  const folge = useRef(0)
   useEffect(() => {
     const ctrl = new AbortController()
-    getAusgabeziele(ctrl.signal).then(setZiele, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Auswahllisten nicht geladen.', text: fehlertext(e) }) })
+    getHalterliste({ suche, zustand, groesse: 50 }, ctrl.signal).then(setListe, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Werkzeuge nicht geladen.', text: fehlertext(e) }) })
     return () => ctrl.abort()
-  }, [])
+  }, [suche, zustand, stand])
 
-  const an = person ?? ziele?.ich ?? ''
-  const gescheitert = (nummer: string, e: unknown) => {
-    if (ungewiss(e)) { letzte.current = nummer; setMeldung({ tone: 'warning', title: `Keine Antwort zu ${nummer}.`, text: 'Vielleicht ist es gebucht. Bitte noch einmal scannen, dann steht hier der Stand.' }) }
-    else if (e instanceof ApiError && e.status === 404) setMeldung({ tone: 'negative', title: `Prüfmittel ${nummer} gibt es nicht.`, text: 'Bitte die Nummer prüfen oder noch einmal scannen.' })
-    else setMeldung({ tone: 'negative', title: `${nummer} nicht gebucht.`, text: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e) })
-  }
-  const buche = async (nummer: string, offen: Ausleihzeile | null) => {
-    setLaeuft(true)
+  const hole = async <T,>(was: string, lade: () => Promise<T>, danach: (x: T) => void, sonst?: () => void) => {
+    const n = ++folge.current
+    setMeldung(null)
     try {
-      if (offen) {
-        const a = await nimmZurueck(offen)
-        setMeldung({ tone: a.hindernis ? 'warning' : 'positive', title: `${a.pruefmittel} ist zurück.`, text: a.hindernis ? `Bitte beiseitelegen. ${satz(a.hindernis)}` : `${a.bezeichnung}, bisher bei ${werHat(a)}.`, zurueck: a })
-      } else {
-        const a = await gibAus(nummer, an, platz)
-        setMeldung({ tone: 'positive', title: `${a.pruefmittel} hat jetzt ${werHat(a)}.`, text: a.bezeichnung })
-      }
-      letzte.current = nummer
-    } catch (e) { gescheitert(nummer, e) }
-    setLaeuft(false)
-    setStand((n) => n + 1)
-    scanfeld.current?.focus()
+      const x = await lade()
+      if (n === folge.current) danach(x)
+    } catch (e) {
+      if (n !== folge.current) return
+      const weg = e instanceof ApiError && e.status === 404
+      if (weg && sonst) sonst()
+      else setMeldung({ tone: 'negative', title: weg ? `„${was}“ gibt es nicht.` : 'Nicht geladen.', text: fehlertext(e) })
+    }
   }
-  const gescannt = async (nummer: string) => {
-    if (sperren) return
-    try {
-      const offen = await getOffeneAusgabe(nummer)
-      if (letzte.current === nummer) setMeldung({ tone: 'information', title: offen ? `${nummer} hat ${werHat(offen)}.` : `${nummer} ist da.`, text: offen ? 'Schon wieder zurück?' : 'Noch einmal ausgeben?', frage: { nummer, offen } })
-      else await buche(nummer, offen)
-    } catch (e) { gescheitert(nummer, e) }
+  const oeffneHalter = (kennzeichen: string, sonst?: () => void) => void hole(kennzeichen, () => getHalter(kennzeichen), (h) => setOffen({ art: 'halter', h }), sonst)
+  const nimmKarte = (karte: string, an: string) => void hole(karte, async () => {
+    try { return await getRuestliste({ code: karte, arbeitsplatz: an || undefined }) } catch (e) {
+      if (e instanceof ApiError && e.fields.arbeitsplatz) return null
+      throw e
+    }
+  }, (l) => { setOhneMaschine(l ? null : karte); if (l) { setAuftrag(l.auftrag); setMaschine(an) } })
+  const nimm = (ziel: Scanziel, getippt: string) => {
+    if (fangRef.current?.(ziel)) return
+    setOhneMaschine(null)
+    if (ziel.art === 'karte') nimmKarte(ziel.code, lesePlatz())
+    else if (ziel.art === 'komponente') void hole(ziel.nummer, () => getKomponente(ziel.nummer), (k) => setOffen({ art: 'komponente', k }))
+    else {
+      const zeigeSuche = () => { folge.current++; setMeldung(null); setOffen(null); setZustand(''); setSuche(getippt) }
+      // „T-10001“ oder „Fräser“ ist kein Kennzeichen, sondern ein Suchwort.
+      // Ein frisch beklebter Halter ist noch nicht bekannt: Er wird es mit dem ersten Zusammenbau.
+      const neu = () => { setMeldung({ tone: 'information', title: `${ziel.kennzeichen} ist neu.`, text: 'Bitte wählen, welches Werkzeug darin steckt.' }); setOffen({ art: 'bauen', kennzeichen: ziel.kennzeichen }) }
+      if (KENNZEICHEN.test(getippt)) oeffneHalter(ziel.kennzeichen, /^WH/i.test(getippt) ? neu : zeigeSuche)
+      else zeigeSuche()
+    }
   }
-  const melde = async (a: Ausleihzeile) => {
-    setLaeuft(true)
-    try { setSperren({ p: await getPruefmittel(a.pruefmittel), ausgabe: a.id }) } catch (e) { gescheitert(a.pruefmittel, e) }
-    setLaeuft(false)
-  }
-  const onTaste = useEffectEvent((e: KeyboardEvent) => { if (e.key === 'F3') { e.preventDefault(); onOpen({ page: 'pruefmittelliste' }) } })
+  const vonRoute = useEffectEvent((was: string) => { const z = deute(was); if (z) nimm(z, was) })
   useEffect(() => {
-    const h = (e: KeyboardEvent) => onTaste(e)
-    window.addEventListener('keydown', h)
-    return () => window.removeEventListener('keydown', h)
-  }, [])
-
-  const zeilen = liste?.zeilen ?? []
-  const frage = meldung?.frage
-  const zurueck = meldung?.zurueck
+    if (!code) return
+    const uhr = window.setTimeout(() => vonRoute(code), 0)
+    return () => window.clearTimeout(uhr)
+  }, [code])
+  const schliesse = () => { folge.current++; setOffen(null); setStand((s) => s + 1); scanbereit() }
+  const gebucht = (neu: Offen, title: string, text?: string) => { setMeldung({ tone: 'positive', title, text }); setOffen(neu); scanbereit() }
+  const bezug = auftrag?.bezug ?? null
   return (
     <div className="tw-listpage tw-rm">
-      <header className="tw-objhead">
-        <h1 className="tw-objhead-title">Prüfmittel ausgeben</h1>
-        <Scanfeld id="pa-code" label="Etikett scannen: ausgeben oder zurücknehmen" feld={scanfeld} onNummer={gescannt} />
-        <div className="tw-field tw-rm-platz">
-          <label htmlFor="pa-an" className="tw-label">Ausgeben an</label>
-          <div className="tw-control"><Auswahlliste id="pa-an" freitext nurVorschlag maxLength={120} value={an} onChange={(e) => setPerson(e.target.value)} eintraege={(ziele?.personen ?? []).map((p) => ({ wert: p, text: p }))} /></div>
-        </div>
-        <div className="tw-field tw-rm-platz">
-          <label htmlFor="pa-platz" className="tw-label">Arbeitsplatz</label>
-          <div className="tw-control"><Auswahlliste id="pa-platz" filter wirktSofort leer="Ohne" value={platz} onChange={(e) => setPlatz(e.target.value)} eintraege={(ziele?.arbeitsplaetze ?? []).map((p) => ({ wert: p.nummer, text: `${p.nummer} ${p.bezeichnung}` }))} /></div>
-        </div>
-      </header>
+      <Scankopf titel="Werkzeugausgabe" label="Halter, Fach oder Karte scannen, oder suchen" onZiel={nimm} />
       <div className="tw-listbody">
-        {meldung ? (
-          <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}
-            actions={frage ? <button type="button" className="tw-btn tw-btn-emphasized tw-rm-knopf" disabled={laeuft} onClick={() => void buche(frage.nummer, frage.offen)}>{frage.offen ? 'Zurücknehmen' : 'Ausgeben'}</button>
-              : zurueck && darf('pruefmittel.pruefmittel.sperren') ? <button type="button" className="tw-btn tw-btn-negative tw-rm-knopf" disabled={laeuft} onClick={() => void melde(zurueck)}>Auffällig</button> : undefined}>{meldung.text}</MessageStrip>
+        {auftrag ? (
+          <MessageStrip tone="information" title={`Gebucht wird für ${auftrag.auftrag}/${auftrag.arbeitsgang}.`} actions={<><a className="tw-btn tw-rm-knopf" href={hrefFor({ page: 'ruesten', code: auftrag.bezug.schluessel })}>Rüstliste</a><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setAuftrag(null); scanbereit() }}>Ohne Auftrag</button></>}>{auftrag.teil}</MessageStrip>
         ) : null}
-        {fehler ? <MessageStrip tone="negative" title="Ausgaben nicht geladen.">{fehler}</MessageStrip> : null}
-        <section className="tw-card" aria-labelledby="pa-titel">
-          <header className="tw-card-head"><h2 id="pa-titel" className="tw-card-title">Wer hat was?</h2></header>
-          <div className="tw-filterbar tw-card-section" role="search" aria-label="Ausgaben suchen">
-            <Suchfeld id="pa-suche" placeholder="Name, Prüfmittel, Platz …" value={filter.suche} onChange={(suche) => setze({ suche })} treffer={zeilen} aktuell={aktuell} onOeffne={(z) => onOpen({ page: 'pruefmittel', nummer: z.pruefmittel })} />
-            <label className="tw-check tw-filterbar-check"><input type="checkbox" checked={verlauf} onChange={(e) => setze({ verlauf: e.target.checked ? 'ja' : '' })} />Auch zurückgegebene</label>
-            <Trefferzahl sichtbar={liste?.treffer ?? 0} gesamt={liste?.gesamt ?? null} mehrzahl="Ausgaben" einzahl="Ausgabe" />
-          </div>
-          <ul className="tw-list-plain tw-rm-vorrat" aria-busy={!aktuell}>
-            {zeilen.map((z) => (
-              <li key={z.id} className="tw-pm-ausgabe">
-                <a className="tw-rm-zeile" href={hrefFor({ page: 'pruefmittel', nummer: z.pruefmittel })}>
-                  <span className="tw-rm-zeilentitel"><strong>{z.an}</strong><span>{`${z.pruefmittel} ${z.bezeichnung}`}</span></span>
-                  <span className="tw-rm-zeilenende">{z.arbeitsplatz ? `Platz ${z.arbeitsplatz}` : 'ohne Platz'}<span data-tag>{z.zurueckAm ? `${zeitpunkt(z.seit)} bis ${zeitpunkt(z.zurueckAm)}` : `seit ${zeitpunkt(z.seit)}`}</span></span>
-                  {z.hindernis ? <span className="tw-pm-hindernis"><StatusBadge tone="negative">Nicht benutzen</StatusBadge> {z.hindernis}</span> : z.rueckgabe === 'Auffaellig' ? <StatusBadge tone="negative">Auffällig zurück</StatusBadge> : z.rueckgabe === 'Versendet' ? <StatusBadge tone="neutral">Ans Labor</StatusBadge> : null}
-                </a>
-                {z.zurueckAm ? null : <button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} aria-label={`Zurück: ${z.pruefmittel}`} onClick={() => void buche(z.pruefmittel, z)}>Zurück</button>}
-              </li>
-            ))}
-          </ul>
-          {liste && zeilen.length === 0 ? <table className="tw-table"><tbody><KeineTreffer spalten={1} leer={!filter.suche} leerText={verlauf ? 'Noch nichts ausgegeben.' : 'Gerade ist nichts ausgegeben.'} text="Keine Ausgabe passt zur Suche." onZuruecksetzen={() => zuruecksetzen()} /></tbody></table> : null}
-          <Seitenwahl liste={liste} onSeite={blaettere} />
-        </section>
+        {meldung ? <MessageStrip tone={meldung.tone} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+        {ohneMaschine ? <Maschinenfrage karte={ohneMaschine} onWahl={(n) => nimmKarte(ohneMaschine, n)} onZurueck={() => { setOhneMaschine(null); scanbereit() }} /> : null}
+        {offen?.art === 'halter' ? <Halterkarte key={offen.h.kennzeichen} h={offen.h} bezug={bezug} maschine={maschine} fangRef={fangRef} zurueckText="Schließen" onStand={(h) => setOffen({ art: 'halter', h })} onOeffne={(k) => oeffneHalter(k)} onZurueck={schliesse} onGebucht={(h, text) => gebucht({ art: 'halter', h }, text)} />
+          : offen?.art === 'komponente' ? <Komponentenkarte key={offen.k.nummer} k={offen.k} bezug={bezug} zurueckText="Schließen" onZurueck={schliesse} onStand={() => { getKomponente(offen.k.nummer).then((k) => setOffen({ art: 'komponente', k }), () => undefined) }} onGebucht={(k, text) => gebucht({ art: 'komponente', k }, `${k.nummer}: ${text}`, k.bestellvorschlag > 0 ? 'Der Meldebestand ist erreicht, das Werkzeug steht jetzt zum Nachbestellen an.' : undefined)} />
+          : offen?.art === 'bauen' ? <section className="tw-card tw-rm-karte" aria-label="Zusammenbauen"><Zusammenbau key={offen.kennzeichen} typ={null} kennzeichen={offen.kennzeichen} bezug={bezug} fangRef={fangRef} onZurueck={schliesse} onFertig={(h) => gebucht({ art: 'halter', h }, `${h.kennzeichen} ist zusammengebaut.`)} /></section>
+          : (
+            <>
+              <div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setMeldung(null); setOffen({ art: 'bauen', kennzeichen: null }) }}>Werkzeug zusammenbauen</button></div>
+              <section className="tw-card" aria-labelledby="rz-liste-titel">
+                <header className="tw-card-head"><h2 id="rz-liste-titel" className="tw-card-title">{suche ? `Halter zu „${suche}“` : 'Halter'}</h2>{suche ? <button type="button" className="tw-btn tw-rm-knopf" onClick={() => { setSuche(''); scanbereit() }}>Alle zeigen</button> : null}</header>
+                <fieldset className="tw-rm-toepfe tw-rz-filter"><legend className="tw-visually-hidden">Zustand</legend>{FILTER.map((f) => <label key={f.zustand} className="tw-rm-topf"><input type="radio" name="rz-zustand" checked={zustand === f.zustand} onChange={() => setZustand(f.zustand)} />{f.text}</label>)}</fieldset>
+                {liste?.zeilen.length === 0 ? <p className="tw-rm-karte tw-muted">{suche ? 'Kein Halter gefunden. Einzelne Fräser und Platten stehen unter „Werkzeuge“ (WZ05).' : zustand ? 'Hier ist gerade keiner.' : 'Noch kein Werkzeug zusammengebaut.'}</p> : <Halterzeilen zeilen={liste?.zeilen ?? []} onHalter={(k) => oeffneHalter(k)} />}
+                {liste && liste.treffer > liste.zeilen.length ? <p className="tw-rm-karte tw-muted">{`${formatNumber(liste.treffer - liste.zeilen.length, 0)} weitere. Oben eintippen, wonach gesucht wird, zum Beispiel „T-10001“.`}</p> : null}
+              </section>
+            </>
+          )}
       </div>
-      {sperren ? <Sperrdialog p={sperren.p} ausgabe={sperren.ausgabe} onAbbruch={() => setSperren(null)} onFertig={(x) => { setSperren(null); letzte.current = null; setMeldung({ tone: 'positive', title: `${x.nummer} ist gesperrt.`, text: 'Bitte beiseitelegen und kennzeichnen.' }); setStand((n) => n + 1); scanfeld.current?.focus() }} /> : null}
     </div>
+  )
+}
+
+/** Am Arbeitsgang steht keine Maschine und am Gerät auch nicht: hier wählen, gilt nur für diese Karte. */
+function Maschinenfrage({ karte, onWahl, onZurueck }: { karte: string; onWahl: (nummer: string) => void; onZurueck: () => void }) {
+  const magazine = useMagazine()
+  return (
+    <section className="tw-card tw-rm-karte" aria-labelledby="rz-maschinenfrage">
+      <h2 id="rz-maschinenfrage" className="tw-rm-titel">An welcher Maschine?</h2>
+      <p>{`Zur Karte ${karte} ist keine Maschine eingetragen.`}</p>
+      {magazine?.length === 0 ? <MessageStrip tone="warning" title="Noch kein Magazin eingerichtet.">Unter „Werkzeugmagazin“ (WZ27) legt die Arbeitsvorbereitung fest, wie viele Plätze eine Maschine hat.</MessageStrip> : <div><Maschinenwahl magazine={magazine} wert="" onWahl={onWahl} /></div>}
+      <div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={onZurueck}>Abbrechen</button></div>
+    </section>
   )
 }

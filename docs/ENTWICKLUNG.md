@@ -44,6 +44,8 @@ Grundsatz (Vorschlag, Entwurf): die Kette zuerst in der Kernstufe schließen, da
 
 ## Voraussetzungen
 
+Dieser Abschnitt beschreibt Windows; für einen Mac siehe [Entwicklung unter macOS](#entwicklung-unter-macos). Auf jedem System sagt `npm run einrichtung`, was noch fehlt, und nennt den Befehl dazu.
+
 - .NET SDK 10.0.405 oder neueres Feature-Band (siehe `global.json`), installiert z. B. mit
   `winget install --id Microsoft.DotNet.SDK.10 --exact`.
 - PostgreSQL 18 als Windows-Dienst auf Port 5432 (Einrichtung siehe [Datenbank](#datenbank)).
@@ -59,6 +61,88 @@ dotnet build TwErp.slnx                       # Debug
 dotnet build TwErp.slnx -c Release            # wie CI, Warnungen sind Fehler
 dotnet run --project src/Host/TwErp.Host      # http://localhost:5080
 ```
+
+## Entwicklung unter macOS
+
+Bauen, Starten und Testen gehen auf einem Mac mit Apple-Prozessor (arm64) genauso wie unter Windows. Ausgeliefert wird dafür nichts: Pakete gibt es nur für `win-x64` und `linux-x64`.
+Der Workflow „Entwicklung unter macOS“ (`mac.yml`) lässt alle Tests auf einem Mac laufen, eingerichtet mit den Schritten 3 bis 6; Node.js und .NET bringt dort der Läufer mit.
+
+### Schritt für Schritt
+
+Alles geschieht im Programm „Terminal“ (Programme → Dienstprogramme): Zeile hineinkopieren, Eingabetaste, warten, bis wieder die Eingabemarke `%` erscheint. Fragt es nach dem Passwort, ist das
+des Mac-Kontos gemeint; beim Tippen erscheint nichts.
+
+**Zuerst [Homebrew](https://brew.sh)** mit der Zeile von dort installieren. Am Ende zeigt es unter „Next steps“ Zeilen, die den Befehl `brew` bekannt machen: auch diese kopieren und ausführen.
+Geprüft mit `brew --version`; kommt „command not found“, fehlen die „Next steps“.
+
+| Schritt | Befehl | Was er tut |
+|---|---|---|
+| 1. Werkzeuge | `brew install node@24 postgresql@18 gh powershell` | Node.js 24, PostgreSQL 18, GitHub-Programm, PowerShell 7 |
+| | `brew link --overwrite node@24` | macht `node` und `npm` bekannt |
+| | `brew install --cask dotnet-sdk@10` | .NET SDK 10 (`global.json`: 10.0.405 oder neuer). Ohne `@10` käme die neueste Hauptversion, und die passt nicht |
+| | Terminal schließen und neu öffnen | sonst kennt es `dotnet` noch nicht |
+| 2. Anmelden, Code holen | `gh auth login` | Antworten: „GitHub.com“, „HTTPS“, „Yes“, „Login with a web browser“; dann den gezeigten Code im Browser eingeben |
+| | `gh repo clone TimoW1989/TW-ERP` | legt den Ordner `TW-ERP` im aktuellen Ordner an |
+| | `cd TW-ERP` | wechselt hinein. Alles Weitere gilt in diesem Ordner, auch nach jedem neuen Öffnen des Terminals |
+| 3. Hook einschalten | `git config core.hooksPath .githooks` | prüft vor jedem Push |
+| 4. Pakete | `npm ci` | |
+| | `npx playwright install chromium` | Browser für die E2E-Tests |
+| 5. Datenbank | `brew services start postgresql@18` | startet PostgreSQL, künftig auch nach jedem Neustart |
+| | `npm run einrichtung -- datenbank` | legt Rolle und Datenbank `twerp` an |
+| 6. Bauen | `npm run build` | Oberfläche |
+| | `dotnet build TwErp.slnx` | Server; am Ende steht „0 Fehler“ oder „0 Error(s)“ |
+| 7. Nachsehen | `npm run einrichtung` | jede Zeile beginnt mit „gut“; sonst steht darunter der Befehl, der hilft |
+| 8. Starten | `npm run host` | läuft, bis man Ctrl+C drückt; im Browser <http://localhost:5080> öffnen |
+
+- **Schritt 5** richtet die Datenbank ein wie im Betrieb (Rolle ohne besondere Rechte, Sortierung ICU `de-DE`) und hinterlegt die Verbindung als User Secret des Hosts. Das Passwort ist zufällig und wird
+  nirgends angezeigt. Ist eines davon schon da, ändert der Befehl nichts.
+- **Datenbank neu anfangen** (löscht alle Daten darin): `npm run host` beenden, diese Zeilen ausführen, dann noch einmal `npm run einrichtung -- datenbank`.
+
+  ```sh
+  /opt/homebrew/opt/postgresql@18/bin/dropdb twerp
+  /opt/homebrew/opt/postgresql@18/bin/dropuser twerp
+  dotnet user-secrets remove 'ConnectionStrings:TwErp' --project src/Host/TwErp.Host
+  ```
+
+- **Beim ersten Start** legt der Host Schemas und Demodaten an; anmelden im Mandanten 900, zum Beispiel als `demo.kalkulator`. Die Passwörter der Demobenutzer stehen in
+  `src/Kernel/TwErp.Kernel.Data/Benutzer/BenutzerStart.cs`, weitere Rollen unter [Anmeldung](#anmeldung-und-berechtigungen).
+- **Port 5080 belegt:** `TW_E2E_PORT=5081 npm run host`. Umgebungsvariablen stehen in zsh vor dem Befehl, nicht als `$env:…`.
+
+### Testen
+
+| Was | Befehl |
+|---|---|
+| Web: Typen, Lint, Kontrast, Unit-Tests | `npm run typecheck; npm run lint; npm run contrast; npm test` |
+| alle .NET-Tests samt Datenbanktests | `dotnet test TwErp.slnx` |
+| ein Projekt | `node tools-dotnet/testen.mjs Preise` |
+| E2E und axe | `npm run test:e2e` |
+| alles, was hier läuft | `npm run test:all` |
+| Freigabe | `pwsh tools-dotnet/freigabe.ps1 -Nachweis github` |
+
+### Was ein Mac nicht prüfen kann und wer es stattdessen prüft
+
+| Teil | Grund | geprüft von |
+|---|---|---|
+| Paket `win-x64` aus schreibgeschütztem Ordner, Rauchtest unter Windows | Programme und Dateirechte von Windows | „Prüfung“, Auftrag „Windows“ (`freigabe.ps1 -NurPaket`) |
+| Dateirechte, Verknüpfungen und Dienste des Betriebswerkzeugs, Schutz des Leseprozesses unter Windows (Tests mit `WindowsFact`) | dasselbe | „Prüfung“, Auftrag „Windows“ |
+| Sichern und Rückfall mit PostgreSQL 18 unter Windows (`PostgresEchtTests`) | Programme von Windows; die Tests selbst laufen auch hier, aber mit den Programmen für macOS | „Entwicklung unter macOS“, Auftrag „Betriebswerkzeug unter Windows mit PostgreSQL 18“ |
+| Schutz des Leseprozesses unter Linux (Landlock, seccomp) | Kern von Linux | „Prüfung“, Auftrag „.NET-Tests“; Selbsttest im Release |
+| Bildvergleich | Der Browser zeichnet je System anders, die Vorlagen kommen aus dem Container | „Prüfung“, Auftrag „Bildvergleich“; mit Docker auch `node tools/bilder.mjs vergleichen` |
+| Uhrentests | stellen die Uhr mit einer Linux-Bibliothek | „Uhrentests“ |
+| Testversion (`testversion.ps1`) | packt PostgreSQL für Windows ein | niemand; sie wird nur unter Windows gebaut |
+
+Ausliefern vom Mac aus: den Commit nach `pruefung/<name>` pushen und warten, bis „Prüfung vollständig“ grün ist. Ist `src/Betrieb` seit dem letzten Release geändert, denselben Commit auch nach `pruefung/mac-<name>`
+pushen. `freigabe.ps1 -Nachweis github` und der Hook vor dem Push verlangen beides für genau diesen Commit (`node tools/nachweis.mjs windows`); fehlt es, ist die Freigabe rot, und der Hook
+sperrt den Push nach `main` und den eines Tags. Unter Windows liefen stattdessen alle Tests hier; auf dem Mac überspringen sich die für Windows, deshalb gibt es diesen Ersatz dort nicht.
+
+### Leseprozess unter macOS
+
+`twerp-auslesen` benutzt dieselben Fassungen von PDFium und Tesseract, für `osx-arm64`. Der Schutz ist eine Sandbox des Systems (kein Netz, kein Schreiben, Lesen nur im Programm- und Systembereich), dazu Grenzen für
+Rechenzeit und Speicher. Die Tests dazu laufen auch hier. Für den Betrieb reicht das nicht: Die Schnittstelle gilt bei Apple als veraltet, die Speichergrenze überwacht der Prozess selbst (für die Texterkennung, ein eigenes Programm, gilt sie nicht), und ob es eine Datei
+gibt, darf er überall nachsehen. Deshalb:
+
+- `SchutzMacos.cs` wird nur für `osx-arm64` übersetzt (`ENTWICKLUNG_MACOS`). Builds für Windows und Linux enthalten nichts davon, auch wenn sie auf einem Mac entstehen.
+- `dotnet publish` für macOS bricht mit einer Meldung ab. Läge doch etwas davon in einem Paket, wäre die Prüfung der Lizenzhinweise rot (`bblanchon.PDFium.macOS` steht nicht in `THIRD-PARTY-NOTICES.txt`).
 
 ## Prüfstufen
 
@@ -1368,6 +1452,8 @@ Strg+C stoppt Host und PostgreSQL (`pg_ctl stop -m fast`); „TW-ERP beenden.cmd
   E2E läuft darin gegen PostgreSQL 18 als Service-Container (Wegwerfpasswort nur für den Lauf, Verbindung als Umgebungsvariable
   `ConnectionStrings__TwErp`). Lokal nutzt der Host das User Secret; ohne Datenbank überspringen sich die
   Arbeitsplatz-Tests. Ist Port 5080 belegt: `$env:TW_E2E_PORT = 5081`.
+- `.github/workflows/mac.yml` bei Push auf `pruefung/mac-**`, von Hand und wöchentlich auf `main`: Bauen, Starten und alle Tests unter macOS, dazu das Betriebswerkzeug unter Windows mit PostgreSQL 18
+  ([Entwicklung unter macOS](#entwicklung-unter-macos)).
 - `.github/workflows/bilder.yml` von Hand und bei Push auf `pruefung/bilder-**`: siehe [unten](#bildvorlagen-von-github).
 - `.github/workflows/uhr.yml` nachts und manuell: Tests mit verstellter Uhr (TESTSTRATEGIE „Prüfung in Teilen“, Datum). Rot nachstellen: das Datum im Test festhalten, nicht die Uhr des Rechners verstellen.
 
@@ -1398,7 +1484,7 @@ Bilder und Rauchtest laufen nur am Arbeitsplatz; das prüft auf GitHub niemand n
 `.githooks/pre-push` baut und testet die Solution und bricht den Push bei Fehlern ab.
 Wie viel er testet, entscheidet `tools/push-umfang.mjs`: Zweige unter `pruefung/` nur bauen (die Tests laufen gleich danach auf GitHub);
 ebenso `main` und Tags, wenn genau dieser Commit dort schon vollständig grün ist und die Prüfung den Windows-Teil verlangt. Ist `src/Betrieb` seit dem
-letzten Release geändert, laufen dazu die `PostgresEchtTests` hier, weil der Windows-Läufer PostgreSQL 18 nicht hat. Alles andere und jeder Zweifel: voll.
+letzten Release geändert, laufen dazu die `PostgresEchtTests` hier, weil der Windows-Läufer PostgreSQL 18 nicht hat; ohne Windows-Rechner verlangt der Hook stattdessen den grünen Auftrag aus `mac.yml`. Alles andere und jeder Zweifel: voll.
 Aktivieren, einmal je Klon: `git config core.hooksPath .githooks`
 
 ## Stand (20.12.2026)

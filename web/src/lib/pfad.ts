@@ -62,7 +62,10 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'messprotokoll':
     case 'kalibrierung':
     case 'verwendung': return route.nummer ?? null
+    case 'ruesten':
+    case 'werkzeugausgabe':
     case 'rueckmelden': return route.code ?? null
+    case 'werkzeugmagazin': return route.arbeitsplatz ?? null
     case 'arbeitsplatz-anlegen': return 'Anlegen'
     case 'benutzer-detail':
     case 'rolle': return route.id === 'neu' ? 'Anlegen' : (name ?? '…')

@@ -343,8 +343,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
           Terminverschiebungen für die Leitung, Preisvereinbarung aus dem Auftrag, [Auftrag](konzepte/auftrag.md) Abschnitt 17) und
           ~~Anfragemodul Schritte 1 bis 6~~ (gebaut mit Welle 16; offen: Schritte 7 und 8, [Anfragebearbeitung](konzepte/anfragebearbeitung.md) 11.9).
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
-       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufen 2 und 3~~ (gebaut, [Welle 19](welle19-pruefmittel2.md), [Welle 20](welle20-pruefmittel3.md); offen: Stufen 4 und 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: die übrigen Stufen, [Werkzeuge](konzepte/werkzeuge.md)).
-       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann `werkzeuge` Stufe 2. ~~`pruefmittel` Stufe 3~~ (gebaut, [Welle 20](welle20-pruefmittel3.md)).
+       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufen 2 und 3~~ (gebaut, [Welle 19](welle19-pruefmittel2.md), [Welle 20](welle20-pruefmittel3.md); offen: Stufen 4 und 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: Stufen 3 bis 5, [Werkzeuge](konzepte/werkzeuge.md)).
+       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann ~~`werkzeuge` Stufe 2~~ (gebaut, [Welle 19](welle19-werkzeuge2.md)), dann ~~`pruefmittel` Stufe 3~~ (gebaut, [Welle 20](welle20-pruefmittel3.md)).
        5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
@@ -435,6 +435,18 @@ Rahmen: TW-ERP ist ein ERP für Lohnfertigung (Metall und Kunststoff); fachliche
 
 ## Aus der Nutzung
 
+Abnahme der Entwicklung unter macOS vom 31.12.2026, noch offen:
+
+- [ ] **`MM05`, abgelehnte Dateien zu spät gemeldet:** Legt man Dateien ab, bevor die erlaubten Endungen geladen sind, meldet die Seite eine abgelehnte Endung erst beim Anlegen. Empfehlung: nach dem Laden
+  noch einmal prüfen. `e2e/dokumente.spec.ts` wartet so lange und verdeckt es.
+- [ ] **Teiletabelle, Tastenkürzel am Mac:** Sie gehen dort nur mit Strg, üblich ist Cmd. Empfehlung: beide annehmen.
+- [ ] **Stummer Betriebsdienst:** Meldet er sich nicht mehr, steht das nur in `SPAM`, nicht im Hinweisstreifen der Systemverwalter. Empfehlung: Streifen wie bei der ausgefallenen Sicherung.
+- [ ] **Bildvorlage für die Sicherungswarnung in `SPAM` fehlt,** der Bildvergleich sieht sie also nicht.
+- [ ] **Zurück mit ungesicherten Eingaben:** Wechselt die Adresse zweimal, bevor die Oberfläche steht, bleibt der Eintrag dazwischen ohne Nummer. „Zurück“ fragt dann, die Adresszeile zeigt aber die
+  falsche Seite. Nur beim Start möglich und sehr selten.
+- [ ] **Leseprozess unter macOS:** Für die Texterkennung gilt keine Speichergrenze (eigenes Programm, der Wächter läuft dort nicht mit). Nur auf Entwicklungsrechnern.
+- [ ] **`Einsatzpreise.JeGanzesStueck`** rechnet mit gerundeter Preismenge weiter; das kann die sechste Nachkommastelle ändern, keinen Cent. Empfehlung: wie `Preis.Je` in einem Bruch.
+
 Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 - [ ] **Vertrieb sieht Papieraufträge nicht:** Steht eine Position auf „Kein Fertigungsauftrag nötig“, sagt der Kundenauftrag nichts darüber. Ändert der Kunde, weiß der Vertrieb nicht, dass in der
@@ -467,7 +479,6 @@ Offen aus „Prüfmittel ausgeben und versenden“ ([Welle 20](welle20-pruefmitt
 - [ ] **Zeugnis zuordnen** geht nur nach dem Dateinamen. Empfehlung: Nummern im Text mit der Texterkennung im `dms`.
 - [ ] **Ausweis scannen** statt Namen wählen (`PM21`). Empfehlung: mit `terminal`.
 - [ ] **Begleitschein ohne Code.** Empfehlung: so lassen, bis ein Labor ihn nutzt.
-- [ ] **Startseite ist voll:** In „Werkzeuge und Prüfmittel“ passt mit dem Finger auf 1707 × 960 kein weiterer Eintrag. Empfehlung: vor `PM41` Prüfmittel als eigene Gruppe führen.
 
 Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 
@@ -479,6 +490,15 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 - [ ] **Kopfleiste bei 400 px:** Mit einer Zahl an den Aufgaben schiebt sich das Aufgabensymbol über „TW-ERP“ (gesehen am 30.12.2026 in CO02 und OCO1 als
   Arbeitsvorbereitung). Lesbar und bedienbar, aber unsauber; betrifft jede Seite, nicht nur die Fertigung.
 - [ ] **Gedruckte Zeichnung:** Fußzeile „Ausdruck vom …, gilt nur mit Index …“ fehlt. Empfehlung: mit dem Druck aus `dms`.
+
+Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, steht in [Welle 19](welle19-werkzeuge2.md) unter „Offene Punkte“):
+
+- [ ] **Kennzeichen nur aus Ziffern** gelten eingetippt als Auftragsnummer; gescannt klappt es. Empfehlung: beim Anlegen ablehnen.
+- [ ] **Fremder Code in WZ25** (Charge, Lagerplatz, Internetadresse) meldet „Halter … gibt es nicht“. Empfehlung: „Dieser Code ist keine Karte und kein Halter“.
+- [ ] **Gemeinsames Futter:** Brauchen zwei Zeilen der Rüstliste dieselbe Komponente, zählt „reicht für n“ sie bei beiden. Beim Zusammenbauen stimmt der Bestand.
+- [ ] **Zählung ohne Abweichung** (`WZ03`) hinterlässt keine Buchung; eine Rücknahme danach ist deshalb noch möglich.
+- [ ] **„Bleibt immer in der Maschine“** wird ohne Eintrag im Verlauf umgeschaltet; wer es war, ist nicht zu sehen.
+- [ ] **Verschlissene Schneide zerlegen:** Mit dem Ziel „Zerlegen“ kommt sie als „gebraucht“ zurück. Empfehlung: bei Verschlissenem nachfragen.
 
 - Offen aus den Paketen der Welle 16 (29.12.):
   - **Angebot, Erinnerung vor dem Ablauf:** Gilt ein Angebot bis zu einem freien Tag, kommt die Erinnerung einen Arbeitstag früher als gezählt: gültig bis Samstag, drei Arbeitstage vorher ergibt
@@ -1088,6 +1108,10 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 - „Kein Rezyklat“ (23.12.): Der Hinweis erscheint nur bei Kunststoff. Am Beleg entfällt er, sobald der Artikel einen anderen Werkstoff aus dem Stamm hat, sonst bleibt er zur Vorsicht stehen; im Angebot steht er nur, wenn eine
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
+- **„Heute“ einheitlich nach der Uhr des Betriebs:** `Zeitgrenzen` rechnet fest mit Europe/Berlin, Angebote, Aufträge, Kalkulation und Nummernkreise mit der Zeitzone des Rechners. Steht der Rechner auf UTC, sind sich beide
+  nachts bis zu zwei Stunden uneinig (gesehen in der Prüfung vom 1.1.2027, die jetzt in Europe/Berlin läuft). Einige Stellen nehmen fest UTC (Stichtag einer Kalkulation, „gültig ab“ beim Freigeben eines Index,
+  Entstehungstag einer Charge): Wer zwischen 0 und 2 Uhr arbeitet, bekommt dort das Datum von gestern, auch auf deutscher Uhr. Empfehlung: überall `Zeitgrenzen` verwenden und in den Uhrentests einen Lauf um 0:05 Uhr ergänzen.
+
 ## Erledigt
 
 - Welle 20, Prüfmittel ausgeben und ans Labor senden (nächster Release). Für Anwender:
@@ -1123,6 +1147,7 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
   - **Werkstatt:** „Rückmelden“ steht groß ganz oben.
   - **Feld in der Kopfleiste:** Es findet Funktionen jetzt auch nach ihrem Namen: „schn“ zeigt Schnittwerte und Verschnittplan. Mit ↓ wählen, Enter öffnet, Esc schließt. Kürzel, Nummern und Scans gehen wie bisher; unter der Liste steht, was Enter gerade tut.
   - **Ein Gerät, mehrere Benutzer:** Wer sich nach einem anderen anmeldet, beginnt auf der Startseite und nicht mehr auf dessen Beleg.
+
 - 2026-12-29 Welle 17: Release v2027.1.1. Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Meister“ und „Prüfmittelbeauftragter“. Wer in der Werkstatt zurückmeldet, braucht „Werker“ oder „Meister“.
@@ -1150,6 +1175,12 @@ Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
     Seite eine Warnung, und `SPAM` nennt den Befehl zum Nachholen. Unter Windows gibt es keine nächtliche Sicherung; dort ändert sich nichts.
   - **Zuschnitt mit Klemmrand:** Bei schmalen Teilen auf großen Platten nannte der Rechner vereinzelt etwas weniger Teile je Platte, als möglich sind; mit größerem Klemmrand konnten es sogar mehr sein.
     Jetzt sucht er bei jedem Klemmrand gleich gründlich.
+  - **Ein Cent zu wenig:** Lag ein Betrag genau auf einem halben Cent und waren Mengen oder Minuten vorher geteilt worden, rundete das Programm manchmal ab statt auf (11 Platten zu je 10/7 kg, 19,25 € je
+    100 kg: 3,02 € statt 3,03 €). Das betraf umgerechnete Mengen, Teuerungszuschläge und Fertigungskosten. Gesicherte Kalkulationen, Angebote und Aufträge bleiben, wie sie sind; neu gerechnet
+    kann ein solcher Betrag um einen Cent steigen, bei gröberer Rundung um eine Stufe.
+  - **Zurück im Browser:** Gingen Sie zurück, während eine Seite noch lud, konnten ungesicherte Eingaben ohne Rückfrage verloren gehen. Jetzt fragt das Programm auch dann.
+  - **Linux-Server (Administrator):** TW-ERP lässt sich jetzt auch auf einem eigenen Linux-Server einrichten, mit Update über `SPAM`, nächtlicher Sicherung und Umzug von Windows. Schritt für Schritt steht
+    es in `docs/BETRIEB.md`, „Auf einem Linux-Server“. Wer unter Windows bleibt, muss nichts tun.
 
 - 2026-12-29 Korrektur: Release v2026.12.36. Für Anwender:
   - **Was ist nach dem Update zu tun?** Nichts einzustellen. Sehen Sie in `VA06` einmal unter „nur überfällig“ nach: Vor einem Wochenende oder Feiertag können dort jetzt Lieferungen stehen, die bisher fehlten.

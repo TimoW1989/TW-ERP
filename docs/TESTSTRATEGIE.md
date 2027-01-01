@@ -18,6 +18,7 @@ Alle Befehle an der Wurzel `D:\TW-ERP`. `dotnet` kommt aus dem PATH. Die Skriptn
 | Gesamt | `npm run test:all` | einmal bauen, dann `dotnet test TwErp.slnx -c Release`, E2E und Visual; Abbruch bei Rot (`-- --alles` macht weiter), Zusammenfassung mit Testzahlen | vor dem Einchecken größerer Änderungen |
 | Prüfung in Teilen | Workflow „Prüfung“ (`.github/workflows/pruefung.yml`), nachts auf `main`, von Hand oder bei Push auf `pruefung/**` | alles außer Bildern, auf sechzehn Läufern nebeneinander (mit Bildvergleich achtzehn; zwanzig sind zugleich erlaubt); siehe [unten](#prüfung-in-teilen) | vor dem Zusammenführen |
 | Uhrentests | Workflow „Uhrentests“ (`.github/workflows/uhr.yml`), nachts, von Hand oder bei Push auf `pruefung/uhr-**` | .NET-Tests, Datenbanktests und E2E an fünf heiklen Tagen; siehe [unten](#prüfung-in-teilen) | nach Änderungen an Fristen und Terminen; sonst nachts |
+| macOS | Workflow „Entwicklung unter macOS“ (`.github/workflows/mac.yml`), wöchentlich, von Hand oder bei Push auf `pruefung/mac-**` | Build, Web, alle .NET-Tests, Datenbanktests, E2E und der Selbsttest des Leseprozesses auf einem Mac; überspringen darf sich nur, was Windows oder Linux braucht (`tools/pruefung.mjs macos`). Zählt nicht zu „Prüfung vollständig“; was ein Mac nicht prüfen kann, steht in [ENTWICKLUNG.md](ENTWICKLUNG.md#entwicklung-unter-macos) | nach Änderungen am Leseprozess, an Skripten und Werkzeugen |
 | Server | Workflow „Server“ (`.github/workflows/server.yml`), nachts, von Hand oder bei Push auf `pruefung/server-**` | Einrichtung, Neustart, HTTPS, Sicherung, Umzug von Windows und Update auf echten Linux-Maschinen: Debian 13 als Container und als VM, Ubuntu 24.04 (`tools/servertest.mjs`) | nach Änderungen an `twerp-betrieb`, Units, Rechten, Leseschutz; sonst nachts |
 
 Einmalig nach `npm ci`: `npx playwright install chromium`.
@@ -61,7 +62,8 @@ vor den Tests wird das nachgesehen: Geht nur eine Uhr falsch, sind die Tests aus
 | Zahlen deutsch (1.234,56 €) | `format.test.ts` (inkl. fast-check) |
 | Kalkulationsschema mit Rechenweg, Zwischensummen, Ergebnis | `CalcSchema.test.tsx` |
 | Hell/Dunkel umschaltbar und gemerkt | „Theme-Umschalter …“, `theme.test.ts` |
-| Startseite je Rolle (B13): genau das Erlaubte, „Heute“ und „Häufig“ ohne Scrollen von 400 bis 2000 px, alles ab 1707×960, gleiche Breite, keine gekürzten Namen | `e2e/startseite.spec.ts` „Startseite als …“ |
+| Verzeichnis der Startseite: Eine Gruppe ab sechs Zeilen steht nur dann auf zwei Spalten (Überschrift mit „weiter“), wenn sonst keine Zeile Reserve bleibt; drei weitere Funktionen passen noch | `funktionen.test.ts`, `e2e/startseite.spec.ts` |
+| Startseite je Rolle (B13): genau das Erlaubte, „Heute“ und „Häufig“ ohne Scrollen von 400 bis 2000 px, alles ab 1707×960, gleiche Breite, keine gekürzten Namen; mindestens eine Zeile Reserve für jede Rolle bei 1707×960 mit Maus und Finger und bei 1366×768 mit Maus | `e2e/startseite.spec.ts` „Startseite als …“ |
 | Recht im Betrieb entzogen: Funktion, Zahl und Vorschlag verschwinden ohne Neuladen, kein bleibender Ladefehler | `LaunchpadPage.test.tsx`, `api.test.ts`, `e2e/startseite.spec.ts` „Selbst gebaute Rolle …“ |
 | Benutzerwechsel am selben Gerät: Startseite statt Beleg des Vorgängers, eigenes „Zuletzt“ und „Einrichten“ | `tabstand.test.ts`, `e2e/anmeldung.spec.ts` „Nächster Benutzer …“ |
 | Befehlsfeld: Fußzeile und Ansage sagen, was Enter tut; gewählter Vorschlag bleibt im niedrigen Fenster im Bild | `befehl.test.ts`, `Befehlsfeld.test.tsx`, `e2e/befehlsfeld.spec.ts` |
@@ -210,6 +212,7 @@ In E2E-Tests wählen `waehle(feld, wert)` und `waehleMenue(…)` aus `e2e/fixtur
 | Kriterium | Test |
 |---|---|
 | Referenz Distanzbuchse je Zeile und Staffel 100/500/1.000/5.000; Konsole 25,03 € (n = 50), 202,35 € (n = 1); Welle | `ReferenzkalkulationTests`, `e2e/app.spec.ts`, `e2e/kalkulationen.spec.ts` „Demo Distanzbuchse“ |
+| Preis unabhängig von der Einheit der Menge; Umrechnung und Preis in einem Bruch, Reste geteilter Zahlen kosten keinen Cent. Grenze: `decimal` hat 28 Nachkommastellen, eine Menge von 10⁻¹⁹ m also nur neun Ziffern. Die erlaubte Abweichung ist genau diese halbe letzte Stelle mal Preis; bei üblichen Größen muss der Cent gleich sein | `MengenEigenschaftsTests` (FsCheck), `MengenTests`, `GeldrundungTests`, `KalkulationGrenzfallTests`, `PreisfindungTests` (von Hand gerechnet) |
 | Preiseinheit 1/10/100/1.000: Preis je PE auf Cent, Positionswert aus dem gerundeten Preis, `VK(m)` unabhängig von der PE | `RechenkernEigenschaftsTests` (FsCheck), `e2e/app.spec.ts` „Preiseinheit 100“, `CalcSchema.test.tsx` |
 | Sätze Maschine/Lohn/Rüstlohn, Bedienanteil; Energie nur mit Schalter am Arbeitsplatz (Stichtag) | `ReferenzkalkulationTests`, `KalkulationArbeitsplatzDatenbankTests` „Energie_getrennt…“, `kalkulationFormular.test.ts` |
 | Fremdarbeitsgang Stk/kg/m²/pauschal, Mindestpreis bis zur Grenzmenge, Transport | `ReferenzkalkulationTests`, `RechenkernEigenschaftsTests` (stetig, monoton, ≥ Mindestpreis + Transport), `e2e/app.spec.ts` „Fremdarbeitsgang je kg“ |
@@ -1090,3 +1093,25 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Scan in ein Textfeld bucht nichts und verändert es nicht | `useScan.test.tsx`, `e2e/werkzeuge.spec.ts` |
 | 20.000 Komponenten: Liste, Suche und Vorschläge fassen nur wenige Zeilen an | `WerkzeugeDatenbankTests` „Zwanzigtausend…“ |
 | Klicks: entnehmen 2, zurückgeben 2, anlegen 5, nachbestellen 2; kein Überstehen bei 400, 800 und 1280 px | `e2e/werkzeuge.spec.ts` |
+
+## Werkzeuge: Rüsten (`werkzeuge`, Stufe 2)
+
+Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem Programm.
+
+| Kriterium | Test |
+|---|---|
+| Netto-Rüstliste: Mehrfachbedarf, mehrere gleiche Werkzeuge im Magazin, unbekannter Reststand, gesperrtes Werkzeug, volles und leeres Magazin | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests` |
+| Demoauftrag 4000003, 102 Stück: 122,4 min gebraucht, 20 min da → 3 fehlen; dazu das Schlichtwerkzeug → 4 fehlen, 11 Plätze frei | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Teile im Schrank reichen nur für einen Teil des Bedarfs; gebrauchte Schneiden zählen dabei nicht | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests` |
+| Reststand 0, Reststand unbekannt, Meter gegen Minuten, Eingriff fehlt an einem Teil der Zeilen: TW-ERP sagt nie, dass es reicht | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests`, `ruesten.test.ts`, `RuestenPages.test.tsx` |
+| Bestand = Summe der Buchungen, in SQL nachgerechnet nach jedem Ablauf und nach 48 gleichzeitigen Buchungen; nach 200 gewürfelten Buchungen von fünf Leuten ist jedes Teil genau einmal da: im Schrank, im Halter oder verbraucht; kein Platz doppelt belegt, kein Halter an zwei Stellen | `WerkzeugeRuestenDatenbankTests` (`StimmigAsync`) |
+| Doppelt gesendet bucht einmal; bleibt die Antwort aus, geht dieselbe Buchung noch einmal hinaus | `WerkzeugeRuestenDatenbankTests`, `RuestenPages.test.tsx` |
+| Zurücknehmen stellt Halter, Magazin und Bestand wieder her, nur die letzte Buchung; nach einer Zählung, auf einen belegten Platz oder wenn ein Teil inzwischen anderswo steckt abgelehnt | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Bruch und Verschleiß tragen den Auftrag, ohne Karte den laufenden Arbeitsgang der Maschine, nie einen unterbrochenen; laufen zwei, keinen | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
+| Arbeitsgang beendet: Jede Buchung darauf fragt erst nach, auch am Fach; schon Gebuchtes noch einmal gesendet und Zurücknehmen fragen nicht | `WerkzeugeRuestenDatenbankTests`, `RuestenPages.test.tsx` |
+| Rüstliste nennt den Auftrag, der an der Maschine noch läuft; Haltegrund nur mit Einsicht in Aufträge, sonst „auf Halt“ | `WerkzeugeRuestenDatenbankTests` |
+| WZ31, Karte ohne Maschine: Auswahl statt Sackgasse | `RuestenPages.test.tsx` |
+| Preise und Lieferanten nur für die bisherigen Rollen, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `WerkzeugeRuestenDatenbankTests`, `WerkzeugeHostTests` |
+| Migration behält Daten der Stufe 1 | `WerkzeugeRuestenDatenbankTests` |
+| Ein Scan löst nie den Knopf aus, der gerade den Fokus hat, auch kein fremder Code | `useScan.test.tsx`, `e2e/ruesten.spec.ts` |
+| Klicks: zusammenbauen und einsetzen 3, Bruch am Magazin melden 3, entladen 2; kein Überstehen bei 400, 800 und 1280 px | `e2e/ruesten.spec.ts` |
