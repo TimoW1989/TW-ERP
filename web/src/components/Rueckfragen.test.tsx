@@ -224,9 +224,20 @@ describe('Zugesagter Termin am Auftrag', () => {
 
   it('vor der Bestätigung: Der Vertrieb kann ihn verwerfen; eintragen kann ihn nur, wer Termine zusagt', async () => {
     zeige(auftrag({ terminvorschlaege: [vorschlag] }), ['auftrag.auftrag.sehen', 'auftrag.auftrag.aendern'])
-    await screen.findByText('Rückfrage RF-2027-0001, Demo AV. Eintragen kann ihn die Arbeitsvorbereitung.')
+    await screen.findByText('Rückfrage RF-2027-0001, Demo AV. Die Arbeitsvorbereitung trägt ihn noch ein.')
     expect(screen.queryByRole('button', { name: 'Übernehmen' })).toBeNull()
     expect(screen.getByRole('button', { name: 'Verwerfen' })).toBeTruthy()
+  })
+
+  it('vor der Bestätigung: Ein Gegenvorschlag sagt dem Vertrieb, was er mit dem Kunden zu klären hat', async () => {
+    zeige(auftrag({ terminvorschlaege: [{ ...vorschlag, gegenvorschlag: true }] }), ['auftrag.auftrag.sehen', 'auftrag.auftrag.aendern'])
+    await screen.findByText('Rückfrage RF-2027-0001, Demo AV. Ist der Kunde einverstanden, den Tag als Wunschtermin eintragen. Zusagen kann ihn die Arbeitsvorbereitung.')
+  })
+
+  it('bei offenem Terminvorschlag nennt der Knopf den Tag aus der Position, nicht „wie vorgeschlagen“', async () => {
+    zeige(auftrag({ terminvorschlaege: [{ ...vorschlag, gegenvorschlag: true }] }), ['auftrag.auftrag.sehen', 'auftrag.termin.zusagen'])
+    await screen.findByRole('button', { name: '26.03.2099 zusagen' })
+    expect(screen.queryByRole('button', { name: 'Termine wie vorgeschlagen zusagen' })).toBeNull()
   })
 
   it('wer weder zusagen noch ändern darf, sieht den Vorschlag ohne Knöpfe', async () => {
