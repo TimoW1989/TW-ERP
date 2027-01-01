@@ -354,6 +354,95 @@ public sealed partial class QualitaetDatenbankTests
         Assert.Equal("Offen", T(await Neu(meister, zweiter), "status"));
     }
 
+    /// <summary>Zwei Befunde am selben Arbeitsgang: Keiner entscheidet über Stück des anderen, obwohl die Fertigung nur eine Summe führt.</summary>
+    [DatenbankFact]
+    public async Task Ein_Befund_entscheidet_nicht_ueber_Stueck_des_anderen()
+    {
+        using var meister = Meister();
+        var a = await Melden(await Laufend(), "Teilmenge", Zeile("Klaerung", 4, "K_PRUEFEN"));
+        a = await Melden(a, "Teilmenge", Zeile("Klaerung", 5, "K_KUNDE"));
+        var b = (await Befunde(a)).Single(x => I(x, "menge") == 4);
+        b = await Entscheiden(meister, b, "Ausschuss", 3, "MASS");
+        await Post(meister, $"{B}/{T(b, "nummer")}/entscheide", Entscheid(b, "InOrdnung", 2), HttpStatusCode.BadRequest);
+        b = await Entscheiden(meister, b, "InOrdnung", 1);
+        Assert.Equal((1, 3, 0, 5), Mengen(await Auftrag(T(a, "nummer")!)));
+        Assert.Equal(5, I((await Befunde(a)).Single(x => T(x, "nummer") != T(b, "nummer")), "offen"));
+    }
+
+    /// <summary>Zweimal nacheinander in CO02 geklärt: Was am ersten Befund schon entschieden ist, zählt beim zweiten Mal nicht noch einmal.</summary>
+    [DatenbankFact]
+    public async Task Klaerung_am_Auftrag_verteilt_sich_der_Reihe_nach_auf_zwei_Befunde()
+    {
+        using var meister = Meister();
+        var a = await Melden(await Laufend(), "Teilmenge", Zeile("Klaerung", 4, "K_PRUEFEN"));
+        a = await Melden(a, "Teilmenge", Zeile("Klaerung", 5, "K_PRUEFEN"));
+        for (var i = 0; i < 2; i++)
+        {
+            a = await Auftrag(T(a, "nummer")!);
+            await Post(meister, $"{F}/arbeitsgaenge/{T(Gang(a), "id")}/klaerung", new { schluessel = Guid.NewGuid(), stand = I(Gang(a), "version"), topf = "Gut", menge = 3 });
+            await ZustellenAsync();
+        }
+        var befunde = await Befunde(a);
+        Assert.Equal((0, 3), (I(befunde.Single(b => I(b, "menge") == 4), "offen"), I(befunde.Single(b => I(b, "menge") == 5), "offen")));
+        Assert.Equal((6, 0, 0, 3), Mengen(await Auftrag(T(a, "nummer")!)));
+    }
+
+    /// <summary>Solange ein Befund den Auftrag anhält, schließt die Reklamation nicht, auch wenn er keine Stück hat.</summary>
+    [DatenbankFact]
+    public async Task Reklamation_schliesst_nicht_solange_der_Auftrag_steht()
+    {
+        using var qualitaet = db.Factory.Als(Systemrollen.Qualitaet);
+        var b = await Sperre(qualitaet, Assert.Single(await Befunde(await Melden(await Laufend(), "Stoerung", "S_QUALITAET"))), auftrag: true, charge: false);
+        var nummer = T(await Post(qualitaet, $"{B}/{T(b, "nummer")}/reklamation", new { schluessel = Guid.NewGuid(), version = I(b, "version"), richtung = "Intern" }, HttpStatusCode.Created), "nummer");
+        async Task<JsonNode> Abschliessen(HttpStatusCode erwartet) =>
+            await Post(qualitaet, $"{R}/{nummer}/abschluss", new { version = I(await Get(qualitaet, $"{R}/{nummer}"), "version"), berechtigt = false, abschluss = "Nichts gefunden" }, erwartet);
+        Assert.Contains(T(b, "nummer")!, T(await Abschliessen(HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        await Sperre(qualitaet, await Neu(qualitaet, b), auftrag: false, charge: false);
+        await Abschliessen(HttpStatusCode.OK);
+    }
+
+    /// <summary>An eine abgeschlossene Reklamation kommt kein Befund mehr, auch nicht, wenn sie gerade in diesem Augenblick schließt.</summary>
+    [DatenbankFact]
+    public async Task Abgeschlossene_Reklamation_nimmt_keinen_Befund_mehr()
+    {
+        using var qualitaet = db.Factory.Als(Systemrollen.Qualitaet);
+        var nummer = T(await Post(qualitaet, B, Beanstandung("100001"), HttpStatusCode.Created), "nummer");
+        var b = await Get(qualitaet, $"{B}/{T(await Post(qualitaet, B, new { schluessel = Guid.NewGuid(), fehlerart = "MASS", menge = 1 }, HttpStatusCode.Created), "nummer")}");
+        Task<HttpResponseMessage> Zuordnen() => qualitaet.PostAsJsonAsync(U($"{B}/{T(b, "nummer")}/reklamation"), new { schluessel = Guid.NewGuid(), version = I(b, "version"), nummer });
+
+        await using var verbindung = new Npgsql.NpgsqlConnection(TestDatenbank.Verbindung);
+        await verbindung.OpenAsync();
+        await using var schliessen = await verbindung.BeginTransactionAsync();
+        await using (var befehl = new Npgsql.NpgsqlCommand($"update \"{db.Praefix}qualitaet\".reklamation set status = 'Abgeschlossen' where nummer = '{nummer}' and mandant_nummer = '900'", verbindung, schliessen))
+        {
+            Assert.Equal(1, await befehl.ExecuteNonQueryAsync());
+        }
+        // Die Zuordnung sieht die Reklamation noch offen und wartet dann auf den Abschluss.
+        var zuordnen = Zuordnen();
+        var wartet = 0L;
+        for (var i = 0; i < 300 && wartet == 0 && !zuordnen.IsCompleted; i++)
+        {
+            await Task.Delay(100);
+            wartet = await db.ZaehleAsync("select count(*) from pg_stat_activity where wait_event_type = 'Lock' and query like '%{p}qualitaet%reklamation%'");
+        }
+        Assert.Equal(1, wartet);
+        await schliessen.CommitAsync();
+        Assert.Equal(HttpStatusCode.Conflict, (await zuordnen).StatusCode);
+        Assert.Equal(HttpStatusCode.BadRequest, (await Zuordnen()).StatusCode);
+        Assert.Null(T(await Neu(qualitaet, b), "reklamation"));
+    }
+
+    /// <summary>Heute antworten ist erlaubt, gestern nicht.</summary>
+    [DatenbankFact]
+    public async Task Frist_einer_Reklamation_reicht_von_heute_an()
+    {
+        using var qualitaet = db.Factory.Als(Systemrollen.Qualitaet);
+        var pfad = $"{R}/{T(await Post(qualitaet, B, Beanstandung("100001"), HttpStatusCode.Created), "nummer")}";
+        var version = I(await Get(qualitaet, pfad), "version");
+        await Put(qualitaet, pfad, new { version, fremdreferenz = "REK 7", frist = Tag(Heute.AddDays(-1)) }, HttpStatusCode.BadRequest);
+        Assert.Equal(Tag(Heute), T(await Put(qualitaet, pfad, new { version, fremdreferenz = "REK 7", frist = Tag(Heute) }), "frist"));
+    }
+
     // ---- Fehlerkatalog ----
 
     /// <summary>Beim Update stehen in der Fertigung schon Gründe aus OCO1, auch gesperrte und umbenannte: Sie gelten weiter und lassen sich im Katalog ändern.</summary>
@@ -397,6 +486,32 @@ public sealed partial class QualitaetDatenbankTests
         await Get(vertrieb, $"{R}?sortierung=partnername");
         await Get(meister, $"{R}?sortierung=-partnername", HttpStatusCode.Forbidden);
         await Get(meister, $"{R}?sortierung=frist");
+    }
+
+    /// <summary>Auch Befehlsfeld und Dateien verraten den Partner nicht, und wer Befunde nur melden darf, findet im Befehlsfeld keine.</summary>
+    [DatenbankFact]
+    public async Task Befehlsfeld_und_Dateien_verraten_nichts()
+    {
+        using var vertrieb = db.Factory.Als(Systemrollen.Vertrieb);
+        using var meister = Meister();
+        using var werker = db.Factory.Als(Systemrollen.Werker);
+        var nummer = T(await Post(vertrieb, B, Beanstandung("100001"), HttpStatusCode.Created), "nummer")!;
+        var r = await Get(vertrieb, $"{R}/{nummer}");
+        await Put(vertrieb, $"{R}/{nummer}", new { version = I(r, "version"), fremdreferenz = "VERTRAULICH-55", frist = T(r, "frist") });
+        var qb = T(Liste(r, "befunde")[0], "nummer")!;
+        async Task<string> Feld(HttpClient c, string text) => (await Get(c, $"/api/system/nummern?nummer={text}")).ToJsonString();
+        Assert.Contains(nummer, await Feld(vertrieb, "VERTRAULICH-55"), StringComparison.Ordinal);
+        Assert.Equal("[]", await Feld(meister, "VERTRAULICH-55"));
+        Assert.Contains(qb, await Feld(meister, qb), StringComparison.Ordinal);
+        // Erst die genaue Nummer, dann ein Teil davon: zwei verschiedene Abfragen.
+        Assert.Equal(("[]", "[]"), (await Feld(werker, qb), await Feld(werker, qb[..^1])));
+        Assert.NotEqual("[]", await Feld(meister, qb[..^1]));
+        Assert.Equal("[]", await Feld(meister, "a%00bc"));
+
+        string Dateien(string art, string schluessel) => $"/api/dms/dokumente?modul=qualitaet&objektart={art}&schluessel={schluessel}";
+        await Get(vertrieb, Dateien("Reklamation", nummer));
+        await Get(meister, Dateien("Reklamation", nummer), HttpStatusCode.NotFound);
+        await Get(meister, Dateien("Befund", qb));
     }
 
     // ---- Eingaben ----

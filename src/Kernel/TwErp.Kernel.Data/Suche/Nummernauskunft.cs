@@ -18,7 +18,8 @@ internal static class Nummernauskunft
     private static async Task<IResult> Finden(string? nummer, IEnumerable<INummernsuche> suchen, CancellationToken ct)
     {
         List<Nummerntreffer> treffer = [];
-        if (nummer?.Trim() is { Length: > 0 and <= Belegnummer.MaxLaenge } gesucht)
+        // Ein NUL-Zeichen nimmt PostgreSQL nicht an; so heißt auch nichts.
+        if (nummer?.Trim() is { Length: > 0 and <= Belegnummer.MaxLaenge } gesucht && !gesucht.Contains('\0', StringComparison.Ordinal))
         {
             // Nacheinander: Eine Anfrage hält höchstens eine Verbindung.
             foreach (var suche in suchen)

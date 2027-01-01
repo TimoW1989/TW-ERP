@@ -18,9 +18,11 @@ public sealed class FehlerkatalogTests
     [Fact]
     public void Gepflegtes_geht_vor_behaelt_seinen_Platz_und_Neues_steht_hinten()
     {
-        var katalog = Fehlerkatalog.Mit(Grundlage, [new("VERZUG", Grundart.Ausschuss, "Verzogen", false, true), new("MASS", Grundart.Ausschuss, "Maß falsch", true, false)]);
+        var katalog = Fehlerkatalog.Mit(Grundlage, [new("VERZUG", Grundart.Ausschuss, "Verzogen", false, true), new("MASS", Grundart.Ausschuss, "Maß falsch", true, false), new("K_PRUEFEN", Grundart.Klaerung, "Noch zu prüfen", false, false)]);
         Assert.Equal(["MASS", "EINRICHTEN", "K_PRUEFEN", "S_MASCHINE", "S_QUALITAET", "VERZUG"], katalog.Select(g => g.Schluessel));
         Assert.Equal(new Fehlergrund("MASS", Grundart.Ausschuss, "Maß falsch", true, false), katalog[0]);
+        // Auch ein nur umbenannter, nicht gesperrter Grund.
+        Assert.Equal(new Fehlergrund("K_PRUEFEN", Grundart.Klaerung, "Noch zu prüfen", false, false), katalog[2]);
     }
 
     /// <summary>In der Fertigung schon gesperrt: bleibt gesperrt, auch ohne eigene Zeile.</summary>
