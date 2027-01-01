@@ -348,7 +348,7 @@ internal static class AuftragEndpunkte
                 }
                 if (t.BestaetigterTermin != termin)
                 {
-                    Termindienst.Setzen(a, t, termin, vorschlag is null ? grund : Terminvorschlaege.Grund(grund, vorschlag.Rueckfrage), dienst.Benutzername);
+                    Termindienst.Setzen(a, t, termin, vorschlag?.Termin != termin ? grund : Terminvorschlaege.Grund(grund, vorschlag.Rueckfrage), dienst.Benutzername);
                 }
                 t.Hinweis = grund;
             }
@@ -361,6 +361,11 @@ internal static class AuftragEndpunkte
         if (fehler.Count > 0)
         {
             return Antworten.Ungueltig("Zusage", fehler);
+        }
+        // Wer einen anderen Tag einträgt, hat den Vorschlag nicht übernommen.
+        if (!zusagen.Any(z => z.Termin == vorschlag?.Termin))
+        {
+            vorschlag = null;
         }
         if (vorschlag is not null)
         {

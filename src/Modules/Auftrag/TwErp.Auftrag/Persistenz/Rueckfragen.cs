@@ -30,7 +30,7 @@ internal static class Auftragsfragen
             Optionen =
             [
                 new("zugesagt", "Zugesagt") { MitDatum = true, Folge = Terminfolge },
-                new("gegenvorschlag", "Gegenvorschlag") { MitDatum = true, Folge = Terminfolge },
+                new(Gegenvorschlag, "Gegenvorschlag") { MitDatum = true, Folge = Terminfolge },
                 new("abgelehnt", "Abgelehnt") { BrauchtText = true },
             ],
         },
@@ -43,6 +43,8 @@ internal static class Auftragsfragen
         ErledigtSichSobald = "entschieden ist",
         Rueckfrage = new() { Optionen = [new("geht", "Geht"), new("gehtnicht", "Geht nicht") { BrauchtText = true }] },
     };
+
+    public const string Gegenvorschlag = "gegenvorschlag";
 
     private const string Terminfolge = "Termin im Auftrag übernehmen oder verwerfen";
 }
@@ -117,6 +119,12 @@ internal sealed class TerminvorschlagEintrag : IMandantEigen
 
     public Vorschlagsstand Stand { get; set; }
 
+    /// <summary>Kein Ja zum Wunsch, sondern ein anderer Tag.</summary>
+    public bool Gegenvorschlag { get; set; }
+
+    /// <summary>Änderungsantrag, in dem der Tag steht. Nur dort gilt die Zusage weiter; einen späteren Antrag trägt sie nicht.</summary>
+    public Guid? AntragId { get; set; }
+
     public string? ErledigtVon { get; set; }
 
     public DateTimeOffset? ErledigtAm { get; set; }
@@ -124,7 +132,7 @@ internal sealed class TerminvorschlagEintrag : IMandantEigen
     public int Version { get; set; } = 1;
 }
 
-internal sealed record TerminvorschlagAusgabe(string Rueckfrage, DateOnly Termin, string Von, DateTimeOffset Am);
+internal sealed record TerminvorschlagAusgabe(string Rueckfrage, DateOnly Termin, string Von, DateTimeOffset Am, bool Gegenvorschlag);
 
 /// <summary>Aus einer Zusage zum Termin wird ein Vorschlag am Auftrag.</summary>
 internal sealed class RueckfrageEntschiedenBehandler(AuftragDbContext db) : Ereignisbehandler<RueckfrageEntschieden, AuftragDbContext>(db)
@@ -132,29 +140,52 @@ internal sealed class RueckfrageEntschiedenBehandler(AuftragDbContext db) : Erei
     protected override async Task VerarbeitenAsync(RueckfrageEntschieden ereignis, Ereigniskontext kontext, CancellationToken ct)
     {
         if (ereignis.Typ != Auftragsfragen.Termin.Kennung || ereignis.Datum is not { } termin
-            || await Db.Auftraege.Where(a => a.Nummer == ereignis.Schluessel).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct) is not { } auftrag
+            || await Db.Auftraege.Where(a => a.Nummer == ereignis.Schluessel && (a.Status == Auftragsstatus.Erfasst || a.Status == Auftragsstatus.Bestaetigt || a.Status == Auftragsstatus.Teilgeliefert)).Select(a => (Guid?)a.Id).FirstOrDefaultAsync(ct) is not { } auftrag
             || await Db.Terminvorschlaege.AnyAsync(v => v.Rueckfrage == ereignis.Nummer, ct))
         {
             return;
         }
-        Db.Terminvorschlaege.Add(new() { Id = Guid.CreateVersion7(), AuftragId = auftrag, Rueckfrage = ereignis.Nummer, Termin = termin, Von = ereignis.Von[..Math.Min(ereignis.Von.Length, Auftragsregeln.NameMaxLaenge)], Am = DateTimeOffset.UtcNow });
+        Db.Terminvorschlaege.Add(new() { Id = Guid.CreateVersion7(), AuftragId = auftrag, Rueckfrage = ereignis.Nummer, Termin = termin, Von = ereignis.Von[..Math.Min(ereignis.Von.Length, Auftragsregeln.NameMaxLaenge)], Am = DateTimeOffset.UtcNow, Gegenvorschlag = ereignis.Option == Auftragsfragen.Gegenvorschlag });
     }
 }
 
 /// <summary>Terminvorschläge am Auftrag lesen, übernehmen und verwerfen.</summary>
 internal sealed class Terminvorschlaege(AuftragDbContext db, Auftragsdienst dienst, IServiceProvider dienste)
 {
-    public async Task<IReadOnlyList<TerminvorschlagAusgabe>> OffeneAsync(Guid auftrag, CancellationToken ct) =>
-        await db.Terminvorschlaege.AsNoTracking().Where(v => v.AuftragId == auftrag && v.Stand == Vorschlagsstand.Offen).OrderByDescending(v => v.Am).ThenBy(v => v.Rueckfrage)
-            .Select(v => new TerminvorschlagAusgabe(v.Rueckfrage, v.Termin, v.Von, v.Am)).ToListAsync(ct);
+    /// <summary>Ist der Auftrag abgeschlossen, gibt es nichts mehr zu übernehmen.</summary>
+    public async Task<IReadOnlyList<TerminvorschlagAusgabe>> OffeneAsync(AuftragEintrag auftrag, CancellationToken ct) => auftrag.Status != Auftragsstatus.Erfasst && !auftrag.Aenderbar ? []
+        : await db.Terminvorschlaege.AsNoTracking().Where(v => v.AuftragId == auftrag.Id && v.Stand == Vorschlagsstand.Offen).OrderByDescending(v => v.Am).ThenBy(v => v.Rueckfrage)
+            .Select(v => new TerminvorschlagAusgabe(v.Rueckfrage, v.Termin, v.Von, v.Am, v.Gegenvorschlag)).ToListAsync(ct);
 
     /// <summary>Der offene Vorschlag zu dieser Rückfrage; null, wenn er schon erledigt ist oder nicht zum Auftrag gehört.</summary>
     public Task<TerminvorschlagEintrag?> OffenAsync(Guid auftrag, string? rueckfrage, CancellationToken ct) => rueckfrage is null ? Task.FromResult<TerminvorschlagEintrag?>(null)
         : db.Terminvorschlaege.FirstOrDefaultAsync(v => v.AuftragId == auftrag && v.Rueckfrage == rueckfrage && v.Stand == Vorschlagsstand.Offen, ct);
 
-    /// <summary>Der zugesagte Termin, auch wenn er schon in einem Antrag steht, der noch einmal bearbeitet wird.</summary>
-    public Task<TerminvorschlagEintrag?> ZusageAsync(Guid auftrag, string? rueckfrage, CancellationToken ct) => rueckfrage is null ? Task.FromResult<TerminvorschlagEintrag?>(null)
-        : db.Terminvorschlaege.AsNoTracking().FirstOrDefaultAsync(v => v.AuftragId == auftrag && v.Rueckfrage == rueckfrage && v.Stand != Vorschlagsstand.Verworfen, ct);
+    /// <summary>Die Zusage für einen Antrag: noch offen, oder sie steht schon in <paramref name="antrag"/>, der noch einmal bearbeitet wird. Eine früher übernommene gilt nicht noch einmal.</summary>
+    public Task<TerminvorschlagEintrag?> ZusageAsync(Guid auftrag, string? rueckfrage, Guid? antrag, CancellationToken ct) => rueckfrage is null ? Task.FromResult<TerminvorschlagEintrag?>(null)
+        : db.Terminvorschlaege.FirstOrDefaultAsync(v => v.AuftragId == auftrag && v.Rueckfrage == rueckfrage && (v.Stand == Vorschlagsstand.Offen || (v.Stand == Vorschlagsstand.Uebernommen && antrag != null && v.AntragId == antrag)), ct);
+
+    /// <summary>
+    /// Nach jeder Fassung des Antrags: Übernommen ist, was darin steht; was nicht mehr darin steht, ist wieder offen. Liefert den neu übernommenen Vorschlag.
+    /// </summary>
+    public async Task<TerminvorschlagEintrag?> ImAntragAsync(Guid antrag, TerminvorschlagEintrag? zusage, CancellationToken ct)
+    {
+        foreach (var v in await db.Terminvorschlaege.Where(v => v.AntragId == antrag && v.Stand == Vorschlagsstand.Uebernommen).ToListAsync(ct))
+        {
+            if (v != zusage)
+            {
+                (v.Stand, v.AntragId, v.ErledigtVon, v.ErledigtAm) = (Vorschlagsstand.Offen, null, null, null);
+                v.Version++;
+            }
+        }
+        if (zusage is not { Stand: Vorschlagsstand.Offen })
+        {
+            return null;
+        }
+        Erledigt(zusage, Vorschlagsstand.Uebernommen);
+        zusage.AntragId = antrag;
+        return zusage;
+    }
 
     /// <summary>Gesichert wird vom Aufrufer, zusammen mit dem Termin oder dem Antrag.</summary>
     public void Erledigt(TerminvorschlagEintrag v, Vorschlagsstand stand)
