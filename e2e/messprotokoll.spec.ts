@@ -121,6 +121,19 @@ test.describe('Prüfmittelbeauftragter', () => {
     await expect(feld(page, 'vorgefunden1')).toHaveValue('0.001')
   })
 
+  test('Messwerte ab 1000: kein Tausenderpunkt im Feld, das Urteil kommt', async ({ page }) => {
+    const pm = await anlegen({ bezeichnung: 'Stahlmaßstab 0–2000 mm', typ: 'BUEGELMESSSCHRAUBE', klasse: 'Ueberwacht', seriennummer: kennung(), weg: 'Intern', messbereichBis: 2000, aufloesung: 0.1, fehlergrenzeFest: 0.5,
+      plan: { regel: 'Einfach', unsicherheit: 0.1, temperaturVon: 18, temperaturBis: 22, feuchteBis: null, normale: ['ENDMASS'], punkte: [1000, 1314].map((soll) => ({ soll, grenze: null, text: null })) } }, tag(200))
+    await begonnen(page, pm, await normal())
+    await tippe(page, '20', '1000', '1314,1')
+    // 1314,1 − 1314 = +0,1; 0,1 von 0,5 sind 20 %.
+    await expect(zeile(page, 1)).toContainText('Bestanden')
+    await expect(zeile(page, 2)).toContainText('+0,1')
+    await expect(zeile(page, 2)).toContainText('20 % der Grenze')
+    await expect(feld(page, 'vorgefunden2')).toHaveValue('1314,1')
+    await gesichert(page)
+  })
+
   test('Verbindung weg und Seite neu geladen: kein Messwert geht verloren', async ({ page }) => {
     const [pm, n] = [await schraube(), await normal()]
     await begonnen(page, pm, n)

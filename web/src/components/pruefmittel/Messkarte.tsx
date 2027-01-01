@@ -108,7 +108,7 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
     <label className="tw-rm-feld tw-rm-breit">{label}<input id={feldId(feld)} className="tw-rm-eingabe tw-rm-text" autoComplete="off" maxLength={max} aria-invalid={fehler[feld] ? true : undefined} value={form[feld] ?? ''} onChange={(e) => sitzung.setze(feld, e.target.value)} onBlur={() => sitzung.verlasse(feld)} />{fehler[feld] ? <span className="tw-msg tw-msg-error" role="alert">{fehler[feld]}</span> : null}</label>
   )
   const zahl = (feld: string, label: string) => (
-    <label className="tw-rm-feld">{label}<input id={feldId(feld)} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={12} aria-invalid={fehler[feld] ? true : undefined} value={form[feld] ?? ''} onFocus={(e) => e.target.select()} onChange={(e) => sitzung.setze(feld, e.target.value)} onBlur={() => sitzung.verlasse(feld)} />{fehler[feld] ? <span className="tw-msg tw-msg-error" role="alert">{fehler[feld]}</span> : null}</label>
+    <label className="tw-rm-feld">{label}<input id={feldId(feld)} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" data-ungruppiert autoComplete="off" maxLength={12} aria-invalid={fehler[feld] ? true : undefined} value={form[feld] ?? ''} onFocus={(e) => e.target.select()} onChange={(e) => sitzung.setze(feld, e.target.value)} onBlur={() => sitzung.verlasse(feld)} />{fehler[feld] ? <span className="tw-msg tw-msg-error" role="alert">{fehler[feld]}</span> : null}</label>
   )
   if (v.status === 'Abgeschlossen' || v.status === 'Storniert') return <Ergebnis p={p} nummer={v.nummer} storniert={v.status === 'Storniert'} bestanden={v.hinterlassen === 'Bestanden'} justiert={protokoll.justiert} zumScan={zumScan} />
   return (
@@ -140,7 +140,7 @@ export function Messkarte({ p, sitzung, zumScan }: { p: Pruefmittel; sitzung: Me
             {mitTemperatur ? (
               <div className="tw-mp-zeile">
                 <label htmlFor="mp-temperatur" className="tw-mp-soll"><strong>Temperatur</strong><span className="tw-caption">{temperaturvorgabe(protokoll.temperaturVon, protokoll.temperaturBis)}</span></label>
-                <input id="mp-temperatur" className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" enterKeyHint="next" autoComplete="off" maxLength={12} readOnly={!misst} aria-invalid={fehler.temperatur ? true : undefined} aria-describedby="mp-temperatur-einheit" value={form.temperatur ?? ''}
+                <input id="mp-temperatur" className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" data-ungruppiert enterKeyHint="next" autoComplete="off" maxLength={12} readOnly={!misst} aria-invalid={fehler.temperatur ? true : undefined} aria-describedby="mp-temperatur-einheit" value={form.temperatur ?? ''}
                   onFocus={(e) => e.target.select()} onChange={(e) => sitzung.setze('temperatur', e.target.value)} onBlur={() => sitzung.verlasse('temperatur')} onKeyDown={taste('temperatur')} />
                 <div id="mp-temperatur-einheit" className="tw-mp-urteil" role="status">°C{zuWarmOderKalt ? <StatusBadge tone="warning">Außerhalb der Vorgabe</StatusBadge> : null}{fehler.temperatur ? <span className="tw-msg tw-msg-error">{fehler.temperatur}</span> : null}</div>
               </div>
@@ -219,7 +219,7 @@ function Punkt({ x, einheit, stellen, feld, justiert, form, stand, fehler, ohneV
     <li className="tw-mp-zeile" data-urteil={(!geaendert && wert?.urteil) || undefined}>
       <label htmlFor={feldId(feld)} className="tw-mp-soll"><span className="tw-label">{x.text ?? `Messpunkt ${x.nr}`}</span><strong>{soll}</strong><span className="tw-caption">{`± ${messtext(x.grenze, stellen)}`}</span></label>
       <div className="tw-mp-wert">
-        <input id={feldId(feld)} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" enterKeyHint="next" autoComplete="off" maxLength={14} readOnly={readOnly} aria-invalid={fehler[feld] ? true : undefined} aria-describedby={`${feldId(feld)}-urteil`} value={form[feld] ?? ''}
+        <input id={feldId(feld)} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" data-ungruppiert enterKeyHint="next" autoComplete="off" maxLength={14} readOnly={readOnly} aria-invalid={fehler[feld] ? true : undefined} aria-describedby={`${feldId(feld)}-urteil`} value={form[feld] ?? ''}
           onFocus={(e) => e.target.select()} onChange={(e) => sitzung.setze(feld, e.target.value)} onBlur={() => sitzung.verlasse(feld)} onKeyDown={onTaste(feld)} />
         {/* Der Druck nimmt dem Feld den Fokus nicht: Sonst ginge der Wert erst mit dem falschen Vorzeichen hinaus. */}
         {readOnly ? null : <button type="button" className="tw-btn tw-rm-knopf tw-mp-vorzeichen" aria-label={`Vorzeichen wechseln, ${x.text ?? `Messpunkt ${x.nr}`}`} onMouseDown={(e) => e.preventDefault()} onClick={wechsle}>±</button>}

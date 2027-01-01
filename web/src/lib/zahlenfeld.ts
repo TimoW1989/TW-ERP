@@ -1,9 +1,10 @@
 // Zahlenfelder nach dem Verlassen gruppiert zeigen („1500“ → „1.500“): So sieht man, was der Punkt bedeutet hat. Ein Lauscher für alle Felder mit
 // inputMode="decimal"; ganze Zahlen (inputMode="numeric") nur mit data-gruppiert, denn dahinter stehen auch Nummern, Uhrzeiten und Minuten.
+// Mit data-ungruppiert bleibt ein Feld, wie es getippt ist: Messwerte nehmen keinen Punkt an.
 import { gruppiert } from './format'
 
 const istZahlenfeld = (e: EventTarget | null): e is HTMLInputElement =>
-  e instanceof HTMLInputElement && (e.inputMode === 'decimal' || e.dataset.gruppiert !== undefined) && !e.readOnly && !e.disabled
+  e instanceof HTMLInputElement && (e.inputMode === 'decimal' || e.dataset.gruppiert !== undefined) && e.dataset.ungruppiert === undefined && !e.readOnly && !e.disabled
 
 /** Schreibt wie eine Eingabe, damit React den neuen Text übernimmt. */
 function schreibe(feld: HTMLInputElement, text: string) {
