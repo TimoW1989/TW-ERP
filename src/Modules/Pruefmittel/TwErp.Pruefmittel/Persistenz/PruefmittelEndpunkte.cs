@@ -162,7 +162,7 @@ internal static class PruefmittelEndpunkte
 
     // ---- Status ----
 
-    private static async Task<IResult> Sperren(string nummer, Meldeeingabe e, Pruefmitteldienst dienst, CancellationToken ct)
+    private static async Task<IResult> Sperren(string nummer, Meldeeingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct)
     {
         var text = Pruefmittelregeln.Leer(e.Text);
         if (e.Grund is not { } grund || !Enum.IsDefined(grund))
@@ -173,6 +173,7 @@ internal static class PruefmittelEndpunkte
         {
             return Antworten.Ungueltig("Meldung", "text", text is null ? "Bitte kurz beschreiben, was passiert ist." : $"Höchstens {Pruefmittelregeln.GrundMaxLaenge} Zeichen.");
         }
+        var ausleihe = e.Ausgabe is { } id ? await db.Ausleihen.AsNoTracking().FirstOrDefaultAsync(x => x.Id == id && x.ZurueckAm != null, ct) : null;
         var (problem, akte) = await dienst.SchreibenAsync(nummer, null, a =>
         {
             if (a.Mittel.Status == Pruefmittelstatus.Ausgemustert)
@@ -180,6 +181,11 @@ internal static class PruefmittelEndpunkte
                 return Geht("Das Prüfmittel ist ausgemustert und darf ohnehin nicht benutzt werden.");
             }
             dienst.Melden(a, grund, text, null);
+            if (ausleihe is { } x && x.PruefmittelId == a.Mittel.Id)
+            {
+                x.Rueckgabe = Rueckgabeart.Auffaellig;
+                db.Update(x);
+            }
             return null;
         }, ct);
         return problem ?? Results.Ok(await dienst.AusgabeAsync(akte!, ct));
@@ -197,6 +203,10 @@ internal static class PruefmittelEndpunkte
         var (problem, akte) = await dienst.SchreibenAsync(nummer, e.Version, a =>
         {
             var p = a.Mittel;
+            if (a.Unterwegs is { Sendung: { } sendung })
+            {
+                return Geht($"Das Prüfmittel ist mit {sendung.Nummer} unterwegs. Bitte in PM31 den Rücklauf buchen.");
+            }
             if (p.Klasse == Pruefmittelklasse.Hilfsmittel)
             {
                 if (p.Status == Pruefmittelstatus.Frei)
@@ -237,6 +247,15 @@ internal static class PruefmittelEndpunkte
                 return Geht("Das Prüfmittel ist schon ausgemustert.");
             }
             (a.Mittel.Status, a.Mittel.Sperrtext) = (Pruefmittelstatus.Ausgemustert, grund);
+            if (a.Unterwegs is { } position)
+            {
+                // Beim Labor verschrottet: Auf den Rücklauf wartet niemand mehr.
+                position.Stand = Positionsstand.NichtZurueck;
+            }
+            if (a.Ausleihe is { } ausleihe)
+            {
+                (ausleihe.ZurueckAm, ausleihe.ZurueckVon) = (dienst.Jetzt, dienst.Benutzer);
+            }
             Aenderungsprotokoll.Hinweis(db, PruefmittelEintrag.Objektart, a.Mittel.Nummer, $"Ausgemustert: {grund}");
             return null;
         }, ct);

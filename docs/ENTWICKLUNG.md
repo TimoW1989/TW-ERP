@@ -787,8 +787,8 @@ Fristzustand mit 30 Tagen Vorlauf, einsetzbar = verfügbar und kein überfällig
 Bereitschaft ohne Angabe = 0; ohne Preis 0 €/h mit Hinweis; intern ungerundet). Demodaten Mandant 900: Gruppen BLE, ZER, SWE,
 NAC, Schichtmodelle „2-Schicht Mo–Fr“ und „1-Schicht“, sechs Arbeitsplätze mit Energiebedarf, Feiertage 2026 und 2027,
 Energiepreise (Strom 0,24 €/kWh ab 2026 und 0,26 € ab 2027, Gas 0,085 €, Druckluft 0,31 € je kWh), sieben Betriebsmittel
-(Kundenform BM-00006 „Demokunde 10001“ bald fällig; Fristen relativ zum Tag des Anlegens). Prüfmittel PM-00001 … PM-00008 liegen im Modul
-`pruefmittel`: überfällig, bald fällig, frei, gesperrt, ungeprüft, Hilfsmittel, Normal, zu bewerten mit fertigem Messprotokoll. Die Energie ist noch nicht im Stundensatz (`ArbeitsplatzInfo.StundensatzEuro` = Maschine + Lohn).
+(Kundenform BM-00006 „Demokunde 10001“ bald fällig; Fristen relativ zum Tag des Anlegens). Prüfmittel PM-00001 … PM-00009 liegen im Modul
+`pruefmittel`: überfällig, bald fällig, frei und ausgegeben, gesperrt, ungeprüft, Hilfsmittel, Normal mit erledigter Sendung, zu bewerten mit fertigem Messprotokoll, beim Labor. Die Energie ist noch nicht im Stundensatz (`ArbeitsplatzInfo.StundensatzEuro` = Maschine + Lohn).
 
 Alle Pfade unter `/api/ressourcen`; ohne Datenbank 503, Fehler als ProblemDetails (400 mit
 `errors` je Feld, 409 bei veralteter `version` mit `aktuelleVersion` oder wenn ein Stammsatz noch verwendet wird).

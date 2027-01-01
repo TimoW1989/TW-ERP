@@ -67,6 +67,7 @@ internal static class Belegpruefung
                 Wenn(m.Preis.Preismenge > 0 && m.Preis.Je(m.Menge) is { Ok: true } soll && Math.Abs(soll.Wert - m.Wert) > 0.01m, pos + "Der Wert ist nicht Menge mal Preis.");
             }
         }
+        Wenn(b.Art == Belegart.Begleitschein && (b.Summe.Count > 0 || b.Positionen.Any(p => p.Mengen.Count + p.Preisstufen.Count > 0)), "Ein Begleitschein nennt keine Mengen und Preise.");
         if (b.Summe.Count > 0)
         {
             Summe(b, Wenn);

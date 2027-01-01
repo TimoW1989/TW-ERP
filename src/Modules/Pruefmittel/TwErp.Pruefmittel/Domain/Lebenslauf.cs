@@ -48,11 +48,13 @@ public static class Lebenslauf
         var faellig = klasse == Pruefmittelklasse.Hilfsmittel ? null : gut >= 0 ? Frist(folge[gut], intervall) : uebernommen;
         var (status, text) = offen is { Grund: Sperrgrund.Verloren } ? (Pruefmittelstatus.Verloren, "Verloren")
             : offen is not null ? (Pruefmittelstatus.Gesperrt, Sperrtext(offen.Grund, offen.Text))
-            : schlecht is not null ? (Pruefmittelstatus.Gesperrt, $"Kalibrierung {schlecht.Nummer} nicht bestanden")
+            : schlecht is not null ? (Pruefmittelstatus.Gesperrt, NichtBestanden(schlecht.Nummer))
             : klasse == Pruefmittelklasse.Hilfsmittel || gut >= 0 || uebernommen is not null ? (Pruefmittelstatus.Frei, (string?)null)
             : (Pruefmittelstatus.Ungeprueft, null);
         return new(status, text, faellig, erledigt);
     }
+
+    public static string NichtBestanden(string vorgang) => $"Kalibrierung {vorgang} nicht bestanden";
 
     public static string Sperrtext(Sperrgrund grund, string? text) => grund == Sperrgrund.Sonstiges && text is not null ? text : text is null ? Pruefmittelregeln.Text(grund) : $"{Pruefmittelregeln.Text(grund)}: {text}";
 

@@ -186,6 +186,77 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                     b.ToTable("eingang", "pruefmittel");
                 });
 
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.AusleiheEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("An")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("an");
+
+                    b.Property<string>("Arbeitsplatz")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("arbeitsplatz");
+
+                    b.Property<string>("AusgegebenVon")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("ausgegeben_von");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<Guid>("PruefmittelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pruefmittel_id");
+
+                    b.Property<string>("Rueckgabe")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("rueckgabe");
+
+                    b.Property<DateTimeOffset>("Seit")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("seit");
+
+                    b.Property<DateTimeOffset?>("ZurueckAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zurueck_am");
+
+                    b.Property<string>("ZurueckVon")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("zurueck_von");
+
+                    b.HasKey("Id")
+                        .HasName("pk_ausleihe");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_ausleihe_mandant_nummer");
+
+                    b.HasIndex("PruefmittelId")
+                        .HasDatabaseName("ix_ausleihe_pruefmittel_id");
+
+                    b.HasIndex("MandantNummer", "Seit")
+                        .HasDatabaseName("ix_ausleihe_seit");
+
+                    b.HasIndex(new[] { "PruefmittelId" }, "ux_ausleihe_offen")
+                        .IsUnique()
+                        .HasDatabaseName("ux_ausleihe_offen")
+                        .HasFilter("zurueck_am IS NULL");
+
+                    b.ToTable("ausleihe", "pruefmittel");
+                });
+
             modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.EinstellungEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -353,6 +424,11 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasMaxLength(500)
                         .HasColumnType("character varying(500)")
                         .HasColumnName("rueckwirkung");
+
+                    b.Property<string>("Sendung")
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("sendung");
 
                     b.Property<string>("Status")
                         .IsRequired()
@@ -608,6 +684,94 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasDatabaseName("ix_messwert_vorgang_id_nr");
 
                     b.ToTable("messwert", "pruefmittel");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.PositionEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Angaben")
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("angaben");
+
+                    b.Property<string>("Bezeichnung")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("bezeichnung");
+
+                    b.Property<bool>("Justieren")
+                        .HasColumnType("boolean")
+                        .HasColumnName("justieren");
+
+                    b.Property<decimal?>("KostenEuro")
+                        .HasPrecision(10, 2)
+                        .HasColumnType("numeric(10,2)")
+                        .HasColumnName("kosten_euro");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Pruefmittel")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("pruefmittel");
+
+                    b.Property<Guid>("PruefmittelId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("pruefmittel_id");
+
+                    b.Property<Guid>("SendungId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("sendung_id");
+
+                    b.Property<string>("Stand")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("stand");
+
+                    b.Property<string>("Weg")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("weg");
+
+                    b.Property<DateTimeOffset?>("ZurueckAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("zurueck_am");
+
+                    b.Property<string>("ZurueckVon")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("zurueck_von");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sendungsposition");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_sendungsposition_mandant_nummer");
+
+                    b.HasIndex("PruefmittelId")
+                        .HasDatabaseName("ix_sendungsposition_pruefmittel_id");
+
+                    b.HasIndex("SendungId", "PruefmittelId")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sendungsposition_sendung_id_pruefmittel_id");
+
+                    b.HasIndex(new[] { "PruefmittelId" }, "ux_sendungsposition_offen")
+                        .IsUnique()
+                        .HasDatabaseName("ux_sendungsposition_offen")
+                        .HasFilter("stand IN ('Vorgesehen', 'Unterwegs')");
+
+                    b.ToTable("sendungsposition", "pruefmittel");
                 });
 
             modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.PruefmittelEintrag", b =>
@@ -1039,6 +1203,98 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                     b.ToTable("pruefmitteltyp", "pruefmittel");
                 });
 
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.SendungEintrag", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Anschrift")
+                        .HasMaxLength(400)
+                        .HasColumnType("character varying(400)")
+                        .HasColumnName("anschrift");
+
+                    b.Property<string>("Bemerkung")
+                        .HasMaxLength(500)
+                        .HasColumnType("character varying(500)")
+                        .HasColumnName("bemerkung");
+
+                    b.Property<DateTimeOffset>("ErstelltAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("erstellt_am");
+
+                    b.Property<string>("ErstelltVon")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("erstellt_von");
+
+                    b.Property<string>("Labor")
+                        .HasMaxLength(80)
+                        .HasColumnType("character varying(80)")
+                        .HasColumnName("labor");
+
+                    b.Property<string>("MandantNummer")
+                        .IsRequired()
+                        .HasMaxLength(10)
+                        .HasColumnType("character varying(10)")
+                        .HasColumnName("mandant_nummer");
+
+                    b.Property<string>("Nummer")
+                        .IsRequired()
+                        .HasMaxLength(20)
+                        .HasColumnType("character varying(20)")
+                        .HasColumnName("nummer");
+
+                    b.Property<DateOnly>("Ruecktermin")
+                        .HasColumnType("date")
+                        .HasColumnName("ruecktermin");
+
+                    b.Property<DateTimeOffset?>("StorniertAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("storniert_am");
+
+                    b.Property<string>("StorniertVon")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("storniert_von");
+
+                    b.Property<string>("Stornogrund")
+                        .HasMaxLength(300)
+                        .HasColumnType("character varying(300)")
+                        .HasColumnName("stornogrund");
+
+                    b.Property<DateOnly?>("Versandtag")
+                        .HasColumnType("date")
+                        .HasColumnName("versandtag");
+
+                    b.Property<DateTimeOffset?>("VersendetAm")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("versendet_am");
+
+                    b.Property<string>("VersendetVon")
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("versendet_von");
+
+                    b.Property<int>("Version")
+                        .IsConcurrencyToken()
+                        .HasColumnType("integer")
+                        .HasColumnName("version");
+
+                    b.HasKey("Id")
+                        .HasName("pk_sendung");
+
+                    b.HasIndex("MandantNummer")
+                        .HasDatabaseName("ix_sendung_mandant_nummer");
+
+                    b.HasIndex("MandantNummer", "Nummer")
+                        .IsUnique()
+                        .HasDatabaseName("ix_sendung_mandant_nummer_nummer");
+
+                    b.ToTable("sendung", "pruefmittel");
+                });
+
             modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.TypmesspunktEintrag", b =>
                 {
                     b.Property<Guid>("Id")
@@ -1162,6 +1418,16 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                     b.ToTable("verwendetes_normal", "pruefmittel");
                 });
 
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.AusleiheEintrag", b =>
+                {
+                    b.HasOne("TwErp.Pruefmittel.Persistenz.PruefmittelEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("PruefmittelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_ausleihe_pruefmittel_pruefmittel_id");
+                });
+
             modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.KalibriervorgangEintrag", b =>
                 {
                     b.HasOne("TwErp.Pruefmittel.Persistenz.PruefmittelEintrag", null)
@@ -1202,6 +1468,25 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
                         .HasConstraintName("fk_messwert_kalibriervorgang_vorgang_id");
                 });
 
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.PositionEintrag", b =>
+                {
+                    b.HasOne("TwErp.Pruefmittel.Persistenz.PruefmittelEintrag", null)
+                        .WithMany()
+                        .HasForeignKey("PruefmittelId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sendungsposition_pruefmittel_pruefmittel_id");
+
+                    b.HasOne("TwErp.Pruefmittel.Persistenz.SendungEintrag", "Sendung")
+                        .WithMany("Positionen")
+                        .HasForeignKey("SendungId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_sendungsposition_sendung_sendung_id");
+
+                    b.Navigation("Sendung");
+                });
+
             modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.TypmesspunktEintrag", b =>
                 {
                     b.HasOne("TwErp.Pruefmittel.Persistenz.PruefmitteltypEintrag", null)
@@ -1237,6 +1522,11 @@ namespace TwErp.Pruefmittel.Persistenz.Migrations
             modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.PruefmitteltypEintrag", b =>
                 {
                     b.Navigation("Messpunkte");
+                });
+
+            modelBuilder.Entity("TwErp.Pruefmittel.Persistenz.SendungEintrag", b =>
+                {
+                    b.Navigation("Positionen");
                 });
 #pragma warning restore 612, 618
         }

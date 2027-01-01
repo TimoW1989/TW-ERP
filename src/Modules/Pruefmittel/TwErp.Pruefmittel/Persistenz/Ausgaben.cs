@@ -16,11 +16,13 @@ internal sealed record Grundeingabe(int Version, string? Grund);
 internal sealed record Uebersteuereingabe(int Version, DateOnly? Bis, string? Grund);
 
 /// <summary>Ohne Version: Sperren geht immer, auch wenn sich nebenher etwas geändert hat.</summary>
-internal sealed record Meldeeingabe(Sperrgrund? Grund, string? Text);
+/// <param name="Ausgabe">Ausgabe, bei deren Rückgabe es aufgefallen ist (PM21); sie heißt danach „auffällig“.</param>
+internal sealed record Meldeeingabe(Sperrgrund? Grund, string? Text, Guid? Ausgabe = null);
 
 /// <param name="Abschliessen">Gleich bewerten; sonst bleibt der Vorgang erfasst und ändert nichts am Prüfmittel.</param>
+/// <param name="Sendung">Nummer der Sendung, mit der das Prüfmittel beim Labor war; zählt nur beim Anlegen und nur bei einer Kalibrierung außer Haus.</param>
 internal sealed record Vorgangseingabe(int Version, Kalibrierart? Art, Kalibrierweg? Weg, DateOnly? Datum, string? Pruefer, string? Zeugnisnummer, Kalibrierurteil? Vorgefunden, Kalibrierurteil? Hinterlassen, decimal? GroessteAbweichung, string? Rueckwirkung,
-    decimal? KostenEuro, string? Bemerkung, bool Abschliessen);
+    decimal? KostenEuro, string? Bemerkung, bool Abschliessen, string? Sendung = null);
 
 internal sealed record Pruefmittelzeile(string Nummer, int Version, string Bezeichnung, string? Typ, Pruefmittelklasse Klasse, Pruefmittelstatus Status, string? Seriennummer, string? Ort, DateOnly? FaelligAm, Kalibrierfrist Frist, bool Einsetzbar, string? Hindernis,
     DateOnly? UebersteuertBis, IReadOnlyList<string> Fehlt, string? Erfasst);
@@ -28,13 +30,14 @@ internal sealed record Pruefmittelzeile(string Nummer, int Version, string Bezei
 /// <summary>Treffer der Liste; <c>Aehnlich</c>: nichts passte genau, gezeigt sind ähnliche.</summary>
 internal sealed record Pruefmittelseite(IReadOnlyList<Pruefmittelzeile> Zeilen, int Treffer, int Gesamt, int Seite, int Groesse, bool Aehnlich, IReadOnlyDictionary<string, int> Zahlen) : Listenseite<Pruefmittelzeile>(Zeilen, Treffer, Gesamt, Seite, Groesse);
 
+/// <param name="KostenEuro">Bei einer Kalibrierung aus einer Sendung ihr Anteil an der Rechnung.</param>
 /// <param name="MitProtokoll">Urteile und größte Abweichung kommen aus den Messwerten (PM11).</param>
 internal sealed record Vorgangszeile(string Nummer, int Version, Vorgangsstatus Status, Kalibrierart Art, Kalibrierweg Weg, DateOnly Datum, string? Pruefer, string? Zeugnisnummer, Kalibrierurteil? Vorgefunden, Kalibrierurteil? Hinterlassen, decimal? GroessteAbweichung,
     string? Einheit, decimal? Fehlergrenze, string? Rueckwirkung, decimal? KostenEuro, string? Bemerkung, DateOnly? NaechsteFaelligkeit, string ErfasstVon, DateTimeOffset ErfasstAm, string? AbgeschlossenVon, DateTimeOffset? AbgeschlossenAm, string? Stornogrund, string? StorniertVon,
-    DateTimeOffset? StorniertAm, bool MitProtokoll)
+    DateTimeOffset? StorniertAm, bool MitProtokoll, string? Sendung)
 {
-    public static Vorgangszeile Aus(KalibriervorgangEintrag v) => new(v.Nummer, v.Version, v.Status, v.Art, v.Weg, v.Datum, v.Pruefer, v.Zeugnisnummer, v.Vorgefunden, v.Hinterlassen, v.GroessteAbweichung, v.Einheit, v.Fehlergrenze, v.Rueckwirkung, v.KostenEuro, v.Bemerkung,
-        v.NaechsteFaelligkeit, v.ErfasstVon, v.ErfasstAm, v.AbgeschlossenVon, v.AbgeschlossenAm, v.Stornogrund, v.StorniertVon, v.StorniertAm, v.MitProtokoll);
+    public static Vorgangszeile Aus(KalibriervorgangEintrag v, decimal? kosten) => new(v.Nummer, v.Version, v.Status, v.Art, v.Weg, v.Datum, v.Pruefer, v.Zeugnisnummer, v.Vorgefunden, v.Hinterlassen, v.GroessteAbweichung, v.Einheit, v.Fehlergrenze, v.Rueckwirkung, kosten, v.Bemerkung,
+        v.NaechsteFaelligkeit, v.ErfasstVon, v.ErfasstAm, v.AbgeschlossenVon, v.AbgeschlossenAm, v.Stornogrund, v.StorniertVon, v.StorniertAm, v.MitProtokoll, v.Sendung);
 }
 
 /// <summary>Vorgang mit dem Prüfmittel, zu dem er gehört (PM11, PM13).</summary>
@@ -97,8 +100,15 @@ internal sealed record Meldungszeile(Sperrgrund Grund, string GrundText, string?
 /// <param name="ArtVorschlag">Vorbelegung der nächsten Kalibrierung.</param>
 /// <param name="Umgezogen">Kommt aus den Betriebsmitteln.</param>
 /// <param name="InArbeit">Nummer des angefangenen Messprotokolls.</param>
+/// <param name="Ausgegeben">Wer es gerade hat; null = niemand, oder der Betrieb führt keine Ausgabe.</param>
+/// <param name="Sendung">Offene Sendung oder die letzte, deren Kalibrierung noch nicht bewertet ist.</param>
+/// <param name="KostenEuro">Was die Kalibrierungen bisher gekostet haben.</param>
 internal sealed record Pruefmittelausgabe(string Nummer, int Version, string Bezeichnung, string? Typ, string? TypText, string? VorEinsatz, string? Richtlinie, Pruefmittelklasse Klasse, Pruefmittelstatus Status, string? Sperrtext, string? Hersteller, string? Modell, string? Seriennummer,
     decimal? MessbereichVon, decimal? MessbereichBis, string? Einheit, decimal? Aufloesung, decimal? FehlergrenzeFest, decimal? FehlergrenzeJeLaenge, string? Einschraenkung, string? Arbeitsplatz, string? Standort, Pruefmitteleigentum Eigentum, string? Kunde, string? Partner,
     string? Mitarbeiter, string? Fremdkennzeichnung, DateOnly? AngeschafftAm, decimal? AnschaffungswertEuro, string? Bemerkung, Kalibrierweg Weg, int? IntervallMonate, string? Labor, DateOnly? FaelligAm, Kalibrierfrist Frist, bool Einsetzbar, string? Hindernis,
     DateOnly? UebersteuertBis, string? UebersteuertGrund, string? UebersteuertVon, DateOnly? UebersteuerbarBis, IReadOnlyList<string> Fehlt, Kalibrierart ArtVorschlag, string? Pruefer, bool Umgezogen, IReadOnlyList<Vorgangszeile> Vorgaenge, IReadOnlyList<Meldungszeile> Meldungen,
-    Kalibrierplan Plan, string? InArbeit);
+    Kalibrierplan Plan, string? InArbeit, Ausleihzeile? Ausgegeben, Sendungsbezug? Sendung, decimal? KostenEuro);
+
+/// <param name="Stand">Vorgesehen, unterwegs oder zurück.</param>
+/// <param name="Kalibrierung">Eingetragener Vorgang zu dieser Sendung; null = das Zeugnis fehlt noch.</param>
+internal sealed record Sendungsbezug(string Nummer, Positionsstand Stand, string? Labor, DateOnly? Versandtag, DateOnly Ruecktermin, string? Kalibrierung);

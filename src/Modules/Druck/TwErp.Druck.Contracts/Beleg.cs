@@ -18,6 +18,9 @@ public enum Belegart
 
     /// <summary>Preise je Material oder Artikel ab einer Menge (<see cref="Belegposition.Preisstufen"/>); ohne Beträge und ohne Summe.</summary>
     Preisliste,
+
+    /// <summary>Liegt Prüfmitteln auf dem Weg zum Labor bei; ohne Mengen, Preise und Beträge.</summary>
+    Begleitschein,
 }
 
 public enum Belegsprache

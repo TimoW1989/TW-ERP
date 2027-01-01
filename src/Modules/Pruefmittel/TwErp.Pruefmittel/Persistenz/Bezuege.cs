@@ -50,11 +50,16 @@ internal sealed class Pruefmittelsperre(Pruefmitteldienst dienst) : IPruefmittel
 /// <summary>Höchste vergebene Nummern für <c>SNRO</c>.</summary>
 internal sealed class Pruefmittelnummernbestand(PruefmittelDbContext db) : INummernkreisBestand
 {
-    public IReadOnlyList<string> Kreise { get; } = [Pruefmittelregeln.Nummernkreis, Pruefmittelregeln.Vorgangskreis];
+    public IReadOnlyList<string> Kreise { get; } = [Pruefmittelregeln.Nummernkreis, Pruefmittelregeln.Vorgangskreis, Versandregeln.Sendungskreis];
 
     public async Task<long> HoechsteLaufnummerAsync(string kreis, int? jahr, CancellationToken ct = default)
     {
-        var (format, nummern) = kreis == Pruefmittelregeln.Vorgangskreis ? (Pruefmittelregeln.Vorgangsformat, db.Vorgaenge.AsNoTracking().Select(v => v.Nummer)) : (Pruefmittelregeln.Nummernformat, db.Pruefmittel.AsNoTracking().Select(p => p.Nummer));
+        var (format, nummern) = kreis switch
+        {
+            Pruefmittelregeln.Vorgangskreis => (Pruefmittelregeln.Vorgangsformat, db.Vorgaenge.AsNoTracking().Select(v => v.Nummer)),
+            Versandregeln.Sendungskreis => (Versandregeln.Sendungsformat, db.Sendungen.AsNoTracking().Select(s => s.Nummer)),
+            _ => (Pruefmittelregeln.Nummernformat, db.Pruefmittel.AsNoTracking().Select(p => p.Nummer)),
+        };
         var anfang = Nummernformat.Anfang(format, jahr ?? 0);
         // Fünfstellig aufgefüllt: Die längste und darin größte ist die höchste.
         var hoechste = await nummern.Where(n => n.StartsWith(anfang)).OrderByDescending(n => n.Length).ThenByDescending(n => n).FirstOrDefaultAsync(ct);
@@ -62,7 +67,7 @@ internal sealed class Pruefmittelnummernbestand(PruefmittelDbContext db) : INumm
     }
 }
 
-/// <summary>Befehlsfeld: Nummer oder gescanntes Etikett öffnet das Prüfmittel, eine Vorgangsnummer den Vorgang.</summary>
+/// <summary>Befehlsfeld: Nummer oder gescanntes Etikett öffnet das Prüfmittel, eine Vorgangsnummer den Vorgang, eine Sendungsnummer die Sendung.</summary>
 internal sealed class Pruefmittelnummernsuche(PruefmittelDbContext db, IBerechtigungen rechte) : INummernsuche
 {
     public async Task<IReadOnlyList<Nummerntreffer>> FindeAsync(string nummer, CancellationToken ct = default)
@@ -76,6 +81,7 @@ internal sealed class Pruefmittelnummernsuche(PruefmittelDbContext db, IBerechti
         var transaktion = await TransaktionAsync(ct);
         List<Nummerntreffer> treffer = [.. (await db.Pruefmittel.AsNoTracking().Where(p => schreibweisen.Contains(p.Nummer)).Select(p => new { p.Nummer, p.Bezeichnung }).ToListAsync(ct)).Select(p => new Nummerntreffer("Prüfmittel", $"{p.Nummer} {p.Bezeichnung}", $"{transaktion} {p.Nummer}"))];
         treffer.AddRange((await db.Vorgaenge.AsNoTracking().Where(v => schreibweisen.Contains(v.Nummer)).Select(v => v.Nummer).ToListAsync(ct)).Select(n => new Nummerntreffer("Kalibrierung", n, $"PM13 {n}")));
+        treffer.AddRange((await db.Sendungen.AsNoTracking().Where(s => schreibweisen.Contains(s.Nummer)).Select(s => new { s.Nummer, s.Labor }).ToListAsync(ct)).Select(s => new Nummerntreffer("Prüfmittelsendung", $"{s.Nummer} {s.Labor}".TrimEnd(), $"PM31 {s.Nummer}")));
         return treffer;
     }
 
@@ -110,6 +116,7 @@ internal sealed class Pruefmittelaufloeser(PruefmittelDbContext db, IBerechtigun
             PruefmittelEintrag.Objektart => await db.Pruefmittel.AsNoTracking().Where(p => schluessel.Contains(p.Nummer)).ToDictionaryAsync(p => p.Nummer, p => new Objektanzeige($"{p.Nummer} {p.Bezeichnung}", $"PM02 {p.Nummer}"), ct),
             KalibriervorgangEintrag.Objektart => await db.Vorgaenge.AsNoTracking().Where(v => schluessel.Contains(v.Nummer)).Join(db.Pruefmittel, v => v.PruefmittelId, p => p.Id, (v, p) => new { v.Nummer, p.Bezeichnung })
                 .ToDictionaryAsync(v => v.Nummer, v => new Objektanzeige($"{v.Nummer} {v.Bezeichnung}", $"PM13 {v.Nummer}"), ct),
+            SendungEintrag.Objektart => await db.Sendungen.AsNoTracking().Where(s => schluessel.Contains(s.Nummer)).ToDictionaryAsync(s => s.Nummer, s => new Objektanzeige(s.Labor == null ? s.Nummer : $"{s.Nummer} {s.Labor}", $"PM31 {s.Nummer}"), ct),
             _ => new Dictionary<string, Objektanzeige>(),
         };
     }

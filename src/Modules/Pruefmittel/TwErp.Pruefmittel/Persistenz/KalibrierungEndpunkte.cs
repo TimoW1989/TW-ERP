@@ -54,6 +54,11 @@ internal static class KalibrierungEndpunkte
         {
             return einwand;
         }
+        var sendung = e.Weg is Kalibrierweg.Extern or Kalibrierweg.ExternAkkreditiert ? Pruefmittelregeln.Leer(e.Sendung) : null;
+        if (sendung is not null && await db.Positionen.AsNoTracking().Include(x => x.Sendung).FirstOrDefaultAsync(x => x.PruefmittelId == bisher.Id && x.Sendung!.Nummer == sendung, ct) is var gehoert && Sendungseinwand(gehoert, e) is { } falsch)
+        {
+            return falsch;
+        }
         var kosten = await rechte.HatAsync(PruefmittelFeldrechte.KostenSehen, ct);
         var v = new KalibriervorgangEintrag { Id = Guid.CreateVersion7(), Nummer = (await nummern.NaechsteAsync(Pruefmittelregeln.Vorgangskreis, ct)).Text, ErfasstVon = dienst.Benutzer, ErfasstAm = dienst.Jetzt, Version = 1 };
         var (problem, akte) = await dienst.SchreibenAsync(nummer, e.Version, a =>
@@ -62,8 +67,13 @@ internal static class KalibrierungEndpunkte
             {
                 return jetzt;
             }
-            v.PruefmittelId = a.Mittel.Id;
-            Uebernehmen(v, e, a.Mittel, kosten);
+            var position = sendung is null ? null : a.Positionen.Find(x => x.Sendung!.Nummer == sendung);
+            if (sendung is not null && Sendungseinwand(position, e) is { } nicht)
+            {
+                return nicht;
+            }
+            (v.PruefmittelId, v.Sendung) = (a.Mittel.Id, sendung);
+            Uebernehmen(v, e, a, kosten);
             db.Vorgaenge.Add(v);
             a.Vorgaenge.Add(v);
             if (e.Abschliessen)
@@ -96,7 +106,11 @@ internal static class KalibrierungEndpunkte
             {
                 return einwand;
             }
-            Uebernehmen(v, e, a.Mittel, kosten);
+            if (v.Sendung is { } sendung && Sendungseinwand(a.Positionen.Find(x => x.Sendung!.Nummer == sendung), e) is { } falsch)
+            {
+                return falsch;
+            }
+            Uebernehmen(v, e, a, kosten);
             if (e.Abschliessen)
             {
                 Abschliessen(db, dienst, a, v);
@@ -158,6 +172,11 @@ internal static class KalibrierungEndpunkte
         p.Status == Pruefmittelstatus.Ausgemustert ? PruefmittelEndpunkte.Geht("Das Prüfmittel ist ausgemustert.")
         : p.Klasse == Pruefmittelklasse.Hilfsmittel ? PruefmittelEndpunkte.Geht("Ein Hilfsmittel wird nicht kalibriert. Soll es für die Abnahme gelten, zuerst die Klasse ändern.")
         : Pruefen(p, e, heute) is { Count: > 0 } fehler ? Antworten.Ungueltig(Was, fehler) : null;
+
+    /// <summary>Eine Kalibrierung vor dem Versand kann nicht die aus dem Labor sein: Sie höbe die Sperre nach dem Rücklauf auch nicht auf.</summary>
+    private static IResult? Sendungseinwand(PositionEintrag? x, Vorgangseingabe e) =>
+        x is not { Stand: Positionsstand.Unterwegs or Positionsstand.Zurueck or Positionsstand.NichtZurueck, Sendung.Versandtag: { } versand } ? Antworten.Ungueltig(Was, "sendung", "Mit dieser Sendung war das Prüfmittel nicht beim Labor.")
+        : e.Datum < versand ? Antworten.Ungueltig(Was, "datum", $"Das Prüfmittel ist erst am {Versandregeln.Tag(versand)} ans Labor gegangen. Bitte den Tag aus dem Zeugnis eintragen.") : null;
 
     /// <summary>Beim Erfassen genügen Datum, Art und Weg; bewerten heißt: Urteil und größte Abweichung stehen da und passen zusammen.</summary>
     internal static Dictionary<string, string> Pruefen(PruefmittelEintrag p, Vorgangseingabe e, DateOnly heute)
@@ -250,17 +269,26 @@ internal static class KalibrierungEndpunkte
         return f;
     }
 
-    private static void Uebernehmen(KalibriervorgangEintrag v, Vorgangseingabe e, PruefmittelEintrag p, bool kosten)
+    private static void Uebernehmen(KalibriervorgangEintrag v, Vorgangseingabe e, Akte a, bool kosten)
     {
+        var p = a.Mittel;
         (v.Art, v.Weg, v.Datum) = (e.Art!.Value, e.Weg!.Value, e.Datum!.Value);
         (v.Pruefer, v.Zeugnisnummer, v.Bemerkung) = (Pruefmittelregeln.Leer(e.Pruefer), Pruefmittelregeln.Leer(e.Zeugnisnummer), Pruefmittelregeln.Leer(e.Bemerkung));
         (v.Vorgefunden, v.Hinterlassen) = (e.Vorgefunden, e.Hinterlassen ?? (e.Vorgefunden == Kalibrierurteil.Bestanden ? e.Vorgefunden : null));
         v.Rueckwirkung = e.Vorgefunden == Kalibrierurteil.NichtBestanden ? Pruefmittelregeln.Leer(e.Rueckwirkung) : null;
         (v.GroessteAbweichung, v.Einheit, v.Fehlergrenze) = (e.GroessteAbweichung, p.Einheit, p.Fehlergrenze?.Bei(p.MessbereichBis ?? 0m));
-        if (kosten)
+        if (!kosten)
         {
-            v.KostenEuro = e.KostenEuro;
+            return;
         }
+        if (v.Sendung is { } sendung)
+        {
+            // Oft kommt die Rechnung erst später: Ein leeres Feld löscht nicht, was in PM31 schon verteilt ist.
+            var position = a.Positionen.Find(x => x.Sendung!.Nummer == sendung)!;
+            position.KostenEuro = e.KostenEuro ?? position.KostenEuro;
+            return;
+        }
+        v.KostenEuro = e.KostenEuro;
     }
 
     internal static void Abschliessen(PruefmittelDbContext db, Pruefmitteldienst dienst, Akte a, KalibriervorgangEintrag v)

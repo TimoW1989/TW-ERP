@@ -18,7 +18,7 @@ using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Pruefmittel;
 
-/// <summary>Prüfmittel: Stamm, Kalibrierplan, Kalibriervorgänge mit Messprotokoll, Meldung und Sperre, Fälligkeit und Etikett. Belege anderer Module kennt das Modul nicht.</summary>
+/// <summary>Prüfmittel: Stamm, Kalibrierplan, Kalibriervorgänge mit Messprotokoll, Meldung und Sperre, Fälligkeit und Etikett, Ausgabe und Versand ans Labor. Belege anderer Module kennt das Modul nicht.</summary>
 public sealed class PruefmittelModule : IModule
 {
     /// <summary>Modulkennung, zugleich Routenpräfix und Datenbankschema.</summary>
@@ -29,9 +29,10 @@ public sealed class PruefmittelModule : IModule
         Schicht = Schicht.Stammdaten,
         Nutzt = ["dms", "druck", "vorgang"],
         Veroeffentlicht = [typeof(PruefmittelGesperrt), typeof(PruefmittelFreigegeben), typeof(KalibrierungAbgeschlossen)],
-        Vorgangstypen = [Fristaufgabe.Vorgangstyp, Meldungsaufgabe.Vorgangstyp, Bewertungsaufgabe.Vorgangstyp],
+        Vorgangstypen = [Fristaufgabe.Vorgangstyp, Meldungsaufgabe.Vorgangstyp, Bewertungsaufgabe.Vorgangstyp, Ruecklaufaufgabe.Vorgangstyp],
         Automatiken = [.. Pruefmittelaufgaben.Definitionen],
-        Nummernkreise = [new(Pruefmittelregeln.Nummernkreis, "Prüfmittel", Pruefmittelregeln.Nummernformat), new(Pruefmittelregeln.Vorgangskreis, "Kalibrierungen", Pruefmittelregeln.Vorgangsformat)],
+        Nummernkreise = [new(Pruefmittelregeln.Nummernkreis, "Prüfmittel", Pruefmittelregeln.Nummernformat), new(Pruefmittelregeln.Vorgangskreis, "Kalibrierungen", Pruefmittelregeln.Vorgangsformat),
+            new(Versandregeln.Sendungskreis, "Prüfmittelsendungen", Versandregeln.Sendungsformat)],
         Transaktionscodes =
         [
             new("PM01", "Prüfmittel anlegen", PruefmittelBerechtigungen.Anlegen),
@@ -40,6 +41,8 @@ public sealed class PruefmittelModule : IModule
             new("PM05", "Prüfmittel und Fälligkeit", PruefmittelBerechtigungen.Sehen),
             new("PM11", "Prüfmittel kalibrieren", PruefmittelBerechtigungen.Erfassen),
             new("PM13", "Kalibrierung anzeigen", PruefmittelBerechtigungen.Sehen),
+            new("PM21", "Prüfmittel ausgeben", PruefmittelBerechtigungen.AusgabeBuchen),
+            new("PM31", "Prüfmittel ans Labor", PruefmittelBerechtigungen.SendungBearbeiten),
             new("OPM1", "Prüfmittel einstellen", PruefmittelBerechtigungen.Sehen),
         ],
     };
@@ -53,6 +56,7 @@ public sealed class PruefmittelModule : IModule
         services.AddScoped<IAufgabenquelle, Fristaufgabe>();
         services.AddScoped<IAufgabenquelle, Meldungsaufgabe>();
         services.AddScoped<IAufgabenquelle, Bewertungsaufgabe>();
+        services.AddScoped<IAufgabenquelle, Ruecklaufaufgabe>();
         services.AddScoped<IObjektbezugAufloeser, Pruefmittelaufloeser>();
         services.AddScoped<IDokumentobjekt, PruefmittelDokumente>();
         services.AddScoped<IDokumentobjekt, KalibrierungDokumente>();
@@ -72,6 +76,8 @@ public sealed class PruefmittelModule : IModule
         api.MapPruefmittel();
         api.MapKalibrierungen();
         api.MapProtokolle();
+        api.MapAusgaben();
+        api.MapSendungen();
         api.MapEinstellung();
     }
 }
@@ -87,6 +93,8 @@ public static class PruefmittelBerechtigungen
     public const string Uebersteuern = "pruefmittel.frist.uebersteuern";
     public const string Erfassen = "pruefmittel.kalibrierung.erfassen";
     public const string Abschliessen = "pruefmittel.kalibrierung.abschliessen";
+    public const string AusgabeBuchen = "pruefmittel.ausgabe.buchen";
+    public const string SendungBearbeiten = "pruefmittel.sendung.bearbeiten";
     public const string EinstellungAendern = "pruefmittel.einstellung.aendern";
 
     private const string Gruppe = "Prüfmittel";
@@ -94,7 +102,7 @@ public static class PruefmittelBerechtigungen
     public static IReadOnlyList<Berechtigung> Alle { get; } =
     [
         new(Sehen, "Prüfmittel mit Status, Frist und Kalibrierungen sehen", Gruppe, AmTerminal: true),
-        new(PruefmittelFeldrechte.KostenSehen, "Anschaffungswert und Kosten der Kalibrierung sehen", Gruppe, IstFeld: true, Voraussetzt: [Sehen], Felder: ["anschaffungswertEuro", "kostenEuro"]),
+        new(PruefmittelFeldrechte.KostenSehen, "Anschaffungswert und Kosten der Kalibrierung sehen", Gruppe, IstFeld: true, Voraussetzt: [Sehen], Felder: ["anschaffungswertEuro", "kostenEuro", "kosten12MonateEuro"]),
         new(Anlegen, "Prüfmittel anlegen", Gruppe, Voraussetzt: [Sehen]),
         new(Aendern, "Prüfmittel und Kalibrierplan ändern, ausmustern", Gruppe, Voraussetzt: [Sehen]),
         new(Sperren, "Prüfmittel sperren: Sturz, Schaden, Verdacht oder Verlust melden", Gruppe, AmTerminal: true, Voraussetzt: [Sehen]),
@@ -102,14 +110,16 @@ public static class PruefmittelBerechtigungen
         new(Uebersteuern, "Abgelaufene Frist für wenige Tage übersteuern", Gruppe, Voraussetzt: [Sehen]),
         new(Erfassen, "Kalibrierung eintragen", Gruppe, Voraussetzt: [Sehen]),
         new(Abschliessen, "Kalibrierung bewerten, abschließen und stornieren", Gruppe, Voraussetzt: [Sehen, Erfassen]),
+        new(AusgabeBuchen, "Prüfmittel ausgeben und zurücknehmen (PM21)", Gruppe, AmTerminal: true, Voraussetzt: [Sehen]),
+        new(SendungBearbeiten, "Prüfmittel ans Labor senden und zurückbuchen (PM31)", Gruppe, Voraussetzt: [Sehen]),
         new(EinstellungAendern, "Typen, Vorlauf und Übersteuern pflegen (OPM1)", Gruppe, Voraussetzt: [Sehen]),
     ];
 
     public static IReadOnlyDictionary<string, IReadOnlyList<string>> Rollen { get; } = new Dictionary<string, IReadOnlyList<string>>
     {
-        [Systemrollen.Werker] = [Sehen, Sperren],
-        [Systemrollen.Meister] = [Sehen, Sperren, Uebersteuern, Erfassen],
-        [Systemrollen.Arbeitsvorbereitung] = [Sehen, PruefmittelFeldrechte.KostenSehen, Anlegen, Aendern, Sperren, Erfassen],
+        [Systemrollen.Werker] = [Sehen, Sperren, AusgabeBuchen],
+        [Systemrollen.Meister] = [Sehen, Sperren, Uebersteuern, Erfassen, AusgabeBuchen],
+        [Systemrollen.Arbeitsvorbereitung] = [Sehen, PruefmittelFeldrechte.KostenSehen, Anlegen, Aendern, Sperren, Erfassen, AusgabeBuchen, SendungBearbeiten],
         [Systemrollen.Pruefmittelbeauftragter] = [.. Alle.Select(b => b.Schluessel)],
         [Systemrollen.NurLesen] = [Sehen],
     };

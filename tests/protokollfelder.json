@@ -1446,6 +1446,31 @@
     "UebersteuernTage": [],
     "VorlaufTage": []
   },
+  "Pruefmittelsendung": {
+    "Anschrift": [],
+    "Bemerkung": [],
+    "Labor": [],
+    "Prüfmittel 1.Justieren": [],
+    "Prüfmittel 1.KostenEuro": [],
+    "Prüfmittel 1.PruefmittelId": [],
+    "Prüfmittel 1.Stand": [
+      "Vorgesehen",
+      "Unterwegs",
+      "Zurueck",
+      "NichtZurueck",
+      "Storniert"
+    ],
+    "Prüfmittel 1.Weg": [
+      "Intern",
+      "Extern",
+      "ExternAkkreditiert",
+      "NurZwischenpruefung",
+      "Keiner"
+    ],
+    "Ruecktermin": [],
+    "Stornogrund": [],
+    "Versandtag": []
+  },
   "Pruefmitteltyp": {
     "Aufloesung": [],
     "Bezeichnung": [],
@@ -1555,7 +1580,8 @@
       "Bestellung",
       "Lieferantenanfrage",
       "Mahnung",
-      "Preisliste"
+      "Preisliste",
+      "Begleitschein"
     ],
     "Bezeichnung": [],
     "Kennung": [],
