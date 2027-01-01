@@ -1042,6 +1042,9 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Lange Nummern, Namen und Gründe überdecken sich auf Aufkleber und Sperrkarte nicht und bleiben lesbar | `AufkleberTests` „Lange_Texte…“ |
 | Anderer Mandant sieht und bucht nichts; wer gescannt hat, steht nicht im Änderungsprotokoll | `FertigungMaterialDatenbankTests` |
 | Scan bucht nie in ein Mengenfeld, ohne Karte gar nicht; Eingaben überstehen Fehler, Rest und Netzabbruch | `RueckmeldenPage.test.tsx`, `e2e/fertigung.spec.ts` „der Scan bucht nie…“ |
+| Getippte Mengen gehen beim Unterbrechen und bei einer Störung nicht still verloren; gemeldet wird nur, was getippt ist | `RueckmeldenPage.test.tsx`, `e2e/fertigung.spec.ts` „Schichtende…“ |
+| Scan gleich nach der Platzwahl landet im Scanfeld; „4000001/0020“ öffnet diesen Arbeitsgang | `useScan.test.tsx`, `RueckmeldenPage.test.tsx`, `FertigungDatenbankTests` „Nummer_mit_Arbeitsgang…“, `e2e/fertigung.spec.ts` „Schichtende…“ |
+| Rest in Metern statt Millimetern wird abgewiesen | `ReststueckeTests` „Meter_statt_Millimeter…“ |
 | Klicks: Material 0, mit Ausschuss und Rest 5 und zwei Zahlen | `e2e/fertigung.spec.ts` „Material scannen…“ |
 | Aufkleber 100 × 50 mm, Sperrkarte 100 × 150 mm, Charge auf der Karte, nichts ragt über den Rand | `AufkleberTests`, `KartenTests` |
 
@@ -1064,6 +1067,7 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Durchgefallenes verwerfen: sperren oder Grund, auch am Server; leere Listeneinträge 400 | `MessprotokollDatenbankTests` „Durchgefallenes_verwerfen…“, „Gutes_verwerfen…“, `PruefmittelPages.test.tsx`, `e2e/messprotokoll.spec.ts` |
 | Doppelt gesendet zählt einmal, alter Stand 409, andere Mandanten sehen nichts | `MessprotokollDatenbankTests` „Doppelt_gesendet…“, „Andere_Mandanten…“ |
 | Kein Messwert geht verloren: Verbindung weg, neu geladen, zwei Tablets, falsche Eingabe daneben; ein Punkt wird nie gedeutet | `messprotokoll.test.ts`, `e2e/messprotokoll.spec.ts` |
+| Messwerte ab 1000 bekommen keinen Tausenderpunkt und gehen hinaus | `Messkarte.test.tsx`, `zahlenfeld.test.tsx`, `e2e/messprotokoll.spec.ts` „Messwerte ab 1000…“ |
 | PM11: 2 Klicks und je Messpunkt eine Zahl, Ziele auch in Rückfragen mindestens 56 px, „±“ wechselt das Vorzeichen, Werkstatt ohne Zugang | `e2e/messprotokoll.spec.ts` |
 | Update aus Stufe 1 behält alle Vorgänge und Fristen | `MessprotokollDatenbankTests` „Update_behaelt…“ |
 
@@ -1095,6 +1099,8 @@ Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem
 | Demoauftrag 4000003, 102 Stück: 122,4 min gebraucht, 20 min da → 3 fehlen; dazu das Schlichtwerkzeug → 4 fehlen, 11 Plätze frei | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
 | Teile im Schrank reichen nur für einen Teil des Bedarfs; gebrauchte Schneiden zählen dabei nicht | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests` |
 | Reststand 0, Reststand unbekannt, Meter gegen Minuten, Eingriff fehlt an einem Teil der Zeilen: TW-ERP sagt nie, dass es reicht | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests`, `ruesten.test.ts`, `RuestenPages.test.tsx` |
+| Mehr Reststand, als eine neue Schneide hat: erst nach Rückfrage, beim Zusammenbauen und Messen | `RuestrechnungTests`, `WerkzeugeRuestenDatenbankTests` „Mehr_Rest_als_neu…“ |
+| Länge und Radius mit Punkt: abgewiesen, nie tausendfach gebucht | `RuestenPages.test.tsx` „Punkt statt Komma…“ |
 | Bestand = Summe der Buchungen, in SQL nachgerechnet nach jedem Ablauf und nach 48 gleichzeitigen Buchungen; nach 200 gewürfelten Buchungen von fünf Leuten ist jedes Teil genau einmal da: im Schrank, im Halter oder verbraucht; kein Platz doppelt belegt, kein Halter an zwei Stellen | `WerkzeugeRuestenDatenbankTests` (`StimmigAsync`) |
 | Doppelt gesendet bucht einmal; bleibt die Antwort aus, geht dieselbe Buchung noch einmal hinaus | `WerkzeugeRuestenDatenbankTests`, `RuestenPages.test.tsx` |
 | Zurücknehmen stellt Halter, Magazin und Bestand wieder her, nur die letzte Buchung; nach einer Zählung, auf einen belegten Platz oder wenn ein Teil inzwischen anderswo steckt abgelehnt | `WerkzeugeRuestenDatenbankTests`, `e2e/ruesten.spec.ts` |
