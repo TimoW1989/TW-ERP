@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 
@@ -20,7 +21,7 @@ internal sealed class FertigungDemodaten(FertigungDbContext db, INummernkreise n
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
         var jetzt = DateTimeOffset.UtcNow;
-        var heute = DateOnly.FromDateTime(jetzt.LocalDateTime);
+        var heute = Betriebsuhr.Tag(jetzt);
         var vorhanden = await db.Fertigungsauftraege.IgnoreQueryFilters().Where(a => a.MandantNummer == mandant).Select(a => a.Nummer).ToListAsync(ct);
 
         var buchse = Neu(mandant, "4000001", Fertigungsart.Kunde, "Distanzbuchse", 50, 2, heute.AddDays(14), jetzt,

@@ -1,6 +1,7 @@
 using System.Data.Common;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Tenancy;
@@ -108,7 +109,7 @@ internal sealed class Nummernkreisdienst(
 
     private string Tabelle => $"\"{kern.Schema}\".nummernkreis";
 
-    private int Jahreszahl(int jahr) => jahr == 0 ? _zeit.GetLocalNow().Year : jahr;
+    private int Jahreszahl(int jahr) => jahr == 0 ? Betriebsuhr.Heute(_zeit).Year : jahr;
 
     private (NummernkreisDefinition Definition, int Jahr, string Mandant) Vorbereiten(string kreis)
     {
@@ -121,7 +122,7 @@ internal sealed class Nummernkreisdienst(
         {
             throw new InvalidOperationException($"Nummernkreis {kreis}: kein Mandant im Kontext (Sitzung oder Systemkontext).");
         }
-        return (definition, Nummernformat.JeJahr(definition.Format) ? _zeit.GetLocalNow().Year : 0, m);
+        return (definition, Nummernformat.JeJahr(definition.Format) ? Betriebsuhr.Heute(_zeit).Year : 0, m);
     }
 
     private Task<NummernkreisEintrag?> ZeileAsync(NummernkreisDefinition definition, string m, int jahr, CancellationToken ct) =>

@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TwErp.Angebot.Contracts;
 using TwErp.Auftrag.Domain;
 using TwErp.Druck.Contracts;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
@@ -19,7 +20,7 @@ internal sealed partial class Auftragsdienst(AuftragDbContext db, IServiceProvid
     public const string ZuschnittDe = "Zuschnitt aus Platte";
     public const string ZuschnittEn = "Cut-to-size sheet";
 
-    public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+    public static DateOnly Heute() => Betriebsuhr.Heute();
 
     public string Benutzername => Auftragsregeln.Kurz(benutzer.Name, Auftragsregeln.NameMaxLaenge)!;
 

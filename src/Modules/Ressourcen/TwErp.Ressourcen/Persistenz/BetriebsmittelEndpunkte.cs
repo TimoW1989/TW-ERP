@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Objekte;
@@ -38,7 +39,7 @@ internal static class BetriebsmittelEndpunkte
         Betriebsmittelregeln.VorlaufTage,
     };
 
-    private static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+    private static DateOnly Heute() => Betriebsuhr.Heute();
 
     /// <summary>Alle Betriebsmittel (kleiner Stamm, die Oberfläche filtert); mit <paramref name="nummern"/> nur diese („Zuletzt bearbeitet“).</summary>
     private static async Task<IResult> Liste(string? nummer, string[]? nummern, string? art, string? arbeitsplatz, RessourcenDbContext db, CancellationToken ct)
@@ -272,7 +273,7 @@ internal static class BetriebsmittelEndpunkte
 /// <summary>Vertrag <see cref="IBetriebsmittelAuskunft"/> (Plantafel, Kalkulation, Instandhaltung); Frist zum heutigen Tag.</summary>
 internal sealed class BetriebsmittelAuskunft(RessourcenDbContext db) : IBetriebsmittelAuskunft
 {
-    private static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+    private static DateOnly Heute() => Betriebsuhr.Heute();
 
     public async Task<IReadOnlyList<BetriebsmittelInfo>> AlleAsync(Betriebsmittelart? art = null, CancellationToken ct = default)
     {

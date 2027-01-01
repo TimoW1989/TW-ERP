@@ -6,6 +6,7 @@ using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using Npgsql;
+using TwErp.Kernel.Kalender;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
@@ -257,7 +258,7 @@ internal static class KalkulationEndpunkte
         }).ToList());
     }
 
-    internal static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Today);
+    internal static DateOnly Heute() => Betriebsuhr.Heute();
 
     internal static async Task<IReadOnlyDictionary<string, EnergieInfo>> Energie(IServiceProvider dienste, List<string> nummern, DateOnly stichtag, CancellationToken ct) =>
         nummern.Count == 0 || dienste.GetService<IEnergieAuskunft>() is not { } auskunft
@@ -635,7 +636,7 @@ internal static class KalkulationEndpunkte
     internal static string Benutzer(IServiceProvider dienste) => dienste.GetService<IAktuellerBenutzer>()?.Name ?? Systemkontext.Benutzername;
 
     /// <summary>Stichtag der Energiepreise einer Kalkulation: ihr Anlagedatum (Annahme, Konzept 3.4).</summary>
-    private static DateOnly Stichtag(KalkulationEintrag eintrag) => DateOnly.FromDateTime(eintrag.ErstelltAm.UtcDateTime);
+    private static DateOnly Stichtag(KalkulationEintrag eintrag) => Betriebsuhr.Tag(eintrag.ErstelltAm);
 
     internal static async Task<IReadOnlyDictionary<string, ArbeitsplatzInfo>> Stamm(IServiceProvider dienste, IReadOnlyList<string> nummern, CancellationToken ct) =>
         nummern.Count == 0 || dienste.GetService<IArbeitsplatzAuskunft>() is not { } auskunft

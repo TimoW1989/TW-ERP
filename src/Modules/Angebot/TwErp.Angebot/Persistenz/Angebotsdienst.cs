@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using TwErp.Angebot.Domain;
 using TwErp.Druck.Contracts;
 using TwErp.Kalkulation.Contracts;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
@@ -25,7 +26,7 @@ internal sealed class Angebotsdienst(AngebotDbContext db, IServiceProvider diens
 
     private IKundenAuskunft? Kunden => dienste.GetService<IKundenAuskunft>();
 
-    public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+    public static DateOnly Heute() => Betriebsuhr.Heute();
 
     // ---- Fremde Angaben ----
 

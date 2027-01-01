@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 using TwErp.Material.Domain;
@@ -34,12 +35,12 @@ internal static class ArtikelindexEndpunkte
         api.MapGet("/artikel/{id:guid}/indizes/verwendung", Verwendung).Berechtigung(MaterialBerechtigungen.ArtikelSehen);
         api.MapPost("/artikel/{id:guid}/indizes", Anlegen).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
         api.MapDelete("/artikel/{id:guid}/indizes/{indexId:guid}", Loeschen).Berechtigung(MaterialBerechtigungen.ArtikelAendern);
-        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/freigeben", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, CancellationToken ct) =>
-            AktionAsync(id, indexId, e, db, (alle, z) => Indexregeln.Freigeben(alle, z), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
-        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/aktuell", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, CancellationToken ct) =>
-            AktionAsync(id, indexId, e, db, (alle, z) => Indexregeln.Aktuell(alle, z), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
-        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/sperren", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, CancellationToken ct) =>
-            AktionAsync(id, indexId, e, db, (_, z) => Indexregeln.Sperren(z, e.Grund), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
+        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/freigeben", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, TimeProvider zeit, CancellationToken ct) =>
+            AktionAsync(id, indexId, e, db, zeit, (alle, z) => Indexregeln.Freigeben(alle, z), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
+        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/aktuell", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, TimeProvider zeit, CancellationToken ct) =>
+            AktionAsync(id, indexId, e, db, zeit, (alle, z) => Indexregeln.Aktuell(alle, z), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
+        api.MapPost("/artikel/{id:guid}/indizes/{indexId:guid}/sperren", (Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, TimeProvider zeit, CancellationToken ct) =>
+            AktionAsync(id, indexId, e, db, zeit, (_, z) => Indexregeln.Sperren(z, e.Grund), ct)).Berechtigung(MaterialBerechtigungen.IndexFreigeben);
     }
 
     private static async Task<IResult> Verwendung(Guid id, MaterialDbContext db, IEnumerable<IIndexverwendung> module, CancellationToken ct)
@@ -155,7 +156,7 @@ internal static class ArtikelindexEndpunkte
         return antwort;
     }
 
-    private static async Task<IResult> AktionAsync(Guid id, Guid indexId, IndexAktion e, MaterialDbContext db,
+    private static async Task<IResult> AktionAsync(Guid id, Guid indexId, IndexAktion e, MaterialDbContext db, TimeProvider zeit,
         Func<IReadOnlyCollection<IIndexzeile>, IIndexzeile, string?> regel, CancellationToken ct)
     {
         var a = await LadenAsync(db, id, ct);
@@ -180,7 +181,7 @@ internal static class ArtikelindexEndpunkte
         {
             return Antworten.Ungueltig(Was, new Dictionary<string, string> { ["index"] = fehler });
         }
-        var jetzt = DateTimeOffset.UtcNow;
+        var jetzt = zeit.GetUtcNow();
         if (vorher != Indexstatus.Freigegeben && z.Status == Indexstatus.Freigegeben)
         {
             Freigegeben(db, a, z, jetzt);
@@ -195,7 +196,7 @@ internal static class ArtikelindexEndpunkte
     private static void Freigegeben(MaterialDbContext db, ArtikelEintrag a, ArtikelIndexEintrag z, DateTimeOffset jetzt)
     {
         z.FreigegebenAm ??= jetzt;
-        z.GueltigAb ??= DateOnly.FromDateTime(jetzt.UtcDateTime);
+        z.GueltigAb ??= Betriebsuhr.Tag(jetzt);
         // Ausgangsbuch: gespeichert mit derselben Transaktion wie die Freigabe, zugestellt vom Zusteller des Hosts.
         db.Veroeffentlichen(new ArtikelindexFreigegeben(a.Nummer, z.Index, z.GueltigAb, z.Aktuell));
     }

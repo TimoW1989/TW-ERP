@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Suche;
 using TwErp.Material.Contracts;
@@ -35,7 +36,7 @@ internal sealed class PartnerAuskunft(PartnerDbContext db) : IKundenAuskunft, IL
         return treffer.Count == 1 ? new(treffer[0].Nummer, treffer[0].Kurzname, false) : null;
     }
 
-    public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+    public static DateOnly Heute() => Betriebsuhr.Heute();
 
     /// <summary>Heute wirksame Sperren.</summary>
     public static IQueryable<SperreEintrag> WirksameSperren(PartnerDbContext db)

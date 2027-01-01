@@ -4,6 +4,7 @@ using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
@@ -52,7 +53,7 @@ public static class Nummernkreispflege
 
     private static NummernkreisAusgabe Ausgabe(string modul, Nummernkreisstand s)
     {
-        var jahr = s.Jahr ?? DateTime.Now.Year;
+        var jahr = s.Jahr ?? Betriebsuhr.Heute().Year;
         var naechste = Nummernbereiche.Naechste(s.LetzterWert ?? 0, s.Von, s.Bis);
         return new(s.Kreis, modul, s.Bezeichnung, s.Format, s.Jahr, s.Von, s.Bis,
             s.LetzterWert is { } l ? Nummernformat.Formatieren(s.Format, jahr, l) : null, naechste is { } n ? Nummernformat.Formatieren(s.Format, jahr, n) : null,

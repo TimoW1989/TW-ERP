@@ -8,6 +8,7 @@ using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kalkulation.Persistenz.Baugruppen;
 using TwErp.Kalkulation.Persistenz.Fremdleistungen;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
@@ -133,7 +134,7 @@ internal static class TeilEndpunkte
         }
         var zeitpunkt = eintrag.FreigegebenAm ?? stand.Zeitpunkt;
         return Results.Ok(new Wiederholteil(eintrag.Id, eintrag.Nummer, eintrag.Versionsnummer, eintrag.Status, eintrag.Zeichnungsindex, zeitpunkt,
-            Standregeln.Tage(DateOnly.FromDateTime(zeitpunkt.LocalDateTime), Materialstamm.Heute()), stand.Preiseinheit,
+            Standregeln.Tage(Betriebsuhr.Tag(zeitpunkt), Materialstamm.Heute()), stand.Preiseinheit,
             [.. preise.OrderBy(p => p.Key).Select(p => new Staffelvergleich(p.Key, p.Value, neu.TryGetValue(p.Key, out var h) ? h : null))],
             abweichungen, alle.Select(k => k.Nummer).Distinct().Count() - 1, heute));
     }

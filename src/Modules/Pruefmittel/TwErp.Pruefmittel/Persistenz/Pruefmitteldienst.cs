@@ -1,6 +1,7 @@
 using Microsoft.AspNetCore.Http;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Pruefmittel.Contracts;
 using TwErp.Pruefmittel.Domain;
@@ -20,7 +21,7 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
 
     public DateTimeOffset Jetzt => zeit.GetUtcNow();
 
-    public DateOnly Heute => DateOnly.FromDateTime(zeit.GetLocalNow().DateTime);
+    public DateOnly Heute => Betriebsuhr.Heute(zeit);
 
     public string Benutzer => benutzer.Name;
 

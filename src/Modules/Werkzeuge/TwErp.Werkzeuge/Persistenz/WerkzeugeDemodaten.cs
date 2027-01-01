@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Vorgang.Contracts;
@@ -190,7 +191,7 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
             Platz = h.Platz,
             Vorher = vorher,
             Zeit = zeit,
-            Tag = DateOnly.FromDateTime(zeit.LocalDateTime),
+            Tag = Betriebsuhr.Tag(zeit),
             Von = Quelle,
         });
     }
@@ -259,7 +260,7 @@ internal sealed class WerkzeugeDemodaten(WerkzeugeDbContext db, INummernkreise n
         NachZustand = nach?.Zustand,
         Verbrauch = Buchungsregeln.Verbrauch(art, new(von, nach, menge)),
         Zeit = zeit,
-        Tag = DateOnly.FromDateTime(zeit.LocalDateTime),
+        Tag = Betriebsuhr.Tag(zeit),
         Von = Quelle,
     });
 

@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Automatik;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Vorgang.Contracts;
@@ -30,7 +31,7 @@ internal sealed class Bruchaufgabe(WerkzeugeDbContext db, TimeProvider zeit) : I
 
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
-        var ab = DateOnly.FromDateTime(zeit.GetLocalNow().DateTime).AddDays(-Tage);
+        var ab = Betriebsuhr.Heute(zeit).AddDays(-Tage);
         var brueche = await db.Exemplarbewegungen.AsNoTracking().Where(b => b.Art == Exemplarbewegungsart.Bruch && b.Tag >= ab && !db.Exemplarbewegungen.Any(s => s.StornoZuId == b.Id))
             .Join(db.Exemplare, b => b.ExemplarId, h => h.Id, (b, h) => new { b.Id, h.Kennzeichen, b.Komplettwerkzeug, b.Arbeitsplatz, b.Platz, b.Tag, b.BezugObjektart, b.BezugSchluessel }).Where(b => schluessel == null || schluessel.Contains(b.Kennzeichen)).ToListAsync(ct);
         return [.. brueche.Select(b => new Aufgabensoll(b.Kennzeichen, $"bruch:{b.Id:N}",

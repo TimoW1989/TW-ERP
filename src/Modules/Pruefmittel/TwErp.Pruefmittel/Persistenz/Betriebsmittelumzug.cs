@@ -4,6 +4,7 @@ using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Tenancy;
 using TwErp.Pruefmittel.Contracts;
@@ -101,7 +102,7 @@ internal sealed partial class Betriebsmittelumzug(IServiceProvider dienste, Date
                 PruefmittelId = p.Id,
                 Grund = Sperrgrund.Sonstiges,
                 Text = b.Status == Betriebsmittelstatus.Wartung ? "War bei der Übernahme in Wartung" : "War bei der Übernahme gesperrt",
-                Tag = DateOnly.FromDateTime(jetzt.LocalDateTime),
+                Tag = Betriebsuhr.Tag(jetzt),
                 Zeit = jetzt,
                 Von = Systemkontext.Benutzername,
             };

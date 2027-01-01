@@ -9,6 +9,7 @@ using TwErp.Druck.Contracts;
 using TwErp.Fertigung.Contracts;
 using TwErp.Fertigung.Domain;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Persistenz;
@@ -621,7 +622,7 @@ internal static class FertigungEndpunkte
         }
         var auftraege = nummern is { Length: > 0 and <= Fertigungsregeln.FreigabeMax } ? await db.Voll.AsNoTracking().Where(a => nummern.Contains(a.Nummer)).OrderBy(a => a.Nummer).ToListAsync(ct) : [];
         List<Materialkarte> karten = [.. auftraege.SelectMany(a => a.Karten.Where(k => k.ErsetztAm is null).OrderBy(k => k.Nummer).Select(k => new Materialkarte(a.Nummer, k.Behaelter, k.Von, new Scancode(Scancode.Fertigungsauftrag, a.Nummer, k.Nummer).Text,
-            a.Artikel, a.ArtikelIndex, a.Bezeichnung, a.Werkstoff, a.Masse, a.Menge, Kennzeichen(a), DateOnly.FromDateTime(k.GedrucktAm.LocalDateTime), k.Stand, k.Chargen)))];
+            a.Artikel, a.ArtikelIndex, a.Bezeichnung, a.Werkstoff, a.Masse, a.Menge, Kennzeichen(a), Betriebsuhr.Tag(k.GedrucktAm), k.Stand, k.Chargen)))];
         if (karten.Count == 0)
         {
             return Results.Problem(title: "Keine gültige Karte", detail: "Zu diesen Aufträgen gibt es keine gültige Karte. Bitte in CO02 neu drucken.", statusCode: StatusCodes.Status404NotFound);

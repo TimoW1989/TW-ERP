@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Druck.Contracts;
 using TwErp.Druck.Domain;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Druck.Persistenz;
@@ -82,7 +83,7 @@ internal static class FirmenEndpunkte
     {
         var (firma, _) = await FirmaAsync(db, ct);
         var banken = (await db.Banken.AsNoTracking().ToListAsync(ct)).ConvertAll(b => b.Daten());
-        var stoff = new Pruefstoff(firma, banken.Exists(b => b.Gilt(DateOnly.FromDateTime(DateTime.Now))), null);
+        var stoff = new Pruefstoff(firma, banken.Exists(b => b.Gilt(Betriebsuhr.Heute())), null);
         return Results.Ok(Enum.GetValues<Belegart>().Select(art => new PruefungAusgabe(
             art, Belegaufbau.Art(art, Belegsprache.De),
             [.. Pruefliste.Fuer(art, stoff.Regel).Select(p => new PruefpunktAusgabe(p.Text(stoff.Regel), p.Grundlage(stoff.Regel, art), p.Stufe, p.Feld, p.Feld is null ? null : p.Erfuellt(stoff)))])));

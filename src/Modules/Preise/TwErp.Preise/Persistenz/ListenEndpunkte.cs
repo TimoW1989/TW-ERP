@@ -8,6 +8,7 @@ using TwErp.Dms.Contracts;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Sicherheit;
@@ -40,7 +41,7 @@ internal static class ListenEndpunkte
         listen.MapGet("/{id:guid}/aenderungen", Aenderungen).Berechtigung(PreiseBerechtigungen.ListeSehen);
     }
 
-    public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+    public static DateOnly Heute() => Betriebsuhr.Heute();
 
     private static readonly Listensortierung<PreislisteEintrag> Sortierung = new Listensortierung<PreislisteEintrag>("nummer", l => l.Id)
         .Mit("nummer", l => l.Nummer)

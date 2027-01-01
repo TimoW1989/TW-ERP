@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kernel.Automatik;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
@@ -36,7 +37,7 @@ internal sealed class Preisblattaufgaben(PreiseDbContext db, IServiceProvider di
 
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
-        var heute = DateOnly.FromDateTime(zeit.GetLocalNow().DateTime);
+        var heute = Betriebsuhr.Heute(zeit);
         var vorwarnzeit = (await EinstellungEndpunkte.LesenAsync(db, ct)).VorwarnzeitTage;
         var frei = db.Preislisten.AsNoTracking().Where(l => l.Status == Listenstatus.Freigegeben);
         var abfrage = frei.Where(l => l.GueltigBis != null && !frei.Any(n => n.Nummer == l.Nummer && n.Versionsnummer > l.Versionsnummer));

@@ -6,6 +6,7 @@ using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Anfragen;
 using TwErp.Kalkulation.Domain.Folgen;
 using TwErp.Kalkulation.Persistenz.Anfragen;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Sicherheit;
 
 namespace TwErp.Kalkulation.Persistenz.Folgen;
@@ -87,7 +88,7 @@ internal static class AehnlichEndpunkte
             .OrderByDescending(x => x.Wert.Punkte).ThenByDescending(x => inAnfrage.ContainsKey(x.Teil.Nummer)).ThenByDescending(x => x.Teil.Status == Versionsstatus.Freigegeben).ThenByDescending(x => x.Teil.GeaendertAm).ThenByDescending(x => x.Teil.Nummer)
             .Take(Hoechstens)
             .Select(x => new Aehnlichteil(x.Teil.Id, x.Teil.Nummer, x.Teil.Versionsnummer, x.Teil.Status, x.Teil.Bezeichnung, x.Teil.Artikel, x.Teil.Zeichnungsnummer, x.Teil.Index, x.Teil.Kunde, x.Teil.Arbeitsgaenge, x.Teil.Losgroesse,
-                x.Teil.Preiseinheit, x.Teil.Preis, x.Teil.GeaendertAm, Standregeln.Tage(DateOnly.FromDateTime(x.Teil.GeaendertAm.LocalDateTime), heute), x.Wert.Punkte, x.Wert.Gruende, inAnfrage.TryGetValue(x.Teil.Nummer, out var p) ? p : null)).ToList());
+                x.Teil.Preiseinheit, x.Teil.Preis, x.Teil.GeaendertAm, Standregeln.Tage(Betriebsuhr.Tag(x.Teil.GeaendertAm), heute), x.Wert.Punkte, x.Wert.Gruende, inAnfrage.TryGetValue(x.Teil.Nummer, out var p) ? p : null)).ToList());
     }
 
     private static Task<List<Kandidat>> LadenAsync(IQueryable<KalkulationEintrag> abfrage, CancellationToken ct) =>

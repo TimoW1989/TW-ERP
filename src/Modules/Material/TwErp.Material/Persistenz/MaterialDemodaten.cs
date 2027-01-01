@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
@@ -106,7 +107,7 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
             {
                 Index = index,
                 Status = Indexstatus.Freigegeben,
-                GueltigAb = DateOnly.FromDateTime(jetzt.UtcDateTime),
+                GueltigAb = Betriebsuhr.Tag(jetzt),
                 Aenderungsgrund = "Erstanlage",
                 FreigegebenAm = jetzt,
                 ErstelltAm = jetzt,
@@ -183,7 +184,7 @@ internal sealed partial class MaterialDemodaten(MaterialDbContext db, IZaehleinh
                 {
                     ArtikelindexEndpunkte.Markieren(a);
                     Indexregeln.Freigeben([.. a.Indizes], neu);
-                    (neu.FreigegebenAm, neu.GueltigAb) = (jetzt, DateOnly.FromDateTime(jetzt.UtcDateTime));
+                    (neu.FreigegebenAm, neu.GueltigAb) = (jetzt, Betriebsuhr.Tag(jetzt));
                     a.Zeichnungsindex = neu.Index;
                 }
             }

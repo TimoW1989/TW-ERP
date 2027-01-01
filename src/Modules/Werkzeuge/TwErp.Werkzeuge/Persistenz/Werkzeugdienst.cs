@@ -24,7 +24,7 @@ internal sealed class Werkzeugdienst(WerkzeugeDbContext db, IAktuellerBenutzer b
 
     public DateTimeOffset Jetzt => zeit.GetUtcNow();
 
-    public DateOnly Heute => DateOnly.FromDateTime(zeit.GetLocalNow().DateTime);
+    public DateOnly Heute => Betriebsuhr.Heute(zeit);
 
     public string Benutzer => benutzer.Name;
 

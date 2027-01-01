@@ -47,7 +47,7 @@ import {
 } from '../lib/api'
 import { zeitenText } from '../lib/anfragen'
 import { createFolge, folgeAusZeilen, folgeZu, getAehnliche, getFolgen, getKopie, verfahrenText, zeilenAusFolge, zeilenAusKopie, type Aehnlichteil, type Arbeitsgangfolge } from '../lib/arbeitsgangfolgen'
-import { formatTag } from '../lib/datum'
+import { formatTag, isoDate } from '../lib/datum'
 import { indexbezug, kalkulationsbezug } from '../lib/dokumente'
 import { feldwert, formatCurrency, formatNumber } from '../lib/format'
 import { useFremdhilfe } from '../lib/fremdhilfe'
@@ -252,8 +252,8 @@ export function KalkulationPage({ nummer, version, vorlage, artikel, position, a
   }
 
   // Auswahl der Arbeitsplätze (aktiv, mit Sätzen); Energie zum Stichtag = Anlagedatum der Kalkulation. Ohne Datenbank leer.
-  // Bewusst das UTC-Datum: danach rechnet auch der Server die Energiepreise (KalkulationEndpunkte.Stichtag).
-  const stichtag = gespeichert?.erstelltAm.slice(0, 10)
+  // Derselbe Tag, nach dem der Server die Energiepreise rechnet (KalkulationEndpunkte.Stichtag).
+  const stichtag = gespeichert ? isoDate(new Date(gespeichert.erstelltAm)) : undefined
   useEffect(() => {
     const ctrl = new AbortController()
     getKalkulationsArbeitsplaetze(ctrl.signal, stichtag).then((liste) => {

@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Pruefmittel.Contracts;
@@ -31,7 +32,7 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
     public async Task AnlegenAsync(string mandant, CancellationToken ct = default)
     {
         var jetzt = DateTimeOffset.UtcNow;
-        var heute = DateOnly.FromDateTime(jetzt.LocalDateTime);
+        var heute = Betriebsuhr.Tag(jetzt);
         var vorhanden = await db.Pruefmittel.IgnoreQueryFilters().Where(p => p.MandantNummer == mandant).Select(p => p.Nummer).ToListAsync(ct);
         foreach (var m in Alle.Where(m => !vorhanden.Contains(m.Nummer)))
         {

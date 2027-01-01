@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Nummern;
 using TwErp.Material.Domain;
 
@@ -23,7 +24,7 @@ internal sealed class ChargenNummernbestand(MaterialDbContext db) : INummernkrei
 
     public async Task<long> HoechsteLaufnummerAsync(string kreis, int? jahr, CancellationToken ct = default)
     {
-        var j = jahr ?? DateTime.Now.Year;
+        var j = jahr ?? Betriebsuhr.Heute().Year;
         var anfang = Nummernformat.Anfang(Chargenregeln.Nummernformat, j);
         var vorhandene = await db.Chargen.AsNoTracking().Where(c => c.Nummer.StartsWith(anfang)).Select(c => c.Nummer).ToListAsync(ct);
         return Chargenregeln.HoechsteLaufnummer(j, vorhandene);

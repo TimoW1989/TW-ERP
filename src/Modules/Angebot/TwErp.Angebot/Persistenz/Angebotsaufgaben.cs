@@ -2,6 +2,7 @@ using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Angebot.Domain;
 using TwErp.Kernel.Automatik;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
@@ -149,7 +150,7 @@ internal sealed class Nachfassaufgabe(AngebotDbContext db, TimeProvider zeit) : 
 
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
-        var heute = DateOnly.FromDateTime(zeit.GetLocalNow().DateTime);
+        var heute = Betriebsuhr.Heute(zeit);
         var angebote = await Faellige(db.Angebote.AsNoTracking().Nur(schluessel), heute)
             .Select(a => new { a.Nummer, a.Versionsnummer, a.Kunde, a.BetreuerId, a.GueltigBis, a.NachfassenAm, a.ErinnernAb, a.RestOffen, Zuletzt = a.Nachfassungen.Max(n => (DateOnly?)n.Tag) }).ToListAsync(ct);
         var soll = new List<Aufgabensoll>();

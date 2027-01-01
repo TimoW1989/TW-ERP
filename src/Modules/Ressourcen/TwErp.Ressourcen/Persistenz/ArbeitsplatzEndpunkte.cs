@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Kalender;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Ressourcen.Domain;
 using TwErp.Kernel.Data;
@@ -141,7 +142,7 @@ internal static class ArbeitsplatzEndpunkte
         {
             return Antworten.NichtGefunden(Was, id);
         }
-        var beginn = von ?? Kapazitaetsrechnung.Wochenbeginn(DateOnly.FromDateTime(DateTime.Now));
+        var beginn = von ?? Kapazitaetsrechnung.Wochenbeginn(Betriebsuhr.Heute());
         var ende = bis ?? beginn.AddDays(StandardTage - 1);
         if (ende < beginn || ende.DayNumber - beginn.DayNumber + 1 > Kapazitaetsrechnung.MaxTage)
         {

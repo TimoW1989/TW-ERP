@@ -48,7 +48,7 @@ internal sealed class Vorgangsvorgaben(VorgangDbContext db, ModuleCatalog katalo
     }
 
     /// <summary>
-    /// Fristrechnung in Arbeitszeit; Ortszeit des Servers, der im Betrieb steht. Arbeitstage kommen aus dem Betriebskalender und werden
+    /// Fristrechnung in Arbeitszeit nach der Uhr des Betriebs. Arbeitstage kommen aus dem Betriebskalender und werden
     /// gemerkt, damit ein Lauf mit vielen gleichen Fristen nicht für jede fragt.
     /// </summary>
     public async Task<Arbeitszeit> ArbeitszeitAsync(CancellationToken ct)
@@ -56,7 +56,7 @@ internal sealed class Vorgangsvorgaben(VorgangDbContext db, ModuleCatalog katalo
         if (_arbeitszeit is null)
         {
             var e = await LadenAsync(ct);
-            _arbeitszeit = new Arbeitszeit(new(e.Arbeitsbeginn, e.Arbeitsende), TimeZoneInfo.Local, async (ab, tage) =>
+            _arbeitszeit = new Arbeitszeit(new(e.Arbeitsbeginn, e.Arbeitsende), Betriebsuhr.Zone, async (ab, tage) =>
             {
                 if (!_arbeitstage.TryGetValue((ab, tage), out var tag))
                 {

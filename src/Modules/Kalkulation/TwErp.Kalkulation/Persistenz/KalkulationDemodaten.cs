@@ -4,6 +4,7 @@ using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Baugruppen;
 using TwErp.Kalkulation.Domain.Detail;
 using TwErp.Kalkulation.Persistenz.Fremdleistungen;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 
@@ -170,7 +171,7 @@ internal sealed class KalkulationDemodaten(KalkulationDbContext db, INummernkrei
             Kennung = vorlage.Kennung,
             SchemaVersion = vorlage.Version,
             Status = Schemastatus.Aktiv,
-            GueltigAb = DateOnly.FromDateTime(jetzt.UtcDateTime),
+            GueltigAb = Betriebsuhr.Tag(jetzt),
             ErstelltAm = jetzt,
             GeaendertAm = jetzt,
             Version = 1,

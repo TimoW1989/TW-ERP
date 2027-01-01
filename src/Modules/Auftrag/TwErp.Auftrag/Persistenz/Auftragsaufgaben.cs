@@ -111,7 +111,7 @@ internal sealed class Bestaetigungsaufgabe(Auftragsdienst dienst, Klaerungsdiens
 
     private static bool AvWarDran(AuftragEintrag a) => a.Einteilungen.Any(t => t.ZugesagtVon is not null) || a.Klaerungspunkte.Any(k => k is { Erledigt: true, Art: Klaerungsart.Erstmuster or Klaerungsart.Fremdleistung });
 
-    private static DateOnly Tag(DateTimeOffset zeit) => DateOnly.FromDateTime(zeit.LocalDateTime);
+    private static DateOnly Tag(DateTimeOffset zeit) => Betriebsuhr.Tag(zeit);
 
     private async Task<bool> LiegtAsync(AuftragEintrag a, CancellationToken ct)
     {

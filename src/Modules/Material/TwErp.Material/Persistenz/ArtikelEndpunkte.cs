@@ -6,6 +6,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
@@ -292,7 +293,7 @@ internal static class ArtikelEndpunkte
         return Results.Ok(new Nummernvorschau(nummer, stand.Frei, stand.Warnung || nummer is null));
     }
 
-    private static async Task<IResult> Anlegen(ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IBerechtigungen rechte, IAktuellerBenutzer benutzer, CancellationToken ct)
+    private static async Task<IResult> Anlegen(ArtikelEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, Artikelnummern nummern, IBerechtigungen rechte, IAktuellerBenutzer benutzer, TimeProvider zeit, CancellationToken ct)
     {
         var (fehler, plan) = await Artikelpruefung.PruefeAsync(db, await ZaehleinheitenAsync(zaehleinheiten, ct), eingabe, null, ct);
         var vorgabe = WerkstoffEndpunkte.Leer(eingabe.Nummer);
@@ -312,7 +313,7 @@ internal static class ArtikelEndpunkte
         {
             return Antworten.Ungueltig(Was, fehler);
         }
-        var jetzt = DateTimeOffset.UtcNow;
+        var jetzt = zeit.GetUtcNow();
         var a = new ArtikelEintrag { Id = Guid.CreateVersion7(), Nummer = vorgabe ?? "", ErstelltAm = jetzt, Version = 1 };
         Uebernehmen(a, plan!, jetzt, await rechte.HatAsync(MaterialBerechtigungen.IndexFreigeben, ct));
         var merkmale = Dublettensuche.Merkmale(a, plan!.Werkstoff);
@@ -594,7 +595,7 @@ internal static class ArtikelEndpunkte
                 Index = erster,
                 Status = indexFreigeben ? Indexstatus.Freigegeben : Indexstatus.InArbeit,
                 Aktuell = indexFreigeben,
-                GueltigAb = indexFreigeben ? DateOnly.FromDateTime(jetzt.UtcDateTime) : null,
+                GueltigAb = indexFreigeben ? Betriebsuhr.Tag(jetzt) : null,
                 Aenderungsgrund = "Erstanlage",
                 FreigegebenAm = indexFreigeben ? jetzt : null,
                 ErstelltAm = jetzt,

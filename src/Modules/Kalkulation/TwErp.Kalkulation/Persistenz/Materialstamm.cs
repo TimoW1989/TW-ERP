@@ -1,6 +1,7 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Domain;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Persistenz;
 using TwErp.Material.Contracts;
 
@@ -145,7 +146,7 @@ internal static class Materialstamm
             .Select(x => Ergaenzt(x.Position, x.Info, x.Werkstoff is { } w ? werkstoffe.GetValueOrDefault(w) : null, x.Werkstoff, []))];
     }
 
-    public static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Today);
+    public static DateOnly Heute() => Betriebsuhr.Heute();
 
     /// <summary>
     /// Teil prüfen und ergänzen: Artikel und Index müssen im Stamm stehen und der Index darf nicht gesperrt sein (F4); ein Bezug, den die

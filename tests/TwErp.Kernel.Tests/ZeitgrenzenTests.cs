@@ -35,6 +35,27 @@ public sealed class ZeitgrenzenTests
     public void Zeitpunkt_mit_Versatz_ergibt_dieselben_Grenzen() =>
         Assert.Equal(Zeitgrenzen.Zu(Utc("2026-12-23 23:30:00")), Zeitgrenzen.Zu(new DateTimeOffset(2026, 12, 24, 5, 0, 0, TimeSpan.FromHours(5.5))));
 
+    private sealed class Rechner(DateTimeOffset jetzt, string zone) : TimeProvider
+    {
+        public override DateTimeOffset GetUtcNow() => jetzt;
+
+        public override TimeZoneInfo LocalTimeZone { get; } = TimeZoneInfo.FindSystemTimeZoneById(zone);
+    }
+
+    [Theory]
+    [InlineData("2026-12-31 22:30:00", "2026-12-31")]
+    [InlineData("2026-12-31 23:30:00", "2027-01-01")]
+    [InlineData("2027-06-30 21:30:00", "2027-06-30")]
+    [InlineData("2027-06-30 22:30:00", "2027-07-01")]
+    public void Heute_haengt_nicht_an_der_Zeitzone_des_Rechners(string jetzt, string tag)
+    {
+        foreach (var zone in new[] { "UTC", "Europe/Berlin", "America/New_York" })
+        {
+            Assert.Equal((zone, tag), (zone, Betriebsuhr.Heute(new Rechner(Utc(jetzt), zone)).ToString("O", CultureInfo.InvariantCulture)));
+        }
+        Assert.Equal(tag, Betriebsuhr.Tag(Utc(jetzt).ToOffset(TimeSpan.FromHours(-5))).ToString("O", CultureInfo.InvariantCulture));
+    }
+
     [Theory]
     [InlineData("2000003/2", "2000003", 2)]
     [InlineData("2000003", "2000003", null)]

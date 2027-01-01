@@ -3,6 +3,7 @@ using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Ressourcen.Contracts;
@@ -75,7 +76,7 @@ internal static class EnergieEndpunkte
         api.MapGet("/arbeitsplaetze/{id:guid}/energie", ArbeitsplatzEnergie).Berechtigung(RessourcenBerechtigungen.ArbeitsplatzSehen);
     }
 
-    private static DateOnly Heute() => DateOnly.FromDateTime(DateTime.Now);
+    private static DateOnly Heute() => Betriebsuhr.Heute();
 
     private static async Task<IResult> Liste(string? energieart, RessourcenDbContext db, CancellationToken ct)
     {

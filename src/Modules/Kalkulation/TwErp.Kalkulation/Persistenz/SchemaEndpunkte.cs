@@ -9,6 +9,7 @@ using TwErp.Kalkulation.Demo;
 using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Fremdleistungen;
 using TwErp.Kernel.Data;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 
@@ -60,7 +61,7 @@ internal static class Schemabestand
             Kennung = Standardschema.Kennung,
             SchemaVersion = 1,
             Status = Schemastatus.Aktiv,
-            GueltigAb = DateOnly.FromDateTime(jetzt.UtcDateTime),
+            GueltigAb = Betriebsuhr.Tag(jetzt),
             Vorgabe = true,
             ErstelltAm = jetzt,
             GeaendertAm = jetzt,
@@ -309,7 +310,7 @@ internal static class SchemaEndpunkte
         return Results.Ok(await Detail(db, eintrag, ct));
     }
 
-    private static async Task<IResult> Aktivieren(Guid id, SchemaAktion? aktion, KalkulationDbContext db, CancellationToken ct)
+    private static async Task<IResult> Aktivieren(Guid id, SchemaAktion? aktion, KalkulationDbContext db, TimeProvider zeit, CancellationToken ct)
     {
         var eintrag = await Laden(db, id, ct, verfolgen: true);
         if (eintrag is null)
@@ -338,7 +339,7 @@ internal static class SchemaEndpunkte
             alt.GeaendertAm = DateTimeOffset.UtcNow;
         }
         eintrag.Status = Schemastatus.Aktiv;
-        eintrag.GueltigAb = aktion.GueltigAb ?? DateOnly.FromDateTime(DateTime.Today);
+        eintrag.GueltigAb = aktion.GueltigAb ?? Betriebsuhr.Heute(zeit);
         return await Sichern(db, eintrag, aktion.Version, ct);
     }
 

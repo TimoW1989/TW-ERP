@@ -23,15 +23,13 @@ public enum Faelligkeit
 /// <param name="NaechsteWoche">Beginn des nächsten Montags, 0 Uhr.</param>
 public sealed record Zeitgrenzen(DateTimeOffset Jetzt, DateOnly Heute, DateOnly Wochenende, DateTimeOffset Morgen, DateTimeOffset NaechsteWoche)
 {
-    private static readonly TimeZoneInfo Berlin = TimeZoneInfo.FindSystemTimeZoneById("Europe/Berlin");
-
     public static Zeitgrenzen Zu(DateTimeOffset zeitpunkt)
     {
-        var heute = DateOnly.FromDateTime(TimeZoneInfo.ConvertTime(zeitpunkt, Berlin).DateTime);
+        var heute = Betriebsuhr.Tag(zeitpunkt);
         var sonntag = heute.AddDays((7 - (int)heute.DayOfWeek) % 7);
         return new(zeitpunkt.ToUniversalTime(), heute, sonntag, Beginn(heute.AddDays(1)), Beginn(sonntag.AddDays(1)));
     }
 
     /// <summary>0 Uhr in Berlin als UTC; umgestellt wird dort um 2 bzw. 3 Uhr, Mitternacht gibt es also immer genau einmal.</summary>
-    private static DateTimeOffset Beginn(DateOnly tag) => new(TimeZoneInfo.ConvertTimeToUtc(tag.ToDateTime(TimeOnly.MinValue), Berlin), TimeSpan.Zero);
+    private static DateTimeOffset Beginn(DateOnly tag) => new(TimeZoneInfo.ConvertTimeToUtc(tag.ToDateTime(TimeOnly.MinValue), Betriebsuhr.Zone), TimeSpan.Zero);
 }

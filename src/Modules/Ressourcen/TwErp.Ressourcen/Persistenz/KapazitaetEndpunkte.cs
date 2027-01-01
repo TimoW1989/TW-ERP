@@ -2,6 +2,7 @@ using Microsoft.AspNetCore.Builder;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Routing;
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Kalender;
 using TwErp.Ressourcen.Domain;
 using TwErp.Kernel.Sicherheit;
 
@@ -31,7 +32,7 @@ internal static class KapazitaetEndpunkte
         {
             return Antworten.Ungueltig("Zeitraum", "wochen", $"Die Übersicht umfasst 1 bis {Kapazitaetsuebersicht.MaxWochen} Wochen.");
         }
-        var beginn = Kapazitaetsrechnung.Wochenbeginn(ab ?? DateOnly.FromDateTime(DateTime.Now));
+        var beginn = Kapazitaetsrechnung.Wochenbeginn(ab ?? Betriebsuhr.Heute());
         var ende = beginn.AddDays((anzahl * 7) - 1);
 
         var gruppen = await db.Gruppen.AsNoTracking().ToDictionaryAsync(g => g.Id, ct);

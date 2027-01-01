@@ -1,4 +1,5 @@
 using Microsoft.EntityFrameworkCore;
+using TwErp.Kernel.Kalender;
 using TwErp.Ressourcen.Demo;
 using TwErp.Ressourcen.Contracts;
 using TwErp.Kernel.Nummern;
@@ -163,7 +164,7 @@ internal sealed class RessourcenDemodaten(RessourcenDbContext db, INummernkreise
     private async Task BetriebsmittelAnlegenAsync(string mandant, DateTimeOffset jetzt, CancellationToken ct)
     {
         var vorhanden = await db.AlleBetriebsmittel.IgnoreQueryFilters().Where(b => b.MandantNummer == mandant).Select(b => b.Bezeichnung).ToListAsync(ct);
-        var heute = DateOnly.FromDateTime(DateTime.Now);
+        var heute = Betriebsuhr.Heute();
         foreach (var m in Demostamm.Betriebsmittel.Where(m => !vorhanden.Contains(m.Bezeichnung)))
         {
             db.AlleBetriebsmittel.Add(new BetriebsmittelEintrag

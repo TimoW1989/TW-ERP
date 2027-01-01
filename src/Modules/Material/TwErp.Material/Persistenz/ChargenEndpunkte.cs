@@ -5,6 +5,7 @@ using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Nummern;
@@ -219,7 +220,7 @@ internal static class ChargenEndpunkte
         await db.Database.ExecuteSqlRawAsync(sql, [db.MandantNummer, nummern, eigene ?? Guid.Empty], ct);
     }
 
-    private static async Task<IResult> Anlegen(ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, INummernkreise nummern, CancellationToken ct)
+    private static async Task<IResult> Anlegen(ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, INummernkreise nummern, TimeProvider zeit, CancellationToken ct)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         await SperrenAsync(db, eingabe, null, ct);
@@ -228,7 +229,7 @@ internal static class ChargenEndpunkte
         {
             return Antworten.Ungueltig(Was, fehler);
         }
-        var jetzt = DateTimeOffset.UtcNow;
+        var jetzt = zeit.GetUtcNow();
         var c = new ChargeEintrag { Id = Guid.CreateVersion7(), Nummer = await NummerAsync(db, nummern, plan!.Nummer, ct), ErstelltAm = jetzt, Version = 1 };
         Uebernehmen(c, plan, jetzt);
         db.Chargen.Add(c);
@@ -662,7 +663,7 @@ internal static class ChargenEndpunkte
 
     private static void Texteintrag(ChargeEintrag c, ChargeEingabe e, DateTimeOffset jetzt)
     {
-        c.EntstandenAm = e.EntstandenAm ?? (c.EntstandenAm == default ? DateOnly.FromDateTime(jetzt.UtcDateTime) : c.EntstandenAm);
+        c.EntstandenAm = e.EntstandenAm ?? (c.EntstandenAm == default ? Betriebsuhr.Tag(jetzt) : c.EntstandenAm);
         c.HaltbarBis = e.HaltbarBis;
         c.Lieferant = Leer(e.Lieferant);
         c.LieferantenCharge = Leer(e.LieferantenCharge);

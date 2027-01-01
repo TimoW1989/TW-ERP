@@ -523,7 +523,7 @@ internal sealed class Rueckmeldedienst(FertigungDbContext db, Fertigungsdienst d
         }
         // Ein Tag Rand auf beiden Seiten: Nachtschichten beginnen am Vortag.
         var von = seit < jetzt.AddDays(-SchichttageMax) ? jetzt.AddDays(-SchichttageMax) : seit;
-        return [.. (await schichten.FensterAsync(platz, DateOnly.FromDateTime(von.UtcDateTime).AddDays(-1), DateOnly.FromDateTime(jetzt.UtcDateTime).AddDays(1), ct))
+        return [.. (await schichten.FensterAsync(platz, Betriebsuhr.Tag(von).AddDays(-1), Betriebsuhr.Tag(jetzt).AddDays(1), ct))
             .Select(f => new Arbeitsfenster(f.Beginn, f.Ende, f.PauseBeginn, f.PauseEnde))];
     }
 

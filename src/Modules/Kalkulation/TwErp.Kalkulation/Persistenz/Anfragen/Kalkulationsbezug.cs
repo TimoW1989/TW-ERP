@@ -6,6 +6,7 @@ using TwErp.Kalkulation.Domain;
 using TwErp.Kalkulation.Domain.Anfragen;
 using TwErp.Kernel.Data.Ereignisse;
 using TwErp.Kernel.Ereignisse;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Material.Contracts;
 
@@ -38,7 +39,7 @@ internal static class Kalkulationsbezug
         {
             var k = g.Where(x => x.Status == Versionsstatus.Freigegeben).MaxBy(x => x.FreigegebenAm) ?? g.MaxBy(x => x.GeaendertAm)!;
             var stand = k.FreigegebenAm ?? k.GeaendertAm;
-            return new BekannteKalkulation(k.Artikel, k.Id, k.Nummer, k.Versionsnummer, k.Status, k.Zeichnungsindex, stand, Standregeln.Tage(DateOnly.FromDateTime(stand.LocalDateTime), heute), k.Losgroesse, k.Preiseinheit, k.Preis);
+            return new BekannteKalkulation(k.Artikel, k.Id, k.Nummer, k.Versionsnummer, k.Status, k.Zeichnungsindex, stand, Standregeln.Tage(Betriebsuhr.Tag(stand), heute), k.Losgroesse, k.Preiseinheit, k.Preis);
         }, StringComparer.Ordinal);
     }
 

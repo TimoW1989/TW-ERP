@@ -133,7 +133,7 @@ internal sealed class Fristaufgabe(KalkulationDbContext db, TimeProvider zeit, I
 
     public override async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
-        var heute = DateOnly.FromDateTime(zeit.GetLocalNow().DateTime);
+        var heute = Betriebsuhr.Heute(zeit);
         var bis = dienste.GetService(typeof(IBetriebskalender)) is IBetriebskalender kalender ? await kalender.ArbeitstagAsync(heute, VorlaufTage, ct) : heute.AddDays(VorlaufTage);
         var faellig = await Offene(schluessel).Where(a => a.Angebotsfrist != null && a.Angebotsfrist <= bis).Select(a => new
         {

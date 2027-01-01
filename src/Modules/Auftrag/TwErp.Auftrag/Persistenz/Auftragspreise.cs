@@ -3,6 +3,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Angebot.Contracts;
 using TwErp.Auftrag.Domain;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Mengen;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Partner.Contracts;
@@ -49,7 +50,7 @@ internal sealed class Auftragspreise(AuftragDbContext db, IServiceProvider diens
         (p.Fundpreis, p.Preiseinheit, p.Preisquelle) = (wahl.Betrag, wahl.Preiseinheit, wahl.Quelle);
         (p.Kalkulation, p.Kalkulationsversion) = (gewaehlt?.Kalkulation, gewaehlt?.Kalkulationsversion);
         var vereinbarung = wahl.Quelle == Auftragspreisquelle.Preisliste ? preis?.Vereinbarung : null;
-        var erfasst = DateOnly.FromDateTime(a.ErstelltAm.LocalDateTime);
+        var erfasst = Betriebsuhr.Tag(a.ErstelltAm);
         p.LieferzeitAt ??= gewaehlt?.LieferzeitAt;
         List<string> hinweise = [.. wahl.Hinweise];
         if (wahl.Quelle == Auftragspreisquelle.Preisliste && preis is not null)

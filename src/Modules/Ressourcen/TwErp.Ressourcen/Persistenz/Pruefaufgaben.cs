@@ -1,6 +1,7 @@
 using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using TwErp.Kernel.Automatik;
+using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Modules;
 using TwErp.Kernel.Objekte;
 using TwErp.Kernel.Sicherheit;
@@ -36,7 +37,7 @@ internal sealed class Pruefaufgaben(RessourcenDbContext db, TimeProvider zeit) :
 
     public async Task<IReadOnlyList<Aufgabensoll>> SollAsync(IReadOnlyCollection<string>? schluessel, CancellationToken ct = default)
     {
-        var bis = DateOnly.FromDateTime(zeit.GetLocalNow().DateTime).AddDays(Betriebsmittelregeln.VorlaufTage);
+        var bis = Betriebsuhr.Heute(zeit).AddDays(Betriebsmittelregeln.VorlaufTage);
         var abfrage = db.Betriebsmittel.AsNoTracking().Where(b => b.FaelligAm != null && b.FaelligAm <= bis && b.Status != nameof(Betriebsmittelstatus.Ausgemustert));
         if (schluessel is not null)
         {
