@@ -6,7 +6,7 @@ Grundlage: `docs/konzepte/werkzeuge.md` (Abschnitte 4.2 bis 4.5 und 7, Stufe 2 �
 
 | T-Code | Seite |
 |---|---|
-| `WZ25` | Rüsten: Karte scannen oder Auftrag der Maschine antippen; was fehlt, was nicht reicht, was schon steckt, was heraus kann; einsetzen, zusammenbauen, „Rüsten fertig“ |
+| `WZ25` | Rüsten: Karte scannen oder Auftrag der Maschine antippen; was fehlt, was nicht reicht, was schon steckt, was heraus kann; einsetzen, zusammenbauen, „Liste abschließen“ |
 | `WZ27` | Werkzeugmagazin: belegte und freie Plätze je Maschine; Platzzahl festlegen |
 | `WZ31` | Werkzeugausgabe: Halter, Fach oder Karte scannen; zusammenbauen, messen, einsetzen, entladen, Bruch und Verschleiß melden, zurücknehmen |
 
@@ -38,7 +38,9 @@ Die Migration legt nur an und ändert keine Daten der Stufe 1.
 | Zusammenbauen | bucht die Teile aus dem vorgeschlagenen Fach; „war schon entnommen“ bucht nichts. Je Komponente ein Platz. Eine gebrauchte Schneide schlägt TW-ERP nie von selbst vor |
 | Messwert neben dem Soll | Rückfrage statt Ablehnung |
 | Einsetzen | Platz aus der Werkzeugliste, sonst der erste freie. Steht das Werkzeug nicht in der Liste, fragt TW-ERP, welches es ersetzt; für die Rüstliste zählt es dann als dieses |
-| Abweichung | „Rüsten fertig“ fragt einmal: „nur dieses Mal“ oder „der Arbeitsvorbereitung vorschlagen“ (Aufgabe an der Werkzeugliste). Die Liste selbst ändert sich nie von allein |
+| Liste abschließen | heißt nicht „Rüsten fertig“, denn das beendet in CO11 die Rüstzeit. Läuft sie für diesen Arbeitsgang noch und darf der Benutzer melden, bietet WZ25 danach „Rüstzeit beenden“ an; sonst geht es wie bisher zum Rückmelden. Von selbst endet sie nie. Die Zahl der Klicks bleibt gleich |
+| Etikett am neuen Halter | steht auch im Schritt „Einsetzen“, der mit Rüstliste gleich auf das Zusammenbauen folgt |
+| Abweichung | „Liste abschließen“ fragt einmal: „nur dieses Mal“ oder „der Arbeitsvorbereitung vorschlagen“ (Aufgabe an der Werkzeugliste). Die Liste selbst ändert sich nie von allein |
 | Bruch, Verschleiß | Das gebrochene Teil ist verbraucht und mindert den Bestand nicht noch einmal. Verschlissenes bleibt bis zum Entladen im Halter und lässt sich nicht als „bereit“ weglegen |
 | Auftrag | Die gescannte Karte gilt für alles danach. Ohne Karte zählt eine Meldung für den Arbeitsgang, der an der Maschine läuft, wenn es genau einer ist; ein unterbrochener zählt nicht. Hat der Auftrag mehrere offene Arbeitsgänge, gilt der an der Maschine des Geräts. Nennt weder das Gerät noch der Arbeitsgang eine Maschine, fragt WZ31 danach; die Wahl gilt nur für diese Karte |
 | Arbeitsgang beendet | Ist er inzwischen fertig gemeldet, entfallen oder der Auftrag beendet, fragt TW-ERP vor jeder Buchung nach, statt still darauf zu buchen; bestätigt gilt sie. Ohne Rückfrage gehen Zurücknehmen, Entladen und Zerlegen: Das geschieht meist erst nach dem Ende und verbraucht nichts mehr |
@@ -49,7 +51,7 @@ Die Migration legt nur an und ändert keine Daten der Stufe 1.
 | Gleichzeitig | gesperrt wird in fester Reihenfolge (Halter, Magazin, Komponenten, Lagerorte); der Platz ist außerdem in der Datenbank eindeutig. Dieselbe Buchung zweimal gesendet zählt einmal |
 | Rechte | Wer rüstet, sieht die Arbeitsgänge der Maschine ohne Kunde, Preis und Vorgabezeit, auch der Werkzeugverwalter, der sonst keine Aufträge sieht. Warum ein Auftrag angehalten ist, steht nur bei dem, der Aufträge sehen darf; sonst heißt es „auf Halt“. Preise und Lieferanten sehen weiter nur die Rollen, die sie bisher sahen |
 | Scannen | Gescannt wird überall auf der Seite, auch während ein Feld oder Knopf den Fokus hat. Unbekanntes landet im Suchfeld und löst nichts aus |
-| Verbindlichkeit | Die Rüstliste ist eine Hilfe und keine Freigabe; „Rüsten fertig“ geht auch, wenn etwas fehlt |
+| Verbindlichkeit | Die Rüstliste ist eine Hilfe und keine Freigabe; „Liste abschließen“ geht auch, wenn etwas fehlt |
 
 ## Abweichungen vom Konzept
 

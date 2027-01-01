@@ -107,7 +107,7 @@ Schema `werkzeuge`, alle Tabellen mandanteneigen und protokolliert, Maße und Me
 2. Die Rüstliste zeigt drei Blöcke: **„steckt schon“** (grün, mit Platz und Reststandzeit), **„fehlt“** (mit Lagerort oder „bereit auf Wagen 2“), **„reicht nicht“** (Reststandzeit kleiner als der Bedarf des Loses, mit Zahl der nötigen Schwesterwerkzeuge). Darunter Vorrichtungen und Spannmittel.
 3. Sind zu wenig Plätze frei, schlägt das System Werkzeuge zum Entladen vor: zuerst solche, die in keiner Werkzeugliste der wartenden Arbeitsgänge dieser Maschine stehen.
 4. Je Werkzeug: Halter scannen, Platz antippen (vorbelegt aus der Werkzeugliste). Länge und Radius stehen groß daneben zum Eintragen in die Steuerung, oder die Datei für die Steuerung liegt bereit (Stufe 4). Der Werker bestätigt „in Steuerung eingetragen“.
-5. „Rüsten fertig“. Abweichungen von der Werkzeugliste (anderes Werkzeug genommen) fragt das System einmal: „nur dieses Mal“ oder „Vorschlag an die AV“.
+5. „Liste abschließen“, auf Wunsch auch gleich die Rüstzeit beenden. Abweichungen von der Werkzeugliste (anderes Werkzeug genommen) fragt das System einmal: „nur dieses Mal“ oder „Vorschlag an die AV“.
 
 **4.4 Bruch und Verschleiß.** Am Maschinen-PC „Werkzeug melden“: Platz antippen, Grund (Bruch, verschlissen, Schneide gedreht, Platte gewechselt), fertig. Das System bucht den Verbrauch auf den laufenden Arbeitsgang, setzt die Reststandzeit zurück oder das Exemplar auf „verschlissen“, zeigt das nächste Schwesterwerkzeug mit Ort. Bei Bruch entsteht optional eine Aufgabe „Ursache prüfen“ für die AV. Liegt die erreichte Standzeit deutlich unter dem Soll, wird das beim Typ gezählt (Abschnitt 8, Rechnung 4).
 

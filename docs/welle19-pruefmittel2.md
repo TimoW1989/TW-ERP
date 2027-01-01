@@ -41,7 +41,7 @@ Die Migration ändert nichts an Vorhandenem. Vorhandene Prüfmittel haben noch k
 | Zum Labor | Was extern kalibriert wird, lässt sich im Haus nur zwischenprüfen |
 | Von Hand eintragen | bleibt möglich, auch für Kalibrierungen im Haus, die noch auf Papier stehen |
 | Messpunkte im Typ | wandern mit dem Messbereich: 0–25 mm wird bei 25–50 mm zu 25 bis 50. Von Hand geänderte bleiben |
-| Punkt in Zahlen | wird abgewiesen, nie gedeutet: „25.001“ kann beides heißen |
+| Punkt in Zahlen | wird abgewiesen, nie gedeutet: „25.001“ kann beides heißen. Das gilt auch für Messbereich, Grenze, Messpunkte und Umgebung am Prüfmittel und am Typ; nur Preis und Monate lesen sich wie sonst im Programm |
 
 ## Nach dem Update
 
