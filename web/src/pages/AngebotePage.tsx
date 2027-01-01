@@ -78,7 +78,7 @@ export function AngebotePage({ nurAnzeigen, onOpen }: { nurAnzeigen?: boolean; o
                     <td className="tw-cell-wrap">{a.kunde}</td>
                     <td className="tw-cell-wrap">{a.kundenreferenz ?? '–'}</td>
                     <td className="tw-mono">{a.anfrage ?? '–'}</td>
-                    <td className="tw-nowrap"><StatusBadge tone={ANGEBOTSSTATUS[a.status].tone}>{ANGEBOTSSTATUS[a.status].text}</StatusBadge>{a.restOffen ? <> <StatusBadge tone="information">Rest offen</StatusBadge></> : null}<Fragezeichen z={fragen.get(a.nummer)} /></td>
+                    <td className="tw-cell-wrap"><StatusBadge tone={ANGEBOTSSTATUS[a.status].tone}>{ANGEBOTSSTATUS[a.status].text}</StatusBadge>{a.restOffen ? <> <StatusBadge tone="information">Rest offen</StatusBadge></> : null}<Fragezeichen z={fragen.get(a.nummer)} /></td>
                     <td data-tag>{formatDate(a.gueltigBis)}{a.gueltigBis < heute && (a.status === 'Freigegeben' || a.status === 'Versendet') ? ' (vorbei)' : ''}</td>
                     <td className="tw-end tw-nowrap"><Angebotswert a={a} /></td>
                     <td className="tw-cell-wrap">{a.betreuer ?? '–'}</td>
