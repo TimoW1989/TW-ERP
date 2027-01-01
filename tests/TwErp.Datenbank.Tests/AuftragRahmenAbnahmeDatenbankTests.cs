@@ -167,6 +167,10 @@ public sealed partial class AuftragDatenbankTests
         Assert.Equal("B", T(Position(a), "index"));
         Assert.DoesNotContain(Offen(a), t => t.Contains("gilt jetzt Index", StringComparison.Ordinal));
         Assert.Equal("A", T(Position(await Get(admin, Pfad(fest))), "index"));
+
+        // Gesperrter Index: In der Prüfliste steht nur, woraus noch geliefert wird, also der bestätigte Abruf und nicht der Rahmen.
+        await db.AusfuehrenAsync($$"""update "{p}material".artikel_index set status = 'Gesperrt' where artikel_id = (select id from "{p}material".artikel where nummer = '{{artikel}}')""");
+        Assert.Equal([T(fest, "nummer")], (await Get(admin, "/api/auftrag/pruefliste")).AsArray().Where(z => T(z, "artikel") == artikel).Select(z => T(z, "auftrag")));
     }
 
     /// <summary>Wer den Text aus dem Rahmen im neuen Abruf ausdrücklich leert, bekommt ihn nicht zurück; ohne Angabe kommt er mit.</summary>
@@ -252,11 +256,14 @@ public sealed partial class AuftragDatenbankTests
         var r = await Post(vertrieb, A, new { art = "Rahmen", partner, bestellnummer = "RB-Z", positionen = new[] { ware } }, HttpStatusCode.Created);
         Assert.Equal((0, 0, 0, 0m, 0), await Stand());
         r = await Bestaetigen(vertrieb, r);
+        async Task<List<string?>> Zuletzt() => [.. (await Get(vertrieb, $"/api/auftrag/kunden/{partner}/zuletzt")).AsArray().Select(z => T(z, "auftrag"))];
+        Assert.Empty(await Zuletzt());
         Assert.Equal((0, 0, 0, 0m, 0), await Stand());
         var a = await Abruf(vertrieb, r, 40, "1");
         Assert.Equal((1, 0, 1, 0m, 0), await Stand());
         a = await Bestaetigen(vertrieb, a);
         Assert.Equal((1, 1, 0, 3022.40m, 1), await Stand());
+        Assert.Equal([T(a, "nummer")], await Zuletzt());
         // Überfällig wird nur der Abruf.
         var vorher = I(await Get(vertrieb, VT + "/rueckstand"), "lieferungen");
         await Verlegen(a, await Versandtag(3));
@@ -334,11 +341,37 @@ public sealed partial class AuftragDatenbankTests
         await db.AusfuehrenAsync($$"""update "{p}material".artikel set status = 'Archiviert' where nummer = '{{artikel}}'""");
         Assert.Contains(Offen(await Get(vertrieb, Pfad(a))), t => t.Contains("ist archiviert", StringComparison.Ordinal));
         Assert.Contains(Offen(await Abruf(vertrieb, r, 5, "2")), t => t.Contains("ist archiviert", StringComparison.Ordinal));
-        // In der Prüfliste stehen nur Aufträge, aus denen noch geliefert wird.
-        Assert.DoesNotContain((await Get(vertrieb, "/api/auftrag/pruefliste")).AsArray(), z => T(z, "auftrag") == T(r, "nummer"));
     }
 
-    /// <summary>Energiezuschlag 0,40 € je kg, eine Platte 1.000 × 625 × 20 mm wiegt 11,625 kg. Abruf von 5 aus 10: 58,125 kg, also 23,25 € und mit 5 × 75,56 € zusammen 401,05 €, nicht 46,50 € für den ganzen Rahmen.</summary>
+    /// <summary>Zwei Mandanten zählen beide ab derselben Nummer. Jeder Abruf nimmt Preis und Rest aus dem eigenen Rahmen: 5 × 10,00 = 50,00 und 95 Rest, 5 × 20,00 = 100,00 und 195 Rest.</summary>
+    [DatenbankFact]
+    public async Task Gleiche_Nummer_in_zwei_Mandanten_bleibt_getrennt()
+    {
+        await db.MandantAnlegenAsync("982");
+        await db.MandantAnlegenAsync("983");
+        using var eins = db.Client("982");
+        using var zwei = db.Client("983");
+        async Task<JsonNode> Anlegen(HttpClient c, int menge, decimal preis) => await Post(c, A, new
+        {
+            art = "Rahmen",
+            partner = T(await NeuerKunde(c, "Muster Mandant"), "nummer"),
+            bestellnummer = "RB-MT",
+            positionen = new[] { new { art = "Frei", bezeichnung = "Montage", menge, einheit = "STK", vonHand = true, preis, preisgrund = "Jahresmenge" } }
+        }, HttpStatusCode.Created);
+        var r1 = await Anlegen(eins, 100, 10m);
+        var r2 = await Anlegen(zwei, 200, 20m);
+        Assert.Equal(T(r1, "nummer"), T(r2, "nummer"));
+        // Ohne Firmenangaben bestätigt hier niemand; darum geht es nicht.
+        await db.AusfuehrenAsync("""update "{p}auftrag".auftrag set status = 'Bestaetigt' where mandant_nummer in ('982', '983')""");
+        var a1 = await Abruf(eins, r1, 5, "1");
+        var a2 = await Abruf(zwei, r2, 5, "1");
+        Assert.Equal((50m, 95m), (D(a1, "netto"), await Rest(eins, r1)));
+        Assert.Equal((100m, 195m), (D(a2, "netto"), await Rest(zwei, r2)));
+        // Andere Tests suchen in der Datenbank nur nach der Nummer.
+        await db.AusfuehrenAsync("""update "{p}auftrag".auftrag set nummer = '39' || right(nummer, 5) where mandant_nummer in ('982', '983')""");
+    }
+
+    /// <summary>Energiezuschlag 0,40 € je kg, eine Platte 1.000 × 625 × 20 mm wiegt 11,625 kg. Abruf von 5 aus 10: 58,125 kg, also 23,25 €, nicht 46,50 € für den ganzen Rahmen. Der Preis bleibt der für 10 Stück: 116,25 kg ab 100 kg zu 6,20 €, 72,08 €; 5 × 72,08 € + 23,25 € = 383,65 €.</summary>
     [DatenbankFact]
     public async Task Zuschlag_je_Kilogramm_richtet_sich_nach_der_abgerufenen_Menge()
     {
@@ -347,7 +380,7 @@ public sealed partial class AuftragDatenbankTests
         await Post(admin, "/api/preise/regeln", new { art = "Energie", bezug = "JeKg", wert = 0.40m, kunde = partner, gueltigAb = Heute }, HttpStatusCode.Created);
         var r = await Bestaetigen(admin, await Post(admin, A, new { art = "Rahmen", partner, bestellnummer = "RB-E", positionen = new[] { Zuschnitt(10) } }, HttpStatusCode.Created));
         var a = await Abruf(admin, r, 5, "1");
-        Assert.Equal((23.25m, 401.05m), (D(Assert.Single(Liste(a, "zuschlaege")), "betrag"), D(a, "netto")));
+        Assert.Equal((23.25m, 383.65m), (D(Assert.Single(Liste(a, "zuschlaege")), "betrag"), D(a, "netto")));
     }
 
     /// <summary>„Noch einmal bestellen“ rechnet wie eine neue Bestellung: 10 Stück zum Preis von heute, 75,56 €, nicht zum vereinbarten von 72,54 €.</summary>
