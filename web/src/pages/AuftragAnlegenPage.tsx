@@ -91,7 +91,7 @@ export function AuftragAnlegenPage({ rahmen = false, onOpen }: { rahmen?: boolea
         {laufende.length > 0 ? (
           <Card title="Laufende Rahmen" id="card-vo-laufende">
             <div className="tw-tabelle-region">
-              <table className="tw-table" aria-labelledby="card-vo-laufende">
+              <table className="tw-table tw-table-umbruch" aria-labelledby="card-vo-laufende">
                 <thead><tr><th scope="col" className="tw-col-key">Rahmen</th><th scope="col">Kunde</th><th scope="col">Ware</th><th scope="col">Bestellnummer</th><th scope="col" className="tw-end">Rest</th><th scope="col">Bis</th><th scope="col"><span className="tw-visually-hidden">Aktion</span></th></tr></thead>
                 <tbody>
                   {abrufbar.map((r) => (

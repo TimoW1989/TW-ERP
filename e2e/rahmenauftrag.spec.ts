@@ -154,3 +154,40 @@ test('Vom Kunden aus: Der laufende Rahmen steht mit Rest da, ein Klick beginnt d
   await expect(page.getByRole('heading', { level: 1, name: new RegExp(`^Neuer Abruf aus Rahmen ${nummer}`) })).toBeVisible()
   await expect(page.getByLabel('Menge, Position 10')).toBeFocused()
 })
+
+test('Lange Bezeichnung und zwei Waren: Rest und „Abruf“ stehen bei 1280 px ohne Blättern da', async ({ page, request }) => {
+  const bezeichnung = 'Führungsleiste mit besonders langer Bezeichnung für die Zuführung links, gehobelt, mit Fase an beiden Längsseiten'
+  const ware = { art: 'Frei', bezeichnung, menge: 20, einheit: 'STK', vonHand: true, preis: 5, preisgrund: 'Jahresmenge' }
+  const antwort = await request.post(VO, { data: { art: 'Rahmen', partner: '100001', bestellnummer: kennung(), positionen: [ware, { ...ware, menge: 30 }] } })
+  expect(antwort.ok(), await antwort.text()).toBe(true)
+  const a = (await antwort.json()) as Auftrag
+  const fest = await request.post(`${VO}/${a.nummer}/bestaetigen`, { data: { version: a.version, entspricht: true } })
+  expect(fest.ok(), await fest.text()).toBe(true)
+  await page.setViewportSize({ width: 1280, height: 900 })
+  await page.goto(`/#/rahmen/${a.nummer}`)
+  const verdeckt = (name: string) => page.getByRole('link', { name }).evaluate((el) => { const t = el.closest('.tw-tabelle-region'); return t ? t.scrollWidth - t.clientWidth : -1 })
+  expect(await verdeckt('Abruf aus Position 20')).toBe(0)
+  await page.goto('/#/auftrag-anlegen')
+  expect(await verdeckt(`Abruf aus Rahmen ${a.nummer}, Position 20`)).toBe(0)
+})
+
+test('Enter in der Menge sichert nichts, ein Doppelklick legt nur einen Abruf an und verlängert nur einmal', async ({ page, request }) => {
+  const { nummer } = await bestaetigterRahmen(request, { bis: tag(10) })
+  const abrufe = async () => ((await (await request.get(`${VO}/${nummer}`)).json()) as { rahmen: { abrufe: unknown[] } }).rahmen.abrufe.length
+  await page.goto(`/#/abruf-anlegen/${nummer}`)
+  await expect(page.getByLabel('Menge, Position 10')).toBeFocused()
+  await page.keyboard.type('100')
+  await page.keyboard.press('Enter')
+  await expect(page.getByLabel('Rest im Rahmen')).toContainText('1.100')
+  await page.waitForLoadState('networkidle')
+  expect(await abrufe()).toBe(0)
+  await page.getByRole('button', { name: /^Anlegen und bestätigen/ }).dblclick()
+  await nummerAus(page, 'auftraege')
+  await page.waitForLoadState('networkidle')
+  expect(await abrufe()).toBe(1)
+  await page.goto(`/#/rahmen/${nummer}`)
+  await page.getByRole('button', { name: 'Verlängern' }).dblclick()
+  await expect(page.getByText(/^Rahmen verlängert bis /)).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect((await lies(request, nummer)).bestaetigungen).toHaveLength(2)
+})

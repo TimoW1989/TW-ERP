@@ -264,6 +264,9 @@ public sealed partial class AuftragDatenbankTests
         await Liefern(admin, a, "RB-Z1", 40);
         Assert.Equal((1, 0, 0, 0m, 0), await Stand());
         Assert.Equal(60m, await Rest(vertrieb, r));
+        // „1 von …“ in der Liste der Rahmen zählt nur Rahmen.
+        async Task<int> Gesamt(string art) => I(await Get(vertrieb, $"{A}?art={art}&kunde={partner}"), "gesamt");
+        Assert.Equal(I(await Get(vertrieb, A), "gesamt"), await Gesamt("Rahmen") + await Gesamt("Abruf") + await Gesamt("Auftrag"));
     }
 
     /// <summary>Wer keine Preise sehen darf, bekommt sie in keiner Antwort zu Rahmen und Abruf: weder Preis und Wert noch den Grund, der eine Absprache über Geld enthalten kann.</summary>

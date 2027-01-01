@@ -22,7 +22,7 @@ export function Rahmenkarte({ a, r, abrufen, verlaengern, onVerlaengert }: { a: 
         <p data-tag>{`Laufzeit ${formatDate(r.von)} bis ${formatDate(r.bis)}`}</p>
         {r.sperre && a.status !== 'Erfasst' && a.status !== 'Storniert' && !a.halt ? <p className="tw-va-hinweis">{r.sperre}</p> : null}
         <div className="tw-tabelle-region">
-          <table className="tw-table" aria-label="Rest je Ware">
+          <table className="tw-table tw-table-umbruch" aria-label="Rest je Ware">
             <thead><tr><th scope="col" className="tw-end">Pos.</th><th scope="col">Ware</th><th scope="col" className="tw-end">Vereinbart</th><th scope="col" className="tw-end">Abgerufen</th><th scope="col" className="tw-end">Geliefert</th><th scope="col" className="tw-end">Rest</th>{mehrere && waren.length > 0 ? <th scope="col"><span className="tw-visually-hidden">Aktion</span></th> : null}</tr></thead>
             <tbody>
               {r.positionen.map((p) => (
@@ -41,7 +41,7 @@ export function Rahmenkarte({ a, r, abrufen, verlaengern, onVerlaengert }: { a: 
         </div>
         {r.abrufe.length === 0 ? <p className="tw-muted">{a.status === 'Erfasst' ? 'Abrufen lässt sich, sobald der Rahmen bestätigt ist.' : 'Noch kein Abruf.'}</p> : (
           <div className="tw-tabelle-region">
-            <table className="tw-table" aria-label="Abrufe">
+            <table className="tw-table tw-table-umbruch" aria-label="Abrufe">
               <thead><tr><th scope="col">Auftrag</th><th scope="col">Abruf</th>{mehrere ? <th scope="col" className="tw-end">Pos.</th> : null}<th scope="col">Eingang</th><th scope="col" className="tw-end">Menge</th><th scope="col" className="tw-end">Geliefert</th><th scope="col">Versand</th><th scope="col">Status</th></tr></thead>
               <tbody>
                 {r.abrufe.map((x) => (
@@ -53,7 +53,7 @@ export function Rahmenkarte({ a, r, abrufen, verlaengern, onVerlaengert }: { a: 
                     <td className="tw-end tw-nowrap">{mengenzahl(x.menge)} {x.einheitText}</td>
                     <td className="tw-end">{mengenzahl(x.geliefert)}</td>
                     <td data-tag>{x.termin ? formatDate(x.termin) : x.wunschtermin ? `Wunsch ${formatDate(x.wunschtermin)}` : '–'}</td>
-                    <td><StatusBadge tone={AUFTRAGSSTATUS[x.status].tone}>{AUFTRAGSSTATUS[x.status].text}</StatusBadge>{x.abrufgrund ? <span className="tw-caption tw-vo-unten">{`Grund: ${x.abrufgrund}`}</span> : null}</td>
+                    <td className="tw-cell-wrap"><StatusBadge tone={AUFTRAGSSTATUS[x.status].tone}>{AUFTRAGSSTATUS[x.status].text}</StatusBadge>{x.abrufgrund ? <span className="tw-caption tw-vo-unten">{`Grund: ${x.abrufgrund}`}</span> : null}</td>
                   </tr>
                 ))}
               </tbody>

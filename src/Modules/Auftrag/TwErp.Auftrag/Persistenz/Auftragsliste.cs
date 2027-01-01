@@ -60,9 +60,11 @@ internal static class Auftragsliste
         var abfrage = nummern.Count > 0 ? alle.Where(a => nummern.Contains(a.Nummer))
             : status is { } s ? alle.Where(a => a.Status == s)
             : art == Auftragsart.Rahmen ? alle.Where(a => a.Status != Auftragsstatus.Storniert) : OhneFertigeRahmen(alle.Where(Laufend), db);
+        // „2 von 7“ zählt in der Liste der Rahmen nur Rahmen.
+        var gesamt = alle;
         if (art is { } nur && nummern.Count == 0)
         {
-            abfrage = abfrage.Where(a => a.Art == nur);
+            (abfrage, gesamt) = (abfrage.Where(a => a.Art == nur), alle.Where(a => a.Art == nur));
         }
         // Wo ein erfasster Auftrag liegt, sagen nur seine Klärungspunkte. Erfasste gibt es wenige; der Filter liest sie alle.
         Dictionary<string, Wartestelle> lage = [];
@@ -94,7 +96,7 @@ internal static class Auftragsliste
         }
         abfrage = abfrage.Where(a => (von == null || a.Eingang >= von) && (bis == null || a.Eingang <= bis));
         var besteller = await rechte.HatAsync(PartnerFeldrechte.AnsprechpartnerSehen, ct);
-        Task<Listenseite<AuftragZeile>> SeiteAsync(IQueryable<AuftragEintrag> gesucht) => gesucht.SeiteAsync(alle, anfrage, Sortierung, q => q.Select(a => new AuftragZeile(a.Nummer, a.Kunde, a.Partner, a.Bestellnummer, a.Eingang, a.Status,
+        Task<Listenseite<AuftragZeile>> SeiteAsync(IQueryable<AuftragEintrag> gesucht) => gesucht.SeiteAsync(gesamt, anfrage, Sortierung, q => q.Select(a => new AuftragZeile(a.Nummer, a.Kunde, a.Partner, a.Bestellnummer, a.Eingang, a.Status,
             a.Status == Auftragsstatus.Erfasst || a.Bestaetigungen.Any(b => b.VersendetAm == null && !a.Bestaetigungen.Any(c => c.Nummer > b.Nummer)) ? Wartestelle.Vertrieb : null,
             a.Einteilungen.Where(t => !t.Erledigt).Min(t => t.BestaetigterTermin), a.Einteilungen.Where(t => !t.Erledigt).Min(t => t.Wunschtermin), a.Positionen.Count, a.Einteilungen.Count(t => !t.Erledigt && t.BestaetigterTermin == null), a.Netto, a.Waehrung, a.Betreuer, a.Angebot,
             a.GeaendertAm, a.Einteilungen.Where(t => !t.Erledigt).Max(t => t.BestaetigterTermin), a.Einteilungen.Where(t => !t.Erledigt && t.BestaetigterTermin != null).Select(t => t.BestaetigterTermin).Distinct().Count(),
