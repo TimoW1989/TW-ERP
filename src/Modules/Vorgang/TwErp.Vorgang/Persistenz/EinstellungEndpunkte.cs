@@ -148,7 +148,7 @@ internal static class EinstellungEndpunkte
             }
             if (rollen.FirstOrDefault(r => r.Name == t.Rolle) is not { } rolle || !AufgabenEndpunkte.Geeignet(rolle, typ))
             {
-                fehler[$"{t.Typ}.rolle"] = $"{typ.Bezeichnung}: Die Rolle „{t.Rolle}“ darf Aufgaben nicht bearbeiten oder das Objekt nicht sehen.";
+                fehler[$"{t.Typ}.rolle"] = $"{typ.Bezeichnung}: Die Rolle „{t.Rolle}“ darf Aufgaben nicht bearbeiten{(typ.Rueckfrage?.Antwortrecht is null ? " oder das Objekt nicht sehen" : ", das Objekt nicht sehen oder das nicht entscheiden")}.";
             }
             if (t.FristStunden is < 1 or > HoechsteStunden)
             {

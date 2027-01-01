@@ -42,6 +42,11 @@ public sealed record Rueckfrageart
     /// <summary>Häufige Anliegen; am Terminal sendet das Antippen die Frage.</summary>
     public IReadOnlyList<string> Stichworte { get; init; } = [];
 
+    /// <summary>
+    /// Recht, das zum Antworten nötig ist, wenn die Entscheidung am Objekt etwas bewirkt, z. B. Termine zusagen. Ohne dieses Recht ist niemand Empfänger, auch nicht als Vertreter; null = antworten darf, wer Aufgaben bearbeiten darf.
+    /// </summary>
+    public string? Antwortrecht { get; init; }
+
     /// <summary>Rolle, die jede Frage zur Kenntnis bekommt.</summary>
     public string? ZurKenntnis { get; init; }
 }

@@ -25,6 +25,8 @@ internal static class Auftragsfragen
         Rueckfrage = new()
         {
             Datumsfeld = "Wunschtermin",
+            // Die Zusage steht danach im Änderungsantrag, ohne dass die Arbeitsvorbereitung noch einmal gefragt wird.
+            Antwortrecht = AuftragBerechtigungen.TerminZusagen,
             Optionen =
             [
                 new("zugesagt", "Zugesagt") { MitDatum = true, Folge = Terminfolge },
@@ -60,6 +62,10 @@ internal sealed class AuftragRueckfragen(AuftragDbContext db, IServiceProvider d
         return schluessel.Distinct().Where(s => !stand.TryGetValue(s, out var status) || status is Auftragsstatus.Geliefert or Auftragsstatus.Abgeschlossen or Auftragsstatus.Storniert)
             .ToDictionary(s => s, s => stand.TryGetValue(s, out var status) ? $"Der Auftrag ist {Auftragsregeln.Text(status)}." : "Den Auftrag gibt es nicht mehr.");
     }
+
+    /// <summary>Ein Rahmen hat selbst keine Termine, die haben erst seine Abrufe.</summary>
+    public async Task<IReadOnlyList<string>> UnpassendeAsync(string objektart, string schluessel, CancellationToken ct = default) =>
+        objektart == AuftragEintrag.Objektart && await db.Auftraege.AnyAsync(a => a.Nummer == schluessel && a.Art == Auftragsart.Rahmen, ct) ? [Auftragsfragen.Termin.Kennung] : [];
 
     public async Task<IReadOnlyList<Rueckfragebeleg>> BelegeAsync(string objektart, string schluessel, CancellationToken ct = default)
     {

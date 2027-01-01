@@ -45,7 +45,7 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
             Datum = auftrag.Datum,
             AbsenderId = benutzer.Id ?? Guid.Empty,
             Absender = await NameAsync(ct),
-            AbsenderRolle = (await verzeichnis.RollenAsync(ct)).Where(x => rollen.Contains(x.Name) && AufgabenEndpunkte.Geeignet(x, auftrag.Typ)).Select(x => x.Name).FirstOrDefault() ?? (rollen is [var erste, ..] ? erste : ""),
+            AbsenderRolle = (await verzeichnis.RollenAsync(ct)).Where(x => rollen.Contains(x.Name) && AufgabenEndpunkte.Bearbeitet(x, auftrag.Typ)).Select(x => x.Name).FirstOrDefault() ?? (rollen is [var erste, ..] ? erste : ""),
             ZurKenntnis = auftrag.Typ.Rueckfrage?.ZurKenntnis,
             Beteiligte = [benutzer.Id ?? Guid.Empty],
             ErstelltAm = jetzt,
@@ -92,16 +92,17 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
     private async Task AnEmpfaengerAsync(RueckfrageEintrag r, Rueckfrageauftrag auftrag, CancellationToken ct)
     {
         (await aufgaben.StellenAsync(r.Typ, r.Objektschluessel, r.Nummer, auftrag.Typ.Bezeichnung, Fragetext(r, auftrag.Typ), auftrag.Rolle, auftrag.Person, auftrag.Frist, true, ct)).RueckfrageId = r.Id;
-        if (r.ZurKenntnis is { } rolle && rolle != auftrag.Rolle)
+        // Wer selbst aus dieser Rolle fragt, muss davon nicht noch einmal erfahren.
+        if (r.ZurKenntnis is { } rolle && rolle != auftrag.Rolle && rolle != r.AbsenderRolle)
         {
             (await aufgaben.StellenAsync(r.Typ, r.Objektschluessel, r.Nummer + ZurKenntnis, "Zur Kenntnis", Fragetext(r, auftrag.Typ), rolle, null, auftrag.Frist, false, ct)).RueckfrageId = r.Id;
         }
     }
 
-    public async Task UebernehmenAsync(RueckfrageEintrag r, AufgabeEintrag aufgabe, CancellationToken ct)
+    public async Task UebernehmenAsync(RueckfrageEintrag r, AufgabeEintrag aufgabe, Guid eingabe, CancellationToken ct)
     {
         await aufgaben.AnnehmenAsync(aufgabe);
-        await BeitragAsync(r, Beitragsart.Uebernommen, null, null, ct);
+        await BeitragAsync(r, Beitragsart.Uebernommen, null, Kennung(eingabe), ct);
         Geaendert(r);
     }
 
@@ -109,7 +110,7 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
     public async Task NachfragenAsync(RueckfrageEintrag r, Guid eingabe, string text, CancellationToken ct)
     {
         r.Status = Rueckfragestatus.Nachgefragt;
-        await BeitragAsync(r, Beitragsart.Nachgefragt, text, eingabe, ct);
+        await BeitragAsync(r, Beitragsart.Nachgefragt, text, Kennung(eingabe), ct);
         Geaendert(r);
         foreach (var a in (await AufgabenAsync(r.Id, ct)).Where(BeimEmpfaenger))
         {
@@ -122,7 +123,7 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
     public async Task ErgaenzenAsync(RueckfrageEintrag r, Guid eingabe, string text, CancellationToken ct)
     {
         (r.Status, r.Antwort, r.BeantwortetAm, r.BeantwortetVon, r.GelesenAm) = (Rueckfragestatus.Offen, null, null, null, null);
-        await BeitragAsync(r, Beitragsart.Ergaenzt, text, eingabe, ct);
+        await BeitragAsync(r, Beitragsart.Ergaenzt, text, Kennung(eingabe), ct);
         Geaendert(r);
         var titel = vorgaben.Typ(r.Typ).Bezeichnung;
         foreach (var a in await AufgabenAsync(r.Id, ct))
@@ -143,7 +144,7 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
         var wer = await NameAsync(ct);
         (r.Status, r.Antwort, r.Entscheidung, r.Entscheidungsdatum) = (Rueckfragestatus.Beantwortet, text, option?.Kennung, option?.MitDatum == true ? datum : null);
         (r.BeantwortetVon, r.BeantwortetAm, r.GelesenAm, r.FolgeOffen) = (wer, zeit.GetUtcNow(), null, option?.Folge is not null);
-        await BeitragAsync(r, Beitragsart.Beantwortet, text, eingabe, ct, option?.Kennung, r.Entscheidungsdatum);
+        await BeitragAsync(r, Beitragsart.Beantwortet, text, Kennung(eingabe), ct, option?.Kennung, r.Entscheidungsdatum);
         Geaendert(r);
         var kurz = option is null ? "Beantwortet." : $"{option.Bezeichnung}{(r.Entscheidungsdatum is { } d ? $": {d:dd.MM.yyyy}" : "")}.";
         foreach (var a in (await AufgabenAsync(r.Id, ct)).Where(a => !BeimAbsender(a)))
@@ -157,10 +158,10 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
         }
     }
 
-    public async Task ZurueckziehenAsync(RueckfrageEintrag r, string? grund, CancellationToken ct)
+    public async Task ZurueckziehenAsync(RueckfrageEintrag r, Guid eingabe, string? grund, CancellationToken ct)
     {
         r.Status = Rueckfragestatus.Zurueckgezogen;
-        await BeitragAsync(r, Beitragsart.Zurueckgezogen, grund, null, ct);
+        await BeitragAsync(r, Beitragsart.Zurueckgezogen, grund, Kennung(eingabe), ct);
         Geaendert(r);
         foreach (var a in await AufgabenAsync(r.Id, ct))
         {
@@ -347,6 +348,8 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
             r.Beteiligte = [.. r.Beteiligte, ich];
         }
     }
+
+    private static Guid? Kennung(Guid eingabe) => eingabe == Guid.Empty ? null : eingabe;
 
     private void Geaendert(RueckfrageEintrag r)
     {

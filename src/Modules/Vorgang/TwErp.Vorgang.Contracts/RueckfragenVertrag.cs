@@ -31,6 +31,9 @@ public interface IRueckfragenobjekt
     /// </summary>
     Task<IReadOnlyDictionary<string, string>> AbgeschlosseneAsync(string objektart, IReadOnlyCollection<string> schluessel, CancellationToken ct = default);
 
+    /// <summary>Kennungen der Vorgangstypen, die an diesem Objekt keinen Sinn ergeben, z. B. „Termin vorziehen“ an einem Rahmen ohne Termine. Ohne Rechteprüfung.</summary>
+    Task<IReadOnlyList<string>> UnpassendeAsync(string objektart, string schluessel, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<string>>([]);
+
     /// <summary>Dokumente am Objekt, die der angemeldete Benutzer sehen darf; das wichtigste zuerst.</summary>
     Task<IReadOnlyList<Rueckfragebeleg>> BelegeAsync(string objektart, string schluessel, CancellationToken ct = default) => Task.FromResult<IReadOnlyList<Rueckfragebeleg>>([]);
 }

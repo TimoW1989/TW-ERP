@@ -381,10 +381,10 @@ internal static class AufgabenEndpunkte
             return null;
         }, ct);
 
-    /// <summary>Wer eine Aufgabe dieses Typs bekommen kann; <paramref name="objektrecht"/> gilt zusätzlich bei einer Aufgabe von Hand an einem Objekt.</summary>
-    internal static async Task<Empfaengerliste> EmpfaengerAsync(Vorgangstyp typ, string? objektrecht, IBenutzerverzeichnis verzeichnis, CancellationToken ct)
+    /// <summary>Wer eine Aufgabe dieses Typs bekommen kann; <paramref name="zusatzrecht"/> gilt zusätzlich: das Recht am Objekt einer Aufgabe von Hand oder das Antwortrecht einer Rückfrage.</summary>
+    internal static async Task<Empfaengerliste> EmpfaengerAsync(Vorgangstyp typ, string? zusatzrecht, IBenutzerverzeichnis verzeichnis, CancellationToken ct)
     {
-        string[] noetig = [typ.Sehen, VorgangBerechtigungen.AufgabeBearbeiten, .. objektrecht is null ? [] : new[] { objektrecht }];
+        string[] noetig = [typ.Sehen, VorgangBerechtigungen.AufgabeBearbeiten, .. zusatzrecht is null ? [] : new[] { zusatzrecht }];
         var alle = await verzeichnis.RollenAsync(ct);
         var rollen = alle.ToDictionary(r => r.Name, r => r.Schluessel);
         // Die Rechte dürfen aus verschiedenen Rollen derselben Person stammen.
@@ -396,10 +396,17 @@ internal static class AufgabenEndpunkte
         return new([.. alle.Where(r => noetig.All(r.Schluessel.Contains)).Select(r => r.Name)], [.. personen.Select(p => new Empfaengerperson(p.Id, p.Name, p.Rollen))]);
     }
 
-    internal static bool Geeignet(Rolleninfo rolle, Vorgangstyp typ) => rolle.Schluessel.Contains(typ.Sehen) && rolle.Schluessel.Contains(VorgangBerechtigungen.AufgabeBearbeiten);
+    /// <summary>Kann die Rolle für diesen Typ zuständig sein?</summary>
+    internal static bool Geeignet(Rolleninfo rolle, Vorgangstyp typ) => Bearbeitet(rolle, typ) && (typ.Rueckfrage?.Antwortrecht is not { } recht || rolle.Schluessel.Contains(recht));
+
+    /// <summary>Hat die Rolle eine Aufgabenliste und sieht das Objekt?</summary>
+    internal static bool Bearbeitet(Rolleninfo rolle, Vorgangstyp typ) => rolle.Schluessel.Contains(typ.Sehen) && rolle.Schluessel.Contains(VorgangBerechtigungen.AufgabeBearbeiten);
+
+    /// <summary>Weitergeben geht nur an jemanden, der die Rückfrage auch beantworten darf; die Aufgabe beim Fragenden braucht das nicht.</summary>
+    private static string? Zusatzrecht(AufgabeEintrag a, Zugriff z) => Rueckfragendienst.BeimEmpfaenger(a) ? z.Typ(a.Typ).Rueckfrage?.Antwortrecht : z.Objektrecht(a.BezugModul, a.BezugArt);
 
     private static async Task<IResult> Empfaenger(Guid id, Zugriff z, IBenutzerverzeichnis verzeichnis, CancellationToken ct) =>
-        await z.FindeAsync(id, ct) is { } a ? Results.Ok(await EmpfaengerAsync(z.Typ(a.Typ), z.Objektrecht(a.BezugModul, a.BezugArt), verzeichnis, ct)) : Antworten.NichtGefunden();
+        await z.FindeAsync(id, ct) is { } a ? Results.Ok(await EmpfaengerAsync(z.Typ(a.Typ), Zusatzrecht(a, z), verzeichnis, ct)) : Antworten.NichtGefunden();
 
     private static Task<IResult> Weitergeben(Guid id, Aufgabeneingabe e, Zugriff z, Aufgabendienst d, Rueckfragendienst r, IBenutzerverzeichnis verzeichnis, CancellationToken ct) =>
         AktionAsync(id, e, z, Aufgabenaktion.Weitergeben, false, async (a, kommentar) =>
@@ -408,7 +415,7 @@ internal static class AufgabenEndpunkte
             {
                 return Antworten.Ungueltig(Was, "empfaenger", "Eine Rolle oder eine Person wählen.");
             }
-            var erlaubt = await EmpfaengerAsync(z.Typ(a.Typ), z.Objektrecht(a.BezugModul, a.BezugArt), verzeichnis, ct);
+            var erlaubt = await EmpfaengerAsync(z.Typ(a.Typ), Zusatzrecht(a, z), verzeichnis, ct);
             var person = e.Person is { } p ? erlaubt.Personen.FirstOrDefault(x => x.Id == p) : null;
             if (e.Rolle is not null ? !erlaubt.Rollen.Contains(e.Rolle) : person is null)
             {
