@@ -44,10 +44,9 @@ const sageZu = async (av: Page, nummer: string) => {
 /** Erster Arbeitstag nach so vielen Tagen. An einem freien Tag schlüge das System einen anderen Versandtag vor, und die Bestätigung fragte nach. */
 const arbeitstag = (tage: number) => alsAdmin(async (r) => {
   for (let i = tage; ; i++) {
-    const t = new Date(Date.now() + i * 86_400_000)
-    const tag = t.toISOString().slice(0, 10)
+    const tag = new Date(Date.now() + i * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })
     const frei = (await (await r.get(`/api/ressourcen/kalender?jahr=${tag.slice(0, 4)}`)).json()) as { datum: string }[]
-    if (t.getUTCDay() % 6 !== 0 && !frei.some((f) => f.datum === tag)) return tag
+    if (new Date(tag).getUTCDay() % 6 !== 0 && !frei.some((f) => f.datum === tag)) return tag
   }
 })
 /** Angebot des Vertriebs beim Kunden, zwei Teile zu je 50 Stück mit 15 Arbeitstagen Lieferzeit; die Artikel sind freigegeben. */

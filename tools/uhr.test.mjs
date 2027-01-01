@@ -15,9 +15,23 @@ describe('Uhr', () => {
     ['schalttag', 'Di., 29.02.2028, 10:00'],
     ['samstag', 'Sa., 02.01.2027, 10:00'],
     ['sommerzeit', 'So., 28.03.2027, 01:55'],
+    ['mitternacht', 'Do., 31.12.2026, 00:05'],
   ])('%s', (name, soll) => expect(berlin(beginn(name, heute))).toBe(soll))
 
   it('die Umstellung liegt fünf Minuten nach dem Beginn', () => expect(berlin(new Date(beginn('sommerzeit', heute).getTime() + 5 * 60_000))).toBe('So., 28.03.2027, 03:00'))
+
+  it.each([
+    ['2027-01-15T12:00:00Z', 'So., 17.01.2027, 00:05', '2027-01-16'],
+    ['2027-07-15T12:00:00Z', 'Sa., 17.07.2027, 00:05', '2027-07-16'],
+    // Nächte der Umstellung: In beiden beginnt der Lauf vor ihr.
+    ['2027-03-26T12:00:00Z', 'So., 28.03.2027, 00:05', '2027-03-27'],
+    ['2027-10-29T12:00:00Z', 'So., 31.10.2027, 00:05', '2027-10-30'],
+  ])('mitternacht im Winter und im Sommer, vom %s aus: in UTC ist noch gestern', (jetzt, soll, tagUtc) => {
+    const start = beginn('mitternacht', new Date(jetzt))
+    expect(berlin(start)).toBe(soll)
+    // Auch nach 50 Minuten noch; länger dauern die Tests nicht.
+    for (const minuten of [0, 50]) expect(new Date(start.getTime() + minuten * 60_000).toISOString().slice(0, 10)).toBe(tagUtc)
+  })
 
   it('immer in der Zukunft, auch am Tag selbst', () => {
     for (const name of Object.keys(TAGE)) {

@@ -12,6 +12,10 @@ import { fileURLToPath } from 'node:url'
 const TAG = 86_400_000
 const utc = (jahr, monat, tag) => Date.UTC(jahr, monat - 1, tag)
 
+const berlinStunde = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Berlin', hour: '2-digit', hourCycle: 'h23' })
+/** Stunde (UTC) am Tag d, zu der in Deutschland der nächste Tag beginnt: im Winter 23, im Sommer 22. */
+const mitternacht = (d) => [22, 23].find((h) => Number(berlinStunde.format(d.getTime() + h * 3_600_000)) === 0)
+
 /** Welcher Tag gemeint ist und um wie viel Uhr (UTC) der Lauf dort beginnt. */
 export const TAGE = {
   silvester: { trifft: (d) => d.getUTCMonth() === 11 && d.getUTCDate() === 31, stunde: 9 },
@@ -20,6 +24,8 @@ export const TAGE = {
   samstag: { trifft: (d) => d.getUTCDay() === 6, stunde: 9 },
   // Letzter Sonntag im März, fünf Minuten vor der Umstellung um 2 Uhr deutscher Zeit: Sie fällt in den Lauf.
   sommerzeit: { trifft: (d) => d.getUTCMonth() === 2 && d.getUTCDay() === 0 && d.getUTCDate() > 24, stunde: 0, minute: 55 },
+  // Jeder Tag, fünf Minuten nach Mitternacht deutscher Zeit: In UTC ist noch gestern, im Winter eine Stunde lang, im Sommer zwei.
+  mitternacht: { trifft: () => true, stunde: mitternacht, minute: 5 },
 }
 
 /** Beginn am nächsten solchen Tag nach heute. */
@@ -28,7 +34,7 @@ export function beginn(name, jetzt = new Date()) {
   if (!t) throw new Error(`Unbekannter Tag „${name}“. Es gibt: ${Object.keys(TAGE).join(', ')}`)
   let d = new Date(utc(jetzt.getUTCFullYear(), jetzt.getUTCMonth() + 1, jetzt.getUTCDate()) + TAG)
   while (!t.trifft(d)) d = new Date(d.getTime() + TAG)
-  return new Date(d.getTime() + (t.stunde * 60 + (t.minute ?? 0)) * 60_000)
+  return new Date(d.getTime() + ((typeof t.stunde === 'function' ? t.stunde(d) : t.stunde) * 60 + (t.minute ?? 0)) * 60_000)
 }
 export const versatz = (name, jetzt = new Date()) => Math.round((beginn(name, jetzt) - jetzt) / 1000)
 
