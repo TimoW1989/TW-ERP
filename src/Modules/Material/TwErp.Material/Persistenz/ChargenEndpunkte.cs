@@ -8,6 +8,7 @@ using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Listen;
 using TwErp.Kernel.Mengen;
+using TwErp.Kernel.Modules;
 using TwErp.Kernel.Nummern;
 using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
@@ -262,7 +263,7 @@ internal static class ChargenEndpunkte
         }
     }
 
-    private static async Task<IResult> Aendern(Guid id, ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, IEnumerable<IChargenverwendung> verwendung, CancellationToken ct)
+    private static async Task<IResult> Aendern(Guid id, ChargeEingabe eingabe, MaterialDbContext db, IZaehleinheiten zaehleinheiten, IEnumerable<IChargenverwendung> verwendung, ModuleCatalog module, CancellationToken ct)
     {
         var c = await db.Chargen.Include(x => x.Eltern).FirstOrDefaultAsync(x => x.Id == id, ct);
         if (c is null)
@@ -272,6 +273,11 @@ internal static class ChargenEndpunkte
         if (c.Version != eingabe.Version)
         {
             return Antworten.Konflikt(Was, c.Version);
+        }
+        // Was ein Befund gesperrt hat, gibt nur er wieder frei, auch nicht auf dem Umweg über einen anderen Grund. Gibt es sein Modul nicht mehr, könnte das niemand: Dann gilt die Sperre wie von Hand.
+        if (c.Sperrbezug is { } bezug && module.Modules.Any(m => bezug.StartsWith($"{m.Manifest.Id}/", StringComparison.Ordinal)) && (eingabe.Status != Chargenstatus.Gesperrt || Leer(eingabe.Sperrgrund) != c.Sperrgrund))
+        {
+            return Antworten.InVerwendung(Was, $"Gesperrt hat sie {c.Sperrgrund} Bitte dort freigeben.", "ist wegen eines Befunds gesperrt");
         }
         // Vor der Transaktion: So hält die Anfrage nie zwei Verbindungen.
         var belege = await BelegeAsync(verwendung, c.Nummer, ct);
@@ -669,7 +675,7 @@ internal static class ChargenEndpunkte
         c.LieferantenCharge = Leer(e.LieferantenCharge);
         c.Schmelze = Leer(e.Schmelze);
         c.GesperrtAm = e.Status != Chargenstatus.Gesperrt ? null : c.Status == nameof(Chargenstatus.Gesperrt) ? c.GesperrtAm : jetzt;
-        // Ein anderer Grund von Hand macht daraus eine Sperre von Hand: Wer sie gesetzt hat, löst sie dann nicht mehr.
+        // Ein anderer Grund macht daraus eine Sperre von Hand; solange das sperrende Modul da ist, lehnt Aendern ihn ab.
         c.Sperrbezug = e.Status == Chargenstatus.Gesperrt && Leer(e.Sperrgrund) == c.Sperrgrund ? c.Sperrbezug : null;
         c.Status = (e.Status ?? Chargenstatus.Frei).ToString();
         c.Sperrgrund = e.Status == Chargenstatus.Gesperrt ? Leer(e.Sperrgrund) : null;

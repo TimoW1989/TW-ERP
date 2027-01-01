@@ -140,7 +140,7 @@ internal static class Reklamationsbericht
             Positionen =
             [
                 new("D1", "Team", Zeilen(r.Team), []),
-                new("D2", "Problem", [.. r.Befunde.OrderBy(b => b.Nummer, StringComparer.Ordinal).SelectMany(b => Problem(b, fehler, teile))], []),
+                new("D2", "Problem", [.. r.Befunde.Where(b => b.Status != Befundstatus.Zurueckgenommen).OrderBy(b => b.Nummer, StringComparer.Ordinal).SelectMany(b => Problem(b, fehler, teile)).DefaultIfEmpty(Offen)], []),
                 new("D3", "Sofortmaßnahmen", Massnahmen(Massnahmenart.Sofort), []),
                 new("D4", "Ursache", Zeilen(r.Ursache), []),
                 new("D5", "Abstellmaßnahmen", Massnahmen(Massnahmenart.Abstellen), []),

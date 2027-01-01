@@ -46,6 +46,14 @@ internal sealed class QualitaetDbContext(DbContextOptions<QualitaetDbContext> op
         return await Reklamationen.Include(r => r.Massnahmen).Include(r => r.Befunde).ThenInclude(b => b.Entscheide).AsSplitQuery().FirstOrDefaultAsync(r => r.Nummer == nummer, ct);
     }
 
+    /// <summary>Hält eine offene Reklamation bis zum Ende der Transaktion offen: Niemand schließt sie ab, während ein Befund dazukommt. False, wenn sie es schon ist.</summary>
+    public async Task<bool> ReklamationOffenHaltenAsync(Guid id, CancellationToken ct)
+    {
+        var sql = "SELECT 1 FROM \"" + Schema + "\".reklamation WHERE id = {0} AND mandant_nummer = {1} FOR SHARE";
+        await Database.ExecuteSqlRawAsync(sql, [id, MandantFuerFilter], ct);
+        return await Reklamationen.AsNoTracking().AnyAsync(r => r.Id == id && r.Status == Reklamationsstatus.Offen, ct);
+    }
+
     /// <summary>Geänderte Objekte melden, damit ihre Aufgaben gleich folgen; gerechnet wird im Hintergrund.</summary>
     public override async Task<int> SaveChangesAsync(bool acceptAllChangesOnSuccess, CancellationToken cancellationToken = default)
     {

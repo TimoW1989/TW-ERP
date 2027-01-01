@@ -19,7 +19,7 @@ public sealed class ReklamationsberichtTests
         return r;
     }
 
-    private static Beleg Beleg() => Reklamationsbericht.Beleg(Fall(), Belegzustand.Endgueltig, 2, ["Demokunde"], null, new Dictionary<string, string> { ["MASS"] = "Maß nicht eingehalten" }, new Dictionary<string, string> { ["50000001"] = "Lagerbuchse" }, new(2027, 2, 22));
+    private static Beleg Beleg(ReklamationEintrag? r = null) => Reklamationsbericht.Beleg(r ?? Fall(), Belegzustand.Endgueltig, 2, ["Demokunde"], null, new Dictionary<string, string> { ["MASS"] = "Maß nicht eingehalten" }, new Dictionary<string, string> { ["50000001"] = "Lagerbuchse" }, new(2027, 2, 22));
 
     private static IReadOnlyList<string> Schritt(Beleg b, string nummer) => b.Positionen.Single(p => p.Nummer == nummer).Unterzeilen;
 
@@ -47,6 +47,17 @@ public sealed class ReklamationsberichtTests
         Assert.DoesNotContain("Geheime Person", text, StringComparison.Ordinal);
         Assert.All(b.Positionen, p => Assert.Empty(p.Mengen));
         Assert.Empty(b.Summe);
+    }
+
+    /// <summary>War die Meldung zum Befund ein Versehen, gehört sie nicht in einen Bericht nach außen.</summary>
+    [Fact]
+    public void Zurueckgenommene_Befunde_stehen_nicht_im_Bericht()
+    {
+        var r = Fall();
+        r.Befunde.Add(new() { Nummer = "QB-2027-00002", Fehlerart = "MASS", Menge = 0, Beschreibung = "Vertippt", Status = Befundstatus.Zurueckgenommen });
+        Assert.Equal(Schritt(Beleg(), "D2"), Schritt(Beleg(r), "D2"));
+        r.Befunde.RemoveAt(0);
+        Assert.Equal(["noch offen"], Schritt(Beleg(r), "D2"));
     }
 
     [Fact]

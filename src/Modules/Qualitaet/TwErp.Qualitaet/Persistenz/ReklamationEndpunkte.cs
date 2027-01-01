@@ -253,7 +253,14 @@ internal static class ReklamationEndpunkte
             {
                 return Antworten.InVerwendung(Was, "Sie lässt sich bearbeiten.", "ist schon offen");
             }
-            (r.Status, r.AbgeschlossenAm, r.AbgeschlossenVon) = (Reklamationsstatus.Offen, null, null);
+            (r.Status, r.Berechtigt, r.AbgeschlossenAm, r.AbgeschlossenVon) = (Reklamationsstatus.Offen, null, null, null);
+            // Was nur mit dem Abschluss erledigt war, ist wieder zu entscheiden.
+            foreach (var b in r.Befunde.Where(b => b.AbgeschlossenAm is not null))
+            {
+                b.AbgeschlossenAm = null;
+                b.StatusNeu();
+                Antworten.NaechsteVersion(db, b, b.Version);
+            }
             return null;
         }, ct, auchAbgeschlossen: true) ?? await Lesen(nummer, db, dienst, katalog, ct);
 
@@ -298,7 +305,7 @@ internal static class ReklamationEndpunkte
             {
                 return Antworten.InVerwendung(Massnahme, $"Mehr als {MassnahmenMax} gibt es je Reklamation nicht.", "passt nicht mehr dazu");
             }
-            var m = new MassnahmeEintrag { ReklamationId = r.Id, Nr = r.Massnahmen.Select(x => x.Nr).DefaultIfEmpty().Max() + 1, Art = e.Art!.Value, Text = e.Text!.Trim(), PersonId = person!.Id, Person = person.Name, Frist = e.Frist!.Value, PruefenAm = e.PruefenAm };
+            var m = new MassnahmeEintrag { ReklamationId = r.Id, Nr = r.Massnahmen.Select(x => x.Nr).DefaultIfEmpty().Max() + 1, Art = e.Art!.Value, Text = Qualitaetsregeln.Leer(e.Text)!, PersonId = person!.Id, Person = person.Name, Frist = e.Frist!.Value, PruefenAm = e.PruefenAm };
             r.Massnahmen.Add(m);
             db.Massnahmen.Add(m);
             return null;
@@ -315,7 +322,7 @@ internal static class ReklamationEndpunkte
             {
                 return NichtOffen(m);
             }
-            (m.Art, m.Text, m.Frist, m.PruefenAm) = (e.Art!.Value, e.Text!.Trim(), e.Frist!.Value, e.PruefenAm);
+            (m.Art, m.Text, m.Frist, m.PruefenAm) = (e.Art!.Value, Qualitaetsregeln.Leer(e.Text)!, e.Frist!.Value, e.PruefenAm);
             if (person is not null)
             {
                 (m.PersonId, m.Person) = (person.Id, person.Name);

@@ -68,6 +68,11 @@ internal sealed class Reklamationsdienst(QualitaetDbContext db, Befunddienst bef
             {
                 fehler["nummer"] = $"Eine offene Reklamation {ziel} gibt es nicht.";
             }
+            else if (await db.Befunde.AsNoTracking().AnyAsync(b => b.Nummer == nummer && b.ReklamationId == vorhandene, ct))
+            {
+                // Dieselbe Eingabe noch einmal.
+                return Angelegt(ziel);
+            }
         }
         else if (e.Richtung is not { } richtung || !Enum.IsDefined(richtung))
         {
@@ -102,7 +107,7 @@ internal sealed class Reklamationsdienst(QualitaetDbContext db, Befunddienst bef
             }
             b.ReklamationId = neu?.Id ?? vorhandene;
             return null;
-        }, ct);
+        }, ct, vorhandene is not { } id ? null : async () => await db.ReklamationOffenHaltenAsync(id, ct) ? null : Antworten.InVerwendung(Was, "Zum Ändern zuerst wieder öffnen.", "ist abgeschlossen"));
         // Dieselbe Eingabe kann zweimal zugleich gekommen sein; dann steht die Reklamation schon.
         return problem is null ? Angelegt(neu?.Nummer ?? ziel!) : neu is not null && await SchonAngelegtAsync(e.Schluessel, ct) is { } inzwischen ? Angelegt(inzwischen) : problem;
     }
@@ -149,7 +154,7 @@ internal sealed class Reklamationsdienst(QualitaetDbContext db, Befunddienst bef
         }
         var bezug = richtung == Reklamationsrichtung.Kunde ? Partnerbezugsart.Kunde : Partnerbezugsart.Lieferant;
         var verzeichnis = dienste.GetService<IPartnerverzeichnis>();
-        var (angabe, falsch) = await Partnerangabe.PruefenAsync(verzeichnis, new(name, nummer), null, bezug, ct);
+        var (angabe, falsch) = await Partnerangabe.PruefenAsync(verzeichnis, new(Qualitaetsregeln.Leer(name), Qualitaetsregeln.Leer(nummer)), null, bezug, ct);
         if (falsch is not null)
         {
             fehler["partner"] = falsch;

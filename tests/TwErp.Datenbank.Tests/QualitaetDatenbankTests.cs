@@ -16,7 +16,7 @@ namespace TwErp.Datenbank.Tests;
 /// <summary>
 /// Befund und Reklamation gegen PostgreSQL: vom Ausschuss in der Rückmeldung bis zum 8D-Bericht. Nach jedem Entscheid steht die Mengenbilanz in der Fertigung daneben, denn dort liegen die Stück.
 /// </summary>
-public sealed class QualitaetDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
+public sealed partial class QualitaetDatenbankTests(DatenbankFixture db) : IClassFixture<DatenbankFixture>
 {
     private const string Q = "/api/qualitaet";
     private const string B = Q + "/befunde";
@@ -395,8 +395,6 @@ public sealed class QualitaetDatenbankTests(DatenbankFixture db) : IClassFixture
         b = await Put(meister, $"{B}/{T(b, "nummer")}/sperre", new { version = I(b, "version"), auftrag = false, charge = true });
         Assert.Equal("Gesperrt", T(await Stand(erste), "status"));
         Assert.Contains(T(b, "nummer")!, T(await Stand(erste), "sperrgrund"), StringComparison.Ordinal);
-        var zweiter = await Befund(erste);
-        await Put(meister, $"{B}/{T(zweiter, "nummer")}/sperre", new { version = I(zweiter, "version"), auftrag = false, charge = true }, HttpStatusCode.Conflict);
         b = await Entscheiden(meister, b, "InOrdnung", 5);
         Assert.Equal(("Entschieden", true), (T(b, "status"), Ja(b, "chargeGesperrt")));
         await Put(meister, $"{B}/{T(b, "nummer")}/sperre", new { version = I(b, "version"), auftrag = false, charge = false });

@@ -231,12 +231,13 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         b = (await db.BefundSperrenAsync(nummer, ct))!;
         string? hinweis = null;
-        if (ergebnis is { Befund: Meldebefund.Gebucht or Meldebefund.Schongebucht, Meldung: { } meldung })
+        if (b.Klaerungsmeldung is not null || ergebnis?.Befund == Meldebefund.Schongebucht)
         {
-            if (b.Klaerungsmeldung is not null)
-            {
-                return null;
-            }
+            // Gebucht hat ein früherer Versuch. Wie viele Stück es waren, weiß die Fertigung; ihr Ereignis trägt es nach.
+            return null;
+        }
+        if (ergebnis is { Befund: Meldebefund.Gebucht, Meldung: { } meldung })
+        {
             (b.Menge, b.Klaerungsmeldung) = (stueck, meldung);
         }
         else
@@ -300,7 +301,9 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
             {
                 return Antworten.InVerwendung(Was, b.Menge is null ? "Er ist schon entschieden." : "Für ihn sind schon Stück erfasst.", "braucht keine Sperre mehr");
             }
-            (b.Klaerungsschluessel, b.ArbeitsgangId, b.Arbeitsgangnummer, b.Arbeitsplatz) = (e.Schluessel, gang!.Id, gang.Nummer, gang.Arbeitsplatz);
+            // Steht schon ein Schlüssel da, ist vielleicht schon gebucht und nur die Bestätigung verloren: Mit demselben bucht die Fertigung nicht noch einmal.
+            b.Klaerungsschluessel ??= e.Schluessel;
+            (b.ArbeitsgangId, b.Arbeitsgangnummer, b.Arbeitsplatz) = (gang!.Id, gang.Nummer, gang.Arbeitsplatz);
             return null;
         }, ct);
         return problem is not null ? (problem, null) : (null, await InKlaerungAsync(nummer, e.Menge, ct));
@@ -310,9 +313,14 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
 
     /// <summary>Sperrt den Befund, prüft den gesehenen Stand, ändert und sichert. Was andere Module liefern, holt der Aufrufer vorher.</summary>
     /// <param name="version">null: ohne Vergleich.</param>
-    public async Task<IResult?> SchreibenAsync(string nummer, int? version, Func<BefundEintrag, IResult?> tun, CancellationToken ct)
+    /// <param name="zuerst">Läuft in derselben Transaktion vor der Sperre des Befunds; eine Antwort bricht ab.</param>
+    public async Task<IResult?> SchreibenAsync(string nummer, int? version, Func<BefundEintrag, IResult?> tun, CancellationToken ct, Func<Task<IResult?>>? zuerst = null)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
+        if (zuerst is not null && await zuerst() is { } vorher)
+        {
+            return vorher;
+        }
         if (await db.BefundSperrenAsync(nummer, ct) is not { } b)
         {
             return Antworten.NichtGefunden(Was, nummer);
@@ -337,14 +345,15 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
 
     public async Task<IResult?> EntscheidenAsync(string nummer, Entscheideingabe e, bool darfErteilen, CancellationToken ct)
     {
-        if (await db.Entscheide.AsNoTracking().Where(x => x.Schluessel == e.Schluessel).Select(x => new { x.Id, x.Stand, x.BefundId }).FirstOrDefaultAsync(ct) is { } schon)
-        {
-            // Dieselbe Eingabe noch einmal, etwa nach einem Netzabbruch: zu Ende bringen statt neu anfangen.
-            return schon.Stand == Entscheidstand.Vorgemerkt ? await BuchenAsync(nummer, schon.Id, ct) : null;
-        }
         if (await db.Befunde.AsNoTracking().FirstOrDefaultAsync(b => b.Nummer == nummer, ct) is not { } gesehen)
         {
             return Antworten.NichtGefunden(Was, nummer);
+        }
+        if (await db.Entscheide.AsNoTracking().Where(x => x.Schluessel == e.Schluessel).Select(x => new { x.Id, x.Stand, x.BefundId }).FirstOrDefaultAsync(ct) is { } schon)
+        {
+            // Dieselbe Eingabe noch einmal, etwa nach einem Netzabbruch: zu Ende bringen statt neu anfangen.
+            return schon.BefundId != gesehen.Id ? Antworten.Ungueltig(Was, "schluessel", "Diese Eingabe gehört zu einem anderen Befund. Bitte neu laden.")
+                : schon.Stand == Entscheidstand.Vorgemerkt ? await BuchenAsync(nummer, schon.Id, ct) : null;
         }
         var fehler = new Dictionary<string, string>();
         var grund = Qualitaetsregeln.Leer(e.Grund);
@@ -416,20 +425,21 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
                 Stand = antrag && !allein ? Entscheidstand.Beantragt : ohneBuchung ? Entscheidstand.Gebucht : Entscheidstand.Vorgemerkt,
                 Allein = antrag && allein,
             };
+            var jetzt = Jetzt;
             if (antrag)
             {
-                (x.BeantragtVon, x.BeantragtAm) = (Benutzer, Jetzt);
+                (x.BeantragtVon, x.BeantragtAm) = (Benutzer, jetzt);
             }
             if (x.Stand != Entscheidstand.Beantragt)
             {
-                (x.EntschiedenVon, x.EntschiedenAm) = (Benutzer, Jetzt);
+                (x.EntschiedenVon, x.EntschiedenAm) = (Benutzer, jetzt);
             }
             b.Entscheide.Add(x);
             db.Entscheide.Add(x);
             id = x.Id;
             return null;
         }, ct);
-        if (problem is not null && await db.Entscheide.AsNoTracking().AnyAsync(x => x.Schluessel == e.Schluessel, ct))
+        if (problem is not null && await db.Entscheide.AsNoTracking().AnyAsync(x => x.Schluessel == e.Schluessel && x.BefundId == gesehen.Id, ct))
         {
             // Dieselbe Eingabe kam zweimal zugleich; die erste führt sie aus.
             return null;
@@ -465,6 +475,10 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
             if (x.Stand != Entscheidstand.Beantragt)
             {
                 return Antworten.InVerwendung("Antrag", "Über ihn ist schon entschieden.", "ist erledigt");
+            }
+            if (erteilt && (b.Status == Befundstatus.Zurueckgenommen || b.AbgeschlossenAm is not null))
+            {
+                return Antworten.InVerwendung(Was, "Es ist nichts mehr freizugeben.", "ist schon erledigt");
             }
             var selbst = x.BeantragtVon == Benutzer;
             if (erteilt && selbst && !allein)
@@ -503,10 +517,10 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
                 {
                     (y.Stand, y.Meldung) = (Entscheidstand.Gebucht, ergebnis.Meldung);
                 }
-                else if (y.BeantragtVon is not null && !y.Allein)
+                else if (y.BeantragtAm < y.EntschiedenAm)
                 {
-                    // Der Antrag bleibt stehen: Wer ihn erteilt hat, versucht es noch einmal, wenn die Fertigung wieder bucht.
-                    (y.Stand, y.EntschiedenVon, y.EntschiedenAm) = (Entscheidstand.Beantragt, null, null);
+                    // Der Antrag stand schon vorher da und bleibt es: Wer ihn erteilt hat, versucht es noch einmal, wenn die Fertigung wieder bucht.
+                    (y.Stand, y.EntschiedenVon, y.EntschiedenAm, y.Allein) = (Entscheidstand.Beantragt, null, null, false);
                 }
                 else
                 {
@@ -534,11 +548,60 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
         if (await db.Befunde.AsNoTracking().Where(b => b.Nummer == nummer && b.AuftragGesperrt && (b.Status == Befundstatus.Entschieden || b.Status == Befundstatus.Zurueckgenommen)).Select(b => b.Fertigungsauftrag).FirstOrDefaultAsync(ct) is { } auftrag && Halt is { } halt)
         {
             await halt.AufhebenAsync(auftrag, Bezug(nummer), ct);
-            await SperreVermerkenAsync(nummer, auftrag: false, null, ct);
+            await HaltVermerkenAsync(nummer, angehalten: false, ct);
+        }
+    }
+
+    /// <summary>Anträge, die es ohne die Stück des Befunds nicht mehr gibt.</summary>
+    public static void AntraegeZuruecknehmen(BefundEintrag b, string warum)
+    {
+        foreach (var x in b.Entscheide.Where(x => x.Stand == Entscheidstand.Beantragt))
+        {
+            (x.Stand, x.Bemerkung) = (Entscheidstand.Zurueckgenommen, warum);
+        }
+    }
+
+    /// <summary>Ein Ereignis der Fertigung hat den Befund geändert; der Aufrufer sichert.</summary>
+    public async Task NachgezogenAsync(BefundEintrag b, CancellationToken ct)
+    {
+        b.StatusNeu();
+        b.Version++;
+        // Ist nichts mehr zu entscheiden, läuft der Auftrag weiter. Scheitert das Sichern, kommt das Ereignis wieder, und zweimal lösen schadet nicht.
+        if (b is { AuftragGesperrt: true, Status: Befundstatus.Entschieden or Befundstatus.Zurueckgenommen, Fertigungsauftrag: { } auftrag } && Halt is { } halt)
+        {
+            await halt.AufhebenAsync(auftrag, Bezug(b.Nummer), ct);
+            b.AuftragGesperrt = false;
+            Melden(b, Auftragsbezug(auftrag), gesperrt: false);
         }
     }
 
     // ---- Sperren ----
+
+    /// <summary>Alle Befunde sperren eine Charge gemeinsam: Frei ist sie erst, wenn keiner sie mehr sperrt.</summary>
+    private static Objektbezug Chargenbezug(string charge) => new(QualitaetModule.Kennung, "Charge", charge);
+
+    private async Task<string> SperrgrundAsync(string nummer, string fehlerart, CancellationToken ct) => $"{nummer}: {(await katalog.TexteAsync(ct)).GetValueOrDefault(fehlerart, fehlerart)}.";
+
+    /// <summary>
+    /// Stellt die Charge so, wie die Befunde es gerade verlangen. Wer zuletzt schreibt, sieht danach noch einmal nach: So endet es auch dann einig, wenn einer sperrt, während ein anderer freigibt.
+    /// </summary>
+    private async Task ChargeAbgleichenAsync(IChargensperre sperre, string charge, CancellationToken ct)
+    {
+        for (var (i, soll) = (0, await GrundAsync()); i < 10; i++)
+        {
+            await (soll is null ? sperre.FreigebenAsync(charge, Chargenbezug(charge), ct) : sperre.SperrenAsync(charge, Chargenbezug(charge), soll, ct));
+            var danach = await GrundAsync();
+            if (danach == soll)
+            {
+                return;
+            }
+            soll = danach;
+        }
+
+        // Der älteste Befund steht an der Charge.
+        async Task<string?> GrundAsync() => await db.Befunde.AsNoTracking().Where(b => b.Charge == charge && b.ChargeGesperrt).OrderBy(b => b.GemeldetAm).ThenBy(b => b.Nummer).Select(b => new { b.Nummer, b.Fehlerart }).FirstOrDefaultAsync(ct) is { } b
+            ? await SperrgrundAsync(b.Nummer, b.Fehlerart, ct) : null;
+    }
 
     /// <summary>Hält den Fertigungsauftrag an oder sperrt die Charge, und umgekehrt. Erst wirkt es beim Besitzer, dann steht es am Befund: Beides lässt sich beliebig oft wiederholen.</summary>
     public async Task<IResult?> SperrenAsync(string nummer, Sperreingabe e, CancellationToken ct)
@@ -551,8 +614,15 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
         {
             return Antworten.Konflikt(Was, b.Version);
         }
-        var fehler = (await katalog.TexteAsync(ct)).GetValueOrDefault(b.Fehlerart, b.Fehlerart);
-        var grund = $"{nummer}: {fehler}.";
+        var grund = await SperrgrundAsync(nummer, b.Fehlerart, ct);
+        if (e.Charge != b.ChargeGesperrt && (b.Charge is null || dienste.GetService<IChargensperre>() is null))
+        {
+            return Antworten.Ungueltig(Was, "charge", "Der Befund nennt keine Charge.");
+        }
+        if (e.Charge && !b.ChargeGesperrt && b.Status == Befundstatus.Zurueckgenommen)
+        {
+            return Antworten.InVerwendung(Was, "Die Meldung dahinter ist zurückgenommen.", "sperrt nichts mehr");
+        }
         if (e.Auftrag != b.AuftragGesperrt)
         {
             if (b.Fertigungsauftrag is not { } auftrag || Halt is not { } halt)
@@ -568,35 +638,41 @@ internal sealed class Befunddienst(QualitaetDbContext db, Katalogdienst katalog,
             {
                 return Antworten.InVerwendung(Was, $"Der Fertigungsauftrag {auftrag} ist schon abgeschlossen oder abgebrochen.", "kann den Auftrag nicht anhalten");
             }
-            await SperreVermerkenAsync(nummer, e.Auftrag, null, ct);
+            await HaltVermerkenAsync(nummer, e.Auftrag, ct);
+            // Hat inzwischen jemand entschieden, hält der Befund nichts mehr an.
+            await HaltLoesenAsync(nummer, ct);
         }
-        if (e.Charge != b.ChargeGesperrt)
+        if (e.Charge != b.ChargeGesperrt && b.Charge is { } charge && dienste.GetService<IChargensperre>() is { } sperre)
         {
-            if (b.Charge is not { } charge || dienste.GetService<IChargensperre>() is not { } sperre)
-            {
-                return Antworten.Ungueltig(Was, "charge", "Der Befund nennt keine Charge.");
-            }
-            var befund = e.Charge ? await sperre.SperrenAsync(charge, Bezug(nummer), grund, ct) : await sperre.FreigebenAsync(charge, Bezug(nummer), ct);
-            if (e.Charge && befund is (Chargensperrbefund.Fremd or Chargensperrbefund.NichtGefunden))
+            if (e.Charge && await sperre.SperrenAsync(charge, Chargenbezug(charge), grund, ct) is (Chargensperrbefund.Fremd or Chargensperrbefund.NichtGefunden) and var befund)
             {
                 return Antworten.InVerwendung(Was, befund == Chargensperrbefund.Fremd ? $"Die Charge {charge} ist schon aus einem anderen Grund gesperrt." : $"Die Charge {charge} gibt es nicht.", "kann die Charge nicht sperren");
             }
-            await SperreVermerkenAsync(nummer, null, e.Charge, ct);
+            var problem = await SchreibenAsync(nummer, null, x =>
+            {
+                if (x.Charge != charge)
+                {
+                    return Antworten.Konflikt(Was, x.Version);
+                }
+                if (x.ChargeGesperrt != e.Charge)
+                {
+                    x.ChargeGesperrt = e.Charge;
+                    Melden(x, new("material", "Charge", charge), e.Charge);
+                }
+                return null;
+            }, ct);
+            await ChargeAbgleichenAsync(sperre, charge, ct);
+            return problem;
         }
         return null;
     }
 
-    private Task<IResult?> SperreVermerkenAsync(string nummer, bool? auftrag, bool? charge, CancellationToken ct) => SchreibenAsync(nummer, null, b =>
+    private Task<IResult?> HaltVermerkenAsync(string nummer, bool angehalten, CancellationToken ct) => SchreibenAsync(nummer, null, b =>
     {
-        if (auftrag is { } a && a != b.AuftragGesperrt)
+        if (b.AuftragGesperrt != angehalten)
         {
-            b.AuftragGesperrt = a;
-            Melden(b, Auftragsbezug(b.Fertigungsauftrag!), a);
-        }
-        if (charge is { } c && c != b.ChargeGesperrt)
-        {
-            b.ChargeGesperrt = c;
-            Melden(b, new("material", "Charge", b.Charge!), c);
+            b.AuftragGesperrt = angehalten;
+            Melden(b, Auftragsbezug(b.Fertigungsauftrag!), angehalten);
         }
         return null;
     }, ct);

@@ -12,17 +12,27 @@ namespace TwErp.Qualitaet.Persistenz;
 /// </summary>
 internal sealed class Ausschussbehandler(QualitaetDbContext db, Befunddienst dienst, Katalogdienst katalog) : Ereignisbehandler<AusschussGemeldet, QualitaetDbContext>(db)
 {
+    /// <summary>
+    /// So oft wartet ein Storno oder eine Klärung auf die Meldung davor, deren Zustellung noch einmal versucht wird; zusammen eine halbe Minute. Danach gilt: Die Meldung ist älter als dieses Modul und hat keinen Befund.
+    /// </summary>
+    private const int WarteVersuche = 4;
+
+    public const string Hinfaellig = "Die Meldung dahinter ist zurückgenommen.";
+
     protected override async Task VerarbeitenAsync(AusschussGemeldet ereignis, Ereigniskontext kontext, CancellationToken ct)
     {
         if (ereignis.Storniert is { } storniert)
         {
-            await ZuruecknehmenAsync(storniert, ct);
+            if (!await ZuruecknehmenAsync(storniert, ct) && kontext.Versuch <= WarteVersuche && await ErwartetBefundAsync(ereignis, ct))
+            {
+                throw new InvalidOperationException("Das Storno kam vor der Meldung, die es zurücknimmt.");
+            }
         }
         else if (ereignis.Schluessel is not { } schluessel || !await EigeneBuchungAsync(ereignis, schluessel, ct))
         {
             if (ereignis.Zeilen.Any(z => z.Topf == Mengentopf.Klaerung && z.Menge < 0))
             {
-                await FremdGeklaertAsync(ereignis, kontext.Zeit, ct);
+                await FremdGeklaertAsync(ereignis, kontext, ct);
             }
             else
             {
@@ -37,10 +47,11 @@ internal sealed class Ausschussbehandler(QualitaetDbContext db, Befunddienst die
         if (await Db.Befunde.Include(b => b.Entscheide).FirstOrDefaultAsync(b => b.Entscheide.Any(x => x.Schluessel == schluessel), ct) is { } b)
         {
             var x = b.Entscheide.First(y => y.Schluessel == schluessel);
-            if (x.Stand != Entscheidstand.Gebucht)
+            // Kommt die Buchung erst nach ihrem Storno an, bleibt der Entscheid zurückgenommen.
+            if (x.Stand == Entscheidstand.Vorgemerkt)
             {
                 (x.Stand, x.Meldung) = (Entscheidstand.Gebucht, e.Meldung);
-                await GeaendertAsync(b, ct);
+                await dienst.NachgezogenAsync(b, ct);
             }
             return true;
         }
@@ -49,7 +60,8 @@ internal sealed class Ausschussbehandler(QualitaetDbContext db, Befunddienst die
             if (gesperrt.Klaerungsmeldung is null)
             {
                 (gesperrt.Menge, gesperrt.Klaerungsmeldung) = (e.Zeilen.Where(z => z.Topf == Mengentopf.Klaerung).Sum(z => z.Menge), e.Meldung);
-                await GeaendertAsync(gesperrt, ct);
+                (gesperrt.ArbeitsgangId, gesperrt.Arbeitsgangnummer, gesperrt.Arbeitsplatz) = (e.Arbeitsgang, e.Arbeitsgangnummer, e.Arbeitsplatz);
+                await dienst.NachgezogenAsync(gesperrt, ct);
             }
             return true;
         }
@@ -81,63 +93,67 @@ internal sealed class Ausschussbehandler(QualitaetDbContext db, Befunddienst die
     }
 
     /// <summary>Jemand hat direkt am Auftrag (CO02) geklärt: Die ältesten offenen Befunde des Arbeitsgangs bekommen denselben Entscheid.</summary>
-    private async Task FremdGeklaertAsync(AusschussGemeldet e, DateTimeOffset zeit, CancellationToken ct)
+    private async Task FremdGeklaertAsync(AusschussGemeldet e, Ereigniskontext kontext, CancellationToken ct)
     {
         var nach = e.Zeilen.FirstOrDefault(z => z.Topf != Mengentopf.Klaerung && z.Menge > 0);
         var art = nach is null ? Entscheidart.InOrdnung : Qualitaetsregeln.Entscheid(nach.Topf)!.Value;
         var befunde = await Db.Befunde.Include(b => b.Entscheide).Where(b => b.ArbeitsgangId == e.Arbeitsgang && (b.Status == Befundstatus.Offen || b.Status == Befundstatus.Beantragt) && b.Menge > 0).OrderBy(b => b.GemeldetAm).ThenBy(b => b.Nummer).ToListAsync(ct);
+        if (kontext.Versuch <= WarteVersuche && befunde.Sum(Ungebucht) < -e.Zeilen.Where(z => z.Topf == Mengentopf.Klaerung).Sum(z => z.Menge))
+        {
+            throw new InvalidOperationException("Die Klärung kam vor der Meldung, über die sie entscheidet.");
+        }
         foreach (var z in e.Zeilen.Where(z => z.Topf == Mengentopf.Klaerung && z.Menge < 0))
         {
             // Ein Antrag hält die Stück nicht fest: In der Fertigung sind sie entschieden.
-            var (anteile, _) = Befundregeln.Verteile([.. befunde.Select(b => new Befundregeln.Topf(b.Id, b.Fehlerart, b.Menge!.Value - b.Entscheide.Where(x => x.Stand == Entscheidstand.Gebucht).Sum(x => x.Menge ?? 0)))], z.Grund, -z.Menge);
+            var (anteile, _) = Befundregeln.Verteile([.. befunde.Select(b => new Befundregeln.Topf(b.Id, b.Fehlerart, Ungebucht(b)))], z.Grund, -z.Menge);
             foreach (var (id, menge) in anteile)
             {
                 var b = befunde.First(x => x.Id == id);
-                var neu = new EntscheidEintrag { BefundId = b.Id, Nr = b.Entscheide.Select(x => x.Nr).DefaultIfEmpty().Max() + 1, Art = art, Menge = menge, Grund = nach?.Grund, Stand = Entscheidstand.Gebucht, Schluessel = Guid.CreateVersion7(), Meldung = e.Meldung, EntschiedenAm = zeit, Bemerkung = "Am Fertigungsauftrag geklärt" };
+                var neu = new EntscheidEintrag { BefundId = b.Id, Nr = b.Entscheide.Select(x => x.Nr).DefaultIfEmpty().Max() + 1, Art = art, Menge = menge, Grund = nach?.Grund, Stand = Entscheidstand.Gebucht, Schluessel = Guid.CreateVersion7(), Meldung = e.Meldung, EntschiedenAm = kontext.Zeit, Bemerkung = "Am Fertigungsauftrag geklärt" };
                 b.Entscheide.Add(neu);
                 Db.Entscheide.Add(neu);
                 foreach (var x in b.Entscheide.Where(x => x.Stand == Entscheidstand.Beantragt).OrderByDescending(x => x.Nr).TakeWhile(_ => b.Stand.Where(s => Befundregeln.Zaehlt(s.Stand)).Sum(s => s.Menge) > b.Menge).ToList())
                 {
                     (x.Stand, x.Bemerkung) = (Entscheidstand.Zurueckgenommen, "Die Stück sind inzwischen am Fertigungsauftrag geklärt.");
                 }
-                await GeaendertAsync(b, ct);
+                await dienst.NachgezogenAsync(b, ct);
             }
         }
     }
 
-    /// <summary>Eine Meldung ist zurückgenommen: Was aus ihr entstand, gilt nicht mehr.</summary>
-    private async Task ZuruecknehmenAsync(Guid meldung, CancellationToken ct)
+    private static int Ungebucht(BefundEintrag b) => b.Menge!.Value - b.Entscheide.Where(x => x.Stand == Entscheidstand.Gebucht).Sum(x => x.Menge ?? 0);
+
+    /// <summary>Gehört zu der zurückgenommenen Meldung ein Befund oder ein Entscheid?</summary>
+    private async Task<bool> ErwartetBefundAsync(AusschussGemeldet e, CancellationToken ct)
     {
-        foreach (var b in await Db.Befunde.Include(b => b.Entscheide).Where(b => (b.Meldung == meldung && b.Herkunft == Befundherkunft.Rueckmeldung) || b.Klaerungsmeldung == meldung || b.Entscheide.Any(x => x.Meldung == meldung)).ToListAsync(ct))
+        var gruende = (await katalog.GruendeAsync(ct)).Where(g => g.MitBefund).Select(g => g.Schluessel).ToHashSet(StringComparer.Ordinal);
+        return e.Zeilen.Any(z => z.Topf == Mengentopf.Klaerung || gruende.Contains(z.Grund));
+    }
+
+    /// <summary>Eine Meldung ist zurückgenommen: Was aus ihr entstand, gilt nicht mehr. False, wenn nichts aus ihr entstand.</summary>
+    private async Task<bool> ZuruecknehmenAsync(Guid meldung, CancellationToken ct)
+    {
+        var befunde = await Db.Befunde.Include(b => b.Entscheide).Where(b => (b.Meldung == meldung && b.Herkunft == Befundherkunft.Rueckmeldung) || b.Klaerungsmeldung == meldung || b.Entscheide.Any(x => x.Meldung == meldung)).ToListAsync(ct);
+        foreach (var b in befunde)
         {
             if (b.Klaerungsmeldung == meldung)
             {
                 // Der Befund bleibt; nur sind die Stück wieder gut gemeldet.
                 (b.Menge, b.Klaerungsschluessel, b.Klaerungsmeldung) = (null, null, null);
+                Befunddienst.AntraegeZuruecknehmen(b, Hinfaellig);
             }
             else if (b.Meldung == meldung)
             {
                 b.Menge = 0;
+                Befunddienst.AntraegeZuruecknehmen(b, Hinfaellig);
             }
             foreach (var x in b.Entscheide.Where(x => x.Meldung == meldung))
             {
                 (x.Stand, x.Bemerkung) = (Entscheidstand.Zurueckgenommen, "Die Buchung in der Fertigung ist zurückgenommen.");
             }
-            await GeaendertAsync(b, ct);
+            await dienst.NachgezogenAsync(b, ct);
         }
-    }
-
-    private async Task GeaendertAsync(BefundEintrag b, CancellationToken ct)
-    {
-        b.StatusNeu();
-        b.Version++;
-        // Ist nichts mehr zu entscheiden, läuft der Auftrag weiter. Scheitert das Sichern, kommt das Ereignis wieder, und zweimal lösen schadet nicht.
-        if (b is { AuftragGesperrt: true, Status: Befundstatus.Entschieden or Befundstatus.Zurueckgenommen, Fertigungsauftrag: { } auftrag } && dienst.Halt is { } halt)
-        {
-            await halt.AufhebenAsync(auftrag, Befunddienst.Bezug(b.Nummer), ct);
-            b.AuftragGesperrt = false;
-            Db.Veroeffentlichen(new SperreAufgehoben(b.Nummer, Befunddienst.Auftragsbezug(auftrag)));
-        }
+        return befunde.Count > 0;
     }
 }
 
@@ -150,9 +166,13 @@ internal sealed class Stoerungsbehandler(QualitaetDbContext db, Befunddienst die
         {
             foreach (var b in await Db.Befunde.Include(b => b.Entscheide).Where(b => b.Meldung == storniert && b.Herkunft == Befundherkunft.Stoerung).ToListAsync(ct))
             {
-                b.Menge = 0;
-                b.StatusNeu();
-                b.Version++;
+                // Sind seinetwegen Stück in Klärung, bleibt der Befund: Über sie muss jemand entscheiden.
+                if (b is { Menge: null, Klaerungsschluessel: null })
+                {
+                    b.Menge = 0;
+                    Befunddienst.AntraegeZuruecknehmen(b, Ausschussbehandler.Hinfaellig);
+                    await dienst.NachgezogenAsync(b, ct);
+                }
             }
             return;
         }

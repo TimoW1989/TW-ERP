@@ -20,7 +20,8 @@ internal static class Qualitaetsregeln
     public const int MengeMax = 9_999_999;
     public const decimal KostenMax = 9_999_999.99m;
 
-    public static string? Leer(string? text) => string.IsNullOrWhiteSpace(text) ? null : text.Trim();
+    /// <summary>Getrimmt und ohne NUL-Zeichen, das die Datenbank nicht annimmt; Leeres ist null.</summary>
+    public static string? Leer(string? text) => text?.Replace("\0", "", StringComparison.Ordinal).Trim() is { Length: > 0 } t ? t : null;
 
     public static string Kurz(string text, int laenge) => text.Length <= laenge ? text : text[..(laenge - 1)] + "…";
 
