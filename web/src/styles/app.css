@@ -2067,3 +2067,22 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
   .tw-wz-bestelltabelle td.tw-cell-wrap:not(:has(a)) { grid-column: 2; }
   .tw-wz-merkmal { grid-template-columns: 1fr 1fr auto; padding-bottom: var(--space-2); border-bottom: 1px solid var(--line); }
 }
+
+/* ---------- Qualität (QM01 bis QM05, OQM1) ---------- */
+.tw-qm-bereiche { display: flex; flex-wrap: wrap; gap: var(--space-1) var(--space-5); border-bottom: 1px solid var(--line); }
+.tw-qm-bereiche > a { display: inline-flex; align-items: center; min-height: var(--touch-target); border-bottom: 3px solid transparent; color: var(--ink-muted); text-decoration: none; }
+.tw-qm-bereiche > a:hover { color: var(--accent); }
+.tw-qm-bereiche > a:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.tw-qm-bereiche > a[aria-current] { border-bottom-color: var(--accent); color: var(--ink); font-weight: 600; }
+.tw-qm-woher { margin-bottom: var(--space-4); }
+.tw-qm-bezug { display: flex; flex-wrap: wrap; align-items: flex-end; gap: var(--space-3) var(--space-5); }
+.tw-qm-gefunden { flex: 1 1 240px; display: flex; flex-direction: column; justify-content: center; min-height: var(--touch-primary); overflow-wrap: anywhere; }
+.tw-qm-gefunden > strong { font-size: var(--text-touch-body-size); line-height: var(--text-touch-body-line); }
+.tw-qm-stamm, .tw-qm-rest { margin-top: var(--space-4); }
+.tw-qm-entscheide > li { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.tw-qm-entscheide > li:last-child { padding-bottom: 0; border-bottom: 0; }
+.tw-qm-entscheid { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
+.tw-qm-gruende { display: flex; flex-direction: column; gap: var(--space-2); }
+.tw-qm-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.tw-qm-sperren { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
+.tw-qm-fehlt > li { padding-left: var(--space-3); border-left: 3px solid var(--warning); }

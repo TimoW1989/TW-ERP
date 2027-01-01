@@ -18,6 +18,7 @@ const ANZEIGE: Readonly<Record<string, { code: string; recht: string; /** Auch w
   VA42: { code: 'VA43', recht: 'auftrag.auftrag.aendern' },
   CO02: { code: 'CO03', recht: 'fertigung.auftrag.aendern' },
   PM02: { code: 'PM03', recht: 'pruefmittel.pruefmittel.aendern', oder: 'pruefmittel.pruefmittel.sperren' },
+  QM02: { code: 'QM03', recht: 'qualitaet.befund.entscheiden', oder: 'qualitaet.reklamation.bearbeiten' },
   WZ02: { code: 'WZ03', recht: 'werkzeuge.stamm.aendern' },
   WZ12: { code: 'WZ13', recht: 'werkzeuge.stamm.aendern' },
   WZ22: { code: 'WZ23', recht: 'werkzeuge.liste.aendern', oder: 'werkzeuge.liste.freigeben' },
@@ -51,6 +52,8 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'fertigungsauftrag':
     case 'pruefmittel':
     case 'sendung':
+    case 'befund':
+    case 'reklamation':
     case 'werkzeugkomponente':
     case 'komplettwerkzeug':
     case 'artikel':
@@ -66,6 +69,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'ruesten':
     case 'werkzeugausgabe':
     case 'rueckmelden': return route.code ?? null
+    case 'befund-anlegen': return route.auftrag ?? null
     case 'werkzeugmagazin': return route.arbeitsplatz ?? null
     case 'arbeitsplatz-anlegen': return 'Anlegen'
     case 'benutzer-detail':

@@ -63,7 +63,7 @@ test('Nächster Benutzer am selben Gerät: Startseite statt Beleg des Vorgänger
   const ab = async () => { await page.locator('.tw-shell-user summary').click(); await page.getByRole('button', { name: 'Abmelden' }).click(); await expect(page.getByRole('heading', { name: 'Anmelden' })).toBeVisible() }
   await page.goto('/#/')
   await anmelden(page, ROLLEN.av.anmeldename, ROLLEN.av.passwort)
-  await page.getByRole('region', { name: 'Material', exact: true }).getByText('Einrichten').click()
+  await page.getByRole('region', { name: 'Material und Partner', exact: true }).getByText('Einrichten').click()
   await page.goto('/#/artikel/50000005')
   await expect(page.locator('h1')).toContainText('50000005')
 

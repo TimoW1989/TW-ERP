@@ -27,6 +27,7 @@
 //   #/vereinbarungen[/<nr>] → vereinbarte Preise (VK19), #/materialpreise → Einkaufspreise des Materials (VK16),
 //   #/angebote[/<nr>[/<version>]] → Angebote (VA22), #/angebote-anzeigen[/<nr>[/<version>]] (VA23), #/angebot-anlegen → aus einer Anfrage (VA21),
 //   #/pruefmittel[/<nr>] → Prüfmittel (PM05, PM02), #/pruefmittel-anzeigen[/<nr>] (PM03), #/pruefmittel-anlegen[/<vorlage>] (PM01), #/messprotokoll[/<Prüfmittel>] (PM11), #/kalibrierung[/<nr>] (PM13), #/pruefmittel-ausgabe (PM21), #/sendungen[/<nr>] und #/pruefmittel-kosten (PM31), #/pruefmittel-einstellen (OPM1),
+//   #/qualitaet → Befunde (QM05, QM02), #/reklamationen, #/massnahmen, je auch -anzeigen (QM03), #/befunde[-anzeigen]/<nr>, #/reklamationen[-anzeigen]/<nr>, #/befund-melden[/<Fertigungsauftrag>] (QM01), #/qualitaet-einstellen (OQM1),
 //   #/werkzeugbestand[/<nr>] → Werkzeugkomponenten (WZ05, WZ02), #/werkzeugbestand-anzeigen[/<nr>] (WZ03), #/werkzeugkomponente-anlegen[/<vorlage>] (WZ01), #/werkzeugkomponenten-einlesen, #/komplettwerkzeuge[/<nr>] (WZ12), -anzeigen (WZ13), #/komplettwerkzeug-anlegen (WZ11),
 //   #/werkzeuglisten[/<nr>[/<version>]] (WZ22), -anzeigen (WZ23), #/werkzeugliste-anlegen (WZ21), #/ruesten[/<code>] (WZ25), #/werkzeugmagazin[/<arbeitsplatz>] (WZ27), #/werkzeugausgabe[/<code>] (WZ31), #/werkzeuge-bestellen (WZ51), #/werkzeuge-einstellen (OWZ1),
 //   #/fertigungsauftraege[/<nr>] → Fertigungsaufträge (CO05, CO02), #/fertigungsauftraege-anzeigen[/<nr>] (CO03), #/fertigungsauftrag-anlegen (CO01), #/rueckmelden[/<code>] (CO11), #/fertigung-einstellen (OCO1),
@@ -144,6 +145,13 @@ export type Route =
   | { page: 'sendung'; nummer: string }
   | { page: 'pruefmittelkosten' }
   | { page: 'pruefmittel-einstellen' }
+  /** Ohne `bereich` die Befunde. */
+  | { page: 'qualitaetsliste'; bereich?: 'reklamationen' | 'massnahmen'; nurAnzeigen?: boolean }
+  | { page: 'befund'; nummer: string; nurAnzeigen?: boolean }
+  | { page: 'reklamation'; nummer: string; nurAnzeigen?: boolean }
+  /** `auftrag`: Fertigungsauftrag, um den es geht. */
+  | { page: 'befund-anlegen'; auftrag?: string }
+  | { page: 'qualitaet-einstellen' }
   | { page: 'werkzeugbestand'; nurAnzeigen?: boolean }
   | { page: 'werkzeugkomponente'; nummer: string; nurAnzeigen?: boolean }
   | { page: 'werkzeugkomponente-anlegen'; vorlage?: string }
@@ -254,6 +262,14 @@ const FEST: Record<string, Route> = {
   '/sendungen': { page: 'sendungen' },
   '/pruefmittel-kosten': { page: 'pruefmittelkosten' },
   '/pruefmittel-einstellen': { page: 'pruefmittel-einstellen' },
+  '/qualitaet': { page: 'qualitaetsliste' },
+  '/qualitaet-anzeigen': { page: 'qualitaetsliste', nurAnzeigen: true },
+  '/reklamationen': { page: 'qualitaetsliste', bereich: 'reklamationen' },
+  '/reklamationen-anzeigen': { page: 'qualitaetsliste', bereich: 'reklamationen', nurAnzeigen: true },
+  '/massnahmen': { page: 'qualitaetsliste', bereich: 'massnahmen' },
+  '/massnahmen-anzeigen': { page: 'qualitaetsliste', bereich: 'massnahmen', nurAnzeigen: true },
+  '/befund-melden': { page: 'befund-anlegen' },
+  '/qualitaet-einstellen': { page: 'qualitaet-einstellen' },
   '/werkzeugbestand': { page: 'werkzeugbestand' },
   '/werkzeugbestand-anzeigen': { page: 'werkzeugbestand', nurAnzeigen: true },
   '/werkzeugkomponente-anlegen': { page: 'werkzeugkomponente-anlegen' },
@@ -365,6 +381,11 @@ export const TCODES: Readonly<Record<string, Route>> = {
   PM21: { page: 'pruefmittelausgabe' },
   PM31: { page: 'sendungen' },
   OPM1: { page: 'pruefmittel-einstellen' },
+  QM01: { page: 'befund-anlegen' },
+  QM02: { page: 'qualitaetsliste' },
+  QM03: { page: 'qualitaetsliste', nurAnzeigen: true },
+  QM05: { page: 'qualitaetsliste' },
+  OQM1: { page: 'qualitaet-einstellen' },
   WZ01: { page: 'werkzeugkomponente-anlegen' },
   WZ02: { page: 'werkzeugbestand' },
   WZ03: { page: 'werkzeugbestand', nurAnzeigen: true },
@@ -492,6 +513,12 @@ export function parseHash(hash: string): Route {
       default: return { page: 'pruefmittel-anlegen', vorlage: wert }
     }
   }
+  const qm = /^\/(befunde|reklamationen|befund-melden)(-anzeigen)?\/([^/]+)$/i.exec(path)
+  if (qm?.[1] && qm[3]) {
+    const wert = decodeURIComponent(qm[3])
+    if (qm[1].toLowerCase() === 'befund-melden') return { page: 'befund-anlegen', auftrag: wert }
+    return { page: qm[1].toLowerCase() === 'befunde' ? 'befund' : 'reklamation', nummer: wert, ...(qm[2] ? { nurAnzeigen: true } : {}) }
+  }
   const wl = /^\/werkzeuglisten(-anzeigen)?\/([^/]+)(?:\/([1-9]\d{0,5}))?$/i.exec(path)
   if (wl?.[2]) return { page: 'werkzeugliste', nummer: decodeURIComponent(wl[2]), ...(wl[3] ? { version: Number(wl[3]) } : {}), ...(wl[1] ? { nurAnzeigen: true } : {}) }
   const rz = /^\/(ruesten|werkzeugmagazin|werkzeugausgabe)\/([^/]+)$/i.exec(path)
@@ -615,6 +642,11 @@ export function hrefFor(route: Route): string {
     case 'sendung': return `#/sendungen/${encodeURIComponent(route.nummer)}`
     case 'pruefmittelkosten': return '#/pruefmittel-kosten'
     case 'pruefmittel-einstellen': return '#/pruefmittel-einstellen'
+    case 'qualitaetsliste': return `#/${route.bereich ?? 'qualitaet'}${route.nurAnzeigen ? '-anzeigen' : ''}`
+    case 'befund': return `#/befunde${route.nurAnzeigen ? '-anzeigen' : ''}/${encodeURIComponent(route.nummer)}`
+    case 'reklamation': return `#/reklamationen${route.nurAnzeigen ? '-anzeigen' : ''}/${encodeURIComponent(route.nummer)}`
+    case 'befund-anlegen': return route.auftrag ? `#/befund-melden/${encodeURIComponent(route.auftrag)}` : '#/befund-melden'
+    case 'qualitaet-einstellen': return '#/qualitaet-einstellen'
     case 'werkzeugbestand':
     case 'komplettwerkzeuge':
     case 'werkzeuglisten': return `#/${route.page}${route.nurAnzeigen ? '-anzeigen' : ''}`
@@ -715,6 +747,13 @@ export function routeForTcode(input: string): Route | null {
       case 'PM31': return { page: 'sendung', nummer: pm[2] }
       default: return { page: 'pruefmittel', nummer: pm[2] }
     }
+  }
+  // „QM02 QB-2027-00001“ öffnet den Befund, „QM02 QR-2027-00001“ die Reklamation, „QM01 4000001“ meldet zu diesem Fertigungsauftrag.
+  const qm = /^(QM01|QM02|QM03|QM05)\s+([^\s/]+)$/i.exec(ohnePraefix)
+  if (qm?.[1] && qm[2]) {
+    const wert = qm[2].toUpperCase()
+    if (qm[1].toUpperCase() === 'QM01') return { page: 'befund-anlegen', auftrag: wert }
+    return { page: wert.startsWith('QR') ? 'reklamation' : 'befund', nummer: wert, ...(qm[1].toUpperCase() === 'QM03' ? { nurAnzeigen: true } : {}) }
   }
   const ruesten = /^(WZ25|WZ27|WZ31)\s+(\S+)$/i.exec(ohnePraefix)
   if (ruesten?.[1] && ruesten[2]) return werkstattseite(ruesten[1].toUpperCase(), ruesten[2].toUpperCase())
@@ -848,6 +887,11 @@ export function berechtigungFuer(route: Route): string | null {
     case 'sendungen':
     case 'sendung': return 'pruefmittel.sendung.bearbeiten'
     case 'pruefmittelkosten': return 'pruefmittel.kosten.sehen'
+    case 'qualitaetsliste':
+    case 'befund':
+    case 'reklamation':
+    case 'qualitaet-einstellen': return 'qualitaet.befund.sehen'
+    case 'befund-anlegen': return 'qualitaet.befund.melden'
     case 'werkzeugbestand':
     case 'werkzeugkomponente':
     case 'komplettwerkzeuge':
@@ -918,6 +962,8 @@ export function tcodeFuer(route: Route): string | null {
   if (route.page === 'auftrag') return route.nurAnzeigen ? 'VA03' : 'VA02'
   if (route.page === 'pruefmittelliste') return route.nurAnzeigen ? 'PM03' : 'PM05'
   if (route.page === 'pruefmittel') return route.nurAnzeigen ? 'PM03' : 'PM02'
+  if (route.page === 'qualitaetsliste') return route.nurAnzeigen ? 'QM03' : 'QM05'
+  if (route.page === 'befund' || route.page === 'reklamation') return route.nurAnzeigen ? 'QM03' : 'QM02'
   if (route.page === 'werkzeugbestand') return route.nurAnzeigen ? 'WZ03' : 'WZ05'
   if (route.page === 'werkzeugkomponente') return route.nurAnzeigen ? 'WZ03' : 'WZ02'
   if (route.page === 'komplettwerkzeuge' || route.page === 'komplettwerkzeug') return route.nurAnzeigen ? 'WZ13' : 'WZ12'

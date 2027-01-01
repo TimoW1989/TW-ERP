@@ -9,6 +9,7 @@ import { darf } from './benutzer'
 import { getFertigungsauftraege, getOhneAuftrag } from './fertigung'
 import { formatNumber } from './format'
 import { getPruefmittelliste } from './pruefmittel'
+import { getBefunde } from './qualitaet'
 import { berechtigungFuer, type Route } from './router'
 import { normalisiere, sucher, suchformen, suchwoerter } from './suche'
 import { getVorschlaege } from './werkzeuge'
@@ -20,8 +21,7 @@ export const GRUPPEN = [
   { id: 'preise', titel: 'Preise' },
   { id: 'fertigung', titel: 'Fertigung und Kapazität' },
   { id: 'werkzeuge', titel: 'Werkzeuge und Prüfmittel' },
-  { id: 'material', titel: 'Material' },
-  { id: 'partner', titel: 'Geschäftspartner' },
+  { id: 'material', titel: 'Material und Partner' },
   { id: 'system', titel: 'System' },
 ] as const
 export type GruppenId = (typeof GRUPPEN)[number]['id']
@@ -107,6 +107,15 @@ export const FUNKTIONEN: readonly Funktion[] = [
       return zaehle([frei.zahlen.Ueberfaellig ?? 0, 'überfällig'], [frei.treffer, 'freizugeben'], [ohne?.offen ?? 0, 'fehlen'])
     } },
   { gruppe: 'fertigung', tcode: 'CO11', titel: 'Rückmelden', text: 'Karte scannen, starten, fertig melden', route: { page: 'rueckmelden' } },
+  { gruppe: 'fertigung', tcode: 'QM05', titel: 'Qualität', text: 'Befunde entscheiden, Reklamationen und Maßnahmen', route: { page: 'qualitaetsliste' },
+    anzeige: { ohne: ['qualitaet.befund.entscheiden', 'qualitaet.reklamation.bearbeiten'], text: 'Stand der Befunde, Reklamationen und Maßnahmen' },
+    zaehler: async (s, ich) => {
+      const [offen, antrag] = [darf(ich, 'qualitaet.befund.entscheiden'), darf(ich, 'qualitaet.sonderfreigabe.erteilen')]
+      if (!offen && !antrag) return null
+      const { zahlen } = await getBefunde({ groesse: 1 }, s)
+      return zaehle([offen ? zahlen.Offen ?? 0 : 0, 'zu entscheiden'], [antrag ? zahlen.Beantragt ?? 0 : 0, 'freizugeben'])
+    } },
+  { gruppe: 'fertigung', tcode: 'QM01', titel: 'Befund melden', text: 'Teil nicht in Ordnung: scannen, antippen, melden', route: { page: 'befund-anlegen' } },
   { gruppe: 'fertigung', tcode: 'CM01', titel: 'Kapazitätsübersicht', text: 'Stunden je Gruppe und Kalenderwoche', route: { page: 'kapazitaet' } },
   { gruppe: 'fertigung', tcode: 'CR01', titel: 'Arbeitsplätze', text: 'Maschinen, Stundensätze und Kapazität', route: { page: 'arbeitsplaetze' },
     anzeige: { ohne: ['ressourcen.saetze.sehen'], text: 'Maschinen und Kapazität' } },
@@ -114,7 +123,8 @@ export const FUNKTIONEN: readonly Funktion[] = [
   { gruppe: 'fertigung', tcode: 'OP4A', titel: 'Schichtmodelle', text: 'Gruppen und Schichtmodelle: Grundlage der Kapazität', route: { page: 'schichtmodelle' }, einrichten: true },
   { gruppe: 'fertigung', tcode: 'OP4E', titel: 'Energiepreise', text: 'Strom, Gas und andere Energie für die Stundensätze', route: { page: 'energiepreise' }, einrichten: true },
   { gruppe: 'fertigung', tcode: 'OP4P', titel: 'Presszeiten', text: 'Presszeit je Werkstoff und Dicke', route: { page: 'presszeiten' }, einrichten: true },
-  { gruppe: 'fertigung', tcode: 'OCO1', titel: 'Fertigung einstellen', text: 'Wie gemeldet wird und welche Gründe zur Wahl stehen', route: { page: 'fertigung-einstellen' }, einrichten: true },
+  { gruppe: 'fertigung', tcode: 'OCO1', titel: 'Fertigung einstellen', text: 'Wie an den Arbeitsplätzen gemeldet wird', route: { page: 'fertigung-einstellen' }, einrichten: true },
+  { gruppe: 'fertigung', tcode: 'OQM1', titel: 'Qualität einstellen', text: 'Fehlerkatalog, Fristen und Sonderfreigabe', route: { page: 'qualitaet-einstellen' }, einrichten: true },
 
   // ---------- Werkzeuge und Prüfmittel ----------
   { gruppe: 'werkzeuge', tcode: 'WZ05', titel: 'Werkzeuge', text: 'Fräser, Bohrer, Platten: wo sie liegen, buchen', route: { page: 'werkzeugbestand' },
@@ -142,7 +152,7 @@ export const FUNKTIONEN: readonly Funktion[] = [
   { gruppe: 'werkzeuge', tcode: 'OWZ1', titel: 'Werkzeuge einstellen', text: 'Schränke und Fächer, Klassen, Meldebestand', route: { page: 'werkzeuge-einstellen' }, einrichten: true },
   { gruppe: 'werkzeuge', tcode: 'OPM1', titel: 'Prüfmittel einstellen', text: 'Fristen und Vorgaben je Typ', route: { page: 'pruefmittel-einstellen' }, einrichten: true },
 
-  // ---------- Material ----------
+  // ---------- Material und Partner ----------
   { gruppe: 'material', tcode: 'MM03', titel: 'Artikel', text: 'Suchen, ändern, Umrechnung prüfen', route: { page: 'artikelliste' },
     anzeige: { ohne: ['material.artikel.aendern'], text: 'Suchen, ansehen, Umrechnung prüfen' },
     anlegen: { tcode: 'MM01', titel: 'Artikel anlegen', route: { page: 'artikel-anlegen' } } },
@@ -156,13 +166,11 @@ export const FUNKTIONEN: readonly Funktion[] = [
   { gruppe: 'material', tcode: 'CUNI', titel: 'Mengeneinheiten', text: 'Feste Einheiten und eigene Zähleinheiten', route: { page: 'einheiten' }, einrichten: true },
   { gruppe: 'material', tcode: 'OMB1', titel: 'Belegangaben', text: 'Was ein Beleg zu einem Artikel nennt', route: { page: 'belegangaben' }, einrichten: true },
   { gruppe: 'material', tcode: 'OMB2', titel: 'Zuschnittvorgaben', text: 'Schnittfuge, Klemmrand und Besäumrand', route: { page: 'zuschnittvorgaben' }, einrichten: true },
-
-  // ---------- Geschäftspartner ----------
-  { gruppe: 'partner', tcode: 'BP03', titel: 'Partner', text: 'Kunden und Lieferanten finden, Vorgaben und Sperren', route: { page: 'partnerliste', nurAnzeigen: true },
+  { gruppe: 'material', tcode: 'BP03', titel: 'Partner', text: 'Kunden und Lieferanten finden, Vorgaben und Sperren', route: { page: 'partnerliste', nurAnzeigen: true },
     anlegen: { tcode: 'BP01', titel: 'Partner anlegen', route: { page: 'partner-anlegen' } } },
-  { gruppe: 'partner', tcode: 'OBB8', titel: 'Zahlung und Lieferung', text: 'Zahlungs- und Lieferbedingungen für Kunden und Lieferanten', route: { page: 'bedingungen' }, einrichten: true },
-  { gruppe: 'partner', tcode: 'BP08', titel: 'Partner einlesen', text: 'Kunden und Lieferanten aus einer Datei übernehmen', route: { page: 'partner-einlesen' }, einrichten: true },
-  { gruppe: 'partner', tcode: 'BP09', titel: 'Partner zuordnen', text: 'Kundennamen in Belegen einem Partner zuordnen', route: { page: 'kunden-zuordnen' }, einrichten: true },
+  { gruppe: 'material', tcode: 'OBB8', titel: 'Zahlung und Lieferung', text: 'Zahlungs- und Lieferbedingungen für Kunden und Lieferanten', route: { page: 'bedingungen' }, einrichten: true },
+  { gruppe: 'material', tcode: 'BP08', titel: 'Partner einlesen', text: 'Kunden und Lieferanten aus einer Datei übernehmen', route: { page: 'partner-einlesen' }, einrichten: true },
+  { gruppe: 'material', tcode: 'BP09', titel: 'Partner zuordnen', text: 'Kundennamen in Belegen einem Partner zuordnen', route: { page: 'kunden-zuordnen' }, einrichten: true },
 
   // ---------- System ----------
   { gruppe: 'system', tcode: 'SBWP', titel: 'Meine Aufgaben', text: 'Was zu tun ist, mit Frist und direktem Weg', route: { page: 'aufgaben' } },
@@ -204,11 +212,11 @@ const TAEGLICH: readonly { passt: (ich: Ich) => boolean; codes: readonly string[
   { passt: (ich) => darf(ich, 'kalkulation.kalkulation.freigeben'), codes: ['KA22', 'KA03', 'VK33', 'VA22', 'VA05', 'MM03', 'BP03', 'KA31'] },
   { passt: (ich) => darf(ich, 'angebot.angebot.anlegen'), codes: ['KA22', 'VA22', 'VA25', 'VA05', 'VA06', 'VK33', 'BP03', 'VK19'] },
   { passt: (ich) => darf(ich, 'werkzeuge.bestellung.vorschlagen'), codes: ['WZ31', 'WZ51', 'WZ05', 'WZ25', 'WZ12', 'WZ22', 'CF03'] },
-  { passt: (ich) => darf(ich, 'pruefmittel.kalibrierung.abschliessen'), codes: ['PM05', 'PM11', 'PM13', 'CF03'] },
+  { passt: (ich) => darf(ich, 'pruefmittel.kalibrierung.abschliessen'), codes: ['QM05', 'PM05', 'PM11', 'PM13', 'QM01', 'CF03'] },
 ]
-const WERKSTATT = ['CO11', 'WZ25', 'WZ31', 'CO05', 'WZ05', 'PM05', 'CF03']
+const WERKSTATT = ['CO11', 'WZ25', 'WZ31', 'CO05', 'QM05', 'QM01', 'WZ05', 'PM05', 'CF03']
 /** Womit aufgefüllt wird, auch bei selbst gebauten Rollen. */
-const ALLGEMEIN = ['KA22', 'KA03', 'VA22', 'VA05', 'CO05', 'MM03', 'BP03', 'VK33', 'CM01', 'WZ05', 'PM05', 'CF03', 'CR01', 'VA06', 'VK12', 'MSC3', 'SU01', 'PFCG', 'SM36', 'SPAM']
+const ALLGEMEIN = ['KA22', 'KA03', 'VA22', 'VA05', 'CO05', 'MM03', 'BP03', 'VK33', 'CM01', 'WZ05', 'PM05', 'QM05', 'CF03', 'CR01', 'VA06', 'VK12', 'MSC3', 'SU01', 'PFCG', 'SM36', 'SPAM']
 
 /** Kacheln unter „Häufig“: höchstens acht, nur Erlaubtes, nichts zum Einrichten. Die Werkstatt behält ihre kurze Seite. */
 export function haeufigeFunktionen(ich: Ich, erlaubt: readonly Funktion[]): Funktion[] {

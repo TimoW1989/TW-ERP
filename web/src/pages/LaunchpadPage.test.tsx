@@ -26,7 +26,7 @@ const bereich = (name: string) => within(screen.getByRole('region', { name }))
 describe('Startseite', () => {
   it('drei Bereiche mit Überschriften; Kachel und Zeile sind Links, „+“ sagt, was es anlegt', () => {
     render(<LaunchpadPage ich={testIch(['material.artikel.sehen', 'material.artikel.anlegen', 'vorgang.aufgabe.sehen'])} />)
-    expect(screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`)).toEqual(['H1 Startseite', 'H2 Meine Aufgaben', 'H2 Zuletzt bearbeitet', 'H2 Häufig', 'H2 Alle Funktionen', 'H3 Material', 'H3 System'])
+    expect(screen.getAllByRole('heading').map((h) => `${h.tagName} ${h.textContent}`)).toEqual(['H1 Startseite', 'H2 Meine Aufgaben', 'H2 Zuletzt bearbeitet', 'H2 Häufig', 'H2 Alle Funktionen', 'H3 Material und Partner', 'H3 System'])
     for (const b of ['Häufig', 'Alle Funktionen']) {
       expect(bereich(b).getByRole('link', { name: /Artikel$/ }).getAttribute('href')).toBe('#/artikel')
       expect(bereich(b).getByRole('link', { name: 'Artikel anlegen, MM01' }).getAttribute('href')).toBe('#/artikel-anlegen')

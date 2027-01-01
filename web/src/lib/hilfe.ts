@@ -302,10 +302,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   },
   OCO1: {
     titel: 'Fertigung einstellen',
-    wozu: 'Festlegen, wie an den Arbeitsplätzen gemeldet wird und welche Gründe zur Wahl stehen.',
-    schritte: ['Je Arbeitsplatzgruppe wählen, ob Start und Ende oder nur „Fertig“ gemeldet wird.', '„Name erfassen“ nur, wo ein Nachweis die Person verlangt. Es gilt für Aufträge, die danach entstehen.', 'Gründe umbenennen, ergänzen oder sperren. Gesperrte stehen in alten Meldungen weiter da.', 'Klebt noch nicht an jedem Material ein Aufkleber: Tag eintragen, bis zu dem ohne Charge gemeldet werden darf.'],
-    verwandt: ['CO11', 'CO05', 'OP4A'],
-    suche: ['Ausschussgründe', 'Störgründe', 'Betriebsart', 'nur Fertig melden', 'ohne Charge melden', 'Chargenpflicht'],
+    wozu: 'Festlegen, wie an den Arbeitsplätzen gemeldet wird.',
+    schritte: ['Je Arbeitsplatzgruppe wählen, ob Start und Ende oder nur „Fertig“ gemeldet wird.', '„Name erfassen“ nur, wo ein Nachweis die Person verlangt. Es gilt für Aufträge, die danach entstehen.', 'Die Gründe für Ausschuss, Nacharbeit und Störung pflegt der Fehlerkatalog in OQM1.', 'Klebt noch nicht an jedem Material ein Aufkleber: Tag eintragen, bis zu dem ohne Charge gemeldet werden darf.'],
+    verwandt: ['OQM1', 'CO11', 'CO05', 'OP4A'],
+    suche: ['Betriebsart', 'nur Fertig melden', 'ohne Charge melden', 'Chargenpflicht'],
   },
   VA25: {
     titel: 'Angebote nachfassen',
@@ -816,6 +816,47 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
     schritte: ['Unter „Fristen“ festlegen, wann erinnert wird und wie lange ein überfälliges höchstens weiter benutzt wird.', 'Je Typ Intervall, Messbereich, erlaubte Abweichung und Messpunkte prüfen. Maße mit Komma, ohne Punkt.', '„Typ hinzufügen“ für Geräte, die fehlen. Vorhandene Prüfmittel behalten ihre Werte.'],
     verwandt: ['PM05', 'PM01', 'SM36'],
     suche: ['Kalibrierintervall', 'Prüfmitteltypen', 'Vorlauf', 'Fehlergrenze'],
+  },
+  // ---------- Qualität ----------
+  QM01: {
+    titel: 'Befund oder Reklamation erfassen',
+    wozu: 'Melden, dass ein Teil oder Material nicht in Ordnung ist. Der Meister sieht es sofort als Aufgabe.',
+    schritte: ['Die Auftragskarte scannen. Ohne Karte die Nummer tippen oder Artikel und Index wählen.', 'Antippen, was nicht in Ordnung ist, und „Melden“. Stückzahl und Beschreibung sind freiwillig.', 'Mit Stückzahl kommen die Teile am gewählten Arbeitsgang in Klärung und zählen nicht mehr als gut.', 'Hat der Kunde beanstandet oder der Lieferant falsch geliefert: oben umschalten und die Firma wählen.', 'Ausschuss beim eigenen Auftrag gehört in CO11 „Abweichung“. Der Befund dazu entsteht von selbst.'],
+    tasten: [SICHERN],
+    verwandt: ['CO11', 'QM05', 'QM02'],
+    suche: ['Fehler melden', 'Teil kaputt', 'Kunde reklamiert', 'Mängelrüge', 'Lieferant reklamieren', 'falsche Ware', 'Beanstandung erfassen'],
+  },
+  QM02: {
+    titel: 'Befund oder Reklamation bearbeiten',
+    wozu: 'Entscheiden, was mit den Teilen geschieht, und eine Reklamation bis zur Antwort führen.',
+    schritte: ['Befund: „In Ordnung“ antippen, oder „Ausschuss“ und „Nacharbeit“ mit dem Grund. Gebucht wird im Fertigungsauftrag mit.', 'Weicht es ab und soll trotzdem weiter: „Sonderfreigabe“ mit Auflage. Eine zweite Person gibt frei.', 'Rechts den Auftrag anhalten oder die Charge sperren. Die Sperrkarte kommt an die Teile.', '„Reklamieren“ macht daraus eine Reklamation. Dort Maßnahmen mit Person und Frist anlegen und die Ursache eintragen.', '„8D-Bericht ausgeben“ legt ihn als PDF ab. „Abschließen“ geht, wenn rechts nichts mehr fehlt.'],
+    tasten: [SICHERN, ZUR_LISTE],
+    verwandt: ['QM05', 'QM01', 'CO02', 'MSC2'],
+    suche: ['Sonderfreigabe', 'Nacharbeit entscheiden', 'Klärung', 'Sperrkarte', 'Charge sperren', '8D', '8D-Report', 'Abstellmaßnahme', 'Wirksamkeit prüfen', 'Reklamation abschließen'],
+  },
+  QM03: {
+    titel: 'Befund oder Reklamation anzeigen',
+    wozu: 'Nachsehen, was mit Teilen geschehen ist und wie weit eine Reklamation ist.',
+    schritte: ['Nach Nummer, Fertigungsauftrag, Teil oder Charge suchen.', 'Im Befund steht unter „Entschieden“, was wann von wem entschieden wurde.', 'In der Reklamation stehen Ursache, Maßnahmen und der ausgegebene 8D-Bericht.'],
+    tasten: [ZUR_LISTE, BLAETTERN],
+    verwandt: ['QM05', 'QM02'],
+    suche: ['Stand Reklamation', 'warum gesperrt', 'wer hat freigegeben'],
+  },
+  QM05: {
+    titel: 'Befunde, Reklamationen, Maßnahmen',
+    wozu: 'Sehen, was zu entscheiden, zu beantworten und zu erledigen ist.',
+    schritte: ['Oben zwischen Befunden, Reklamationen und Maßnahmen wechseln.', '„Zu entscheiden“ zeigt, was wartet; „Hält etwas an“, wo ein Auftrag oder eine Charge gesperrt ist.', 'Bei Reklamationen steht die Antwortfrist rot, wenn sie vorbei ist.', 'Unter Maßnahmen „Meine“ antippen. Sie stehen auch in SBWP.'],
+    tasten: [BLAETTERN],
+    verwandt: ['QM01', 'QM02', 'SBWP', 'OQM1'],
+    suche: ['Reklamationen offen', 'Qualität', 'Sperrbestand', 'Fehlerliste', 'Ausschussliste', 'Maßnahmenplan', 'Qualitätsmeldung'],
+  },
+  OQM1: {
+    titel: 'Qualität einstellen',
+    wozu: 'Den Fehlerkatalog pflegen und festlegen, wer freigibt und welche Fristen gelten.',
+    schritte: ['Gründe umbenennen, ergänzen oder sperren. Sie stehen so auch in CO11 zum Antippen.', '„Legt Befund an“ wegnehmen, wo niemand etwas ansehen muss, zum Beispiel beim Einrichtteil.', 'Frist für die Antwort und für die Wirkung einer Maßnahme eintragen. Beides ist nur ein Vorschlag.', 'Gibt es keine zweite Person, darf eine allein freigeben. Am Befund steht das dann dabei.'],
+    tasten: [],
+    verwandt: ['QM05', 'OCO1', 'CO11'],
+    suche: ['Ausschussgründe', 'Störgründe', 'Fehlerkatalog', 'Fehlerarten', 'Vier-Augen-Prinzip', 'Reklamationsfrist'],
   },
   // ---------- Aufgaben, System ----------
   SBWP: {

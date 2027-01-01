@@ -510,6 +510,21 @@ const WERKZEUGPROTOKOLL: Protokollnamen = {
   },
 }
 
+const QUALITAETSPROTOKOLL: Protokollnamen = {
+  felder: {
+    Abschluss: 'Antwort zum Abschluss', Allein: 'Ohne zweite Person', AlleinFreigeben: 'Sonderfreigabe durch eine Person allein', Art: 'Art', Artikel: 'Artikel', ArtikelIndex: 'Index', Auflage: 'Abweichung und Auflage', Auftrag: 'Kundenauftrag', AuftragGesperrt: 'Auftrag angehalten',
+    Bemerkung: 'Begründung', Berechtigt: 'Berechtigt', BerichtAm: '8D-Bericht ausgegeben am', Beschreibung: 'Beschreibung', Bezeichnung: 'Bezeichnung', Charge: 'Materialcharge', ChargeGesperrt: 'Charge gesperrt', Eingang: 'Erfasst am', Entfallen: 'Entfallen', ErledigtAm: 'Erledigt am',
+    Fehlerart: 'Fehler', Fremdreferenz: 'Nummer der anderen Seite', Frist: 'Frist', FristTage: 'Antwort auf eine Reklamation (Tage)', Gesperrt: 'Gesperrt', Grund: 'Grund', KostenEuro: 'Kosten', Menge: 'Stück', MitBefund: 'Legt einen Befund an', Partner: 'Partner', Partnername: 'Name des Partners',
+    Person: 'Verantwortlich', PruefenAm: 'Wirkung prüfen ab', Pruefergebnis: 'Wirkung', Stand: 'Stand', Team: 'Beteiligt', Text: 'Was zu tun ist', Ursache: 'Ursache', Verursacher: 'Verursacht durch', Wirksam: 'Hat gewirkt', WirksamkeitTage: 'Wirkung prüfen nach (Tage)',
+  },
+  werte: {
+    Status: { Offen: 'offen', Beantragt: 'Freigabe beantragt', Entschieden: 'entschieden', Zurueckgenommen: 'zurückgenommen', Abgeschlossen: 'abgeschlossen' },
+    Stand: { Beantragt: 'beantragt', Vorgemerkt: 'noch nicht gebucht', Gebucht: 'gilt', Abgelehnt: 'abgelehnt', Zurueckgenommen: 'zurückgenommen' },
+    Verursacher: { Eigen: 'eigene Fertigung', Lieferant: 'Lieferant', Kunde: 'Kunde' },
+    Art: { InOrdnung: 'in Ordnung', Sonderfreigabe: 'Sonderfreigabe', Nacharbeit: 'Nacharbeit', Ausschuss: 'Ausschuss', Klaerung: 'Klärung', Unterbrechung: 'Unterbrechung', Stoerung: 'Störung', Sofort: 'Sofortmaßnahme', Abstellen: 'Abstellmaßnahme', Vorbeugen: 'Vorbeugung' },
+  },
+}
+
 const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
   Rückfrage: {
     felder: { Text: 'Frage', Typ: 'Art der Rückfrage', Datum: 'Gewünschter Tag', Entscheidungsdatum: 'Zugesagter Tag', Objektschluessel: 'Gehört zu' },
@@ -521,6 +536,7 @@ const JE_OBJEKT: Readonly<Record<string, Protokollnamen>> = {
   },
   Pruefmittel: PRUEFMITTELPROTOKOLL, Kalibriervorgang: PRUEFMITTELPROTOKOLL, Pruefmitteltyp: PRUEFMITTELPROTOKOLL, Pruefmitteleinstellung: PRUEFMITTELPROTOKOLL, Pruefmittelsendung: PRUEFMITTELPROTOKOLL,
   Werkzeugmagazin: WERKZEUGPROTOKOLL, Komponente: WERKZEUGPROTOKOLL, Komplettwerkzeug: WERKZEUGPROTOKOLL, Lagerort: WERKZEUGPROTOKOLL, Werkzeugeinstellung: WERKZEUGPROTOKOLL, Werkzeugklasse: WERKZEUGPROTOKOLL, Werkzeugliste: WERKZEUGPROTOKOLL, Werkzeuglistenversion: WERKZEUGPROTOKOLL,
+  Befund: QUALITAETSPROTOKOLL, Reklamation: QUALITAETSPROTOKOLL, Fehlerart: QUALITAETSPROTOKOLL, Qualitaetseinstellung: QUALITAETSPROTOKOLL,
   Fertigungsauftrag: FERTIGUNGSPROTOKOLL, Einstellung: FERTIGUNGSPROTOKOLL, Grund: FERTIGUNGSPROTOKOLL,
   Angebot: ANGEBOTSPROTOKOLL, Auftrag: AUFTRAGSPROTOKOLL, Auftragseinstellung: AUFTRAGSPROTOKOLL, Briefkopf: DRUCKFELDER, Firmendaten: DRUCKFELDER, Bankverbindung: DRUCKFELDER, Logo: DRUCKFELDER, Textbaustein: DRUCKFELDER, Belegangaben: BELEGANGABENFELDER, Zuschnittvorgaben: VORGABENNAMEN,
 }

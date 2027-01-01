@@ -183,19 +183,15 @@ describe('Kundenaufträge ohne Fertigungsauftrag (CO05)', () => {
 describe('Fertigung einstellen (OCO1)', () => {
   const einstellung = { version: 2, ohneChargeBis: null, gruppen: [{ gruppe: '2100', arbeitsplaetze: ['2101'], nurFertig: false, mitPerson: false }] }
 
-  it('sichert die Betriebsart je Gruppe und legt einen Grund mit eigenem Schlüssel an', async () => {
+  it('sichert die Betriebsart je Gruppe; die Gründe stehen nur zum Lesen da', async () => {
     const rufe = server((u) => (u.includes('/gruende') ? GRUENDE : einstellung))
     zeige(<FertigungseinstellungPage />, [SEHEN, 'fertigung.einstellung.aendern'])
     fireEvent.click(await screen.findByRole('checkbox', { name: 'Nur „Fertig“ melden, Gruppe 2100' }))
     fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
     await screen.findByText('Einstellungen gesichert.')
     expect(rufe.find((r) => r.methode === 'PUT')?.inhalt).toEqual({ version: 2, nurFertig: ['2100'], mitPerson: [], ohneChargeBis: null })
-    fireEvent.change(screen.getByLabelText('Neuer Grund'), { target: { value: 'Späne in der Bohrung' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Hinzufügen' }))
-    await screen.findByText('„Späne in der Bohrung“ steht jetzt zur Wahl.')
-    const neu = rufe.filter((r) => r.methode === 'PUT').at(-1)
-    expect(neu?.url).toMatch(/\/gruende\/E_SPAENE_IN_DER_BOHRUNG$/)
-    expect(neu?.inhalt).toEqual({ version: 0, art: 'Ausschuss', bezeichnung: 'Späne in der Bohrung', gesperrt: false })
+    // Die Gründe stehen hier nur noch da; gepflegt werden sie im Fehlerkatalog.
+    expect(screen.queryByLabelText('Neuer Grund')).toBeNull()
   })
 
   it('Übergang ohne Charge: Frist setzen und wieder aufheben', async () => {

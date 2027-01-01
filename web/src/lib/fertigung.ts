@@ -320,7 +320,6 @@ export const meldeGedruckt = (id: string) => anfrage<undefined>('POST', `${buchu
 export const sperrkarteUrl = (nummer: string): string => `${pfad(nummer)}/sperrkarte.pdf`
 export const getVerfolgung = (charge: string, signal?: AbortSignal) => anfrage<Verfolgung>('GET', `${F}/chargen/${encodeURIComponent(charge)}/verfolgung`, undefined, signal)
 export const getGruende = (signal?: AbortSignal) => anfrage<Grund[]>('GET', `${F}/gruende`, undefined, signal)
-export const pflegeGrund = (g: Grund) => anfrage<Grund[]>('PUT', `${F}/gruende/${encodeURIComponent(g.schluessel)}`, { version: g.version, art: g.art, bezeichnung: g.bezeichnung, gesperrt: g.gesperrt })
 export const getEinstellung = (signal?: AbortSignal) => anfrage<Einstellung>('GET', `${F}/einstellung`, undefined, signal)
 export const aendereEinstellung = (e: { version: number; nurFertig: string[]; mitPerson: string[]; ohneChargeBis: string | null }) => anfrage<Einstellung>('PUT', `${F}/einstellung`, e)
 

@@ -19,7 +19,7 @@ test.describe('Material', () => {
   test('Startseite und Transaktionscodes, Einheiten (CUNI) mit festen und eigenen', async ({ page }) => {
     await openLaunchpad(page)
     const gruppe = page.getByRole('region', { name: 'Material' })
-    await expect(gruppe.locator('.tw-fn-link')).toHaveText([/MM03.*Artikel/, /MM05.*Vorartikel/, /MM07.*Mögliche Dubletten/, /MSC3.*Chargen/, /MB56.*Verwendungsnachweis/, /MW02.*Werkstoffe/, /CUNI.*Mengeneinheiten/, /OMB1.*Belegangaben/, /OMB2.*Zuschnittvorgaben/])
+    await expect(gruppe.locator('.tw-fn-link')).toHaveText([/MM03.*Artikel/, /MM05.*Vorartikel/, /MM07.*Mögliche Dubletten/, /MSC3.*Chargen/, /MB56.*Verwendungsnachweis/, /BP03.*Partner/, /MW02.*Werkstoffe/, /CUNI.*Mengeneinheiten/, /OMB1.*Belegangaben/, /OMB2.*Zuschnittvorgaben/, /OBB8.*Zahlung und Lieferung/, /BP08.*Partner einlesen/, /BP09.*Partner zuordnen/])
     await tcodeFeld(page).fill('/nCUNI')
     await tcodeFeld(page).press('Enter')
     await expect(page).toHaveURL(/#\/einheiten$/)

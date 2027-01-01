@@ -78,6 +78,9 @@ describe('Häufig', () => {
 
   it('Werkstatt: kurz, mit „Rückmelden“ zuerst', () => {
     expect(haeufig(['fertigung.rueckmeldung.melden', 'fertigung.auftrag.sehen', 'werkzeuge.stamm.sehen', 'material.artikel.sehen'])).toEqual(['CO11', 'CO05', 'WZ05'])
+    // Der Werker meldet einen Befund, entscheiden tut ihn der Meister.
+    expect(haeufig(['fertigung.rueckmeldung.melden', 'qualitaet.befund.melden'])).toEqual(['CO11', 'QM01'])
+    expect(haeufig(['fertigung.rueckmeldung.melden', 'qualitaet.befund.melden', 'qualitaet.befund.sehen'])).toEqual(['CO11', 'QM05', 'QM01'])
   })
 })
 
@@ -87,7 +90,7 @@ describe('Verzeichnis', () => {
 
   it('leere Gruppen entfallen, Einrichten steht getrennt', () => {
     const v = verzeichnis(erlaubteFunktionen(testIch(['material.artikel.sehen'])))
-    expect(v.map((g) => [g.titel, g.funktionen.map((f) => f.tcode), g.einrichten.map((f) => f.tcode)])).toEqual([['Material', ['MM03'], ['OMB1']], ['System', [], ['SU3']]])
+    expect(v.map((g) => [g.titel, g.funktionen.map((f) => f.tcode), g.einrichten.map((f) => f.tcode)])).toEqual([['Material und Partner', ['MM03'], ['OMB1']], ['System', [], ['SU3']]])
   })
 
   it('Spalten: Reihenfolge bleibt, die längste ist so kurz wie möglich', () => {

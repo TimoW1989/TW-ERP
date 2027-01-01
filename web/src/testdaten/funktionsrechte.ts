@@ -7,6 +7,7 @@ export const FUNKTIONSRECHTE: Readonly<Record<string, string>> = {
   VK33: 'preise.liste.sehen', VK12: 'preise.liste.sehen', VK19: 'preise.liste.sehen', OVK1: 'preise.liste.sehen', VK15: 'preise.liste.freigeben',
   CO05: 'fertigung.auftrag.sehen', CO11: 'fertigung.rueckmeldung.melden', CM01: 'ressourcen.arbeitsplatz.sehen', CR01: 'ressourcen.arbeitsplatz.sehen', SCAL: 'ressourcen.kalender.sehen',
   OP4A: 'ressourcen.stammdaten.sehen', OP4E: 'ressourcen.stammdaten.sehen', OP4P: 'ressourcen.arbeitsplatz.sehen', OCO1: 'fertigung.auftrag.sehen',
+  QM05: 'qualitaet.befund.sehen', QM01: 'qualitaet.befund.melden', OQM1: 'qualitaet.befund.sehen',
   WZ05: 'werkzeuge.stamm.sehen', WZ12: 'werkzeuge.stamm.sehen', WZ22: 'werkzeuge.stamm.sehen', WZ25: 'werkzeuge.ruesten.buchen', WZ27: 'werkzeuge.stamm.sehen', WZ31: 'werkzeuge.ruesten.buchen', WZ51: 'werkzeuge.bestellung.vorschlagen', OWZ1: 'werkzeuge.stamm.sehen',
   PM05: 'pruefmittel.pruefmittel.sehen', PM11: 'pruefmittel.kalibrierung.erfassen', PM13: 'pruefmittel.pruefmittel.sehen', PM21: 'pruefmittel.ausgabe.buchen', PM31: 'pruefmittel.sendung.bearbeiten', OPM1: 'pruefmittel.pruefmittel.sehen', CF03: 'ressourcen.betriebsmittel.sehen',
   MM03: 'material.artikel.sehen', MM05: 'material.vorartikel.anlegen', MM07: 'material.dublette.pruefen', MSC3: 'material.charge.sehen', MB56: 'material.charge.sehen',

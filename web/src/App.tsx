@@ -72,6 +72,11 @@ import { PruefmittellistePage } from './pages/PruefmittellistePage'
 import { PruefmittelPage } from './pages/PruefmittelPage'
 import { PruefmittelkostenPage, SendungenPage } from './pages/SendungenPage'
 import { SendungPage } from './pages/SendungPage'
+import { BefundPage } from './pages/BefundPage'
+import { QualitaetAnlegenPage } from './pages/QualitaetAnlegenPage'
+import { QualitaetseinstellungPage } from './pages/QualitaetseinstellungPage'
+import { QualitaetslistePage } from './pages/QualitaetslistePage'
+import { ReklamationPage } from './pages/ReklamationPage'
 import { RueckmeldenPage } from './pages/RueckmeldenPage'
 import { NachfassenPage } from './pages/NachfassenPage'
 import { PreisauskunftPage } from './pages/PreisauskunftPage'
@@ -552,6 +557,11 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'sendung': return <SendungPage key={`ps-${route.nummer}`} nummer={route.nummer} onOpen={navigate} />
     case 'pruefmittelkosten': return <PruefmittelkostenPage onOpen={navigate} />
     case 'pruefmittel-einstellen': return <PruefmitteleinstellungPage />
+    case 'qualitaetsliste': return <QualitaetslistePage key={`${route.bereich ?? 'befunde'}-${route.nurAnzeigen ? 'a' : 'b'}`} bereich={route.bereich} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'befund': return <BefundPage key={`qb-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'reklamation': return <ReklamationPage key={`qr-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
+    case 'befund-anlegen': return <QualitaetAnlegenPage key={`qm01-${route.auftrag ?? ''}`} auftrag={route.auftrag} onOpen={navigate} />
+    case 'qualitaet-einstellen': return <QualitaetseinstellungPage />
     case 'werkzeugbestand': return <WerkzeugbestandPage key={route.nurAnzeigen ? 'wz03' : 'wz05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'werkzeugkomponente': return <WerkzeugkomponentePage key={`wz-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'werkzeugkomponente-anlegen': return <WerkzeugkomponentePage key={`wz-neu-${route.vorlage ?? ''}`} nummer={null} vorlage={route.vorlage} onOpen={navigate} />

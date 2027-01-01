@@ -412,6 +412,27 @@ describe('Prüfmittel', () => {
   })
 })
 
+describe('Qualität', () => {
+  it.each([
+    ['QM01', { page: 'befund-anlegen' }, 'qualitaet.befund.melden'], ['QM02', { page: 'qualitaetsliste' }, 'qualitaet.befund.sehen'], ['QM03', { page: 'qualitaetsliste', nurAnzeigen: true }, 'qualitaet.befund.sehen'],
+    ['QM05', { page: 'qualitaetsliste' }, 'qualitaet.befund.sehen'], ['OQM1', { page: 'qualitaet-einstellen' }, 'qualitaet.befund.sehen'], ['QM01 4000001', { page: 'befund-anlegen', auftrag: '4000001' }, 'qualitaet.befund.melden'],
+    ['/nQM02 qb-2027-00001', { page: 'befund', nummer: 'QB-2027-00001' }, 'qualitaet.befund.sehen'], ['qm03 QR-2027-00001', { page: 'reklamation', nummer: 'QR-2027-00001', nurAnzeigen: true }, 'qualitaet.befund.sehen'],
+  ] as const)('%s führt zur Seite, und ihre Adresse zurück', (code, route, recht) => {
+    expect(routeForTcode(code)).toEqual(route)
+    expect(parseHash(hrefFor(route))).toEqual(route)
+    expect(berechtigungFuer(route)).toBe(recht)
+  })
+
+  it('die drei Listen haben je eine Adresse zum Bearbeiten und zum Anzeigen', () => {
+    for (const [adresse, route] of [
+      ['#/reklamationen', { page: 'qualitaetsliste', bereich: 'reklamationen' }], ['#/massnahmen-anzeigen', { page: 'qualitaetsliste', bereich: 'massnahmen', nurAnzeigen: true }], ['#/reklamationen-anzeigen', { page: 'qualitaetsliste', bereich: 'reklamationen', nurAnzeigen: true }],
+    ] as const) {
+      expect(parseHash(adresse)).toEqual(route)
+      expect(hrefFor(route)).toBe(adresse)
+    }
+  })
+})
+
 describe('Werkzeuge', () => {
   it.each([
     ['WZ01', { page: 'werkzeugkomponente-anlegen' }, 'werkzeuge.stamm.aendern'], ['WZ02', { page: 'werkzeugbestand' }, 'werkzeuge.stamm.sehen'], ['WZ05', { page: 'werkzeugbestand' }, 'werkzeuge.stamm.sehen'],
