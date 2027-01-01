@@ -1121,6 +1121,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Überfällige Fertigungsaufträge:** Ist der Endtermin vorbei und der Auftrag nicht fertig, steht in `CO05` und im Arbeitsvorrat von `CO11` rot „überfällig“. In `CO05` zeigt ein Schalter nur diese, die Kachel
     auf der Startseite nennt Meister und Arbeitsvorbereitung die Zahl.
   - **Rückmelden, nächste Karte:** Scannen Sie die nächste Karte, bevor getippte Mengen gemeldet sind, steht dort, was liegen blieb. „Zurück zum Auftrag“ holt die Zahlen wieder ins Feld.
+  - **Schnell hintereinander scannen:** Beim Rückmelden und in `PM11` ging manchmal das erste Zeichen des zweiten Codes verloren. Das ist behoben.
   - **Rückmelden, zu wenig gut:** Vor dem „Fertig“ steht neben der Gutmenge, wie viele fehlen. Danach bekommt die Arbeitsvorbereitung die Aufgabe „Fehlmenge entscheiden“: nachfertigen oder den Kunden fragen.
     Sie ist von selbst erledigt, wenn die Menge stimmt oder der Auftrag abgeschlossen ist.
   - **Arbeitsplan übernehmen (`CO02`):** Hat ein Fertigungsauftrag noch keinen Arbeitsplan, holen Sie ihn mit zwei Klicks aus dem letzten Auftrag desselben Teils. Mengen, Termine und Material bleiben unberührt.

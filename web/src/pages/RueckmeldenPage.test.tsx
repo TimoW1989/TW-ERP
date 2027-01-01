@@ -296,6 +296,88 @@ describe('Rückmelden (CO11)', () => {
     expect(scanfeld().value).toBe('FA400')
   })
 
+  describe('der nächste Scan beginnt, während die Karte erscheint', () => {
+    /** Ein Anschlag des Scanners: Die Taste geht dorthin, wo der Fokus steht, das Zeichen danach auch. `dazwischen` passiert, bevor das Zeichen da ist. */
+    const taste = (key: string, dazwischen?: () => void) => {
+      fireEvent.keyDown(document.activeElement ?? document.body, { key })
+      dazwischen?.()
+      const feld = document.activeElement
+      if (feld instanceof HTMLInputElement) fireEvent.change(feld, { target: { value: feld.value + key } })
+      fireEvent.keyUp(feld ?? document.body, { key })
+    }
+    /** Karte gescannt; `antworte` lässt die Antwort des Servers los. */
+    const karteUnterwegs = (status = 200) => {
+      let antworte = () => undefined as void
+      const gescannt: string[] = []
+      const meldungen = server(() => scan(fertigungsauftrag()))
+      const sonst = fetch
+      vi.stubGlobal('fetch', vi.fn(async (url: string, init?: RequestInit) => {
+        if (!url.includes('/scan/')) return sonst(url, init)
+        gescannt.push(url)
+        if (gescannt.length === 1) await new Promise<void>((f) => { antworte = f })
+        return status === 200 ? sonst(url, init) : new Response(JSON.stringify({ title: 'Nicht gefunden', status }), { status, headers: { 'Content-Type': 'application/problem+json' } })
+      }))
+      zeige()
+      scanfeld().focus()
+      for (const z of 'FA4000001-01') taste(z)
+      fireEvent.submit(scanfeld())
+      return { meldungen, gescannt, antworte: () => antworte() }
+    }
+    const rest = async (code: string, meldungen: Rueckmeldung[], gescannt: string[]) => {
+      for (const z of code) taste(z)
+      expect(scanfeld().value).toBe('CHFT-1')
+      fireEvent.submit(scanfeld())
+      await waitFor(() => expect(meldungen).toEqual([expect.objectContaining({ charge: 'CHFT-1', karte: 1 })]))
+      expect(gescannt.filter((u) => !u.includes('FA4000001-01'))).toEqual([])
+    }
+
+    it('die Taste ist unten, das Zeichen kommt erst nach der Karte an', async () => {
+      const { meldungen, gescannt, antworte } = karteUnterwegs()
+      await waitFor(() => expect(gescannt).toHaveLength(1))
+      fireEvent.keyDown(scanfeld(), { key: 'C' })
+      antworte()
+      await screen.findByRole('button', { name: 'Start' })
+      await new Promise((f) => { setTimeout(f, 0) })
+      expect(document.activeElement).toBe(scanfeld())
+      fireEvent.change(scanfeld(), { target: { value: `${scanfeld().value}C` } })
+      fireEvent.keyUp(scanfeld(), { key: 'C' })
+      await rest('HFT-1', meldungen, gescannt)
+    })
+
+    it('das Zeichen kommt in dem Augenblick an, in dem die Karte gezeichnet ist', async () => {
+      const { meldungen, gescannt, antworte } = karteUnterwegs()
+      await waitFor(() => expect(gescannt).toHaveLength(1))
+      const getippt = new Promise<void>((f) => {
+        const wache = new MutationObserver(() => {
+          if (!screen.queryByRole('button', { name: 'Start' })) return
+          wache.disconnect()
+          taste('C')
+          f()
+        })
+        wache.observe(document.body, { childList: true, subtree: true })
+      })
+      antworte()
+      await getippt
+      await new Promise((f) => { setTimeout(f, 0) })
+      await rest('HFT-1', meldungen, gescannt)
+    })
+
+    it('eine falsche Nummer steht markiert da; wer schon weiterscannt, schreibt nicht hinter sie', async () => {
+      const ruhig = karteUnterwegs(404)
+      await waitFor(() => expect(ruhig.gescannt).toHaveLength(1))
+      ruhig.antworte()
+      await screen.findByText('„FA4000001-01“ gibt es nicht.')
+      await waitFor(() => expect([scanfeld().value, scanfeld().selectionStart, scanfeld().selectionEnd]).toEqual(['FA4000001-01', 0, 12]))
+      cleanup()
+      const eilig = karteUnterwegs(404)
+      await waitFor(() => expect(eilig.gescannt).toHaveLength(1))
+      fireEvent.keyDown(scanfeld(), { key: 'F' })
+      eilig.antworte()
+      await screen.findByText('„FA4000001-01“ gibt es nicht.')
+      expect(scanfeld().value).toBe('')
+    })
+  })
+
   it('ungültige Karte und Halt: Es gibt nichts zu buchen, der Grund steht da', async () => {
     let antwort = scan(fertigungsauftrag(), { kartenfehler: 'Es gibt eine neuere Karte.' })
     server(() => antwort)

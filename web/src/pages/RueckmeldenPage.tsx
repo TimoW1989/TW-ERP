@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useEffectEvent, useRef, useState } from 'react'
+import { Fragment, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import { Auswahlliste } from '../components/Auswahlliste'
 import { Kamerascan, kameraMoeglich } from '../components/fertigung/Kamerascan'
 import { LEERE_ZUORDNUNG, LEERER_REST, Materialstand, quellen, Restformular, Zuordnungsformular, type Quelle, type Restform, type Zuordnungsform } from '../components/fertigung/Werkstattmaterial'
@@ -62,7 +62,7 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const [quelle, setQuelle] = useState<string | null>(null)
   const [rest, setRest] = useState<Restform>(LEERER_REST)
   const [kamera, setKamera] = useState(false)
-  const [fokus, setFokus] = useState<{ ziel: 'scan' | 'haupt' | 'menge' | 'material'; n: number }>({ ziel: 'scan', n: 0 })
+  const [fokus, setFokus] = useState<{ ziel: 'scan' | 'haupt' | 'menge' | 'material'; n: number; falsch: string }>({ ziel: 'scan', n: 0, falsch: '' })
   const [stand, setStand] = useState(0)
   const scanfeld = useRef<HTMLInputElement>(null)
   const hauptknopf = useRef<HTMLButtonElement>(null)
@@ -78,15 +78,22 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
   const zuletztGebucht = useRef<string | null>(null)
   const warte = (w: Wartend | null) => { unklar.current = w !== null; setWartend(w) }
   useUngesichert(wartend !== null)
-  const richte = (ziel: 'scan' | 'haupt' | 'menge' | 'material') => setFokus((f) => ({ ziel, n: f.n + 1 }))
-  useEffect(() => {
-    if (fokus.n > 0) {
+  // Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter: Ohne das Umlenken löste die nächste Karte den Knopf der vorigen aus.
+  const zeichenUnterwegs = useUmlenken(() => { setCode(''); return scanfeld.current })
+  /** Niemand tippt oder scannt gerade die nächste Nummer. */
+  const scanfeldFrei = () => !scanfeld.current?.value && !zeichenUnterwegs()
+  const richte = (ziel: 'scan' | 'haupt' | 'menge' | 'material', falsch = '') => setFokus((f) => ({ ziel, n: f.n + 1, falsch }))
+  // Gleich beim Zeichnen, nicht danach: Dazwischen käme sonst das erste Zeichen des nächsten Scans an und ginge mit dem Fokuswechsel verloren.
+  useLayoutEffect(() => {
+    const feld = scanfeld.current
+    const scannt = document.activeElement === feld && (fokus.falsch === '' ? feld?.value !== '' || zeichenUnterwegs() : feld?.value !== fokus.falsch)
+    if (fokus.n > 0 && !scannt) {
       const ziel = fokus.ziel === 'haupt' ? hauptknopf.current ?? scanfeld.current : fokus.ziel === 'menge' ? mengenfeld.current : fokus.ziel === 'material' ? document.querySelector<HTMLInputElement>('.tw-rm-form input[aria-invalid="true"]') ?? document.querySelector<HTMLInputElement>('[data-materialstart]') : scanfeld.current
       ziel?.focus()
       // Eine falsche Nummer steht markiert da und verschwindet mit dem nächsten Zeichen.
       if (ziel === scanfeld.current) scanfeld.current?.select()
     }
-  }, [fokus])
+  }, [fokus, zeichenUnterwegs])
 
   const zeige = (s: Scan | null) => { if (!s) offen.current = Promise.resolve(null); setScan(s); setWahl(null); setSchritt('haupt'); setEingabe(LEER); setZuordnung(LEERE_ZUORDNUNG); setRest(LEERER_REST); setFehler({}) }
   const oeffne = async (was: string, danach: 'haupt' | 'scan' = 'haupt', am = platz, behalte = false): Promise<Scan | 'fehlt' | 'ueberholt'> => {
@@ -103,13 +110,13 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
         if (was.includes('/')) setWahl(s.naechster)
       }
       // Wer schon die nächste Karte scannt, behält Feld und Fokus.
-      if (!scanfeld.current?.value) richte(danach)
+      if (scanfeldFrei()) richte(danach)
       return s
     } catch (e) {
       if (n !== folge.current) return 'ueberholt'
       zeige(null)
       setMeldung({ tone: 'negative', title: e instanceof ApiError && e.status === 404 ? `„${was}“ gibt es nicht.` : 'Nicht gefunden.', text: fehlertext(e) })
-      if (!scanfeld.current?.value) { setCode(was); richte('scan') }
+      if (scanfeldFrei()) { setCode(was); richte('scan', was) }
       return 'fehlt'
     }
   }
@@ -245,8 +252,6 @@ export function RueckmeldenPage({ code: vonAussen }: { code?: string }) {
     getVorrat(platz, ctrl.signal).then(setVorrat, (e: unknown) => { if (!ctrl.signal.aborted) setMeldung({ tone: 'negative', title: 'Arbeitsvorrat nicht geladen.', text: fehlertext(e) }) })
     return () => ctrl.abort()
   }, [platz, stand])
-  // Ein Scanner tippt dorthin, wo der Fokus steht, und schließt mit Enter: Ohne das Umlenken löste die nächste Karte den Knopf der vorigen aus.
-  useUmlenken(() => { setCode(''); return scanfeld.current })
 
   const gebucht = async (m: Rueckmeldung, schon: boolean, nummer: string | null) => {
     setStand((s) => s + 1)
