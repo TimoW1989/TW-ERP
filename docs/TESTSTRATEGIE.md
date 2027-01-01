@@ -1067,8 +1067,11 @@ auf ein Scheitern begrenzt, ist keine Leistungsgrenze und darf großzügig sein.
 | Update aus Stufe 1 behält alle Vorgänge und Fristen | `MessprotokollDatenbankTests` „Update_behaelt…“ |
 | Gesperrtes, Überfälliges, Ungeprüftes, Normale und was außer Haus ist, wird nicht ausgegeben; der Grund steht da | `VersandTests` „Ausgegeben_wird_nur…“, `VersandDatenbankTests` „Gesperrt_ueberfaellig…“, `e2e/pruefmittelversand.spec.ts` |
 | Zwei Geräte scannen dasselbe Prüfmittel: eine Ausgabe, eine Sendung, der andere bekommt Klartext | `VersandDatenbankTests` „Zwei_Geraete…“, „Wettlauf_um…“, `e2e/pruefmittelversand.spec.ts` |
-| Doppelt gelesener Code dreht keine Buchung um; ohne Antwort vom Server bucht der nächste Scan nicht blind; schnelle Scans gehen nicht verloren | `VersandPages.test.tsx`, `e2e/pruefmittelversand.spec.ts` |
+| Doppelt gelesener Code dreht keine Buchung um; ohne Antwort vom Server bucht der nächste Scan nicht blind, und keine Seite behauptet „nicht gebucht“; schnelle Scans gehen nicht verloren | `VersandPages.test.tsx`, `e2e/pruefmittelversand.spec.ts` |
 | Rücklauf allein macht nichts frei; nicht bestanden bleibt gesperrt; eine Sperre von vorher überlebt die Reise | `VersandTests`, `VersandDatenbankTests` „Nicht_bestanden…“, `e2e/pruefmittelversand.spec.ts` |
+| Ein Zeugnis bringt unterwegs Verlorenes nicht zurück; eine Kalibrierung von vor der Versandbuchung hebt die Rücklaufsperre nicht auf | `VersandTests`, `VersandDatenbankTests` „Ein_Zeugnis_bringt…“ |
+| Storno nach der Rechnung: Der Anteil geht an die übrigen Prüfmittel | `VersandDatenbankTests` „Storno_nach_der_Rechnung…“ |
+| Ausgabe, Sendung, Storno und Kosten je Rolle in der Antwort des Servers | `VersandDatenbankTests` „Rechte_je_Rolle“ |
 | Teilrücklauf, verloren und wieder da, beim Labor verschrottet, Storno ganz und einzeln | `VersandDatenbankTests`, `e2e/pruefmittelversand.spec.ts` |
 | Rechnung geht auf den Cent auf (100 € auf drei: 33,34 + 33,33 + 33,33), Kosten zählen einmal und nur mit Recht | `VersandTests`, `VersandDatenbankTests` „Kosten_je_Sendung…“, `PruefmittelHostTests` |
 | Zeugnis: Vorschlag nur, wenn der Dateiname eindeutig ist; eingetragen wird erst nach dem Klick | `pruefmittelversand.test.ts`, `VersandPages.test.tsx` |

@@ -41,16 +41,17 @@ Die Migration ändert nichts an Vorhandenem.
 | Normal | wird nicht ausgegeben (Konzept 5.4) |
 | Rückgabe | geht immer, auch wenn es inzwischen gesperrt oder überfällig ist; die Seite sagt dann „Bitte beiseitelegen“ |
 | Außer Haus | folgt aus der Sendung und wird nicht von Hand gesetzt. Was früher ohne Sendung auf „außer Haus“ stand, bleibt so und kommt wie bisher mit „Wieder da“ zurück |
-| Rücklauf | sperrt, bis eine Kalibrierung ab dem Versandtag bestanden ist. Eine Sperre von vorher überlebt die Reise |
+| Rücklauf | sperrt, bis eine Kalibrierung ab dem Versandtag bestanden ist. Ist der Versand nachträglich gebucht, zählt nur, was nach der Buchung eingetragen wurde. Eine Sperre von vorher überlebt die Reise |
 | Zeugnis vor dem Paket | lässt sich schon eintragen; frei wird das Prüfmittel erst mit dem Rücklauf |
-| Verloren unterwegs | heißt „Kommt nicht zurück“. Taucht es doch auf, bucht der Scan es zurück; frei wird es erst kalibriert |
+| Verloren unterwegs | heißt „Kommt nicht zurück“. Taucht es doch auf, bucht der Scan es zurück, ebenso „Wieder da“ am Prüfmittel; frei wird es erst kalibriert. Ein Zeugnis allein bringt es nicht zurück |
 | Verschrottet beim Labor | ausmustern geht auch unterwegs |
 | Teilrücklauf | jede Position hat ihren eigenen Stand; die Sendung ist erledigt, wenn alles zurück oder verloren und bewertet ist |
 | Zweimal gescannter Rücklauf | ist kein Fehler: „war schon zurück“ |
+| Antwort geht verloren | Die Seite sagt „Vielleicht ist es gebucht“ und führt zum Stand, statt „nicht gebucht“ zu behaupten |
 | Storno | Entwurf verwirft, wer Sendungen bearbeitet, ohne Grund. Nach dem Versand nur der Beauftragte mit Grund, ganz oder einzeln („War nicht dabei“). Es stellt den Stand davor her und macht nichts frei, was gesperrt war |
 | Zeugnis zuordnen | Vorschlag aus dem Dateinamen: Nummer oder Seriennummer ab vier Zeichen, nur wenn eindeutig. Eingetragen wird nach dem Blick eines Menschen (F16) |
 | Datum der Laborkalibrierung | bleibt leer: Es steht im Zeugnis und ist fast nie heute |
-| Kosten | stehen einmal: bei einer Sendung an der Position, sonst am Vorgang. Die Rechnung wird centgenau gleichmäßig verteilt oder je Prüfmittel eingetragen |
+| Kosten | stehen einmal: bei einer Sendung an der Position, sonst am Vorgang. Die Rechnung wird centgenau gleichmäßig verteilt oder je Prüfmittel eingetragen. Wird danach eines storniert, geht sein Anteil an die übrigen: Bezahlt ist bezahlt |
 | Kostenübersicht | eigene Seite unter `PM31`, nur mit dem Feldrecht; ohne das Recht antwortet der Server 403 |
 | Startseite | beide Codes nur im Verzeichnis, nicht unter „Häufig“ (B13). Die lange Gruppe steht bei Bedarf auf zwei Spalten ([Welle 19](welle19-werkzeuge2.md)); eine Zeile Reserve bleibt |
 | Aufgaben | Rücktermin überschritten → „Beim Labor nachfragen“; zurück ohne Kalibrierung → „Zeugnis eintragen“. Beide erledigen sich selbst |

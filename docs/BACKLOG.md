@@ -479,6 +479,13 @@ Offen aus „Prüfmittel ausgeben und versenden“ ([Welle 20](welle20-pruefmitt
 - [ ] **Zeugnis zuordnen** geht nur nach dem Dateinamen. Empfehlung: Nummern im Text mit der Texterkennung im `dms`.
 - [ ] **Ausweis scannen** statt Namen wählen (`PM21`). Empfehlung: mit `terminal`.
 - [ ] **Begleitschein ohne Code.** Empfehlung: so lassen, bis ein Labor ihn nutzt.
+- [ ] **Scan in `PM31` verwirft ungesicherte Eingaben:** Wer den Rücktermin geändert und noch nicht gesichert hat, verliert ihn mit dem nächsten Rücklaufscan. Empfehlung: offene Eingaben beim Scan stehen lassen.
+- [ ] **Fremder Code im Bemerkungsfeld (`PM31`):** Steht der Fokus dort, landet ein unbekannter Code im Text und damit auf dem Begleitschein. Empfehlung: auch fremde Scans erkennen und abweisen.
+- [ ] **„Zurück aus PS-…“ verdeckt den früheren Sperrgrund**, z. B. „Heruntergefallen“. Gesperrt ist es richtig; der alte Grund steht im Verlauf. Empfehlung: beide Gründe zeigen.
+- [ ] **Kalibrierung nachträglich auf „im Haus“ geändert:** Der Bezug zur Sendung bleibt stehen. Zwei Kalibrierungen zur selben Sendung zeigen beide deren Betrag, die Summe stimmt. Empfehlung: Bezug beim Wechsel des Wegs leeren.
+- [ ] **Große Sendungen:** Versand und Storno laden je Prüfmittel einen eigenen Verlauf (höchstens 100). Empfehlung: gesammelt laden, wenn jemand mehr als 30 auf einmal schickt.
+- [ ] **Suche und „Auch zurückgegebene“ in `PM21`** sind am Tablet 28 px hoch, alles zum Buchen ist groß genug. Empfehlung: Filterleisten am Tablet für alle Seiten zusammen auf 44 px.
+- [ ] **Programm endet beim Start im Windows-Auftrag** (einmal am 01.01.2027 nach 2,7 s, im zweiten Versuch grün). Seitdem zeigt `freigabe.ps1` das Startprotokoll. Empfehlung: beim nächsten Mal dort die Ursache ablesen.
 
 Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 

@@ -36,6 +36,9 @@ const problem = (status: number, detail: string) => new Response(JSON.stringify(
 const seite = (zeilen: unknown[]) => ({ zeilen, treffer: zeilen.length, gesamt: zeilen.length, seite: 1, groesse: 50 })
 const scanne = (code: string) => { for (const key of code) fireEvent.keyDown(document.activeElement ?? document.body, { key }); fireEvent.keyDown(document.activeElement ?? document.body, { key: 'Enter' }) }
 
+/** Erst mit dem Fokus im Scanfeld hört die Seite zu; ein Scan davor ginge unter Last verloren. */
+const bereit = () => waitFor(() => expect(document.activeElement?.className).toContain('tw-rm-eingabe'))
+
 const AUSGABE: Ausleihzeile = { id: 'a1', pruefmittel: 'PM-00001', bezeichnung: 'Messschieber', seriennummer: null, an: 'Muster', arbeitsplatz: '2101', seit: '2027-01-04T06:00:00Z', ausgegebenVon: 'muster', zurueckAm: null, zurueckVon: null, rueckgabe: null, hindernis: null }
 const ZIELE = { ich: 'Muster', personen: ['Muster', 'Beispiel'], arbeitsplaetze: [{ nummer: '2101', bezeichnung: 'Drehen' }] }
 
@@ -151,6 +154,7 @@ describe('Sendung (PM31)', () => {
     expect(screen.queryByText('Nicht versendet.')).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
     await screen.findByRole('link', { name: 'Begleitschein drucken' })
+    await bereit()
     scanne('PMPM-00001')
     await screen.findByText('Keine Antwort vom Server.')
     expect(screen.queryByText('Kein Rücklauf gebucht.')).toBeNull()
@@ -169,6 +173,7 @@ describe('Sendung (PM31)', () => {
     const s = server((u, m) => (u.endsWith('/pruefmittel/PM-00003') ? { ...MITTEL, nummer: 'PM-00003', weg: 'ExternAkkreditiert' } : m === 'PUT' ? { ...ENTWURF, version: 4 } : ENTWURF))
     zeige(<SendungPage nummer="PS-2027-00001" onOpen={vi.fn()} />, AV)
     await screen.findByText('PM-00002')
+    await bereit()
     scanne('PMPM-00003')
     await screen.findByText('PM-00003 ist in der Sendung.')
     expect((s.gebucht()[0]?.[1] as { positionen: unknown[] }).positionen.at(-1)).toEqual({ pruefmittel: 'PM-00003', weg: 'ExternAkkreditiert', justieren: true })
@@ -176,6 +181,7 @@ describe('Sendung (PM31)', () => {
     const r = server((_, m) => (m === 'POST' ? { sendung: 'PS-2027-00001', schonZurueck: false, pruefmittel: { ...MITTEL, hindernis: 'Gesperrt: Zurück aus PS-2027-00001' } } : UNTERWEGS))
     zeige(<SendungPage nummer="PS-2027-00001" onOpen={vi.fn()} />, AV)
     await screen.findByText('PM-00002')
+    await bereit()
     scanne('PMPM-00001')
     await screen.findByText('PM-00001 ist zurück.')
     expect(screen.getByText('Es bleibt gesperrt, bis die Kalibrierung bestanden ist.')).toBeTruthy()
@@ -210,10 +216,12 @@ describe('Sendung (PM31)', () => {
     zeige(<SendungPage nummer="PS-2027-00001" onOpen={vi.fn()} />, AV)
     await screen.findByText('PM-00002')
     expect(screen.queryByRole('button', { name: 'Stornieren' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /war nicht dabei/ })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Kosten' })).toBeNull()
     cleanup()
     zeige(<SendungPage nummer="PS-2027-00001" onOpen={vi.fn()} />, BEAUFTRAGTER)
     expect(await screen.findByRole('button', { name: 'Stornieren' })).toBeTruthy()
+    expect(screen.getAllByRole('button', { name: /war nicht dabei/ })).toHaveLength(2)
     expect(screen.getByRole('region', { name: 'Kosten' })).toBeTruthy()
   })
 
