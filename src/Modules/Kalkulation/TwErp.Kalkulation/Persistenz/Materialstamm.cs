@@ -1,3 +1,4 @@
+using System.Globalization;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
 using TwErp.Kalkulation.Domain;
@@ -70,7 +71,7 @@ internal static class Materialstamm
             var neu = Ergaenzt(p, info, werkstoffnummern[i] is { } w ? werkstoffe.GetValueOrDefault(w) : null, werkstoffnummern[i], alte);
             if (neu.Endstaerke is { } end && end < neu.Mass1 && info?.Oberflaeche == "Pressblank")
             {
-                return (auftrag, $"{wer}: Die Platte {info.Nummer} ist pressblank und wird nicht gehobelt. Für {end:0.###} mm eine gehobelte Platte wählen.");
+                return (auftrag, $"{wer}: Die Platte {info.Nummer} ist pressblank und wird nicht gehobelt. Für {end.ToString("0.###", CultureInfo.GetCultureInfo("de-DE"))} mm eine gehobelte Platte wählen.");
             }
             if (neu.Art == Materialart.Zuschnitt && neu.Form is { } form && rechner is not null)
             {
