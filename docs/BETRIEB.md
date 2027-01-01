@@ -312,6 +312,11 @@ Ein öffentlicher Zertifikatsdienst (Let's Encrypt) bestätigt, dass Ihnen die D
 den setzt und löscht das Programm `lego` aus der Distribution, das der Befehl beim ersten Mal installiert. Ein Konto oder eine E-Mail-Adresse braucht es nicht.
 Mit dem ersten Abruf stimmen Sie den Nutzungsbedingungen des Dienstes zu. `firma.example` steht für Ihre Domain.
 
+**0. Nur bei Servern, die mit 2027.1.2 oder älter eingerichtet sind: zuerst das Update.** Der Befehl `twerp-betrieb` folgt der Version in Prod (ohne Prod auf der
+Maschine: der in Dev). Also erst Dev aktualisieren und prüfen, **dann auch Prod**. Beides über die Oberfläche (SPAM) eingespielt, kennt `twerp-betrieb` den neuen Befehl
+kurz danach. Wer Prod von Hand mit `twerp-betrieb aktualisieren` einspielt, führt danach `systemctl restart TwErp-Betrieb` aus und wartet eine halbe Minute.
+`twerp-betrieb version` zeigt dann die neue Version. „Unbekanntes Argument '--probe'“ oder „Unbekannter Befehl“ heißt: noch die alte.
+
 **1. Name eintragen.** `erp.firma.example` und `erp-dev.firma.example` müssen im eigenen Netz zur **internen** Adresse der Maschine führen. Entweder im Router
 oder eigenen Namensdienst eintragen, oder als A-Eintrag beim DNS-Anbieter der Domain. Dabei beachten:
 
@@ -326,8 +331,8 @@ stehen in der [Liste von lego](https://go-acme.github.io/lego/dns/). Drei Beispi
 
 | Anbieter | `--anbieter` | `--zugang` | Rechte |
 |---|---|---|---|
-| Cloudflare | `cloudflare` | `CF_DNS_API_TOKEN` | API-Token mit „Zone – DNS – Bearbeiten“ und „Zone – Zone – Lesen“, Ressource: nur diese Zone |
-| IONOS | `ionos` | `IONOS_API_KEY` | eigener API-Schlüssel |
+| Cloudflare | `cloudflare` | `CF_DNS_API_TOKEN` | API-Token mit „Zone – DNS – Bearbeiten“ und „Zone – Zone – Lesen“, Ressource: nur diese Zone. Die Vorlage „Edit zone DNS“ bringt nur das erste mit |
+| IONOS | `ionos` | `IONOS_API_KEY` | eigener API-Schlüssel, einzugeben als `Präfix.Geheimnis` mit dem Punkt dazwischen |
 | eigener Namensserver (BIND) | `rfc2136` | `RFC2136_NAMESERVER,RFC2136_TSIG_ALGORITHM,RFC2136_TSIG_KEY,RFC2136_TSIG_SECRET` | nur TXT unter `_acme-challenge.erp.firma.example` |
 
 **3. Ausprobieren, dann umstellen.** Als root, bei Prod und Dev auf einer Maschine erst Dev:
@@ -339,10 +344,11 @@ twerp-betrieb zertifikat --umgebung prod --art oeffentlich --adresse erp.firma.e
 systemctl restart TwErp-dev
 ```
 
-Der erste Befehl fragt verdeckt nach dem Schlüssel; **nie gehört er in die Befehlszeile**. Er holt ein Übungszertifikat und stellt nichts um. Der zweite holt das
+Der erste Befehl fragt verdeckt nach dem Schlüssel; **nie gehört er in die Befehlszeile**. Er holt ein Übungszertifikat und stellt nichts um. Warnt er, der Name
+führe nicht zu dieser Maschine, zuerst Punkt 1 in Ordnung bringen: Nach dem Umstellen gilt nur noch der neue Name. Der zweite holt das
 echte, prüft es, stellt um und ruft TW-ERP darüber auf. Der dritte benutzt denselben Schlüssel ohne neue Eingabe. Der Neustart am Ende gibt der Umgebungswahl
 von Dev den neuen Namen von Prod. TW-ERP ist je Umstellung einige Sekunden weg. Geht etwas schief, läuft alles wie vorher weiter und die Meldung nennt den Grund.
-Wiederholen schadet nicht: Ein gültiges Zertifikat holt der Befehl nicht noch einmal. Kennt `twerp-betrieb` den Befehl nicht, zuerst das Update einspielen.
+Wiederholen schadet nicht: Ein gültiges Zertifikat holt der Befehl nicht noch einmal. Fiel mittendrin der Strom aus, denselben Befehl noch einmal ausführen.
 
 Auf **zwei Maschinen** je Maschine dasselbe mit ihrer Umgebung und dem Schlüssel; danach auf der anderen den neuen Namen nennen, z. B. auf Prod
 `twerp-betrieb einrichten --umgebung prod --partner erp-dev.firma.example`.
@@ -459,6 +465,7 @@ Das Betriebssystem etwa monatlich aktualisieren, abends: `apt-get update && apt-
 | Name der eigenen Domain geht im Büro nicht, unterwegs aber schon | DNS-Rebind-Schutz des Routers ([3b](#3b-stattdessen-eigene-domain-mit-öffentlichem-zertifikat), Punkt 1) |
 | Oberfläche: „Das Zertifikat läuft bald ab“ oder „… ist abgelaufen“ | `twerp-betrieb zertifikat --umgebung prod`; der Befehl verlängert oder nennt den Grund |
 | „… hat den Zugang abgelehnt“ | Schlüssel beim DNS-Anbieter prüfen oder neu anlegen, dann wie in 3b mit `--anbieter` und `--zugang` neu angeben |
+| „… gehört zu keiner Domain, die dieser Zugang verwalten darf“ | Schreibweise des Namens und Rechte des Schlüssels prüfen. Leitet beim DNS-Anbieter ein Stern-Eintrag (`*.firma.example`, CNAME) auf eine fremde Domain, dort zusätzlich die A-Einträge aus 3b, Punkt 1 anlegen |
 | „Ratenbegrenzung“ | bis zur genannten Zeit warten, zum Ausprobieren `--probe` benutzen |
 | Browser meldet Fehler 502 | TW-ERP startet noch oder steht: `twerp-betrieb status --umgebung prod`, dann `journalctl -u TwErp-prod -n 50` |
 | „Dieser Container erlaubt dem System nicht, Dienste abzuschotten“ | Verschachtelung einschalten, Container neu starten, Befehl wiederholen |
@@ -468,7 +475,7 @@ Das Betriebssystem etwa monatlich aktualisieren, abends: `apt-get update && apt-
 | Anderer Name gewünscht | `twerp-betrieb einrichten --umgebung prod --adresse neu.example`; mit öffentlichem Zertifikat `twerp-betrieb zertifikat --umgebung prod --art oeffentlich --adresse neu.firma.example` |
 | `twerp-betrieb`: „Befehl nicht gefunden“ oder „Bitte als root ausführen“ | zu root wechseln mit `su -` (der Strich gehört dazu) oder `sudo -i` |
 | Einspielen oder Update brach ab (Strom weg, Fenster zu) | nichts tun: Der Betriebsdienst stellt binnen weniger Minuten den vorigen Stand her; `twerp-betrieb status --umgebung prod` |
-| Datenbank oder Maschine defekt | neue Maschine wie in Schritt 2 einrichten, dann die jüngste Kopie einer Sicherung einspielen wie in Schritt 4b, Punkt 4. Geräten das neue Zertifikat bekannt machen (Schritt 3) |
+| Datenbank oder Maschine defekt | neue Maschine wie in Schritt 2 einrichten, dann die jüngste Kopie einer Sicherung einspielen wie in Schritt 4b, Punkt 4. Geräten das neue Zertifikat bekannt machen (Schritt 3) oder 3b wiederholen |
 
 Dienste: `TwErp-prod`, `TwErp-prod-pg` (Datenbank), `TwErp-Betrieb`, `caddy` (Reverse Proxy), `TwErp-prod-sicherung.timer`,
 mit öffentlichem Zertifikat `TwErp-prod-zertifikat.timer`. Alles von TW-ERP liegt unter `/opt/twerp`,

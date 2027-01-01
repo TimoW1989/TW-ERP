@@ -301,7 +301,8 @@ public static class SystemdUnits
             """;
     }
 
-    /// <summary>Verlängert das öffentliche Zertifikat, wenn es an der Zeit ist. Kein zweiter Versuch am selben Tag: Der Zertifikatsdienst zählt mit.</summary>
+    /// <summary>Verlängert das öffentliche Zertifikat, wenn es an der Zeit ist. Kein zweiter Versuch am selben Tag: Der Zertifikatsdienst zählt mit.
+    /// <c>/etc/caddy</c>: Nach einem Update können die Einstellungen des Reverse Proxy anders lauten; der Abgleich gehört zum Umstellen.</summary>
     public static string Verlaengerung(string name, Umgebungsprofil p, string programm, string wurzel)
     {
         ArgumentNullException.ThrowIfNull(p);
@@ -317,6 +318,7 @@ public static class SystemdUnits
             Environment=DOTNET_EnableDiagnostics=0
             TimeoutStartSec=30min
             {Grundschutz}ReadWritePaths={wurzel}
+            ReadWritePaths=-/etc/caddy
 
             """;
     }

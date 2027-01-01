@@ -132,14 +132,30 @@ public sealed partial class Betriebsablauf(Layout layout, Werkzeuge w, Action<st
         }
     }
 
+    /// <summary>Volle Platte oder geschlossenes Fenster dürfen keinen Ablauf abbrechen, schon gar nicht einen Rückfall.</summary>
     private void Melde(string zeile)
     {
-        ausgabe(zeile);
-        if (_umgebung is not null)
+        try
+        {
+            ausgabe(zeile);
+        }
+        catch (IOException)
+        {
+            // Das Protokoll bekommt die Zeile trotzdem.
+        }
+        if (_umgebung is null)
+        {
+            return;
+        }
+        try
         {
             Directory.CreateDirectory(layout.Logs(_umgebung));
             File.AppendAllText(Path.Combine(layout.Logs(_umgebung), "betrieb.log"),
                 $"{w.Zeit.GetLocalNow():yyyy-MM-dd HH:mm:ss} {zeile}{Environment.NewLine}");
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException)
+        {
+            // Angezeigt ist sie schon.
         }
     }
 

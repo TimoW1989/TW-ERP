@@ -110,7 +110,7 @@ public sealed class SystemdTests
     }
 
     [Fact]
-    public void Verlaengert_wird_taeglich_versetzt_und_nur_mit_Schreibrecht_in_der_Installation()
+    public void Verlaengert_wird_taeglich_versetzt_und_nur_mit_Schreibrecht_fuer_Installation_und_Proxy()
     {
         var (prod, dev) = (Umgebungsprofil.Fuer("prod"), Umgebungsprofil.Fuer("dev"));
         var dienst = Zeilen(SystemdUnits.Verlaengerung(prod.Zertifikatsdienst, prod, "/opt/twerp/betrieb/aktuell/twerp-betrieb", "/opt/twerp"));
@@ -119,6 +119,8 @@ public sealed class SystemdTests
         Assert.Contains("ExecStart=/opt/twerp/betrieb/aktuell/twerp-betrieb zertifikat --umgebung prod --wurzel /opt/twerp", dienst);
         Assert.Contains("ReadWritePaths=/opt/twerp", dienst);
         Assert.Contains("ProtectSystem=strict", dienst);
+        // Lauten die Einstellungen des Reverse Proxy nach einem Update anders, schreibt sie auch die Verlängerung.
+        Assert.Contains("ReadWritePaths=-/etc/caddy", dienst);
         // Kein zweiter Versuch gleich danach: Die Zertifikatsdienste begrenzen die Zahl.
         Assert.DoesNotContain(dienst, z => z.StartsWith("Restart", StringComparison.Ordinal));
         Assert.Contains("OnCalendar=*-*-* 03:10:00", Zeilen(SystemdUnits.Verlaengerungszeit("x", prod)));

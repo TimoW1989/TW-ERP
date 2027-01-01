@@ -204,8 +204,12 @@ internal sealed class FakeServer(FakeGesundheit gesundheit) : IServer
 
     public bool FuehrtHierher { get; set; } = true;
 
+    /// <summary>Wird vor jedem Abgleich des Proxys mit dem Namen gerufen; darf werfen.</summary>
+    public Action<string>? VorProxy { get; set; }
+
     public Task<bool> ProxyAsync(Umgebungsprofil umgebung, string name, string stammzertifikat, string? zertifikat = null, bool neustart = false, CancellationToken ct = default)
     {
+        VorProxy?.Invoke(name);
         var neu = Namen.GetValueOrDefault(umgebung.Kennung) != name || Zertifikate.GetValueOrDefault(umgebung.Kennung) != zertifikat;
         Namen[umgebung.Kennung] = name;
         Zertifikate[umgebung.Kennung] = zertifikat;
@@ -317,6 +321,9 @@ internal sealed class FakeRechte : IRechte
 {
     public List<string> Aufrufe { get; } = [];
 
+    /// <summary>Zahl der Dateien je Ordner, als seine Rechte zum ersten Mal gesetzt wurden.</summary>
+    public Dictionary<string, int> InhaltBeimErstenErlauben { get; } = [];
+
     public Task SchuetzenAsync(string ordner, CancellationToken ct = default)
     {
         Aufrufe.Add("schuetzen " + Path.GetFileName(ordner));
@@ -326,6 +333,7 @@ internal sealed class FakeRechte : IRechte
     public Task ErlaubenAsync(string ordner, string konto, bool schreiben, CancellationToken ct = default)
     {
         Aufrufe.Add($"erlauben {Path.GetFileName(ordner)} {konto} {(schreiben ? "M" : "RX")}");
+        InhaltBeimErstenErlauben.TryAdd(ordner, Directory.GetFiles(ordner).Length);
         return Task.CompletedTask;
     }
 

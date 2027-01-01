@@ -419,6 +419,8 @@ async function teilZwei() {
  */
 async function teilDomain() {
   const KURZ = 300
+  // Ohne den Befehl „zertifikat“ und mit Betriebsdienst: So stehen Server da, die ihn mit einem Update bekommen.
+  const AUSGANG = '2027.1.2'
   const dienst = (port) => `https://acme.netz.example:${port}/dir`
   const schluessel = randomBytes(32).toString('base64')
   const falsch = randomBytes(32).toString('base64')
@@ -426,9 +428,19 @@ async function teilDomain() {
   kopiere(PEBBLE, '/usr/local/bin/pebble')
 
   abschnitt('Prod und Dev auf einer Maschine, erst mit eigener Zertifizierungsstelle')
-  einrichten('dev', 'erp-dev.example')
-  einrichten('prod', 'erp.example')
-  // Die zweite Umgebung startet nur Dev neu.
+  auf(`curl -fsSL --retry 3 -o /root/ausgang.sh https://github.com/TimoW1989/TW-ERP/releases/download/v${AUSGANG}/TW-ERP-${AUSGANG}-server-einrichten.sh`)
+  for (const [umgebung, name] of [['dev', 'erp-dev.example'], ['prod', 'erp.example']]) auf(`bash /root/ausgang.sh --umgebung ${umgebung} --adresse ${name}`)
+  const unbekannt = () => assert.match(auf('twerp-betrieb zertifikat --umgebung dev --art oeffentlich --probe', { darf: [2] }).text, /Unbekanntes Argument '--probe'/)
+  unbekannt()
+  const einspielen = (umgebung) => auf(`twerp-betrieb aktualisieren --umgebung ${umgebung} --version ${V1} --quelle /root/pakete`)
+  einspielen('dev')
+  // Das Werkzeug folgt der Version in Prod, nach einem Update von Hand mit dem nächsten Start des Betriebsdienstes.
+  auf('systemctl restart TwErp-Betrieb')
+  await warte(10_000)
+  unbekannt()
+  einspielen('prod')
+  auf('systemctl restart TwErp-Betrieb')
+  await bis('twerp-betrieb mit neuer Version', async () => still('twerp-betrieb version') === V1)
   auf('test ! -e /usr/bin/lego && systemctl restart TwErp-dev')
   assert.match(auf('twerp-betrieb status --umgebung prod').text, /Zertifikat: eigene Zertifizierungsstelle/)
 
@@ -493,6 +505,14 @@ for _ in $(seq 30); do curl -fsS https://acme.netz.example:${verwaltung}/roots/0
   console.log(gespielt)
   assert.match(gespielt, /Probe gelungen/)
   await unveraendert()
+
+  abschnitt('Fenster mitten im Umstellen geschlossen: Der vorige Stand kommt zurück')
+  const abgebrochen = auf(`twerp-betrieb zertifikat --umgebung dev --art oeffentlich --adresse erp-dev.firma.example --acme-server ${dienst(14000)} --dns-server 127.0.0.1 & p=$!
+until grep -q firma /etc/caddy/twerp/dev.caddy; do kill -0 $p || break; sleep 0.01; done; kill -HUP $p; wait $p`, { darf: [130] }).text
+  assert.match(abgebrochen, /Stelle den vorigen Stand wieder her/)
+  assert.equal(still('cat /etc/caddy/twerp/*.caddy /opt/twerp/*/konfig/twerp.json | sha256sum'), vorher[1])
+  auf('test ! -e /opt/twerp/betrieb/konfig/zertifikat-dev.json && test ! -e /opt/twerp/zertifikate/dev/zertifikat.pem && ! systemctl cat TwErp-dev-zertifikat.timer 2>/dev/null')
+  assert.ok(await eigen.gesund(V1, 'dev'))
 
   abschnitt('Dev umstellen, dann Prod mit demselben Zugang')
   const dev = zertifikat('dev', `--art oeffentlich --adresse erp-dev.firma.example --acme-server ${dienst(14000)} --dns-server 127.0.0.1`).text
