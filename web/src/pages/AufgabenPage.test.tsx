@@ -78,6 +78,16 @@ describe('Weg zur Arbeit', () => {
 })
 
 describe('Fälligkeit und leere Liste', () => {
+  it('ein Klick in die Zeile neben den Link klappt die Aufgabe auf, eine Rückfrage heißt dort „Ansehen“', async () => {
+    zeilen = [aufgabe({ rueckfrage: 'r1', schluessel: '3000003', objekt: '3000003 Demokunde' })]
+    render(mitRechten(AV, <AufgabenPage onOpen={() => undefined} />))
+    const link = await screen.findByRole('link', { name: '3000003 Demokunde' })
+    expect(screen.getByRole('button', { name: 'Ansehen: Aufgabe 3000003' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Mehr zu Aufgabe 3000003' })).toBeNull()
+    fireEvent.click(link.closest('td')!)
+    await waitFor(() => expect(gelesen).toContain('/api/vorgang/aufgaben/a1'))
+  })
+
   it('ohne eigene Aufgaben nennt sie das Überfällige der anderen, aber nur mit dem Recht darauf', async () => {
     leer = true
     fremdUeberfaellig = 3

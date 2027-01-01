@@ -821,7 +821,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   SBWP: {
     titel: 'Meine Aufgaben',
     wozu: 'Was Sie und Ihre Rollen zu tun haben, das Dringendste zuerst. Die meisten Aufgaben erledigen sich, sobald die Arbeit getan ist.',
-    schritte: ['Mit „Fällig“ eingrenzen. Unter „Zuständig“ sehen Sie auch, was Ihre Kollegen übernommen haben.', 'Das Objekt in der Zeile anklicken und dort die Arbeit tun.', 'Eine Rückfrage anklicken und gleich hier beantworten. Gelesene Antworten verschwinden von selbst.', '„Bearbeiten“, um die Aufgabe anzunehmen, weiterzugeben oder zurückzustellen.', '„Aufgabe anlegen“ für sich oder andere. Vor dem Urlaub unter „Abwesenheit“ einen Vertreter eintragen.'],
+    schritte: ['Mit „Fällig“ eingrenzen. Unter „Zuständig“ sehen Sie auch, was Ihre Kollegen übernommen haben.', 'Das Objekt in der Zeile anklicken und dort die Arbeit tun.', 'Eine Rückfrage anklicken und gleich hier beantworten. Gelesene Antworten verschwinden von selbst.', '„Mehr“, um die Aufgabe anzunehmen, weiterzugeben oder zurückzustellen.', '„Aufgabe anlegen“ für sich oder andere. Vor dem Urlaub unter „Abwesenheit“ einen Vertreter eintragen.'],
     tasten: [BLAETTERN],
     verwandt: ['KA22', 'MM05', 'SM36'],
     suche: ['was ist zu tun', 'To-do', 'überfällig', 'Erinnerung', 'Aufgabe weitergeben', 'Vertretung', 'Urlaub', 'Abwesenheit', 'Rückfrage beantworten', 'Notiz für mich'],
