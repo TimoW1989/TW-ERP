@@ -111,7 +111,7 @@ export function ReklamationPage({ nummer, nurAnzeigen, onOpen }: { nummer: strin
   )
   const text = (name: 'ursache' | 'abschluss', label: string, hint: string) => (
     <Field id={`qr-${name}`} label={label} wide error={fehler[name]} hint={hint}>
-      <textarea id={`qr-${name}`} className="tw-input" rows={3} maxLength={2000} readOnly={!aenderbar} value={form[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`qr-${name}`, fehler[name], hint)} />
+      <textarea id={`qr-${name}`} className="tw-input tw-qm-text" rows={3} maxLength={2000} readOnly={!aenderbar} value={form[name]} onChange={(e) => setze({ [name]: e.target.value })} {...fieldAria(`qr-${name}`, fehler[name], hint)} />
     </Field>
   )
 
@@ -174,7 +174,8 @@ export function ReklamationPage({ nummer, nurAnzeigen, onOpen }: { nummer: strin
                 <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
               </form>
             </Card>
-            <Dokumentekarte objekt={{ modul: 'qualitaet', objektart: 'Reklamation', schluessel: r.nummer }} titel="Fotos und Dokumente" nurLesen={Boolean(nurAnzeigen)} stand={`${r.nummer}-${r.berichtversion}`} />
+            {/* Bericht und Schriftwechsel nennen den Partner. */}
+            {mitPartner ? <Dokumentekarte objekt={{ modul: 'qualitaet', objektart: 'Reklamation', schluessel: r.nummer }} titel="Fotos und Dokumente" nurLesen={Boolean(nurAnzeigen)} stand={`${r.nummer}-${r.berichtversion}`} /> : null}
             <Aenderungen laden={ladeAenderungen} stand={`${r.nummer}-${r.version}`} />
           </div>
           <div className="tw-col-side">
@@ -183,7 +184,7 @@ export function ReklamationPage({ nummer, nurAnzeigen, onOpen }: { nummer: strin
                 {r.hindernisse.length === 0 ? <p>Alles da. Die Reklamation lässt sich abschließen.</p> : <ul className="tw-list-plain tw-qm-fehlt">{r.hindernisse.map((h) => <li key={h}>{h}</li>)}</ul>}
               </Card>
             ) : <Card title="Abgeschlossen" id="card-qr-fertig"><p>{`${r.abgeschlossenAm ? formatTag(r.abgeschlossenAm) : ''}${r.abgeschlossenVon ? ` von ${r.abgeschlossenVon}` : ''}`}</p></Card>}
-            {r.dokument && r.dokumentversion ? <Card title="8D-Bericht" id="card-qr-bericht"><p><a className="tw-link" href={inhaltUrl(r.dokument, r.dokumentversion, true)} target="_blank" rel="noreferrer">{`Version ${r.berichtversion}`}</a>{r.berichtAm ? <span className="tw-caption tw-vo-unten" data-tag>{`ausgegeben ${formatTag(r.berichtAm)}`}</span> : null}</p></Card> : null}
+            {mitPartner && r.dokument && r.dokumentversion ? <Card title="8D-Bericht" id="card-qr-bericht"><p><a className="tw-link" href={inhaltUrl(r.dokument, r.dokumentversion, true)} target="_blank" rel="noreferrer">{`Version ${r.berichtversion}`}</a>{r.berichtAm ? <span className="tw-caption tw-vo-unten" data-tag>{`ausgegeben ${formatTag(r.berichtAm)}`}</span> : null}</p></Card> : null}
             <Rueckfragenkarte objekt={{ modul: 'qualitaet', objektart: 'Reklamation', schluessel: r.nummer }} stand={`${r.status}-${r.version}`} />
           </div>
         </div>
@@ -204,7 +205,7 @@ function Abschlussdialog({ hindernisse, offene, vorgabe, laeuft, onAbschluss, on
         <fieldset className="tw-rm-toepfe"><legend>War sie berechtigt?</legend>
           {[true, false].map((w) => <label key={String(w)} className="tw-rm-topf"><input type="radio" name="qr-berechtigt" data-startfokus={w || undefined} checked={berechtigt === w} onChange={() => setBerechtigt(w)} />{w ? 'Ja' : 'Nein'}</label>)}
         </fieldset>
-        <Field id="qr-antwort" label={berechtigt ? 'Antwort' : 'Warum nicht?'} required wide><textarea id="qr-antwort" className="tw-input" rows={3} maxLength={2000} aria-required="true" value={antwort} onChange={(e) => setAntwort(e.target.value)} /></Field>
+        <Field id="qr-antwort" label={berechtigt ? 'Antwort' : 'Warum nicht?'} required wide><textarea id="qr-antwort" className="tw-input tw-qm-text" rows={3} maxLength={2000} aria-required="true" value={antwort} onChange={(e) => setAntwort(e.target.value)} /></Field>
         {fehlt.length > 0 ? <MessageStrip tone="warning" title="Es fehlt noch etwas."><ul className="tw-list-plain">{fehlt.map((h) => <li key={h}>{h}</li>)}</ul></MessageStrip> : null}
         <div className="tw-frage-aktionen"><button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button><button type="submit" className="tw-btn tw-btn-emphasized" disabled={laeuft || fehlt.length > 0 || !antwort.trim()}>Abschließen</button></div>
       </form>

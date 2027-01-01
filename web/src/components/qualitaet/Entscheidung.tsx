@@ -70,7 +70,7 @@ export function Entscheidung({ b, laeuft, fehler, tue }: { b: Befund; laeuft: bo
         {art === 'Sonderfreigabe' ? (
           <form className="tw-form" aria-label="Sonderfreigabe" noValidate onSubmit={(e) => { e.preventDefault(); void sende('Sonderfreigabe') }}>
             <Field id="qb-auflage" label="Abweichung und Auflage" required wide error={falsch.auflage} hint={sofort ? 'Gilt sofort und bleibt als Nachweis am Befund' : 'Eine zweite Person gibt frei; so lange bleiben die Teile in Klärung'}>
-              <textarea id="qb-auflage" className="tw-input" rows={2} maxLength={300} aria-required="true" placeholder="z. B. Ø 0,02 zu groß, nur für Ersatzteile" value={auflage} onChange={(e) => { setAuflage(e.target.value); setEigene({}) }} {...fieldAria('qb-auflage', falsch.auflage, 'hint')} />
+              <textarea id="qb-auflage" className="tw-input tw-qm-text" rows={2} maxLength={300} aria-required="true" placeholder="z. B. Ø 0,02 zu groß, nur für Ersatzteile" value={auflage} onChange={(e) => { setAuflage(e.target.value); setEigene({}) }} {...fieldAria('qb-auflage', falsch.auflage, 'hint')} />
             </Field>
             <div><button type="submit" className="tw-btn tw-btn-emphasized tw-rm-knopf" disabled={laeuft}>{sofort ? 'Freigeben' : 'Freigabe beantragen'}</button></div>
           </form>

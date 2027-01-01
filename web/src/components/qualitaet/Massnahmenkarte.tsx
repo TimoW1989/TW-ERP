@@ -88,7 +88,7 @@ function Massnahmendialog({ r, m, onFertig, onAbbruch }: Dialogeigenschaften & {
       <form className="tw-form" aria-label="Maßnahme" noValidate onSubmit={(e) => { e.preventDefault(); void sichern() }}>
         {meldung ? <MessageStrip tone="negative" title="Nicht gesichert.">{meldung}</MessageStrip> : null}
         <div className="tw-form-grid">
-          <Field id="qr-m-text" label="Was ist zu tun?" required wide error={fehler.text}><textarea id="qr-m-text" data-startfokus className="tw-input" rows={2} maxLength={2000} aria-required="true" value={form.text} onChange={(e) => setze({ text: e.target.value })} {...fieldAria('qr-m-text', fehler.text)} /></Field>
+          <Field id="qr-m-text" label="Was ist zu tun?" required wide error={fehler.text}><textarea id="qr-m-text" data-startfokus className="tw-input tw-qm-text" rows={2} maxLength={2000} aria-required="true" value={form.text} onChange={(e) => setze({ text: e.target.value })} {...fieldAria('qr-m-text', fehler.text)} /></Field>
           <Field id="qr-m-art" label="Wozu" error={fehler.art}><Auswahlliste id="qr-m-art" value={form.art} eintraege={ARTEN} onChange={(e) => setze({ art: e.target.value })} {...fieldAria('qr-m-art', fehler.art)} /></Field>
           <Field id="qr-m-person" label="Wer" required error={fehler.person}><Auswahlliste id="qr-m-person" filter leer="Bitte wählen" keineTreffer="Niemand gefunden." value={form.person} eintraege={m?.personId && !personen.some((p) => p.wert === m.personId) ? [{ wert: m.personId, text: m.person ?? '' }, ...personen] : personen} onChange={(e) => setze({ person: e.target.value })} {...fieldAria('qr-m-person', fehler.person)} /></Field>
           <Field id="qr-m-frist" label="Bis" required error={fehler.frist}><input id="qr-m-frist" className="tw-input" type="date" min={m ? undefined : isoDate(new Date())} aria-required="true" value={form.frist} onChange={(e) => setzeFrist(e.target.value)} {...fieldAria('qr-m-frist', fehler.frist)} /></Field>
@@ -116,7 +116,7 @@ function Pruefdialog({ r, m, onFertig, onAbbruch }: Dialogeigenschaften & { m: M
     <Dialog id="qr-pruefen" formular titel={`Hat Maßnahme ${m.nr} gewirkt?`} text={m.text} onAbbruch={onAbbruch}>
       <div className="tw-form">
         {meldung ? <MessageStrip tone="negative" title="Nicht gesichert.">{meldung}</MessageStrip> : null}
-        <Field id="qr-wirkung" label="Woran sehen Sie das?" required wide error={fehler}><textarea id="qr-wirkung" data-startfokus className="tw-input" rows={2} maxLength={2000} aria-required="true" placeholder="z. B. drei Lose ohne Fehler geprüft" value={ergebnis} onChange={(e) => { setErgebnis(e.target.value); setFehler(null) }} {...fieldAria('qr-wirkung', fehler)} /></Field>
+        <Field id="qr-wirkung" label="Woran sehen Sie das?" required wide error={fehler}><textarea id="qr-wirkung" data-startfokus className="tw-input tw-qm-text" rows={2} maxLength={2000} aria-required="true" placeholder="z. B. drei Lose ohne Fehler geprüft" value={ergebnis} onChange={(e) => { setErgebnis(e.target.value); setFehler(null) }} {...fieldAria('qr-wirkung', fehler)} /></Field>
         <div className="tw-frage-aktionen"><button type="button" className="tw-btn" onClick={onAbbruch}>Abbrechen</button><button type="button" className="tw-btn" disabled={laeuft} onClick={() => void sichern(false)}>Nein</button><button type="button" className="tw-btn tw-btn-emphasized" disabled={laeuft} onClick={() => void sichern(true)}>Ja, sie wirkt</button></div>
       </div>
     </Dialog>

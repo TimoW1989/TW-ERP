@@ -125,5 +125,5 @@ export const FERTIGUNGSANSICHTEN: { name: string; titel: string; open: (p: Page,
     await p.goto('/#/verwendung/26-000013')
     await expect(p.getByRole('table', { name: 'In der Fertigung' })).toContainText('26-000099')
   } },
-  { name: 'einstellen', titel: 'Fertigung einstellen (OCO1)', open: async (p, t) => { await auf(p, t, 'fertigung-einstellen'); await expect(p.getByRole('table', { name: 'Gründe' })).toContainText('Ausschuss') } },
+  { name: 'einstellen', titel: 'Fertigung einstellen (OCO1)', open: async (p, t) => { await auf(p, t, 'fertigung-einstellen'); await expect(p.getByRole('region', { name: 'Gründe' })).toContainText('Ausschuss') } },
 ]

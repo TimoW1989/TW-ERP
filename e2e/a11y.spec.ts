@@ -12,6 +12,7 @@ import { FERTIGUNGSANSICHTEN } from './fertigung-ansichten'
 import { FIRMENDATENANSICHTEN } from './firmenangaben-ansichten'
 import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
 import { PRUEFMITTELANSICHTEN } from './pruefmittel-ansichten'
+import { QUALITAETSANSICHTEN } from './qualitaet-ansichten'
 import { RUECKFRAGENANSICHTEN } from './rueckfragen-ansichten'
 import { RUESTANSICHTEN } from './ruesten-ansichten'
 import { WERKZEUGANSICHTEN } from './werkzeuge-ansichten'
@@ -274,6 +275,10 @@ test.describe('Prüfmittel', () => {
   // Drei Ansichten zeigen Abgelehntes.
   test.use({ expectedConsoleErrors: [/status of 40[09] .*\/api\/pruefmittel\//] })
   pruefe(PRUEFMITTELANSICHTEN.map((a) => ({ name: `Prüfmittel: ${a.titel}`, db: true, open: a.open })))
+})
+
+test.describe('Qualität', () => {
+  pruefe(QUALITAETSANSICHTEN.map((a) => ({ name: `Qualität: ${a.titel}`, db: true, open: a.open })))
 })
 
 test.describe('Werkzeuge', () => {

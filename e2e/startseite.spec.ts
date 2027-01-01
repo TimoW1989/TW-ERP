@@ -73,13 +73,13 @@ for (const rolle of Object.keys(ROLLEN) as Rollenname[]) test.describe(`Startsei
 test('Eine lange Gruppe steht nur geteilt da, wo sie sonst nicht passt; die Fortsetzung heißt „weiter“', async ({ page }) => {
   const ueberschriften = page.locator('.tw-verz h3')
   await openLaunchpad(page)
-  await expect(ueberschriften).toHaveCount(8)
+  await expect(ueberschriften).toHaveCount(7)
   await page.setViewportSize({ width: 1366, height: 768 })
-  await expect(ueberschriften.filter({ hasText: 'weiter' })).toHaveText(['Werkzeuge und Prüfmittel, weiter'])
+  await expect(ueberschriften.filter({ hasText: 'weiter' })).toHaveText(['Fertigung und Kapazität, weiter', 'Werkzeuge und Prüfmittel, weiter', 'Material und Partner, weiter'])
   // Jede Funktion genau einmal, in derselben Reihenfolge wie ungeteilt.
   const geteilt = await page.locator('.tw-verz .tw-fn-code').allTextContents()
   await page.setViewportSize({ width: 1707, height: 960 })
-  await expect(ueberschriften).toHaveCount(8)
+  await expect(ueberschriften).toHaveCount(7)
   expect(geteilt).toEqual(await page.locator('.tw-verz .tw-fn-code').allTextContents())
 })
 

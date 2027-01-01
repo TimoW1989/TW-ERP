@@ -173,7 +173,7 @@ export function BefundPage({ nummer, nurAnzeigen, onOpen }: { nummer: string; nu
                       </>
                     )}
                     <Field id="qb-charge" label="Materialcharge" error={fehler.charge} hint="Falls es am Material liegt"><Auswahlliste id="qb-charge" disabled={fest || b.chargeGesperrt} freitext lade={darf('material.charge.sehen') ? sucheCharge : undefined} spalten={CHARGENSPALTEN} value={form.charge} maxLength={40} keineTreffer="Keine Charge gefunden." onChange={(e) => setze({ charge: e.target.value })} {...fieldAria('qb-charge', fehler.charge, 'hint')} /></Field>
-                    <Field id="qb-beschreibung" label="Beschreibung" wide error={fehler.beschreibung}><textarea id="qb-beschreibung" className="tw-input" rows={3} maxLength={2000} value={form.beschreibung} onChange={(e) => setze({ beschreibung: e.target.value })} {...fieldAria('qb-beschreibung', fehler.beschreibung)} /></Field>
+                    <Field id="qb-beschreibung" label="Beschreibung" wide error={fehler.beschreibung}><textarea id="qb-beschreibung" className="tw-input tw-qm-text" rows={3} maxLength={2000} value={form.beschreibung} onChange={(e) => setze({ beschreibung: e.target.value })} {...fieldAria('qb-beschreibung', fehler.beschreibung)} /></Field>
                   </div>
                 </fieldset>
                 <button type="submit" hidden aria-hidden="true" tabIndex={-1} />

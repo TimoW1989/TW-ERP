@@ -185,7 +185,7 @@ export function QualitaetAnlegenPage({ auftrag: vonAussen, onOpen }: { auftrag?:
                 </Field>
               ) : null}
               {darf('material.charge.sehen') ? <Field id="qm-charge" label="Materialcharge, falls es daran liegt" error={fehler.charge}><Auswahlliste id="qm-charge" freitext lade={sucheCharge} spalten={CHARGENSPALTEN} value={form.charge} maxLength={40} placeholder="Nummer oder Suchwort" keineTreffer="Keine Charge gefunden." onChange={(e) => setze({ charge: e.target.value })} {...fieldAria('qm-charge', fehler.charge)} /></Field> : null}
-              <Field id="qm-beschreibung" label="Beschreibung" wide error={fehler.beschreibung}><textarea id="qm-beschreibung" className="tw-input" rows={2} maxLength={2000} placeholder="Freiwillig, z. B. Ø 25 H7 um 0,03 zu groß" value={form.beschreibung} onChange={(e) => setze({ beschreibung: e.target.value })} {...fieldAria('qm-beschreibung', fehler.beschreibung)} /></Field>
+              <Field id="qm-beschreibung" label="Beschreibung" wide error={fehler.beschreibung}><textarea id="qm-beschreibung" className="tw-input tw-qm-text" rows={2} maxLength={2000} placeholder="Freiwillig, z. B. Ø 25 H7 um 0,03 zu groß" value={form.beschreibung} onChange={(e) => setze({ beschreibung: e.target.value })} {...fieldAria('qm-beschreibung', fehler.beschreibung)} /></Field>
             </div>
             <button type="submit" className="tw-btn tw-btn-emphasized tw-rm-knopf tw-rm-haupt" disabled={laeuft}>{form.richtung ? 'Reklamation anlegen' : 'Melden'}</button>
           </form>

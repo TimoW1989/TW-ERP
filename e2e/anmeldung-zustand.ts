@@ -12,6 +12,7 @@ export const ROLLEN = {
   meister: { anmeldename: 'demo.meister', passwort: 'Demo-Meister-900!' },
   werker: { anmeldename: 'demo.werker', passwort: 'Demo-Werker-900!' },
   pruefmittel: { anmeldename: 'demo.pruefmittel', passwort: 'Demo-Pruefmittel-900!' },
+  qualitaet: { anmeldename: 'demo.qualitaet', passwort: 'Demo-Qualitaet-900!' },
   werkzeug: { anmeldename: 'demo.werkzeug', passwort: 'Demo-Werkzeug-900!' },
   lesen: { anmeldename: 'demo.lesen', passwort: 'Demo-Lesen-900-ok!' },
 } as const
