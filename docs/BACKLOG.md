@@ -529,6 +529,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - Ein Abruf, der weniger liefert und erledigt ist, gibt die Fehlmenge nicht zurück. Empfehlung: in den Hilfetext aufnehmen, sobald jemand fragt.
   - `VA05` und `VA42` nennen bei Rahmen mit mehreren Waren die ganze Bezeichnung; sehr lange machen die Zeile hoch. Empfehlung: so lassen, sonst sind zwei ähnliche Waren nicht zu unterscheiden.
 - Änderungsprotokoll auf dem Telefon (400 px): Die Tabelle schiebt Auftrag und Rahmen in die Breite, schon vor Welle 20. Empfehlung: in einen eigenen Bereich zum Blättern setzen, für alle Seiten zugleich.
+- Rückmelden (`CO11`): Im E2E „Charge tauschen mitten im Los“ ging einmal das erste Zeichen des Aufklebers verloren, der gleich nach der Karte gescannt wurde („HFT…“ statt „CHFT…“); die Wiederholung war grün, kein Fehler von Welle 20. Empfehlung: nachstellen und klären, ob es auch am Gerät vorkommt, wenn die Karte noch lädt; nicht nur im Test warten.
   - **Vor dem ersten echten Rahmen:** Text der Bestätigung (Laufzeit, Abnahme der Gesamtmenge, Preisbindung) fachkundig prüfen lassen.
 - Offen aus den Paketen der Welle 15 (28.12.):
   - **Vor der ersten echten Änderung oder Stornierung:** Belegtexte und Stornokosten fachkundig prüfen lassen.
