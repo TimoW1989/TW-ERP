@@ -35,6 +35,8 @@ export const MELDUNGSART: Readonly<Record<Meldungsart, string>> = {
 }
 export const PHASE: Readonly<Record<Zeitphase, string>> = { Ruesten: 'Rüsten', Fertigen: 'Fertigen', Ungetrennt: 'Rüsten und Fertigen' }
 
+/** Früherer Fertigungsauftrag desselben Teils. */
+export interface Planquelle { nummer: string; index: string | null; freigegebenAm: string; arbeitsgaenge: number }
 /** `text` null: in Ordnung. */
 export interface Pruefzeile { merkmal: string; text: string | null; sperrt: boolean }
 export interface Auftragszeile {
@@ -220,6 +222,8 @@ export interface Fertigungsauftrag {
   abgleichhindernis: string | null
   /** Gute Stück, die nach dem, was fertig gemeldet ist, zur Menge fehlen. */
   fehlmenge: number
+  /** Nur vor der Freigabe; der beste Vorschlag steht vorn. */
+  planquellen: Planquelle[]
 }
 export interface Anrechnung { nummer: string; menge: number }
 export interface Mengenzeile { topf: Topf; menge: number; grund?: string | null }
@@ -298,7 +302,7 @@ export const blendeAus = (wahl: readonly Positionswahl[]) => anfrage<undefined>(
 export const blendeEin = (wahl: readonly Positionswahl[]) => anfrage<undefined>('POST', `${F}/ohne-auftrag/einblenden`, gewaehlte(wahl))
 export const gibFrei = (auftraege: readonly { nummer: string; version: number }[]) => anfrage<Freigabeantwort>('POST', `${A}/freigeben`, { auftraege: auftraege.map(({ nummer, version }) => ({ nummer, version })) })
 export const kartenUrl = (nummern: readonly string[]): string => listenUrl(`${A}/karten.pdf`, { nummern })
-export type Schritt = 'index' | 'abbrechen' | 'abschliessen' | 'kundenaenderung' | 'karten' | 'halt' | 'halt/aufheben'
+export type Schritt = 'arbeitsplan' | 'index' | 'abbrechen' | 'abschliessen' | 'kundenaenderung' | 'karten' | 'halt' | 'halt/aufheben'
 export const fuehreAus = (a: Pick<Fertigungsauftrag, 'nummer' | 'version'>, schritt: Schritt, angaben: object = {}) => anfrage<Fertigungsauftrag>('POST', `${pfad(a.nummer)}/${schritt}`, { version: a.version, ...angaben })
 export const getMeldungen = (nummer: string, signal?: AbortSignal) => anfrage<Meldung[]>('GET', `${pfad(nummer)}/meldungen`, undefined, signal)
 export const getFertigungsaenderungen = (nummer: string, signal?: AbortSignal) => anfrage<Aenderung[]>('GET', `${pfad(nummer)}/aenderungen`, undefined, signal)

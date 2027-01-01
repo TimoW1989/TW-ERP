@@ -247,10 +247,10 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   CO02: {
     titel: 'Fertigungsauftrag ändern',
     wozu: 'Arbeitsplan, Material und Menge eines Fertigungsauftrags prüfen und anpassen.',
-    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', 'Unter „Material“ steht, welche Chargen im Auftrag stecken.', '„Anhalten“ sperrt jedes Gerät. Solange der Auftrag steht, gibt es „Sperrkarte drucken“.'],
+    schritte: ['„Vor der Freigabe“ nennt, was fehlt. Arbeitsplan und Material anpassen, dann „Freigeben und Karte drucken“.', 'Gab es das Teil schon: „Arbeitsplan übernehmen aus …“ holt Arbeitsgänge, Plätze, Zeiten und Programme des letzten Auftrags.', 'Nach der Freigabe braucht jede Änderung einen Grund. Falsche Meldungen unten „Berichtigen“ oder „Zurücknehmen“.', 'Bei neuem Kundenwunsch oder Zeichnungsindex oben entscheiden. Nach dem Umstellen die neue Karte drucken, dann geht es weiter.', 'Unter „Material“ stehen die Chargen im Auftrag. „Anhalten“ sperrt jedes Gerät; solange gibt es „Sperrkarte drucken“.'],
     tasten: [SICHERN, ZUR_LISTE],
     verwandt: ['CO05', 'CO11', 'CO03', 'VA02'],
-    suche: ['Arbeitsplan ändern', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'Fehlmenge', 'nachfertigen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
+    suche: ['Arbeitsplan ändern', 'Arbeitsplan kopieren', 'alten Auftrag als Vorlage', 'Menge ändern', 'Fertigung anhalten', 'Karte nachdrucken', 'Karte verloren', 'Rückmeldung stornieren', 'Zeit berichtigen', 'Auftrag abschließen', 'Fehlmenge', 'nachfertigen', 'neuer Zeichnungsindex', 'Sperrkarte', 'welche Charge steckt im Auftrag'],
   },
   CO03: {
     titel: 'Fertigungsauftrag anzeigen',

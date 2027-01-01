@@ -62,6 +62,51 @@ describe('Fertigungsauftrag (CO02/CO03)', () => {
     expect(document.body.textContent).not.toContain('30.06.2026')
   })
 
+  describe('Arbeitsplan übernehmen', () => {
+    const quelle = (nummer: string, index: string) => ({ nummer, index, freigegebenAm: '2027-02-11T09:00:00Z', arbeitsgaenge: 3 })
+    const leer = (): Partial<Fertigungsauftrag> => ({ status: 'Angelegt', karten: [], arbeitsgaenge: [], planquellen: [quelle('4000007', 'B'), quelle('4000009', 'A')] })
+    const auf = async () => { fireEvent.click(await screen.findByRole('button', { name: 'Arbeitsplan übernehmen aus …' })) }
+
+    it('der letzte Auftrag des Teils steht schon da: zwei Klicks', async () => {
+      const rufe = server(fertigungsauftrag(leer()))
+      zeige(AV)
+      await auf()
+      expect(screen.getByText(/4000007, Index B, 3 Arbeitsgänge, freigegeben 11.02.2027/)).toBeTruthy()
+      expect(screen.queryByText(/Anderer Zeichnungsindex/)).toBeNull()
+      fireEvent.click(screen.getByRole('button', { name: 'Übernehmen', hidden: true }))
+      await screen.findByText('Arbeitsplan aus 4000007 übernommen.')
+      expect(rufe.find((r) => r.url.endsWith('/arbeitsplan'))?.inhalt).toEqual({ version: 5, von: '4000007', ersetzen: false })
+    })
+
+    it('anderer Index und vorhandene Arbeitsgänge stehen vorher da; ein gesperrter Arbeitsplatz danach', async () => {
+      const rufe = server(fertigungsauftrag({ status: 'Angelegt', karten: [], planquellen: [quelle('4000009', 'A')], pruefung: [{ merkmal: 'Arbeitsplatz', text: 'Arbeitsplatz 2101 ist gesperrt.', sperrt: false }] }))
+      zeige(AV)
+      await auf()
+      expect(screen.getByText('Anderer Zeichnungsindex: dort A, hier B.')).toBeTruthy()
+      expect(screen.getByText('1 Arbeitsgang ist schon da.')).toBeTruthy()
+      expect(rufe.some((r) => r.methode === 'POST')).toBe(false)
+      fireEvent.click(screen.getByRole('button', { name: 'Ersetzen', hidden: true }))
+      expect(await screen.findByText('Arbeitsplatz 2101 ist gesperrt. Bitte an den Arbeitsgängen ändern.')).toBeTruthy()
+      expect(rufe.find((r) => r.url.endsWith('/arbeitsplan'))?.inhalt).toEqual({ version: 5, von: '4000009', ersetzen: true })
+    })
+
+    it('ohne früheren Auftrag oder ohne Recht gibt es die Taste nicht, mit ungesicherten Eingaben ist sie gesperrt', async () => {
+      server(fertigungsauftrag({ status: 'Angelegt' }))
+      zeige(AV)
+      await screen.findByRole('button', { name: 'Arbeitsgang anfügen' })
+      expect(screen.queryByRole('button', { name: /Arbeitsplan übernehmen/ })).toBeNull()
+      cleanup()
+      server(fertigungsauftrag(leer()))
+      zeige([SEHEN])
+      await screen.findByRole('heading', { name: 'Arbeitsgänge' })
+      expect(screen.queryByRole('button', { name: /Arbeitsplan übernehmen/ })).toBeNull()
+      cleanup()
+      zeige(AV)
+      fireEvent.change(await screen.findByLabelText('Menge'), { target: { value: '80' } })
+      expect(screen.getByRole<HTMLButtonElement>('button', { name: /Arbeitsplan übernehmen/ }).disabled).toBe(true)
+    })
+  })
+
   it('nennt, was von Hand angelegte schon decken', async () => {
     server(fertigungsauftrag({ menge: 40, angerechnet: [{ nummer: '4000007', menge: 60 }] }))
     zeige(AV)

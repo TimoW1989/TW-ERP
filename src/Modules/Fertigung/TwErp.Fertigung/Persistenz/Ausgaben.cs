@@ -73,6 +73,9 @@ internal sealed record Kartenausgabe(int Nummer, int Behaelter, int Von, int Sta
 /// <summary>Zeichnung zum Index am Auftrag, nie „die aktuelle“ (F5).</summary>
 internal sealed record Zeichnungsausgabe(Guid Dokument, int Version, string Dateiname);
 
+/// <summary>Früherer Fertigungsauftrag desselben Teils, aus dem sich der Arbeitsplan übernehmen lässt.</summary>
+internal sealed record Planquelle(string Nummer, string? Index, DateTimeOffset FreigegebenAm, int Arbeitsgaenge);
+
 /// <summary>Position des Kundenauftrags, zu der gefertigt wird.</summary>
 /// <param name="Abweichung">So viele Stück sind mit allen Fertigungsaufträgen mehr (über null) oder weniger eingeplant, als noch zu liefern ist.</param>
 internal sealed record Bestellstand(decimal Bestellt, decimal Geliefert, int Abweichung);
@@ -84,12 +87,13 @@ internal sealed record Bestellstand(decimal Bestellt, decimal Geliefert, int Abw
 /// <param name="Materialhinweis">Was am Material noch fehlt, bevor sich Stück melden lassen, oder wofür keines zugeordnet ist.</param>
 /// <param name="Abgleichhindernis">Warum Fertigungslos oder Reststück nicht als Charge dastehen; der Abgleich läuft weiter.</param>
 /// <param name="Fehlmenge">Gute Stück, die nach dem, was fertig gemeldet ist, zur Menge fehlen.</param>
+/// <param name="Planquellen">Nur vor der Freigabe; der beste Vorschlag steht vorn.</param>
 internal sealed record Auftragsausgabe(string Nummer, int Version, Fertigungsart Art, Fertigungsstatus Status, string? Artikel, string? Index, string? Zeichnungsnummer, string Bezeichnung, string? Werkstoff, string? Masse, string? Oberflaeche,
     int Menge, int Einstellteile, decimal AusschussProzent, int Fertigungsmenge, DateOnly? Endtermin, string? Partner, string? Kunde, string? Bestellnummer, string? Auftrag, int? Auftragsposition, int? Einteilung,
     int? Kalkulation, int? Kalkulationsversion, bool Beistellung, bool Erstmuster, string? Zeugnis, IReadOnlyList<Kundenforderung> Forderungen, Kundenwunsch? Wunsch, string? Bemerkung,
     string? FreigegebenVon, DateTimeOffset? FreigegebenAm, string? Abbruchgrund, string ErstelltVon, DateTimeOffset ErstelltAm, bool Begonnen, IReadOnlyList<Gangausgabe> Arbeitsgaenge, IReadOnlyList<Materialausgabe> Material,
     IReadOnlyList<Haltausgabe> Halte, IReadOnlyList<Kartenausgabe> Karten, IReadOnlyList<Pruefzeile> Pruefung, Zeichnungsausgabe? Zeichnung, decimal SollGesamtMin, decimal IstGesamtMin, IReadOnlyList<Anrechnung> Angerechnet, Bestellstand? Bestellung,
-    string? Fertigungslos, string? NeuerIndex, bool IndexGesperrt, int SchonGemeldet, string? Materialhinweis, string? Abgleichhindernis, int Fehlmenge);
+    string? Fertigungslos, string? NeuerIndex, bool IndexGesperrt, int SchonGemeldet, string? Materialhinweis, string? Abgleichhindernis, int Fehlmenge, IReadOnlyList<Planquelle> Planquellen);
 
 /// <summary>Antwort auf einen Scan.</summary>
 /// <param name="Kartenfehler">Karte ist ersetzt oder unbekannt; dann lässt sich mit ihr nichts melden.</param>
@@ -127,7 +131,7 @@ internal sealed class Ausgabedienst(FertigungDbContext db, Fertigungsdienst dien
             [.. a.Halte.OrderBy(h => h.Seit).Select(h => new Haltausgabe(h.Grund, h.Seit, h is { Modul: FertigungModule.Kennung, Objektart: FertigungsauftragEintrag.Objektart }))],
             [.. a.Karten.OrderBy(k => k.Nummer).Select(k => new Kartenausgabe(k.Nummer, k.Behaelter, k.Von, k.Stand, k.GedrucktAm, k.ErsetztAm is null))],
             pruefung, await ZeichnungAsync(a, ct), zaehlt.Sum(g => g.SollMin), zaehlt.Sum(g => g.IstMin), a.Stand.Angerechnet ?? [], amGeraet ? null : await BestellungAsync(a, ct),
-            a.Fertigungslos, a.NeuerIndex, a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex }), a.Gemeldet, Materialhinweis(a, artikel, await dienst.UebergangAsync(ct)), a.AbgleichOffen ? a.Abgleichhindernis : null, a.Fehlmenge);
+            a.Fertigungslos, a.NeuerIndex, a.Halte.Exists(h => h is { Modul: Sperrabgleich.Modul, Objektart: Sperrabgleich.Artikelindex }), a.Gemeldet, Materialhinweis(a, artikel, await dienst.UebergangAsync(ct)), a.AbgleichOffen ? a.Abgleichhindernis : null, a.Fehlmenge, amGeraet ? [] : await dienst.PlanquellenAsync(a, ct));
     }
 
     private async Task<Bestellstand?> BestellungAsync(FertigungsauftragEintrag a, CancellationToken ct)

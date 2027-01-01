@@ -162,6 +162,30 @@ test.describe('Arbeitsvorbereitung', () => {
     await expect(page.getByRole('heading', { name: 'Fertigungsaufträge', exact: true })).toBeVisible()
   })
 
+  test('Auftrag ohne Arbeitsplan: aus dem letzten Auftrag des Teils übernehmen in 2 Klicks, nichts tippen', async ({ page, request }) => {
+    // Die Demoachse hat eine Kalkulation; ohne sie entstünde der Auftrag so leer wie hier.
+    const neu = (gaenge: object[]) => alsAdmin(async (r) => {
+      const a = (await (await r.post(`${F}/auftraege`, { data: { art: 'Lager', artikel: '50000002', index: 'A', menge: 7 } })).json()) as Auftrag
+      const s = await r.put(`${F}/auftraege/${a.nummer}`, { data: { version: a.version, menge: 7, einstellteile: 0, ausschussProzent: 0, arbeitsgaenge: gaenge } })
+      expect(s.ok(), await s.text()).toBe(true)
+      return (await s.json()) as Auftrag
+    })
+    const name = `Drehen ${kennung()}`
+    const vorlage = await neu([{ bezeichnung: name, arbeitsplatz: '2101', ruestzeitMin: 25, stueckzeitMin: 1.75, teileJeEinheit: 1, bedienanteil: 1, programm: 'O4711' }])
+    await alsAdmin(async (r) => { const f = await r.post(`${F}/auftraege/freigeben`, { data: { auftraege: [{ nummer: vorlage.nummer, version: vorlage.version }] } }); expect(((await f.json()) as { abgelehnt: unknown[] }).abgelehnt).toEqual([]) })
+    const { nummer } = await neu([])
+    await page.goto(`/#/fertigungsauftraege/${nummer}`)
+    await expect(page.getByText('Es gibt noch keinen Arbeitsgang. Ohne ihn lässt sich der Auftrag nicht freigeben.')).toBeVisible()
+    const klicks = await klickzaehler(page)
+    await page.getByRole('button', { name: 'Arbeitsplan übernehmen aus …' }).click()
+    await expect(page.getByRole('dialog')).toContainText(`${vorlage.nummer}, Index A, 1 Arbeitsgang`)
+    await page.getByRole('button', { name: 'Übernehmen', exact: true }).click()
+    await expect(page.getByText(`Arbeitsplan aus ${vorlage.nummer} übernommen.`)).toBeVisible()
+    await expect(page.getByLabel('Bezeichnung, Arbeitsgang 0010')).toHaveValue(name)
+    expect(await klicks()).toBe(2)
+    expect((await lies(request, nummer)).status).toBe('Angelegt')
+  })
+
   test('ändern nach der Freigabe macht die Karte ungültig, der Grund steht im Protokoll', async ({ page }) => {
     const nummer = await freigegeben(`Prüfteil ${kennung()}`)
     await page.goto(`/#/fertigungsauftraege/${nummer}`)

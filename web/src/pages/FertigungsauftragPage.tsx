@@ -4,6 +4,7 @@ import { Card } from '../components/Card'
 import { Field, fieldAria } from '../components/Field'
 import { Gaengetabelle } from '../components/fertigung/Gaengetabelle'
 import { Materialtabelle } from '../components/fertigung/Materialtabelle'
+import { Planuebernahme } from '../components/fertigung/Planuebernahme'
 import { Klaerungsdialog, Meldungskarte } from '../components/fertigung/Meldungskarte'
 import { MessageStrip, type Tone } from '../components/MessageStrip'
 import { StatusBadge } from '../components/StatusBadge'
@@ -35,6 +36,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
   const [meldung, setMeldung] = useState<Meldung | null>(null)
   const [behaelter, setBehaelter] = useState('1')
   const [klaerung, setKlaerung] = useState<Gang | null>(null)
+  const [plan, setPlan] = useState(false)
   const [laeuft, setLaeuft] = useState(false)
   const [stand, setStand] = useState(0)
   const zu = a?.status === 'Abgeschlossen' || a?.status === 'Abgebrochen'
@@ -121,6 +123,17 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
     if (umstellen && !(await bestaetige({ titel: `Auf Index ${x.neuerIndex ?? ''} umstellen?`, text: danach, aktion: 'Umstellen' }))) return
     await schritt('index', { umstellen }, umstellen ? 'Umgestellt. Bitte prüfen und die neue Karte drucken.' : 'Der Auftrag läuft mit dem bisherigen Index weiter.', 'Index nicht entschieden.')
   }
+  const uebernimmPlan = (x: Fertigungsauftrag, von: string) => {
+    setPlan(false)
+    return einmal(async () => {
+      try {
+        const neu = await fuehreAus(x, 'arbeitsplan', { von, ersetzen: x.arbeitsgaenge.length > 0 })
+        uebernimm(neu)
+        const platz = neu.pruefung.find((p) => p.merkmal === 'Arbeitsplatz')?.text
+        setMeldung({ tone: platz ? 'warning' : 'positive', title: `Arbeitsplan aus ${von} übernommen.`, text: platz ? `${platz} Bitte an den Arbeitsgängen ändern.` : undefined })
+      } catch (e) { melde(e, 'Arbeitsplan nicht übernommen.') }
+    })
+  }
   const schliesseAb = async (x: Fertigungsauftrag) => {
     const letzter = x.arbeitsgaenge.filter((g) => g.status !== 'Entfallen').at(-1)
     const gut = letzter?.mengen.gut ?? 0
@@ -200,7 +213,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
               </div>
             </Card>
             <Card title="Arbeitsgänge" id="card-fa-gaenge">
-              <Gaengetabelle a={a} gaenge={form.gaenge} fehler={fehler} nurLesen={nurLesen} zeiten={zeiten} klaeren={darf('fertigung.rueckmeldung.korrigieren') && meldbar} onKlaeren={setKlaerung} onAendern={(f) => { setForm((alt) => ({ ...alt, gaenge: f(alt.gaenge) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('arbeitsgaenge')))) }} />
+              <Gaengetabelle a={a} gaenge={form.gaenge} fehler={fehler} nurLesen={nurLesen} zeiten={zeiten} klaeren={darf('fertigung.rueckmeldung.korrigieren') && meldbar} onKlaeren={setKlaerung} onUebernehmen={a.planquellen.length > 0 ? () => setPlan(true) : undefined} gesperrt={laeuft || geaendert} onAendern={(f) => { setForm((alt) => ({ ...alt, gaenge: f(alt.gaenge) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('arbeitsgaenge')))) }} />
             </Card>
             <Card title="Material" id="card-fa-material">
               <Materialtabelle a={a} material={form.material} fehler={fehler} nurLesen={nurLesen} onAendern={(f) => { setForm((alt) => ({ ...alt, material: f(alt.material) })); setFehler((x) => Object.fromEntries(Object.entries(x).filter(([k]) => !k.startsWith('material')))) }} />
@@ -240,6 +253,7 @@ export function FertigungsauftragPage({ nummer, nurAnzeigen, onOpen }: { nummer:
           </div>
         </div>
       ) : null}
+      {a && plan ? <Planuebernahme a={a} onUebernehmen={(von) => void uebernimmPlan(a, von)} onAbbruch={() => setPlan(false)} /> : null}
       {klaerung ? <Klaerungsdialog g={klaerung} gruende={gruende} onAbbruch={() => setKlaerung(null)} onFertig={() => { setKlaerung(null); setMeldung({ tone: 'positive', title: 'Klärung gebucht.' }); setStand((s) => s + 1) }} /> : null}
     </div>
   )

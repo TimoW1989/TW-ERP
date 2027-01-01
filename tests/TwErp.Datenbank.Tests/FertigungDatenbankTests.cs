@@ -39,6 +39,10 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
 
     private static string? T(JsonNode? n, string feld) => n?[feld]?.ToString();
 
+    private static decimal D(JsonNode n, string feld) => n[feld]!.GetValue<decimal>();
+
+    private static readonly System.Text.Json.JsonSerializerOptions Klartext = new() { Encoder = System.Text.Encodings.Web.JavaScriptEncoder.UnsafeRelaxedJsonEscaping };
+
     private static int I(JsonNode n, string feld) => n[feld]!.GetValue<int>();
 
     private static List<JsonNode> Liste(JsonNode n, string feld) => [.. n[feld]!.AsArray().Select(x => x!)];
@@ -601,6 +605,88 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         Assert.Equal(1, await Aufgaben(zu));
         await Post(av, $"{A}/{T(zu, "nummer")}/abschliessen", new { version = I(zu, "version") });
         Assert.Equal(0, await Aufgaben(zu));
+    }
+
+    /// <summary>
+    /// Arbeitsplan eines früheren Auftrags desselben Teils: gleicher Index steht vorn, auch wenn der andere jünger ist. Übernommen werden nur die Arbeitsgänge; 7 Stück, Einstellteile und Material bleiben.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Arbeitsplan_aus_einem_frueheren_Auftrag_desselben_Teils()
+    {
+        using var av = Av();
+        using var meister = Meister();
+        var teil = $"AP{Guid.NewGuid():N}"[..12];
+        async Task<JsonNode> Mit(JsonNode a, string index, string artikel)
+        {
+            await db.AusfuehrenAsync($$"""update "{p}fertigung".fertigungsauftrag set artikel = '{{artikel}}', artikel_index = '{{index}}' where nummer = '{{T(a, "nummer")}}'""");
+            return await Get(av, $"{A}/{T(a, "nummer")}");
+        }
+        Task<JsonNode> Uebernehmen(JsonNode a, string? von, bool ersetzen, HttpStatusCode erwartet = HttpStatusCode.OK) => Post(av, $"{A}/{T(a, "nummer")}/arbeitsplan", new { version = I(a, "version"), von, ersetzen }, erwartet);
+        async Task<JsonNode> Leer(int menge) => await Mit(await Post(av, A, new { art = "Lager", bezeichnung = "Prüfbolzen", menge }, HttpStatusCode.Created), "B", teil);
+
+        // Vorlage: zwei Arbeitsgänge, der erste ist gemeldet; der dritte entfällt.
+        var vorlage = await Anlegen(av, 20);
+        vorlage = await Put(av, $"{A}/{T(vorlage, "nummer")}", new
+        {
+            version = I(vorlage, "version"),
+            menge = 20,
+            einstellteile = 3,
+            ausschussProzent = 5m,
+            bemerkung = "alt",
+            endtermin = "2031-03-10",
+            arbeitsgaenge = new object[]
+            {
+                new { bezeichnung = "Drehen Seite 1", arbeitsplatz = "2101", ruestzeitMin = 25m, stueckzeitMin = 1.75m, teileJeEinheit = 2, bedienanteil = 0m, programm = "O4711", pruefmitteltyp = "PM1" },
+                new { bezeichnung = "Härten", fremd = true, lieferzeitAt = 8 },
+                new { bezeichnung = "Waschen", arbeitsplatz = "3301", stueckzeitMin = 0.5m, entfaellt = true },
+                new { bezeichnung = "Entgraten", arbeitsplatz = "3301", stueckzeitMin = 0.5m, personErfassen = true },
+            },
+        });
+        Assert.Empty(Liste(await Post(av, $"{A}/freigeben", new { auftraege = new[] { new { nummer = T(vorlage, "nummer"), version = I(vorlage, "version") } } }), "abgelehnt"));
+        vorlage = await Melden(meister, await Get(av, $"{A}/{T(vorlage, "nummer")}"), "0010", "Start");
+        vorlage = await Mit(vorlage, "B", teil);
+        // Jünger, aber anderer Index; ein anderes Teil, ein abgebrochener und ein nicht freigegebener zählen nicht.
+        var andererIndex = await Mit(await Freigegeben(av), "A", teil);
+        await Mit(await Freigegeben(av), "B", teil + "X");
+        var weg = await Mit(await Freigegeben(av), "B", teil);
+        await Post(av, $"{A}/{T(weg, "nummer")}/abbrechen", new { version = I(weg, "version"), grund = "Test" });
+        var offen = await Mit(await Anlegen(av), "B", teil);
+
+        var a = await Leer(7);
+        Assert.Equal([(T(vorlage, "nummer"), "B", 3), (T(andererIndex, "nummer"), "A", 2)], Liste(a, "planquellen").Select(q => (T(q, "nummer"), T(q, "index"), I(q, "arbeitsgaenge"))));
+        foreach (var falsch in new[] { null, "9999999", T(weg, "nummer"), T(offen, "nummer"), T(a, "nummer") })
+        {
+            Assert.Contains("gibt es nicht, oder er ist für ein anderes Teil", (await Uebernehmen(a, falsch, false, HttpStatusCode.BadRequest)).ToJsonString(Klartext), StringComparison.Ordinal);
+        }
+        a = await Uebernehmen(a, T(vorlage, "nummer"), false);
+        Assert.Equal(("Angelegt", 7, 0, 7, null, null), (T(a, "status"), I(a, "menge"), I(a, "einstellteile"), I(a, "fertigungsmenge"), T(a, "endtermin"), T(a, "bemerkung")));
+        Assert.Empty(Liste(a, "material"));
+        Assert.Equal([("0010", "Drehen Seite 1", "2101", 25m, 1.75m, 2, 0m, "O4711", "PM1"), ("0020", "Härten", null, 0m, 0m, 1, 1m, null, null), ("0030", "Entgraten", "3301", 0m, 0.5m, 1, 1m, null, null)],
+            Liste(a, "arbeitsgaenge").Select(g => (T(g, "nummer")!, T(g, "bezeichnung")!, T(g, "arbeitsplatz"), D(g, "ruestzeitMin"), D(g, "stueckzeitMin"), I(g, "teileJeEinheit"), D(g, "bedienanteil"), T(g, "programm"), T(g, "pruefmitteltyp"))));
+        Assert.All(Liste(a, "arbeitsgaenge"), g => Assert.Equal(("Offen", (0, 0, 0, 0)), (T(g, "status"), Mengen(g))));
+        Assert.Equal((true, true, 8), (Gang(a, "0030")["personErfassen"]!.GetValue<bool>(), Gang(a, "0020")["fremd"]!.GetValue<bool>(), I(Gang(a, "0020"), "lieferzeitAt")));
+        Assert.Contains($"Arbeitsplan übernommen aus {T(vorlage, "nummer")}", (await Get(av, $"{A}/{T(a, "nummer")}/aenderungen")).ToJsonString(Klartext), StringComparison.Ordinal);
+
+        // Was da ist, fällt nur mit Ansage weg; der gesperrte und der gelöschte Arbeitsplatz stehen beide in der Prüfung.
+        await Uebernehmen(a, T(andererIndex, "nummer"), false, HttpStatusCode.Conflict);
+        await db.AusfuehrenAsync($$"""update "{p}fertigung".arbeitsgang g set arbeitsplatz = '9999' from "{p}fertigung".fertigungsauftrag a where a.id = g.fertigungsauftrag_id and g.nummer = '0020' and a.nummer = '{{T(andererIndex, "nummer")}}'""");
+        await db.AusfuehrenAsync("""update "{p}ressourcen".arbeitsplatz set gesperrt = true where nummer = '2101'""");
+        try
+        {
+            a = await Uebernehmen(a, T(andererIndex, "nummer"), true);
+        }
+        finally
+        {
+            await db.AusfuehrenAsync("""update "{p}ressourcen".arbeitsplatz set gesperrt = false where nummer = '2101'""");
+        }
+        Assert.Equal(["Drehen", "Entgraten"], Liste(a, "arbeitsgaenge").Select(g => T(g, "bezeichnung")));
+        Assert.Equal("Arbeitsplatz 2101 ist gesperrt. Arbeitsplatz 9999 gibt es nicht.", T(Liste(a, "pruefung").Single(p => T(p, "merkmal") == "Arbeitsplatz"), "text"));
+        Assert.Contains($"{T(andererIndex, "nummer")}, dort Index A", (await Get(av, $"{A}/{T(a, "nummer")}/aenderungen")).ToJsonString(Klartext), StringComparison.Ordinal);
+
+        // Nach der Freigabe nie.
+        Assert.Empty(Liste(vorlage, "planquellen"));
+        Assert.Contains("nur vor der Freigabe", T(await Uebernehmen(vorlage, T(andererIndex, "nummer"), true, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        await Post(meister, $"{A}/{T(a, "nummer")}/arbeitsplan", new { version = I(a, "version"), von = T(vorlage, "nummer"), ersetzen = true }, HttpStatusCode.Forbidden);
     }
 
     /// <summary>Keine Rolle bekommt je einen Preis oder Kosten aus diesem Modul; den Kunden sieht der Werker nicht, auch nicht über Suche und Protokoll.</summary>

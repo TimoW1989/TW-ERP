@@ -12,7 +12,7 @@ const TERMIN = '2027-01-26'
 const endtermin = (nummer: string) => (nummer === '4000003' ? { endtermin: '2027-01-08', ueberfaellig: true } : { endtermin: TERMIN, ueberfaellig: false })
 const UM = `${TAG}T07:30:00Z`
 
-const fest = (a: Auftrag): Auftrag => ({ ...a, endtermin: TERMIN, freigegebenAm: a.freigegebenAm && UM, karten: a.karten.map((k) => ({ ...k, gedrucktAm: UM })), arbeitsgaenge: a.arbeitsgaenge.map((g) => ({ ...g, laeuftSeit: g.laeuftSeit && UM })), material: a.material.map((m) => ({ ...m, einsaetze: m.einsaetze.map((e) => ({ ...e, zeit: UM })) })) })
+const fest = (a: Auftrag): Auftrag => ({ ...a, planquellen: [], endtermin: TERMIN, freigegebenAm: a.freigegebenAm && UM, karten: a.karten.map((k) => ({ ...k, gedrucktAm: UM })), arbeitsgaenge: a.arbeitsgaenge.map((g) => ({ ...g, laeuftSeit: g.laeuftSeit && UM })), material: a.material.map((m) => ({ ...m, einsaetze: m.einsaetze.map((e) => ({ ...e, zeit: UM })) })) })
 /** Der erste Arbeitsgang wird gerade gerüstet. */
 export const laeuft = (a: Auftrag): Json => ({ status: 'InArbeit', zeichnung: { dokument: '00000000-0000-0000-0000-000000000000', version: 1, dateiname: 'zeichnung.pdf' }, arbeitsgaenge: a.arbeitsgaenge.map((g, i) => (i === 0 ? { ...g, status: 'Laeuft', phase: 'Ruesten', laeuftSeit: UM } : g)) })
 
@@ -71,6 +71,11 @@ export const FERTIGUNGSANSICHTEN: { name: string; titel: string; open: (p: Page,
     await p.getByRole('cell', { name: /^\d\d\.\d\d\.\d{4}$/ }).evaluateAll((alle) => { for (const x of alle) x.textContent = 'TT.MM.JJJJ' })
   } },
   { name: 'angelegt', titel: 'Fertigungsauftrag vor der Freigabe (CO02)', open: async (p, t) => { await auf(p, t, 'fertigungsauftraege/4000002'); await expect(p.getByRole('heading', { name: 'Vor der Freigabe' })).toBeVisible() } },
+  { name: 'plan', titel: 'Arbeitsplan eines früheren Auftrags übernehmen (CO02)', open: async (p, t) => {
+    await auf(p, t, 'fertigungsauftraege/4000002', () => ({ planquellen: [{ nummer: '4000009', index: 'Z', freigegebenAm: UM, arbeitsgaenge: 4 }] }))
+    await p.getByRole('button', { name: 'Arbeitsplan übernehmen aus …' }).click()
+    await expect(p.getByText(/^Anderer Zeichnungsindex/)).toBeVisible()
+  } },
   { name: 'arbeit', titel: 'Fertigungsauftrag mit Halt und Kundenänderung (CO02)', open: async (p, t) => {
     await auf(p, t, 'fertigungsauftraege/4000001', () => ({ halte: [{ grund: 'Kunde prüft die Zeichnung', seit: UM, vonHand: true }], wunsch: { menge: 40 } }))
     await expect(p.getByRole('table', { name: 'Rückmeldungen' })).toBeVisible()
