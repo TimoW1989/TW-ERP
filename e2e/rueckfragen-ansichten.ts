@@ -58,6 +58,8 @@ async function festeAufgaben(p: Page, t: Thema) {
     const zeilen = liste.zeilen.filter((a) => a.rueckfrage && ['3000003', '4000001'].includes(a.schluessel)).sort((a, b) => a.schluessel.localeCompare(b.schluessel)).map(fest)
     await r.fulfill({ response: antwort, json: { ...liste, zeilen, treffer: zeilen.length, gesamt: zeilen.length } })
   })
+  // Der Zähler am Kopf passt zur gezeigten Liste.
+  await p.route('**/api/vorgang/aufgaben/zaehler', (r) => r.fulfill({ json: { offen: 2, ueberfaellig: 0 } }))
   await p.route((u) => /^\/api\/vorgang\/aufgaben\/[0-9a-f-]{36}$/.test(u.pathname), async (r) => {
     const antwort = await r.fetch()
     const d = (await antwort.json()) as { aufgabe: Json; verlauf: Json[] }
@@ -89,11 +91,11 @@ export const RUECKFRAGENANSICHTEN: { name: string; titel: string; rolle: Rollenn
     await karte(p).getByRole('button', { name: 'Ändern', exact: true }).click()
     await expect(p.getByLabel('Antwort bis')).toBeVisible()
   } },
-  { name: 'vorschlag', titel: 'Zugesagter Termin wartet am Auftrag (VA02)', rolle: 'vertrieb', open: async (p, t) => {
-    await oeffneAuftrag(p, t, 'auftraege/3000003', () => ({ terminvorschlaege: [{ rueckfrage: 'RF-2027-0001', termin: '2027-02-10', text: 'Gegenvorschlag', von: 'Demo Arbeitsvorbereitung', am: UM }] }))
+  { name: 'vorschlag', titel: 'Gegenvorschlag wartet am Auftrag (VA02)', rolle: 'vertrieb', open: async (p, t) => {
+    await oeffneAuftrag(p, t, 'auftraege/3000003', () => ({ terminvorschlaege: [{ rueckfrage: 'RF-2027-0001', termin: '2027-02-10', gegenvorschlag: true, von: 'Demo Arbeitsvorbereitung', am: UM }] }))
     await festeRueckfragen(p, beantwortet({ entscheidung: 'Gegenvorschlag', entscheidungsdatum: '2027-02-10', antwort: 'Einen Tag später geht es.', folge: 'Termin am Auftrag übernehmen' }))
     await p.reload()
-    await expect(p.getByText('Zugesagt zum 10.02.2027, noch nicht übernommen.')).toBeVisible()
+    await expect(p.getByText('Gegenvorschlag: 10.02.2027, noch nicht übernommen.')).toBeVisible()
   } },
   { name: 'entscheiden', titel: 'Rückfrage entscheiden (SBWP)', rolle: 'av', open: async (p, t) => {
     await festeAufgaben(p, t)

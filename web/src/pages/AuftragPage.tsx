@@ -26,7 +26,7 @@ import { ApiError, fehlertext, type FehlendeAngabe } from '../lib/api'
 import {
   abrufformular, abrufziel, auftragsbezug, AUFTRAGSSTATUS, BESTELLART, bestaetigeAuftrag, bestellungText, createAuftrag, deleteAuftrag, doppelhinweis, entferneAbweichung, fehlertextGesamt, formularAus, freigabezeilen, formularZuEingabe, getAuftrag, getAuftragAenderungen, getAuftragsstamm, getBestellnummer, getLaufendeRahmen, gibFrei, gibZurueck, haltAbweichungFest, klaere, legeErneutVor, LEERES_FORMULAR, naechsterWartender,
   neuePosition, ordneArtikelZu, passendeRahmen, RAHMENSTATUS, rechne, rechneAbruf, rechneNeu, restText, sageTermineZu, updateAuftrag, verfehlteTermine, vorschauUrl, WARTESTELLE, zusagenAus, type Abweichung, type AbweichungEingabe, type Auftrag, type AuftragFormular, type Bestellart, type Bestellnummertreffer, type Einheit, type KlaerungEingabe, type OffenerPunkt, type Rahmenzeile, type Zusagen, type Terminvorschlag,
-  verwirfVorschlag, zusagenZuVorschlag,
+  verwirfVorschlag, vorschlagNuetzt, vorschlagstitel, zusagenZuVorschlag,
 } from '../lib/auftrag'
 import { aenderbar, auftragAenderbar, lieferbar, setzeHalt } from '../lib/auftragAenderung'
 import { getVorlage, mitPositionen, positionenAusVorlage, vorlagenhinweise, vorlagentitel, type Auftragsvorlage, type Bestelltesteil } from '../lib/auftragTermine'
@@ -380,9 +380,9 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
   /** Nichts gilt von selbst: Vor der Bestätigung steht der Termin in den Feldern der Zusage, danach im Änderungsantrag. */
   const uebernimmVorschlag = (v: Terminvorschlag) => {
     if (!a) return
+    const neue = zusagt ? zusagenZuVorschlag(a.positionen, v) : {}
+    if (zusagt ? Object.keys(neue).length === 0 : !vorschlagNuetzt(a.positionen, v)) { setMeldung({ tone: 'information', title: 'Keine Lieferung liegt später.', text: 'Der Vorschlag lässt sich verwerfen.' }); return }
     if (zusagt) {
-      const neue = zusagenZuVorschlag(a.positionen, v)
-      if (Object.keys(neue).length === 0) { setMeldung({ tone: 'information', title: 'Keine Lieferung liegt später.', text: 'Der Vorschlag lässt sich verwerfen.' }); return }
       setVorschlag(v)
       setZusagen((alt) => ({ ...alt, ...neue }))
       setMeldung({ tone: 'information', title: `${formatDate(v.termin)} ist eingetragen.`, text: 'Bitte ansehen; gültig wird er mit „Termine zusagen“.' })
@@ -542,12 +542,12 @@ export function AuftragPage({ nummer, partner, vorlage, abruf, abrufposition, ra
             {a.halt ? <MessageStrip tone="warning" title={`Der ${wort} steht auf Halt.`} actions={haelt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(false, null)}>Halt aufheben</button> : undefined}>{a.haltgrund ?? ''}</MessageStrip> : null}
             {a.positionen.filter((p) => p.halt).map((p) => <MessageStrip key={p.id} tone="warning" title={`Position ${p.nummer} steht auf Halt.`} actions={haelt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void halte(false, p.nummer)}>{`Halt für Position ${p.nummer} aufheben`}</button> : undefined}>{p.haltgrund ?? ''}</MessageStrip>)}
             {aendert ? null : (a.terminvorschlaege ?? []).map((v) => (
-              <MessageStrip key={v.rueckfrage} tone="information" title={`Zugesagt zum ${formatDate(v.termin)}, noch nicht übernommen.`} actions={zusagt || aendertGern ? (
+              <MessageStrip key={v.rueckfrage} tone="information" title={vorschlagstitel(v)} actions={zusagt || (darf('auftrag.auftrag.aendern') && !nurAnzeigen) ? (
                 <span className="tw-vo-knoepfe">
-                  <button type="button" className="tw-btn" disabled={laeuft || vorschlag?.rueckfrage === v.rueckfrage} onClick={() => uebernimmVorschlag(v)}>Übernehmen</button>
+                  {zusagt || aendertGern ? <button type="button" className="tw-btn" disabled={laeuft || vorschlag?.rueckfrage === v.rueckfrage} onClick={() => uebernimmVorschlag(v)}>Übernehmen</button> : null}
                   <button type="button" className="tw-btn tw-btn-transparent" disabled={laeuft} onClick={() => void verwirf(v)}>Verwerfen</button>
                 </span>
-              ) : undefined}>{`Rückfrage ${v.rueckfrage}, ${v.von}`}</MessageStrip>
+              ) : undefined}>{`Rückfrage ${v.rueckfrage}, ${v.von}.${erfasst && !zusagt ? ' Eintragen kann ihn die Arbeitsvorbereitung.' : ''}`}</MessageStrip>
             ))}
             {a.pruefung.length > 0 ? <Card title="Seit der Bestätigung geändert" id="card-vo-pruefung"><Pruefzeilen zeilen={a.pruefung} onEntschieden={() => setStand((s) => s + 1)} /></Card> : null}
             {a.aenderung && !aendert ? <Antragskarte key={`${a.version}`} a={a} preise={preise} aendern={aendertGern} verwerfen={darf('auftrag.auftrag.aendern') && !nurAnzeigen} zusagen={darf('auftrag.termin.zusagen') && !nurAnzeigen} onBearbeiten={() => { setMeldung(null); setAendert(true) }} betont={!liefert} onFertig={(x, titel) => fertig(x, titel, '', titel === 'Änderung bestätigt.' ? pdfUrl(x) : undefined)}
