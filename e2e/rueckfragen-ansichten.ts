@@ -71,7 +71,11 @@ const geraet = async (p: Page, t: Thema, aendere?: (r: Frage) => Json) => {
   if (aendere) {
     await festeRueckfragen(p, aendere)
     // Die Demofrage ist noch offen: Gelesen gemeldet wird nur zum Schein.
-    await p.route('**/api/vorgang/rueckfragen/*/gelesen', () => undefined)
+    await p.route('**/api/vorgang/rueckfragen/*/gelesen', async (r) => {
+      const antwort = await r.fetch({ url: r.request().url().replace(/\/gelesen$/, ''), method: 'GET' })
+      const frage = festeFrage((await antwort.json()) as Frage)
+      await r.fulfill({ response: antwort, json: { ...frage, ...aendere(frage), neu: false } })
+    })
   }
   await p.goto('/#/rueckmelden')
   await scanne(p, '4000001')
