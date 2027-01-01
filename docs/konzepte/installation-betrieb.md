@@ -262,8 +262,8 @@ Deskriptor (gewöhnliche Datei, ein Verweis), eine Pipe hält den Dienst nicht a
 
 - Laptop: nur `localhost`, kein HTTPS nötig (localhost gilt als sicherer Kontext); Tablets erst mit dem Server.
 - Server: feste IP je Container bzw. VM, Namen `erp.<domäne>` / `erp-dev.<domäne>` im lokalen DNS (z. B. im Router).
-- HTTPS, bevorzugt: **eigene Internet-Domain + öffentliches Zertifikat per ACME-DNS-Challenge** (Reverse Proxy
-  holt es selbst), Name zeigt nur im LAN auf die interne IP – Tablets müssen nichts installieren. Sonst: **eigene
+- HTTPS, bevorzugt: **eigene Internet-Domain + öffentliches Zertifikat per ACME-DNS-Challenge** (umgesetzt 1.1.2027,
+  Paket 3), Name zeigt nur im LAN auf die interne IP – Tablets müssen nichts installieren. Sonst: **eigene
   Stamm-CA** (interne Zertifizierungsstelle des Reverse Proxy, eine CA für beide Umgebungen), Stammzertifikat auf
   alle Geräte (Tablets und Arbeitsplatzrechner, je nach Betriebssystem als Nutzer-CA, Profil oder im
   Zertifikatspeicher).
@@ -319,7 +319,12 @@ prüft das Release gegen `SHA256SUMS` und ruft `twerp-betrieb einrichten`; alles
 | Host | Unit `TwErp-<umg>` unter `twerp-<umg>`: keine Fähigkeiten, Dateisystem schreibgeschützt bis auf `daten` und den Auftragsordner, Netz nur zum eigenen Rechner. Ohne `MemoryDenyWriteExecute`: .NET übersetzt zur Laufzeit |
 | Leseschutz | Landlock und seccomp setzt der Leseprozess selbst. Die Einrichtung und jedes Update starten `twerp-auslesen selbsttest` und die Gegenprobe `schutzprobe` als Unit mit genau der Härtung des Hosts (ein Test hält beide gleich). Greift der Schutz nicht: laute Warnung, Exit-Code 11, TW-ERP läuft ohne Auslesen |
 | HTTPS | Caddy aus der Distribution, eigene Zertifizierungsstelle, Fernsteuerung aus. Über HTTP nur Umleitung und Stammzertifikat. `X-Forwarded-*` gilt nur von 127.0.0.1 |
-| Erst Dev, dann Prod | bei zwei Maschinen fragt Prod das `/health` von Dev über HTTPS (`--partner`) und vertraut dabei nur dem Stammzertifikat, das es bei der Einrichtung geholt hat |
+| Öffentliches Zertifikat | wahlweise je Umgebung, auch nachträglich: `twerp-betrieb zertifikat` holt es mit `lego` aus der Distribution per DNS-Nachweis und übergibt es Caddy als Datei. Das Caddy der Distribution hat keine DNS-Module, und ein selbst gebautes bekäme keine Sicherheitsupdates. Jeder von lego unterstützte DNS-Anbieter geht, im Code steht keiner |
+| Zugang zum DNS | nur verdeckte Eingabe oder Standardeingabe, abgelegt nur für root, an lego über die Umgebung; aus Meldungen geschwärzt |
+| Umstellen | erst holen und prüfen (Name, Kette, Laufzeit, Schlüssel), dann umstellen, dann `/health` über HTTPS; sonst kommt der vorige Stand zurück |
+| Verlängern | Timer täglich, anteilig zur Laufzeit: ab dem letzten Drittel (unter zehn Tagen ab der Hälfte), Warnung im letzten Viertel. So passt es auch zu kürzeren Laufzeiten |
+| ACME-Konto | ohne Kontakt. lego 4.9.1 verlangt eine E-Mail-Adresse; TW-ERP legt das Konto deshalb selbst an und übergibt es lego |
+| Erst Dev, dann Prod | bei zwei Maschinen fragt Prod das `/health` von Dev über HTTPS (`--partner`) und vertraut dabei einem öffentlichen Zertifikat oder dem Stammzertifikat, das es bei der Einrichtung geholt hat |
 | Sicherung | Timer je Umgebung, Aufbewahrung wie in 4.4; Handsicherungen bleiben |
 | Umzug | `ruecksichern`: Umgebungsmarke und Datenbankschritte müssen passen, der bisherige Stand wird gesichert, danach Abgleich je Tabelle (Zeilen, SHA-256 je Zeile unabhängig von Reihenfolge und Zeitzone, Zähler) zwischen Vorlage und neuem Dump; Abweichung → Rückfall |
 
@@ -365,5 +370,5 @@ Sicherung täglich je Container, zusätzlich `pg_dump` je Umgebung mit Kopie au�
 - Zunächst Namen im lokalen Netz über den Router (z. B. `twerp` und `twerp-dev`) und Reverse Proxy mit
   eigener interner Zertifizierungsstelle; das Stammzertifikat wird einmal auf
   Laptop und Tablets importiert.
-- Später möglich: öffentliches Zertifikat über die eigene Domain (ACME-DNS-Challenge), ohne Umbau
-  der Anwendung.
+- Dazu seit 1.1.2027 wahlweise: öffentliches Zertifikat über die eigene Domain (ACME-DNS-Challenge), siehe Paket 3.
+  Die eigene Zertifizierungsstelle bleibt die Vorgabe, weil sie ohne Domain und ohne Internet geht.

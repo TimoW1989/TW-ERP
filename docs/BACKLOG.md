@@ -412,7 +412,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
     Stand 31.12.2026: Linux-Server mit HTTPS, nächtlicher Sicherung, Umzug aus der Windows-Installation und Update (Befehl und SPAM) umgesetzt, Anleitung in
     [BETRIEB.md](BETRIEB.md#auf-einem-linux-server). Offen: Sicherung selbst auf ein zweites Ziel kopieren, Prod-Kopie nach Dev (`--prod-kopie`), Signatur der
     Releases, nächtliche Sicherung unter Windows, Kiosk-Tablets. Erledigt 31.12.: Ausgefallene nächtliche Sicherung meldet die Oberfläche
-    (SPAM und Streifen für Systemverwalter). Aus der Abnahme 31.12.: `ruecksichern` braucht eine lesbare bisherige Datenbank, bei beschädigter hilft nur eine neu eingerichtete
+    (SPAM und Streifen für Systemverwalter). Erledigt 1.1.2027: öffentliches Zertifikat für die eigene Domain. Aus der Abnahme 31.12.: `ruecksichern` braucht eine lesbare bisherige Datenbank, bei beschädigter hilft nur eine neu eingerichtete
     Maschine; Abgleich meldet das leere Datum 0001-01-01 als Abweichung, wenn der Server in einer Zeitzone westlich von UTC steht.
     Update (auch Windows, seit jeher): sichert vor dem Anhalten; nach einem Rückfall fehlt, was in diesen Sekunden erfasst wurde.
 14. **Faktura als eigenes Paket** (Nutzer 21.12.: aus dem MVP herausgelöst): Rechnung,
@@ -1166,6 +1166,11 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Erledigt
 
+- Linux-Server: öffentliches Zertifikat für die eigene Domain (1.1.2027). Für Anwender:
+  - **Wer eine Internet-Domain hat**, muss auf den Geräten kein Zertifikat mehr installieren. TW-ERP bleibt dabei nur im eigenen Netz erreichbar.
+  - **Umstellen:** mit `twerp-betrieb zertifikat`, auch auf einem laufenden Server; Schritt für Schritt in [BETRIEB.md](BETRIEB.md#auf-einem-linux-server), Abschnitt 3b. Ohne Domain bleibt alles, wie es ist.
+  - **Neuer Name:** Danach melden sich alle neu an, und Tablets mit Gerätekopplung koppeln Sie neu.
+  - **Verlängert wird von selbst.** Klappt das nicht, warnt TW-ERP Systemverwalter in `SPAM` und mit einem Streifen, rund drei Wochen vor dem Ablauf.
 - 2027-01-01 Release v2027.1.2. Die folgenden Abschnitte mit „Release v2027.1.2“ gehören dazu. Für Anwender, zuerst zu tun:
   - **Rollen vergeben (`SU01`, Administrator):** Neu sind „Qualität“ und „Werkzeugverwalter“. Eigenen Rollen geben Sie in `PFCG` die neuen Rechte; mitgelieferte haben sie schon.
   - **Material mit Chargenpflicht (Arbeitsvorbereitung):** in `MSC1` anlegen und bekleben, siehe „Material am Gerät“. Bei schon laufender Fertigung haben Sie dafür 90 Tage Zeit.
