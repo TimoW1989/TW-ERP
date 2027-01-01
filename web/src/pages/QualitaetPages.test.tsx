@@ -125,6 +125,19 @@ describe('Befund (QM02)', () => {
     }
   })
 
+  it('zurückgenommener Befund: Eine gesperrte Charge lässt sich noch freigeben, sonst nichts', async () => {
+    const weg = { status: 'Zurueckgenommen', menge: 0, offen: 0, fertigungsauftrag: '4000001', charge: 'CH-1' } as const
+    server(satz(befund({ ...weg, chargeGesperrt: true })))
+    zeige(<BefundPage nummer="QB-2027-00001" onOpen={vi.fn()} />, MEISTER)
+    expect(await screen.findByRole('button', { name: 'Charge freigeben' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Auftrag anhalten' })).toBeNull()
+    cleanup()
+    server(satz(befund(weg)))
+    zeige(<BefundPage nummer="QB-2027-00001" onOpen={vi.fn()} />, MEISTER)
+    await screen.findByText('Zurückgenommen')
+    expect(screen.queryByRole('button', { name: 'Charge CH-1 sperren' })).toBeNull()
+  })
+
   it('Konflikt bietet „Neu laden“', async () => {
     server((u, m) => (m === 'POST' ? ablehnung(409, { title: 'Geändert', detail: 'Inzwischen von anderer Seite geändert.', aktuelleVersion: 4 }) : satz()(u, m)))
     zeige(<BefundPage nummer="QB-2027-00001" onOpen={vi.fn()} />, MEISTER)

@@ -190,10 +190,10 @@ export function BefundPage({ nummer, nurAnzeigen, onOpen }: { nummer: string; nu
                 {b.fertigungsauftrag ? <div><dt className="tw-label">Fertigungsauftrag</dt><dd>{darf('fertigung.auftrag.sehen') ? <a className="tw-link tw-mono" href={hrefFor({ page: 'fertigungsauftrag', nummer: b.fertigungsauftrag })}>{b.fertigungsauftrag}</a> : b.fertigungsauftrag}{b.arbeitsgang ? `, Arbeitsgang ${b.arbeitsgang}${b.arbeitsplatz ? ` an ${b.arbeitsplatz}` : ''}` : ''}</dd></div> : null}
               </dl>
             </Card>
-            {entscheiden && b.status !== 'Zurueckgenommen' && (b.fertigungsauftrag || b.charge) ? (
+            {entscheiden && (b.status === 'Zurueckgenommen' ? b.chargeGesperrt : b.fertigungsauftrag || b.charge) ? (
               <Card title="Anhalten" id="card-qb-sperre">
                 <div className="tw-qm-sperren">
-                  {b.fertigungsauftrag ? (b.auftragGesperrt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void gibAuftragFrei()}>Auftrag weiterlaufen lassen</button>
+                  {b.fertigungsauftrag && b.status !== 'Zurueckgenommen' ? (b.auftragGesperrt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void gibAuftragFrei()}>Auftrag weiterlaufen lassen</button>
                     : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void sperre(true, b.chargeGesperrt, 'Der Auftrag ist angehalten.')}>Auftrag anhalten</button>) : null}
                   {b.charge ? (b.chargeGesperrt ? <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void gibChargeFrei()}>Charge freigeben</button>
                     : <button type="button" className="tw-btn" disabled={laeuft} onClick={() => void sperre(b.auftragGesperrt, true, 'Die Charge ist gesperrt.')}>{`Charge ${b.charge} sperren`}</button>) : null}
