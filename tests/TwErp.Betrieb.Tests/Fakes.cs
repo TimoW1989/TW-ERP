@@ -255,6 +255,9 @@ internal sealed class FakeZertifikate : IZertifikatsquelle, IDisposable
 
     public List<(Zertifikatwahl Wahl, string Anbieter, string Werte)> Abrufe { get; } = [];
 
+    /// <summary>Abrufe mit neuem Konto; nur dabei fragt der Dienst sicher das DNS.</summary>
+    public int NeueKonten { get; private set; }
+
     /// <summary>Wird vor jedem Ausstellen gerufen; darf werfen.</summary>
     public Action? Vorher { get; set; }
 
@@ -280,6 +283,12 @@ internal sealed class FakeZertifikate : IZertifikatsquelle, IDisposable
     public Task<string> HolenAsync(Zertifikatwahl wahl, Dnszugang zugang, string ablage, CancellationToken ct = default)
     {
         Abrufe.Add((wahl, zugang.Anbieter, string.Join(';', zugang.Werte.Select(w => $"{w.Key}={w.Value}"))));
+        Directory.CreateDirectory(ablage);
+        if (!File.Exists(Path.Combine(ablage, "konto")))
+        {
+            File.WriteAllText(Path.Combine(ablage, "konto"), "");
+            NeueKonten++;
+        }
         Vorher?.Invoke();
         return Task.FromResult(Ausstellen(FalscherName ?? wahl.Name));
     }

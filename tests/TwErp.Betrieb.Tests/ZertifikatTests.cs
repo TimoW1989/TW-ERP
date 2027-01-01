@@ -285,6 +285,27 @@ public sealed class ZertifikatTests : IDisposable
     }
 
     [Fact]
+    public async Task Neuer_Zugang_und_Probe_brauchen_einen_frischen_Nachweis()
+    {
+        await EinrichtenAsync("dev", "erp-dev.example");
+        await EinrichtenAsync("prod");
+        await ZertifikatAsync("prod", Mit("erp.firma.example"));
+        await ZertifikatAsync("dev", Gemerkt("erp-dev.firma.example"));
+        Assert.Equal(1, _t.Zertifikate.NeueKonten);
+
+        await ZertifikatAsync("prod", Gemerkt() with { Probe = true });
+        Assert.Equal(2, _t.Zertifikate.NeueKonten);
+
+        // Der neue gilt nicht: Der alte bleibt gemerkt.
+        var stand = Stand("prod");
+        _t.Zertifikate.Vorher = () => throw new BetriebsException("abgelehnt");
+        _antworten.Enqueue("falsch-0815");
+        await Assert.ThrowsAsync<BetriebsException>(() => ZertifikatAsync("prod", Mit(null)));
+        Assert.Equal((3, stand), (_t.Zertifikate.NeueKonten, Stand("prod")));
+        Assert.DoesNotContain("falsch-0815", File.ReadAllText(_t.Layout.DnszugangDatei), StringComparison.Ordinal);
+    }
+
+    [Fact]
     public async Task Geheimnisse_stehen_in_keiner_Ausgabe_und_in_keinem_Protokoll()
     {
         await EinrichtenAsync("prod");

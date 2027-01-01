@@ -414,7 +414,7 @@ async function teilZwei() {
 
 /**
  * Öffentliches Zertifikat für die eigene Domain, ohne Internet-Domain: Auf der Maschine laufen ein eigener Namensserver (bind9, Änderungen nur mit
- * Schlüssel) und zwei Zertifikatsdienste (pebble), einer mit üblicher Laufzeit und einer mit fünf Minuten für die Verlängerung. Ihre Stammzertifikate
+ * Schlüssel) und zwei Zertifikatsdienste (pebble, merken sich gelungene Nachweise wie die echten), einer mit üblicher Laufzeit und einer mit fünf Minuten für die Verlängerung. Ihre Stammzertifikate
  * stehen im Speicher des Systems wie die der echten Stellen.
  */
 async function teilDomain() {
@@ -454,7 +454,7 @@ cp ca.crt /usr/local/share/ca-certificates/testnetz.crt && update-ca-certificate
       listenAddress: `127.0.0.1:${port}`, managementListenAddress: `127.0.0.1:${verwaltung}`, certificate: '/root/acme/netz.crt', privateKey: '/root/acme/netz.key', httpPort: 5002, tlsPort: 5001,
       retryAfter: { authz: 1, order: 1 }, keyAlgorithm: 'ecdsa', profiles: { default: { description: 'Probe', validityPeriod: laufzeit } },
     } })
-    auf(`printf '%s' '${konfig}' > /root/acme/${port}.json && systemd-run --quiet --unit=pebble-${port} --setenv=PEBBLE_VA_NOSLEEP=1 /usr/local/bin/pebble -config /root/acme/${port}.json -dnsserver 127.0.0.1:53
+    auf(`printf '%s' '${konfig}' > /root/acme/${port}.json && systemd-run --quiet --unit=pebble-${port} --setenv=PEBBLE_VA_NOSLEEP=1 --setenv=PEBBLE_AUTHZREUSE=100 /usr/local/bin/pebble -config /root/acme/${port}.json -dnsserver 127.0.0.1:53
 for _ in $(seq 30); do curl -fsS https://acme.netz.example:${verwaltung}/roots/0 -o /usr/local/share/ca-certificates/pebble-${port}.crt 2>/dev/null && break; sleep 1; done; update-ca-certificates > /dev/null && test -s /usr/local/share/ca-certificates/pebble-${port}.crt`)
   }
   const ca = [14000, 14001].map((p) => still(`cat /usr/local/share/ca-certificates/pebble-${p}.crt`))
@@ -536,6 +536,10 @@ for _ in $(seq 30); do curl -fsS https://acme.netz.example:${verwaltung}/roots/0
   const laufend = caddy()
   assert.match(zertifikat('dev', '--art oeffentlich --adresse erp-dev.firma.example').text, /Nichts zu tun/)
   assert.match(zertifikat('dev', '').text, /Nichts zu tun/)
+  // Ein neuer Zugang wird auch dann geprüft, wenn der Dienst den letzten Nachweis noch kennt.
+  assert.match(mitZugang('dev', falsch, '', [1]), /hat den Zugang abgelehnt/)
+  assert.match(mitZugang('dev', falsch, '--probe', [1]), /hat den Zugang abgelehnt/)
+  assert.equal(caddy(), laufend)
   assert.match(auf('twerp-betrieb einrichten --umgebung dev').text, /Nichts zu tun/)
   assert.match(auf('twerp-betrieb einrichten --umgebung dev --adresse anders.example', { darf: [2] }).text, /--art oeffentlich --adresse anders\.example/)
   auf(`twerp-betrieb aktualisieren --umgebung dev --version ${V2} --quelle /root/pakete`)
@@ -553,7 +557,8 @@ for _ in $(seq 30); do curl -fsS https://acme.netz.example:${verwaltung}/roots/0
   const altePid = caddy()
   auf('systemctl start TwErp-dev-zertifikat')
   assert.equal(caddy(), altePid, 'Ohne neues Zertifikat startet der Proxy nicht neu')
-  still(`${benannt(falsch)} && systemctl restart named`)
+  // Der Schlüssel gilt nicht mehr, und wie nach Wochen kennt der Dienst keinen Nachweis mehr.
+  still(`${benannt(falsch)} && systemctl restart named && rm -r /opt/twerp/betrieb/intern/acme`)
   await bisRest(KURZ / 2 - 3)
   auf('systemctl start TwErp-dev-zertifikat', { darf: [1] })
   assert.match(auf('journalctl --no-pager -u TwErp-dev-zertifikat -n 20').text, /hat den Zugang abgelehnt/)

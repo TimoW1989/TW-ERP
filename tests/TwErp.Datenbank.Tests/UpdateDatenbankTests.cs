@@ -454,7 +454,7 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
     [DatenbankFact]
     public async Task Zertifikat_steht_auf_der_Seite_und_seine_Warnung_nur_beim_Systemverwalter_im_Hinweis()
     {
-        _uhr.Angehalten = Utc("2099-03-09T12:00:00Z");
+        _uhr.Angehalten = Utc("2099-03-09T11:59:00Z");
         var host = Host();
         var (verwalter, _) = await AngemeldetAsync(host);
         var (administrator, _) = await AngemeldetAsync(host, systemverwalter: false);
@@ -463,13 +463,13 @@ public sealed class UpdateDatenbankTests(DatenbankFixture db) : IClassFixture<Da
         {
             static (string?, string?)? Zertifikat(JsonElement antwort) => antwort.GetProperty("zertifikat") is { ValueKind: JsonValueKind.Object } z
                 ? (z.GetProperty("gueltigBis").GetString(), z.GetProperty("warnung").GetString()) : null;
-            // 80 Tage ab 1. Januar, also bis 22. März; das letzte Viertel beginnt am 2. März um 12 Uhr.
-            var ab = Utc("2099-01-01T12:00:00Z");
-            const string Bis = "2099-03-22T12:00:00+00:00";
-            foreach (var (jetzt, warnung) in new[] { ("2099-03-02T11:59:59Z", null), ("2099-03-02T12:00:00Z", "ueberfaellig"), ("2099-03-22T12:00:00Z", "abgelaufen") })
+            // 80 Minuten, damit die Anmeldung den Ablauf erlebt; das letzte Viertel beginnt um 12 Uhr.
+            var ab = Utc("2099-03-09T11:00:00Z");
+            const string Bis = "2099-03-09T12:20:00+00:00";
+            foreach (var (jetzt, warnung) in new[] { ("2099-03-09T11:59:59Z", null), ("2099-03-09T12:00:00Z", "ueberfaellig"), ("2099-03-09T12:20:00Z", "abgelaufen") })
             {
                 _uhr.Angehalten = Utc(jetzt);
-                DienstMeldet(zertifikat: new(ab, ab.AddDays(80)));
+                DienstMeldet(zertifikat: new(ab, ab.AddMinutes(80)));
                 Assert.Equal((Bis, warnung), Zertifikat(await SeiteAsync(verwalter)));
                 Assert.Equal(warnung is null ? null : (Bis, warnung), Zertifikat(await verwalter.GetFromJsonAsync<JsonElement>(U("/hinweis"))));
                 Assert.Null(Zertifikat(await administrator.GetFromJsonAsync<JsonElement>(U("/hinweis"))));

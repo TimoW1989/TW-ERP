@@ -231,6 +231,11 @@ public sealed partial class Betriebsablauf
         var vorbild = bisher ?? WahlLesen(p.Kennung == "prod" ? "dev" : "prod");
         var wahl = new Zertifikatwahl(name, angaben.Acmeserver is { } eigener ? new Uri(eigener).AbsoluteUri : (angaben.Probe ? Zertifikatwahl.Uebung : vorbild?.Acmeserver ?? Zertifikatwahl.Standard), angaben.Dnsserver ?? vorbild?.Dnsserver);
 
+        // Der Dienst merkt sich einen gelungenen Nachweis wochenlang je Konto und fragte das DNS dann nicht: Ein falscher Zugang fiele erst beim Verlängern auf.
+        if (angaben.Probe || (gemerkt is not null && !zugang.Gleicht(gemerkt)))
+        {
+            AcmekontoVergessen();
+        }
         if (angaben.Probe)
         {
             var probe = Zertifikatpruefung.Pruefen(await AbrufenAsync(quelle, wahl, zugang, ct), name, w.Zeit.GetUtcNow(), mitKette: false, null);
@@ -266,6 +271,7 @@ public sealed partial class Betriebsablauf
         if (File.Exists(layout.DnszugangDatei) && Layout.Kennungen.All(k => WahlLesen(k) is null))
         {
             File.Delete(layout.DnszugangDatei);
+            AcmekontoVergessen();
             Melde("  Der gemerkte Zugang zum DNS ist gelöscht.");
         }
         await NamenshinweiseAsync(server, p, alterName, name, ct);
@@ -290,6 +296,15 @@ public sealed partial class Betriebsablauf
         var stand = Zertifikatpruefung.Pruefen(pem, wahl.Name, w.Zeit.GetUtcNow(), mitKette: true, w.Vertraut);
         await UmstellenAsync(server, p, wahl.Name, wahl, pem, ct);
         Melde($"Zertifikat für {wahl.Name} verlängert, gültig bis {Tag(stand.Bis)}.");
+    }
+
+    /// <summary>Das nächste Abrufen legt ein neues an; ausgestellte Zertifikate gelten weiter.</summary>
+    private void AcmekontoVergessen()
+    {
+        if (Directory.Exists(layout.Acme))
+        {
+            Directory.Delete(layout.Acme, recursive: true);
+        }
     }
 
     private async Task<string> AbrufenAsync(IZertifikatsquelle quelle, Zertifikatwahl wahl, Dnszugang zugang, CancellationToken ct)
