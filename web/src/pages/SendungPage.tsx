@@ -10,7 +10,7 @@ import { legeZeugnisseAb } from '../components/pruefmittel/Dateiwahl'
 import { Kalibrierformular } from '../components/pruefmittel/Kalibrierformular'
 import { Scanfeld } from '../components/pruefmittel/Scanfeld'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, fehlertext } from '../lib/api'
+import { ApiError, fehlertext, ungewiss } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { getDokumentstamm, type Dokumentstamm } from '../lib/dokumente'
@@ -63,11 +63,15 @@ export function SendungPage({ nummer, onOpen }: { nummer: string; onOpen: (r: Ro
     if (e instanceof ApiError && e.status === 400) mitFehlerfokus(() => setFehler(e.fields))
     setMeldung({ tone: 'negative', title, text: e instanceof ApiError && Object.keys(e.fields).length > 0 ? Object.values(e.fields).join(' ') : fehlertext(e), neuLaden: e instanceof ApiError && e.status === 409 })
   }
-  const tue = async (was: () => Promise<Meldung | null>, ablehnen: string) => {
+  /** `offen`: Der Schritt bucht etwas. Bleibt die Antwort aus, weiß hier niemand, ob es geklappt hat. */
+  const tue = async (was: () => Promise<Meldung | null>, ablehnen: string, offen = false) => {
     if (laeuft) return
     setLaeuft(true)
     setMeldung(null)
-    try { const m = await was(); if (m) setMeldung(m) } catch (e) { abgelehnt(e, ablehnen) }
+    try { const m = await was(); if (m) setMeldung(m) } catch (e) {
+      if (offen && ungewiss(e)) setMeldung({ tone: 'warning', title: 'Keine Antwort vom Server.', text: 'Vielleicht ist es gebucht. Bitte neu laden, dann steht hier der Stand.', neuLaden: true })
+      else abgelehnt(e, ablehnen)
+    }
     setLaeuft(false)
   }
   /** Offene Eingaben gehen vor jedem Schritt mit, der auf ihnen beruht. */
@@ -89,20 +93,20 @@ export function SendungPage({ nummer, onOpen }: { nummer: string; onOpen: (r: Ro
         if (fenster) fenster.location.href = begleitscheinUrl(x.nummer)
         return { tone: 'positive', title: `${x.nummer} ist unterwegs.`, text: 'Den Begleitschein bitte ins Paket legen.', begleitschein: !fenster }
       } catch (e) { fenster?.close(); throw e }
-    }, 'Nicht versendet.')
+    }, 'Nicht versendet.', true)
   }
   const verwerfen = async () => {
     if (!s || !(await bestaetige({ titel: `${s.nummer} verwerfen?`, text: 'Verschickt ist noch nichts. Die Prüfmittel bleiben, wie sie sind.', aktion: 'Verwerfen' }))) return
-    await tue(async () => { await storniereSendung(s); freigeben(); meldeNachWechsel(`Sendung ${s.nummer} verworfen.`); onOpen({ page: 'sendungen' }); return null }, 'Nicht verworfen.')
+    await tue(async () => { await storniereSendung(s); freigeben(); meldeNachWechsel(`Sendung ${s.nummer} verworfen.`); onOpen({ page: 'sendungen' }); return null }, 'Nicht verworfen.', true)
   }
   const stornieren = async (position?: Position) => {
     if (!s) return
     const grund = await frageText({ titel: position ? `${position.pruefmittel} war nicht in der Sendung?` : `${s.nummer} stornieren?`, text: position ? 'Es gilt danach wieder der Stand von vor dem Versand.' : 'Für alles, was noch unterwegs ist, gilt wieder der Stand von vor dem Versand. Bereits Zurückgekommenes bleibt gebucht.', aktion: 'Stornieren', feld: 'Grund', maxLength: 300 })
-    if (grund !== null) await tue(async () => { uebernimm(await storniereSendung(s, grund, position?.pruefmittel)); return { tone: 'positive', title: 'Storniert.' } }, 'Nicht storniert.')
+    if (grund !== null) await tue(async () => { uebernimm(await storniereSendung(s, grund, position?.pruefmittel)); return { tone: 'positive', title: 'Storniert.' } }, 'Nicht storniert.', true)
   }
   const verloren = async (p: Position) => {
     if (!(await bestaetige({ titel: `${p.pruefmittel} kommt nicht zurück?`, text: 'Es gilt dann als verloren. Taucht es doch auf, einfach scannen.', aktion: 'Kommt nicht zurück' }))) return
-    await tue(async () => { await sperre(p.pruefmittel, 'Verloren'); setStoss((n) => n + 1); return { tone: 'positive', title: `${p.pruefmittel} ist als verloren gemeldet.` } }, 'Nicht gemeldet.')
+    await tue(async () => { await sperre(p.pruefmittel, 'Verloren'); setStoss((n) => n + 1); return { tone: 'positive', title: `${p.pruefmittel} ist als verloren gemeldet.` } }, 'Nicht gemeldet.', true)
   }
   const zurueck = (pruefmittel: string) => tue(async () => {
     const r = await bucheRuecklauf(pruefmittel)
@@ -110,7 +114,7 @@ export function SendungPage({ nummer, onOpen }: { nummer: string; onOpen: (r: Ro
     if (r.sendung !== nummer) { meldeNachWechsel(text, `Es gehört zu dieser Sendung, nicht zu ${nummer}.`); onOpen({ page: 'sendung', nummer: r.sendung }); return null }
     uebernimm(await getSendung(nummer))
     return { tone: r.schonZurueck ? 'information' : 'positive', title: text, text: r.pruefmittel.hindernis ? 'Es bleibt gesperrt, bis die Kalibrierung bestanden ist.' : 'Es ist wieder frei.' }
-  }, 'Kein Rücklauf gebucht.')
+  }, 'Kein Rücklauf gebucht.', true)
   const dazu = async (pruefmittel: string) => {
     if (!s) return
     if (form.positionen.some((p) => p.pruefmittel === pruefmittel)) { setMeldung({ tone: 'information', title: `${pruefmittel} ist schon in der Sendung.` }); return }

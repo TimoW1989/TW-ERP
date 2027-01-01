@@ -141,6 +141,30 @@ describe('Sendung (PM31)', () => {
     expect(fenster.close).toHaveBeenCalled()
   })
 
+  it('ohne Antwort vom Server behauptet die Seite nicht, es sei nichts gebucht, und führt zum Stand', async () => {
+    vi.stubGlobal('open', vi.fn(() => ({ location: { href: '' }, close: vi.fn() })))
+    let gebucht = false
+    server((_, m) => { if (m === 'POST') { gebucht = true; throw new TypeError('weg') } return gebucht ? UNTERWEGS : ENTWURF })
+    zeige(<SendungPage nummer="PS-2027-00001" onOpen={vi.fn()} />, AV)
+    fireEvent.click(await screen.findByRole('button', { name: 'Versenden und Begleitschein drucken' }))
+    await screen.findByText('Keine Antwort vom Server.')
+    expect(screen.queryByText('Nicht versendet.')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Neu laden' }))
+    await screen.findByRole('link', { name: 'Begleitschein drucken' })
+    scanne('PMPM-00001')
+    await screen.findByText('Keine Antwort vom Server.')
+    expect(screen.queryByText('Kein Rücklauf gebucht.')).toBeNull()
+  })
+
+  it('auch in der Liste: ohne Antwort vom Server bleibt offen, ob gebucht ist', async () => {
+    server((u, m) => { if (m === 'POST') throw new TypeError('weg'); return u.endsWith('/vorschlag') ? [{ labor: 'Labor A', nummern: ['PM-00001'] }] : seite([]) })
+    zeige(<SendungenPage onOpen={vi.fn()} />, AV)
+    fireEvent.click(await screen.findByRole('button', { name: 'Sendung zusammenstellen: Labor A' }))
+    await screen.findByText('Vielleicht ist die Sendung schon angelegt. Bitte die Seite neu laden und in der Liste nachsehen.')
+    scanne('PMPM-00001')
+    await screen.findByText('Vielleicht ist der Rücklauf gebucht. Bitte noch einmal scannen, dann steht hier der Stand.')
+  })
+
   it('Scan im Entwurf fügt hinzu, unterwegs bucht er den Rücklauf', async () => {
     const s = server((u, m) => (u.endsWith('/pruefmittel/PM-00003') ? { ...MITTEL, nummer: 'PM-00003', weg: 'ExternAkkreditiert' } : m === 'PUT' ? { ...ENTWURF, version: 4 } : ENTWURF))
     zeige(<SendungPage nummer="PS-2027-00001" onOpen={vi.fn()} />, AV)

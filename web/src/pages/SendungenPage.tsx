@@ -4,7 +4,7 @@ import { KeineTreffer, Seitenwahl, Sortierkopf, Suchfeld, Trefferzahl } from '..
 import { MessageStrip } from '../components/MessageStrip'
 import { Scanfeld } from '../components/pruefmittel/Scanfeld'
 import { StatusBadge } from '../components/StatusBadge'
-import { ApiError, fehlertext } from '../lib/api'
+import { ApiError, fehlertext, ungewiss } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
 import { formatDate } from '../lib/datum'
 import { formatCurrency } from '../lib/format'
@@ -25,7 +25,7 @@ export function SendungenPage({ onOpen }: { onOpen: (r: Route, angelegt?: boolea
   const alle = filter.alle === 'ja'
   const { liste, aktuell, fehler } = useListe<Listenseite<Sendungszeile>>(sendungenUrl({ suche: filter.suche, alle, sortierung, seite }), blaettere)
   const [vorschlag, setVorschlag] = useState<readonly Laborvorschlag[]>([])
-  const [meldung, setMeldung] = useState<{ title: string; text: string } | null>(null)
+  const [meldung, setMeldung] = useState<{ title: string; text: string; offen?: boolean } | null>(null)
   const [laeuft, setLaeuft] = useState(false)
   useEffect(() => {
     if (!bearbeiten) return
@@ -33,17 +33,19 @@ export function SendungenPage({ onOpen }: { onOpen: (r: Route, angelegt?: boolea
     getVorschlag(ctrl.signal).then(setVorschlag, () => undefined)
     return () => ctrl.abort()
   }, [bearbeiten])
+  /** Ohne Antwort vom Server weiß hier niemand, ob gebucht ist. */
+  const melde = (e: unknown, title: string, text: string, ungewissText: string) => setMeldung(ungewiss(e) ? { title: 'Keine Antwort vom Server.', text: ungewissText, offen: true } : { title, text })
   const oeffne = (nummer: string) => onOpen({ page: 'sendung', nummer })
   const legeAn = async (e: { labor?: string; nummern?: readonly string[] }) => {
     setLaeuft(true)
-    try { onOpen({ page: 'sendung', nummer: (await legeSendungAn(e)).nummer }, true) } catch (x) { setMeldung({ title: 'Sendung nicht angelegt.', text: fehlertext(x) }); setLaeuft(false) }
+    try { onOpen({ page: 'sendung', nummer: (await legeSendungAn(e)).nummer }, true) } catch (x) { melde(x, 'Sendung nicht angelegt.', fehlertext(x), 'Vielleicht ist die Sendung schon angelegt. Bitte die Seite neu laden und in der Liste nachsehen.'); setLaeuft(false) }
   }
   const zurueck = async (nummer: string) => {
     try {
       const r = await bucheRuecklauf(nummer)
       meldeNachWechsel(ruecklauftext(r.pruefmittel.nummer, r.schonZurueck), 'Weitere scannen oder das Zeugnis eintragen. Bis dahin bleibt es gesperrt.')
       oeffne(r.sendung)
-    } catch (e) { setMeldung({ title: 'Kein Rücklauf gebucht.', text: e instanceof ApiError && e.status === 404 ? `Prüfmittel ${nummer} gibt es nicht.` : fehlertext(e) }) }
+    } catch (e) { melde(e, 'Kein Rücklauf gebucht.', e instanceof ApiError && e.status === 404 ? `Prüfmittel ${nummer} gibt es nicht.` : fehlertext(e), 'Vielleicht ist der Rücklauf gebucht. Bitte noch einmal scannen, dann steht hier der Stand.') }
   }
   const onTaste = useEffectEvent((e: KeyboardEvent) => { if (e.key === 'F3') { e.preventDefault(); onOpen({ page: 'pruefmittelliste' }) } })
   useEffect(() => {
@@ -66,7 +68,7 @@ export function SendungenPage({ onOpen }: { onOpen: (r: Route, angelegt?: boolea
         </div>
       </header>
       <div className="tw-listbody">
-        {meldung ? <MessageStrip tone="negative" title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
+        {meldung ? <MessageStrip tone={meldung.offen ? 'warning' : 'negative'} title={meldung.title} onClose={() => setMeldung(null)}>{meldung.text}</MessageStrip> : null}
         {fehler ? <MessageStrip tone="negative" title="Sendungen nicht geladen.">{fehler}</MessageStrip> : null}
         {vorschlag.length > 0 ? (
           <Card title="Muss ans Labor" id="ps-faellig">
