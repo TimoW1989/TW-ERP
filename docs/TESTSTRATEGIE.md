@@ -1159,12 +1159,15 @@ Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem
 
 | Kriterium | Test |
 | --- | --- |
-| Status, Rechte je Beteiligtem, Zusammenfassung ohne Preise, Nummer und Frist | `RueckfragenregelnTests` |
+| Wer in welchem Stand was darf, was eine Antwort braucht, Kürzen für die Aufgabenliste | `RueckfragenregelnTests` |
+| Termin sagt nur zu, wer das Recht hat: nicht der gewählte Empfänger, nicht der Vertreter, nicht per Weitergeben oder SM36 | `RueckfragenDatenbankTests` |
+| Zusage gilt für einen Antrag, nur mit ihrem Tag, nach dem Verwerfen wieder offen; Gegenvorschlag ist keine Zusage | `RueckfragenDatenbankTests`, `Rueckfragen.test.tsx` |
 | Sehen nur Beteiligte oder Leitung mit Recht am Objekt, auch in Zeichen, Zählern und Einzelabruf; anderer Mandant sieht nichts | `RueckfragenDatenbankTests` |
-| Zwei übernehmen zugleich, Entscheidung nach Zurückziehen, doppelt gesendet, Antwort ging verloren | `RueckfragenDatenbankTests` |
-| Abgeschlossenes Objekt schließt offene Rückfragen mit Grund | `RueckfragenDatenbankTests` |
-| Zugesagter Termin wird Vorschlag, gültig erst durch einen Menschen, mit Nummer der Rückfrage | `RueckfragenDatenbankTests`, `AuftragDatenbankTests` |
-| Vertretung zeigt Aufgaben, erweitert keine Rechte | `RueckfragenDatenbankTests` |
+| Zwei übernehmen, entscheiden oder ziehen zugleich zurück; jede Aktion doppelt gesendet, nacheinander und zugleich; Entscheidung nach Zurückziehen | `RueckfragenDatenbankTests` |
+| Abgeschlossenes Objekt schließt offene Rückfragen mit Grund und öffnet keine beantwortete; Rahmen und Lagerauftrag ohne unpassende Fragen | `RueckfragenDatenbankTests` |
+| Zugesagter Termin wird Vorschlag, gültig erst durch einen Menschen, mit Nummer der Rückfrage | `RueckfragenDatenbankTests` |
+| Vertretung zeigt Aufgaben, erweitert keine Rechte und wirkt auch im Kreis nur eine Person weit | `RueckfragenDatenbankTests` |
+| Viele Rückfragen an einem Objekt und eine volle Listenseite brauchen so viele Abfragen wie eine | `RueckfragenDatenbankTests` |
 | Karte, Listenzeichen, Gerät, Übernahme, Aufgabe von Hand, Abwesenheit | `Rueckfragen.test.tsx` |
 | Zwei ganze Abläufe mit gezählten Klicks: früherer Termin, Frage aus der Werkstatt | `e2e/rueckfragen.spec.ts` |
 | Barrierefreiheit und Aussehen in Hell, Dunkel, 1366 px und Tablet hochkant | `a11y.spec.ts`, `visual/rueckfragen.visual.ts` |

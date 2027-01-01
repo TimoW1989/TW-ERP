@@ -48,6 +48,7 @@ Schema `vorgang`, Migration `Rueckfragen`, nur neue Tabellen und Spalten:
 - **`rueckfragebeitrag`**: Verlauf, nur anhängend: wer hat wann was geschrieben oder getan, mit derselben Sicherung gegen doppeltes Senden.
 - **`rueckfragebeleg`**: Verweis auf Dokument und Version, keine Kopie (F2).
 - **`vertretung`**: Person, Zeitraum, Vertreter.
+- **`auftrag.terminvorschlag`** (Migrationen `Terminvorschlaege` und `TerminvorschlagHerkunft`): zugesagter Tag, ob es ein Gegenvorschlag ist, Stand, und der Änderungsantrag, in dem er steht.
 - **`aufgabe`** bekommt `rueckfrage_id`, `persoenlich`, `bezug_modul`, `bezug_art`, `angelegt_von_id`.
 
 Zuständig, Frist, Annehmen, Weitergeben, Zurückstellen und Eskalation führt weiter die Aufgabe; die Rückfrage wiederholt sie nicht. Zu einer Rückfrage gehören bis zu drei Aufgaben: beim Empfänger, beim Absender (Nachfrage
@@ -64,9 +65,11 @@ mit der Nummer der Rückfrage in Terminhistorie oder Änderungsgrund.
 |---|---|
 | `vorgang.rueckfrage.sehen`, `vorgang.rueckfrage.stellen` (am Terminal) | Kalkulator, Arbeitsvorbereitung, Vertrieb, Vertriebsleitung, Meister, Werker |
 | Antworten, entscheiden, übernehmen: `vorgang.aufgabe.bearbeiten` | wie bisher, nicht der Werker |
+| „Termin vorziehen“ beantworten: dazu `auftrag.termin.zusagen` (Antwortrecht des Typs) | Arbeitsvorbereitung |
 | Abwesenheit anderer eintragen: `vorgang.vertretung.pflegen` | Administrator |
 
 Eine Rückfrage sieht nur, wer Absender, Empfänger, Beteiligter, deren Vertreter oder Leitung (`vorgang.alle.sehen`) ist **und** das Objekt sehen darf. Das gilt auch für Zeichen in Listen, Zähler und Einzelabruf; sonst 404.
+Fragen aus der Werkstatt sieht außerdem die ganze Rolle des Fragenden, ohne etwas daran tun zu können: Die nächste Schicht braucht die Antwort.
 
 ## Entscheidungen
 
@@ -84,9 +87,20 @@ Eine Rückfrage sieht nur, wer Absender, Empfänger, Beteiligter, deren Vertrete
 12. **Ein zugesagter Tag muss ein Arbeitstag sein.** Sonst scheiterte erst die Übernahme am Auftrag.
 13. **Übernehmen füllt nur die Felder.** Vor der Bestätigung sind es die Zusagetermine, danach der Änderungsantrag. Ein Mensch prüft und sichert; erst damit gilt der Vorschlag als übernommen. Stimmt der Wunsch mit der
     Zusage überein, fragt der Antrag die Arbeitsvorbereitung nicht noch einmal. Bei mehreren Teillieferungen wählt der Mensch, welche gemeint ist.
+    Übernommen ist der Vorschlag nur, wenn sein Tag wirklich gesichert ist; trägt jemand einen anderen ein, bleibt er offen.
 14. **Anfrageposition im Fenster statt in einer Karte:** KA22 ist eine Tabelle; eine Karte je Zeile machte sie unlesbar.
 15. **Die Frage aus der Werkstatt gibt es nur am Gerät.** Arbeitsgang und Zeichnung hängen von selbst daran; im Büro wäre sie ein Knopf zu viel.
 16. **Bricht das Programm zwischen Übernahme und Rückmeldung ab,** bleibt die Aufgabe beim Fragenden offen; er schließt sie von Hand. Eine gemeinsame Transaktion über zwei Module gäbe es nur gegen die Leitplanken.
+
+Aus der Abnahme:
+
+17. **Entscheiden darf nur, wer die Folge verantwortet.** Weil die Zusage den Änderungsantrag ohne weitere Nachfrage trägt, verlangt der Typ dafür ein Recht (`Rueckfrageart.Antwortrecht`). Es gilt für den gewählten
+    Empfänger, beim Weitergeben, für die Rolle in SM36, für die Eskalation und für Vertreter.
+18. **Eine Zusage gilt für einen Antrag.** Ihre Nummer trägt keinen späteren. Verwirft jemand den Antrag, steht der Vorschlag wieder am Auftrag, denn die Arbeitsvorbereitung hat ihn nicht zurückgenommen.
+19. **Ein Gegenvorschlag heißt am Auftrag auch so,** nicht „Zugesagt“.
+20. **Nur Fragen, die am Objekt Sinn ergeben** (`IRueckfragenobjekt.UnpassendeAsync`): am Rahmen kein „Termin vorziehen“, Termine haben erst seine Abrufe; an Lageraufträgen ohne Kunden kein „Verzögerung melden“.
+21. **Am abgeschlossenen Objekt** geht nur noch Zurückziehen. Auch eine beantwortete Rückfrage lässt sich dort nicht mehr mit einer Nachfrage öffnen, und eine verspätete Zusage wird kein Vorschlag.
+22. **Der Meister, der selbst fragt,** bekommt keine Aufgabe „Zur Kenntnis“ zu seiner eigenen Frage.
 
 ## Nach dem Update
 
@@ -101,4 +115,6 @@ Eine Rückfrage sieht nur, wer Absender, Empfänger, Beteiligter, deren Vertrete
 3. **Vertreter ist selbst abwesend:** Die Aufgabe bleibt bei der Rolle dahinter sichtbar. Empfehlung: so lassen.
 4. **Fristenübersicht der Leitung** zählt Rückfragen als Aufgaben mit, ohne eigene Auswertung je Typ. Empfehlung: erst nach einigen Wochen Nutzung entscheiden.
 5. **Aufbewahrung** erledigter Aufgaben und Rückfragen ist nicht geregelt. Empfehlung: mit der Aufbewahrung im Betrieb festlegen.
-6. **Nicht gebaut** nach Auftrag: E-Mail, Meldungen aufs Handy, Abos, Plantafel, Qualitätsvorgänge, Chat. Empfehlung: E-Mail erst mit `integration`, Qualitätsvorgänge mit `qualitaet` Stufe 1 auf diesem Unterbau.
+6. **Nachfrage nach dem Schichtwechsel:** Mit eigener Anmeldung je Werker beantwortet sie nur, wer gefragt hat; die nächste Schicht liest mit. Empfehlung: zusammen mit Punkt 1 lösen.
+7. **Aufgaben „Zur Kenntnis“** zeigen nach zwei Stunden eine überschrittene Frist. Empfehlung: beobachten; stört es den Meister, die Frist dort weglassen.
+8. **Nicht gebaut** nach Auftrag: E-Mail, Meldungen aufs Handy, Abos, Plantafel, Qualitätsvorgänge, Chat. Empfehlung: E-Mail erst mit `integration`, Qualitätsvorgänge mit `qualitaet` Stufe 1 auf diesem Unterbau.

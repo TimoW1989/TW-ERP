@@ -71,7 +71,7 @@ eines Vertrags-records lässt sie unter jeder Route weg, wenn dem Benutzer das R
 | Kern (Nummernkreise) | `INummernkreisBestand` (Erweiterungspunkt) | Material, Kalkulation | Startwert eines Kreises aus vorhandenen Nummern |
 | Vorgang | `IBetriebskalender` (Erweiterungspunkt, höchstens eine Implementierung) | Ressourcen | Arbeitstage für Fristen; ohne Implementierung Montag bis Freitag |
 | Vorgang | `IAufgabenquelle`, `IObjektbezugAufloeser` (Erweiterungspunkte) | Material, Ressourcen | welche Aufgaben offen sein sollen; Bezeichnung, Link und Rechte am Objekt |
-| Vorgang (Rückfragen) | `IRueckfragenobjekt` (Erweiterungspunkt) | Kalkulation, Angebot, Auftrag, Fertigung | welche Objekte abgeschlossen sind, welche Zeichnungen sich anhängen lassen; Typen stehen im Manifest (`Vorgangstyp.Rueckfrage`) |
+| Vorgang (Rückfragen) | `IRueckfragenobjekt` (Erweiterungspunkt) | Kalkulation, Angebot, Auftrag, Fertigung | welche Objekte abgeschlossen sind, welche Typen nicht passen, welche Zeichnungen sich anhängen lassen; Typen stehen im Manifest (`Vorgangstyp.Rueckfrage`) |
 | Auftrag | Ereignis `vorgang.rueckfrage.entschieden`, `IRueckfragen` | Vorgang | zugesagten Termin als Vorschlag am Auftrag zeigen; übernommen oder verworfen zurückmelden |
 | Kern (Befehlsfeld) | `INummernsuche` (Erweiterungspunkt) | Kalkulation, Material, Partner, Angebot, Auftrag | Belege zu einer Nummer, je Anbieter mit eigenem Leserecht |
 | Kern (Testdaten ergänzen) | `IDemozusatz` (Erweiterungspunkt) | Material, Ressourcen | Zusatzpakete (Lagerplatten, Säge und Hobel, Pressen) für den Demo-Mandanten auf Knopfdruck, nie in Prod |

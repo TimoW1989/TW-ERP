@@ -1146,8 +1146,8 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
     - **Eigene Rollen (Administrator):** Geben Sie ihnen in `PFCG` die Rechte „Rückfragen sehen“ und „Rückfragen stellen“. Mitgelieferte Rollen haben sie schon.
   - **Fragen statt anrufen:** An Auftrag, Angebot, Kalkulation und Fertigungsauftrag gibt es die Karte „Rückfragen“, an der Anfrageposition den Befehl „Technische Klärung“. Typ antippen, schreiben, senden. Wer
     zuständig ist und bis wann, steht schon fest. Die Antwort kommt von selbst zu Ihnen zurück, unter „Meine Aufgaben“ (`SBWP`) und am Objekt.
-  - **Termin vorziehen:** Der Vertrieb nennt den Wunschtermin, die Arbeitsvorbereitung antwortet mit einem Klick: zugesagt, Gegenvorschlag oder abgelehnt. Am Auftrag steht dann „Zugesagt zum …“;
-    „Übernehmen“ trägt den Termin ein, Sie prüfen und bestätigen.
+  - **Termin vorziehen:** Der Vertrieb nennt den Wunschtermin, die Arbeitsvorbereitung antwortet mit einem Klick: zugesagt, Gegenvorschlag oder abgelehnt. Am Auftrag steht dann „Zugesagt zum …“ oder
+    „Gegenvorschlag: …“; „Übernehmen“ trägt den Termin ein, Sie prüfen und bestätigen. Entscheiden kann nur, wer Termine zusagen darf, auch bei Vertretung.
   - **Frage aus der Werkstatt (`CO11`):** „Frage“ antippen, Stichwort antippen, fertig. Die Zeichnung hängt von selbst daran. Die Antwort steht beim nächsten Scan auf der Karte.
   - **Verzögerung melden:** Die Arbeitsvorbereitung sagt dem Vertrieb am Fertigungsauftrag Bescheid, mit dem neuen Termin.
   - **Aufgabe anlegen:** In `SBWP` oder am Objekt, für sich selbst, eine Person oder eine Rolle.
