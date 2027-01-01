@@ -56,7 +56,7 @@ export function Entscheidung({ b, laeuft, fehler, tue }: { b: Befund; laeuft: bo
             <input id="qb-menge" className="tw-input tw-input-end" inputMode="numeric" autoComplete="off" maxLength={9} value={menge} onChange={(e) => { setMenge(e.target.value); setEigene({}) }} {...fieldAria('qb-menge', falsch.menge, b.offen > 1 ? 'hint' : undefined)} />
           </Field>
         )}
-        <div className="tw-rm-knoepfe" role="group" aria-label="Was geschieht mit den Teilen?">
+        <div className="tw-rm-knoepfe tw-qm-arten" role="group" aria-label="Was geschieht mit den Teilen?">
           <button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} onClick={() => void sende('InOrdnung')}>In Ordnung</button>
           {(['Nacharbeit', 'Ausschuss', 'Sonderfreigabe'] as const).map((w) => <button key={w} type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} aria-expanded={art === w} onClick={() => setArt(art === w ? null : w)}>{ENTSCHEID[w]}</button>)}
         </div>

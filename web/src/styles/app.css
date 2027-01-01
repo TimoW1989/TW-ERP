@@ -2082,7 +2082,7 @@ a.tw-umgebungswahl-option:focus-visible { outline: 2px solid var(--focus); outli
 .tw-qm-entscheide > li { display: flex; flex-direction: column; gap: var(--space-1); padding-bottom: var(--space-3); border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
 .tw-qm-entscheide > li:last-child { padding-bottom: 0; border-bottom: 0; }
 .tw-qm-entscheid { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2) var(--space-3); }
-.tw-rm-knopf[aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.tw-qm-arten > [aria-expanded="true"] { border-color: var(--accent); background: var(--accent-soft); }
 .tw-qm-gruende { display: flex; flex-direction: column; gap: var(--space-2); }
 .tw-qm-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
 .tw-qm-sperren { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-2); }
