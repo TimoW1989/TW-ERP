@@ -736,8 +736,6 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Annahmen
 
-- Wackler `PruefmittelPages.test` „±“ wechselt das Vorzeichen (01.01.2027, einmal unter Volllast, einzeln dreimal grün): Das Minus stand direkt nach dem Öffnen nicht im Feld. Zu prüfen, ob ein
-  Klick vor dem ersten Abo der Messsitzung verspätet angezeigt wird; die Eingabe selbst liegt im Zwischenspeicher.
 - Welle 22, Qualität Stufe 1 (01.01.2027, Gründe in [Welle 22](welle22-qualitaet1.md)):
   - Ausschuss und Nacharbeit aus der Rückmeldung sind schon entschieden; eine Aufgabe entsteht nur, wo etwas zu entscheiden ist.
   - Eine Sonderfreigabe erteilt eine zweite Person. `OQM1` kann es einer allein erlauben, das steht dann am Entscheid.
@@ -1486,6 +1484,7 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 - 2026-12-23 Fehler der Abnahme Welle 7: (1) Der Knopf „Lagerplatten anlegen“ lag bei 1707 px unter der Nachbarkarte und war nicht zu klicken. (2) Der zweite Klick darauf brauchte 10 bis 19 s statt gut 1 s, weil jede Platte
   mit jeder verglichen wurde. (3) Wartende Klicks darauf belegten Verbindungen, die andere Anfragen brauchen. (4) VK33 verlangte die Farbe, das Feld war aber zugeklappt; bei mehreren Farben steht es jetzt neben der Sorte.
   (5) Die Startseite des Systemverwalters scrollte bis zu 73 px.
+- 2027-01-01 Wackler `PruefmittelPages.test` „±“ wechselt das Vorzeichen: Fehler im Test. Er klickte, bevor die Karte auf die Messsitzung hörte; der Wert erscheint dann Millisekunden später und geht nicht verloren (nachgestellt).
 - 2026-12-23 Wackler `belegangaben.spec` (409: Rechnen mit der eben abgelösten Version während des Sicherns, Fehler im Programm) und `angebot.spec` „Angebot /1“ (Fehler im Test, er las die Adresse vor dem Seitenwechsel): beide
   behoben, danach 36 von 36 und 45 von 45 ohne Wiederholung grün.
 - 2026-12-24 Wackler `PreiseDatenbankTests` „Preise_im_Protokoll…“: Fehler im Test. Die gesuchten Ziffern „471“ eines Preises standen zufällig in den Mikrosekunden eines Zeitstempels; Zeitpunkte und Kennungen zählen nicht mehr mit.

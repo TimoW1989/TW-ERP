@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import type { ReactNode } from 'react'
 import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest'
 import type { Plan, Pruefmittel, Pruefmittelzeile, Typ } from '../lib/pruefmittel'
@@ -249,6 +249,8 @@ describe('Kalibrieren (PM11)', () => {
     const rufe = offen(ausgabe)
     zeige(<MessprotokollPage nummer="PM-00001" onOpen={vi.fn()} />, PFLEGEN)
     const knopf = await screen.findByRole('button', { name: 'Vorzeichen wechseln, Messpunkt 1' })
+    // Die Karte hört erst kurz nach dem ersten Bild auf die Messsitzung; ein Klick davor erscheint verspätet (er geht nicht verloren).
+    await act(async () => {})
     fireEvent.click(knopf)
     expect(wert('mp-vorgefunden1')).toBe('-')
     expect(document.activeElement?.id).toBe('mp-vorgefunden1')
