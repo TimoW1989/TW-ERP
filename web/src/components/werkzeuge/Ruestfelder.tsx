@@ -17,10 +17,11 @@ export function Grossfeld({ id, label, hinweis, fehler, breit, children }: { id:
     </div>
   )
 }
-export function Zahlfeld({ id, label, wert, onWert, hinweis, fehler, startfokus }: { id: string; label: string; wert: string; onWert: (w: string) => void; hinweis?: string; fehler?: string; startfokus?: boolean }) {
+/** `mass`: gemessener Wert, mit Komma und ohne Tausenderpunkt (`liesMass`). */
+export function Zahlfeld({ id, label, wert, onWert, hinweis, fehler, startfokus, mass }: { id: string; label: string; wert: string; onWert: (w: string) => void; hinweis?: string; fehler?: string; startfokus?: boolean; mass?: boolean }) {
   return (
     <Grossfeld id={id} label={label} hinweis={hinweis} fehler={fehler}>
-      <input id={id} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={10} data-startfokus={startfokus || undefined} aria-invalid={fehler ? true : undefined} aria-describedby={fehler ?? hinweis ? `${id}-msg` : undefined} value={wert} onFocus={(e) => e.target.select()} onChange={(e) => onWert(e.target.value)} />
+      <input id={id} className="tw-rm-eingabe tw-rm-zahl" inputMode="decimal" autoComplete="off" maxLength={10} data-startfokus={startfokus || undefined} data-ungruppiert={mass || undefined} aria-invalid={fehler ? true : undefined} aria-describedby={fehler ?? hinweis ? `${id}-msg` : undefined} value={wert} onFocus={(e) => e.target.select()} onChange={(e) => onWert(e.target.value)} />
     </Grossfeld>
   )
 }

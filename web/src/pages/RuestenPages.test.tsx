@@ -125,6 +125,24 @@ describe('Werkzeugausgabe (WZ31)', () => {
     expect(gebucht(rufe, 'messen')).toEqual([expect.objectContaining({ laengeMm: 12, bestaetigt: false }), expect.objectContaining({ laengeMm: 12, bestaetigt: true })])
   })
 
+  it('Punkt statt Komma beim Maß: Hinweis statt tausendfacher Länge; ab 1000 mm geht es ohne Punkt', async () => {
+    const rufe = server(() => undefined)
+    zeige(<AusgabePage code="H-00004" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Messen' }))
+    const laenge = document.getElementById('rz-m-laenge') as HTMLInputElement
+    fireEvent.change(laenge, { target: { value: '12.345' } })
+    fireEvent.change(document.getElementById('rz-m-radius') as HTMLInputElement, { target: { value: '6.003' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
+    expect(await screen.findByText('Bitte Komma verwenden: 12,345.')).toBeTruthy()
+    expect(screen.getByText('Bitte Komma verwenden: 6,003.')).toBeTruthy()
+    expect(gebucht(rufe, 'messen')).toEqual([])
+    fireEvent.change(laenge, { target: { value: '1200,5' } })
+    fireEvent.change(document.getElementById('rz-m-radius') as HTMLInputElement, { target: { value: '6,003' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sichern' }))
+    expect(await screen.findByText('H-00004: Messwerte gesichert.')).toBeTruthy()
+    expect(gebucht(rufe, 'messen')).toEqual([expect.objectContaining({ laengeMm: 1200.5, radiusMm: 6.003 })])
+  })
+
   it('jemand war schneller: Meldung und neuer Stand', async () => {
     let gelesen = 0
     server((url, methode) => (methode === 'POST' ? problem(409, { detail: 'Inzwischen eingesetzt.' }) : /exemplare\/H-/.test(url) && gelesen++ > 0 ? { ...HALTER, version: 4, zustand: 'InMaschine', arbeitsplatz: '2101', platz: 7 } : undefined))

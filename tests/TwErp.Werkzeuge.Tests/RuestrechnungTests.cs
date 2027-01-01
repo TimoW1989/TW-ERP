@@ -180,6 +180,16 @@ public sealed class RuestrechnungTests
         Assert.Empty(Halterregeln.Messabweichung(999m, 99m, null, null, null, null));
     }
 
+    [Fact]
+    public void Mehr_Rest_als_eine_neue_Schneide_hat_faellt_auf()
+    {
+        Assert.Null(Halterregeln.Restabweichung(45m, 45m, Standgroessenart.Zeit));
+        Assert.Equal("Eine neue Schneide hat 45 min. Bitte den Rest nachsehen.", Halterregeln.Restabweichung(45.1m, 45m, Standgroessenart.Zeit));
+        // Ohne Standgröße gibt es nichts zu vergleichen.
+        Assert.Null(Halterregeln.Restabweichung(99_999m, null, Standgroessenart.Zeit));
+        Assert.Null(Halterregeln.Restabweichung(null, 45m, Standgroessenart.Weg));
+    }
+
     [Theory]
     [InlineData(false, false, 20, 3, Entladeziel.Bereit)]
     [InlineData(false, false, null, 3, Entladeziel.Bereit)]

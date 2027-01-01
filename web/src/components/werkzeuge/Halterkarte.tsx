@@ -3,11 +3,12 @@ import { ApiError, fehlertext } from '../../lib/api'
 import { useDarf } from '../../lib/berechtigungen'
 import { formatTag } from '../../lib/datum'
 import { feldwert } from '../../lib/format'
+import { messtext } from '../../lib/messprotokoll'
 import { leseAblage, merkeAblage } from '../../lib/geraet'
 import { zeitpunkt } from '../../lib/protokoll'
 import { bestaetige } from '../../lib/rueckfrage'
 import {
-  HALTERZUSTAND, MELDEGRUND, MESSQUELLE, ablagevorschlag, bereiche, entlade, freiePlaetze, getHalter, getMagazin, getMagazine, groesse, halteretikettUrl, messe, messwert, meldeWerkzeug, nimmHalterZurueck, orttext, quellvorschlag, resttext, setzeEin, setzeFest, teilangabe, trageEin,
+  HALTERZUSTAND, MELDEGRUND, MESSQUELLE, ablagevorschlag, bereiche, entlade, freiePlaetze, getHalter, getMagazin, getMagazine, groesse, halteretikettUrl, liesMass, messe, messwert, meldeWerkzeug, nimmHalterZurueck, orttext, quellvorschlag, resttext, setzeEin, setzeFest, teilangabe, trageEin,
   type Entladeziel, type Halter, type Magazin, type Magazinzeile, type Meldegrund, type Messquelle,
 } from '../../lib/ruesten'
 import { STANDGROESSE, lies, type Bezug } from '../../lib/werkzeuge'
@@ -222,14 +223,14 @@ function Entladen({ h, bezug, abgelehnt, onFertig, onZurueck }: Schrittangaben &
 }
 
 function Messen({ h, abgelehnt, onFertig, onZurueck }: Schrittangaben) {
-  const [laenge, setLaenge] = useState(feldwert(h.laengeMm))
-  const [radius, setRadius] = useState(feldwert(h.radiusMm))
+  const [laenge, setLaenge] = useState(messtext(h.laengeMm))
+  const [radius, setRadius] = useState(messtext(h.radiusMm))
   const [rest, setRest] = useState(feldwert(h.rest))
   const [quelle, setQuelle] = useState<Messquelle>(h.zustand === 'InMaschine' ? 'Maschine' : 'Voreinstellgeraet')
   const { laeuft, fehler, setzeFehler, warnung, sende } = useSenden()
   const sichere = (bestaetigt: boolean) => {
     const falsch: Record<string, string> = {}
-    const inhalt = { laengeMm: lies(laenge, 'laengeMm', falsch), radiusMm: lies(radius, 'radiusMm', falsch), rest: lies(rest, 'rest', falsch), messquelle: quelle, bestaetigt }
+    const inhalt = { laengeMm: liesMass(laenge, 'laengeMm', falsch), radiusMm: liesMass(radius, 'radiusMm', falsch), rest: lies(rest, 'rest', falsch), messquelle: quelle, bestaetigt }
     if (Object.keys(falsch).length > 0) { setzeFehler(falsch); return }
     void sende({ k: h.kennzeichen, ...inhalt }, (schluessel) => messe(h.kennzeichen, { ...inhalt, schluessel, version: h.version }), onFertig, abgelehnt)
   }
@@ -238,10 +239,10 @@ function Messen({ h, abgelehnt, onFertig, onZurueck }: Schrittangaben) {
   return (
     <form className="tw-rm-form" aria-label="Messen" noValidate onSubmit={(e) => { e.preventDefault(); sichere(false) }}>
       {sonst ? <MessageStrip tone="negative" title="Nicht gesichert.">{sonst}</MessageStrip> : null}
-      {warnung ? <MessageStrip tone="warning" title="Stimmt das Maß?" actions={<button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} onClick={() => sichere(true)}>Stimmt, so sichern</button>}>{warnung}</MessageStrip> : null}
+      {warnung ? <MessageStrip tone="warning" title="Stimmt der Wert?" actions={<button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} onClick={() => sichere(true)}>Stimmt, so sichern</button>}>{warnung}</MessageStrip> : null}
       <div className="tw-rm-mengen">
-        <Zahlfeld id="rz-m-laenge" label="Länge in mm" wert={laenge} onWert={setLaenge} hinweis={soll(h.sollLaengeMm, h.laengeToleranzMm)} fehler={fehler.laengeMm} startfokus />
-        <Zahlfeld id="rz-m-radius" label="Radius in mm" wert={radius} onWert={setRadius} hinweis={soll(h.sollRadiusMm, h.radiusToleranzMm)} fehler={fehler.radiusMm} />
+        <Zahlfeld mass id="rz-m-laenge" label="Länge in mm" wert={laenge} onWert={setLaenge} hinweis={soll(h.sollLaengeMm, h.laengeToleranzMm)} fehler={fehler.laengeMm} startfokus />
+        <Zahlfeld mass id="rz-m-radius" label="Radius in mm" wert={radius} onWert={setRadius} hinweis={soll(h.sollRadiusMm, h.radiusToleranzMm)} fehler={fehler.radiusMm} />
         {h.standgroessenart ? <Zahlfeld id="rz-m-rest" label={`Rest in ${STANDGROESSE[h.standgroessenart].einheit}`} wert={rest} onWert={setRest} hinweis={h.standgroesse === null ? undefined : `Neu: ${groesse(h.standgroesse, h.standgroessenart)}`} fehler={fehler.rest} /> : null}
       </div>
       <fieldset className="tw-rm-toepfe"><legend>Gemessen</legend>

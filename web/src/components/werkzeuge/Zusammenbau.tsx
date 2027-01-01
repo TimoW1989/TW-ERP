@@ -1,7 +1,7 @@
 import { useEffect, useEffectEvent, useState, type RefObject } from 'react'
 import { fehlertext } from '../../lib/api'
 import { leseAblage, merkeAblage } from '../../lib/geraet'
-import { ablagevorschlag, groesse, messwert, montiere, quellvorschlag, teilangabe, type Halter, type Scanziel } from '../../lib/ruesten'
+import { ablagevorschlag, groesse, liesMass, messwert, montiere, quellvorschlag, teilangabe, type Halter, type Scanziel } from '../../lib/ruesten'
 import { STANDGROESSE, getKomplettwerkzeug, lies, sucheKomplettwerkzeug, type Bezug, type Komplettwerkzeug } from '../../lib/werkzeuge'
 import { Auswahlliste } from '../Auswahlliste'
 import { MessageStrip } from '../MessageStrip'
@@ -54,7 +54,7 @@ export function Zusammenbau({ typ, kennzeichen, bezug, fangRef, onFertig, onZuru
 
   const baue = (bestaetigt: boolean) => {
     const falsch: Record<string, string> = {}
-    const [laengeMm, radiusMm, reststand] = [lies(laenge, 'laengeMm', falsch), lies(radius, 'radiusMm', falsch), lies(rest, 'rest', falsch)]
+    const [laengeMm, radiusMm, reststand] = [liesMass(laenge, 'laengeMm', falsch), liesMass(radius, 'radiusMm', falsch), lies(rest, 'rest', falsch)]
     if (!da) falsch.komplettwerkzeug = 'Bitte das Werkzeug wählen.'
     for (const z of da?.stueckliste ?? []) if (!wahl[z.komponente]) falsch[`teil.${z.komponente}`] = 'Bitte wählen, woher es kommt.'
     if (!liegtIn) falsch.lagerortId = 'Bitte wählen, wohin es gelegt wird.'
@@ -72,7 +72,7 @@ export function Zusammenbau({ typ, kennzeichen, bezug, fangRef, onFertig, onZuru
     <form className="tw-rm-form" aria-label="Zusammenbauen" noValidate onSubmit={(e) => { e.preventDefault(); baue(false) }}>
       <h3 className="tw-rz-schritt">{kennzeichen ? `${kennzeichen} neu bestücken` : 'Werkzeug zusammenbauen'}</h3>
       {sonst || ortefehler ? <MessageStrip tone="negative" title={sonst ? 'Nicht gebucht.' : undefined}>{sonst || ortefehler}</MessageStrip> : null}
-      {warnung ? <MessageStrip tone="warning" title="Stimmt das Maß?" actions={<button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} onClick={() => baue(true)}>Stimmt, so buchen</button>}>{warnung}</MessageStrip> : null}
+      {warnung ? <MessageStrip tone="warning" title="Stimmt der Wert?" actions={<button type="button" className="tw-btn tw-rm-knopf" disabled={laeuft} onClick={() => baue(true)}>Stimmt, so buchen</button>}>{warnung}</MessageStrip> : null}
       {typ === null ? (
         <Grossfeld id="rz-typ" label="Welches Werkzeug?" fehler={fehler.komplettwerkzeug} hinweis={da ? da.bezeichnung : 'T-Nummer oder Bezeichnung eintippen'} breit>
           <div className="tw-control tw-control-select tw-rz-wahl"><Auswahlliste id="rz-typ" freitext lade={sucheKomplettwerkzeug} spalten={TYPSPALTEN} keineTreffer="Kein Komplettwerkzeug gefunden." maxLength={40} value={nummer} onChange={(e) => { setNummer(e.target.value); setzeFehler({}) }} aria-describedby="rz-typ-msg" /></div>
@@ -84,8 +84,8 @@ export function Zusammenbau({ typ, kennzeichen, bezug, fangRef, onFertig, onZuru
         <>
           <Teilewahl teile={da.stueckliste} wahl={wahl} onWahl={(k, w) => { setWahl((x) => ({ ...x, [k]: w })); setzeFehler({}) }} fehler={(k, i) => fehler[`teil.${k}`] ?? fehler[`teile[${i}]`]} />
           <div className="tw-rm-mengen">
-            <Zahlfeld id="rz-laenge" label="Länge in mm" wert={laenge} onWert={setLaenge} hinweis={soll(da.laengeMm, da.laengeToleranzMm)} fehler={fehler.laengeMm} />
-            <Zahlfeld id="rz-radius" label="Radius in mm" wert={radius} onWert={setRadius} hinweis={soll(da.durchmesserMm === null ? null : da.durchmesserMm / 2, da.durchmesserToleranzMm === null ? null : da.durchmesserToleranzMm / 2)} fehler={fehler.radiusMm} />
+            <Zahlfeld mass id="rz-laenge" label="Länge in mm" wert={laenge} onWert={setLaenge} hinweis={soll(da.laengeMm, da.laengeToleranzMm)} fehler={fehler.laengeMm} />
+            <Zahlfeld mass id="rz-radius" label="Radius in mm" wert={radius} onWert={setRadius} hinweis={soll(da.durchmesserMm === null ? null : da.durchmesserMm / 2, da.durchmesserToleranzMm === null ? null : da.durchmesserToleranzMm / 2)} fehler={fehler.radiusMm} />
             {da.standgroessenart ? <Zahlfeld id="rz-rest" label={`Rest in ${STANDGROESSE[da.standgroessenart].einheit}`} wert={rest} onWert={setRest} hinweis={`Leer: neu, ${groesse(da.standgroesse ?? da.standgroesseKlasse, da.standgroessenart)}`} fehler={fehler.rest} /> : null}
           </div>
           <div className="tw-rm-mengen">

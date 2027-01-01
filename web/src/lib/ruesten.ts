@@ -3,6 +3,7 @@ import type { BadgeTone } from '../components/StatusBadge'
 import { anfrage } from './api'
 import { formatNumber } from './format'
 import { listenUrl, type Listenseite } from './listenseite'
+import { messmeldung, messzahl } from './messprotokoll'
 import { STANDGROESSE, fuerBeleg, mass, type Bestandszeile, type Bezug, type Lagerort, type Standgroessenart, type Zustand } from './werkzeuge'
 
 const API = '/api/werkzeuge'
@@ -151,3 +152,11 @@ export function teilangabe(komponente: string, wert: string): Teilangabe {
 }
 /** Ablage für fertige Werkzeuge: zuletzt gewählte, sonst der erste Wagen. */
 export const ablagevorschlag = (orte: readonly Lagerort[], zuletzt: string): string => (orte.find((o) => o.id === zuletzt && !o.gesperrt) ?? orte.find((o) => o.art === 'Wagen' && !o.gesperrt))?.id ?? ''
+
+/** Gemessene Länge oder Radius: „12.345“ wären sonst zwölftausend Millimeter, und die landen in der Steuerung. */
+export function liesMass(text: string, feld: string, fehler: Record<string, string>): number | null {
+  const n = messzahl(text)
+  if (!Number.isNaN(n)) return n
+  fehler[feld] = messmeldung(text)
+  return null
+}

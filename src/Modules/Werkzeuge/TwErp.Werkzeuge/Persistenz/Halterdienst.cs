@@ -58,7 +58,7 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
             {
                 return Antworten.InVerwendung("Komplettwerkzeug", $"{typ.Nummer} ist gesperrt und wird nicht mehr zusammengebaut.", "ist gesperrt");
             }
-            if (!e.Bestaetigt && Abweichung(e.LaengeMm, e.RadiusMm, typ) is { } abweichung)
+            if (!e.Bestaetigt && await AbweichungAsync(e.LaengeMm, e.RadiusMm, e.Rest, typ, ct) is { } abweichung)
             {
                 return abweichung;
             }
@@ -92,7 +92,7 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
             {
                 return NichtBrauchbar(h);
             }
-            if (!e.Bestaetigt && Abweichung(e.LaengeMm, e.RadiusMm, await TypAsync(h, ct)) is { } abweichung)
+            if (!e.Bestaetigt && await AbweichungAsync(e.LaengeMm, e.RadiusMm, e.Rest == h.Rest ? null : e.Rest, await TypAsync(h, ct), ct) is { } abweichung)
             {
                 return abweichung;
             }
@@ -634,8 +634,16 @@ internal sealed class Halterdienst(WerkzeugeDbContext db, Werkzeugdienst dienst,
     }
 
     /// <summary>400 mit <c>warnungen</c>: Der Benutzer sieht noch einmal hin und schickt den Wert dann bestätigt.</summary>
-    private static IResult? Abweichung(decimal? laenge, decimal? radius, KomplettwerkzeugEintrag typ) => Halterregeln.Messabweichung(laenge, radius, typ.LaengeMm, typ.LaengeToleranzMm, typ.DurchmesserMm, typ.DurchmesserToleranzMm) is not { Count: > 0 } warnungen ? null
-        : Results.ValidationProblem(warnungen.ToDictionary(w => w.Key, w => new[] { w.Value }), detail: string.Join(" ", warnungen.Values), title: "Messwert weicht ab", extensions: new Dictionary<string, object?> { ["warnungen"] = warnungen.Values });
+    private async Task<IResult?> AbweichungAsync(decimal? laenge, decimal? radius, decimal? rest, KomplettwerkzeugEintrag typ, CancellationToken ct)
+    {
+        var warnungen = Halterregeln.Messabweichung(laenge, radius, typ.LaengeMm, typ.LaengeToleranzMm, typ.DurchmesserMm, typ.DurchmesserToleranzMm);
+        if (rest is not null && await dienst.KlasseAsync(typ.Klasse, ct) is { Standgroessenart: { } art } klasse && Halterregeln.Restabweichung(rest, typ.Standgroesse ?? klasse.Standgroesse, art) is { } zuViel)
+        {
+            warnungen["rest"] = zuViel;
+        }
+        return warnungen.Count == 0 ? null
+            : Results.ValidationProblem(warnungen.ToDictionary(w => w.Key, w => new[] { w.Value }), detail: string.Join(" ", warnungen.Values), title: "Wert weicht ab", extensions: new Dictionary<string, object?> { ["warnungen"] = warnungen.Values });
+    }
 
     private void Messen(ExemplarEintrag h, decimal? laenge, decimal? radius, Messquelle? quelle)
     {

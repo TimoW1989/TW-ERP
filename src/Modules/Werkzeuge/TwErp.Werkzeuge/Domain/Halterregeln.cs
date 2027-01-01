@@ -102,6 +102,10 @@ public static partial class Halterregeln
         static string Spielraum(decimal? toleranz) => toleranz is { } t ? $" ± {Werkzeugregeln.Zahl(t)}" : "";
     }
 
+    /// <summary>Warnung, wenn mehr übrig sein soll, als eine neue Schneide hat: Die Rüstliste meldete sonst „reicht“, bis das Werkzeug bricht.</summary>
+    public static string? Restabweichung(decimal? rest, decimal? standgroesse, Standgroessenart art) =>
+        rest > standgroesse ? $"Eine neue Schneide hat {Werkzeugregeln.Zahl(standgroesse.Value)} {Werkzeugregeln.Einheit(art)}. Bitte den Rest nachsehen." : null;
+
     /// <summary>Was die Meldung und die Rückgabe vorschlagen: Verschlissenes geht zum Schleifen, wenn es das verträgt, sonst zum Schrott; Brauchbares bleibt montiert.</summary>
     /// <param name="hoechsteNachschliffe">Der schneidenden Teile; null oder 0 = wird nicht geschliffen.</param>
     public static Entladeziel Vorschlag(bool verschlissen, bool schneideFehlt, decimal? rest, int? hoechsteNachschliffe) =>

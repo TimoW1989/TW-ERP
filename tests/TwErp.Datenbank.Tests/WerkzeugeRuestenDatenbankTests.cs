@@ -219,6 +219,28 @@ public sealed class WerkzeugeRuestenDatenbankTests(DatenbankFixture db) : IClass
     }
 
     [DatenbankFact]
+    public async Task Mehr_Rest_als_neu_erst_nach_Rueckfrage()
+    {
+        using var c = Verwalter();
+        var s = await Aufbau(c);
+        // Ein neuer Schaftfräser hat 60 min; „99.999“ hieße für jede Rüstliste „alles da“.
+        var e = Montage(s);
+        e["rest"] = 99_999m;
+        var warnung = await Post(c, H, e, HttpStatusCode.BadRequest);
+        Assert.Single(Liste(warnung, "warnungen"));
+        Assert.Contains("60 min", Fehler(warnung, "rest"), StringComparison.Ordinal);
+        Assert.Equal("Neu 5", await BestandAsync(c, s.Schneide));
+
+        var h = await Post(c, H, Montage(s));
+        Assert.Contains("60 min", Fehler(await Tun(c, h, "messen", new { laengeMm = 125m, radiusMm = 6m, messquelle = "Hand", rest = 61m }, HttpStatusCode.BadRequest), "rest"), StringComparison.Ordinal);
+        h = await Tun(c, h, "messen", new { laengeMm = 125m, radiusMm = 6m, messquelle = "Hand", rest = 61m, bestaetigt = true });
+        Assert.Equal(61m, D(h, "rest"));
+        // Einmal bestätigt, fragt ein späteres Nachmessen nicht wieder.
+        h = await Tun(c, h, "messen", new { laengeMm = 125.1m, radiusMm = 6m, messquelle = "Hand", rest = 61m });
+        Assert.Equal(125.1m, D(h, "laengeMm"));
+    }
+
+    [DatenbankFact]
     public async Task Rueckgabe_je_nach_Reststand()
     {
         using var c = Verwalter();
