@@ -8,7 +8,7 @@ import { useUmlenken } from '../components/werkzeuge/useScan'
 import { Werkzeuglistenverweis } from '../components/werkzeuge/Werkzeuglistenverweis'
 import { ApiError, fehlertext, ungewiss } from '../lib/api'
 import { useDarf } from '../lib/berechtigungen'
-import { formatDate, formatTag } from '../lib/datum'
+import { formatDate, seit } from '../lib/datum'
 import { inhaltUrl } from '../lib/dokumente'
 import { FERTIGUNGSSTATUS, GANGSTATUS, getGruende, getVorrat, legeRestZurueck, melde, meldeGedruckt, mengentext, mitIndex, neuerSchluessel, nimmMaterialZurueck, ordneZu, PHASE, restaufkleberUrl, scanne, stueck, TOPF, type Einsatz, type Fertigungsauftrag, type Gang, type Grund, type Grundart, type Meldungsart, type Material, type Mengenzeile, type Restmeldung, type Rueckmeldung, type Scan, type Topf, type Vorrat, type Zuordnung } from '../lib/fertigung'
 import { feldwert, formatNumber, parseNumber } from '../lib/format'
@@ -18,8 +18,6 @@ import { hrefFor } from '../lib/router'
 import { bestaetige, frageText } from '../lib/rueckfrage'
 import { useUngesichert } from '../lib/ungesichert'
 
-const uhrzeit = (iso: string) => new Date(iso).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
-const seit = (iso: string) => { const d = new Date(iso); return d.toDateString() === new Date().toDateString() ? uhrzeit(iso) : `${formatTag(iso)}, ${uhrzeit(iso)}` }
 
 /** Der Code einer Karte oder eines Aufklebers am Ende eines Textes: gescannt, während der Fokus in einem Textfeld stand. */
 const scanIn = (text: string) => /(FA\d{4,}-\d{2,}|CH\d{2}-\d{6})$/i.exec(text.trim())?.[0]

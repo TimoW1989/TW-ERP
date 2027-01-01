@@ -149,10 +149,10 @@ test.describe('Meister', () => {
     await page.getByRole('radio', { name: new RegExp(s.typ) }).check()
     await einsetzen.click()
     await expect(page.getByText('Alles da.')).toBeVisible()
-    await page.getByRole('button', { name: 'Rüsten fertig' }).click()
+    await page.getByRole('button', { name: 'Liste abschließen' }).click()
     await expect(page.getByText(`${s.andererTyp} statt ${s.typ}, Platz 1`)).toBeVisible()
     await page.getByRole('button', { name: 'Der Arbeitsvorbereitung vorschlagen' }).click()
-    await expect(page.getByText('Rüsten fertig.', { exact: true })).toBeVisible()
+    await expect(page.getByText('Liste abgeschlossen.', { exact: true })).toBeVisible()
   })
 
   test('zwei am selben Platz: Der zweite bekommt eine Meldung, doppelt belegt ist nichts', async ({ page }) => {
@@ -200,10 +200,39 @@ test('vom Rückmelden zur Rüstliste und zurück', async ({ page }) => {
   await page.getByRole('link', { name: 'Werkzeuge rüsten' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Rüsten' })).toBeVisible()
   await expect(page.getByRole('heading', { name: 'Fehlt oder reicht nicht' })).toBeVisible()
-  await page.getByRole('button', { name: 'Rüsten fertig' }).click()
-  await page.getByRole('alertdialog').getByRole('button', { name: 'Trotzdem fertig' }).click()
+  await page.getByRole('button', { name: 'Liste abschließen' }).click()
+  await page.getByRole('alertdialog').getByRole('button', { name: 'Trotzdem abschließen' }).click()
   await expect(page.getByRole('heading', { level: 1, name: 'Rückmelden' })).toBeVisible()
   await expect(page.locator('.tw-rm-kopf')).toContainText('4000003')
+})
+
+test.describe('Rüstzeit', () => {
+  test.use({ rolle: 'werker' })
+  test('Liste abschließen beendet auf Wunsch auch die Rüstzeit: nicht mehr Klicks als vorher', async ({ page }) => {
+    const F = '/api/fertigung'
+    const satz = await aufbau()
+    type Auftrag = { nummer: string; version: number; arbeitsgaenge: { id: string; version: number; phase: string | null }[] }
+    const nummer = await alsAdmin(async (r) => {
+      const a = (await (await r.post(`${F}/auftraege`, { data: { art: 'Lager', bezeichnung: 'Rüstteil', menge: 10 } })).json()) as Auftrag
+      const gang = { bezeichnung: 'Drehen', arbeitsplatz: satz.maschine, ruestzeitMin: 30, stueckzeitMin: 2, teileJeEinheit: 1, bedienanteil: 1, werkzeugliste: satz.liste }
+      const s = (await (await r.put(`${F}/auftraege/${a.nummer}`, { data: { version: a.version, menge: 10, einstellteile: 0, ausschussProzent: 0, arbeitsgaenge: [gang] } })).json()) as Auftrag
+      expect((await r.post(`${F}/auftraege/freigeben`, { data: { auftraege: [{ nummer: a.nummer, version: s.version }] } })).ok()).toBe(true)
+      const g = ((await (await r.get(`${F}/auftraege/${a.nummer}`)).json()) as Auftrag).arbeitsgaenge[0]
+      expect((await r.post(`${F}/rueckmeldungen`, { data: { schluessel: crypto.randomUUID(), arbeitsgang: g?.id, stand: g?.version, art: 'Start' } })).ok()).toBe(true)
+      return a.nummer
+    })
+    await anMaschine(page, satz.maschine, 'ruesten')
+    await scanne(page, `${nummer}/0010`)
+    const klicks = await klickzaehler(page)
+    await page.getByRole('button', { name: 'Liste abschließen' }).click()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Trotzdem abschließen' }).click()
+    await expect(page.getByText(new RegExp(`^${nummer}, Arbeitsgang 0010 Drehen: Rüsten seit `))).toBeVisible()
+    // Rückfrage wegen fehlender Werkzeuge mitgezählt; bisher kam der dritte Klick in CO11 und wurde leicht vergessen.
+    await page.getByRole('button', { name: 'Rüstzeit beenden' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Rückmelden' })).toBeVisible()
+    await expect(page.getByText(/^Fertigen seit /)).toBeVisible()
+    expect(await klicks()).toBe(3)
+  })
 })
 
 test.describe('Breiten', () => {

@@ -9,7 +9,9 @@ import { Maschinenwahl, Scankopf, scanbereit, useMagazine } from '../components/
 import { Werkzeuglistenverweis } from '../components/werkzeuge/Werkzeuglistenverweis'
 import { Zusammenbau } from '../components/werkzeuge/Zusammenbau'
 import { ApiError, fehlertext } from '../lib/api'
-import { formatDate } from '../lib/datum'
+import { useDarf } from '../lib/berechtigungen'
+import { formatDate, seit } from '../lib/datum'
+import { melde, neuerSchluessel, scanne, type Rueckmeldung } from '../lib/fertigung'
 import { formatNumber, parseNumber } from '../lib/format'
 import { lesePlatz, merkePlatz } from '../lib/geraet'
 import type { Route } from '../lib/router'
@@ -17,11 +19,12 @@ import { bestaetige } from '../lib/rueckfrage'
 import { beantworteAbweichung, deute, getHalter, getRuestliste, getRuestvorrat, lagetext, orttext, resttext, type Halter, type Ruestfrage, type Ruestliste, type Ruestvorrat, type Ruestzeile, type Scanziel } from '../lib/ruesten'
 import { getKomponente, stueck, type Komponente } from '../lib/werkzeuge'
 
-type Offen = { art: 'halter'; h: Halter; start: Halterschritt } | { art: 'komponente'; k: Komponente } | { art: 'bauen'; typ: string } | { art: 'fertig' } | null
+type Offen = { art: 'halter'; h: Halter; start: Halterschritt } | { art: 'komponente'; k: Komponente } | { art: 'bauen'; typ: string } | { art: 'fertig' } | { art: 'zeit'; code: string; gang: string; laeuftSeit: string; meldung: Rueckmeldung } | null
 interface Meldung { tone: Tone; title: string; text?: string }
 
 /** Rüsten (WZ25): Karte scannen, sehen was im Magazin fehlt, einsetzen. Was schon steckt und reicht, macht keine Arbeit und steht unten. */
 export function RuestenPage({ code, onOpen }: { code?: string; onOpen: (route: Route) => void }) {
+  const darf = useDarf()
   const [maschine, setMaschine] = useState(lesePlatz)
   const magazine = useMagazine()
   const [vorrat, setVorrat] = useState<readonly Ruestvorrat[] | null>(null)
@@ -72,21 +75,33 @@ export function RuestenPage({ code, onOpen }: { code?: string; onOpen: (route: R
   }, [hier, l])
 
   const schliesse = () => { folge.current++; setL(null); setFrage(null); setOffen(null); scanbereit() }
-  const beende = () => {
-    if (!l) return
-    if (l.auftrag?.meldecode) { onOpen({ page: 'rueckmelden', code: l.auftrag.meldecode }); return }
-    setMeldung({ tone: 'positive', title: 'Rüsten fertig.' })
-    schliesse()
+  const abgeschlossen = () => { setMeldung({ tone: 'positive', title: 'Liste abgeschlossen.' }); schliesse() }
+  /** Zurück zum Rückmelden; läuft dort noch die Rüstzeit, steht sie vorher hier, sonst zählt sie weiter. */
+  const beende = async () => {
+    const code = l?.auftrag?.meldecode
+    if (!l?.auftrag || !code || !darf('fertigung.rueckmeldung.melden')) { abgeschlossen(); return }
+    const nummer = l.auftrag.bezug.schluessel.split('/')[1]
+    const n = folge.current
+    const a = await scanne(code, l.arbeitsplatz).then((s) => s.fertigungsauftrag, () => null)
+    if (n !== folge.current) return
+    const g = a?.halte.length === 0 ? a.arbeitsgaenge.find((x) => x.nummer === nummer) : undefined
+    if (g?.status === 'Laeuft' && g.phase === 'Ruesten' && g.laeuftSeit) setOffen({ art: 'zeit', code, gang: `${g.nummer} ${g.bezeichnung}`, laeuftSeit: g.laeuftSeit, meldung: { schluessel: neuerSchluessel(), arbeitsgang: g.id, stand: g.version, art: 'RuestenFertig' } })
+    else onOpen({ page: 'rueckmelden', code })
+  }
+  const beendeRuestzeit = async (code: string, m: Rueckmeldung) => {
+    setMeldung(null)
+    try { await melde(m); onOpen({ page: 'rueckmelden', code }) } catch (e) { setMeldung({ tone: 'negative', title: 'Rüstzeit nicht beendet.', text: fehlertext(e) }) }
   }
   const fertig = async () => {
     if (!l) return
-    if (l.fehlen > 0 && !(await bestaetige({ titel: l.fehlen === 1 ? 'Ein Werkzeug fehlt noch' : `${formatNumber(l.fehlen, 0)} Werkzeuge fehlen noch`, text: 'Trotzdem fertig gerüstet? Die Liste steht beim nächsten Scan der Karte wieder so da.', aktion: 'Trotzdem fertig', ton: 'normal' }))) return
+    if (l.fehlen > 0 && !(await bestaetige({ titel: l.fehlen === 1 ? 'Ein Werkzeug fehlt noch' : `${formatNumber(l.fehlen, 0)} Werkzeuge fehlen noch`, text: 'Trotzdem abschließen? Die Liste steht beim nächsten Scan der Karte wieder so da.', aktion: 'Trotzdem abschließen', ton: 'normal' }))) return
     if (l.abweichungen.length > 0) setOffen({ art: 'fertig' })
-    else beende()
+    else await beende()
   }
   const antworte = async (vorschlagen: boolean) => {
     if (!l) return
-    try { await beantworteAbweichung(l, vorschlagen); beende() } catch (e) { setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) }) }
+    try { await beantworteAbweichung(l, vorschlagen) } catch (e) { setMeldung({ tone: 'negative', title: 'Nicht gesichert.', text: fehlertext(e) }); return }
+    await beende()
   }
   const zielZu = (h: Halter, liste: Ruestliste): Ruestziel => {
     const zeile = liste.zeilen.find((z) => z.komplettwerkzeug === h.komplettwerkzeug)
@@ -115,6 +130,12 @@ export function RuestenPage({ code, onOpen }: { code?: string; onOpen: (route: R
             <ul className="tw-list-plain tw-wz-bestand">{l.abweichungen.map((a) => <li key={a.kennzeichen}><span className="tw-wz-ort">{`${a.genommen} statt ${a.statt}, Platz ${a.platz}`}</span><span className="tw-mono">{a.kennzeichen}</span></li>)}</ul>
             <p className="tw-rm-frage">Soll das in Zukunft so bleiben?</p>
             <div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-rm-knopf" onClick={() => void antworte(false)}>Nur dieses Mal</button><button type="button" className="tw-btn tw-rm-knopf" onClick={() => void antworte(true)}>Der Arbeitsvorbereitung vorschlagen</button><button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={zurListe}>Zurück</button></div>
+          </section>
+        ) : offen?.art === 'zeit' && l ? (
+          <section className="tw-card tw-rm-karte" aria-labelledby="rz-zeit">
+            <h2 id="rz-zeit" className="tw-rm-titel">Liste abgeschlossen, die Rüstzeit läuft noch</h2>
+            <p>{`${l.auftrag?.auftrag ?? ''}, Arbeitsgang ${offen.gang}: Rüsten seit ${seit(offen.laeuftSeit)}.`}</p>
+            <div className="tw-rm-knoepfe"><button type="button" className="tw-btn tw-btn-emphasized tw-rm-knopf tw-rm-haupt" onClick={() => void beendeRuestzeit(offen.code, offen.meldung)}>Rüstzeit beenden</button><button type="button" className="tw-btn tw-rm-knopf" onClick={abgeschlossen}>Weiterlaufen lassen</button></div>
           </section>
         ) : l ? <Liste l={l} onHalter={(k, einsetzen) => void oeffneHalter(k, einsetzen)} onBauen={(typ) => { setMeldung(null); setOffen({ art: 'bauen', typ }) }} onFertig={() => void fertig()} onAndere={() => { setMeldung(null); schliesse() }} />
           : <Vorrat maschine={hier} vorrat={vorrat} ohneMagazin={magazine?.length === 0} onKarte={(v) => void oeffneListe({ code: v.code, arbeitsplatz: hier }, v.auftrag)} onListe={(liste, n) => void oeffneListe({ liste, stueck: n }, liste)} />}
@@ -187,7 +208,7 @@ function Liste({ l, onHalter, onBauen, onFertig, onAndere }: { l: Ruestliste; on
           : unklar.length > 0 ? <MessageStrip tone="warning" title={unklar.length === 1 ? 'Bei einem Werkzeug ist der Rest unbekannt.' : `Bei ${formatNumber(unklar.length, 0)} Werkzeugen ist der Rest unbekannt.`}>Alle Werkzeuge stecken. Bitte nachsehen, ob die Schneiden für den Auftrag reichen.</MessageStrip>
             : <MessageStrip tone="positive" title="Alles da.">{l.zeilen.some((z) => z.bedarf === null) ? 'Alle Werkzeuge stecken.' : 'Alle Werkzeuge stecken und reichen für den Auftrag.'}</MessageStrip>}
         <div className="tw-rm-knoepfe">
-          {l.zeilen.length > 0 ? <button type="button" className={`tw-btn tw-rm-knopf${l.fehlen === 0 ? ' tw-btn-emphasized tw-rm-haupt' : ''}`} onClick={onFertig}>Rüsten fertig</button> : null}
+          {l.zeilen.length > 0 ? <button type="button" className={`tw-btn tw-rm-knopf${l.fehlen === 0 ? ' tw-btn-emphasized tw-rm-haupt' : ''}`} onClick={onFertig}>Liste abschließen</button> : null}
           <button type="button" className="tw-btn tw-btn-transparent tw-rm-knopf" onClick={onAndere}>Anderer Auftrag</button>
         </div>
       </section>

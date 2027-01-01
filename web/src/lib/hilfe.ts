@@ -684,7 +684,7 @@ export const HILFE: Readonly<Record<string, Hilfe>> = {
   WZ25: {
     titel: 'Rüsten',
     wozu: 'Vor einem Auftrag sehen, welche Werkzeuge im Magazin noch fehlen oder nicht mehr reichen, und sie einsetzen.',
-    schritte: ['Auftragskarte scannen, den Auftrag aus der Liste der Maschine antippen oder die Nummer eintippen.', 'Oben steht, was fehlt. Ein fertiges Werkzeug scannen oder antippen, einsetzen, Länge und Radius in die Steuerung eintragen.', 'Ist keines fertig: „Zusammenbauen“, dann messen und einsetzen.', 'Reicht der Platz nicht, schlägt TW-ERP vor, was heraus kann.', '„Rüsten fertig“ führt zurück zum Rückmelden. Die Liste hilft beim Rüsten, eine Freigabe ist sie nicht.'],
+    schritte: ['Auftragskarte scannen, den Auftrag aus der Liste der Maschine antippen oder die Nummer eintippen.', 'Oben steht, was fehlt. Ein fertiges Werkzeug scannen oder antippen, einsetzen, Länge und Radius in die Steuerung eintragen.', 'Ist keines fertig: „Zusammenbauen“, dann messen und einsetzen.', 'Reicht der Platz nicht, schlägt TW-ERP vor, was heraus kann.', '„Liste abschließen“ führt zum Rückmelden. Läuft die Rüstzeit noch, vorher „Rüstzeit beenden“. Eine Freigabe ist die Liste nicht.'],
     tasten: [],
     verwandt: ['CO11', 'WZ31', 'WZ27', 'WZ23'],
     suche: ['Rüsten', 'Rüstliste', 'welche Werkzeuge fehlen', 'Maschine einrichten', 'Magazin bestücken'],
