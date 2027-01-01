@@ -17,6 +17,8 @@ public sealed record Listenanfrage(int? Seite = null, int? Groesse = null, strin
 
     public const int SucheMaxLaenge = 200;
 
+    private const string UnsichtbaresZeichen = "Der Text enthält ein unsichtbares Zeichen. Bitte neu schreiben.";
+
     public int Zeilen => Groesse ?? Standardgroesse;
 
     public int Seitennummer => Seite ?? 1;
@@ -43,9 +45,18 @@ public sealed record Listenanfrage(int? Seite = null, int? Groesse = null, strin
         {
             fehler["suche"] = $"Die Suche darf höchstens {SucheMaxLaenge} Zeichen lang sein.";
         }
+        // PostgreSQL nimmt das Zeichen nicht an.
+        else if (Suche?.Contains('\0', StringComparison.Ordinal) == true)
+        {
+            fehler["suche"] = UnsichtbaresZeichen;
+        }
         if (Nummern is { Length: > Hoechstgroesse })
         {
             fehler["nummern"] = $"Höchstens {Hoechstgroesse} Nummern auf einmal.";
+        }
+        else if (Nummern?.Any(n => n?.Contains('\0', StringComparison.Ordinal) == true) == true)
+        {
+            fehler["nummern"] = UnsichtbaresZeichen;
         }
         if (!string.IsNullOrEmpty(Sortierung) && !felder.Contains(Sortierfeld(Sortierung).Feld, StringComparer.Ordinal))
         {

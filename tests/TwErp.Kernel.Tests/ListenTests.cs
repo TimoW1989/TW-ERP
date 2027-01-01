@@ -86,6 +86,7 @@ public class ListenTests
     {
         Assert.Empty(new Listenanfrage(Suche: new string('x', 200), Nummern: new string[200]).Fehler([]));
         Assert.Equal(["suche", "nummern"], new Listenanfrage(Suche: new string('x', 201), Nummern: new string[201]).Fehler([]).Keys);
+        Assert.Equal(["suche", "nummern"], new Listenanfrage(Suche: "a\0b", Nummern: ["1", "\0", null!]).Fehler([]).Keys);
         Assert.Equal(["1", "2"], new Listenanfrage(Nummern: [" 1", "", "2 ", "1", null!]).NurNummern);
         Assert.Equal((100, 1, 0), (new Listenanfrage().Zeilen, new Listenanfrage().Seitennummer, new Listenanfrage().Uebersprungen));
         Assert.Equal(199_999_800, new Listenanfrage(1_000_000, 200).Uebersprungen);
