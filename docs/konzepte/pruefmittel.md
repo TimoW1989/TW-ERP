@@ -1,6 +1,6 @@
 # Konzept Mess- und Prüfmittel (`pruefmittel`)
 
-Stand 31.12.2026. **Stufe 1 und Stufe 2 sind gebaut** ([Welle 17](../welle17-pruefmittel.md) und [Welle 19](../welle19-pruefmittel2.md), dort auch die Entscheidungen beim Bau), die Stufen 3 bis 5 sind Konzept. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `instandhaltung`, `qualitaet`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F8, F12–F16, T1–T13, Q5, Konzepte [Kern-Datenmodell](kern-datenmodell.md) (5), [Fertigungsauftrag](fertigung.md) (5, 7, 8, 9), [Automatisierung](automatisierung.md) (Zeile 6), [Dokumente](dokumente.md), [Benutzerverwaltung](benutzerverwaltung.md) und der Code von `ressourcen` und `vorgang`.
+Stand 01.01.2027. **Die Stufen 1 bis 3 sind gebaut** ([Welle 17](../welle17-pruefmittel.md), [Welle 19](../welle19-pruefmittel2.md) und [Welle 20](../welle20-pruefmittel3.md), dort auch die Entscheidungen beim Bau), die Stufen 4 und 5 sind Konzept. Grundlage: [ARCHITEKTUR](../ARCHITEKTUR.md) (Zeilen `ressourcen`, `instandhaltung`, `qualitaet`, `terminal`), Leitplanken B1, B6, B13, B14, F1, F2, F8, F12–F16, T1–T13, Q5, Konzepte [Kern-Datenmodell](kern-datenmodell.md) (5), [Fertigungsauftrag](fertigung.md) (5, 7, 8, 9), [Automatisierung](automatisierung.md) (Zeile 6), [Dokumente](dokumente.md), [Benutzerverwaltung](benutzerverwaltung.md) und der Code von `ressourcen` und `vorgang`.
 
 Die Recherche zu Normen und Recht ist eine technische Einordnung, **keine Rechtsberatung**. Normtexte sind kostenpflichtig und wurden nur über Sekundärquellen gelesen. Jede Aussage trägt ihre Sicherheit (gesichert / wahrscheinlich / unsicher). Vor einer Zertifizierung mit der Zertifizierungsstelle abstimmen.
 
@@ -231,7 +231,7 @@ Aufwand als grobe Schätzung in Wellen (eine Welle = ein zusammenhängender Arbe
 |---|---|---|---|
 | **1 Sichtbar und fristsicher** | Modul, Stamm mit Typ, Messbereich, Seriennummer, Klasse; Plan mit Weg und Intervall; Kalibriervorgang **nur als Kopf** (Datum, Weg, Urteil vorgefunden und hinterlassen, größte Abweichung, Zeugnis im DMS); Meldung und Sperre; Fälligkeitsliste, Aufgabe; Umzug; Etikett; `PM01`–`PM05`, `PM13`, `OPM1` | 1 Welle | `dms`, `vorgang`, `druck` (gebaut) |
 | **2 Interne Kalibrierung** (gebaut) | Messpunkte, Normale mit Rückführung, Bewertung nach Regel, Messprotokoll am Tablet (`PM11`) | 1 Welle | Stufe 1 |
-| **3 Ausgabe und Versand** | Ausgabe und Rückgabe per Scan (`PM21`), Sendung mit Begleitschein, Rücklauf, Kosten (`PM31`) | 1 Welle | Stufe 1; Scanner und Etikettendruck aus `fertigung` Paket 1–2 |
+| **3 Ausgabe und Versand** (gebaut) | Ausgabe und Rückgabe per Scan (`PM21`), Sendung mit Begleitschein, Rücklauf, Kosten (`PM31`) | 1 Welle | Stufe 1; Scanner und Etikettendruck aus `fertigung` Paket 1–2 |
 | **4 Rückwirkung** | `IPruefmittelverwendung`, `PM41`, Intervallvorschlag | ½ Welle, dazu ein kleiner Baustein in `fertigung` | `fertigung` Paket 1, besser Paket 5 |
 | **5 Mit `qualitaet`** | Prüfmittel am Messwert, Eignungshinweis (Auflösung höchstens ein Zehntel der Toleranz), Messmittel mit Funk | mit `qualitaet` | `qualitaet` |
 

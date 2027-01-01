@@ -322,8 +322,13 @@ internal sealed class KalibriervorgangEintrag : IMandantEigen, IVersioniert
     /// <summary>Was mit den Teilen ist, die seit der letzten guten Kalibrierung geprüft worden sind. Pflicht bei „vorgefunden nicht bestanden“.</summary>
     public string? Rueckwirkung { get; set; }
 
+    /// <summary>Leer bei Kalibrierungen aus einer Sendung: Dort stehen die Kosten an der Position, siehe <see cref="PositionEintrag.KostenEuro"/>.</summary>
     [Feldberechtigung(PruefmittelFeldrechte.KostenSehen)]
     public decimal? KostenEuro { get; set; }
+
+    /// <summary>Nummer der Sendung, mit der das Prüfmittel zu dieser Kalibrierung beim Labor war.</summary>
+    [NichtProtokolliert]
+    public string? Sendung { get; set; }
 
     public string? Bemerkung { get; set; }
 

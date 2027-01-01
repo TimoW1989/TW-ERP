@@ -123,12 +123,11 @@ describe('Verzeichnis', () => {
   })
 
   // Die Maße gegenüber der echten Seite prüft e2e/startseite.spec.ts.
-  it.each([['1707×960 mit dem Finger', 6, { platz: 519, zeile: 44, kopf: 32 }], ['1366×768 mit der Maus', 5, { platz: 375, zeile: 28, kopf: 32 }]] as const)('alle Funktionen, eine weitere in jeder Gruppe und die drei nächsten (VA41, PM21, PM31) passen auf %s', (_, spalten, mass) => {
+  it.each([['1707×960 mit dem Finger', 6, { platz: 519, zeile: 44, kopf: 32 }], ['1366×768 mit der Maus', 5, { platz: 375, zeile: 28, kopf: 32 }]] as const)('alle Funktionen und eine weitere in jeder Gruppe (als Nächstes VA41) passen auf %s', (_, spalten, mass) => {
     const mit = (mehr: Partial<Record<GruppenId, number>>) => verzeichnis(FUNKTIONEN).map((g) => ({ ...g, funktionen: [...g.funktionen, ...FUNKTIONEN.slice(0, mehr[g.id] ?? 0)] }))
     const hoch = (mehr: Partial<Record<GruppenId, number>>) => hoehe(aufSpalten(mit(mehr), spalten, mass), mass.zeile)
     expect(hoch({}) + mass.zeile, 'heute').toBeLessThanOrEqual(mass.platz)
     for (const { id } of verzeichnis(FUNKTIONEN)) expect(hoch({ [id]: 1 }), id).toBeLessThanOrEqual(mass.platz)
-    expect(hoch({ vertrieb: 1, werkzeuge: 2 })).toBeLessThanOrEqual(mass.platz)
   })
 
   it('aufgeklapptes Einrichten merkt sich der Browser je Benutzer und Mandant; Kaputtes stört nicht', () => {

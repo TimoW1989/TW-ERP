@@ -262,8 +262,8 @@ function pruefe(views: typeof VIEWS) {
 }
 
 test.describe('Prüfmittel', () => {
-  // Zwei Ansichten zeigen abgelehnte Eingaben.
-  test.use({ expectedConsoleErrors: [/status of 400 .*\/api\/pruefmittel\//] })
+  // Drei Ansichten zeigen Abgelehntes.
+  test.use({ expectedConsoleErrors: [/status of 40[09] .*\/api\/pruefmittel\//] })
   pruefe(PRUEFMITTELANSICHTEN.map((a) => ({ name: `Prüfmittel: ${a.titel}`, db: true, open: a.open })))
 })
 

@@ -66,9 +66,12 @@ import { WerkzeugeinstellungPage } from './pages/WerkzeugeinstellungPage'
 import { WerkzeugkomponentePage } from './pages/WerkzeugkomponentePage'
 import { WerkzeuglistenPage } from './pages/WerkzeuglistenPage'
 import { WerkzeuglistePage } from './pages/WerkzeuglistePage'
+import { PruefmittelausgabePage } from './pages/PruefmittelausgabePage'
 import { PruefmitteleinstellungPage } from './pages/PruefmitteleinstellungPage'
 import { PruefmittellistePage } from './pages/PruefmittellistePage'
 import { PruefmittelPage } from './pages/PruefmittelPage'
+import { PruefmittelkostenPage, SendungenPage } from './pages/SendungenPage'
+import { SendungPage } from './pages/SendungPage'
 import { RueckmeldenPage } from './pages/RueckmeldenPage'
 import { NachfassenPage } from './pages/NachfassenPage'
 import { PreisauskunftPage } from './pages/PreisauskunftPage'
@@ -544,6 +547,10 @@ function seite(route: Route, navigate: (r: Route, angelegt?: boolean) => void, s
     case 'pruefmittel-anlegen': return <PruefmittelPage key={`pm-neu-${route.vorlage ?? ''}`} nummer={null} vorlage={route.vorlage} onOpen={navigate} />
     case 'messprotokoll': return <MessprotokollPage key={`pm11-${route.nummer ?? ''}`} nummer={route.nummer} onOpen={navigate} />
     case 'kalibrierung': return <KalibrierungPage key={route.nummer ?? ''} nummer={route.nummer} onOpen={navigate} />
+    case 'pruefmittelausgabe': return <PruefmittelausgabePage onOpen={navigate} />
+    case 'sendungen': return <SendungenPage onOpen={navigate} />
+    case 'sendung': return <SendungPage key={`ps-${route.nummer}`} nummer={route.nummer} onOpen={navigate} />
+    case 'pruefmittelkosten': return <PruefmittelkostenPage onOpen={navigate} />
     case 'pruefmittel-einstellen': return <PruefmitteleinstellungPage />
     case 'werkzeugbestand': return <WerkzeugbestandPage key={route.nurAnzeigen ? 'wz03' : 'wz05'} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />
     case 'werkzeugkomponente': return <WerkzeugkomponentePage key={`wz-${route.nummer}-${route.nurAnzeigen ? 'a' : 'b'}`} nummer={route.nummer} nurAnzeigen={route.nurAnzeigen} onOpen={navigate} />

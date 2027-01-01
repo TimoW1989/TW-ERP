@@ -49,6 +49,7 @@ function objekttext(route: Route, name: string | null): string | null {
     case 'auftrag':
     case 'fertigungsauftrag':
     case 'pruefmittel':
+    case 'sendung':
     case 'werkzeugkomponente':
     case 'komplettwerkzeug':
     case 'artikel':

@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect } from './fixtures'
 
-// Prüfmittel in den Demodaten: PM-00001 überfällig, PM-00004 gesperrt, PM-00005 ungeprüft, PM-00006 Hilfsmittel, PM-00008 hat ein Messprotokoll und wartet auf die Bewertung.
+// Prüfmittel in den Demodaten: PM-00001 überfällig, PM-00004 gesperrt, PM-00005 ungeprüft, PM-00006 Hilfsmittel, PM-00003 ausgegeben, PM-00008 hat ein Messprotokoll und wartet auf die Bewertung, PM-00009 ist beim Labor.
 type Oeffnen = (p: Page, theme: 'light' | 'dark') => Promise<void>
 const auf = async (p: Page, theme: string, hash: string) => { await p.addInitScript((x) => window.localStorage.setItem('tw-erp.theme', x), theme); await p.goto(`/#/${hash}`) }
 const satz = async (p: Page, theme: string, nummer: string, anzeigen = false) => { await auf(p, theme, `pruefmittel${anzeigen ? '-anzeigen' : ''}/${nummer}`); await expect(p.getByRole('heading', { level: 1, name: new RegExp(`^${nummer} `) })).toBeVisible() }
@@ -44,6 +44,21 @@ export const PRUEFMITTELANSICHTEN: { name: string; titel: string; open: Oeffnen 
     await p.getByRole('link', { name: /^Kalibrierung KV-/ }).first().click()
     await expect(p.getByRole('region', { name: 'Ergebnis' })).toBeVisible()
   } },
+  { name: 'ausgabe', titel: 'Wer hat was (PM21)', open: async (p, t) => { await auf(p, t, 'pruefmittel-ausgabe'); await expect(p.getByRole('button', { name: 'Zurück: PM-00003' })).toBeVisible() } },
+  { name: 'abgewiesen', titel: 'Gesperrtes wird nicht ausgegeben (PM21)', open: async (p, t) => {
+    await auf(p, t, 'pruefmittel-ausgabe')
+    await expect(p.locator('#pa-an')).toHaveValue(/./)
+    await p.locator('#pa-code').fill('PM-00004')
+    await p.locator('#pa-code').press('Enter')
+    await expect(p.locator('.tw-message-negative')).toContainText('Gesperrt')
+  } },
+  { name: 'sendungen', titel: 'Sendungen (PM31)', open: async (p, t) => { await auf(p, t, 'sendungen'); await expect(p.getByRole('table', { name: 'Sendungen' }).getByRole('link', { name: /^PS-/ }).first()).toBeVisible() } },
+  { name: 'sendung', titel: 'Sendung unterwegs (PM31)', open: async (p, t) => {
+    await satz(p, t, 'PM-00009', true)
+    await p.getByRole('link', { name: 'Sendung öffnen' }).click()
+    await expect(p.getByRole('heading', { name: 'Zeugnisse' })).toBeVisible()
+  } },
+  { name: 'kosten', titel: 'Kosten der Kalibrierungen (PM31)', open: async (p, t) => { await auf(p, t, 'pruefmittel-kosten'); await expect(p.getByRole('link', { name: 'PM-00007', exact: true })).toBeVisible() } },
   { name: 'einstellen', titel: 'Einstellen (OPM1)', open: async (p, t) => { await auf(p, t, 'pruefmittel-einstellen'); await expect(p.getByRole('row', { name: /^Messschieber/ }).first()).toBeVisible() } },
   { name: 'typ', titel: 'Typ ändern (OPM1)', open: async (p, t) => { await auf(p, t, 'pruefmittel-einstellen'); await p.getByRole('button', { name: /^Messschieber.* ändern$/ }).first().click(); await expect(p.getByRole('dialog')).toBeVisible() } },
 ]

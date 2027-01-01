@@ -343,8 +343,8 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
           Terminverschiebungen für die Leitung, Preisvereinbarung aus dem Auftrag, [Auftrag](konzepte/auftrag.md) Abschnitt 17) und
           ~~Anfragemodul Schritte 1 bis 6~~ (gebaut mit Welle 16; offen: Schritte 7 und 8, [Anfragebearbeitung](konzepte/anfragebearbeitung.md) 11.9).
        2. **Fertigungsauftrag** Paket 1 ([Fertigung](konzepte/fertigung.md)), von Anfang an mit den Vorkehrungen aus [Qualität](konzepte/qualitaet.md) 7.1 und [Werkzeuge](konzepte/werkzeuge.md) 6.3.
-       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufe 2~~ (gebaut, [Welle 19](welle19-pruefmittel2.md); offen: Stufen 3 bis 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: Stufen 3 bis 5, [Werkzeuge](konzepte/werkzeuge.md)).
-       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann ~~`werkzeuge` Stufe 2~~ (gebaut, [Welle 19](welle19-werkzeuge2.md)), dann `pruefmittel` Stufe 3.
+       3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufen 2 und 3~~ (gebaut, [Welle 19](welle19-pruefmittel2.md), [Welle 20](welle20-pruefmittel3.md); offen: Stufen 4 und 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: Stufen 3 bis 5, [Werkzeuge](konzepte/werkzeuge.md)).
+       4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann ~~`werkzeuge` Stufe 2~~ (gebaut, [Welle 19](welle19-werkzeuge2.md)), dann ~~`pruefmittel` Stufe 3~~ (gebaut, [Welle 20](welle20-pruefmittel3.md)).
        5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
        6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
@@ -484,12 +484,26 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 
 Offen aus der Abnahme „Prüfmittel im Haus kalibrieren“ ([Welle 19](welle19-pruefmittel2.md)):
 
-- [ ] **Istmaß des Normals:** Gerechnet wird gegen das Nennmaß. Ein Sollwert von 25,0003 lässt sich bei Messbereich 0–25 nicht eintragen. Empfehlung: Korrektur je Messpunkt mit Stufe 3.
+- [ ] **Istmaß des Normals:** Gerechnet wird gegen das Nennmaß. Ein Sollwert von 25,0003 lässt sich bei Messbereich 0–25 nicht eintragen. Empfehlung: Korrektur je Messpunkt als kleines eigenes Paket; zu Ausgabe und Versand (Stufe 3) gehörte sie nicht.
   Bis dahin beim Einstellring das Istmaß als Sollwert des Messpunkts eintragen (geht nur innerhalb des Messbereichs).
 - [ ] **Passt das Normal?** Fordert der Plan keinen Typ, nimmt das Protokoll jedes gültige Normal, auch mit fremder Einheit oder eingeschränktem Bereich. Empfehlung: Hinweis, nicht sperren.
 - [ ] **Zwei Normale, die sich gegenseitig kalibrieren**, fallen nicht auf. Empfehlung: Hinweis beim Scannen.
 - [ ] **Messunsicherheit am Tablet geändert:** Die Abweichung vom Plan steht nirgends. Empfehlung: Hinweis im Protokoll und im Nachweis.
 - [ ] **Nachweis (`PM13`)** zeigt Bezeichnung und Seriennummer aus dem heutigen Stamm. Empfehlung: mit dem Plan in den Vorgang kopieren.
+
+Offen aus „Prüfmittel ausgeben und versenden“ ([Welle 20](welle20-pruefmittel3.md)):
+
+- [ ] **Rückläufer ohne Zeugnis im Haus kalibriert:** Die Position bleibt in der Sendung offen. Empfehlung: „Zeugnis entfällt“ mit Grund, sobald es vorkommt.
+- [ ] **Zeugnis zuordnen** geht nur nach dem Dateinamen. Empfehlung: Nummern im Text mit der Texterkennung im `dms`.
+- [ ] **Ausweis scannen** statt Namen wählen (`PM21`). Empfehlung: mit `terminal`.
+- [ ] **Begleitschein ohne Code.** Empfehlung: so lassen, bis ein Labor ihn nutzt.
+- [ ] **Scan in `PM31` verwirft ungesicherte Eingaben:** Wer den Rücktermin geändert und noch nicht gesichert hat, verliert ihn mit dem nächsten Rücklaufscan. Empfehlung: offene Eingaben beim Scan stehen lassen.
+- [ ] **Fremder Code im Bemerkungsfeld (`PM31`):** Steht der Fokus dort, landet ein unbekannter Code im Text und damit auf dem Begleitschein. Empfehlung: auch fremde Scans erkennen und abweisen.
+- [ ] **„Zurück aus PS-…“ verdeckt den früheren Sperrgrund**, z. B. „Heruntergefallen“. Gesperrt ist es richtig; der alte Grund steht im Verlauf. Empfehlung: beide Gründe zeigen.
+- [ ] **Kalibrierung nachträglich auf „im Haus“ geändert:** Der Bezug zur Sendung bleibt stehen. Zwei Kalibrierungen zur selben Sendung zeigen beide deren Betrag, die Summe stimmt. Empfehlung: Bezug beim Wechsel des Wegs leeren.
+- [ ] **Große Sendungen:** Versand und Storno laden je Prüfmittel einen eigenen Verlauf (höchstens 100). Empfehlung: gesammelt laden, wenn jemand mehr als 30 auf einmal schickt.
+- [ ] **Suche und „Auch zurückgegebene“ in `PM21`** sind am Tablet 28 px hoch, alles zum Buchen ist groß genug. Empfehlung: Filterleisten am Tablet für alle Seiten zusammen auf 44 px.
+- [ ] **Programm endet beim Start im Windows-Auftrag** (einmal am 01.01.2027 nach 2,7 s, im zweiten Versuch grün). Seitdem zeigt `freigabe.ps1` das Startprotokoll. Empfehlung: beim nächsten Mal dort die Ursache ablesen.
 
 Offen aus Fertigung Paket 2 ([Welle 18](welle18-fertigung2.md), Abweichungen):
 
@@ -1135,6 +1149,19 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   - **Arbeiten nach Mitternacht:** Was Sie zwischen 0 und 2 Uhr anlegen oder freigeben, trägt jetzt überall das Datum des neuen Tages. Bisher stand an einigen Stellen der Vortag,
     etwa bei Chargen, beim „gültig ab“ eines Zeichnungsindex und bei „läuft seit“.
   - **Kalkulationen:** Gesicherte Preise und Sätze ändern sich dadurch nicht.
+
+- Welle 20, Prüfmittel ausgeben und ans Labor senden (nächster Release). Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Nichts, wenn Sie beides nicht brauchen.** Prüfmittel lassen sich weiter ohne Ausgabe und ohne Sendung benutzen und kalibrieren.
+    - **Labor eintragen:** Steht am Prüfmittel (`PM02`) das Labor, schlägt `PM31` die Sendung selbst vor. Die Anschrift tragen Sie einmal in der ersten Sendung ein.
+    - **Eigene Rollen (Administrator):** Geben Sie ihnen in `PFCG` die Rechte „Prüfmittel ausgeben und zurücknehmen“ und „Prüfmittel ans Labor senden und zurückbuchen“. Mitgelieferte Rollen haben sie schon.
+  - **Wer hat welches Messmittel (`PM21`)?** Etikett scannen, schon ist es ausgegeben, an Sie oder an den Namen, den Sie wählen. Noch einmal scannen, wenn es zurückkommt. Gesperrtes, Überfälliges und
+    was außer Haus ist, weist das Programm ab und sagt, warum. War etwas damit, „Auffällig“ antippen: Dann ist es gesperrt.
+  - **Ans Labor (`PM31`):** Das Programm stellt je Labor zusammen, was fällig ist. „Versenden und Begleitschein drucken“ bucht alles auf „außer Haus“. Kommt das Paket zurück, die Etiketten scannen.
+  - **Zeugnisse:** Alle auf einmal hineinziehen. Steht die Nummer oder Seriennummer im Dateinamen, ist das Prüfmittel schon gewählt. Frei wird es erst, wenn Sie das Zeugnis angesehen und die Kalibrierung
+    abgeschlossen haben; der Rücklauf allein genügt nicht.
+  - **Paket überfällig oder etwas fehlt?** Ist der Rücktermin vorbei, bekommt die Arbeitsvorbereitung eine Aufgabe. „Kommt nicht zurück“ meldet ein Prüfmittel als verloren.
+  - **Kosten:** Rechnungsbetrag eintragen, das Programm verteilt ihn auf die Prüfmittel. Unter „Kosten“ steht, was jedes Prüfmittel in zwölf Monaten und insgesamt gekostet hat.
 - Welle 19, Prüfmittel im Haus kalibrieren (nächster Release, die Version nach v2027.1.1). Für Anwender:
   - **Was ist nach dem Update zu tun?**
     - **Messpunkte (Prüfmittelbeauftragter):** Prüfen Sie in `OPM1` je Typ die Messpunkte und wogegen gemessen wird; die mitgelieferten sind Richtwerte. Ihre vorhandenen Prüfmittel stehen in `PM05`

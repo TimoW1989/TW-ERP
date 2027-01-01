@@ -8,7 +8,7 @@ using TwErp.Vorgang.Contracts;
 
 namespace TwErp.Pruefmittel.Persistenz;
 
-/// <summary>Acht erfundene Prüfmittel: überfällig, bald fällig, in Ordnung, gesperrt, ungeprüft, zu bewerten mit Messprotokoll, ein Hilfsmittel und ein Normal. Die im Haus kalibrierten haben Messpunkte. Fristen relativ zum Tag des Anlegens.</summary>
+/// <summary>Neun erfundene Prüfmittel: überfällig, bald fällig, in Ordnung und ausgegeben, gesperrt, ungeprüft, zu bewerten mit Messprotokoll, beim Labor, ein Hilfsmittel und ein Normal, dessen Zeugnis aus einer erledigten Sendung stammt. Die im Haus kalibrierten haben Messpunkte. Fristen relativ zum Tag des Anlegens.</summary>
 internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkreise nummern, IAufgabenanstoss? aufgaben = null) : IDemodaten
 {
     private const string Quelle = "Demodaten";
@@ -26,6 +26,7 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
         new("PM-00006", "MASSBAND", "Maßband 5 m", "Beispiel Präzision", "DEMO-1006", null, "3101", Bis: 5000m, Von: 0m),
         new("PM-00007", "ENDMASS", "Endmaßsatz 47-teilig", "Muster Messzeug", "DEMO-1007", 8, Standort: "Messraum", Wert: 820m, Labor: "Demolabor Nord"),
         new("PM-00008", "TIEFENMASS", "Tiefenmessschieber 0–200 mm", "Muster Messzeug", "DEMO-1008", 11, "2201", Wert: 130m, Unsicherheit: 0.01m),
+        new("PM-00009", "DREHMOMENT", "Drehmomentschlüssel 20–100 Nm", "Beispiel Präzision", "DEMO-1009", 9, "3101", Von: 20m, Bis: 100m, Wert: 210m, Labor: "Demolabor Nord"),
     ];
 
     /// <summary>Idempotent: Fehlendes wird angelegt, Vorhandenes bleibt.</summary>
@@ -84,6 +85,21 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
             {
                 akte.Vorgaenge.Add(await ProtokollAsync(p, await NummerAsync(ct), heute, jetzt, ct));
             }
+            if (m.Nummer == "PM-00003")
+            {
+                db.Ausleihen.Add(new() { Id = Guid.CreateVersion7(), MandantNummer = mandant, PruefmittelId = p.Id, An = "Demo Werker", Arbeitsplatz = "2201", Seit = jetzt.AddHours(-3), AusgegebenVon = Quelle });
+            }
+            if (m.Nummer == "PM-00007")
+            {
+                var (v, tag) = (akte.Vorgaenge[0], heute.AddMonths(-8));
+                var s = await SendungAsync(akte, tag.AddDays(-9), jetzt.AddMonths(-8).AddDays(-9), ct);
+                (s.Positionen[0].Stand, s.Positionen[0].ZurueckAm, s.Positionen[0].ZurueckVon, s.Positionen[0].KostenEuro) = (Positionsstand.Zurueck, jetzt.AddMonths(-8), Quelle, 164m);
+                (v.Sendung, v.KostenEuro) = (s.Nummer, null);
+            }
+            if (m.Nummer == "PM-00009")
+            {
+                await SendungAsync(akte, heute.AddDays(-5), jetzt.AddDays(-5), ct);
+            }
             Pruefmitteldienst.NeuRechnen(akte);
             db.Pruefmittel.Add(p);
             db.Vorgaenge.AddRange(akte.Vorgaenge);
@@ -96,7 +112,8 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
     public async Task ZuruecksetzenAsync(string mandant, CancellationToken ct = default)
     {
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
-        // Vorgänge und Meldungen fallen per CASCADE.
+        await db.Sendungen.IgnoreQueryFilters().Where(s => s.MandantNummer == mandant).ExecuteDeleteAsync(ct);
+        // Vorgänge, Meldungen und Ausgaben fallen per CASCADE.
         await db.Pruefmittel.IgnoreQueryFilters().Where(p => p.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Typen.IgnoreQueryFilters().Where(t => t.MandantNummer == mandant).ExecuteDeleteAsync(ct);
         await db.Einstellungen.IgnoreQueryFilters().Where(e => e.MandantNummer == mandant).ExecuteDeleteAsync(ct);
@@ -139,6 +156,33 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
         }
         Messprotokoll.Bewerten(v);
         return v;
+    }
+
+    /// <summary>Ans Demolabor gegangen und noch unterwegs.</summary>
+    private async Task<SendungEintrag> SendungAsync(Akte a, DateOnly tag, DateTimeOffset zeit, CancellationToken ct)
+    {
+        var p = a.Mittel;
+        var s = new SendungEintrag
+        {
+            Id = Guid.CreateVersion7(),
+            MandantNummer = p.MandantNummer,
+            Nummer = (await nummern.NaechsteAsync(Versandregeln.Sendungskreis, ct)).Text,
+            Labor = p.Labor,
+            Anschrift = "Musterweg 1\n00000 Musterstadt",
+            Ruecktermin = tag.AddDays(Versandregeln.RuecklaufTage),
+            Versandtag = tag,
+            VersendetAm = zeit,
+            VersendetVon = Quelle,
+            ErstelltVon = Quelle,
+            ErstelltAm = zeit,
+            Version = 1,
+        };
+        var position = new PositionEintrag { MandantNummer = p.MandantNummer, SendungId = s.Id, Sendung = s, PruefmittelId = p.Id, Pruefmittel = p.Nummer, Bezeichnung = p.Bezeichnung, Weg = p.Weg, Stand = Positionsstand.Unterwegs };
+        position.Angaben = Begleitschein.Angaben(p, position, Typkatalog.AbWerk.ToDictionary(t => t.Schluessel, t => t.Bezeichnung));
+        s.Positionen.Add(position);
+        a.Positionen.Add(position);
+        db.Sendungen.Add(s);
+        return s;
     }
 
     private async Task<string> NummerAsync(CancellationToken ct) => (await nummern.NaechsteAsync(Pruefmittelregeln.Vorgangskreis, ct)).Text;

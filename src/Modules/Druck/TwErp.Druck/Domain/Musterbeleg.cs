@@ -66,6 +66,10 @@ internal static class Musterbeleg
                 Preisstufen = i % 2 == 1 ? [Stufe(0, 18.32m, "STK"), Stufe(100, 16.90m, "STK"), Stufe(500, 14.25m, "STK")] : [Stufe(0, 84.50m, "M2")],
             })];
         }
+        if (art == Belegart.Begleitschein)
+        {
+            positionen = [.. positionen.Where(p => p.Art == Positionsart.Normal && p.Einmalig is null).Select(p => p with { Mengen = [], Lieferzeit = null })];
+        }
         var netto = positionen.Where(p => p.Art == Positionsart.Normal).Sum(p => p.Mengen.Sum(m => m.Wert));
         return new(art, "MUSTER-1", Datum)
         {
@@ -78,7 +82,7 @@ internal static class Musterbeleg
             Bezug = art != Belegart.Angebot ? [] : [new(T("Ihre Anfrage", "Your enquiry"), T("MUSTER-4711 vom 12.01.2026", "MUSTER-4711 of 12 Jan 2026")), new(T("Gültig bis", "Valid until"), Belegsatz.Datum(Werte.GueltigBis!.Value, sprache))],
             Kopftext = kopftext,
             Positionen = positionen,
-            Summe = umfang == Musterumfang.Staffel || art == Belegart.Preisliste ? [] :
+            Summe = umfang == Musterumfang.Staffel || art is Belegart.Preisliste or Belegart.Begleitschein ? [] :
             [
                 new(T("Summe der Positionen", "Total of items"), netto, Summenart.Positionen),
                 new(T("Fracht", "Freight"), 25m),

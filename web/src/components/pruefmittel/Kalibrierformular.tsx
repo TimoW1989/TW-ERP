@@ -20,7 +20,7 @@ const URTEILE = auswahl(URTEIL)
  * Ergebnis einer Kalibrierung eintragen: nur der Kopf, die Messreihe steht im Zeugnis oder Protokoll. Wer nicht bewerten darf, hält fest, was er hat;
  * der Prüfmittelbeauftragte schließt ab. `onSichern` wirft bei Ablehnung, die Eingaben bleiben dann stehen.
  */
-export function Kalibrierformular({ start, version, einheit, grenze, neu = false, onSichern, onNeuLaden, onAbbrechen }: {
+export function Kalibrierformular({ start, version, einheit, grenze, neu = false, zeugnisse, onSichern, onNeuLaden, onAbbrechen }: {
   start: Kalibrierform
   version: number
   einheit: string | null
@@ -28,6 +28,8 @@ export function Kalibrierformular({ start, version, einheit, grenze, neu = false
   grenze: string
   /** Neuer Vorgang: Das Zeugnis wird hier mitgegeben. */
   neu?: boolean
+  /** Schon zugeordnete Zeugnisse aus der Sendung. */
+  zeugnisse?: readonly File[]
   onSichern: (eingabe: object, dateien: readonly File[], abschliessen: boolean) => Promise<void>
   /** Hat inzwischen jemand etwas geändert: neuen Stand holen; die Eingaben hier bleiben. */
   onNeuLaden: () => Promise<void> | void
@@ -36,7 +38,7 @@ export function Kalibrierformular({ start, version, einheit, grenze, neu = false
   const darf = useDarf()
   const bewerten = darf('pruefmittel.kalibrierung.abschliessen')
   const [form, setForm] = useState(start)
-  const [dateien, setDateien] = useState<readonly File[]>([])
+  const [dateien, setDateien] = useState<readonly File[]>(zeugnisse ?? [])
   const [fehler, setFehler] = useState<Readonly<Partial<Record<string, string>>>>({})
   const [meldung, setMeldung] = useState<{ text: string; veraltet?: boolean } | null>(null)
   const [laeuft, setLaeuft] = useState(false)
@@ -52,7 +54,7 @@ export function Kalibrierformular({ start, version, einheit, grenze, neu = false
       const felder = e instanceof ApiError ? e.fields : {}
       mitFehlerfokus(() => setFehler(felder))
       // Was kein Feld dieser Karte ist (z. B. das fehlende Intervall), steht oben.
-      const uebrig = Object.entries(felder).filter(([k]) => !(k in form)).map(([, t]) => t)
+      const uebrig = Object.entries(felder).filter(([k]) => !(k in form) || k === 'sendung').map(([, t]) => t)
       if (uebrig.length > 0 || Object.keys(felder).length === 0) setMeldung({ text: uebrig.join(' ') || fehlertext(e), veraltet: e instanceof ApiError && e.status === 409 })
     }
     setLaeuft(false)

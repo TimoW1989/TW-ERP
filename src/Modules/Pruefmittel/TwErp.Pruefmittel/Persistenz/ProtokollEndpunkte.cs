@@ -455,6 +455,7 @@ internal static class ProtokollEndpunkte
                 ? (await NormaleErneutAsync(db, v, v.Datum, ct)).Where(n => n.Value.Problem is not null).ToDictionary(n => n.Key, n => n.Value.Problem!) : [];
             protokoll = Messprotokoll.Ausgabe(v, await dienst.TypenAsync(ct), hindernisse);
         }
-        return new(p.Nummer, p.Bezeichnung, p.Seriennummer, p.Status is Pruefmittelstatus.Gesperrt or Pruefmittelstatus.Verloren, Vorgangszeile.Aus(v), protokoll);
+        var kosten = v.Sendung is { } sendung ? await db.Positionen.AsNoTracking().Where(x => x.PruefmittelId == v.PruefmittelId && x.Sendung!.Nummer == sendung).Select(x => x.KostenEuro).FirstOrDefaultAsync(ct) : v.KostenEuro;
+        return new(p.Nummer, p.Bezeichnung, p.Seriennummer, p.Status is Pruefmittelstatus.Gesperrt or Pruefmittelstatus.Verloren, Vorgangszeile.Aus(v, kosten), protokoll);
     }
 }

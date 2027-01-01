@@ -1,4 +1,4 @@
-// Prüfmittel (PM01–PM05, PM13, OPM1; das Messprotokoll PM11 steht in messprotokoll.ts): Typen, Aufrufe und reine Funktionen. Status, Frist und Einsetzbarkeit rechnet nur der Server.
+// Prüfmittel (PM01–PM05, PM13, OPM1; das Messprotokoll PM11 steht in messprotokoll.ts, Ausgabe PM21 und Versand PM31 in pruefmittelversand.ts): Typen, Aufrufe und reine Funktionen. Status, Frist und Einsetzbarkeit rechnet nur der Server.
 import type { BadgeTone } from '../components/StatusBadge'
 import { anfrage, type Aenderung } from './api'
 import { feldwert, formatNumber, parseNumber, zahlmeldung } from './format'
@@ -19,6 +19,7 @@ export type Urteil = 'Bestanden' | 'NichtBestanden'
 export type Vorgangsstatus = 'InArbeit' | 'Erfasst' | 'Abgeschlossen' | 'Storniert'
 export type Regel = 'Einfach' | 'Schutzband'
 export type Sperrgrund = 'Heruntergefallen' | 'Beschaedigt' | 'Unplausibel' | 'Verloren' | 'Sonstiges'
+export type Positionsstand = 'Vorgesehen' | 'Unterwegs' | 'Zurueck' | 'NichtZurueck' | 'Storniert'
 export type Zustand = 'Ueberfaellig' | 'BaldFaellig' | 'Gesperrt' | 'Ungeprueft' | 'Bewerten' | 'Unvollstaendig' | 'Ausgemustert'
 
 export const KLASSE: Readonly<Record<Klasse, string>> = { Ueberwacht: 'Überwacht, für die Abnahme', Hilfsmittel: 'Hilfsmittel, nicht für Abnahme', Normal: 'Normal, nur zum Kalibrieren' }
@@ -84,8 +85,15 @@ export interface Vorgang {
   storniertAm: string | null
   /** Mit Messwerten aus PM11; das Urteil kommt dann nur von dort. */
   mitProtokoll: boolean
+  /** Sendung ans Labor, zu der sie gehört. */
+  sendung: string | null
 }
 export interface Vorgangsausgabe { pruefmittel: string; bezeichnung: string; seriennummer: string | null; /** Das Prüfmittel ist jetzt gesperrt. */ gesperrt: boolean; vorgang: Vorgang; /** null bei Kalibrierungen, von denen nur das Ergebnis eingetragen ist. */ protokoll: Protokoll | null }
+
+/** Wer ein Prüfmittel hat oder hatte (PM21). */
+export interface Ausleihzeile { id: string; pruefmittel: string; bezeichnung: string; seriennummer: string | null; an: string; arbeitsplatz: string | null; seit: string; ausgegebenVon: string; zurueckAm: string | null; zurueckVon: string | null; rueckgabe: 'InOrdnung' | 'Auffaellig' | 'Versendet' | null; /** Warum es heute niemand mehr benutzen darf. */ hindernis: string | null }
+/** Letzte Sendung ans Labor (PM31), solange sie offen ist. */
+export interface Sendungsbezug { nummer: string; stand: Positionsstand; labor: string | null; versandtag: string | null; ruecktermin: string; /** null = das Zeugnis fehlt noch. */ kalibrierung: string | null }
 
 export type Punkturteil = 'Bestanden' | 'NichtEindeutig' | 'NichtBestanden'
 /** Was der Server zu einem Messwert gerechnet hat. */
@@ -176,6 +184,11 @@ export interface Pruefmittel extends Masse {
   plan: Plan
   /** Nummer des angefangenen Messprotokolls. */
   inArbeit: string | null
+  /** Wer es gerade hat; null = niemand oder es wird keine Ausgabe geführt. */
+  ausgegeben: Ausleihzeile | null
+  sendung: Sendungsbezug | null
+  /** Alle Kalibrierungen bisher; fehlt ohne das Recht. */
+  kostenEuro?: number | null
 }
 export interface Einstellung { version: number; vorlaufTage: number; uebersteuernTage: number; uebersteuernMax: number; einheiten: string[] }
 
@@ -185,7 +198,8 @@ export const getPruefmittel = (nummer: string, signal?: AbortSignal) => anfrage<
 export const getPruefmittelaenderungen = (nummer: string, signal?: AbortSignal) => anfrage<Aenderung[]>('GET', `${mittel(nummer)}/aenderungen`, undefined, signal)
 export const legePruefmittelAn = (eingabe: object) => anfrage<Pruefmittel>('POST', P, eingabe)
 export const aenderePruefmittel = (nummer: string, eingabe: object) => anfrage<Pruefmittel>('PUT', mittel(nummer), eingabe)
-export const sperre = (nummer: string, grund: Sperrgrund, text?: string) => anfrage<Pruefmittel>('POST', `${mittel(nummer)}/sperren`, { grund, text })
+/** Mit `ausgabe` war es bei dieser Rückgabe auffällig (PM21). */
+export const sperre = (nummer: string, grund: Sperrgrund, text?: string, ausgabe?: string) => anfrage<Pruefmittel>('POST', `${mittel(nummer)}/sperren`, { grund, text, ausgabe })
 export const gibFrei = (p: Pick<Pruefmittel, 'nummer' | 'version'>, grund: string) => anfrage<Pruefmittel>('POST', `${mittel(p.nummer)}/freigeben`, { version: p.version, grund })
 export const mustereAus = (p: Pick<Pruefmittel, 'nummer' | 'version'>, grund: string) => anfrage<Pruefmittel>('POST', `${mittel(p.nummer)}/ausmustern`, { version: p.version, grund })
 export const uebersteuere = (p: Pick<Pruefmittel, 'nummer' | 'version'>, bis: string, grund: string) => anfrage<Pruefmittel>('POST', `${mittel(p.nummer)}/uebersteuern`, { version: p.version, bis: bis || null, grund })
@@ -312,14 +326,16 @@ export function stammZuEingabe(form: Stammform, version: number): { eingabe: obj
 
 // ---- Kalibrierung ----
 
-export interface Kalibrierform { art: string; weg: string; datum: string; pruefer: string; zeugnisnummer: string; vorgefunden: string; hinterlassen: string; groessteAbweichung: string; rueckwirkung: string; kostenEuro: string; bemerkung: string }
+export interface Kalibrierform { art: string; weg: string; datum: string; pruefer: string; zeugnisnummer: string; vorgefunden: string; hinterlassen: string; groessteAbweichung: string; rueckwirkung: string; kostenEuro: string; bemerkung: string; /** Sendung ans Labor; nie von Hand. */ sendung: string }
 export const neueKalibrierung = (p: Pick<Pruefmittel, 'artVorschlag' | 'weg' | 'pruefer' | 'labor'>, heute: string): Kalibrierform => {
   const weg = p.weg === 'Keiner' ? 'Intern' : p.weg
-  return { art: p.artVorschlag, weg, datum: heute, pruefer: (ausserHaus(weg) ? p.labor : null) ?? p.pruefer ?? '', zeugnisnummer: '', vorgefunden: '', hinterlassen: '', groessteAbweichung: '', rueckwirkung: '', kostenEuro: '', bemerkung: '' }
+  return { art: p.artVorschlag, weg, datum: heute, pruefer: (ausserHaus(weg) ? p.labor : null) ?? p.pruefer ?? '', zeugnisnummer: '', vorgefunden: '', hinterlassen: '', groessteAbweichung: '', rueckwirkung: '', kostenEuro: '', bemerkung: '', sendung: '' }
 }
+/** Zeugnis zu einer Sendung: Labor und Weg stehen fest. Das Datum bleibt leer, es steht im Zeugnis und ist fast nie das von heute. */
+export const laborkalibrierung = (p: Pick<Pruefmittel, 'artVorschlag' | 'weg' | 'pruefer' | 'labor'>, s: { nummer: string; labor: string | null }, weg: Weg, kosten?: number | null): Kalibrierform => ({ ...neueKalibrierung(p, ''), weg, pruefer: s.labor ?? p.labor ?? '', kostenEuro: feldwert(kosten), sendung: s.nummer })
 export const kalibrierungAus = (v: Vorgang): Kalibrierform => ({
   art: v.art, weg: v.weg, datum: v.datum, pruefer: v.pruefer ?? '', zeugnisnummer: v.zeugnisnummer ?? '', vorgefunden: v.vorgefunden ?? '', hinterlassen: v.hinterlassen ?? '', groessteAbweichung: feldwert(v.groessteAbweichung), rueckwirkung: v.rueckwirkung ?? '',
-  kostenEuro: feldwert(v.kostenEuro), bemerkung: v.bemerkung ?? '',
+  kostenEuro: feldwert(v.kostenEuro), bemerkung: v.bemerkung ?? '', sendung: v.sendung ?? '',
 })
 export const ausserHaus = (weg: string): boolean => weg === 'Extern' || weg === 'ExternAkkreditiert'
 export function kalibrierungZuEingabe(f: Kalibrierform, version: number, abschliessen: boolean): { eingabe: object; fehler: Feldfehler } {
@@ -329,7 +345,7 @@ export function kalibrierungZuEingabe(f: Kalibrierform, version: number, abschli
     version, art: f.art, weg: f.weg, datum: f.datum || null, pruefer: f.pruefer.trim() || null, zeugnisnummer: ausserHaus(f.weg) ? f.zeugnisnummer.trim() || null : null, vorgefunden: f.vorgefunden || null,
     // Was nur bei „nicht bestanden“ gefragt wird, geht auch nur dann mit.
     hinterlassen: schlecht ? f.hinterlassen || null : null, rueckwirkung: schlecht ? f.rueckwirkung.trim() || null : null,
-    groessteAbweichung: lies(f.groessteAbweichung, 'groessteAbweichung', fehler), kostenEuro: lies(f.kostenEuro, 'kostenEuro', fehler), bemerkung: f.bemerkung.trim() || null, abschliessen,
+    groessteAbweichung: lies(f.groessteAbweichung, 'groessteAbweichung', fehler), kostenEuro: lies(f.kostenEuro, 'kostenEuro', fehler), bemerkung: f.bemerkung.trim() || null, sendung: ausserHaus(f.weg) ? f.sendung || null : null, abschliessen,
   }
   return { eingabe, fehler }
 }

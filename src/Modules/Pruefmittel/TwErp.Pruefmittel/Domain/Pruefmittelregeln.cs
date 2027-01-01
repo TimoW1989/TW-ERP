@@ -59,7 +59,7 @@ public static class Pruefmittelregeln
         {
             Pruefmittelstatus.Ungeprueft => "Noch nicht geprüft: Die Erstprüfung fehlt.",
             Pruefmittelstatus.Gesperrt => $"Gesperrt: {s.Sperrtext ?? "ohne Angabe"}",
-            Pruefmittelstatus.AusserHaus => "Außer Haus.",
+            Pruefmittelstatus.AusserHaus => s.Sperrtext is { } sperre ? $"Außer Haus und gesperrt: {sperre}" : "Außer Haus.",
             Pruefmittelstatus.Verloren => "Als verloren gemeldet.",
             Pruefmittelstatus.Ausgemustert => "Ausgemustert.",
             _ when s.Klasse != Pruefmittelklasse.Hilfsmittel && s.FaelligAm is { } f && f < stichtag && !(s.UebersteuertBis >= stichtag) =>

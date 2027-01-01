@@ -10,6 +10,7 @@ public sealed class PruefmittelHostTests(OhneDatenbankFactory factory) : IClassF
     private const string P = "/api/pruefmittel/pruefmittel";
     private const string Eins = $"{P}/PM-00001";
     private const string Vorgang = "/api/pruefmittel/kalibrierungen/KV-2026-00001";
+    private const string Sendung = "/api/pruefmittel/sendungen/PS-2026-00001";
 
     /// <summary>Tabelle aus Abschnitt 8.2 des Konzepts Prüfmittel, von Hand: A K AV V VL M W L PB WV.</summary>
     [Theory]
@@ -38,6 +39,22 @@ public sealed class PruefmittelHostTests(OhneDatenbankFactory factory) : IClassF
     [InlineData("POST", $"{Vorgang}/verwerfen", "x - x - - x - - x -")]
     [InlineData("PUT", "/api/pruefmittel/einstellung", "x - - - - - - - x -")]
     [InlineData("PUT", "/api/pruefmittel/typen/WAAGE", "x - - - - - - - x -")]
+    [InlineData("GET", "/api/pruefmittel/ausgaben", "x - x - - x x x x -")]
+    [InlineData("GET", "/api/pruefmittel/ausgaben/ziele", "x - x - - x x - x -")]
+    [InlineData("POST", "/api/pruefmittel/ausgaben", "x - x - - x x - x -")]
+    [InlineData("POST", "/api/pruefmittel/ausgaben/PM-00001/rueckgabe", "x - x - - x x - x -")]
+    [InlineData("GET", "/api/pruefmittel/sendungen", "x - x - - x x x x -")]
+    [InlineData("POST", "/api/pruefmittel/sendungen", "x - x - - - - - x -")]
+    [InlineData("GET", "/api/pruefmittel/sendungen/vorschlag", "x - x - - - - - x -")]
+    [InlineData("POST", "/api/pruefmittel/sendungen/ruecklauf", "x - x - - - - - x -")]
+    [InlineData("GET", Sendung, "x - x - - x x x x -")]
+    [InlineData("PUT", Sendung, "x - x - - - - - x -")]
+    [InlineData("POST", $"{Sendung}/versenden", "x - x - - - - - x -")]
+    [InlineData("POST", $"{Sendung}/storno", "x - x - - - - - x -")]
+    [InlineData("PUT", $"{Sendung}/kosten", "x - x - - - - - x -")]
+    [InlineData("GET", $"{Sendung}/begleitschein.pdf", "x - x - - x x x x -")]
+    [InlineData("GET", $"{Sendung}/aenderungen", "x - x - - x x x x -")]
+    [InlineData("GET", "/api/pruefmittel/kosten", "x - x - - - - - x -")]
     public async Task Rechte_je_Rolle(string methode, string pfad, string erwartet)
     {
         var spalten = erwartet.Split(' ');

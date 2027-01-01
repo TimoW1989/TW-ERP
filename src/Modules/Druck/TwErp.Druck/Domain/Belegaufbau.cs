@@ -185,6 +185,7 @@ internal sealed class Belegaufbau
         (Belegart.Lieferantenanfrage, _) => "Request for quotation",
         (Belegart.Mahnung, Belegsprache.En) => "Payment reminder",
         (Belegart.Preisliste, Belegsprache.En) => "Price list",
+        (Belegart.Begleitschein, Belegsprache.En) => "Accompanying document",
         _ => art.ToString(),
     };
 
@@ -768,11 +769,14 @@ internal sealed class Belegaufbau
         var y = _y - 3;
         Seite.Add(new Textelement(Links, y, 8, T("Pos.", "Item"), Fett: true));
         Seite.Add(new Textelement(Links + Textspalte, y, 8, T("Bezeichnung", "Description"), Fett: true));
-        Rechtsbuendig(Links + _mengeRechts, y, 8, 60, T("Menge", "Quantity"), fett: true);
-        Rechtsbuendig(Links + _preisRechts, y, 8, 100, T("Preis", "Price"), fett: true);
-        if (!Preisblatt)
+        if (_beleg.Art != Belegart.Begleitschein)
         {
-            Rechtsbuendig(Rechts, y, 8, 60, T("Betrag", "Amount"), fett: true);
+            Rechtsbuendig(Links + _mengeRechts, y, 8, 60, T("Menge", "Quantity"), fett: true);
+            Rechtsbuendig(Links + _preisRechts, y, 8, 100, T("Preis", "Price"), fett: true);
+            if (!Preisblatt)
+            {
+                Rechtsbuendig(Rechts, y, 8, 60, T("Betrag", "Amount"), fett: true);
+            }
         }
         _y += 2;
         Seite.Add(new Linie(Links, _y, Rechts, _y, 0.8));

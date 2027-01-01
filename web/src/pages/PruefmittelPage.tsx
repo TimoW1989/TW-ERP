@@ -18,8 +18,9 @@ import { feldwert } from '../lib/format'
 import { zeitpunkt } from '../lib/protokoll'
 import {
   ART, KLASSE, URTEIL, VORGANGSSTATUS, WEG, aenderePruefmittel, ausserHaus, erfasseKalibrierung, etikettenUrl, getPruefmittel, getPruefmittelaenderungen, getPruefmitteleinstellung, getTypen, gibFrei, grenztext, leererStamm, legePruefmittelAn, mass, messbereich, mustereAus,
-  neueKalibrierung, stammAus, stammAusVorlage, stammZuEingabe, type Pruefmittel, type Typ,
+  laborkalibrierung, neueKalibrierung, stammAus, stammAusVorlage, stammZuEingabe, type Pruefmittel, type Typ,
 } from '../lib/pruefmittel'
+import { werHat } from '../lib/pruefmittelversand'
 import { hrefFor, type Route } from '../lib/router'
 import { frageText } from '../lib/rueckfrage'
 import { meldeNachWechsel } from '../lib/seitenmeldung'
@@ -154,9 +155,10 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
   const kalibrierbar = handeln && !weg && p.klasse !== 'Hilfsmittel' && darf('pruefmittel.kalibrierung.erfassen')
   /** Wer nur sperren kann, steht an der Maschine: großes Ziel. */
   const werkstatt = nurLesen && !kalibrierbar
-  const freizugeben = handeln && darf('pruefmittel.pruefmittel.freigeben') && (p.klasse === 'Hilfsmittel' ? p.status !== 'Frei' : p.status === 'Verloren' || p.status === 'AusserHaus' || weg)
+  const freizugeben = handeln && darf('pruefmittel.pruefmittel.freigeben') && (p.klasse === 'Hilfsmittel' ? p.status !== 'Frei' : p.status === 'Verloren' || (p.status === 'AusserHaus' && p.sendung?.stand !== 'Unterwegs') || weg)
   const offeneVorgaenge = p?.vorgaenge.filter((v) => v.status === 'Erfasst') ?? []
   /** Mit Messpunkten geht es ans Messprotokoll; was zum Labor muss, wird hier nur eingetragen. */
+  const vomLabor = p?.sendung && p.sendung.kalibrierung === null && (p.sendung.stand === 'Unterwegs' || p.sendung.stand === 'Zurueck') ? p.sendung : null
   const messbar = kalibrierbar && p.plan.punkte.length > 0
   const zuerstMessen = messbar && !ausserHaus(p.weg)
 
@@ -210,7 +212,7 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
           {p && !weg && p.fehlt.length > 0 ? <MessageStrip tone="information" title="Angaben fehlen noch.">{`${p.fehlt.join(', ')}.${p.umgezogen ? ' Das Prüfmittel kommt aus den Betriebsmitteln.' : ''}`}</MessageStrip> : null}
           {nurLesen && !nurAnzeigen && !neu ? <MessageStrip tone="information" title="Nur Anzeige.">Für Änderungen am Stamm fehlt die Berechtigung.</MessageStrip> : null}
           {kalibriert && p ? (
-            <Kalibrierformular start={neueKalibrierung(p, isoDate(new Date()))} version={p.version} einheit={p.einheit} grenze={grenztext(p)} neu onSichern={kalibriere} onNeuLaden={async () => uebernimm(await getPruefmittel(p.nummer))} onAbbrechen={() => setKalibriert(false)} />
+            <Kalibrierformular start={vomLabor ? laborkalibrierung(p, vomLabor, ausserHaus(p.weg) ? p.weg : 'Extern') : neueKalibrierung(p, isoDate(new Date()))} version={p.version} einheit={p.einheit} grenze={grenztext(p)} neu onSichern={kalibriere} onNeuLaden={async () => uebernimm(await getPruefmittel(p.nummer))} onAbbrechen={() => setKalibriert(false)} />
           ) : nurLesen ? (p ? <Angaben p={p} /> : null) : (
             <form className="tw-form" aria-label="Prüfmittel" noValidate onSubmit={(e) => { e.preventDefault(); void sichern(neu) }}>
               <fieldset className="tw-fieldset-plain" disabled={laedt || fehlt || typen.length === 0 || (neu && laeuft)}>
@@ -227,6 +229,8 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
           {p ? (
             <>
               {p.vorEinsatz ? <Card title="Vor jedem Benutzen" id="card-pm-einsatz"><p>{p.vorEinsatz}</p></Card> : null}
+              {p.ausgegeben ? <MessageStrip tone="information" title={`Ausgegeben: ${werHat(p.ausgegeben)}.`} actions={!nurAnzeigen && darf('pruefmittel.ausgabe.buchen') ? <a className="tw-btn" href={hrefFor({ page: 'pruefmittelausgabe' })}>Zurücknehmen</a> : undefined}>{`Seit ${zeitpunkt(p.ausgegeben.seit)}.`}</MessageStrip> : null}
+              {p.sendung && p.sendung.stand !== 'Storniert' && (p.sendung.stand !== 'Zurueck' || p.sendung.kalibrierung === null) ? <MessageStrip tone="information" title={p.sendung.stand === 'Vorgesehen' ? `Vorgemerkt für ${p.sendung.nummer}.` : p.sendung.stand === 'Unterwegs' ? `Beim Labor${p.sendung.labor ? `: ${p.sendung.labor}` : ''}.` : p.sendung.stand === 'Zurueck' ? 'Zurück vom Labor, das Zeugnis fehlt noch.' : 'Kam vom Labor nicht zurück.'} actions={darf('pruefmittel.sendung.bearbeiten') ? <a className="tw-btn" href={hrefFor({ page: 'sendung', nummer: p.sendung.nummer })}>Sendung öffnen</a> : undefined}>{p.sendung.stand === 'Unterwegs' ? `${p.sendung.nummer}, zurück bis ${formatDate(p.sendung.ruecktermin)}.` : p.sendung.nummer}</MessageStrip> : null}
               {offeneVorgaenge.map((v) => <MessageStrip key={v.nummer} tone="warning" title={`${v.nummer} wartet auf die Bewertung.`} actions={<a className="tw-btn" href={hrefFor(v.mitProtokoll && kalibrierbar ? { page: 'messprotokoll', nummer: p.nummer } : { page: 'kalibrierung', nummer: v.nummer })}>Öffnen</a>}>{v.hinterlassen === 'NichtBestanden' && v.mitProtokoll ? 'Es ist durchgefallen und bis dahin gesperrt.' : 'Bis dahin gilt der alte Stand.'}</MessageStrip>)}
               <Card title="Kalibrierungen" id="card-pm-vorgaenge">
                 {p.vorgaenge.length === 0 ? <p className="tw-muted">{p.klasse === 'Hilfsmittel' ? 'Hilfsmittel werden nicht kalibriert.' : p.umgezogen ? 'Noch keine. Die Fälligkeit stammt aus den Betriebsmitteln.' : 'Noch keine.'}</p> : (
@@ -243,6 +247,7 @@ export function PruefmittelPage({ nummer, vorlage, nurAnzeigen, onOpen }: { numm
                     </tbody>
                   </table>
                 )}
+                {p.kostenEuro ? <p className="tw-caption tw-card-note">{`Kosten bisher ${mass(p.kostenEuro, '€')}`}</p> : null}
               </Card>
               {p.meldungen.length > 0 ? (
                 <Card title="Meldungen" id="card-pm-meldungen">

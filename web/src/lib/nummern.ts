@@ -35,6 +35,8 @@ export const suchwege = (eingabe: string, darf: (recht: string) => boolean): { t
 
 const PFLEGE: readonly { wort: RegExp; ziele: readonly { text: string; route: Route; suche?: string }[] }[] = [
   { wort: /^(pr(ü|ue)f|mess)mittel$|^kalibrier(ung|en)$/, ziele: [{ text: 'Prüfmittel (PM05)', route: { page: 'pruefmittelliste' } }, { text: 'Kalibrieren (PM11)', route: { page: 'messprotokoll' } }] },
+  { wort: /^(kalibrier)?labor$|^begleitschein$|^r(ü|ue)ckl(auf|äufer|aeufer)$/, ziele: [{ text: 'Prüfmittel ans Labor (PM31)', route: { page: 'sendungen' } }] },
+  { wort: /^ausgabe$|^ausleihe(n)?$|^ausgeben$|^r(ü|ue)ckgabe$/, ziele: [{ text: 'Prüfmittel ausgeben (PM21)', route: { page: 'pruefmittelausgabe' } }, { text: 'Werkzeugausgabe (WZ31)', route: { page: 'werkzeugausgabe' } }] },
   { wort: /^r(ü|ue)st(en|liste)$|^magazin$|^werkzeug(ausgabe|magazin|halter)$/, ziele: [{ text: 'Rüsten (WZ25)', route: { page: 'ruesten' } }, { text: 'Werkzeugausgabe (WZ31)', route: { page: 'werkzeugausgabe' } }, { text: 'Werkzeugmagazin (WZ27)', route: { page: 'werkzeugmagazin' } }] },
   { wort: /^werkzeug(e|bestand|liste|listen)?$|^fr(ä|ae)ser$|^bohrer$|^wendeplatten?$/, ziele: [{ text: 'Werkzeugbestand (WZ05)', route: { page: 'werkzeugbestand' } }, { text: 'Werkzeuglisten (WZ22)', route: { page: 'werkzeuglisten' } }] },
   { wort: /^(press)?form(en)?$|^pressformate?$/, ziele: [{ text: 'Pressformen (CF02)', route: { page: 'betriebsmittelliste' }, suche: 'Pressform' }] },

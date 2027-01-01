@@ -733,7 +733,7 @@ public sealed class MessprotokollDatenbankTests(DatenbankFixture db) : IClassFix
             var wanderer = ((DbContext)scope.ServiceProvider.GetRequiredService(typ)).GetService<IMigrator>();
             await wanderer.MigrateAsync("20261229074856_Initial");
             var vorher = await Stand();
-            Assert.Contains("pruefmittel 8", vorher);
+            Assert.Contains("pruefmittel 9", vorher);
             Assert.Contains("pruefmitteltyp 1", vorher);
             // Prüfsumme über jede Spalte der Stufe 1, Zeile für Zeile.
             foreach (var t in tabellen)
