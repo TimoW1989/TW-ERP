@@ -847,7 +847,7 @@ Lastgenerator zusammen; Median / 95 %, übertragene Größe):
 | Rest nach Teillieferung, Teilstorno und Kürzung (1.000 − 200 − 250 = 550), ausgeschöpft und wieder offen; Kürzen des Rahmens neben einem Abruf | `AuftragRahmenAbnahmeDatenbankTests` |
 | Am Kunden, in den Versandterminen und im Rückstand zählt nur der Abruf und nur einmal; Rahmenpreis kommt nicht über „noch einmal bestellen“ in einen Auftrag | `AuftragRahmenAbnahmeDatenbankTests` |
 | Ohne Preisrecht nennt keine Antwort Preis, Wert oder Grund; Sperren von Kunde und Artikel gelten auch für Abrufe | `AuftragRahmenAbnahmeDatenbankTests` |
-| Zuschlag je Kilogramm für 5 aus 10 Platten: 23,25 € statt 46,50 €; gleiche Auftragsnummer in zwei Mandanten; Rahmen weder in der Prüfliste noch in „zuletzt bestellt“ | `AuftragDatenbankTests` „Zuschlag_je_Kilogramm_…“, „Gleiche_Nummer_in_zwei_Mandanten_…“, „Neuer_Index_…“, „Nur_der_Abruf_zaehlt_…“ |
+| Zuschlag je Kilogramm für 5 aus 10 Platten: 23,25 € statt 46,50 €; gleiche Auftragsnummer in zwei Mandanten; Rahmen weder in der Prüfliste noch in „zuletzt bestellt“; stornierte Ware ist wieder frei, auch wenn Einmalkosten am Abruf bleiben | `AuftragDatenbankTests` „Zuschlag_je_Kilogramm_…“, „Gleiche_Nummer_in_zwei_Mandanten_…“, „Neuer_Index_…“, „Nur_der_Abruf_zaehlt_…“, „Stornierte_Ware_…“ |
 | Lange Bezeichnung verdeckt Rest und „Abruf“ bei 1280 px nicht; Enter sichert nichts, ein Doppelklick wirkt einmal | `e2e/rahmenauftrag.spec.ts` |
 | Klicks: Abruf 2, Verlängern 1; Arbeitsvorbereitung ohne Preise; axe und Bilder | `e2e/rahmenauftrag.spec.ts`, `e2e/a11y.spec.ts`, `e2e/visual/rahmenauftrag.visual.ts` (Ansichten in `e2e/rahmenauftrag-ansichten.ts`) |
 

@@ -343,6 +343,32 @@ public sealed partial class AuftragDatenbankTests
         Assert.Contains(Offen(await Abruf(vertrieb, r, 5, "2")), t => t.Contains("ist archiviert", StringComparison.Ordinal));
     }
 
+    /// <summary>Die Ware des Abrufs fällt weg, die Vorrichtung bleibt berechnet: Der Abruf ist nicht storniert, seine 40 Stück sind trotzdem wieder frei. Die vollen 100 gehen ohne Rückfrage.</summary>
+    [DatenbankFact]
+    public async Task Stornierte_Ware_ist_wieder_frei_auch_wenn_Einmalkosten_bleiben()
+    {
+        using var admin = db.Client();
+        var r = await Rahmen(admin, "RB-EK", 100);
+        var a = await Post(admin, A, new
+        {
+            rahmen = T(r, "nummer"),
+            abrufnummer = "1",
+            positionen = new object[] { new { menge = 40 }, new { art = "Einmalkosten", bezeichnung = "Vorrichtung", menge = 1, einheit = "STK", vonHand = true, preis = 80m, preisgrund = "Nach Aufwand" } }
+        }, HttpStatusCode.Created);
+        a = await Bestaetigen(admin, a);
+        Assert.Equal(60m, await Rest(admin, r));
+        a = await Beantragen(admin, a, new { id = Id(a), storno = "BedarfEntfallen" });
+        using (var av = Av())
+        {
+            a = await Post(av, Pfad(a) + "/aenderung/stand", new { version = I(a, "version"), stand = "Noch nicht begonnen" });
+        }
+        a = await Aenderungsschritt(admin, a, "bestaetigen");
+        Assert.NotEqual("Storniert", T(a, "status"));
+        Assert.Equal(100m, await Rest(admin, r));
+        await Abruf(admin, r, 100, "2");
+        Assert.Equal(0m, await Rest(admin, r));
+    }
+
     /// <summary>Zwei Mandanten zählen beide ab derselben Nummer. Jeder Abruf nimmt Preis und Rest aus dem eigenen Rahmen: 5 × 10,00 = 50,00 und 95 Rest, 5 × 20,00 = 100,00 und 195 Rest.</summary>
     [DatenbankFact]
     public async Task Gleiche_Nummer_in_zwei_Mandanten_bleibt_getrennt()
