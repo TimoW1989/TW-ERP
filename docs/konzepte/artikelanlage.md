@@ -380,7 +380,7 @@ Vergabe ausgeliefert wird.
    Vorlage ist als Filter und Spalte vorhanden, und ein Kreis je Gruppe hat zehnmal so viel Platz.
 3. **Kundenbeigestelltes Material** (Rohteile oder Halbzeug des Kunden für die Lohnbearbeitung): eigene Gruppe oder
    normale Artikel der Gruppe 2 bzw. 5 mit Eigentümer am Bestand? *Empfehlung:* keine eigene Gruppe; der Eigentümer
-   steht laut Zielmodell am Bestand (`lager`), der Artikel bleibt derselbe. Alle neun Ziffern sind dann vergeben und
+   steht an der Charge ([Lager](lager.md) 6), der Artikel bleibt derselbe. Alle neun Ziffern sind dann vergeben und
    stabil.
 4. **Artwechsel in der Praxis:** Ein Teil wird erst zugekauft (Handelsware 7) und später selbst gefertigt
    (Fertigteil 5). *Empfehlung:* neuer Artikel in der neuen Gruppe, alter Artikel gesperrt mit Verweis „ersetzt

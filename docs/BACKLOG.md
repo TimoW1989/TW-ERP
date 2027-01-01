@@ -115,6 +115,8 @@ Weitere, bewusst zurückgestellte Punkte stehen in den Wellen-Notizen (`docs/wel
 
 ### Betrieb und Installation
 
+- [ ] **Windows-Ereignisprotokoll nicht beschreibbar:** Der Host bricht dann beim Start ab, sobald er etwas dorthin meldet (gesehen am 1.1.2027 im Start-Rauchtest auf GitHub, in der Wiederholung nicht). Empfehlung: den Fehler
+  abfangen und nur in die Logdatei schreiben, mit Test.
 - [ ] **Stummer Betriebsdienst:** Meldet er sich nicht mehr, steht das nur in `SPAM`, nicht im Hinweisstreifen der Systemverwalter. Empfehlung: Streifen wie bei der ausgefallenen Sicherung.
 - [ ] **Leseprozess unter macOS:** Für die Texterkennung gilt keine Speichergrenze (eigenes Programm, der Wächter läuft dort nicht mit). Nur auf Entwicklungsrechnern.
 - [ ] **Programm endet beim Start im Windows-Auftrag** (einmal am 01.01.2027 nach 2,7 s, im zweiten Versuch grün). Seitdem zeigt `freigabe.ps1` das Startprotokoll. Empfehlung: beim nächsten Mal dort die Ursache ablesen.

@@ -341,7 +341,7 @@ Jedes Kriterium bekommt seine Zeile in [TESTSTRATEGIE](../TESTSTRATEGIE.md) (Q1)
 
 **Widersprüche in den gelesenen Unterlagen und wie dieses Konzept sie löst:**
 
-1. **Eigentümer:** Backlog (Fertigung Paket 2) will ihn an der Charge „vor `lager`“, [Artikelanlage](artikelanlage.md) und ARCHITEKTUR am Bestand. Hier: führend an der Charge, im Bestand mitgeführt.
+1. **Eigentümer:** führend an der Charge, im Bestand mitgeführt. Ältere Stände der [Artikelanlage](artikelanlage.md) und der ARCHITEKTUR sahen ihn am Bestand; berichtigt.
 2. **Richtung:** [Auftrag](auftrag.md) 9 lässt `lager` Auftragsereignisse abonnieren und `IAuftragsbindung` implementieren; der Kommentar an `MaterialZugeordnet` legt dasselbe für die Fertigung nahe. Nach ARCHITEKTUR steht `lager` davor und darf das nicht. Hier: Aufruf von oben.
 3. **Verschnittplan:** Abschnitt 8 lässt `kalkulation` (Schicht 3) den Bestand aus Schicht 4 lesen. Hier: Erweiterungspunkt `IPlattenbestand`.
 4. **Einheit:** [Kern-Datenmodell](kern-datenmodell.md) führt Bestand in der Basiseinheit. Hier: Bestandseinheit und Basismenge nebeneinander (Abschnitt 3).
