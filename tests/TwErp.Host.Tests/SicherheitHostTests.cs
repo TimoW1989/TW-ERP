@@ -109,29 +109,29 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
 
     /// <summary>Stichproben aus Tabelle 2.3 von Hand: A K AV V VL W L, x = erlaubt.</summary>
     [Theory]
-    [InlineData("GET", "/api/kalkulation/beispiel", "x x x x x - - x - -")]
-    [InlineData("POST", "/api/kalkulation/berechnen", "x x x - - - - - - -")]
-    [InlineData("GET", "/api/kalkulation", "x x x x x - - x - -")]
-    [InlineData("POST", "/api/kalkulation", "x x x - - - - - - -")]
-    [InlineData("PUT", "/api/kalkulation/00000000-0000-0000-0000-000000000000", "x x x - - - - - - -")]
-    [InlineData("DELETE", "/api/kalkulation/00000000-0000-0000-0000-000000000000", "x x - - - - - - - -")]
-    [InlineData("GET", "/api/kalkulation/00000000-0000-0000-0000-000000000000/arbeitsgaenge/0010/detail", "x x x x x - - x - -")]
-    [InlineData("PUT", "/api/kalkulation/00000000-0000-0000-0000-000000000000/arbeitsgaenge/0010/detail", "x x x - - - - - - -")]
-    [InlineData("GET", "/api/kalkulation/detail/stamm", "x x x x x - - x - -")]
-    [InlineData("PUT", "/api/kalkulation/schnittwerte/00000000-0000-0000-0000-000000000000", "x x x - - - - - - -")]
-    [InlineData("GET", "/api/kalkulation/detail/vorlagen", "x x x - - - - x - -")]
-    [InlineData("POST", "/api/kalkulation/detail/vorlagen", "x x - - - - - - - -")]
-    [InlineData("GET", "/api/ressourcen/arbeitsplaetze", "x x x - - x x x x x")]
-    [InlineData("PUT", "/api/ressourcen/arbeitsplaetze/00000000-0000-0000-0000-000000000000", "x - x - - - - - - -")]
-    [InlineData("GET", "/api/ressourcen/kapazitaet/uebersicht", "x x x - - x x x x x")]
-    [InlineData("GET", "/api/ressourcen/feiertage/bundeslaender", "x x x - - x x x - -")]
-    [InlineData("POST", "/api/ressourcen/kalender/zeitraum", "x - x - - - - - - -")]
-    [InlineData("GET", "/api/ressourcen/schichtmodelle", "x x x - - x - x - -")]
-    [InlineData("GET", "/api/system/benutzer", "x - - - - - - - - -")]
-    [InlineData("POST", "/api/system/rollen", "x - - - - - - - - -")]
-    [InlineData("POST", "/api/system/demo/zuruecksetzen", "x - - - - - - - - -")]
-    [InlineData("GET", "/api/system/demo/zusatz", "x - - - - - - - - -")]
-    [InlineData("POST", "/api/system/demo/zusatz/lagerplatten", "x - - - - - - - - -")]
+    [InlineData("GET", "/api/kalkulation/beispiel", "x x x x x - - x - - -")]
+    [InlineData("POST", "/api/kalkulation/berechnen", "x x x - - - - - - - -")]
+    [InlineData("GET", "/api/kalkulation", "x x x x x - - x - - -")]
+    [InlineData("POST", "/api/kalkulation", "x x x - - - - - - - -")]
+    [InlineData("PUT", "/api/kalkulation/00000000-0000-0000-0000-000000000000", "x x x - - - - - - - -")]
+    [InlineData("DELETE", "/api/kalkulation/00000000-0000-0000-0000-000000000000", "x x - - - - - - - - -")]
+    [InlineData("GET", "/api/kalkulation/00000000-0000-0000-0000-000000000000/arbeitsgaenge/0010/detail", "x x x x x - - x - - -")]
+    [InlineData("PUT", "/api/kalkulation/00000000-0000-0000-0000-000000000000/arbeitsgaenge/0010/detail", "x x x - - - - - - - -")]
+    [InlineData("GET", "/api/kalkulation/detail/stamm", "x x x x x - - x - - -")]
+    [InlineData("PUT", "/api/kalkulation/schnittwerte/00000000-0000-0000-0000-000000000000", "x x x - - - - - - - -")]
+    [InlineData("GET", "/api/kalkulation/detail/vorlagen", "x x x - - - - x - - -")]
+    [InlineData("POST", "/api/kalkulation/detail/vorlagen", "x x - - - - - - - - -")]
+    [InlineData("GET", "/api/ressourcen/arbeitsplaetze", "x x x - - x x x x x x")]
+    [InlineData("PUT", "/api/ressourcen/arbeitsplaetze/00000000-0000-0000-0000-000000000000", "x - x - - - - - - - -")]
+    [InlineData("GET", "/api/ressourcen/kapazitaet/uebersicht", "x x x - - x x x x x x")]
+    [InlineData("GET", "/api/ressourcen/feiertage/bundeslaender", "x x x - - x x x - - -")]
+    [InlineData("POST", "/api/ressourcen/kalender/zeitraum", "x - x - - - - - - - -")]
+    [InlineData("GET", "/api/ressourcen/schichtmodelle", "x x x - - x - x - - -")]
+    [InlineData("GET", "/api/system/benutzer", "x - - - - - - - - - -")]
+    [InlineData("POST", "/api/system/rollen", "x - - - - - - - - - -")]
+    [InlineData("POST", "/api/system/demo/zuruecksetzen", "x - - - - - - - - - -")]
+    [InlineData("GET", "/api/system/demo/zusatz", "x - - - - - - - - - -")]
+    [InlineData("POST", "/api/system/demo/zusatz/lagerplatten", "x - - - - - - - - - -")]
     public async Task Stichproben_der_Rollentabelle(string methode, string pfad, string erwartet)
     {
         var erlaubt = erwartet.Split(' ');
@@ -243,7 +243,7 @@ public sealed partial class SicherheitHostTests(OhneDatenbankFactory factory) : 
 
         using var ich = await client.GetAsync(new Uri("/api/system/ich", UriKind.Relative));
         using var dokument = JsonDocument.Parse(await ich.Content.ReadAsStringAsync());
-        Assert.Equal(["dms.dokument.sehen", "fertigung.auftrag.sehen", "fertigung.rueckmeldung.melden", "fertigung.vorgabezeit.sehen", "material.artikel.sehen", "material.charge.sehen", "material.rezyklat.pruefen", "material.werkstoff.sehen", "material.zeugnis.sehen", "partner.stamm.sehen", "pruefmittel.ausgabe.buchen", "pruefmittel.pruefmittel.sehen", "pruefmittel.pruefmittel.sperren", "ressourcen.arbeitsplatz.sehen", "ressourcen.betriebsmittel.sehen", "ressourcen.kalender.sehen", "vorgang.rueckfrage.sehen", "vorgang.rueckfrage.stellen", "werkzeuge.bestand.buchen", "werkzeuge.ruesten.buchen", "werkzeuge.stamm.sehen"],
+        Assert.Equal(["dms.dokument.sehen", "fertigung.auftrag.sehen", "fertigung.rueckmeldung.melden", "fertigung.vorgabezeit.sehen", "material.artikel.sehen", "material.charge.sehen", "material.rezyklat.pruefen", "material.werkstoff.sehen", "material.zeugnis.sehen", "partner.stamm.sehen", "pruefmittel.ausgabe.buchen", "pruefmittel.pruefmittel.sehen", "pruefmittel.pruefmittel.sperren", "qualitaet.befund.melden", "ressourcen.arbeitsplatz.sehen", "ressourcen.betriebsmittel.sehen", "ressourcen.kalender.sehen", "vorgang.rueckfrage.sehen", "vorgang.rueckfrage.stellen", "werkzeuge.bestand.buchen", "werkzeuge.ruesten.buchen", "werkzeuge.stamm.sehen"],
             dokument.RootElement.GetProperty("berechtigungen").EnumerateArray().Select(b => b.GetString()));
 
         foreach (var (pfad, status) in new[]

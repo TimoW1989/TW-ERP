@@ -31,6 +31,7 @@ public sealed class QualitaetModule : IModule
         Schicht = Schicht.Abwicklung,
         Nutzt = ["fertigung", "auftrag", "material", "partner", "dms", "druck", "vorgang"],
         Veroeffentlicht = [typeof(BefundGemeldet), typeof(SperreGesetzt), typeof(SperreAufgehoben), typeof(ReklamationAbgeschlossen)],
+        Abonniert = [typeof(AusschussGemeldet), typeof(ArbeitsgangGemeldet)],
         Vorgangstypen = [Entscheidaufgabe.Vorgangstyp, Freigabeaufgabe.Vorgangstyp, Reklamationsaufgabe.Vorgangstyp, Massnahmenaufgabe.Vorgangstyp, Wirksamkeitsaufgabe.Vorgangstyp, Qualitaetsfragen.Kunde],
         Automatiken = [.. Qualitaetsaufgaben.Definitionen],
         Nummernkreise = [new(Qualitaetsregeln.Befundkreis, "Befunde", Qualitaetsregeln.Befundformat), new(Qualitaetsregeln.Reklamationskreis, "Reklamationen", Qualitaetsregeln.Reklamationsformat)],

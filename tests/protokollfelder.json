@@ -615,6 +615,46 @@
     "TageNetto": [],
     "Vorgabe": []
   },
+  "Befund": {
+    "Artikel": [],
+    "ArtikelIndex": [],
+    "AuftragGesperrt": [],
+    "Beschreibung": [],
+    "Charge": [],
+    "ChargeGesperrt": [],
+    "Entscheid 1.Allein": [],
+    "Entscheid 1.Art": [
+      "InOrdnung",
+      "Sonderfreigabe",
+      "Nacharbeit",
+      "Ausschuss"
+    ],
+    "Entscheid 1.Auflage": [],
+    "Entscheid 1.Bemerkung": [],
+    "Entscheid 1.Grund": [],
+    "Entscheid 1.Menge": [],
+    "Entscheid 1.Nr": [],
+    "Entscheid 1.Stand": [
+      "Beantragt",
+      "Vorgemerkt",
+      "Gebucht",
+      "Abgelehnt",
+      "Zurueckgenommen"
+    ],
+    "Fehlerart": [],
+    "Menge": [],
+    "Status": [
+      "Offen",
+      "Beantragt",
+      "Entschieden",
+      "Zurueckgenommen"
+    ],
+    "Verursacher": [
+      "Eigen",
+      "Lieferant",
+      "Kunde"
+    ]
+  },
   "Belegangaben": {
     "Angabe 1.Angabe": [],
     "Angabe 1.Angebot": [
@@ -746,7 +786,8 @@
       "Sonstiges",
       "Angebot",
       "Bestellung",
-      "Auftragsbestaetigung"
+      "Auftragsbestaetigung",
+      "Reklamationsbericht"
     ],
     "Dateiname": [],
     "EntferntAm": [],
@@ -770,6 +811,18 @@
     "GueltigAb": [],
     "Preiseinheit": [],
     "Preismenge": []
+  },
+  "Fehlerart": {
+    "Art": [
+      "Ausschuss",
+      "Nacharbeit",
+      "Klaerung",
+      "Unterbrechung",
+      "Stoerung"
+    ],
+    "Bezeichnung": [],
+    "Gesperrt": [],
+    "MitBefund": []
   },
   "Fertigungsauftrag": {
     "Abbruchgrund": [],
@@ -1514,6 +1567,43 @@
       "Keiner"
     ]
   },
+  "Qualitaetseinstellung": {
+    "AlleinFreigeben": [],
+    "FristTage": [],
+    "WirksamkeitTage": []
+  },
+  "Reklamation": {
+    "Abschluss": [],
+    "Auftrag": [],
+    "Berechtigt": [],
+    "BerichtAm": [],
+    "Eingang": [],
+    "Fremdreferenz": [],
+    "Frist": [],
+    "KostenEuro": [],
+    "Maßnahme 1.Art": [
+      "Sofort",
+      "Abstellen",
+      "Vorbeugen"
+    ],
+    "Maßnahme 1.Entfallen": [],
+    "Maßnahme 1.ErledigtAm": [],
+    "Maßnahme 1.Frist": [],
+    "Maßnahme 1.Nr": [],
+    "Maßnahme 1.Person": [],
+    "Maßnahme 1.PruefenAm": [],
+    "Maßnahme 1.Pruefergebnis": [],
+    "Maßnahme 1.Text": [],
+    "Maßnahme 1.Wirksam": [],
+    "Partner": [],
+    "Partnername": [],
+    "Status": [
+      "Offen",
+      "Abgeschlossen"
+    ],
+    "Team": [],
+    "Ursache": []
+  },
   "Richtpreis": {
     "PreisEuro": [],
     "Stand": [],
@@ -1603,7 +1693,8 @@
       "Lieferantenanfrage",
       "Mahnung",
       "Preisliste",
-      "Begleitschein"
+      "Begleitschein",
+      "Reklamationsbericht"
     ],
     "Bezeichnung": [],
     "Kennung": [],

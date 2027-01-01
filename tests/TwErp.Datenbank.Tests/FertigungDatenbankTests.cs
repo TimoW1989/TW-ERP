@@ -376,15 +376,16 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
         }
     }
 
+    /// <summary>Die Gründe gehören dem gemeinsamen Katalog (QualitaetDatenbankTests); die Fertigung liest sie dort und nimmt selbst keine Änderung mehr an.</summary>
     [DatenbankFact]
-    public async Task Gruende_lassen_sich_ergaenzen_und_sperren()
+    public async Task Gruende_kommen_aus_dem_Fehlerkatalog_und_werden_hier_nicht_gepflegt()
     {
         using var av = Av();
-        var alle = await Put(av, $"{F}/gruende/VERZUG", new { version = 0, art = "Ausschuss", bezeichnung = "Verzogen", gesperrt = false });
-        Assert.Contains(alle.AsArray(), g => T(g, "schluessel") == "VERZUG");
-        await Put(av, $"{F}/gruende/VERZUG", new { version = 0, art = "Ausschuss", bezeichnung = "Verzogen", gesperrt = true }, HttpStatusCode.Conflict);
-        await Put(av, $"{F}/gruende/VERZUG", new { version = 1, art = "Stoerung", bezeichnung = "Verzogen", gesperrt = true }, HttpStatusCode.BadRequest);
-        await Put(av, $"{F}/gruende/klein", new { version = 0, art = "Ausschuss", bezeichnung = "x", gesperrt = false }, HttpStatusCode.BadRequest);
+        using var qualitaet = db.Factory.Als(Systemrollen.Qualitaet);
+        var abgelehnt = await Put(av, $"{F}/gruende/VERZUG", new { version = 0, art = "Ausschuss", bezeichnung = "Verzogen", gesperrt = false }, HttpStatusCode.Conflict);
+        Assert.Contains("Fehlerkatalog", T(abgelehnt, "detail"), StringComparison.Ordinal);
+        await Put(qualitaet, "/api/qualitaet/fehlerarten/VERZUG", new { version = 0, art = "Ausschuss", bezeichnung = "Verzogen", gesperrt = false, mitBefund = true });
+        Assert.Contains((await Get(av, $"{F}/gruende")).AsArray(), g => (T(g, "schluessel"), T(g, "art"), T(g, "bezeichnung")) == ("VERZUG", "Ausschuss", "Verzogen"));
     }
 
     // ---- Mandanten ----
@@ -455,7 +456,7 @@ public sealed partial class FertigungDatenbankTests(DatenbankFixture db) : IClas
             Assert.DoesNotContain("Prüfbolzen", string.Join(' ', pdf.GetPages().SelectMany(s => s.GetWords()).Select(w => w.Text)), StringComparison.Ordinal);
         }
         await Post(fremd, $"{F}/rueckmeldungen", Meldung(Liste(eigen, "arbeitsgaenge").Single(), "Start"));
-        await Put(fremd, $"{F}/gruende/NURHIER", new { version = 0, art = "Ausschuss", bezeichnung = "Nur hier", gesperrt = false });
+        await Put(fremd, "/api/qualitaet/fehlerarten/NURHIER", new { version = 0, art = "Ausschuss", bezeichnung = "Nur hier", gesperrt = false, mitBefund = false });
         await Put(fremd, $"{F}/einstellung", new { version = I(await Get(fremd, $"{F}/einstellung"), "version"), nurFertig = Array.Empty<string>(), mitPerson = Array.Empty<string>() });
 
         // Am ersten Mandanten hat sich nichts geändert.
