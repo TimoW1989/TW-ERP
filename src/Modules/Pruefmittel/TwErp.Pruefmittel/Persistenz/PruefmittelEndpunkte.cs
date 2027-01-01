@@ -213,6 +213,7 @@ internal static class PruefmittelEndpunkte
                 {
                     return Geht("Das Hilfsmittel ist schon frei.");
                 }
+                dienst.WiederDa(a);
                 a.Meldungen.ForEach(m => m.FreigegebenAm ??= dienst.Jetzt);
                 p.Status = Pruefmittelstatus.Frei;
                 Pruefmitteldienst.NeuRechnen(a, zurueck: true);
@@ -220,7 +221,7 @@ internal static class PruefmittelEndpunkte
             else if (p.Status is Pruefmittelstatus.Verloren or Pruefmittelstatus.AusserHaus or Pruefmittelstatus.Ausgemustert)
             {
                 // Die Meldung „verloren“ ist erledigt, an ihre Stelle tritt die, die bis zur Kalibrierung sperrt.
-                a.Meldungen.Where(m => m.Grund == Sperrgrund.Verloren).ToList().ForEach(m => m.FreigegebenAm ??= dienst.Jetzt);
+                dienst.WiederDa(a);
                 p.Status = Pruefmittelstatus.Gesperrt;
                 dienst.Melden(a, Sperrgrund.Sonstiges, "Wieder da, erst kalibrieren", null);
             }

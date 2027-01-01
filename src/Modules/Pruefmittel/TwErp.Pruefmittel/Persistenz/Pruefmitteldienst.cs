@@ -147,11 +147,12 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
     public static void NeuRechnen(Akte a, bool zurueck = false)
     {
         var p = a.Mittel;
+        var fehlt = a.Positionen.Exists(x => x.Stand == Positionsstand.NichtZurueck);
         var e = Lebenslauf.Rechnen(p.Klasse, p.IntervallMonate, p.UebernommeneFrist,
             a.Vorgaenge.Where(v => v.Status == Vorgangsstatus.Abgeschlossen).Select(v => new Kalibrierstand(v.Nummer, v.Art, v.Weg, v.Datum, v.ErfasstAm, v.AbgeschlossenAm!.Value, v.Hinterlassen!.Value, v.NaechsteFaelligkeit)),
             // Von Hand freigegeben heißt nicht nachgemessen: Wird das Hilfsmittel wieder überwacht, zählt die Meldung wieder.
-            a.Meldungen.Where(m => m.FreigegebenAm is null || p.Klasse != Pruefmittelklasse.Hilfsmittel).Select(m => new Meldestand(m.Id, m.Grund, m.Text, m.Tag, m.Zeit))
-                .Concat(a.Positionen.Where(x => x.Stand == Positionsstand.Zurueck && p.Klasse != Pruefmittelklasse.Hilfsmittel).Select(x => new Meldestand(x.Id, Sperrgrund.Sonstiges, Versandregeln.Ruecklaufsperre(x.Sendung!.Nummer), x.Sendung.Versandtag!.Value, x.Sendung.VersendetAm!.Value))));
+            a.Meldungen.Where(m => m.FreigegebenAm is null || p.Klasse != Pruefmittelklasse.Hilfsmittel).Select(m => new Meldestand(m.Id, m.Grund, m.Text, m.Tag, m.Zeit) { Fehlt = fehlt && m.Grund == Sperrgrund.Verloren && m.FreigegebenAm is null })
+                .Concat(a.Positionen.Where(x => x.Stand == Positionsstand.Zurueck && p.Klasse != Pruefmittelklasse.Hilfsmittel).Select(x => new Meldestand(x.Id, Sperrgrund.Sonstiges, Versandregeln.Ruecklaufsperre(x.Sendung!.Nummer), x.Sendung.Versandtag!.Value, x.Sendung.VersendetAm!.Value) { NurDanachErfasst = true })));
         foreach (var m in a.Meldungen)
         {
             m.ErledigtDurch = e.Erledigt.GetValueOrDefault(m.Id);
@@ -190,6 +191,16 @@ internal sealed class Pruefmitteldienst(PruefmittelDbContext db, IAktuellerBenut
             position.Stand = Positionsstand.NichtZurueck;
         }
         NeuRechnen(a);
+    }
+
+    /// <summary>Das Prüfmittel ist wieder da, auch wenn es beim Versand verloren oder beim Labor verschrottet hieß: Die Sendung wartet und vermisst dann nichts mehr. Frei macht das nicht.</summary>
+    public void WiederDa(Akte a)
+    {
+        a.Meldungen.Where(m => m.Grund == Sperrgrund.Verloren).ToList().ForEach(m => m.FreigegebenAm ??= Jetzt);
+        foreach (var x in a.Positionen.Where(x => x.Stand == Positionsstand.NichtZurueck))
+        {
+            (x.Stand, x.ZurueckAm, x.ZurueckVon) = (Positionsstand.Zurueck, Jetzt, Benutzer);
+        }
     }
 
     /// <summary>Was am Stamm fehlt; Grundlage der Arbeitsliste nach dem Umzug.</summary>

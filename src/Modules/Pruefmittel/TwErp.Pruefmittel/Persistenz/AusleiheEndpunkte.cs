@@ -60,12 +60,15 @@ internal static class AusleiheEndpunkte
         var ab = dienst.Jetzt.AddYears(-1);
         var namen = await db.Ausleihen.AsNoTracking().Where(a => a.Seit >= ab).Select(a => a.An).Distinct().OrderBy(n => n).Take(NamenMax).ToListAsync(ct);
         var plaetze = dienste.GetService<IArbeitsplatzAuskunft>() is { } auskunft ? await auskunft.AlleAsync(ct) : [];
-        return Results.Ok(new Ausgabeziele(Ich(personen, dienst), [.. personen.Select(p => p.Name).Concat(namen).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)], [.. plaetze.Select(p => new Platzwahl(p.Nummer, p.Bezeichnung))]));
+        return Results.Ok(new Ausgabeziele(Ich(personen, dienst), [.. personen.Select(p => Gekuerzt(p.Name)).Concat(namen).Distinct(StringComparer.OrdinalIgnoreCase).Order(StringComparer.CurrentCultureIgnoreCase)], [.. plaetze.Select(p => new Platzwahl(p.Nummer, p.Bezeichnung))]));
     }
 
     private static async Task<IReadOnlyList<Personeninfo>> PersonenAsync(IServiceProvider dienste, CancellationToken ct) => dienste.GetService<IBenutzerverzeichnis>() is { } verzeichnis ? await verzeichnis.PersonenAsync(ct) : [];
 
-    private static string Ich(IReadOnlyList<Personeninfo> personen, Pruefmitteldienst dienst) => personen.FirstOrDefault(p => p.Anmeldename == dienst.Benutzer)?.Name ?? dienst.Benutzer;
+    private static string Ich(IReadOnlyList<Personeninfo> personen, Pruefmitteldienst dienst) => Gekuerzt(personen.FirstOrDefault(p => p.Anmeldename == dienst.Benutzer)?.Name ?? dienst.Benutzer);
+
+    /// <summary>Namen von Benutzern dürfen länger sein als das Feld „An“.</summary>
+    internal static string Gekuerzt(string name) => name.Length <= Pruefmittelregeln.TextMaxLaenge ? name : name[..Pruefmittelregeln.TextMaxLaenge].TrimEnd();
 
     /// <summary>Gibt aus, was heute benutzt werden darf. Scannen zwei Geräte dasselbe, bekommt es das erste; das zweite erfährt, wer es hat.</summary>
     private static async Task<IResult> Ausgeben(Ausleiheingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, IServiceProvider dienste, CancellationToken ct)

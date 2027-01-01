@@ -116,6 +116,17 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Contains("9999", Fehler(await Post(werker, A, new { pruefmittel = "PM-00002", arbeitsplatz = "9999" }, HttpStatusCode.BadRequest), "arbeitsplatz"), StringComparison.Ordinal);
     }
 
+    /// <summary>Benutzernamen dürfen länger sein als das Feld „An“: Wer sich selbst etwas ausgibt, bekommt es trotzdem.</summary>
+    [DatenbankFact]
+    public async Task Ein_langer_eigener_Name_stoert_nicht()
+    {
+        using var pb = Beauftragter();
+        var nr = Nr(await Frei(pb));
+        using var lang = db.Factory.AlsZweite(Systemrollen.Werker, new string('n', 95));
+        Assert.Equal(new string('n', 80), T(await Get(lang, $"{A}/ziele"), "ich"));
+        Assert.Equal(new string('n', 80), T(await Post(lang, A, new { pruefmittel = nr }, HttpStatusCode.Created), "an"));
+    }
+
     [DatenbankFact]
     public async Task Gesperrt_ueberfaellig_ungeprueft_und_ausser_Haus_wird_abgewiesen()
     {
@@ -271,6 +282,27 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal(("Gesperrt", "Wieder da, erst kalibrieren"), (T(p, "status"), T(p, "sperrtext")));
         p = (await Post(pb, $"{P}/{nr}/kalibrierungen", Zeugnis(V(p), sendung: Nr(s), art: "Ausserplanmaessig"), HttpStatusCode.Created))["pruefmittel"]!;
         Assert.Equal("Frei", T(p, "status"));
+    }
+
+    /// <summary>Verloren gemeldet, das Zeugnis kommt noch per E-Mail. Frei wird es erst, wenn es da ist und danach kalibriert; „Wieder da“ (PM02) gilt dabei wie der Rücklaufscan.</summary>
+    [DatenbankFact]
+    public async Task Ein_Zeugnis_bringt_Verlorenes_nicht_zurueck()
+    {
+        using var pb = Beauftragter();
+        var nr = Nr(await Frei(pb));
+        var s = await Versendet(pb, nr);
+        await Post(pb, $"{P}/{nr}/sperren", new { grund = "Verloren" });
+        foreach (var sendung in new[] { Nr(s), null })
+        {
+            var p = (await Post(pb, $"{P}/{nr}/kalibrierungen", Zeugnis(V(await Get(pb, $"{P}/{nr}")), sendung: sendung, art: "Ausserplanmaessig"), HttpStatusCode.Created))["pruefmittel"]!;
+            Assert.Equal("Verloren", T(p, "status"));
+        }
+        await Post(pb, A, new { pruefmittel = nr }, HttpStatusCode.Conflict);
+        var da = await Post(pb, $"{P}/{nr}/freigeben", new { version = V(await Get(pb, $"{P}/{nr}")), grund = "lag im Wareneingang" });
+        Assert.Equal(("Gesperrt", "Wieder da, erst kalibrieren"), (T(da, "status"), T(da, "sperrtext")));
+        Assert.Equal("Zurueck", T(Liste(await Get(pb, $"{S}/{Nr(s)}"), "positionen").Single(), "stand"));
+        da = (await Post(pb, $"{P}/{nr}/kalibrierungen", Zeugnis(V(da), art: "Ausserplanmaessig"), HttpStatusCode.Created))["pruefmittel"]!;
+        Assert.Equal("Frei", T(da, "status"));
     }
 
     [DatenbankFact]
@@ -453,6 +485,62 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         Assert.Equal(164m, D(await Get(Beauftragter(), $"{P}/PM-00007"), "kostenEuro"));
     }
 
+    /// <summary>Rechnung 90 € für drei, eines war doch nicht im Paket: Die 90 € bleiben bezahlt und verteilen sich auf die zwei übrigen.</summary>
+    [DatenbankFact]
+    public async Task Storno_nach_der_Rechnung_verliert_kein_Geld()
+    {
+        await db.MandantAnlegenAsync("143");
+        using var pb = db.Client("143");
+        var nummern = new[] { Nr(await Frei(pb)), Nr(await Frei(pb)), Nr(await Frei(pb)) };
+        var s = await Versendet(pb, nummern);
+        var pfad = $"{S}/{Nr(s)}";
+        s = await Put(pb, $"{pfad}/kosten", new { version = V(s), kostenEuro = 90m });
+        s = await Post(pb, $"{pfad}/storno", new { version = V(s), grund = "lag noch da", pruefmittel = nummern[1] });
+        Assert.Equal(90m, D(s, "kostenEuro"));
+        Assert.Equal([45m, null, 45m], Liste(s, "positionen").Select(p => D(p, "kostenEuro")));
+        Assert.Equal(90m, D(await Get(pb, $"{Api}/kosten"), "kostenEuro"));
+        // Die ganze Sendung storniert: Dann gibt es auch keine Rechnung, und Sendung und Übersicht sagen dasselbe.
+        s = await Post(pb, $"{pfad}/storno", new { version = V(s), grund = "nie abgeschickt" });
+        Assert.Equal(("Storniert", null), (T(s, "status"), D(s, "kostenEuro")));
+        Assert.Equal(0m, D(await Get(pb, $"{Api}/kosten"), "kostenEuro"));
+    }
+
+    /// <summary>Konzept Abschnitt 8.2, hier von Hand abgeschrieben: wer bucht, wer versendet, wer Beträge sieht. Abgelehnt wird vor jeder Prüfung des Inhalts.</summary>
+    [DatenbankTheory]
+    [InlineData(Systemrollen.Werker, true, false, false)]
+    [InlineData(Systemrollen.Meister, true, false, false)]
+    [InlineData(Systemrollen.Arbeitsvorbereitung, true, true, true)]
+    [InlineData(Systemrollen.Pruefmittelbeauftragter, true, true, true)]
+    [InlineData(Systemrollen.NurLesen, false, false, false)]
+    public async Task Rechte_je_Rolle(string rolle, bool bucht, bool versendet, bool siehtKosten)
+    {
+        using var c = db.Factory.Als(rolle);
+        async Task Darf(bool darf, string methode, string pfad)
+        {
+            using var anfrage = new HttpRequestMessage(new HttpMethod(methode), U(pfad)) { Content = methode == "GET" ? null : JsonContent.Create(new { version = 0 }) };
+            using var antwort = await c.SendAsync(anfrage);
+            Assert.True(antwort.StatusCode == HttpStatusCode.Forbidden != darf, $"{rolle} {methode} {pfad}: {antwort.StatusCode}");
+        }
+        await Darf(bucht, "GET", $"{A}/ziele");
+        await Darf(bucht, "POST", A);
+        await Darf(bucht, "POST", $"{A}/PM-99999/rueckgabe");
+        await Darf(versendet, "GET", $"{S}/vorschlag");
+        await Darf(versendet, "POST", $"{S}/ruecklauf");
+        await Darf(versendet, "PUT", $"{S}/PS-9999-99999");
+        await Darf(versendet, "POST", $"{S}/PS-9999-99999/versenden");
+        await Darf(versendet, "POST", $"{S}/PS-9999-99999/storno");
+        await Darf(versendet && siehtKosten, "PUT", $"{S}/PS-9999-99999/kosten");
+        await Darf(siehtKosten, "GET", $"{Api}/kosten");
+
+        var fertig = Nr(Liste(await Get(c, $"{S}?alle=true&suche=PM-00007"), "zeilen")[0]);
+        foreach (var lesen in new[] { $"{S}/{fertig}", $"{S}?alle=true", $"{P}/PM-00007", $"{S}/{fertig}/aenderungen", $"{P}/PM-00007/aenderungen", A })
+        {
+            var text = (await Get(c, lesen)).ToJsonString();
+            Assert.Equal(siehtKosten && lesen != A && !lesen.EndsWith("aenderungen", StringComparison.Ordinal), text.Contains("kostenEuro", StringComparison.OrdinalIgnoreCase));
+            Assert.True(siehtKosten || !text.Contains("164", StringComparison.Ordinal), lesen);
+        }
+    }
+
     [DatenbankFact]
     public async Task Andere_Mandanten_sehen_und_buchen_nichts()
     {
@@ -560,7 +648,9 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         await db.AusfuehrenAsync($"update \"{q}pruefmittel\".pruefmittel set status = 'AusserHaus' where nummer = 'PM-00002'");
         var p = await Get(c, $"{P}/PM-00002");
         Assert.Equal(("AusserHaus", null, null), (T(p, "status"), T(p, "sendung"), T(p, "ausgegeben")));
-        await Post(c, $"{S}/ruecklauf", new { pruefmittel = "PM-00002" }, HttpStatusCode.Conflict);
+        Assert.Contains("„Wieder da“", T(await Post(c, $"{S}/ruecklauf", new { pruefmittel = "PM-00002" }, HttpStatusCode.Conflict), "detail"), StringComparison.Ordinal);
+        p = await Post(c, $"{P}/PM-00002/freigeben", new { version = V(p), grund = "liegt im Messraum" });
+        Assert.Equal("Gesperrt", T(p, "status"));
         await Versendet(c, "PM-00003");
     }
 }

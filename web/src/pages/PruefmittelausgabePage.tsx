@@ -93,7 +93,7 @@ export function PruefmittelausgabePage({ onOpen }: { onOpen: (r: Route) => void 
         <Scanfeld id="pa-code" label="Etikett scannen: ausgeben oder zurücknehmen" feld={scanfeld} onNummer={gescannt} />
         <div className="tw-field tw-rm-platz">
           <label htmlFor="pa-an" className="tw-label">Ausgeben an</label>
-          <div className="tw-control"><Auswahlliste id="pa-an" freitext nurVorschlag maxLength={120} value={an} onChange={(e) => setPerson(e.target.value)} eintraege={(ziele?.personen ?? []).map((p) => ({ wert: p, text: p }))} /></div>
+          <div className="tw-control"><Auswahlliste id="pa-an" freitext nurVorschlag maxLength={80} value={an} onChange={(e) => setPerson(e.target.value)} eintraege={(ziele?.personen ?? []).map((p) => ({ wert: p, text: p }))} /></div>
         </div>
         <div className="tw-field tw-rm-platz">
           <label htmlFor="pa-platz" className="tw-label">Arbeitsplatz</label>

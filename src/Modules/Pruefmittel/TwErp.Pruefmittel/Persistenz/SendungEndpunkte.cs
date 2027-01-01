@@ -75,7 +75,7 @@ internal static class SendungEndpunkte
 
     private static bool Ueberfaellig(SendungEintrag s, DateOnly heute) => s.Status == Sendungsstatus.Unterwegs && s.Ruecktermin < heute;
 
-    private static decimal? Summe(SendungEintrag s) => s.Positionen.Exists(p => p.KostenEuro is not null) ? s.Positionen.Sum(p => p.KostenEuro ?? 0m) : null;
+    private static decimal? Summe(SendungEintrag s) => s.Positionen.FindAll(p => p.Stand != Positionsstand.Storniert && p.KostenEuro is not null) is { Count: > 0 } bezahlt ? bezahlt.Sum(p => p.KostenEuro) : null;
 
     private static async Task<IResult> Lesen(string nummer, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct) =>
         await AusgabeAsync(nummer, db, dienst, ct) is { } s ? Results.Ok(s) : Antworten.NichtGefunden(Was, nummer);
@@ -238,7 +238,7 @@ internal static class SendungEndpunkte
         }
     }
 
-    /// <summary>Im Entwurf alles; danach nur noch Rücktermin und Bemerkung: Was auf dem Begleitschein steht, liegt schon im Paket.</summary>
+    /// <summary>Im Entwurf alles; danach nur noch der Rücktermin: Was auf dem Begleitschein steht, liegt schon im Paket.</summary>
     private static async Task<IResult> Aendern(string nummer, Sendungseingabe e, PruefmittelDbContext db, Pruefmitteldienst dienst, CancellationToken ct)
     {
         var s = await db.Sendungen.Include(x => x.Positionen).FirstOrDefaultAsync(x => x.Nummer == nummer, ct);
@@ -395,7 +395,7 @@ internal static class SendungEndpunkte
                 var letzte = a.Positionen.Where(x => x.Stand == Positionsstand.Zurueck).MaxBy(x => x.ZurueckAm);
                 if (letzte is null || a.Mittel.Status == Pruefmittelstatus.Ausgemustert)
                 {
-                    return Antworten.InVerwendung(Pruefmitteldienst.Was, $"{a.Mittel.Nummer} ist in keiner Sendung unterwegs.", "ist nicht unterwegs");
+                    return Antworten.InVerwendung(Pruefmitteldienst.Was, $"{a.Mittel.Nummer} ist in keiner Sendung unterwegs.{(a.Mittel.Status is Pruefmittelstatus.AusserHaus or Pruefmittelstatus.Verloren ? " Bitte das Prüfmittel öffnen und „Wieder da“ wählen." : "")}", "ist nicht unterwegs");
                 }
                 (sendung, schon) = (letzte.Sendung!.Nummer, true);
                 return Results.Ok();
@@ -404,7 +404,7 @@ internal static class SendungEndpunkte
             (position.Stand, position.ZurueckAm, position.ZurueckVon) = (Positionsstand.Zurueck, dienst.Jetzt, dienst.Benutzer);
             if (verloren)
             {
-                a.Meldungen.Where(m => m.Grund == Sperrgrund.Verloren).ToList().ForEach(m => m.FreigegebenAm ??= dienst.Jetzt);
+                dienst.WiederDa(a);
                 dienst.Melden(a, Sperrgrund.Sonstiges, "Wieder da, erst kalibrieren", null);
             }
             Pruefmitteldienst.NeuRechnen(a, zurueck: true);
@@ -414,7 +414,8 @@ internal static class SendungEndpunkte
         {
             return problem;
         }
-        akte ??= await dienst.AkteAsync(mittel, ct);
+        // Neu lesen: Der Stand von oben ist der von vor dem anderen Gerät.
+        akte ??= await dienst.AkteAsync(await db.Pruefmittel.AsNoTracking().Include(p => p.Messpunkte).FirstAsync(p => p.Id == mittel.Id, ct), ct);
         return Results.Ok(new Ruecklaufausgabe(sendung, schon, await dienst.AusgabeAsync(akte, ct)));
     }
 
@@ -451,6 +452,16 @@ internal static class SendungEndpunkte
                 p.Stand = Positionsstand.Storniert;
                 Pruefmitteldienst.NeuRechnen(akten[p.Pruefmittel], zurueck: true);
                 Aenderungsprotokoll.Hinweis(db, PruefmittelEintrag.Objektart, p.Pruefmittel, $"{nummer} storniert{(grund is null ? "" : $": {grund}")}");
+            }
+            // Was bezahlt ist, bleibt bezahlt: Der Anteil geht an die, die wirklich dabei waren.
+            var dabei = s.Positionen.Where(p => p.Stand != Positionsstand.Storniert).OrderBy(p => p.Pruefmittel, StringComparer.Ordinal).ToList();
+            if (dabei.Count > 0 && offen.Sum(p => p.KostenEuro) is > 0m and var anteil)
+            {
+                offen.ForEach(p => p.KostenEuro = null);
+                foreach (var (p, betrag) in dabei.Zip(Versandregeln.Verteilen(anteil, dabei.Count)))
+                {
+                    p.KostenEuro = (p.KostenEuro ?? 0m) + betrag;
+                }
             }
             if (s.Positionen.TrueForAll(p => p.Stand == Positionsstand.Storniert))
             {

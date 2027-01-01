@@ -91,7 +91,7 @@ internal sealed class PruefmittelDemodaten(PruefmittelDbContext db, INummernkrei
             if (m.Nummer == "PM-00007")
             {
                 var (v, tag) = (akte.Vorgaenge[0], heute.AddMonths(-8));
-                var s = await SendungAsync(akte, tag.AddDays(-9), jetzt.AddMonths(-8), ct);
+                var s = await SendungAsync(akte, tag.AddDays(-9), jetzt.AddMonths(-8).AddDays(-9), ct);
                 (s.Positionen[0].Stand, s.Positionen[0].ZurueckAm, s.Positionen[0].ZurueckVon, s.Positionen[0].KostenEuro) = (Positionsstand.Zurueck, jetzt.AddMonths(-8), Quelle, 164m);
                 (v.Sendung, v.KostenEuro) = (s.Nummer, null);
             }

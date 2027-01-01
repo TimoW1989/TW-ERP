@@ -12,7 +12,20 @@ public sealed record Kalibrierstand(string Nummer, Kalibrierart Art, Kalibrierwe
 }
 
 /// <summary>Eine Meldung, die sperrt, bis eine spätere Kalibrierung sie erledigt.</summary>
-public sealed record Meldestand(Guid Id, Sperrgrund Grund, string? Text, DateOnly Tag, DateTimeOffset Zeit);
+public sealed record Meldestand(Guid Id, Sperrgrund Grund, string? Text, DateOnly Tag, DateTimeOffset Zeit)
+{
+    /// <summary>Unterwegs verloren: Ein Zeugnis bringt das Prüfmittel nicht zurück, nur der Rücklauf oder „Wieder da“.</summary>
+    public bool Fehlt { get; init; }
+
+    /// <summary>Rücklauf: Ist der Versand nachträglich gebucht, liegt <see cref="Tag"/> vor <see cref="Zeit"/>. Was vor der Buchung schon eingetragen war, stammt nicht aus der Sendung.</summary>
+    public bool NurDanachErfasst { get; init; }
+
+    public bool ErledigtVon(Kalibrierstand v)
+    {
+        ArgumentNullException.ThrowIfNull(v);
+        return !Fehlt && v.Zaehlt && v.Hinterlassen == Kalibrierurteil.Bestanden && (v.Datum > Tag ? !NurDanachErfasst || v.ErfasstAm > Zeit : v.Datum == Tag && v.ErfasstAm > Zeit);
+    }
+}
 
 /// <summary>Ergebnis aus allen Vorgängen und Meldungen.</summary>
 /// <param name="Erledigt">Meldung → Vorgang, der sie erledigt.</param>
@@ -33,7 +46,7 @@ public static class Lebenslauf
         Meldestand? offen = null;
         foreach (var m in meldungen.OrderBy(m => m.Zeit))
         {
-            if (folge.FirstOrDefault(v => v.Zaehlt && v.Hinterlassen == Kalibrierurteil.Bestanden && (v.Datum > m.Tag || (v.Datum == m.Tag && v.ErfasstAm > m.Zeit))) is { } v)
+            if (folge.FirstOrDefault(m.ErledigtVon) is { } v)
             {
                 erledigt[m.Id] = v.Nummer;
             }

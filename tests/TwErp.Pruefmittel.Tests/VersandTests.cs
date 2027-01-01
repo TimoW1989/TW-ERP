@@ -179,6 +179,33 @@ public sealed class VersandTests
         Assert.Equal(Pruefmittelstatus.Verloren, a.Mittel.Status);
     }
 
+    /// <summary>Das Paket ist weg, das Zeugnis kommt trotzdem per E-Mail: Papier bringt kein Prüfmittel zurück.</summary>
+    [Fact]
+    public void Ein_Zeugnis_macht_Verlorenes_nicht_frei()
+    {
+        var a = Versendet();
+        a.Meldungen.Add(new() { Id = Guid.NewGuid(), Grund = Sperrgrund.Verloren, Tag = Heute, Zeit = Um(Heute) });
+        a.Positionen[0].Stand = Positionsstand.NichtZurueck;
+        a.Vorgaenge.Add(Vorgang("KV-2", new(2026, 11, 12), Kalibrierurteil.Bestanden, new(2027, 11, 30)));
+        Pruefmitteldienst.NeuRechnen(a, zurueck: true);
+        Assert.Equal((Pruefmittelstatus.Verloren, "Verloren"), Status(a));
+        // Im Haus verloren und danach kalibriert heißt: Es ist wieder da.
+        a.Positionen.Clear();
+        Pruefmitteldienst.NeuRechnen(a, zurueck: true);
+        Assert.Equal(Pruefmittelstatus.Frei, a.Mittel.Status);
+    }
+
+    /// <summary>Versand nachträglich mit dem 05.11. gebucht, am 08.11.: Was schon vorher im System stand, sagt nichts über den Zustand nach der Reise.</summary>
+    [Fact]
+    public void Eine_Kalibrierung_von_vor_der_Buchung_hebt_die_Ruecklaufsperre_nicht_auf()
+    {
+        var a = Versendet();
+        a.Positionen[0].Sendung!.VersendetAm = Um(new(2026, 11, 8));
+        a.Vorgaenge.Add(Vorgang("KV-2", new(2026, 11, 6), Kalibrierurteil.Bestanden, new(2027, 11, 30)));
+        Zurueck(a);
+        Assert.Equal(Pruefmittelstatus.Gesperrt, a.Mittel.Status);
+    }
+
     /// <summary>40 € für die Kalibrierung im Haus, 60 € Anteil an PS-1, 25 € an einer stornierten Sendung und 9 € an einer stornierten Kalibrierung: Es zählen 100 €.</summary>
     [Fact]
     public void Kosten_zaehlen_einmal()
