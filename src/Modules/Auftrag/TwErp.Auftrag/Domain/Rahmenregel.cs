@@ -41,8 +41,12 @@ public static class Rahmenregel
     /// <summary>Vorschlag: ein Jahr ab Beginn.</summary>
     public static DateOnly Vorschlag(DateOnly von) => von.AddYears(1).AddDays(-1);
 
-    /// <summary>Vorschlag zum Verlängern: ein Jahr länger, bei einem längst abgelaufenen Rahmen ein Jahr ab heute.</summary>
-    public static DateOnly Verlaengert(DateOnly bis, DateOnly heute) => (bis < heute ? heute.AddDays(-1) : bis).AddYears(1);
+    /// <summary>Vorschlag zum Verlängern: ein Jahr länger, bei einem längst abgelaufenen Rahmen ein Jahr ab heute, nie über die längste Laufzeit hinaus.</summary>
+    public static DateOnly Verlaengert(DateOnly von, DateOnly bis, DateOnly heute)
+    {
+        var (jahr, laengstens) = ((bis < heute ? heute.AddDays(-1) : bis).AddYears(1), von.AddDays(LaufzeitMaxTage));
+        return jahr < laengstens ? jahr : laengstens;
+    }
 
     public static decimal Ueber(Rahmenmenge rahmen, decimal menge) => Math.Max(0m, rahmen.Andere + menge - rahmen.Menge);
 

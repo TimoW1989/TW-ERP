@@ -90,9 +90,11 @@ public sealed class RahmenTests
     public void Laufzeit_und_Vorschlaege()
     {
         Assert.Equal(Bis, Rahmenregel.Vorschlag(Von));
-        Assert.Equal(new DateOnly(2028, 12, 31), Rahmenregel.Verlaengert(Bis, Mai));
+        Assert.Equal(new DateOnly(2028, 12, 31), Rahmenregel.Verlaengert(Von, Bis, Mai));
         // Abgelaufen am 31.12.2027, verlängert am 01.03.2028: ein Jahr ab heute.
-        Assert.Equal(new DateOnly(2029, 2, 28), Rahmenregel.Verlaengert(Bis, new(2028, 3, 1)));
+        Assert.Equal(new DateOnly(2029, 2, 28), Rahmenregel.Verlaengert(Von, Bis, new(2028, 3, 1)));
+        // Nie weiter als die fünf Jahre (1.830 Tage), die das Programm selbst zulässt.
+        Assert.Equal(Von.AddDays(1830), Rahmenregel.Verlaengert(Von, Von.AddDays(1700), Mai));
         Assert.Null(Rahmenregel.Laufzeitfehler(Von, Von));
         Assert.Equal("Das Ende liegt vor dem Beginn.", Rahmenregel.Laufzeitfehler(Von, Von.AddDays(-1)));
         Assert.Equal("Bitte Beginn und Ende der Laufzeit angeben.", Rahmenregel.Laufzeitfehler(Von, null));

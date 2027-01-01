@@ -224,7 +224,7 @@ internal sealed class Auftragspruefung(IServiceProvider dienste, IBerechtigungen
             return null;
         }
         var (stand, heute) = ((await rahmen.StaendeAsync([a], ct))[a.Nummer], Auftragsdienst.Heute());
-        return new(stand.Status, stand.Von, stand.Bis, Rahmenregel.Verlaengert(stand.Bis, heute), Rahmenregel.LaeuftAus(stand.Status, stand.Bis, heute), a.MindermengeJeAbruf, Rahmendienst.NichtAbrufbar(a), stand.Positionen,
+        return new(stand.Status, stand.Von, stand.Bis, Rahmenregel.Verlaengert(stand.Von, stand.Bis, heute), Rahmenregel.LaeuftAus(stand.Status, stand.Bis, heute), a.MindermengeJeAbruf, Rahmendienst.NichtAbrufbar(a), stand.Positionen,
             a.Nummer.Length == 0 ? [] : await rahmen.ZeilenAsync(a.Nummer, ct));
     }
 

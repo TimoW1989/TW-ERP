@@ -72,7 +72,7 @@ internal sealed class Kundenblatt(AuftragDbContext db, Termindienst termine, Ter
                                where l.RuecknahmeAm == null && l.Datum >= vorjahr
                                group new { l.Menge, p.Preis, p.Preiseinheit } by new { a.Waehrung, Dieses = l.Datum >= jahr } into g
                                select new { g.Key.Waehrung, g.Key.Dieses, Wert = g.Sum(x => Math.Round(x.Menge * (x.Preis ?? 0m) / x.Preiseinheit, 2)) }).ToListAsync(ct);
-        var erfasst = eigene.Where(a => a.Status == Auftragsstatus.Erfasst);
+        var erfasst = eigene.Where(a => a.Art != Auftragsart.Rahmen && a.Status == Auftragsstatus.Erfasst);
         var unbestaetigt = await erfasst.OrderBy(a => a.Eingang).ThenBy(a => a.Nummer).Take(UnbestaetigtMax)
             .Select(a => new Unbestaetigt(a.Nummer, a.Bestellnummer, a.Eingang, a.Einteilungen.Min(t => t.Wunschtermin))).ToListAsync(ct);
         return new(auftraege, summen.Sum(s => s.Offen), summen.Sum(s => s.Ueberfaellig), summen.Count == 0 ? [] : await uebersicht.NaechsteAsync(nummern, LieferungenMax, ct),

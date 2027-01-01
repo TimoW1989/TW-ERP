@@ -182,4 +182,186 @@ public sealed partial class AuftragDatenbankTests
         a = await Post(vertrieb, A, new { rahmen = T(r, "nummer"), abrufnummer = "2", positionen = new[] { new { menge = 10, text = "", zeugnis = "", bestellposition = "" } } }, HttpStatusCode.Created);
         Assert.Equal((null, null, null), (T(Position(a), "text"), T(Position(a), "zeugnis"), T(Position(a), "bestellposition")));
     }
+
+    /// <summary>
+    /// 1.000 vereinbart. Abruf 600, davon 200 geliefert, der Rest storniert: bleiben 200 abgerufen. Abruf 300, auf 250 gekürzt. 1.000 − 200 − 250 = 550. Ein Abruf über genau 550 schöpft den Rahmen aus; sein Storno öffnet ihn wieder.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Rest_nach_Teillieferung_Teilstorno_und_Kuerzung()
+    {
+        using var admin = db.Client();
+        using var av = Av();
+        async Task<JsonNode> Aendern(JsonNode x, object position)
+        {
+            x = await Beantragen(admin, x, position);
+            x = x["aenderung"]!["brauchtStand"]!.GetValue<bool>() ? await Post(av, Pfad(x) + "/aenderung/stand", new { version = I(x, "version") }) : x;
+            return await Aenderungsschritt(admin, x, "bestaetigen");
+        }
+        var r = await Rahmen(admin, "RB-R", 1000);
+        var a = await Bestaetigen(admin, await Abruf(admin, r, 600, "1"));
+        a = await Liefern(admin, a, "RB-R1", 200);
+        r = await Get(admin, Pfad(r));
+        var ware = Assert.Single(Liste(r["rahmen"]!, "positionen"));
+        Assert.Equal((600m, 200m, 400m), (D(ware, "abgerufen"), D(ware, "geliefert"), D(ware, "rest")));
+        a = await Aendern(a, new { id = Id(a), storno = "BedarfEntfallen" });
+        Assert.Equal((200m, 15112.00m, 800m), (D(Position(a), "menge"), D(a, "netto"), await Rest(admin, r)));
+        var b = await Bestaetigen(admin, await Abruf(admin, r, 300, "2"));
+        await Aendern(b, new { id = Id(b), menge = 250 });
+        Assert.Equal(550m, await Rest(admin, r));
+
+        var c = await Bestaetigen(admin, await Abruf(admin, r, 550, "3"));
+        Assert.Equal("Ausgeschoepft", T((await Get(admin, Pfad(r)))["rahmen"], "status"));
+        Assert.DoesNotContain((await Get(admin, "/api/auftrag/rahmen")).AsArray(), z => T(z, "rahmen") == T(r, "nummer"));
+        await Aendern(c, new { id = Id(c), storno = "BedarfEntfallen" });
+        Assert.Equal(("Bestaetigt", 550m), (T((await Get(admin, Pfad(r)))["rahmen"], "status"), await Rest(admin, r)));
+        Assert.Contains((await Get(admin, "/api/auftrag/rahmen")).AsArray(), z => T(z, "rahmen") == T(r, "nummer"));
+    }
+
+    /// <summary>500 vereinbart, 300 abgerufen. Zugleich kürzt jemand den Rahmen auf 300, und ein anderer ruft 100 ab: Eines von beiden gelingt, nie beides.</summary>
+    [DatenbankFact]
+    public async Task Rahmen_kuerzen_und_zugleich_abrufen()
+    {
+        using var admin = db.Client();
+        for (var i = 0; i < 4; i++)
+        {
+            var r = await Rahmen(admin, $"RB-K{i}", 500);
+            await Abruf(admin, r, 300, "1");
+            r = await Beantragen(admin, r, new { id = Id(r), menge = 300 });
+            var rennen = await Task.WhenAll(admin.PostAsJsonAsync(U($"{Pfad(r)}/aenderung/bestaetigen"), new { version = I(r, "version") }), admin.PostAsJsonAsync(U(A), Abrufeingabe(r, 100, "2")));
+            Assert.Single(rennen, x => x.IsSuccessStatusCode);
+            Assert.Equal(rennen[0].IsSuccessStatusCode ? 0m : 100m, await Rest(admin, r));
+        }
+    }
+
+    /// <summary>
+    /// Rahmen über 100 × 75,56 = 7.556,00 €, davon 40 abgerufen: 3.022,40 €. Im Bestand, in den Versandterminen, im Rückstand und beim Kunden steht nur der Abruf, und er steht dort einmal.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Nur_der_Abruf_zaehlt_als_Auftrag()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var partner = T(await NeuerKunde(admin, "Muster Bestand"), "nummer")!;
+        async Task<(int Auftraege, int Offen, int Unbestaetigt, decimal Wert, int Termine)> Stand()
+        {
+            var k = await Get(vertrieb, $"/api/auftrag/kunden/{partner}");
+            return (I(k, "auftraege"), I(k, "offen"), I(k, "unbestaetigtGesamt"), Liste(k, "umsatz").Sum(u => D(u, "offen")), I(await Get(vertrieb, $"{VT}?zeitraum=Alle&kunde={partner}"), "treffer"));
+        }
+        var ware = JsonNode.Parse(System.Text.Json.JsonSerializer.Serialize(Zuschnitt(100)))!;
+        (ware["vonHand"], ware["preis"], ware["preisgrund"]) = (true, 75.56m, "Jahresmenge");
+        var r = await Post(vertrieb, A, new { art = "Rahmen", partner, bestellnummer = "RB-Z", positionen = new[] { ware } }, HttpStatusCode.Created);
+        Assert.Equal((0, 0, 0, 0m, 0), await Stand());
+        r = await Bestaetigen(vertrieb, r);
+        Assert.Equal((0, 0, 0, 0m, 0), await Stand());
+        var a = await Abruf(vertrieb, r, 40, "1");
+        Assert.Equal((1, 0, 1, 0m, 0), await Stand());
+        a = await Bestaetigen(vertrieb, a);
+        Assert.Equal((1, 1, 0, 3022.40m, 1), await Stand());
+        // Überfällig wird nur der Abruf.
+        var vorher = I(await Get(vertrieb, VT + "/rueckstand"), "lieferungen");
+        await Verlegen(a, await Versandtag(3));
+        Assert.Equal(vorher + 1, I(await Get(vertrieb, VT + "/rueckstand"), "lieferungen"));
+        await Liefern(admin, a, "RB-Z1", 40);
+        Assert.Equal((1, 0, 0, 0m, 0), await Stand());
+        Assert.Equal(60m, await Rest(vertrieb, r));
+    }
+
+    /// <summary>Wer keine Preise sehen darf, bekommt sie in keiner Antwort zu Rahmen und Abruf: weder Preis und Wert noch den Grund, der eine Absprache über Geld enthalten kann.</summary>
+    [DatenbankFact]
+    public async Task Ohne_Preisrecht_nennt_keine_Antwort_einen_Preis()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var r = await Rahmenaus(vertrieb, "RB-P", VonHandZuschnitt(10, 72.54m));
+        var a = await Abruf(vertrieb, r, 400, "1", "Zu 72,54 mit Erika abgesprochen");
+        a = await Post(admin, Pfad(a) + "/freigeben", new { version = I(a, "version") });
+        a = await Bestaetigen(vertrieb, a);
+        r = await Beantragen(admin, await Get(admin, Pfad(r)), new { id = Id(r), vonHand = true, preis = 71.11m });
+        string[] verraeter = ["72.54", "72,54", "71.11", "71,11", "75.56", "75,56", "29016", "29.016", "725.4", "725,4", "abgesprochen", "unter dem", "Nachl", "\"preis\":", "\"netto\":", "\"wert\":"];
+        string[] pfade = [Pfad(r), Pfad(a), Pfad(r) + "/aenderungen", Pfad(a) + "/aenderungen", $"{A}?suche=RB-P", $"{A}?suche=RB-P&art=Rahmen", "/api/auftrag/rahmen", "/api/auftrag/rahmen?partner=100001", "/api/auftrag/kunden/100001", $"{VT}?zeitraum=Alle"];
+        foreach (var rolle in new[] { TwErp.Kernel.Sicherheit.Systemrollen.Arbeitsvorbereitung, TwErp.Kernel.Sicherheit.Systemrollen.NurLesen, TwErp.Kernel.Sicherheit.Systemrollen.Meister })
+        {
+            using var c = db.Factory.Als(rolle);
+            foreach (var pfad in pfade)
+            {
+                using var antwort = await c.GetAsync(U(pfad));
+                var text = (await antwort.Content.ReadAsStringAsync()).Replace("\\u00A0", " ", StringComparison.OrdinalIgnoreCase);
+                Assert.True(antwort.IsSuccessStatusCode || antwort.StatusCode == HttpStatusCode.Forbidden, $"{rolle} {pfad}: {antwort.StatusCode}");
+                Assert.All(verraeter, w => Assert.False(Zeitstempel().Replace(text, "ZEIT").Contains(w, StringComparison.OrdinalIgnoreCase), $"{rolle} {pfad} nennt {w}: {text}"));
+            }
+            // Und nichts davon lässt sich auslösen.
+            var v = new { version = I(r, "version") };
+            await Post(c, A, new { rahmen = T(r, "nummer"), positionen = new[] { new { menge = 1 } } }, HttpStatusCode.Forbidden);
+            await Post(c, A + "/rechnen", new { rahmen = T(r, "nummer"), positionen = new[] { new { menge = 1 } } }, HttpStatusCode.Forbidden);
+            await Post(c, Pfad(r) + "/verlaengern", new { version = I(r, "version"), bis = Tag(Heute.AddYears(2)) }, HttpStatusCode.Forbidden);
+            await Post(c, Pfad(r) + "/aenderung/bestaetigen", v, HttpStatusCode.Forbidden);
+            await Get(c, Pfad(a) + "/vorschau", HttpStatusCode.Forbidden);
+        }
+    }
+
+    /// <summary>Kunde gesperrt: kein neuer Abruf, und ein erfasster wird nicht bestätigt. Artikel archiviert: Der Abruf sagt es, bevor etwas bestätigt ist.</summary>
+    [DatenbankFact]
+    public async Task Sperren_gelten_auch_fuer_Abrufe()
+    {
+        using var vertrieb = await Vertrieb();
+        using var admin = db.Client();
+        var kunde = await NeuerKunde(admin, "Muster Sperre");
+        var r = await Bestaetigen(vertrieb, await Post(vertrieb, A, new { art = "Rahmen", partner = T(kunde, "nummer"), bestellnummer = "RB-S", positionen = new[] { Zuschnitt(100) } }, HttpStatusCode.Created));
+        var a = await Abruf(vertrieb, r, 10, "1");
+        await Post(admin, $"{P}/{T(kunde, "id")}/sperren", new { art = "Auftragssperre", sperrgrund = "Sonstiges", sperrtext = "vertraulicher Grund" });
+        await Abruf(vertrieb, r, 10, "2", erwartet: HttpStatusCode.Conflict);
+        await Bestaetigen(vertrieb, a, HttpStatusCode.Conflict);
+
+        // 50 × 35,22 ÷ 10 = 176,10.
+        var angebot = await Angenommen("RB-SA", 50, "RB-SA", lieferzeit: 10);
+        r = await Bestaetigen(admin, await Post(admin, A, new { angebot, art = "Rahmen" }, HttpStatusCode.Created));
+        var artikel = T(Position(r), "artikel")!;
+        await ArtikelFreigeben(artikel);
+        a = await Abruf(vertrieb, r, 5, "1");
+        Assert.DoesNotContain(Offen(a), t => t.Contains("archiviert", StringComparison.Ordinal));
+        await db.AusfuehrenAsync($$"""update "{p}material".artikel set status = 'Archiviert' where nummer = '{{artikel}}'""");
+        Assert.Contains(Offen(await Get(vertrieb, Pfad(a))), t => t.Contains("ist archiviert", StringComparison.Ordinal));
+        Assert.Contains(Offen(await Abruf(vertrieb, r, 5, "2")), t => t.Contains("ist archiviert", StringComparison.Ordinal));
+    }
+
+    /// <summary>„Noch einmal bestellen“ rechnet wie eine neue Bestellung: 10 Stück zum Preis von heute, 75,56 €, nicht zum vereinbarten von 72,54 €.</summary>
+    [DatenbankFact]
+    public async Task Der_Preis_des_Rahmens_kommt_nicht_ueber_eine_Wiederholung_in_einen_Auftrag()
+    {
+        using var vertrieb = await Vertrieb();
+        var r = await Rahmenaus(vertrieb, "RB-W", VonHandZuschnitt(20, 72.54m));
+        var a = await Bestaetigen(vertrieb, await Abruf(vertrieb, r, 10, "1"));
+        foreach (var vorlage in new[] { a, r })
+        {
+            var neu = (await Get(vertrieb, Pfad(vorlage) + "/vorlage"))["neu"]!;
+            Assert.Equal(("Auftrag", 75.56m, "Preisliste", null, null), (T(neu, "art"), D(Position(neu), "preis"), T(Position(neu), "preisquelle"), neu["rahmen"], neu["abruf"]));
+        }
+    }
+
+    /// <summary>Seit 200 Tagen abgelaufen: Der Vorschlag ist ein Jahr ab heute, und ein Klick nimmt ihn an. Läuft der Rahmen danach fünf Jahre, schlägt das Programm keinen Tag vor, den es selbst ablehnt.</summary>
+    [DatenbankFact]
+    public async Task Verlaengern_nach_dem_Ablauf_und_am_Ende_der_fuenf_Jahre()
+    {
+        using var vertrieb = await Vertrieb();
+        // 5 × 75,56 = 377,80 €. Der Preis steht von Hand da: Vor über einem Jahr gab es noch keine Preisliste.
+        async Task<JsonNode> Alt(string nummer, int seit, int bis) => await Bestaetigen(vertrieb, await Post(vertrieb, A, new
+        {
+            art = "Rahmen",
+            partner = "100001",
+            bestellnummer = nummer,
+            eingang = Tag(Heute.AddDays(-seit)),
+            laufzeitVon = Tag(Heute.AddDays(-seit)),
+            laufzeitBis = Tag(Heute.AddDays(bis)),
+            positionen = new[] { VonHandZuschnitt(5, 75.56m) },
+        }, HttpStatusCode.Created));
+        var r = await Alt("RB-V", 400, -200);
+        Assert.Equal(("Abgelaufen", Tag(Heute.AddDays(-1).AddYears(1))), (T(r["rahmen"], "status"), T(r["rahmen"], "verlaengern")));
+        r = await Post(vertrieb, Pfad(r) + "/verlaengern", new { version = I(r, "version"), bis = T(r["rahmen"], "verlaengern") });
+        Assert.Equal("Bestaetigt", T(r["rahmen"], "status"));
+        await Abruf(vertrieb, r, 2, "1");
+
+        r = await Alt("RB-V5", 1700, 5);
+        r = await Post(vertrieb, Pfad(r) + "/verlaengern", new { version = I(r, "version"), bis = T(r["rahmen"], "verlaengern") });
+        Assert.Equal("Bestaetigt", T(r["rahmen"], "status"));
+    }
 }
