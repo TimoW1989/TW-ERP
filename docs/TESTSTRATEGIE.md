@@ -1168,3 +1168,20 @@ Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem
 | Karte, Listenzeichen, Gerät, Übernahme, Aufgabe von Hand, Abwesenheit | `Rueckfragen.test.tsx` |
 | Zwei ganze Abläufe mit gezählten Klicks: früherer Termin, Frage aus der Werkstatt | `e2e/rueckfragen.spec.ts` |
 | Barrierefreiheit und Aussehen in Hell, Dunkel, 1366 px und Tablet hochkant | `a11y.spec.ts`, `visual/rueckfragen.visual.ts` |
+
+## Qualität (`qualitaet`, Stufe 1)
+
+| Kriterium | Test |
+|---|---|
+| Ausschuss und Nacharbeit ergeben entschiedene Befunde, „Unklar“ eine Aufgabe, „Einrichtteil“ nichts | `QualitaetDatenbankTests` „Rueckmeldung_legt…“ |
+| Nach jedem Entscheid stimmt die Mengenbilanz in der Fertigung; zwei zugleich buchen kein Stück doppelt | `QualitaetDatenbankTests` „Entscheide_verteilen…“, „Gleichzeitige_Entscheide…“ |
+| Klärung in CO02 und Storno der Meldung ziehen den Befund nach | `QualitaetDatenbankTests` „Klaerung_am_Auftrag…“, „Storno_der_Meldung…“ |
+| Sonderfreigabe nur durch eine zweite Person, außer OQM1 erlaubt es | `QualitaetDatenbankTests` „Sonderfreigabe_braucht…“, `e2e/qualitaet.spec.ts` |
+| Auftrag und Charge sperren und freigeben; eine Sperre von Hand bleibt | `QualitaetDatenbankTests` „Sperrmenge…“, „Charge_sperren…“ |
+| Reklamation in drei Richtungen, Bericht ohne Kosten, Abschluss nicht über offene Maßnahmen und gesperrte Stück hinweg | `QualitaetDatenbankTests` „Kundenreklamation…“, „Befund_wird…“, „Reklamation_schliesst_nicht…“ |
+| Ein Katalog für alle Gründe; gesperrte stehen nicht mehr zur Wahl | `QualitaetDatenbankTests` „Fehlerkatalog_ist…“, `e2e/qualitaet.spec.ts` |
+| Partner und Kosten nur mit Feldrecht, andere Mandanten nichts; jeder Endpunkt mit jeder Rolle | `QualitaetDatenbankTests`, `QualitaetHostTests` |
+| Regeln für Status, Bilanz und Abschluss | `TwErp.Qualitaet.Tests` |
+| Seiten: doppelt gesendet mit demselben Schlüssel, Konflikt, Rechte, fehlende Angaben | `QualitaetPages.test.tsx` |
+| Klicks: melden 2, in Ordnung 1, Ausschuss 2, Sonderfreigabe beantragen 2; Tasten am Gerät mindestens 44 px | `e2e/qualitaet.spec.ts` |
+| Barrierefreiheit und Aussehen in Hell, Dunkel, 1366 px und Tablet hochkant | `a11y.spec.ts`, `visual/qualitaet.visual.ts` |

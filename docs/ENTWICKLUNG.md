@@ -320,7 +320,7 @@ Konzept: `docs/konzepte/benutzerverwaltung.md` (Paket A und B umgesetzt; PIN/Aus
   ins Log und in `einrichtung.txt` neben der exe (`Anmeldung:Einrichtungsdatei`); die Anmeldeseite bietet
   dann „Ersteinrichtung“.
 - **Demobenutzer** je Rolle im Mandanten 900 (`demo.system`, `demo.admin`, `demo.kalkulator`, `demo.av`, `demo.vertrieb`, `demo.vertriebsleitung`, `demo.meister`,
-  `demo.werker`, `demo.pruefmittel`, `demo.werkzeug`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
+  `demo.werker`, `demo.pruefmittel`, `demo.qualitaet`, `demo.werkzeug`, `demo.lesen`; Passwörter in `BenutzerStart.cs` und im LIESMICH der Testversion). Das
   Zurücksetzen des Demomandanten stellt sie wieder her (Ids bleiben, Sitzungen auch). `demo.system` trägt das Kennzeichen
   Systemverwalter nur zum Ansehen (SCC4, SPAM): Neue Funktionen für die ganze Installation prüfen `Systemverwalter && !Demo`.
 - **Ohne Datenbank** in Development greift der Gast (alle Berechtigungen, Mandant 900), in Production nie
@@ -521,6 +521,8 @@ dotnet ef migrations add <Name> --project src/Modules/Fertigung/TwErp.Fertigung 
 # Prüfmittel (Schema pruefmittel)
 dotnet ef migrations add <Name> --project src/Modules/Pruefmittel/TwErp.Pruefmittel --startup-project src/Modules/Pruefmittel/TwErp.Pruefmittel --context PruefmittelDbContext --output-dir Persistenz/Migrations
 dotnet ef migrations add <Name> --project src/Modules/Werkzeuge/TwErp.Werkzeuge --startup-project src/Modules/Werkzeuge/TwErp.Werkzeuge --context WerkzeugeDbContext --output-dir Persistenz/Migrations
+# Qualität (Schema qualitaet)
+dotnet ef migrations add <Name> --project src/Modules/Qualitaet/TwErp.Qualitaet --startup-project src/Modules/Qualitaet/TwErp.Qualitaet --context QualitaetDbContext --output-dir Persistenz/Migrations
 ```
 
 `migrations add` braucht keine Datenbank. Der Architekturtest `Migrationen_passen_zum_Modell`
@@ -1375,6 +1377,25 @@ Sicherungen und in abgelegten Dokumenten bleiben sie stehen.
 | POST | `/api/partner/import/vorschau`, `/api/partner/import` | `{ dateiname, inhalt (Base64), zeichensatz?, mitKopf?, spalten?, rolle, aktivWennVollstaendig, anlegen[], alleAnlegen, fehlerAuslassen, erwartet? }`; höchstens 10 MB und 10.000 Zeilen; ganz oder gar nicht, weicht `erwartet` ab 409 |
 | GET, PUT | `/api/kalkulation/partnerbezug?nummern=`, `/api/kalkulation/partnerbezug/{nummer}` | Partner zum Kunden der neuesten Version; PUT `{ partner }` nach dem Sichern, ohne Angabe aus Anfrage oder Artikel |
 | GET, POST, PUT, DELETE | `/api/partner/bedingungen[/{id}]`, `…/aenderungen` | Zahlungs- und Lieferbedingungen (OBB8), je Art eine Vorgabe |
+
+### Qualität (`/api/qualitaet`)
+
+Was eine Reklamation an Teil, Index, Charge und Menge nennt, steht nur am Befund. Die Menge in Klärung bucht `fertigung`; ein Entscheid, den sie ablehnt, wird nicht gespeichert.
+Partner und Kosten lässt der Server ohne Feldrecht weg. `schluessel` beim Melden und Entscheiden macht doppeltes Senden unschädlich.
+
+| Methode | Pfad | Antwort |
+|---|---|---|
+| GET, POST | `/befunde?zustand=&herkunft=&fehlerart=&fertigungsauftrag=&suche=` | seitenweise mit `zahlen` je Zustand; POST meldet, mit `richtung` und `partner` entsteht die Reklamation gleich mit |
+| GET, PUT | `/befunde/{nummer}`, `…/aenderungen`, `…/sperrkarte.pdf` | Befund mit Entscheiden und dem, was der Benutzer darf |
+| POST | `/befunde/{nummer}/entscheide`, `…/entscheide/{id}/freigabe`, `…/entscheide/{id}/buchen` | entscheiden, Sonderfreigabe erteilen oder ablehnen, einen nur vermerkten Entscheid nachbuchen |
+| PUT, POST | `/befunde/{nummer}/sperre`, `…/sperrmenge`, `…/reklamation` | Auftrag oder Charge sperren und freigeben, Stück in Klärung nehmen, reklamieren |
+| GET, PUT | `/reklamationen[/{nummer}]`, `…/aenderungen`, `…/bericht.pdf` | `bericht.pdf` ist der Entwurf |
+| POST | `/reklamationen/{nummer}/abschluss`, `…/oeffnen`, `…/bericht` | 409 nennt, was zum Abschluss fehlt; `bericht` legt eine neue Version im `dms` ab |
+| POST, PUT | `/reklamationen/{nummer}/massnahmen[/{nr}]`, `…/erledigt`, `…/entfallen`, `…/wirksamkeit` | Maßnahme mit Person, Frist und Prüftag |
+| GET | `/massnahmen`, `/personen`, `/fehlerwahl`, `/fertigungsauftraege/{nummer}` | Listen und Auswahl für die Masken |
+| GET, PUT | `/einstellung`, `/fehlerarten[/{schluessel}]` | `OQM1`; Gründe werden gesperrt, nie gelöscht |
+
+Demodaten Mandant 900: ein entschiedener Ausschuss an 4000001, ein offener Lagerfund, eine beantragte Sonderfreigabe, eine Reklamation vom Kunden mit drei Maßnahmen.
 
 ### Datenbanktests
 

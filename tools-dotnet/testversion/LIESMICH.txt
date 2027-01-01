@@ -47,6 +47,7 @@ Demomandanten 900 je Rolle einen Demobenutzer:
   demo.meister      Meister               Demo-Meister-900!
   demo.werker       Werker                Demo-Werker-900!
   demo.pruefmittel  Prüfmittelbeauftragter  Demo-Pruefmittel-900!
+  demo.qualitaet    Qualität              Demo-Qualitaet-900!
   demo.werkzeug     Werkzeugverwalter     Demo-Werkzeug-900!
   demo.lesen        Nur lesen             Demo-Lesen-900-ok!
 

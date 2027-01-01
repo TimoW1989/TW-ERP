@@ -347,7 +347,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufen 2 und 3~~ (gebaut, [Welle 19](welle19-pruefmittel2.md), [Welle 20](welle20-pruefmittel3.md); offen: Stufen 4 und 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: Stufen 3 bis 5, [Werkzeuge](konzepte/werkzeuge.md)).
        4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann ~~`werkzeuge` Stufe 2~~ (gebaut, [Welle 19](welle19-werkzeuge2.md)), dann ~~`pruefmittel` Stufe 3~~ (gebaut, [Welle 20](welle20-pruefmittel3.md)).
        5. ~~`auftrag` Paket 5 (Rahmen und Abruf)~~ (gebaut, [Welle 20](welle20-rahmen.md)), weitere Detailkalkulationen.
-       6. ~~Ausbau `vorgang`~~ (gebaut, [Welle 21](welle21-vorgang.md)), dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
+       6. ~~Ausbau `vorgang`~~ (gebaut, [Welle 21](welle21-vorgang.md)), dann ~~`qualitaet` Stufe 1 (Befund und Reklamation)~~ (gebaut, [Welle 22](welle22-qualitaet1.md)), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
           die übrigen Stufen nach Bedarf. **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -464,6 +464,13 @@ Testrunde Fertigungsauftrag und Prüfmittel vom 29.12.2026, noch offen:
 - [ ] **Getipptes geht verloren, wenn die Seite gleichzeitig den Fokus setzt:** `setX((x) => ({ ...x, feld: e.target.value }))` liest das Feld zu spät. In Fertigung und Prüfmittel behoben,
   auf 35 älteren Seiten und Bausteinen steht das Muster noch 71-mal. Bekannt ist dort kein Fall. Empfehlung: alle umstellen und mit einer eigenen ESLint-Regel verbieten.
 - [ ] **`CO05`, Knopf „Ohne Fertigungsauftrag“** ohne Zahl. Empfehlung: Zahl wie an den Schaltern, wenn sie ohne zweite Abfrage zu haben ist.
+
+Offen aus Qualität Stufe 1 ([Welle 22](welle22-qualitaet1.md), „Offene Punkte mit Empfehlung“):
+
+- [ ] **Foto gleich beim Melden in `QM01`:** Der Werker kann keines anhängen. Empfehlung: mit dem Werker-Terminal.
+- [ ] **Auflage einer Sonderfreigabe auf dem Lieferschein.** Empfehlung: mit `versand`.
+- [ ] **Anschrift des Lieferanten im 8D-Bericht:** Es steht nur der Name da. Empfehlung: mit `einkauf` im Vertrag `partner` ergänzen.
+- [ ] **Befunde am Fertigungsauftrag (`CO02`) zeigen.** Empfehlung: Karte mit dem nächsten Paket der Fertigung; bis dahin `QM05` nach der Auftragsnummer durchsuchen.
 
 Offen aus der Abnahme „Prüfmittel im Haus kalibrieren“ ([Welle 19](welle19-pruefmittel2.md)):
 
@@ -717,6 +724,11 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Annahmen
 
+- Welle 22, Qualität Stufe 1 (01.01.2027, Gründe in [Welle 22](welle22-qualitaet1.md)):
+  - Ausschuss und Nacharbeit aus der Rückmeldung sind schon entschieden; eine Aufgabe entsteht nur, wo etwas zu entscheiden ist.
+  - Eine Sonderfreigabe erteilt eine zweite Person. `OQM1` kann es einer allein erlauben, das steht dann am Entscheid.
+  - Ist der Fertigungsauftrag abgeschlossen, wird der Entscheid nur vermerkt.
+  - Keine Auswertung je Person; wer entschieden hat, steht nur am Entscheid selbst.
 - Welle 21, Rückfragen (01.01.2027, Gründe in [Welle 21](welle21-vorgang.md)):
   - Gelesen heißt erledigt, außer ein zugesagter Termin wartet noch auf die Übernahme.
   - Ein gelieferter Auftrag gilt als abgeschlossen; offene Rückfragen daran schließen sich mit Grund.
@@ -1139,6 +1151,20 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
 ## Erledigt
+
+- Welle 22, Qualität: Befunde und Reklamationen (nächster Release). Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Rolle „Qualität“ vergeben (`SU01`, Administrator):** Wer sie hat, erteilt Sonderfreigaben und führt Reklamationen. Bis dahin landen diese Aufgaben erst nach Ablauf der Frist beim Administrator.
+    - **Regeln ansehen (`OQM1`):** Antwortfrist, Prüfung der Wirkung und ob eine Person allein freigeben darf. In einem kleinen Betrieb schalten Sie das ein.
+    - **Gründe für Ausschuss, Nacharbeit und Störung** pflegen Sie jetzt in `OQM1` statt in `OCO1`. Ihre eigenen sind noch da.
+    - **Eigene Rollen:** Geben Sie ihnen in `PFCG` die neuen Rechte der Qualität. Mitgelieferte Rollen haben sie schon.
+  - **Rückmelden (`CO11`) bleibt, wie es ist.** Aus Ausschuss und Nacharbeit entsteht von selbst ein Befund. Nur bei „Unklar“ bekommt der Meister eine Aufgabe.
+  - **Befund melden (`QM01`):** Karte scannen, antippen, was nicht in Ordnung ist, „Melden“. Das geht auch ohne Auftrag, etwa für Teile im Lager.
+  - **Entscheiden (`QM02`):** In Ordnung, Nacharbeit, Ausschuss oder Sonderfreigabe, auch für einen Teil der Stücke. Die Mengen im Fertigungsauftrag stimmen danach von selbst.
+  - **Sperren:** Auftrag anhalten oder Charge sperren, mit Sperrkarte zum Ausdrucken. Freigeben geht an derselben Stelle.
+  - **Reklamationen:** vom Kunden, an den Lieferanten oder im Haus, mit Maßnahmen, Fristen und 8D-Bericht als PDF. Das Programm erinnert an die Antwort und daran, ob eine Maßnahme gewirkt hat.
+  - **Alles auf einen Blick (`QM05`):** Befunde, Reklamationen und Maßnahmen mit Suche und Filtern. Kunden und Kosten sieht nur, wer darf.
+  - **Startseite:** „Geschäftspartner“ steht jetzt zusammen mit dem Material unter „Material und Partner“.
 
 - Welle 21, Rückfragen zwischen Abteilungen (nächster Release). Für Anwender:
   - **Was ist nach dem Update zu tun?**
