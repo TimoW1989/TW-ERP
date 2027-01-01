@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test'
 import { waehle } from './fixtures'
+import { festeRueckfragen } from './rueckfragen-ansichten'
 
 // Aufträge für E2E, axe und Visual. Die Ansichten nutzen die Demoaufträge 3000001 bis 3000003 und sichern nichts. Die Demodaten hängen am heutigen Tag, die Bilder nicht:
 // Uhr und Tage kommen fest aus der Antwort.
@@ -18,6 +19,7 @@ const fest = (a: Antwort): Antwort => ({
 
 export async function festeTage(p: Page, aendere: (a: Antwort) => Json = () => ({})) {
   await p.clock.setFixedTime(new Date(`${TAG}T10:00:00`))
+  await festeRueckfragen(p)
   await p.route((u) => /\/api\/auftrag\/auftraege\/(\d{7}|rechnen)(\/rechnen)?$/.test(u.pathname), async (r) => {
     // Für den Server läge der feste Tag in der Zukunft; er bekommt den heutigen.
     const heute = new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Berlin' })

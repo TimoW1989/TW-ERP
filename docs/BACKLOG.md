@@ -269,8 +269,9 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        Vorschlagsspeicher mit Annahme/Ablehnung. Selbsttätig läuft nur Internes (F16).
        **Stand:** SBWP, Zähler in der Kopfleiste, die drei dringendsten auf der Startseite, SM36 mit Schalter, Frist und Eskalationskette; Automatiken
        `material.freigabe.melden` und `ressourcen.pruefung.erinnern`.
-       Offen (Ausbau `vorgang`): Aufgabe von Hand anlegen, Rückfragen mit Entscheidung und Antwort an den Absender, Abschnitt „Vorgänge“ am Objekt,
-       Ereignisse; Vertretung und Abwesenheit; Aufbewahrung abgeschlossener Aufgaben; der Vorschlagsspeicher hat noch keinen Nutzer (A5 zeigt Vorschläge nur bis zum Übernehmen und braucht ihn nicht).
+       **Ausbau** (gebaut, [Welle 21](welle21-vorgang.md)): Rückfragen am Objekt mit Entscheidung und Antwort an den Absender, Frage aus der Werkstatt, Aufgabe von Hand, Vertretung.
+       Offen: RF-Nummer im Befehlsfeld; Name des Fragenden an Geräten mit gemeinsamer Anmeldung; E-Mail und Abos (Empfehlung: erst mit `integration`); Aufbewahrung abgeschlossener Aufgaben und
+       Rückfragen; der Vorschlagsspeicher hat noch keinen Nutzer (A5 zeigt Vorschläge nur bis zum Übernehmen und braucht ihn nicht).
    10. ~~**A2 Anfragemappe**~~ und ~~**A5 Zeichnungen auslesen**~~ (umgesetzt 23.12., Konzept [Anfragebearbeitung](konzepte/anfragebearbeitung.md), Auslesen in [Dokumente](konzepte/dokumente.md)):
        KA21 bis KA23 mit Fristen, Staffeln, Teileliste aus Zwischenablage oder CSV, Positionen mit Status, Bearbeiter und Rückfrage, Kalkulieren in Folge, Staffelübersicht mit Export.
        **A5:** Zeichnungen und STEP auf die Anfrage ziehen, auch vor dem Anlegen; Angaben aus dem Schriftfeld stehen neben dem Blatt mit Rahmen, F7 und F4 führen durch das Unklare, danach hängen die
@@ -346,7 +347,7 @@ Ziel: verkaufbares „Produkt 1“ = Kalkulation bis Angebot.
        3. ~~`pruefmittel` Stufe 1~~ (gebaut, [Welle 17](welle17-pruefmittel.md)) und ~~Stufen 2 und 3~~ (gebaut, [Welle 19](welle19-pruefmittel2.md), [Welle 20](welle20-pruefmittel3.md); offen: Stufen 4 und 5, [Prüfmittel](konzepte/pruefmittel.md)) und ~~`werkzeuge` Stufe 1~~ (gebaut, [Welle 18](welle18-werkzeuge.md); offen: Stufen 3 bis 5, [Werkzeuge](konzepte/werkzeuge.md)).
        4. ~~`fertigung` Paket 2~~ (gebaut, [Welle 18](welle18-fertigung2.md)), dann ~~`werkzeuge` Stufe 2~~ (gebaut, [Welle 19](welle19-werkzeuge2.md)), dann ~~`pruefmittel` Stufe 3~~ (gebaut, [Welle 20](welle20-pruefmittel3.md)).
        5. `auftrag` Paket 5 (Rahmen und Abruf), weitere Detailkalkulationen.
-       6. Ausbau `vorgang`, dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
+       6. ~~Ausbau `vorgang`~~ (gebaut, [Welle 21](welle21-vorgang.md)), dann `qualitaet` Stufe 1 (Befund und Reklamation), vor `lager`.
        7. Weiteres: `lager` → `einkauf` → `qualitaet` Stufe 3 → übrige `fertigung` (Pakete 3 bis 5, damit `werkzeuge` Stufe 3 und `pruefmittel` Stufe 4) → `qualitaet` Stufe 2 → `plantafel` CNC → `versand` → `faktura`;
           die übrigen Stufen nach Bedarf. **A4** Anbindungen der Anfrage jeweils mit dem Modul.
    Nach jedem Paket eine Testrunde in wechselnder Rolle (Kalkulator, AV, Vertrieb, Meister, Lager/Einkauf,
@@ -725,6 +726,10 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
 
 ## Annahmen
 
+- Welle 21, Rückfragen (01.01.2027, Gründe in [Welle 21](welle21-vorgang.md)):
+  - Gelesen heißt erledigt, außer ein zugesagter Termin wartet noch auf die Übernahme.
+  - Ein gelieferter Auftrag gilt als abgeschlossen; offene Rückfragen daran schließen sich mit Grund.
+  - Zugesagt werden nur Arbeitstage. Übernehmen füllt die Felder, gültig macht es ein Mensch.
 - Testrunde (01.01.2027):
   - Ein Rest ist mindestens 10 mm lang und breit, außer die Charge ist selbst schmaler. Kürzere Zahlen sind getippte Meter.
   - Mehr Reststand, als eine neue Schneide hat, ist eine Rückfrage und kein Verbot: Ein Werkzeug kann länger halten als der Richtwert.
@@ -1137,6 +1142,19 @@ Offen aus Werkzeuge Stufe 2 (Abnahme 31.12.2026; was eine Entscheidung braucht, 
   Position erkennbar aus Kunststoff ist. Die Prüfung von Charge und Artikel (F11) ist unverändert.
 
 ## Erledigt
+
+- Welle 21, Rückfragen zwischen Abteilungen (nächster Release). Für Anwender:
+  - **Was ist nach dem Update zu tun?**
+    - **Nichts einzurichten.** Empfänger und Fristen sind vorbelegt und lassen sich in `SM36` ändern.
+    - **Eigene Rollen (Administrator):** Geben Sie ihnen in `PFCG` die Rechte „Rückfragen sehen“ und „Rückfragen stellen“. Mitgelieferte Rollen haben sie schon.
+  - **Fragen statt anrufen:** An Auftrag, Angebot, Kalkulation und Fertigungsauftrag gibt es die Karte „Rückfragen“, an der Anfrageposition den Befehl „Technische Klärung“. Typ antippen, schreiben, senden. Wer
+    zuständig ist und bis wann, steht schon fest. Die Antwort kommt von selbst zu Ihnen zurück, unter „Meine Aufgaben“ (`SBWP`) und am Objekt.
+  - **Termin vorziehen:** Der Vertrieb nennt den Wunschtermin, die Arbeitsvorbereitung antwortet mit einem Klick: zugesagt, Gegenvorschlag oder abgelehnt. Am Auftrag steht dann „Zugesagt zum …“;
+    „Übernehmen“ trägt den Termin ein, Sie prüfen und bestätigen.
+  - **Frage aus der Werkstatt (`CO11`):** „Frage“ antippen, Stichwort antippen, fertig. Die Zeichnung hängt von selbst daran. Die Antwort steht beim nächsten Scan auf der Karte.
+  - **Verzögerung melden:** Die Arbeitsvorbereitung sagt dem Vertrieb am Fertigungsauftrag Bescheid, mit dem neuen Termin.
+  - **Aufgabe anlegen:** In `SBWP` oder am Objekt, für sich selbst, eine Person oder eine Rolle.
+  - **Abwesenheit:** In `SBWP` Zeitraum und Vertreter eintragen. Ihre Aufgaben stehen dann auch dort; mehr Rechte bekommt der Vertreter dadurch nicht.
 
 - Testrunde aller Rollen (nächster Release). Für Anwender:
   - **Rückmelden (`CO11`), Unterbrechen und Störung:** Haben Sie schon Stück eingetippt, steht jetzt da, was noch nicht gemeldet ist. Ein Druck auf „Als Teilmenge melden“ genügt. Bisher gingen diese Zahlen verloren.

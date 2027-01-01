@@ -1,4 +1,5 @@
 import { expect, type Page } from '@playwright/test'
+import { festeRueckfragen } from './rueckfragen-ansichten'
 
 // Fertigung für axe und Bilder: Die Demoaufträge 4000001 bis 4000003, es wird nichts gesichert. Die Demodaten hängen am heutigen Tag, die Bilder nicht: Tage und Stunden kommen fest aus der Antwort.
 type Thema = 'light' | 'dark'
@@ -26,6 +27,7 @@ const FEHLEN = [fehlt('3000001', 20, 'Lagerbuchse POM-C Ø 40/25 × 30', '500000
 export async function festeFertigung(p: Page, t: Thema, aendere: (a: Auftrag) => Json = () => ({})) {
   const anders = (a: Auftrag) => { const x = fest(a); return { ...x, ...aendere(x) } }
   await p.clock.setFixedTime(new Date(`${TAG}T10:00:00`))
+  await festeRueckfragen(p)
   await p.addInitScript((x) => { window.localStorage.setItem('tw-erp.theme', x); window.localStorage.setItem('tw-erp.rueckmelden.arbeitsplatz', '2101') }, t)
   await p.route((u) => u.pathname.startsWith(`${F}/`), async (r) => {
     if (r.request().method() !== 'GET' || r.request().url().includes('.pdf')) return r.fallback()

@@ -74,7 +74,7 @@ export function Abwesenheitskarte({ onSchliessen, onGeaendert }: { onSchliessen:
             </table>
           </div>
         ) : null}
-        <form className="tw-form" aria-label="Abwesenheit eintragen" noValidate onSubmit={(e) => { e.preventDefault(); trageEin() }}>
+        <form className="tw-form tw-of-form" aria-label="Abwesenheit eintragen" noValidate onSubmit={(e) => { e.preventDefault(); trageEin() }}>
           <div className="tw-form-grid">
             {blatt?.fuerAndere ? (
               <Field id="ab-person" label="Abwesend" error={fehler.person}>

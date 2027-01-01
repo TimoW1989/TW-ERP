@@ -1125,3 +1125,17 @@ Erwartete Werte stehen als Zahl im Test und sind von Hand gerechnet, nie mit dem
 | Migration behält Daten der Stufe 1 | `WerkzeugeRuestenDatenbankTests` |
 | Ein Scan löst nie den Knopf aus, der gerade den Fokus hat, auch kein fremder Code | `useScan.test.tsx`, `e2e/ruesten.spec.ts` |
 | Klicks: zusammenbauen und einsetzen 3, Bruch am Magazin melden 3, entladen 2; kein Überstehen bei 400, 800 und 1280 px | `e2e/ruesten.spec.ts` |
+
+## Rückfragen (`vorgang`, Welle 21)
+
+| Kriterium | Test |
+| --- | --- |
+| Status, Rechte je Beteiligtem, Zusammenfassung ohne Preise, Nummer und Frist | `RueckfragenregelnTests` |
+| Sehen nur Beteiligte oder Leitung mit Recht am Objekt, auch in Zeichen, Zählern und Einzelabruf; anderer Mandant sieht nichts | `RueckfragenDatenbankTests` |
+| Zwei übernehmen zugleich, Entscheidung nach Zurückziehen, doppelt gesendet, Antwort ging verloren | `RueckfragenDatenbankTests` |
+| Abgeschlossenes Objekt schließt offene Rückfragen mit Grund | `RueckfragenDatenbankTests` |
+| Zugesagter Termin wird Vorschlag, gültig erst durch einen Menschen, mit Nummer der Rückfrage | `RueckfragenDatenbankTests`, `AuftragDatenbankTests` |
+| Vertretung zeigt Aufgaben, erweitert keine Rechte | `RueckfragenDatenbankTests` |
+| Karte, Listenzeichen, Gerät, Übernahme, Aufgabe von Hand, Abwesenheit | `Rueckfragen.test.tsx` |
+| Zwei ganze Abläufe mit gezählten Klicks: früherer Termin, Frage aus der Werkstatt | `e2e/rueckfragen.spec.ts` |
+| Barrierefreiheit und Aussehen in Hell, Dunkel, 1366 px und Tablet hochkant | `a11y.spec.ts`, `visual/rueckfragen.visual.ts` |

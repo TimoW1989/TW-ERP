@@ -1,6 +1,6 @@
 # Konzept Vorgangskommunikation (Anliegen, Rückmeldungen, Benachrichtigungen)
 
-Stand 21.12.2026 · Status: Entwurf zur Abstimmung · Bezug: BACKLOG (Auftrag, DMS, Plantafel, Werker-Terminal,
+Stand 01.01.2027 · Status: Kern und Rückfragen gebaut ([Welle 21](../welle21-vorgang.md)), E-Mail, Abos und Qualitätsvorgänge offen · Bezug: BACKLOG (Auftrag, DMS, Plantafel, Werker-Terminal,
 Statusmonitor), [Benutzerverwaltung](benutzerverwaltung.md) (Rollen, Rechte, Änderungsprotokoll),
 [Kern-Datenmodell](kern-datenmodell.md) (Kern bleibt technisch, Fachmodule mit `*.Contracts`).
 

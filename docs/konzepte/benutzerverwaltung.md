@@ -64,6 +64,8 @@ nicht. Ein Architekturtest hält fest, dass ihr kein Recht des Vertriebs fehlt. 
 | `kalkulation.details.sehen` (Feld) | Rechnen mit freien Eingaben (`/berechnen`, `/staffel`, `/schemata/probe`), ungerundete Preise, Stundensätze, Zuschlagssätze, Gewinn, Schemazeilen, Material-/Fertigungs-/Herstell-/Selbstkosten, Kosten je Arbeitsgang, Freitext „Material (Rechenweg)“, Dokumente an der Kalkulation | x | x | x |  |  |  |
 | `dms.dokument.sehen` / `.ablegen` / `.entfernen` (`sehen`: AmTerminal) | Dokumente, immer zusammen mit dem Recht am Objekt: am Zeichnungsindex das Artikelrecht, an der Kalkulation `kalkulation.details.sehen` | x | x | x | x / x / – | sehen | sehen |
 | `vorgang.aufgabe.sehen` / `.bearbeiten` | Meine Aufgaben (SBWP) / annehmen, weitergeben, zurückstellen, erledigen | x | x | x | x |  |  |
+| `vorgang.rueckfrage.sehen` / `.stellen` (AmTerminal) | Rückfragen am Objekt lesen / stellen; zusätzlich nur Beteiligte oder Leitung und mit dem Leserecht am Objekt | x | x | x | x | x | x |
+| `vorgang.vertretung.pflegen` | Abwesenheit anderer eintragen; die eigene darf jeder | x |  |  |  |  |  |
 | `kalkulation.schnittwerte.sehen` / `.aendern` | Schnittwerte lesen / ändern, Richtwerte übernehmen | x | x | x / x |  |  | x / – |
 | `kalkulation.vorlagen.sehen` / `.aendern` | Bausteinbibliothek lesen / anlegen, löschen | x | x | x / – |  |  | x / – |
 | `kalkulation.schema.sehen` / `.aendern` | Kalkulationsschemata lesen, mit `details.sehen` auch Proberechnung (KS02/KS03) / anlegen, Entwurf ändern, aktivieren, neue Version, Vorgabe (KS01); `.aendern` setzt `details.sehen` voraus | x | x |  |  |  | x / – |

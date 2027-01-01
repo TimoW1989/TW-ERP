@@ -16,7 +16,9 @@ Ausbau des Moduls `vorgang` nach [Konzept Vorgangskommunikation](konzepte/vorgan
 | Antwort lesen | Aufgabe oder Objekt öffnen, fertig | 0 |
 | Zugesagten Termin übernehmen | am Auftrag „Übernehmen“, prüfen, wie bisher zusagen oder ändern | 2 |
 | Aufgabe von Hand | SBWP oder Objekt: „Aufgabe anlegen“, Text, „Anlegen“ | 2 und der Text |
-| Abwesenheit | SBWP: „Abwesenheit“, Zeitraum und Vertreter, „Sichern“ | 2 und die Angaben |
+| Abwesenheit | SBWP: „Abwesenheit“, Zeitraum und Vertreter, „Eintragen“ | 2 und die Angaben |
+
+Die Klicks beim Fragen und Entscheiden zählt `e2e/rueckfragen.spec.ts`.
 
 ## Typen
 
@@ -76,3 +78,26 @@ Eine Rückfrage sieht nur, wer Absender, Empfänger, Beteiligter, deren Vertrete
 7. **Werker ohne SBWP:** Die Antwort steht auf der Auftragskarte in CO11, auch für die nächste Schicht.
 8. **Abgeschlossene Objekte:** Der Fristenwächter fragt die besitzenden Module und schließt offene Rückfragen mit Grund; neue nimmt der Server dort nicht an.
 9. **Vertreter erben keine Rechte.** Aufgaben an die Person erscheinen beim Vertreter nur, wenn er das Objekt selbst sehen darf; Vertretung wirkt nicht über zwei Ecken.
+10. **Geliefert zählt als abgeschlossen.** An einem gelieferten Auftrag gibt es nichts mehr vorzuziehen; Reklamationen gehören zur Qualität.
+11. **Als Anhang stehen nur Zeichnungen zur Wahl.** Belege des Auftrags enthalten Preise, und gefragt wird auch, wer keine sehen darf.
+12. **Ein zugesagter Tag muss ein Arbeitstag sein.** Sonst scheiterte erst die Übernahme am Auftrag.
+13. **Übernehmen füllt nur die Felder.** Vor der Bestätigung sind es die Zusagetermine, danach der Änderungsantrag. Ein Mensch prüft und sichert; erst damit gilt der Vorschlag als übernommen. Stimmt der Wunsch mit der
+    Zusage überein, fragt der Antrag die Arbeitsvorbereitung nicht noch einmal. Bei mehreren Teillieferungen wählt der Mensch, welche gemeint ist.
+14. **Anfrageposition im Fenster statt in einer Karte:** KA23 ist eine Tabelle; eine Karte je Zeile machte sie unlesbar.
+15. **Die Frage aus der Werkstatt gibt es nur am Gerät.** Arbeitsgang und Zeichnung hängen von selbst daran; im Büro wäre sie ein Knopf zu viel.
+16. **Bricht das Programm zwischen Übernahme und Rückmeldung ab,** bleibt die Aufgabe beim Fragenden offen; er schließt sie von Hand. Eine gemeinsame Transaktion über zwei Module gäbe es nur gegen die Leitplanken.
+
+## Nach dem Update
+
+1. Nichts einzurichten: Typen, Fristen und Empfänger sind vorbelegt. Ändern lassen sie sich in SM36.
+2. Selbst gebaute Rollen brauchen die Rechte „Rückfragen sehen“ und „Rückfragen stellen“ (PFCG). Die mitgelieferten haben sie schon.
+3. Vor dem nächsten Urlaub: in SBWP unter „Abwesenheit“ den Vertreter eintragen.
+
+## Offene Punkte mit Empfehlung
+
+1. **Wer hat gefragt?** An einem Gerät mit gemeinsamer Anmeldung steht nur deren Name. Empfehlung: lösen, wenn Werker sich am Gerät ausweisen (Personalnummer oder Chip).
+2. **RF-Nummer im Befehlsfeld** findet nichts; gesucht wird sie in SBWP. Empfehlung: mit dem nächsten Ausbau ergänzen, kleiner Aufwand.
+3. **Vertreter ist selbst abwesend:** Die Aufgabe bleibt bei der Rolle dahinter sichtbar. Empfehlung: so lassen.
+4. **Fristenübersicht der Leitung** zählt Rückfragen als Aufgaben mit, ohne eigene Auswertung je Typ. Empfehlung: erst nach einigen Wochen Nutzung entscheiden.
+5. **Aufbewahrung** erledigter Aufgaben und Rückfragen ist nicht geregelt. Empfehlung: mit der Aufbewahrung im Betrieb festlegen.
+6. **Nicht gebaut** nach Auftrag: E-Mail, Meldungen aufs Handy, Abos, Plantafel, Qualitätsvorgänge, Chat. Empfehlung: E-Mail erst mit `integration`, Qualitätsvorgänge mit `qualitaet` Stufe 1 auf diesem Unterbau.

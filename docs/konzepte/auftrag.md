@@ -433,8 +433,8 @@ Je Paket ein Agent in einer Welle; nie zwei Pakete desselben Moduls in einer Wel
 10. Preise (Rang 1 Vereinbarung) und die Vorgabe „gültiges Angebot vor Kundenpreis“ widersprechen sich nicht: Das Angebot als Beleg steht vor der ganzen Auskunft von `preise`. Liegt
     aber eine jüngere Vereinbarung neben einem noch gültigen älteren Angebot, gewinnt hier das Angebot; die Seite zeigt beide.
 11. `druck` hat die Belegart, aber keinen Platz für einen hervorgehobenen Hinweisblock über der Positionstabelle; `dms` begrenzt die Dokumentart auf 12 Zeichen.
-12. Vorgangskommunikation führt für den Auftrag eigene Vorgangstypen (`auftrag.termin_vorziehen` u. a.). Der Änderungsantrag deckt Termin, Menge und Storno ab; ob die Typen
-    daneben noch nötig sind, entscheidet der Ausbau von `vorgang`.
+12. ~~Eigene Vorgangstypen neben dem Änderungsantrag?~~ Entschieden ([Welle 21](../welle21-vorgang.md)): „Termin vorziehen“ und „Kundenwunsch“ klären vorab, was geht; geändert wird weiter nur mit dem
+    Änderungsantrag. Ein zugesagter Termin steht dort als Vorschlag.
 
 ## 16 Fragen an den Inhaber
 

@@ -75,6 +75,8 @@ function Karte({ objekt, stand, aufgaben, onGeaendert, folgelink, ohneRahmen = f
 
   if (fehler) return <Rahmen ohne={ohneRahmen}><MessageStrip tone="negative" title="Rückfragen nicht geladen." actions={<button type="button" className="tw-btn" onClick={neuLaden}>Neu laden</button>}>{fehler}</MessageStrip></Rahmen>
   if (!blatt || (blatt.typen.length === 0 && blatt.rueckfragen.length === 0)) return ohneRahmen && blatt ? <p>Keine Rückfragen.</p> : null
+  // Die Frage aus der Werkstatt stellt man am Gerät; hier wäre sie ein Knopf zu viel.
+  const typen = blatt.typen.filter((t) => !t.amTerminal)
   const vorn = blatt.rueckfragen.filter((r) => istOffen(r) || gezeigt.has(r.id))
   const frueher = blatt.rueckfragen.filter((r) => !vorn.includes(r))
   const eintrag = (r: Objektfrage) => <li key={r.id}><Rueckfrageeintrag r={r} onGeaendert={uebernimm} onNeuLaden={neuLaden} folgelink={folgelink} /></li>
@@ -85,9 +87,9 @@ function Karte({ objekt, stand, aufgaben, onGeaendert, folgelink, ohneRahmen = f
         {vorn.length > 0 ? <ul className="tw-list-plain tw-of-liste" aria-label="Aktuelle Rückfragen">{vorn.map(eintrag)}</ul> : null}
         {fragt ? <Frageformular key={fragt.typ} objekt={objekt} typ={fragt} belege={blatt.belege} onAbbrechen={schliesse} onGestellt={(r) => { schliesse(); uebernimm(r); setGetan(`${r.nummer} ist bei ${r.zustaendig ?? r.rolle}.`) }} />
           : aufgabe ? <Aufgabenanlage objekt={objekt} onFertig={() => setAufgabe(false)} onAbbrechen={() => setAufgabe(false)} />
-            : blatt.typen.length > 0 || aufgaben ? (
+            : typen.length > 0 || aufgaben ? (
               <div className="tw-aufgabe-knoepfe" role="group" aria-label="Neue Rückfrage">
-                {blatt.typen.map((t) => <button key={t.typ} type="button" className="tw-btn" onClick={() => { setGetan(null); setFragt(t) }}>{t.bezeichnung}</button>)}
+                {typen.map((t) => <button key={t.typ} type="button" className="tw-btn" onClick={() => { setGetan(null); setFragt(t) }}>{t.bezeichnung}</button>)}
                 {aufgaben && !blatt.geschlossen ? <button type="button" className="tw-btn tw-btn-transparent" onClick={() => { setGetan(null); setAufgabe(true) }}>Aufgabe anlegen</button> : null}
               </div>
             ) : null}

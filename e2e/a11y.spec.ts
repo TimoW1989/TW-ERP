@@ -11,6 +11,7 @@ import { FERTIGUNGSANSICHTEN } from './fertigung-ansichten'
 import { FIRMENDATENANSICHTEN } from './firmenangaben-ansichten'
 import { BAUGRUPPENANSICHTEN } from './baugruppen-ansichten'
 import { PRUEFMITTELANSICHTEN } from './pruefmittel-ansichten'
+import { RUECKFRAGENANSICHTEN } from './rueckfragen-ansichten'
 import { RUESTANSICHTEN } from './ruesten-ansichten'
 import { WERKZEUGANSICHTEN } from './werkzeuge-ansichten'
 import { DOKUMENTANSICHTEN } from './dokumente-ansichten'
@@ -221,6 +222,12 @@ test.describe('Arbeitsvorbereitung', () => {
   test.use({ rolle: 'av' })
   pruefe(AUFGABEN)
 })
+for (const rolle of ['vertrieb', 'av', 'werker'] as const) {
+  test.describe(`Rückfragen als ${rolle}`, () => {
+    test.use({ rolle })
+    pruefe(RUECKFRAGENANSICHTEN.filter((a) => a.rolle === rolle).map((a) => ({ name: `Rückfragen: ${a.titel}`, db: true, open: a.open })))
+  })
+}
 test.describe('nur lesen', () => {
   test.use({ rolle: 'lesen' })
   pruefe(NUR_LESEN)
