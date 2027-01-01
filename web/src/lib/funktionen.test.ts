@@ -69,11 +69,13 @@ describe('Häufig', () => {
     expect(haeufig([])).toEqual([])
   })
 
-  it('je nach Aufgabe: Vertrieb, Arbeitsvorbereitung, Kalkulation', () => {
+  it('je nach Aufgabe: Vertrieb, Arbeitsvorbereitung, Kalkulation, Qualität, Prüfmittel', () => {
     const lesen = alle.filter((r) => r.endsWith('.sehen') && !r.startsWith('system.'))
     expect(haeufig([...lesen, 'angebot.angebot.anlegen']).slice(0, 3)).toEqual(['KA22', 'VA22', 'VA25'])
     expect(haeufig([...lesen, 'fertigung.auftrag.aendern', 'fertigung.rueckmeldung.melden']).slice(0, 3)).toEqual(['VA05', 'CO05', 'CM01'])
     expect(haeufig([...lesen, 'kalkulation.kalkulation.freigeben']).slice(0, 3)).toEqual(['KA22', 'KA03', 'VK33'])
+    expect(haeufig([...lesen, 'qualitaet.befund.melden', 'qualitaet.sonderfreigabe.erteilen']).slice(0, 3)).toEqual(['QM05', 'QM01', 'PM05'])
+    expect(haeufig([...lesen.filter((r) => !r.startsWith('qualitaet.')), 'pruefmittel.kalibrierung.abschliessen']).slice(0, 2)).toEqual(['PM05', 'PM13'])
   })
 
   it('Werkstatt: kurz, mit „Rückmelden“ zuerst', () => {
