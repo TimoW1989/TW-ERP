@@ -48,7 +48,7 @@ internal static class BestellEndpunkte
         }
         if (positionen.FirstOrDefault(p => p.Menge is not (>= 0 and <= Werkzeugregeln.MengeMax)) is { } falsch)
         {
-            return Antworten.Ungueltig(Was, "positionen", $"{falsch.Nummer}: eine ganze Zahl von 0 bis {Werkzeugregeln.MengeMax:#,0}.");
+            return Antworten.Ungueltig(Was, "positionen", $"{falsch.Nummer}: eine ganze Zahl von 0 bis {Werkzeugregeln.Zahl(Werkzeugregeln.MengeMax)}.");
         }
         await using var transaktion = await db.Database.BeginTransactionAsync(ct);
         // Feste Reihenfolge, damit zwei gleichzeitige Listen einander nicht blockieren.

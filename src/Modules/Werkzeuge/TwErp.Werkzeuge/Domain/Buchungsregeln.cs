@@ -45,7 +45,7 @@ public static class Buchungsregeln
     {
         if (menge is > Werkzeugregeln.MengeMax || (art == Buchungsart.Korrektur ? menge < 0 : menge < 1))
         {
-            return (null, "menge", art == Buchungsart.Korrektur ? "Bitte die gezählte Menge eintragen, 0 oder mehr." : $"Eine ganze Zahl von 1 bis {Werkzeugregeln.MengeMax:#,0}.");
+            return (null, "menge", art == Buchungsart.Korrektur ? "Bitte die gezählte Menge eintragen, 0 oder mehr." : $"Eine ganze Zahl von 1 bis {Werkzeugregeln.Zahl(Werkzeugregeln.MengeMax)}.");
         }
         switch (art)
         {

@@ -55,7 +55,7 @@ internal sealed class Ruestdienst(WerkzeugeDbContext db, Werkzeugdienst dienst, 
         arbeitsplatz = Werkzeugregeln.Leer(arbeitsplatz);
         if (stueck is < 1 or > Werkzeugregeln.MengeMax)
         {
-            return (Antworten.Ungueltig(Was, "stueck", $"Eine ganze Zahl von 1 bis {Werkzeugregeln.MengeMax:#,0}."), null);
+            return (Antworten.Ungueltig(Was, "stueck", $"Eine ganze Zahl von 1 bis {Werkzeugregeln.Zahl(Werkzeugregeln.MengeMax)}."), null);
         }
         Ruestauftrag? auftrag = null;
         if (Werkzeugregeln.Leer(code) is { } gescannt)
