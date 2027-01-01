@@ -22,7 +22,9 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
 
     private string? _name;
 
-    public static bool BeimEmpfaenger(AufgabeEintrag a) => a.RueckfrageId is not null && !a.Anlass.EndsWith(AnAbsender, StringComparison.Ordinal) && !a.Anlass.EndsWith(ZurKenntnis, StringComparison.Ordinal);
+    public static bool BeimEmpfaenger(AufgabeEintrag a) => a.RueckfrageId is not null && !a.Anlass.EndsWith(AnAbsender, StringComparison.Ordinal) && !NurZurKenntnis(a);
+
+    public static bool NurZurKenntnis(AufgabeEintrag a) => a.Anlass.EndsWith(ZurKenntnis, StringComparison.Ordinal);
 
     private static bool BeimAbsender(AufgabeEintrag a) => a.Anlass.EndsWith(AnAbsender, StringComparison.Ordinal);
 
@@ -147,7 +149,7 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
             AbsenderFertig(r, zugehoerig, "Gelesen.");
             geaendert = true;
         }
-        foreach (var a in zugehoerig.Where(a => a.Anlass.EndsWith(ZurKenntnis, StringComparison.Ordinal) && Aufgabenregeln.IstOffen(a.Status) && rollen.Contains(a.Rolle) && r.AbsenderId != benutzer.Id))
+        foreach (var a in zugehoerig.Where(a => NurZurKenntnis(a) && Aufgabenregeln.IstOffen(a.Status) && rollen.Contains(a.Rolle) && r.AbsenderId != benutzer.Id))
         {
             aufgaben.Beenden(a, "Zur Kenntnis genommen.");
             geaendert = true;
@@ -295,7 +297,15 @@ internal sealed class Rueckfragendienst(VorgangDbContext db, Aufgabendienst aufg
     {
         db.Rueckfragebeitraege.Add(new()
         {
-            Id = Guid.CreateVersion7(), RueckfrageId = r.Id, Zeit = zeit.GetUtcNow(), Art = art, Wer = await NameAsync(ct), Text = text, Eingabe = eingabe, Entscheidung = entscheidung, Datum = datum,
+            Id = Guid.CreateVersion7(),
+            RueckfrageId = r.Id,
+            Zeit = zeit.GetUtcNow(),
+            Art = art,
+            Wer = await NameAsync(ct),
+            Text = text,
+            Eingabe = eingabe,
+            Entscheidung = entscheidung,
+            Datum = datum,
         });
         if (benutzer.Id is { } ich && !r.Beteiligte.Contains(ich))
         {

@@ -49,6 +49,10 @@ internal sealed class Vorgangsvorgaben(VorgangDbContext db, ModuleCatalog katalo
         return Eskalation.Naechste(rolle, zuletzt, kette);
     }
 
+    /// <summary>Ohne Betriebskalender zählt Montag bis Freitag.</summary>
+    public async Task<bool> IstArbeitstagAsync(DateOnly tag, CancellationToken ct) =>
+        kalender is null ? tag.DayOfWeek is not (DayOfWeek.Saturday or DayOfWeek.Sunday) : await kalender.IstArbeitstagAsync(tag, ct);
+
     /// <summary>
     /// Fristrechnung in Arbeitszeit nach der Uhr des Betriebs. Arbeitstage kommen aus dem Betriebskalender und werden
     /// gemerkt, damit ein Lauf mit vielen gleichen Fristen nicht für jede fragt.

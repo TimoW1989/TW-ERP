@@ -6,6 +6,7 @@ using TwErp.Kernel.Data.Benutzer;
 using TwErp.Kernel.Data.Ereignisse;
 using TwErp.Kernel.Kalender;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Tenancy;
 using TwErp.Testhilfen;
 using TwErp.Vorgang;
 
@@ -55,6 +56,13 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
         return client;
     }
 
+    /// <summary>Ein Arbeitstag, so viele Arbeitstage ab heute; auf einen anderen Tag lässt sich nichts zusagen.</summary>
+    private async Task<DateOnly> Arbeitstag(int ab)
+    {
+        await using var bereich = Systemkontext.Beginnen(db.Factory.Services, "900", "Test");
+        return await bereich.ServiceProvider.GetRequiredService<IBetriebskalender>().ArbeitstagAsync(Heute, ab);
+    }
+
     private async Task ZustellenAsync() => await db.Factory.Services.GetRequiredService<Ereigniszusteller>().ZustellenAsync();
 
     private async Task WaechterAsync() => await db.Factory.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
@@ -76,7 +84,7 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
     private static Task<JsonNode> Fragen(HttpClient c, string typ, string schluessel, string? text, DateOnly? datum = null, HttpStatusCode erwartet = HttpStatusCode.OK) =>
         Post(c, R, new { eingabe = Guid.NewGuid(), typ, schluessel, text, datum = datum is { } d ? Tag(d) : null }, erwartet);
 
-    private async Task<string> Auftrag()
+    private async Task<string> Auftrag(DateOnly? wunsch = null)
     {
         using var admin = db.Client();
         var partner = await Post(admin, "/api/partner", new { name = $"Muster Rückfrage {Guid.NewGuid():N} GmbH", strasse = "Weg 3", ort = "00003 Musterdorf", trotzdem = true }, HttpStatusCode.Created);
@@ -84,7 +92,7 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
         {
             partner = T(partner, "nummer"),
             bestellnummer = "RF-1",
-            positionen = new[] { new { art = "Frei", bezeichnung = "Distanzring", menge = 500, einheit = "STK", vonHand = true, preis = 13.80m, preisgrund = "Telefonisch vereinbart", lieferzeitAt = 10 } },
+            positionen = new[] { new { art = "Frei", bezeichnung = "Distanzring", menge = 500, einheit = "STK", vonHand = true, preis = 13.80m, preisgrund = "Telefonisch vereinbart", lieferzeitAt = 10, wunschtermin = wunsch is { } w ? Tag(w) : null } },
         }, HttpStatusCode.Created);
         return T(a, "nummer")!;
     }
@@ -153,6 +161,54 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
         Assert.Equal(["Gestellt", "Uebernommen", "Beantwortet", "Gelesen", "Folge"], Liste(r, "verlauf").Select(b => T(b, "art")));
     }
 
+    /// <summary>
+    /// Am bestätigten Auftrag wird der zugesagte Tag über einen Änderungsantrag gültig, auch wenn der Wunschtermin schon auf ihm stand. Die Arbeitsvorbereitung hat ihn genannt und wird nicht noch einmal gefragt.
+    /// </summary>
+    [DatenbankFact]
+    public async Task Am_bestaetigten_Auftrag_steht_die_Zusage_im_Aenderungsantrag()
+    {
+        using var vertrieb = await Als("demo.vertrieb");
+        using var av = await Als("demo.av");
+        using var admin = db.Client();
+        var (wunsch, bisher) = (await Arbeitstag(35), await Arbeitstag(45));
+        var nummer = await Auftrag(wunsch);
+        var pfad = $"{A}/{nummer}";
+        object Zusage(JsonNode a) => new { position = 10, einteilung = 1, version = I(Liste(Liste(a, "positionen")[0], "einteilungen")[0], "version"), termin = Tag(bisher), grund = "Maschine belegt" };
+        var a = await Post(av, $"{pfad}/termine", new { zusagen = new[] { Zusage(await Get(av, pfad)) } });
+        if (T(a, "wartetAuf") == "Freigabe")
+        {
+            using var leitung = await Als("demo.vertriebsleitung");
+            a = await Post(leitung, $"{pfad}/freigeben", new { version = I(a, "version") });
+        }
+        await db.AusfuehrenAsync($$"""update "{p}partner".rolle set status = 'Aktiv' where partner_id = (select id from "{p}partner".partner where nummer = '{{T(a, "partner")}}')""");
+        a = await Get(admin, pfad);
+        a = await Post(admin, $"{pfad}/bestaetigen", new { version = I(a, "version"), entspricht = true });
+        Assert.Equal("Bestaetigt", T(a, "status"));
+
+        var r = await Fragen(vertrieb, "auftrag.termin.vorziehen", nummer, "Geht doch der Wunschtermin?", wunsch);
+        r = await Aktion(av, r, "antworten", Antwort(r, option: "zugesagt", datum: wunsch));
+        await ZustellenAsync();
+        a = await Get(vertrieb, pfad);
+        var von = T(Assert.Single(Liste(a, "terminvorschlaege")), "von");
+        object Eingabe(string? rueckfrage) => new { version = I(a, "version"), ausloeser = "Kunde", positionen = new[] { new { id = T(Liste(a, "positionen")[0], "id"), wunschtermin = Tag(wunsch) } }, rueckfrage };
+        // Ohne die Rückfrage ist derselbe Wunschtermin keine Änderung.
+        await Lies(await vertrieb.PutAsJsonAsync(U($"{pfad}/aenderung"), Eingabe(null)), HttpStatusCode.BadRequest);
+        Assert.Empty(Liste(await Post(vertrieb, $"{pfad}/aenderung/rechnen", Eingabe(T(r, "nummer"))), "offen"));
+        // Zweimal gesichert, weil der Antrag noch einmal bearbeitet wird: Die Zusage bleibt darin.
+        for (var i = 0; i < 2; i++)
+        {
+            a = await Lies(await vertrieb.PutAsJsonAsync(U($"{pfad}/aenderung"), Eingabe(T(r, "nummer"))), HttpStatusCode.OK);
+            Assert.Empty(Liste(a, "terminvorschlaege"));
+            Assert.Equal((false, $"Rückfrage {T(r, "nummer")}"), (B(a["aenderung"]!, "brauchtStand"), T(a["aenderung"], "grund")));
+            // Bis zur Bestätigung gilt der bisherige Tag.
+            Assert.Equal(Tag(bisher), T(Liste(Liste(a, "positionen")[0], "einteilungen")[0], "bestaetigterTermin"));
+        }
+        a = await Post(vertrieb, $"{pfad}/aenderung/bestaetigen", new { version = I(a, "version") });
+        var t = Liste(Liste(a, "positionen")[0], "einteilungen")[0];
+        Assert.Equal((Tag(wunsch), von), (T(t, "bestaetigterTermin"), T(t, "zugesagtVon")));
+        Assert.Null(T(await Get(vertrieb, $"{R}/{T(r, "id")}"), "folge"));
+    }
+
     [DatenbankFact]
     public async Task Verworfener_Vorschlag_laesst_den_Auftrag_wie_er_ist()
     {
@@ -160,7 +216,9 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
         using var av = await Als("demo.av");
         var nummer = await Auftrag();
         var r = await Fragen(vertrieb, "auftrag.termin.vorziehen", nummer, "Geht es früher?", Heute.AddDays(20));
-        r = await Aktion(av, r, "antworten", Antwort(r, "Eher nicht", "gegenvorschlag", Heute.AddDays(30)));
+        var samstag = Heute.AddDays((((int)DayOfWeek.Saturday - (int)Heute.DayOfWeek + 7) % 7) + 14);
+        Assert.Contains("kein Arbeitstag", (await Aktion(av, r, "antworten", Antwort(r, option: "zugesagt", datum: samstag), HttpStatusCode.BadRequest)).ToJsonString(), StringComparison.Ordinal);
+        r = await Aktion(av, r, "antworten", Antwort(r, "Eher nicht", "gegenvorschlag", await Arbeitstag(20)));
         await ZustellenAsync();
         using var meister = db.Factory.Als(Systemrollen.Kalkulator);
         await Post(meister, $"{A}/{nummer}/terminvorschlaege/{T(r, "nummer")}/verwerfen", new { }, HttpStatusCode.Forbidden);
@@ -195,7 +253,9 @@ public sealed class RueckfragenDatenbankTests(DatenbankFixture db) : IClassFixtu
         var kenntnis = Assert.Single(await Aufgaben(meister, "Gruppe", id));
         Assert.Equal("Meister", T(kenntnis, "rolle"));
         // Öffnen genügt dem Meister; antworten darf er nicht, die Arbeitsvorbereitung ist gefragt.
+        Assert.True(B(await Get(meister, $"{R}/{id}"), "kenntnis"));
         r = await Aktion(meister, r, "gelesen", new { });
+        Assert.False(B(r, "kenntnis"));
         Assert.False(B(r["darf"]!, "antworten"));
         Assert.DoesNotContain(await Aufgaben(meister, "Gruppe", id), a => T(a, "status") != "Erledigt");
         await Aktion(meister, r, "antworten", Antwort(r, "12 mm"), HttpStatusCode.Forbidden);

@@ -18,9 +18,9 @@ internal sealed partial class Auftragsdienst
     public async Task<(AuftragEintrag Alt, AuftragEintrag Neu)?> PaarAsync(string nummer, CancellationToken ct) =>
         await LadeAsync(nummer, true, ct) is { } alt && await LadeAsync(nummer, true, ct) is { } neu ? (alt, neu) : null;
 
-    /// <summary>Wendet die Eingabe auf die Kopie <paramref name="neu"/> an.</summary>
+    /// <summary>Wendet die Eingabe auf die Kopie <paramref name="neu"/> an. <paramref name="zusage"/>: Termin aus einer Rückfrage; er gilt für die Positionen, deren Wunschtermin auf ihm steht.</summary>
     /// <returns>Die geänderten Positionen, Feldfehler, und ob das Recht für Preise von Hand fehlt.</returns>
-    public async Task<(Antragswerte Werte, Dictionary<string, string> Fehler, bool PreisOhneRecht)> AenderungAsync(AuftragEintrag alt, AuftragEintrag neu, AenderungEingabe e, bool nurRechnen, CancellationToken ct)
+    public async Task<(Antragswerte Werte, Dictionary<string, string> Fehler, bool PreisOhneRecht)> AenderungAsync(AuftragEintrag alt, AuftragEintrag neu, AenderungEingabe e, TerminvorschlagEintrag? zusage, bool nurRechnen, CancellationToken ct)
     {
         var fehler = new Dictionary<string, string>();
         Text(fehler, "grund", e.Grund, Auftragsregeln.GrundMaxLaenge);
@@ -50,7 +50,7 @@ internal sealed partial class Auftragsdienst
                 continue;
             }
             var p = neu.Positionen.First(y => y.Id == vorher.Id);
-            var ergebnis = await AendernAsync(alt, neu, vorher, p, x, e, artikel, feld, fehler, ct);
+            var ergebnis = await AendernAsync(alt, neu, vorher, p, x, e, zusage, artikel, feld, fehler, ct);
             vonHand |= ergebnis.VonHand;
             zaehlt |= ergebnis.Zaehlt;
             if (ergebnis.Zeile is { } zeile)
@@ -76,7 +76,7 @@ internal sealed partial class Auftragsdienst
         return (new(zeilen, neu.Zuschlaege, hinweise), fehler, vonHand && !await rechte.HatAsync(AuftragBerechtigungen.PreisAendern, ct));
     }
 
-    private async Task<(Antragsposition? Zeile, bool VonHand, bool Zaehlt)> AendernAsync(AuftragEintrag alt, AuftragEintrag neu, PositionEintrag vorher, PositionEintrag p, AenderungPositionEingabe x, AenderungEingabe e,
+    private async Task<(Antragsposition? Zeile, bool VonHand, bool Zaehlt)> AendernAsync(AuftragEintrag alt, AuftragEintrag neu, PositionEintrag vorher, PositionEintrag p, AenderungPositionEingabe x, AenderungEingabe e, TerminvorschlagEintrag? zusage,
         Dictionary<string, Material.Contracts.ArtikelInfo> artikel, string feld, Dictionary<string, string> fehler, CancellationToken ct)
     {
         var teile = neu.Zu(p);
@@ -134,11 +134,13 @@ internal sealed partial class Auftragsdienst
         {
             p.Angaben = await dienste.GetRequiredService<Auftragsangaben>().ZurMengeAsync(neu, vorher, p, ct);
         }
+        var zugesagt = false;
         if (Auftragsregeln.Liefert(p.Art) && x.Storno is null)
         {
             await VorschlagenAsync(alt, neu, vorher, p, ct);
+            zugesagt = !ware && zusage is not null && x.Wunschtermin == zusage.Termin && Zusagen(neu, p, zusage);
         }
-        var anders = ware || p.Preis != vorher.Preis || p.Preiseinheit != vorher.Preiseinheit || preisfrage || Warentext(alt, vorher) != Warentext(neu, p);
+        var anders = zugesagt || ware || p.Preis != vorher.Preis || p.Preiseinheit != vorher.Preiseinheit || preisfrage || Warentext(alt, vorher) != Warentext(neu, p);
         return anders ? (new(p, neu.Zu(p), PreisBleibt: x.PreisBleibt, Preisfrage: preisfrage, Storno: x.Storno), vonHand, ware || p.Preis != vorher.Preis) : default;
     }
 
@@ -377,6 +379,17 @@ internal sealed partial class Auftragsdienst
             }
             Verschieben(neu, t, await termine.VorschlagAsync(fruehester < heute ? heute : fruehester, t.Wunschtermin ?? bisher?.BestaetigterTermin, ct), null, Benutzername);
         }
+    }
+
+    /// <summary>Den in der Rückfrage zugesagten Tag eintragen; die Arbeitsvorbereitung hat ihn schon genannt und wird nicht noch einmal gefragt. false = er steht schon da.</summary>
+    private static bool Zusagen(AuftragEintrag neu, PositionEintrag p, TerminvorschlagEintrag zusage)
+    {
+        if (neu.Zu(p).LastOrDefault(t => !t.Erledigt) is not { } t || t.Wunschtermin != zusage.Termin || t.BestaetigterTermin == zusage.Termin)
+        {
+            return false;
+        }
+        Verschieben(neu, t, zusage.Termin, Terminvorschlaege.Grund(null, zusage.Rueckfrage), zusage.Von);
+        return true;
     }
 
     /// <summary>Mehr Stück, ein anderes Teil oder eine neue Position: Die Lieferzeit beginnt heute. Sonst zählt sie seit der ersten Bestätigung.</summary>

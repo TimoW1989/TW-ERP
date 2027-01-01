@@ -52,13 +52,13 @@ internal static class AenderungEndpunkte
 
     // ---- Stellen ----
 
-    private static async Task<(Aenderungsstand? Stand, IResult? Problem)> AusEingabeAsync(string nummer, AenderungEingabe e, AenderungsantragEintrag? bisher, bool nurRechnen, Auftragsdienst dienst, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<(Aenderungsstand? Stand, IResult? Problem)> AusEingabeAsync(string nummer, AenderungEingabe e, AenderungsantragEintrag? bisher, bool nurRechnen, Auftragsdienst dienst, Terminvorschlaege vorschlaege, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IServiceProvider dienste, CancellationToken ct)
     {
         if (await dienst.PaarAsync(nummer, ct) is not var (alt, neu))
         {
             return (null, Antworten.NichtGefunden(Was, nummer));
         }
-        var (werte, fehler, ohneRecht) = await dienst.AenderungAsync(alt, neu, e, nurRechnen, ct);
+        var (werte, fehler, ohneRecht) = await dienst.AenderungAsync(alt, neu, e, await vorschlaege.ZusageAsync(alt.Id, e.Rueckfrage, ct), nurRechnen, ct);
         if (AuftragEndpunkte.Eingabefehler((fehler, ohneRecht), dienste) is { } problem)
         {
             return (null, problem);
@@ -91,14 +91,14 @@ internal static class AenderungEndpunkte
     }
 
     /// <summary>Vergleich alt und neu mit allem, was die Änderung verlangt, ohne zu sichern.</summary>
-    private static async Task<IResult> Rechnen(string nummer, AenderungEingabe e, Auftragsdienst dienst, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
+    private static async Task<IResult> Rechnen(string nummer, AenderungEingabe e, Auftragsdienst dienst, Terminvorschlaege vorschlaege, Auftragspruefung pruefung, Aenderungspruefung aenderungen, IAktuellerBenutzer benutzer, IBerechtigungen rechte, IServiceProvider dienste, CancellationToken ct)
     {
         var a = await dienst.LadeAsync(nummer, true, ct);
         if (NichtAenderbar(a, nummer, e.Version) is { } nicht)
         {
             return nicht;
         }
-        var (stand, problem) = await AusEingabeAsync(nummer, e, a!.Antrag, true, dienst, aenderungen, benutzer, dienste, ct);
+        var (stand, problem) = await AusEingabeAsync(nummer, e, a!.Antrag, true, dienst, vorschlaege, aenderungen, benutzer, dienste, ct);
         return problem ?? Results.Ok(await aenderungen.AusgabeAsync(stand!, await rechte.SchluesselAsync(ct), pruefung, ct));
     }
 
@@ -111,7 +111,7 @@ internal static class AenderungEndpunkte
             return nicht;
         }
         var bisher = a!.Antrag;
-        var (stand, problem) = await AusEingabeAsync(nummer, e, bisher, false, dienst, aenderungen, benutzer, dienste, ct);
+        var (stand, problem) = await AusEingabeAsync(nummer, e, bisher, false, dienst, vorschlaege, aenderungen, benutzer, dienste, ct);
         if (problem is not null)
         {
             return problem;
@@ -134,9 +134,12 @@ internal static class AenderungEndpunkte
             antrag.Version++;
         }
         var vorschlag = await vorschlaege.OffenAsync(a.Id, e.Rueckfrage, ct);
+        if (await vorschlaege.ZusageAsync(a.Id, e.Rueckfrage, ct) is { } zusage)
+        {
+            antrag.Grund = Terminvorschlaege.Grund(antrag.Grund, zusage.Rueckfrage);
+        }
         if (vorschlag is not null)
         {
-            antrag.Grund = Terminvorschlaege.Grund(antrag.Grund, vorschlag.Rueckfrage);
             vorschlaege.Erledigt(vorschlag, Vorschlagsstand.Uebernommen);
         }
         a.GeaendertAm = DateTimeOffset.UtcNow;

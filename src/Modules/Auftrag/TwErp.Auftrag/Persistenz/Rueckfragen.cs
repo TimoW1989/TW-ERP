@@ -146,6 +146,10 @@ internal sealed class Terminvorschlaege(AuftragDbContext db, Auftragsdienst dien
     public Task<TerminvorschlagEintrag?> OffenAsync(Guid auftrag, string? rueckfrage, CancellationToken ct) => rueckfrage is null ? Task.FromResult<TerminvorschlagEintrag?>(null)
         : db.Terminvorschlaege.FirstOrDefaultAsync(v => v.AuftragId == auftrag && v.Rueckfrage == rueckfrage && v.Stand == Vorschlagsstand.Offen, ct);
 
+    /// <summary>Der zugesagte Termin, auch wenn er schon in einem Antrag steht, der noch einmal bearbeitet wird.</summary>
+    public Task<TerminvorschlagEintrag?> ZusageAsync(Guid auftrag, string? rueckfrage, CancellationToken ct) => rueckfrage is null ? Task.FromResult<TerminvorschlagEintrag?>(null)
+        : db.Terminvorschlaege.AsNoTracking().FirstOrDefaultAsync(v => v.AuftragId == auftrag && v.Rueckfrage == rueckfrage && v.Stand != Vorschlagsstand.Verworfen, ct);
+
     /// <summary>Gesichert wird vom Aufrufer, zusammen mit dem Termin oder dem Antrag.</summary>
     public void Erledigt(TerminvorschlagEintrag v, Vorschlagsstand stand)
     {

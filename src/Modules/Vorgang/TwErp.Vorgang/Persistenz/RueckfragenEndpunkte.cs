@@ -22,11 +22,11 @@ public sealed record Rueckfragebeitrag(Guid Id, DateTimeOffset Zeit, string Art,
 public sealed record Rueckfragerechte(bool Uebernehmen, bool Antworten, bool Nachfragen, bool Ergaenzen, bool Zurueckziehen);
 
 /// <summary>
-/// Rückfrage für einen Beteiligten. <paramref name="Neu"/>: Ihr Absender hat die Antwort noch nicht gelesen und ist der Benutzer. <paramref name="Folge"/> nennt, was nach der Entscheidung noch zu tun ist.
+/// Rückfrage für einen Beteiligten. <paramref name="Neu"/>: Der Benutzer hat gefragt und die Antwort noch nicht gelesen. <paramref name="Kenntnis"/>: Er soll nur davon wissen; mit dem Lesen ist das erledigt. <paramref name="Folge"/> nennt, was nach der Entscheidung noch zu tun ist.
 /// </summary>
 public sealed record Rueckfrageausgabe(Guid Id, string Nummer, string Typ, string TypBezeichnung, string Schluessel, string Objekt, string? Transaktion, string Text, string? Datumsfeld, DateOnly? Datum, string Absender, bool Meine,
     DateTimeOffset ErstelltAm, Rueckfragestatus Status, string Rolle, string? Zustaendig, bool Uebernommen, DateTimeOffset? Frist, bool Ueberfaellig, string? Entscheidung, DateOnly? Entscheidungsdatum, string? Antwort,
-    string? BeantwortetVon, DateTimeOffset? BeantwortetAm, bool Neu, string? Folge, IReadOnlyList<Rueckfrageoption> Optionen, Rueckfragerechte Darf, IReadOnlyList<Rueckfragebeleg> Belege, IReadOnlyList<Rueckfragebeitrag> Verlauf, int Version);
+    string? BeantwortetVon, DateTimeOffset? BeantwortetAm, bool Neu, bool Kenntnis, string? Folge, IReadOnlyList<Rueckfrageoption> Optionen, Rueckfragerechte Darf, IReadOnlyList<Rueckfragebeleg> Belege, IReadOnlyList<Rueckfragebeitrag> Verlauf, int Version);
 
 /// <summary>Karte „Rückfragen“ an einem Objekt. <paramref name="Geschlossen"/> nennt den Grund, wenn sich nichts mehr fragen lässt.</summary>
 public sealed record Rueckfragenblatt(IReadOnlyList<Rueckfragetyp> Typen, string? Geschlossen, IReadOnlyList<Rueckfragebeleg> Belege, IReadOnlyList<Rueckfrageausgabe> Rueckfragen);
@@ -116,7 +116,10 @@ internal static class RueckfragenEndpunkte
         public async Task<List<Rueckfrageausgabe>> AusgabenAsync(IReadOnlyList<RueckfrageEintrag> fragen, Func<RueckfrageEintrag, Objektanzeige> objekt, CancellationToken ct)
         {
             var ids = fragen.Select(r => r.Id).ToList();
-            var aufgaben = (await z.Db.Aufgaben.AsNoTracking().Where(a => a.RueckfrageId != null && ids.Contains(a.RueckfrageId.Value)).ToListAsync(ct)).Where(Rueckfragendienst.BeimEmpfaenger).ToDictionary(a => a.RueckfrageId!.Value);
+            var alle = await z.Db.Aufgaben.AsNoTracking().Where(a => a.RueckfrageId != null && ids.Contains(a.RueckfrageId.Value)).ToListAsync(ct);
+            var aufgaben = alle.Where(Rueckfragendienst.BeimEmpfaenger).ToDictionary(a => a.RueckfrageId!.Value);
+            var rollen = await z.RollenAsync(ct);
+            var kenntnis = alle.Where(a => Rueckfragendienst.NurZurKenntnis(a) && Aufgabenregeln.IstOffen(a.Status) && rollen.Contains(a.Rolle)).Select(a => a.RueckfrageId!.Value).ToHashSet();
             var verlauf = (await z.Db.Rueckfragebeitraege.AsNoTracking().Where(b => ids.Contains(b.RueckfrageId)).OrderBy(b => b.Zeit).ThenBy(b => b.Id).ToListAsync(ct)).ToLookup(b => b.RueckfrageId);
             var belege = (await z.Db.Rueckfragebelege.AsNoTracking().Where(b => ids.Contains(b.RueckfrageId)).OrderBy(b => b.Bezeichnung).ThenBy(b => b.Id).ToListAsync(ct)).ToLookup(b => b.RueckfrageId);
             var ausgaben = new List<Rueckfrageausgabe>();
@@ -132,7 +135,7 @@ internal static class RueckfragenEndpunkte
                 bool Geht(Rueckfrageaktion aktion) => Rueckfragenregeln.Geht(aktion, r.Status, seite, r.Entscheidung is not null);
                 ausgaben.Add(new(r.Id, r.Nummer, r.Typ, typ.Bezeichnung, r.Objektschluessel, o.Bezeichnung, o.Transaktion, r.Text, typ.Rueckfrage?.Datumsfeld, r.Datum, r.Absender, r.AbsenderId == z.Ich, r.ErstelltAm, r.Status,
                     a?.Rolle ?? "", a?.Zustaendig, a is { Status: Aufgabenstatus.InArbeit or Aufgabenstatus.Zurueckgestellt, ZustaendigId: not null }, offen ? a?.Frist : null, r.Status == Rueckfragestatus.Offen && a?.Frist < z.Jetzt,
-                    Text(r.Entscheidung), r.Entscheidungsdatum, r.Antwort, r.BeantwortetVon, r.BeantwortetAm, r.Status == Rueckfragestatus.Beantwortet && r.GelesenAm is null && r.AbsenderId == z.Ich,
+                    Text(r.Entscheidung), r.Entscheidungsdatum, r.Antwort, r.BeantwortetVon, r.BeantwortetAm, r.Status == Rueckfragestatus.Beantwortet && r.GelesenAm is null && r.AbsenderId == z.Ich, r.AbsenderId != z.Ich && kenntnis.Contains(r.Id),
                     r.FolgeOffen ? optionen.FirstOrDefault(x => x.Kennung == r.Entscheidung)?.Folge : null, optionen,
                     new(Geht(Rueckfrageaktion.Uebernehmen) && a?.ZustaendigId != z.Ich, Geht(Rueckfrageaktion.Antworten), Geht(Rueckfrageaktion.Nachfragen), Geht(Rueckfrageaktion.Ergaenzen), Geht(Rueckfrageaktion.Zurueckziehen)),
                     [.. belege[r.Id].Select(b => new Rueckfragebeleg(b.Dokument, b.Dokumentversion, b.Bezeichnung))],
@@ -347,7 +350,7 @@ internal static class RueckfragenEndpunkte
         }, ct);
 
     /// <summary>Nach einer Nachfrage antwortet der Fragende dem Empfänger, sonst der Empfänger dem Fragenden.</summary>
-    private static async Task<IResult> Beantworten(Guid id, Antworteingabe e, Zugang z, Rueckfragendienst d, CancellationToken ct)
+    private static async Task<IResult> Beantworten(Guid id, Antworteingabe e, Zugang z, Rueckfragendienst d, Vorgangsvorgaben vorgaben, CancellationToken ct)
     {
         var ergaenzt = await z.FindeAsync(id, ct) is ({ Status: Rueckfragestatus.Nachgefragt } r, _) && (await z.SeiteAsync(r, null, ct)).Absender;
         return await AktionAsync(id, e, z, ergaenzt ? Rueckfrageaktion.Ergaenzen : Rueckfrageaktion.Antworten, async (frage, _) =>
@@ -366,7 +369,13 @@ internal static class RueckfragenEndpunkte
             {
                 return Antworten.Ungueltig(Was, fehler);
             }
-            await d.AntwortenAsync(frage, e.Eingabe, Leer(e.Text), art.Optionen.FirstOrDefault(o => o.Kennung == e.Option), e.Datum, ct);
+            var option = art.Optionen.FirstOrDefault(o => o.Kennung == e.Option);
+            // An einem freien Tag ließe sich der Termin danach am Objekt nicht übernehmen.
+            if (option?.MitDatum == true && e.Datum is { } tag && !await vorgaben.IstArbeitstagAsync(tag, ct))
+            {
+                return Antworten.Ungueltig(Was, "datum", $"Der {tag:dd.MM.yyyy} ist kein Arbeitstag.");
+            }
+            await d.AntwortenAsync(frage, e.Eingabe, Leer(e.Text), option, e.Datum, ct);
             return null;
         }, ct);
     }
