@@ -138,8 +138,9 @@ internal static class BefundEndpunkte
     private static async Task<IResult> Auftrag(string nummer, Befunddienst dienst, CancellationToken ct) => await dienst.AuftragAsync(nummer, ct) is { } a
         ? Results.Ok(new Auftragsvorschlag(a.Nummer, a.Artikel, a.Index, a.Bezeichnung, Gaenge(a))) : Antworten.NichtGefunden("Fertigungsauftrag", nummer);
 
+    /// <summary>Zum Antippen nur, was auch aus der Rückmeldung einen Befund ergäbe: Ein Einrichtteil meldet niemand eigens.</summary>
     private static async Task<IResult> Fehlerwahl(Katalogdienst katalog, CancellationToken ct) =>
-        Results.Ok((await katalog.GruendeAsync(ct)).Where(g => !g.Gesperrt && Fehlerkatalog.IstFehler(g.Art)).Select(g => new Grundwahl(g.Schluessel, g.Art, g.Bezeichnung)));
+        Results.Ok((await katalog.GruendeAsync(ct)).Where(g => !g.Gesperrt && Fehlerkatalog.IstFehler(g.Art) && (g.MitBefund || g.Art == Grundart.Klaerung)).Select(g => new Grundwahl(g.Schluessel, g.Art, g.Bezeichnung)));
 
     private static async Task<IResult> Aenderungen(string nummer, QualitaetDbContext db, IBerechtigungen rechte, CancellationToken ct) =>
         await db.Befunde.AsNoTracking().Where(b => b.Nummer == nummer).Select(b => (DateTimeOffset?)b.GemeldetAm).FirstOrDefaultAsync(ct) is not null

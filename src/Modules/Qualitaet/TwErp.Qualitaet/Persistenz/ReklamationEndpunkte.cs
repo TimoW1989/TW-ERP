@@ -7,6 +7,7 @@ using TwErp.Kernel.Data;
 using TwErp.Kernel.Data.Listen;
 using TwErp.Kernel.Data.Suche;
 using TwErp.Kernel.Listen;
+using TwErp.Kernel.Persistenz;
 using TwErp.Kernel.Sicherheit;
 using TwErp.Kernel.Suche;
 using TwErp.Qualitaet.Contracts;
@@ -58,7 +59,7 @@ internal static class ReklamationEndpunkte
         g.MapPost("/{nummer}/abschluss", Abschliessen).Berechtigung(QualitaetBerechtigungen.ReklamationBearbeiten);
         g.MapPost("/{nummer}/oeffnen", Oeffnen).Berechtigung(QualitaetBerechtigungen.ReklamationBearbeiten);
         g.MapGet("/{nummer}/bericht.pdf", Reklamationsbericht.Vorschau).Berechtigung(QualitaetBerechtigungen.BerichtAusgeben);
-        g.MapPost("/{nummer}/bericht", Reklamationsbericht.Ausgeben).Berechtigung(QualitaetBerechtigungen.BerichtAusgeben);
+        g.MapPost("/{nummer}/bericht", Reklamationsbericht.Ausgeben).Berechtigung(QualitaetBerechtigungen.BerichtAusgeben).ZweiVerbindungen();
         g.MapGet("/{nummer}/aenderungen", Aenderungen).Berechtigung(QualitaetBerechtigungen.Sehen);
         g.MapPost("/{nummer}/massnahmen", MassnahmeAnlegen).Berechtigung(QualitaetBerechtigungen.ReklamationBearbeiten);
         g.MapPut("/{nummer}/massnahmen/{nr:int}", MassnahmeAendern).Berechtigung(QualitaetBerechtigungen.ReklamationBearbeiten);
