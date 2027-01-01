@@ -1,6 +1,7 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
 using Microsoft.AspNetCore.TestHost;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Infrastructure;
@@ -600,9 +601,20 @@ public sealed class VersandDatenbankTests(DatenbankFixture db) : IClassFixture<D
         {
             var text = (await Get(c, lesen)).ToJsonString();
             Assert.Equal(siehtKosten && lesen != A && !lesen.EndsWith("aenderungen", StringComparison.Ordinal), text.Contains("kostenEuro", StringComparison.OrdinalIgnoreCase));
-            Assert.True(siehtKosten || !text.Contains("164", StringComparison.Ordinal), lesen);
+            Assert.True(siehtKosten || !NenntBetrag(text), lesen);
         }
     }
+
+    /// <summary>Die 164 € der Kalibrierung, in welchem Feld oder Satz auch immer; dieselben Ziffern in Kennungen und Zeitpunkten sind Zufall.</summary>
+    private static bool NenntBetrag(string json) => Regex.IsMatch(
+        Regex.Replace(json, @"[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}|\d{4}-\d\d-\d\dT[^""]+", "", RegexOptions.IgnoreCase), @"(?<!\d)164(?!\d)");
+
+    [Theory]
+    [InlineData("""{"kosten":164}""", true)]
+    [InlineData("""{"text":"Kosten 164,00 €"}""", true)]
+    [InlineData("""{"betrag":164.00,"am":"2027-01-01T04:32:26.1Z"}""", true)]
+    [InlineData("""{"id":"0164ab12-9164-4164-8164-164000000164","am":"2027-01-01T04:32:26.164Z","version":11645}""", false)]
+    public void Betrag_wird_erkannt_Kennung_und_Uhrzeit_nicht(string json, bool erwartet) => Assert.Equal(erwartet, NenntBetrag(json));
 
     [DatenbankFact]
     public async Task Andere_Mandanten_sehen_und_buchen_nichts()
