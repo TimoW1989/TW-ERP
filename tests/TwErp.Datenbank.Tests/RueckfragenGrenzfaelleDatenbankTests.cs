@@ -1,8 +1,15 @@
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json.Nodes;
+using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Infrastructure;
+using Microsoft.EntityFrameworkCore.Migrations;
+using Microsoft.Extensions.DependencyInjection;
+using TwErp.Kernel.Data;
 using TwErp.Kernel.Sicherheit;
+using TwErp.Kernel.Tenancy;
 using TwErp.Testhilfen;
+using TwErp.Vorgang;
 
 namespace TwErp.Datenbank.Tests;
 
@@ -382,5 +389,53 @@ public sealed partial class RueckfragenDatenbankTests
         Assert.Equal(await Zaehle(Blattpfad("fertigung", "Fertigungsauftrag", fas[0])), await Zaehle(Blattpfad("fertigung", "Fertigungsauftrag", fas[1])));
         Assert.Equal(await Zaehle(Offen([fas[0]])), await Zaehle(Offen(fas)));
         Assert.Equal(6, (await Get(av, Offen(fas))).AsArray().Count);
+    }
+
+    // ---- Update ----
+
+    /// <summary>Aufgaben, Aufträge und Vorschläge von früher überstehen das Update; danach lässt sich an ihnen fragen.</summary>
+    [DatenbankFact]
+    public async Task Migration_behaelt_Aufgaben_Auftraege_und_Vorschlaege()
+    {
+        var q = db.Praefix + "m4_";
+        await using var host = db.NeuerHost(new() { ["Datenbank:SchemaPraefix"] = q });
+        using var c = host.Als(Systemrollen.Administrator);
+        var partner = await Post(c, "/api/partner", new { name = "Muster Bestand GmbH", strasse = "Weg 3", ort = "00003 Musterdorf", trotzdem = true }, HttpStatusCode.Created);
+        var a = await Post(c, A, new
+        {
+            art = "Auftrag",
+            partner = T(partner, "nummer"),
+            bestellnummer = "ALT-1",
+            positionen = new[] { new { art = "Frei", bezeichnung = "Distanzring", menge = 5, einheit = "STK", vonHand = true, preis = 1m, preisgrund = "Telefonisch", lieferzeitAt = 10 } },
+        }, HttpStatusCode.Created);
+        var nummer = T(a, "nummer");
+        await host.Services.GetRequiredService<Fristenwaechter>().LaufAsync(abgleichen: true);
+        var aufgaben = $"select count(*) from \"{q}vorgang\".aufgabe where objektschluessel = '{nummer}'";
+        var vorher = await db.ZaehleAsync(aufgaben);
+        Assert.True(vorher > 0);
+
+        async Task Wandern(string modul, string kontext, string ziel, string? dazwischen = null)
+        {
+            var typ = AppDomain.CurrentDomain.GetAssemblies().Single(x => x.GetName().Name == modul).GetTypes().Single(t => t.Name == kontext);
+            await using var scope = Systemkontext.Beginnen(host.Services, "900", "Test");
+            var wanderer = ((DbContext)scope.ServiceProvider.GetRequiredService(typ)).GetService<IMigrator>();
+            await wanderer.MigrateAsync(ziel);
+            if (dazwischen is not null)
+            {
+                await db.AusfuehrenAsync(dazwischen);
+            }
+            await wanderer.MigrateAsync();
+        }
+        await Wandern("TwErp.Vorgang", "VorgangDbContext", "20261228132234_BedarfUndTitel");
+        await Wandern("TwErp.Auftrag", "AuftragDbContext", "20261231231316_Rahmen");
+        await Wandern("TwErp.Auftrag", "AuftragDbContext", "20270101030325_Terminvorschlaege", $"""
+            insert into "{q}auftrag".terminvorschlag (id, mandant_nummer, auftrag_id, rueckfrage, termin, von, am, stand, version)
+            select gen_random_uuid(), '900', id, 'RF-2027-0001', '2027-03-10', 'Arbeitsvorbereitung', now(), 'Offen', 1 from "{q}auftrag".auftrag where nummer = '{nummer}'
+            """);
+
+        Assert.Equal(vorher, await db.ZaehleAsync(aufgaben + " and rueckfrage_id is null and not persoenlich"));
+        var alt = Assert.Single(Liste(await Get(c, $"{A}/{nummer}"), "terminvorschlaege"));
+        Assert.Equal(("RF-2027-0001", false), (T(alt, "rueckfrage"), B(alt, "gegenvorschlag")));
+        Assert.Equal("Offen", T(await Fragen(c, "auftrag.kunde.wunsch", nummer!, "Andere Verpackung?"), "status"));
     }
 }
