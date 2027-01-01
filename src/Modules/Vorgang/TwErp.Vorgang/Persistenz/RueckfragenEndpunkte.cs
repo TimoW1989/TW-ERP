@@ -398,7 +398,7 @@ internal static class RueckfragenEndpunkte
                 return null;
             }
             var art = z.Z.Typ(frage.Typ).Rueckfrage ?? new();
-            if (Rueckfragenregeln.Antwortfehler(art, e.Option, e.Datum, e.Text, Betriebsuhr.Tag(z.Z.Jetzt)) is { Count: > 0 } fehler)
+            if (Rueckfragenregeln.Antwortfehler(art, e.Option, e.Datum, e.Text, Betriebsuhr.Tag(z.Z.Jetzt), frage.Datum) is { Count: > 0 } fehler)
             {
                 return Antworten.Ungueltig(Was, fehler);
             }

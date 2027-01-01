@@ -23,7 +23,7 @@ public sealed partial class RueckfragenDatenbankTests
 
     private async Task<JsonNode> Zugesagt(HttpClient vertrieb, HttpClient av, string nummer, DateOnly termin, string option = "zugesagt")
     {
-        var r = await Fragen(vertrieb, Terminfrage, nummer, "Geht es früher?", termin);
+        var r = await Fragen(vertrieb, Terminfrage, nummer, "Geht es früher?", option == "gegenvorschlag" ? termin.AddDays(-1) : termin);
         r = await Aktion(av, r, "antworten", Antwort(r, option: option, datum: termin));
         await ZustellenAsync();
         return r;

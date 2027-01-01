@@ -30,7 +30,7 @@ internal static class Auftragsfragen
             Optionen =
             [
                 new("zugesagt", "Zugesagt") { MitDatum = true, Folge = Terminfolge },
-                new(Gegenvorschlag, "Gegenvorschlag") { MitDatum = true, Folge = Terminfolge },
+                new(Gegenvorschlag, "Gegenvorschlag") { MitDatum = true, AndererTag = true, Folge = Terminfolge },
                 new("abgelehnt", "Abgelehnt") { BrauchtText = true },
             ],
         },

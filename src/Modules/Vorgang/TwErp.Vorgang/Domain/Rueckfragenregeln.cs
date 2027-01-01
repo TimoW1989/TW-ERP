@@ -70,8 +70,8 @@ public static class Rueckfragenregeln
             // Die Datenbank nimmt es nicht an; am Bildschirm lässt es sich nicht tippen, in kopiertem Text kommt es vor.
             : text.Contains('\0', StringComparison.Ordinal) ? "Der Text enthält ein unsichtbares Zeichen, das sich nicht sichern lässt. Bitte neu schreiben." : null;
 
-    /// <summary>Prüft eine Antwort gegen die Optionen des Typs; leer = in Ordnung.</summary>
-    public static IReadOnlyDictionary<string, string> Antwortfehler(Rueckfrageart art, string? option, DateOnly? datum, string? text, DateOnly heute)
+    /// <summary>Prüft eine Antwort gegen die Optionen des Typs; leer = in Ordnung. <paramref name="gefragt"/> ist der Tag aus der Frage.</summary>
+    public static IReadOnlyDictionary<string, string> Antwortfehler(Rueckfrageart art, string? option, DateOnly? datum, string? text, DateOnly heute, DateOnly? gefragt = null)
     {
         ArgumentNullException.ThrowIfNull(art);
         var fehler = new Dictionary<string, string>();
@@ -87,6 +87,11 @@ public static class Rueckfragenregeln
         if (gewaehlt?.MitDatum == true && Tagfehler(datum, heute) is { } tag)
         {
             fehler["datum"] = tag;
+        }
+        else if (gewaehlt?.AndererTag == true && datum == gefragt)
+        {
+            // Das Feld ist mit dem gefragten Tag vorbelegt; ein Klick daneben ließe sich nicht zurücknehmen.
+            fehler["datum"] = "Das ist der gefragte Tag. Bitte einen anderen eintragen oder zusagen.";
         }
         if (Textfehler(text, gewaehlt?.BrauchtText ?? true, gewaehlt is null ? "Bitte eine Antwort schreiben." : "Bitte einen Grund angeben.") is { } meldung && (gewaehlt is not null || art.Optionen.Count == 0))
         {

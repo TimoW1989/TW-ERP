@@ -58,6 +58,9 @@ public sealed record Rueckfrageoption(string Kennung, string Bezeichnung)
     /// <summary>Die Entscheidung nennt einen Tag.</summary>
     public bool MitDatum { get; init; }
 
+    /// <summary>Der Tag muss ein anderer sein als der gefragte, sonst wäre es eine Zusage.</summary>
+    public bool AndererTag { get; init; }
+
     /// <summary>Ohne Begründung geht sie nicht.</summary>
     public bool BrauchtText { get; init; }
 
