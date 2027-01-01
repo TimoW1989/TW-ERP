@@ -1,6 +1,7 @@
 import AxeBuilder from '@axe-core/playwright'
 import type { APIRequestContext, Browser, Page } from '@playwright/test'
 import { authDatei, type Rollenname } from './anmeldung-zustand'
+import { scanne } from './fertigung-ansichten'
 import { alsAdmin, expect, funktion, mitDatenbank, OHNE_DB, openLaunchpad, tcodeFeld, test, waehle } from './fixtures'
 
 // Qualität: vom Fund bis zum Entscheid und von der Beanstandung bis zum 8D-Bericht, mit gezählten Klicks (Konzept Qualität). Jeder Test legt eigene Aufträge an; sie bleiben stehen.
@@ -70,6 +71,27 @@ test.describe('Werker am Gerät', () => {
     await expect(page.getByLabel('Auftragskarte scannen oder Nummer tippen')).toHaveValue('')
     const klein = await page.locator('.tw-card :is(button, input, textarea):visible').evaluateAll((z) => z.filter((x) => (x.closest('.tw-control, .tw-auswahl-zelle') ?? x).getBoundingClientRect().height < 44).map((x) => x.textContent || x.id))
     expect(klein).toEqual([])
+  })
+
+  test('Frage und schlechtes Teil am selben Auftrag: Beides kommt an, und die Karte am Gerät bleibt bedienbar', async ({ page }) => {
+    const nummer = await auftrag(`Prüfteil ${kennung()}`)
+    await page.goto('/#/rueckmelden')
+    await scanne(page, nummer)
+    await page.getByRole('button', { name: 'Frage', exact: true }).click()
+    await page.getByRole('button', { name: 'Zeichnung unklar' }).click()
+    await expect(page.getByText('Frage gesendet.')).toBeVisible()
+    await page.getByRole('button', { name: /^Start/ }).click()
+    await expect(page.getByText('Gestartet.')).toBeVisible()
+    await page.getByRole('button', { name: 'Störung', exact: true }).click()
+    await page.getByRole('button', { name: 'Teil oder Material nicht in Ordnung' }).click()
+    await expect(page.getByText('Störung gemeldet.').first()).toBeVisible()
+    const qb = await befundZu(nummer)
+    const offen = await alsAdmin(async (r) => (await (await r.get(`${Q}/befunde/${qb}`)).json()) as { herkunft: string; status: string; fertigungsauftrag: string })
+    expect(offen).toMatchObject({ herkunft: 'Stoerung', status: 'Offen', fertigungsauftrag: nummer })
+    await page.reload()
+    await scanne(page, nummer)
+    await expect(page.getByText('Fragen zum Auftrag (1)')).toBeVisible()
+    await ohneVerstoss(page)
   })
 })
 
